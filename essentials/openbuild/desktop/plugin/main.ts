@@ -1,0 +1,144 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
+import path from "node:path"
+import { createInterface } from "node:readline"
+import { Option, Schema } from "effect"
+import type { Plugin } from "@opencode/plugin/gui/main"
+import { AppListing, BridgePerson, BridgeWorkspace, Directory, OpenBase, type BridgeState } from "./contract"
+
+const StateLine = Schema.Struct({
+  type: Schema.Literal("state"),
+  signedIn: Schema.Boolean,
+  person: Schema.optional(BridgePerson),
+  busy: Schema.Boolean,
+  language: Schema.String,
+  workspaces: Schema.Array(BridgeWorkspace),
+})
+
+const ReplyLine = Schema.Struct({
+  type: Schema.Literal("reply"),
+  id: Schema.Number,
+  ok: Schema.Boolean,
+  value: Schema.optional(Schema.Unknown),
+  error: Schema.optional(Schema.String),
+})
+
+const Line = Schema.fromJsonString(Schema.Union([StateLine, ReplyLine]))
+
+type Command =
+  | { readonly op: "signIn" | "addWorkspace" | "signOut" }
+  | { readonly op: "start" | "stop" | "newApp" | "openFolder" | "apps"; readonly tenant: string }
+  | { readonly op: "openApp" | "manage"; readonly tenant: string; readonly slug: string }
+  | { readonly op: "icon"; readonly tenant: string; readonly sha: string }
+
+type Pending = { readonly resolve: (value: unknown) => void; readonly reject: (error: Error) => void }
+
+/** Where the desktop app keeps OpenBuild's parts: the bridge, Node, the openbase CLI and git. */
+function resources() {
+  const own = process.env.OPENBUILD_RESOURCES
+  if (own) return own
+  const packaged = (process as { resourcesPath?: string }).resourcesPath ?? ""
+  return path.join(packaged, "openbuild")
+}
+
+const setup: Plugin.MainSetup = (ctx) => {
+  const dir = resources()
+  const windows = process.platform === "win32"
+  const bridge = path.join(dir, windows ? "openbuild-bridge.exe" : "openbuild-bridge")
+  const opencode = process.env.OPENBUILD_OPENCODE ?? path.join(path.dirname(dir), windows ? "opencode-cli.exe" : "opencode-cli")
+  const pending = new Map<number, Pending>()
+  const state: { value: BridgeState } = {
+    value: { running: false, signedIn: false, busy: false, language: "en", workspaces: [] },
+  }
+  const run: { child?: ChildProcessWithoutNullStreams; next: number; stopped: boolean; delay: number } = {
+    next: 1,
+    stopped: false,
+    delay: 1000,
+  }
+
+  const provider = ctx.provide(OpenBase, {
+    state: () => state.value,
+    signIn: () => call({ op: "signIn" }).then(() => undefined),
+    addWorkspace: () => call({ op: "addWorkspace" }).then(() => undefined),
+    signOut: () => call({ op: "signOut" }).then(() => undefined),
+    start: (input) => call({ op: "start", tenant: input.tenant }).then(() => undefined),
+    stop: (input) => call({ op: "stop", tenant: input.tenant }).then(() => undefined),
+    newApp: (input) => call({ op: "newApp", tenant: input.tenant }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
+    openFolder: (input) => call({ op: "openFolder", tenant: input.tenant }).then(() => undefined),
+    apps: (input) => call({ op: "apps", tenant: input.tenant }).then((value) => Schema.decodeUnknownSync(AppListing)(value)),
+    openApp: (input) =>
+      call({ op: "openApp", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
+    manage: (input) =>
+      call({ op: "manage", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Schema.String)(value)),
+    icon: (input) => call({ op: "icon", tenant: input.tenant, sha: input.sha }).then((value) => Schema.decodeUnknownSync(Schema.String)(value)),
+  })
+
+  function publish(next: BridgeState) {
+    state.value = next
+    provider.changed()
+  }
+
+  function call(command: Command) {
+    const child = run.child
+    if (!child) return Promise.reject(new Error(ctx.t("error.unavailable")))
+    const id = run.next++
+    return new Promise<unknown>((resolve, reject) => {
+      pending.set(id, { resolve, reject })
+      child.stdin.write(`${JSON.stringify({ id, ...command })}\n`)
+    })
+  }
+
+  function receive(text: string) {
+    const line = Schema.decodeUnknownOption(Line)(text)
+    if (Option.isNone(line)) {
+      ctx.log.write("error", "[openbase] unknown bridge line", {})
+      return
+    }
+    const message = line.value
+    if (message.type === "state") {
+      const { type: _, ...rest } = message
+      publish({ ...rest, running: true })
+      run.delay = 1000
+      return
+    }
+    const waiting = pending.get(message.id)
+    pending.delete(message.id)
+    if (!waiting) return
+    if (message.ok) waiting.resolve(message.value)
+    else waiting.reject(new Error(message.error ?? ctx.t("error.unavailable")))
+  }
+
+  function start() {
+    if (run.stopped) return
+    const child = spawn(bridge, [], {
+      stdio: ["pipe", "pipe", "pipe"],
+      env: { ...process.env, OPENBUILD_RESOURCES: dir, OPENBUILD_OPENCODE: opencode },
+      windowsHide: true,
+    })
+    run.child = child
+    createInterface({ input: child.stdout }).on("line", receive)
+    // The bridge logs no personal data (AGENTS.md, Security), so its lines go to the desktop's log as they are.
+    createInterface({ input: child.stderr }).on("line", (text) => ctx.log.write("info", "[openbase] bridge", { text }))
+    child.on("error", (error) => ctx.log.write("error", "[openbase] bridge did not start", { message: error.message }))
+    child.on("exit", (code) => {
+      if (run.child === child) run.child = undefined
+      pending.forEach((waiting) => waiting.reject(new Error(ctx.t("error.unavailable"))))
+      pending.clear()
+      publish({ ...state.value, running: false, workspaces: [] })
+      if (run.stopped) return
+      ctx.log.write("error", "[openbase] bridge ended", { code })
+      setTimeout(start, run.delay)
+      run.delay = Math.min(run.delay * 2, 30_000)
+    })
+  }
+
+  ctx.onCleanup(() => {
+    run.stopped = true
+    // Closing its input ends the bridge, which stops the workspaces' servers and ends their turns first.
+    run.child?.stdin.end()
+    const child = run.child
+    if (child) setTimeout(() => child.kill(), 5000).unref()
+  })
+  start()
+}
+
+export default setup

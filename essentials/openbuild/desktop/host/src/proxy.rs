@@ -1,0 +1,679 @@
+//! One workspace in OpenBuild: its OpenCode server and the proxy in front of it, on 127.0.0.1.
+//!
+//! - OpenBuild's window reaches OpenCode through the proxy, which swaps the password of its
+//!   server entry for OpenCode's own and passes WebSocket upgrades through (the desktop
+//!   browser's tunnel, a terminal). A
+//!   message the person sends (`POST /api/session/:id/prompt`) first starts the turn on the
+//!   platform; OpenCode's `session.execution.*` events end it.
+//! - OpenCode reaches the model gateway (`/llm`) and the CLI and git reach the platform (`/v1`,
+//!   `/git`, `/sdk`) with the run's placeholder key, which becomes the turn's model token or
+//!   session key here, and only while the turn runs.
+//! - Projects stay in the workspace's folder: a request naming another folder is refused.
+
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use openbase_desktop::Desktop;
+use openbase_desktop::i18n::t;
+use serde_json::json;
+
+use crate::apps::{self, read_project};
+use crate::guard;
+use crate::http;
+use crate::sidecar::Sidecar;
+use crate::turns::{self, Turn};
+
+const MAX_BODY: u64 = 64 << 20;
+const HOP_BY_HOP: [&str; 9] =
+    ["connection", "keep-alive", "transfer-encoding", "content-length", "te", "upgrade", "accept-encoding", "proxy-connection", "trailer"];
+const PLATFORM_HEADERS: [&str; 6] = ["accept", "content-type", "content-encoding", "user-agent", "git-protocol", "x-openbase-tenant"];
+const MODEL_HEADERS: [&str; 4] = ["accept", "content-type", "anthropic-version", "anthropic-beta"];
+
+/// The turn this computer holds, and the OpenCode session it belongs to.
+#[derive(Clone)]
+pub struct Active {
+    pub chat: String,
+    pub turn: Turn,
+}
+
+pub struct Workspace {
+    pub tenant: String,
+    pub slug: String,
+    pub root: PathBuf,
+    pub host: String,
+    pub secret: String,
+    pub placeholder: String,
+    pub state: PathBuf,
+    pub desktop: Arc<Desktop>,
+    pub sidecar: Mutex<Option<Sidecar>>,
+    pub active: Mutex<Option<Active>>,
+    /// The openbase CLI: the bundled Node and the CLI's entry.
+    pub cli: Vec<String>,
+    pub env: Mutex<Vec<(String, String)>>,
+    /// Counts the turns that ended, so the list of apps is read again after one: it may have made an app.
+    pub revision: AtomicU64,
+    pub on_change: Mutex<Option<Box<dyn Fn() + Send>>>,
+    local: ureq::Agent,
+    remote: ureq::Agent,
+}
+
+type Headers = Vec<(String, String)>;
+
+impl Workspace {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(tenant: String, slug: String, root: PathBuf, host: String, state: PathBuf, desktop: Arc<Desktop>, cli: Vec<String>) -> Workspace {
+        Workspace {
+            tenant,
+            slug,
+            root,
+            host,
+            secret: turns::secret(),
+            placeholder: format!("obph_{}", turns::secret()),
+            state,
+            desktop,
+            sidecar: Mutex::new(None),
+            active: Mutex::new(None),
+            cli,
+            env: Mutex::new(Vec::new()),
+            revision: AtomicU64::new(0),
+            on_change: Mutex::new(None),
+            local: ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(5)).redirects(0).build(),
+            remote: openbase_desktop::agent().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(600)).redirects(0).build(),
+        }
+    }
+
+    pub fn proxy_url(&self) -> String {
+        format!("http://{}", self.host)
+    }
+
+    fn sidecar_base(&self) -> Option<(String, String)> {
+        self.sidecar.lock().unwrap().as_ref().map(|s| (s.base(), s.authorization()))
+    }
+
+    /// Opens a folder as a project of OpenCode (`GET /api/location`, as the UI's "open project").
+    pub fn register_project(&self, dir: &Path) {
+        let Some((base, auth)) = self.sidecar_base() else { return };
+        let url = format!("{base}/api/location");
+        if let Err(e) = self.local.get(&url).query("location[directory]", &dir.to_string_lossy()).set("authorization", &auth).call() {
+            log::warn!("could not open a project: {e}");
+        }
+    }
+
+    /// The folders of the workspace's apps, one project of OpenCode each.
+    pub fn app_folders(&self) -> Vec<PathBuf> {
+        apps::folders(&self.root)
+    }
+
+    /// A new, empty folder for an app the next message creates.
+    pub fn new_app_folder(&self) -> std::io::Result<PathBuf> {
+        let base = t("New app", "Nowa aplikacja", "Neue App", "Ny app");
+        for n in 1.. {
+            let dir = self.root.join(if n == 1 { base.to_string() } else { format!("{base} {n}") });
+            if !dir.exists() {
+                std::fs::create_dir_all(&dir)?;
+                return Ok(dir);
+            }
+        }
+        unreachable!()
+    }
+}
+
+pub fn serve(ws: Arc<Workspace>, listener: TcpListener) {
+    http::serve(listener, MAX_BODY, move |req| handle(&ws, req));
+}
+
+fn handle(ws: &Workspace, req: http::Request) {
+    let http::Request { method, url, headers, body, mut stream, rest } = req;
+    let (path, query) = url.split_once('?').unwrap_or((url.as_str(), ""));
+    let (path, query) = (path.to_string(), query.to_string());
+    let out = &mut stream;
+    let result = if path.starts_with("/llm/") {
+        if guard::from_browser(&headers) || !guard::holds_placeholder(&headers, &ws.placeholder) {
+            refuse(out, 403, "not for this caller")
+        } else {
+            model(ws, &path, &headers, &body, out)
+        }
+    } else if path.starts_with("/v1/") || path.starts_with("/git/") || path.starts_with("/sdk/") {
+        if guard::from_browser(&headers) {
+            refuse(out, 403, "not for this caller")
+        } else {
+            platform(ws, &method, &path, &query, &headers, body, out)
+        }
+    } else if guard::browser_tunnel(&path, &headers, &ws.host)
+        || (guard::is_upgrade(&headers) && guard::from_app(&headers, &query, &ws.host, &ws.secret))
+    {
+        upgrade(ws, &method, &path, &query, &headers, stream, rest)
+    } else if guard::preflight(&method, &headers, &ws.host) || guard::from_app(&headers, &query, &ws.host, &ws.secret) {
+        opencode(ws, &method, &path, &query, &headers, body, out)
+    } else {
+        refuse(out, 401, "not for this caller")
+    };
+    if let Err(e) = result {
+        log::debug!("{path}: {e}");
+    }
+}
+
+/// The project folder a request names stays in the workspace's folder.
+fn outside_root(ws: &Workspace, headers: &Headers, query: &str) -> bool {
+    guard::named_directory(headers, query).is_some_and(|dir| !guard::within(&ws.root, &dir))
+}
+
+fn outside_message() -> &'static str {
+    t(
+        "OpenBuild works only in the folder of this workspace's apps.",
+        "OpenBuild działa tylko w folderze aplikacji tej przestrzeni roboczej.",
+        "OpenBuild arbeitet nur im Ordner der Apps dieses Workspaces.",
+        "OpenBuild jobber bare i mappen med appene i dette arbeidsområdet.",
+    )
+}
+
+/// A WebSocket to OpenCode, byte for byte once OpenCode accepted it.
+#[allow(clippy::too_many_arguments)]
+fn upgrade(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Headers, mut client: TcpStream, rest: Vec<u8>) -> std::io::Result<()> {
+    if outside_root(ws, headers, query) {
+        return opencode_error(&mut client, 403, "ForbiddenError", outside_message());
+    }
+    let Some((base, auth)) = ws.sidecar_base() else {
+        return refuse(&mut client, 503, "OpenCode is starting");
+    };
+    let address = base.trim_start_matches("http://").to_string();
+    let mut upstream = match TcpStream::connect(&address) {
+        Ok(s) => s,
+        Err(e) => return refuse(&mut client, 502, &e.to_string()),
+    };
+    let credential = auth.trim_start_matches("Basic ").to_string();
+    let query = guard::rewrite_query(query, &credential);
+    let target = if query.is_empty() { path.to_string() } else { format!("{path}?{query}") };
+    let mut head = format!("{method} {target} HTTP/1.1\r\nhost: {}\r\nauthorization: {auth}\r\n", ws.host);
+    for (k, v) in headers {
+        let k = k.to_ascii_lowercase();
+        if k == "host" || k == "authorization" || k == "cookie" {
+            continue;
+        }
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    head.push_str("\r\n");
+    upstream.write_all(head.as_bytes())?;
+    upstream.write_all(&rest)?;
+    let (mut up_read, mut client_write) = (upstream.try_clone()?, client.try_clone()?);
+    let down = std::thread::spawn(move || {
+        let _ = std::io::copy(&mut up_read, &mut client_write);
+        let _ = client_write.shutdown(std::net::Shutdown::Both);
+    });
+    let _ = std::io::copy(&mut client, &mut upstream);
+    let _ = upstream.shutdown(std::net::Shutdown::Both);
+    let _ = down.join();
+    Ok(())
+}
+
+fn model(ws: &Workspace, path: &str, headers: &Headers, body: &[u8], out: &mut dyn Write) -> std::io::Result<()> {
+    let Some(active) = ws.active.lock().unwrap().clone() else {
+        return anthropic_error(out, 409, "No turn is running: send a message in OpenBuild first.");
+    };
+    if path != "/llm/v1/messages" {
+        return anthropic_error(out, 404, "not found");
+    }
+    let Some(body) = guard::gateway_body(body, &active.turn.session.model) else {
+        return anthropic_error(out, 400, "invalid request body");
+    };
+    let url = format!("{}/api/build-llm/v1/messages", ws.desktop.api().origin());
+    let mut up = ws.remote.post(&url).set("x-api-key", &active.turn.model_token);
+    for name in MODEL_HEADERS {
+        if let Some(v) = guard::header(headers, name) {
+            up = up.set(name, v);
+        }
+    }
+    relay(up.send_bytes(&body), out, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn platform(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Headers, body: Vec<u8>, out: &mut dyn Write) -> std::io::Result<()> {
+    let active = ws.active.lock().unwrap().clone();
+    let base = active
+        .as_ref()
+        .and_then(|a| a.turn.platform_url.clone())
+        .or_else(|| last_platform(&ws.state))
+        .unwrap_or_else(|| ws.desktop.api().origin().to_string());
+    let base = base.trim_end_matches('/').to_string();
+    let mut auth = None;
+    if !path.starts_with("/sdk/") {
+        let Some(active) = &active else {
+            return refuse(out, 409, "No turn is running: send a message in OpenBuild first.");
+        };
+        if !guard::platform_path_allowed(path, &active.turn.tenant.slug, &active.turn.app.slug) {
+            return refuse(out, 403, "not reachable from OpenBuild");
+        }
+        auth = guard::header(headers, "authorization").and_then(|a| guard::rewrite_authorization(a, &ws.placeholder, &active.turn.session_key));
+    } else if !guard::platform_path_allowed(path, "", "") {
+        return refuse(out, 403, "not reachable from OpenBuild");
+    }
+    let url = if query.is_empty() { format!("{base}{path}") } else { format!("{base}{path}?{query}") };
+    let mut up = ws.remote.request(method, &url);
+    for name in PLATFORM_HEADERS {
+        if let Some(v) = guard::header(headers, name) {
+            if name == "x-openbase-tenant" && active.as_ref().is_some_and(|a| a.turn.tenant.slug != v) {
+                continue;
+            }
+            up = up.set(name, v);
+        }
+    }
+    if let Some(a) = auth {
+        up = up.set("authorization", &a);
+    }
+    let sent = if body.is_empty() && matches!(method, "GET" | "HEAD") { up.call() } else { up.send_bytes(&body) };
+    relay(sent, out, Some(&base))
+}
+
+fn opencode(ws: &Workspace, method: &str, path: &str, query: &str, headers: &Headers, body: Vec<u8>, out: &mut dyn Write) -> std::io::Result<()> {
+    if outside_root(ws, headers, query) {
+        return opencode_error(out, 403, "ForbiddenError", outside_message());
+    }
+    let Some((base, auth)) = ws.sidecar_base() else {
+        return refuse(out, 503, "OpenCode is starting");
+    };
+    let prompt = guard::prompt_session(method, path).map(str::to_string);
+    if let Some(chat) = &prompt
+        && let Err((status, message)) = begin_turn(ws, &base, &auth, chat, &body)
+    {
+        return opencode_error(out, status, if status == 409 { "ConflictError" } else { "ForbiddenError" }, &message);
+    }
+    let query = guard::rewrite_query(query, auth.trim_start_matches("Basic "));
+    let target = if query.is_empty() { path.to_string() } else { format!("{path}?{query}") };
+    let mut up = ws.local.request(method, &format!("{base}{target}")).set("host", &ws.host);
+    if method != "OPTIONS" {
+        up = up.set("authorization", &auth);
+    }
+    for (k, v) in headers {
+        let k = k.to_ascii_lowercase();
+        if HOP_BY_HOP.contains(&k.as_str()) || k == "host" || k == "authorization" || k == "cookie" {
+            continue;
+        }
+        up = up.set(&k, v);
+    }
+    let sent = if body.is_empty() && matches!(method, "GET" | "HEAD" | "DELETE" | "OPTIONS") { up.call() } else { up.send_bytes(&body) };
+    if prompt.is_some() && !matches!(&sent, Ok(r) if r.status() < 300) {
+        finish(ws, false, Some("prompt_refused"));
+    }
+    relay(sent, out, None)
+}
+
+/// Starts the turn for a message, unless this chat's turn already runs (the person steers it).
+fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -> Result<(), (u16, String)> {
+    let Some(text) = guard::prompt_text(body) else { return Ok(()) };
+    {
+        let active = ws.active.lock().unwrap();
+        match active.as_ref() {
+            Some(a) if a.chat == chat => return Ok(()),
+            Some(_) => {
+                return Err((
+                    409,
+                    t(
+                        "Another chat of this workspace is still working. Wait for it, or stop it.",
+                        "Inny czat tej przestrzeni roboczej jeszcze pracuje. Poczekaj na niego albo go zatrzymaj.",
+                        "Ein anderer Chat dieses Workspaces arbeitet noch. Warte auf ihn oder halte ihn an.",
+                        "En annen chat i dette arbeidsområdet jobber fortsatt. Vent på den, eller stopp den.",
+                    )
+                    .into(),
+                ));
+            }
+            None => {}
+        }
+    }
+    let dir = chat_folder(ws, base, auth, chat).ok_or((404, "chat not found".to_string()))?;
+    let outside = t(
+        "Choose an app to build in, or start a new one with “New app”.",
+        "Wybierz aplikację, w której chcesz budować, albo zacznij nową przyciskiem „Nowa aplikacja”.",
+        "Wähle eine App, an der du baust, oder beginne mit „Neue App“ eine neue.",
+        "Velg en app å bygge i, eller start en ny med «Ny app».",
+    );
+    if !guard::within(&ws.root, &dir.to_string_lossy()) || dir == ws.root || dir.parent() != Some(ws.root.as_path()) {
+        return Err((403, outside.into()));
+    }
+    let project = read_project(&dir);
+    if let Some((_, tenant)) = &project
+        && tenant != &ws.slug
+    {
+        return Err((
+            403,
+            t(
+                "This folder holds an app of another workspace.",
+                "Ten folder zawiera aplikację innej przestrzeni roboczej.",
+                "In diesem Ordner liegt eine App eines anderen Workspaces.",
+                "Denne mappen inneholder en app fra et annet arbeidsområde.",
+            )
+            .into(),
+        ));
+    }
+    let marked = if project.is_none() { apps::read_marker(&dir) } else { None };
+    let app = project.as_ref().map(|(app, _)| app.as_str()).or(marked.as_deref());
+    let turn = turns::start(&ws.desktop, &ws.tenant, &text, &turns::uuid(), app).map_err(|e| (status_of(&e), turns::refusal(&e)))?;
+    if let Some(url) = &turn.platform_url {
+        remember_platform(ws, url);
+    }
+    *ws.active.lock().unwrap() = Some(Active { chat: chat.to_string(), turn: turn.clone() });
+    if project.is_none()
+        && let Err(e) = clone_into(ws, &turn, &dir)
+    {
+        log::warn!("clone: {e}");
+        finish(ws, false, Some("clone_failed"));
+        return Err((
+            502,
+            t(
+                "The app could not be fetched to this computer. Try again in a moment.",
+                "Nie udało się pobrać aplikacji na ten komputer. Spróbuj ponownie za chwilę.",
+                "Die App ließ sich nicht auf diesen Computer holen. Versuch es gleich noch einmal.",
+                "Appen kunne ikke hentes til denne datamaskinen. Prøv igjen om litt.",
+            )
+            .into(),
+        ));
+    }
+    Ok(())
+}
+
+fn status_of(e: &openbase_desktop::ApiError) -> u16 {
+    match e {
+        openbase_desktop::ApiError::Forbidden => 403,
+        openbase_desktop::ApiError::NotFound => 404,
+        openbase_desktop::ApiError::Status(code, _) => *code,
+        _ => 502,
+    }
+}
+
+fn chat_folder(ws: &Workspace, base: &str, auth: &str, chat: &str) -> Option<PathBuf> {
+    let res = ws.local.get(&format!("{base}/api/session/{chat}")).set("authorization", auth).call().ok()?;
+    let value: serde_json::Value = res.into_json().ok()?;
+    value["data"]["location"]["directory"].as_str().map(PathBuf::from)
+}
+
+/// Fetches a new app into its (empty) folder with the CLI, which reaches the platform through
+/// this proxy, then names the platform itself in openbase.json, which the app's repository keeps.
+fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> std::io::Result<()> {
+    let staging = ws.state.join("clone");
+    let _ = std::fs::remove_dir_all(&staging);
+    let env = ws.env.lock().unwrap().clone();
+    let (program, args) = ws.cli.split_first().ok_or_else(|| std::io::Error::other("no CLI"))?;
+    let status = std::process::Command::new(program)
+        .args(args)
+        .args(["clone", &turn.app.slug, "--dir"])
+        .arg(&staging)
+        .current_dir(&ws.root)
+        .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .stdin(std::process::Stdio::null())
+        .status()?;
+    if !status.success() {
+        return Err(std::io::Error::other(format!("openbase clone: {status}")));
+    }
+    for entry in std::fs::read_dir(&staging)? {
+        let entry = entry?;
+        std::fs::rename(entry.path(), dir.join(entry.file_name()))?;
+    }
+    std::fs::remove_dir_all(&staging)?;
+    let _ = std::fs::remove_file(dir.join(apps::MARKER));
+    if let Some(platform) = &turn.platform_url {
+        fix_platform(dir, &ws.proxy_url(), platform)?;
+    }
+    Ok(())
+}
+
+/// openbase.json names the platform the app lives on, not this run's proxy.
+pub fn fix_platform(dir: &Path, proxy: &str, platform: &str) -> std::io::Result<()> {
+    let file = dir.join("openbase.json");
+    let Ok(text) = std::fs::read_to_string(&file) else { return Ok(()) };
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&text) else { return Ok(()) };
+    if value["platform"].as_str().is_some_and(|p| p.starts_with(proxy) || p.starts_with("http://127.0.0.1:")) {
+        value["platform"] = json!(platform.trim_end_matches('/'));
+        std::fs::write(&file, format!("{}\n", serde_json::to_string_pretty(&value).unwrap_or_default()))?;
+    }
+    Ok(())
+}
+
+fn last_platform(state: &Path) -> Option<String> {
+    std::fs::read_to_string(state.join("platform"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+}
+
+fn remember_platform(ws: &Workspace, url: &str) {
+    if last_platform(&ws.state).as_deref() == Some(url) {
+        return;
+    }
+    if let Err(e) = std::fs::write(ws.state.join("platform"), url).and_then(|_| write_git_config(ws, Some(url))) {
+        log::warn!("could not keep the platform's address: {e}");
+    }
+}
+
+/// OpenCode's git: the person's own configuration, with the platform's repositories reached
+/// through this proxy, which answers for them with the placeholder key.
+pub fn write_git_config(ws: &Workspace, platform: Option<&str>) -> std::io::Result<()> {
+    let platform = platform.map(str::to_string).or_else(|| last_platform(&ws.state)).unwrap_or_else(|| ws.desktop.api().origin().to_string());
+    let home = dirs::home_dir().unwrap_or_default();
+    std::fs::write(ws.state.join("gitconfig"), git_config(&home.join(".gitconfig"), &ws.proxy_url(), &platform, &ws.placeholder))
+}
+
+pub fn git_config(own: &Path, proxy: &str, platform: &str, placeholder: &str) -> String {
+    let own = own.to_string_lossy().replace('\\', "/");
+    let platform = platform.trim_end_matches('/');
+    format!(
+        "[include]\n\tpath = {own}\n[url \"{proxy}/git/\"]\n\tinsteadOf = {platform}/git/\n[credential \"{proxy}\"]\n\thelper =\n\thelper = \"!f() {{ test \\\"$1\\\" = get && echo username=openbuild && echo password={placeholder}; }}; f\"\n"
+    )
+}
+
+/// Ends the turn this computer holds.
+pub fn finish(ws: &Workspace, done: bool, error: Option<&str>) {
+    let Some(active) = ws.active.lock().unwrap().take() else { return };
+    if let Err(e) = turns::complete(&ws.desktop, &ws.tenant, &active.turn, done, error) {
+        log::warn!("turn complete: {e}");
+    }
+    ws.revision.fetch_add(1, Ordering::Relaxed);
+    if let Some(changed) = ws.on_change.lock().unwrap().as_ref() {
+        changed();
+    }
+}
+
+/// Watches OpenCode's events for the end of the running turn's work.
+pub fn watch_events(ws: Arc<Workspace>) {
+    std::thread::spawn(move || {
+        let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(5)).build();
+        loop {
+            if let Some((base, auth)) = ws.sidecar_base() {
+                match agent.get(&format!("{base}/api/event")).set("authorization", &auth).set("accept", "text/event-stream").call() {
+                    Ok(res) => {
+                        let reader = std::io::BufReader::new(res.into_reader());
+                        for line in std::io::BufRead::lines(reader) {
+                            let Ok(line) = line else { break };
+                            if let Some(data) = line.strip_prefix("data: ")
+                                && let Some((chat, done)) = execution_end(data)
+                                && ws.active.lock().unwrap().as_ref().is_some_and(|a| a.chat == chat)
+                            {
+                                finish(&ws, done, (!done).then_some("agent_failed"));
+                            }
+                        }
+                    }
+                    Err(e) => log::debug!("events: {e}"),
+                }
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
+/// The chat whose work ended, and whether it ended well (finished, or stopped by the person).
+pub fn execution_end(data: &str) -> Option<(String, bool)> {
+    let event: serde_json::Value = serde_json::from_str(data).ok()?;
+    let chat = event["data"]["sessionID"].as_str()?.to_string();
+    match event["type"].as_str()? {
+        "session.execution.succeeded" => Some((chat, true)),
+        "session.execution.interrupted" => Some((chat, event["data"]["reason"].as_str() == Some("user"))),
+        "session.execution.failed" => Some((chat, false)),
+        _ => None,
+    }
+}
+
+/// Keeps the claim of the running turn; stops the chat when the platform says so.
+pub fn keep_claims(ws: Arc<Workspace>) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(30));
+            let Some(active) = ws.active.lock().unwrap().clone() else { continue };
+            let stop = match turns::heartbeat(&ws.desktop, &ws.tenant, &active.turn) {
+                Ok(cancel) => cancel,
+                Err(openbase_desktop::ApiError::NotFound | openbase_desktop::ApiError::Status(409, _)) => true,
+                Err(e) => {
+                    log::warn!("heartbeat: {e}");
+                    false
+                }
+            };
+            if stop {
+                ws.active.lock().unwrap().take();
+                if let Some((base, auth)) = ws.sidecar_base()
+                    && let Err(e) =
+                        ws.local.post(&format!("{base}/api/session/{}/interrupt", active.chat)).set("authorization", &auth).send_json(json!({}))
+                {
+                    log::warn!("could not stop the chat: {e}");
+                }
+            }
+        }
+    });
+}
+
+fn reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        201 => "Created",
+        204 => "No Content",
+        301 => "Moved Permanently",
+        302 => "Found",
+        304 => "Not Modified",
+        307 => "Temporary Redirect",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        409 => "Conflict",
+        502 => "Bad Gateway",
+        503 => "Service Unavailable",
+        _ => "",
+    }
+}
+
+/// A response written to the connection itself, closed at its end, so streams (OpenCode's
+/// events, the model's tokens) reach the page as they come.
+fn head(out: &mut dyn Write, status: u16, headers: &[(String, String)]) -> std::io::Result<()> {
+    write!(out, "HTTP/1.1 {status} {}\r\n", reason(status))?;
+    for (k, v) in headers {
+        write!(out, "{k}: {v}\r\n")?;
+    }
+    write!(out, "connection: close\r\n\r\n")
+}
+
+fn respond(out: &mut dyn Write, status: u16, headers: &[(&str, &str)], body: &[u8]) -> std::io::Result<()> {
+    let mut all: Vec<(String, String)> = headers.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    all.push(("content-length".into(), body.len().to_string()));
+    head(out, status, &all)?;
+    out.write_all(body)?;
+    out.flush()
+}
+
+fn refuse(out: &mut dyn Write, status: u16, message: &str) -> std::io::Result<()> {
+    respond(out, status, &[("content-type", "application/json")], json!({ "error": message }).to_string().as_bytes())
+}
+
+fn opencode_error(out: &mut dyn Write, status: u16, tag: &str, message: &str) -> std::io::Result<()> {
+    respond(out, status, &[("content-type", "application/json")], json!({ "_tag": tag, "message": message }).to_string().as_bytes())
+}
+
+fn anthropic_error(out: &mut dyn Write, status: u16, message: &str) -> std::io::Result<()> {
+    let body = json!({ "type": "error", "error": { "type": if status == 409 { "invalid_request_error" } else { "api_error" }, "message": message } });
+    respond(out, status, &[("content-type", "application/json")], body.to_string().as_bytes())
+}
+
+fn response_of(sent: Result<ureq::Response, ureq::Error>) -> Result<ureq::Response, String> {
+    match sent {
+        Ok(r) | Err(ureq::Error::Status(_, r)) => Ok(r),
+        Err(ureq::Error::Transport(t)) => Err(t.to_string()),
+    }
+}
+
+fn response_headers(res: &ureq::Response, platform: Option<&str>) -> Vec<(String, String)> {
+    let mut headers = Vec::new();
+    for name in res.headers_names() {
+        if HOP_BY_HOP.contains(&name.as_str()) {
+            continue;
+        }
+        for value in res.all(&name) {
+            // The platform answers `/sdk/<name>.tgz` with the release's address, which the app's
+            // package.json keeps: the platform's own, never this run's proxy.
+            let value = match platform {
+                Some(base) if name == "location" && value.starts_with('/') => format!("{base}{value}"),
+                _ => value.to_string(),
+            };
+            headers.push((name.clone(), value));
+        }
+    }
+    headers
+}
+
+fn relay(sent: Result<ureq::Response, ureq::Error>, out: &mut dyn Write, platform: Option<&str>) -> std::io::Result<()> {
+    let res = match response_of(sent) {
+        Ok(r) => r,
+        Err(e) => return refuse(out, 502, &e),
+    };
+    head(out, res.status(), &response_headers(&res, platform))?;
+    let mut reader = res.into_reader();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            return out.flush();
+        }
+        out.write_all(&buf[..n])?;
+        out.flush()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_end_of_a_chats_work() {
+        assert_eq!(execution_end(r#"{"id":"e","type":"session.execution.succeeded","data":{"sessionID":"ses_1"}}"#), Some(("ses_1".into(), true)));
+        assert_eq!(
+            execution_end(r#"{"type":"session.execution.interrupted","data":{"sessionID":"ses_1","reason":"user"}}"#),
+            Some(("ses_1".into(), true))
+        );
+        assert_eq!(
+            execution_end(r#"{"type":"session.execution.interrupted","data":{"sessionID":"ses_1","reason":"shutdown"}}"#),
+            Some(("ses_1".into(), false))
+        );
+        assert_eq!(execution_end(r#"{"type":"session.execution.failed","data":{"sessionID":"ses_1","error":{}}}"#), Some(("ses_1".into(), false)));
+        assert_eq!(execution_end(r#"{"type":"session.execution.started","data":{"sessionID":"ses_1"}}"#), None);
+        assert_eq!(execution_end("not json"), None);
+    }
+
+    #[test]
+    fn git_reaches_the_platform_through_the_proxy() {
+        let config = git_config(Path::new("/home/mia/.gitconfig"), "http://127.0.0.1:4100", "https://app.openbase.one/", "obph_1");
+        assert!(config.contains("[url \"http://127.0.0.1:4100/git/\"]\n\tinsteadOf = https://app.openbase.one/git/\n"));
+        assert!(config.contains("[credential \"http://127.0.0.1:4100\"]"));
+        assert!(config.contains("password=obph_1"));
+        assert!(config.starts_with("[include]\n\tpath = /home/mia/.gitconfig\n"));
+    }
+
+    #[test]
+    fn openbase_json_names_the_platform() {
+        let dir = std::env::temp_dir().join(format!("openbuild-fix-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("openbase.json"), r#"{"app":"urlaub","tenant":"acme","platform":"http://127.0.0.1:4100"}"#).unwrap();
+        fix_platform(&dir, "http://127.0.0.1:4100", "https://app.openbase.one/").unwrap();
+        let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("openbase.json")).unwrap()).unwrap();
+        assert_eq!(value["platform"], "https://app.openbase.one");
+        assert_eq!(read_project(&dir), Some(("urlaub".into(), "acme".into())));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

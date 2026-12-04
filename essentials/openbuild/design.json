@@ -1,0 +1,21 @@
+{
+  "summary": "OpenBuild is OpenBase.one's edition of OpenCode, a coding agent, as a program on the person's computer that builds nothing but OpenBase.one apps. The person signs in through the OpenBase.one launcher and picks a workspace on the rail; each message they send in OpenBuild is a turn of an ordinary build session of that app, which the computer claims itself. The platform checks for every turn and every heartbeat that the person may build (admins always, members as far as an admin allows) and may manage the app, hands out a session key bound to the app and a model token, and books the model calls against the workspace credit. Publishing happens in OpenBase.one. The app on the web keeps no records; its page says what OpenBuild is and how to get it.",
+  "collections": {},
+  "actions": {},
+  "rules": [],
+  "scenarios": [
+    {
+      "id": "S1",
+      "given": "a member whom no admin allowed to build",
+      "when": "they open OpenBuild in that workspace",
+      "then": "OpenBuild says in their language that an admin has not allowed building for them, and their other workspaces stay usable"
+    },
+    {
+      "id": "S2",
+      "given": "the app's page in the App Store",
+      "when": "a member opens it",
+      "then": "the page says what OpenBuild does, who may build and that it installs with the launcher, in the member's language"
+    }
+  ],
+  "confirmed": true
+}

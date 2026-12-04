@@ -1,0 +1,6 @@
+node_modules
+dist
+.openbase
+desktop/.upstream
+desktop/.work
+desktop/.cache

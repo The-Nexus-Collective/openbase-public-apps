@@ -1,0 +1,6 @@
+{
+  "name": "OpenBuild",
+  "subtitle": "Build apps on your computer",
+  "description": "OpenBuild builds the apps of your workspace on your own computer. Describe what your team needs in your own words; a coding agent asks what it needs to know, builds an OpenBase.one app, tests it and shows it to you as it works. It installs with the OpenBase.one launcher, uses its sign-in and builds nothing but OpenBase.one apps. Admins always build; other members as far as an admin allows. Model costs come from the workspace credit. Based on OpenCode (MIT).",
+  "releaseNotes": "OpenBuild: build the apps of your workspace on your computer."
+}

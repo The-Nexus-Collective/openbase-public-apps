@@ -1,0 +1,6 @@
+{
+  "name": "OpenBuild",
+  "subtitle": "Buduj aplikacje na swoim komputerze",
+  "description": "OpenBuild buduje aplikacje twojej przestrzeni roboczej na twoim komputerze. Opisz, czego potrzebuje zespół; agent pyta o to, co musi wiedzieć, buduje aplikację OpenBase.one, testuje ją i ci ją pokazuje. Instaluje się z programem uruchamiającym OpenBase.one, korzysta z jego logowania i buduje tylko aplikacje OpenBase.one. Administratorzy budują zawsze, inni członkowie, jeśli administrator pozwoli. Koszty modeli pokrywa saldo przestrzeni. Oparte na OpenCode (MIT).",
+  "releaseNotes": "OpenBuild: buduj aplikacje swojej przestrzeni roboczej na komputerze."
+}

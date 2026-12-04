@@ -1,0 +1,147 @@
+//! The platform's side of a turn (apps/web/src/app/api/openbuild/turns): each message the person
+//! sends starts or continues their build session of the app and claims that turn for this
+//! computer, which then holds its session key and model token until the turn ends. Heartbeats
+//! keep the claim and ask whether the person may still build; a lost claim fails the turn.
+
+use openbase_desktop::i18n::t;
+use openbase_desktop::{ApiError, Desktop};
+use serde::Deserialize;
+use serde_json::json;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Turn {
+    pub session: TurnSession,
+    pub app: TurnApp,
+    pub tenant: TurnTenant,
+    pub turn: TurnId,
+    pub session_key: String,
+    pub model_token: String,
+    pub platform_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnSession {
+    pub model: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TurnApp {
+    pub slug: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TurnTenant {
+    pub slug: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TurnId {
+    pub id: String,
+    pub generation: u64,
+}
+
+/// Why no turn started, in the person's language.
+pub fn refusal(e: &ApiError) -> String {
+    match e {
+        ApiError::Forbidden => t(
+            "You may not build this app in this workspace. Admins decide who builds, under Admin → Builder keys.",
+            "Nie możesz budować tej aplikacji w tej przestrzeni roboczej. O tym, kto buduje, decydują administratorzy w Administracja → Klucze buildera.",
+            "Du darfst diese App in diesem Workspace nicht bauen. Wer bauen darf, legen Admins unter Admin → Builder-Keys fest.",
+            "Du kan ikke bygge denne appen i dette arbeidsområdet. Administratorer bestemmer hvem som bygger, under Admin → Byggenøkler.",
+        )
+        .to_string(),
+        ApiError::NotFound => t(
+            "This app is not in this workspace (anymore).",
+            "Tej aplikacji nie ma (już) w tej przestrzeni roboczej.",
+            "Diese App gibt es in diesem Workspace nicht (mehr).",
+            "Denne appen finnes ikke (lenger) i dette arbeidsområdet.",
+        )
+        .to_string(),
+        ApiError::Status(409, _) => t(
+            "This app is being built right now, in OpenBase.one or on another computer. Try again when that is done.",
+            "Ta aplikacja jest właśnie budowana, w OpenBase.one albo na innym komputerze. Spróbuj ponownie, gdy to się skończy.",
+            "An dieser App wird gerade gebaut, in OpenBase.one oder auf einem anderen Computer. Versuch es wieder, wenn das fertig ist.",
+            "Denne appen bygges akkurat nå, i OpenBase.one eller på en annen datamaskin. Prøv igjen når det er ferdig.",
+        )
+        .to_string(),
+        other => other.to_string(),
+    }
+}
+
+pub fn start(desktop: &Desktop, tenant: &str, text: &str, client_id: &str, app: Option<&str>) -> Result<Turn, ApiError> {
+    let mut body = json!({ "text": text, "clientId": client_id });
+    if let Some(slug) = app {
+        body["appSlug"] = json!(slug);
+    }
+    desktop.call(tenant, |api, token| api.call_json("POST", "/api/openbuild/turns", token, &body))
+}
+
+/// Keeps the claim; `true` when the turn has to stop (the right to build is gone, the session
+/// was stopped).
+pub fn heartbeat(desktop: &Desktop, tenant: &str, turn: &Turn) -> Result<bool, ApiError> {
+    #[derive(Deserialize)]
+    struct Out {
+        #[serde(default)]
+        cancel: bool,
+    }
+    let body = json!({ "generation": turn.turn.generation, "events": [] });
+    let out: Out =
+        desktop.call(tenant, |api, token| api.call_json("POST", &format!("/api/openbuild/turns/{}/heartbeat", turn.turn.id), token, &body))?;
+    Ok(out.cancel)
+}
+
+pub fn complete(desktop: &Desktop, tenant: &str, turn: &Turn, done: bool, error: Option<&str>) -> Result<(), ApiError> {
+    let mut body = json!({ "generation": turn.turn.generation, "status": if done { "done" } else { "failed" }, "events": [] });
+    if let Some(e) = error {
+        body["error"] = json!(e);
+    }
+    let _: serde_json::Value =
+        desktop.call(tenant, |api, token| api.call_json("POST", &format!("/api/openbuild/turns/{}/complete", turn.turn.id), token, &body))?;
+    Ok(())
+}
+
+/// A version 4 UUID, for the message's `clientId` (one per message: the platform takes a
+/// message once by it).
+pub fn uuid() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("system randomness");
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
+
+/// A secret for this run (the proxy's cookie, the placeholder key, OpenCode's password).
+pub fn secret() -> String {
+    let mut b = [0u8; 24];
+    getrandom::fill(&mut b).expect("system randomness");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_turn_reads_as_the_platform_writes_it() {
+        let wire = r#"{"session":{"id":"s1","model":"claude-opus-5-5","isNewApp":true,"locale":"de"},"app":{"slug":"urlaub","name":"Urlaub"},
+            "tenant":{"slug":"acme"},"turn":{"id":"t1","generation":2,"seq":1},"sessionKey":"obs_x","modelToken":"obm_y",
+            "platformUrl":"https://app.openbase.one","leaseSeconds":120,"recap":null}"#;
+        let turn: Turn = serde_json::from_str(wire).unwrap();
+        assert_eq!(turn.app.slug, "urlaub");
+        assert_eq!(turn.turn.generation, 2);
+        assert_eq!(turn.session.model, "claude-opus-5-5");
+        assert_eq!(turn.tenant.slug, "acme");
+    }
+
+    #[test]
+    fn uuids_are_version_4() {
+        let id = uuid();
+        assert_eq!(id.len(), 36);
+        assert_eq!(&id[14..15], "4");
+        assert!(matches!(&id[19..20], "8" | "9" | "a" | "b"));
+        assert_ne!(uuid(), id);
+    }
+}

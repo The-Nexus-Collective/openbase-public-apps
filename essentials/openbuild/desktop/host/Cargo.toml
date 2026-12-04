@@ -1,0 +1,23 @@
+[package]
+name = "openbuild-bridge"
+description = "OpenBuild's bridge: the OpenBase.one sign-in, the workspaces and one proxied OpenCode server per workspace, for OpenCode's desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "openbuild-bridge"
+path = "src/main.rs"
+
+[dependencies]
+openbase-desktop = { path = "../crates/openbase-desktop" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+env_logger = "0.11"
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+base64 = "0.22"
+getrandom = "0.3"
+dirs = "6"

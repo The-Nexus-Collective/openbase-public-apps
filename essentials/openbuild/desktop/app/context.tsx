@@ -1,0 +1,293 @@
+import { createContext, createEffect, createMemo, createResource, createSignal, on, untrack, useContext, type ParentProps } from "solid-js"
+import { useNavigate } from "@solidjs/router"
+import type { SessionInfo } from "@opencode/client/promise"
+import { SessionMessage } from "@opencode/schema/session-message"
+import {
+  openBuildBridge,
+  type AppListing,
+  type BridgeWorkspace,
+  type BuildableApp,
+  type OpenBuildBridge,
+} from "@opencode/gui-plugins/openbase/store"
+import { usePlatform } from "@/runtime/platform/platform"
+import { useGlobal } from "@/runtime/server/runtime"
+import { ServerConnection } from "@/runtime/server/registry"
+import { useLayout } from "@/shell/state/layout"
+import { useTabs } from "@/shell/tabs/tabs"
+import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
+
+const CURRENT_KEY = "openbuild.workspace"
+const CHATS_LIMIT = 30
+
+/** An app of the sidebar: one the platform lists, or a new app's folder before its first message. */
+export type AppEntry = {
+  key: string
+  name: string
+  app?: BuildableApp
+  directory?: string
+}
+
+function stored(): string | undefined {
+  try {
+    return localStorage.getItem(CURRENT_KEY) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+const folderKey = (path: string) => path.replace(/[\\/]+$/, "").replaceAll("\\", "/")
+
+function sameFolder(a: string | undefined, b: string | undefined): boolean {
+  return !!a && !!b && folderKey(a) === folderKey(b)
+}
+
+function createOpenBuild(bridge: OpenBuildBridge) {
+  const global = useGlobal()
+  const layout = useLayout()
+  const tabs = useTabs()
+  const navigate = useNavigate()
+  const sessions = createProjectSessionActions()
+  const platform = usePlatform()
+
+  const workspaces = () => bridge.state()?.workspaces ?? []
+  const [chosen, setChosen] = createSignal(stored())
+  const current = createMemo<BridgeWorkspace | undefined>(() => {
+    const list = workspaces()
+    return list.find((w) => w.tenant === chosen()) ?? list.find((w) => w.phase !== "stopped") ?? list[0]
+  })
+
+  const connOf = (tenant: string) =>
+    global.servers.list().find((conn) => ServerConnection.key(conn) === bridge.serverKey(tenant))
+  const conn = createMemo(() => {
+    const ws = current()
+    return ws ? connOf(ws.tenant) : undefined
+  })
+  const key = createMemo(() => {
+    const c = conn()
+    return c ? ServerConnection.key(c) : undefined
+  })
+  const server = createMemo(() => {
+    const k = key()
+    return k ? global.serverCtx(k) : undefined
+  })
+  const ready = () => current()?.phase === "ready" && !!server()
+
+  // The chosen workspace opens on its own; one that failed waits for the person to try again.
+  createEffect(
+    on(
+      () => current()?.tenant,
+      (tenant) => {
+        const ws = current()
+        if (tenant && ws?.phase === "stopped") void bridge.connect(tenant)
+      },
+    ),
+  )
+
+  const select = (tenant: string) => {
+    setChosen(tenant)
+    try {
+      localStorage.setItem(CURRENT_KEY, tenant)
+    } catch {
+      // The choice lasts for this window only.
+    }
+    const ws = workspaces().find((w) => w.tenant === tenant)
+    if (ws && ws.phase !== "ready" && ws.phase !== "starting") void bridge.connect(tenant)
+    navigate("/")
+  }
+
+  // A chat of another workspace (a notification, a restored tab) makes that workspace the current one.
+  createEffect(
+    on(
+      () => layout.route(),
+      (route) => {
+        if (route.type !== "session") return
+        const ws = untrack(workspaces).find((w) => bridge.serverKey(w.tenant) === route.server)
+        if (ws && ws.tenant !== untrack(current)?.tenant) setChosen(ws.tenant)
+      },
+    ),
+  )
+
+  const [reload, setReload] = createSignal(0)
+  const refresh = () => setReload((n) => n + 1)
+
+  const [listing] = createResource(
+    () => {
+      const ws = current()
+      return ws ? { tenant: ws.tenant, revision: ws.revision, reload: reload() } : undefined
+    },
+    async (input): Promise<AppListing & { tenant: string }> => ({ ...(await bridge.apps(input.tenant)), tenant: input.tenant }),
+  )
+  // The last listing stays while the next loads; another workspace's never shows.
+  const apps = createMemo(() => {
+    if (listing.error) return undefined
+    const list = listing.latest
+    return list && list.tenant === current()?.tenant ? list : undefined
+  })
+  const appsFailed = () => !!listing.error && !apps()
+
+  const entries = createMemo(() => {
+    const list = apps()
+    if (!list) return { building: [] as AppEntry[], published: [] as AppEntry[] }
+    const listed = list.apps.map((app): AppEntry => ({ key: `app:${app.slug}`, name: app.name, app, directory: app.directory }))
+    const drafts = list.drafts.map((draft): AppEntry => ({ key: `draft:${draft.directory}`, name: draft.name, directory: draft.directory }))
+    return {
+      building: [...drafts, ...listed.filter((entry) => !entry.app?.published)],
+      published: listed.filter((entry) => entry.app?.published),
+    }
+  })
+
+  const directory = createMemo(() => {
+    const route = layout.route()
+    if (route.type === "draft") {
+      const tab = tabs.store.find((item) => item.type === "draft" && item.draftID === route.draftID)
+      return tab?.type === "draft" ? tab.directory : undefined
+    }
+    if (route.type === "session") return global.serverCtx(route.server)?.data.session.get(route.sessionId)?.location.directory
+    return undefined
+  })
+
+  const [opening, setOpening] = createSignal<string>()
+  // An app's folder made a moment ago belongs to it before the next listing says so.
+  const [made, setMade] = createSignal<Record<string, string>>({})
+  const selected = createMemo(() => {
+    const dir = directory()
+    const all = [...entries().building, ...entries().published]
+    const madeKey = dir ? made()[folderKey(dir)] : undefined
+    return (
+      all.find((entry) => sameFolder(entry.directory, dir)) ??
+      all.find((entry) => entry.key === madeKey) ??
+      all.find((entry) => entry.key === opening())
+    )
+  })
+
+  const routeKey = () => {
+    const route = layout.route()
+    return route.type === "session" ? route.sessionId : route.type
+  }
+
+  const [chats] = createResource(
+    () => {
+      const dir = selected()?.directory
+      const ctx = server()
+      const ws = current()
+      return dir && ctx && ws ? { dir, ctx, revision: ws.revision, route: routeKey() } : undefined
+    },
+    // A server that is still starting has no chats yet; a rejected list must not reach the window's error page.
+    (input): Promise<SessionInfo[]> =>
+      input.ctx.sdk.api.session
+        .list({ directory: input.dir, parentID: null, limit: CHATS_LIMIT, order: "desc" })
+        .then((result) => result.data.filter((session) => !session.time.archived))
+        .catch(() => []),
+  )
+
+  const fail = (cause: unknown) => bridge.fail(cause)
+
+  const openChat = (session: SessionInfo) => {
+    const c = conn()
+    if (c) sessions.openProjectSession(c, session.location.directory, session)
+  }
+
+  const newChat = (dir: string, prompt?: string) => {
+    const k = key()
+    server()?.projects.touch(dir)
+    if (k) void tabs.newDraft({ server: k, directory: dir }, prompt)
+  }
+
+  const openFolder = async (dir: string) => {
+    const ctx = server()
+    if (!ctx) return
+    const latest = await ctx.sdk.api.session
+      .list({ directory: dir, parentID: null, limit: 1, order: "desc" })
+      .then((result) => result.data.find((session) => !session.time.archived))
+      .catch(() => undefined)
+    if (latest) openChat(latest)
+    else newChat(dir)
+  }
+
+  const open = async (entry: AppEntry) => {
+    const ws = current()
+    if (!ws || !ready()) return
+    setOpening(entry.key)
+    try {
+      const dir = entry.directory ?? (entry.app ? (await bridge.openApp(ws.tenant, entry.app.slug)).directory : undefined)
+      if (!dir) return
+      if (!entry.directory) {
+        setMade((known) => ({ ...known, [folderKey(dir)]: entry.key }))
+        refresh()
+      }
+      await openFolder(dir)
+    } catch (cause) {
+      fail(cause)
+    } finally {
+      setOpening(undefined)
+    }
+  }
+
+  /** A new app: its folder, and its first chat with the person's description, sent at once. */
+  const newApp = async (description?: string) => {
+    const ws = current()
+    const ctx = server()
+    const k = key()
+    if (!ws || !ctx || !k) return
+    try {
+      const { directory: dir } = await bridge.newApp(ws.tenant)
+      refresh()
+      const text = description?.trim()
+      if (!text) return newChat(dir)
+      ctx.projects.touch(dir)
+      const created = ctx.data.session.create({ location: { directory: dir } })
+      await created.request
+      const tab = tabs.addSessionTab({ server: k, sessionId: created.id })
+      tabs.select(tab)
+      await ctx.data.session.prompt({ sessionID: created.id, id: SessionMessage.ID.create(), delivery: "steer", text })
+    } catch (cause) {
+      fail(cause)
+    }
+  }
+
+  const manage = async (slug: string) => {
+    const ws = current()
+    if (!ws) return
+    try {
+      platform.openExternal(await bridge.manage(ws.tenant, slug))
+    } catch (cause) {
+      fail(cause)
+    }
+  }
+
+  return {
+    bridge,
+    manage,
+    workspaces,
+    current,
+    select,
+    ready,
+    server,
+    apps,
+    appsFailed,
+    opening,
+    entries,
+    refresh,
+    selected,
+    chats,
+    open,
+    openChat,
+    newChat,
+    newApp,
+    home: () => navigate("/"),
+  }
+}
+
+export type OpenBuild = ReturnType<typeof createOpenBuild>
+
+const context = createContext<OpenBuild>()
+
+export function OpenBuildProvider(props: ParentProps) {
+  const bridge = openBuildBridge()
+  if (!bridge) return props.children
+  return <context.Provider value={createOpenBuild(bridge)}>{props.children}</context.Provider>
+}
+
+export function useOpenBuild(): OpenBuild | undefined {
+  return useContext(context)
+}

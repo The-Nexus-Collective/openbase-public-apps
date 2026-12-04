@@ -1,0 +1,174 @@
+//! OpenCode's configuration in OpenBuild: one provider (OpenBase.one's model gateway, through the
+//! host), one MCP server (the openbase CLI), one agent, nothing shared, nothing updated, nothing
+//! of the computer's own OpenCode setup. It arrives as `OPENCODE_CONFIG_CONTENT`, which OpenCode
+//! merges after every file it finds, and OpenCode's own folders are the host's, per workspace.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+use crate::guard::{MODEL, MODEL_SMALL};
+
+pub struct Setup<'a> {
+    /// The host's proxy for this workspace (`http://127.0.0.1:<port>`).
+    pub proxy: &'a str,
+    /// The key OpenCode and the CLI send; the proxy swaps it for the real credentials.
+    pub placeholder: &'a str,
+    /// How to start the openbase CLI (the bundled Node and the CLI's entry).
+    pub cli: &'a [String],
+    /// The folder of the workspace's apps; OpenCode's tools stay in it.
+    pub root: &'a Path,
+    /// The person's language, for the agent's messages.
+    pub language: &'a str,
+}
+
+/// The agent's own prompt; the app's AGENTS.md (from the app template) holds the rest.
+fn system(language: &str) -> String {
+    format!(
+        "You build OpenBase.one apps for a person who is a domain expert, not a developer, on their own computer. \
+Each app is a folder of the current project folder with an openbase.json; read its AGENTS.md first and follow it. \
+The openbase MCP tools and the openbase CLI reach the app of the current turn. \
+Write everything the person reads in {language}, in plain words, without code or file names. \
+When you need to see a web application, use the browser; when it asks for a sign-in, let the person sign in there themselves and never ask for or type their passwords. \
+Before a large piece of work, such as rebuilding an existing application, write down the plan as the app's design and let the person confirm it. \
+You cannot publish: when the app is built and checked, tell them they can publish it in OpenBase.one, or ask an admin to."
+    )
+}
+
+pub fn opencode_config(s: &Setup) -> Value {
+    let deny_all_but = |action: &str, id: &str| {
+        vec![json!({ "action": action, "resource": "*", "effect": "deny" }), json!({ "action": action, "resource": id, "effect": "allow" })]
+    };
+    let mut policies = Vec::new();
+    policies.extend(deny_all_but("provider.use", "openbase"));
+    policies.extend(deny_all_but("mcp.use", "openbase"));
+    for action in ["plugin.use", "websearch.use", "integration.connect", "integration.use"] {
+        policies.push(json!({ "action": action, "resource": "*", "effect": "deny" }));
+    }
+    let root = s.root.to_string_lossy();
+    let command: Vec<String> = [s.cli, &["mcp".to_string()]].concat();
+    let model = |name: &str| json!({ "name": name, "limit": { "context": 200000, "output": 32000 } });
+    json!({
+        "model": format!("openbase/{MODEL}"),
+        "providers": {
+            "openbase": {
+                "name": "OpenBase.one",
+                "package": "@opencode/ai/providers/anthropic-compatible",
+                "settings": { "baseURL": format!("{}/llm/v1", s.proxy), "apiKey": s.placeholder },
+                "models": { MODEL: model("OpenBuild"), MODEL_SMALL: model("OpenBuild (small)") }
+            }
+        },
+        "policies": policies,
+        "permissions": [
+            { "action": "external_directory", "resource": "*", "effect": "deny" },
+            { "action": "external_directory", "resource": format!("{root}/**"), "effect": "allow" },
+            { "action": "webfetch", "resource": "*", "effect": "ask" },
+            { "action": "websearch", "resource": "*", "effect": "deny" }
+        ],
+        "mcp": {
+            "servers": {
+                "openbase": {
+                    "type": "local",
+                    "command": command,
+                    "environment": { "OPENBASE_URL": s.proxy, "OPENBASE_KEY": s.placeholder }
+                }
+            }
+        },
+        "plugins": [],
+        "share": "disabled",
+        "update": "disable",
+        "automations": false,
+        "lsp": false,
+        "default_agent": "openbase",
+        "agents": {
+            "openbase": { "description": "OpenBuild", "mode": "primary", "system": system(s.language) },
+            "build": { "disabled": true },
+            "plan": { "disabled": true }
+        }
+    })
+}
+
+/// OpenCode's environment: its folders are the host's, per workspace, so nothing of the
+/// computer's own OpenCode (providers, keys, plugins, sessions) reaches OpenBuild or the other way.
+pub fn opencode_env(state: &Path, config: &Value, password: &str, path: &str, s: &Setup) -> Vec<(String, String)> {
+    let dir = |name: &str| -> String { state.join(name).to_string_lossy().into_owned() };
+    vec![
+        ("XDG_CONFIG_HOME".into(), dir("config")),
+        ("XDG_DATA_HOME".into(), dir("data")),
+        ("XDG_CACHE_HOME".into(), dir("cache")),
+        ("XDG_STATE_HOME".into(), dir("state")),
+        ("OPENCODE_CONFIG_DIR".into(), dir("config/opencode")),
+        ("OPENCODE_CONFIG_CONTENT".into(), config.to_string()),
+        ("OPENCODE_DISABLE_PROJECT_CONFIG".into(), "1".into()),
+        ("OPENCODE_DISABLE_MODELS_FETCH".into(), "1".into()),
+        ("OPENCODE_DISABLE_FREE_MODELS".into(), "1".into()),
+        ("OPENCODE_DISABLE_AUTOUPDATE".into(), "1".into()),
+        ("OPENCODE_DISABLE_CLAUDE_CODE".into(), "1".into()),
+        ("OPENCODE_PASSWORD".into(), password.into()),
+        ("OPENBASE_URL".into(), s.proxy.into()),
+        ("OPENBASE_KEY".into(), s.placeholder.into()),
+        ("OPENBASE_HOME".into(), dir("openbase")),
+        ("GIT_CONFIG_GLOBAL".into(), dir("gitconfig")),
+        ("GIT_TERMINAL_PROMPT".into(), "0".into()),
+        ("PATH".into(), path.into()),
+    ]
+}
+
+/// The folder of a workspace's apps: `~/OpenBuild/<workspace slug>`. A slug is a safe file name
+/// already (lowercase letters, digits and dashes); anything else falls back to the tenant id.
+pub fn workspace_root(home: &Path, slug: &str, tenant_id: &str) -> PathBuf {
+    let safe = !slug.is_empty() && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    home.join("OpenBuild").join(if safe { slug } else { tenant_id })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup<'a>(cli: &'a [String], root: &'a Path) -> Setup<'a> {
+        Setup { proxy: "http://127.0.0.1:4100", placeholder: "ph", cli, root, language: "German" }
+    }
+
+    #[test]
+    fn only_openbase_provides_models_and_tools() {
+        let cli = vec!["/opt/node".to_string(), "/opt/cli/index.js".to_string()];
+        let config = opencode_config(&setup(&cli, Path::new("/home/mia/OpenBuild/Acme")));
+        assert_eq!(config["model"], "openbase/openbuild");
+        assert_eq!(config["providers"]["openbase"]["settings"]["baseURL"], "http://127.0.0.1:4100/llm/v1");
+        assert_eq!(config["providers"]["openbase"]["settings"]["apiKey"], "ph");
+        assert_eq!(config["providers"].as_object().unwrap().len(), 1);
+        let policies = config["policies"].as_array().unwrap();
+        assert!(policies.contains(&json!({ "action": "provider.use", "resource": "*", "effect": "deny" })));
+        assert!(policies.contains(&json!({ "action": "provider.use", "resource": "openbase", "effect": "allow" })));
+        assert!(policies.contains(&json!({ "action": "plugin.use", "resource": "*", "effect": "deny" })));
+        assert_eq!(config["mcp"]["servers"]["openbase"]["command"], json!(["/opt/node", "/opt/cli/index.js", "mcp"]));
+        assert_eq!(config["mcp"]["servers"]["openbase"]["environment"]["OPENBASE_KEY"], "ph");
+        assert_eq!(config["share"], "disabled");
+        assert_eq!(config["agents"]["build"]["disabled"], true);
+        assert_eq!(config["default_agent"], "openbase");
+        assert!(config["agents"]["openbase"]["system"].as_str().unwrap().contains("German"));
+        assert_eq!(config["permissions"][1]["resource"], "/home/mia/OpenBuild/Acme/**");
+        let permissions = config["permissions"].as_array().unwrap();
+        assert!(!permissions.iter().any(|p| p["action"] == "browser"));
+        assert!(permissions.contains(&json!({ "action": "webfetch", "resource": "*", "effect": "ask" })));
+    }
+
+    #[test]
+    fn opencode_keeps_to_the_hosts_folders() {
+        let cli = vec!["node".to_string()];
+        let s = setup(&cli, Path::new("/r"));
+        let env = opencode_env(Path::new("/state/t1"), &json!({}), "pw", "/bin", &s);
+        let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+        assert_eq!(get("XDG_CONFIG_HOME"), Some("/state/t1/config"));
+        assert_eq!(get("OPENCODE_DISABLE_PROJECT_CONFIG"), Some("1"));
+        assert_eq!(get("OPENCODE_PASSWORD"), Some("pw"));
+        assert_eq!(get("OPENBASE_KEY"), Some("ph"));
+    }
+
+    #[test]
+    fn a_workspace_has_a_folder_of_its_own() {
+        let home = Path::new("/home/mia");
+        assert_eq!(workspace_root(home, "acme", "t1"), Path::new("/home/mia/OpenBuild/acme"));
+        assert_eq!(workspace_root(home, "../x", "t1"), Path::new("/home/mia/OpenBuild/t1"));
+    }
+}

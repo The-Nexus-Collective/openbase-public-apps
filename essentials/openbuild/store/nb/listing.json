@@ -1,0 +1,6 @@
+{
+  "name": "OpenBuild",
+  "subtitle": "Bygg apper på datamaskinen din",
+  "description": "OpenBuild bygger appene i arbeidsområdet ditt på din egen datamaskin. Beskriv med egne ord hva teamet trenger; en kodeagent spør om det den må vite, bygger en OpenBase.one-app, tester den og viser den til deg. Den installeres med OpenBase.one-starteren, bruker innloggingen der og bygger bare OpenBase.one-apper. Administratorer bygger alltid, andre medlemmer så langt en administrator tillater. Modellkostnadene trekkes fra arbeidsområdets kreditt. Basert på OpenCode (MIT).",
+  "releaseNotes": "OpenBuild: bygg appene i arbeidsområdet ditt på datamaskinen."
+}

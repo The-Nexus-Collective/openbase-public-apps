@@ -1,0 +1,92 @@
+import { Schema } from "effect"
+import { Ipc } from "@opencode/plugin/gui"
+
+export const WorkspacePhase = Schema.Literals(["stopped", "starting", "ready", "failed"])
+
+/** A workspace of the person, as the bridge reports it (desktop/host/src/protocol.rs). */
+export const BridgeWorkspace = Schema.Struct({
+  tenant: Schema.String,
+  name: Schema.String,
+  /** `#rrggbb`, the same in every OpenBase.one program. */
+  color: Schema.String,
+  initials: Schema.String,
+  phase: WorkspacePhase,
+  /** Grows when a turn ended, which may have made or changed an app. */
+  revision: Schema.Number,
+  error: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
+  password: Schema.optional(Schema.String),
+  folder: Schema.optional(Schema.String),
+})
+
+export type BridgeWorkspace = typeof BridgeWorkspace.Type
+
+export const BridgePerson = Schema.Struct({ name: Schema.String, initials: Schema.String, color: Schema.String })
+
+export const BridgeState = Schema.Struct({
+  /** The bridge process runs; false while it starts again after it ended. */
+  running: Schema.Boolean,
+  signedIn: Schema.Boolean,
+  person: Schema.optional(BridgePerson),
+  /** A sign-in runs in the system browser. */
+  busy: Schema.Boolean,
+  /** OpenCode's name of the person's language in OpenBase.one. */
+  language: Schema.String,
+  workspaces: Schema.Array(BridgeWorkspace),
+})
+
+export type BridgeState = typeof BridgeState.Type
+
+const Tenant = Schema.Struct({ tenant: Schema.NonEmptyString })
+
+export const Directory = Schema.Struct({ directory: Schema.String })
+
+export const AppColor = Schema.Literals(["blue", "green", "orange", "red", "purple", "teal", "amber", "pink", "slate"])
+
+/** An app the person may build in the workspace (apps/web/src/lib/openbuild/apps.server.ts), with its folder here once it has one. */
+export const BuildableApp = Schema.Struct({
+  slug: Schema.String,
+  name: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  color: AppColor,
+  iconImage: Schema.NullOr(Schema.String),
+  published: Schema.Boolean,
+  hasPreview: Schema.Boolean,
+  directory: Schema.optional(Schema.String),
+  /** Where the person previews and publishes it on OpenBase.one. */
+  managePath: Schema.String,
+})
+
+export type BuildableApp = typeof BuildableApp.Type
+
+/** A new app's folder before its first message made the app. */
+export const DraftApp = Schema.Struct({ directory: Schema.String, name: Schema.String })
+
+export type DraftApp = typeof DraftApp.Type
+
+export const AppListing = Schema.Struct({
+  build: Schema.Struct({ canStart: Schema.Boolean, reason: Schema.NullOr(Schema.String) }),
+  apps: Schema.Array(BuildableApp),
+  drafts: Schema.Array(DraftApp),
+})
+
+export type AppListing = typeof AppListing.Type
+
+/** The person's OpenBase.one sign-in and workspaces, which main's bridge holds. */
+export const OpenBase = Ipc.define({
+  id: "openbase",
+  state: BridgeState,
+  methods: {
+    signIn: {},
+    addWorkspace: {},
+    signOut: {},
+    start: { input: Tenant },
+    stop: { input: Tenant },
+    newApp: { input: Tenant, output: Directory },
+    openFolder: { input: Tenant },
+    apps: { input: Tenant, output: AppListing },
+    openApp: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: Directory },
+    icon: { input: Schema.Struct({ tenant: Schema.NonEmptyString, sha: Schema.String }), output: Schema.String },
+    manage: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: Schema.String },
+  },
+})

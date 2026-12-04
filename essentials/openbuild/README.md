@@ -1,0 +1,35 @@
+# OpenBuild
+
+OpenCode's desktop app as an OpenBase.one program (ADR 0080). A person
+describes the app they need, and a coding agent on their own computer builds,
+tests and shows it. The person then publishes it in OpenBase.one, as with a
+hosted build session.
+
+The app on the web (`src/`) only says what OpenBuild is and where to get it.
+The program lives in `desktop/`:
+
+- `sync.sh` checks out OpenCode at the tag `openbase.app.ts` names and makes
+  OpenBuild's anchored edits.
+- `host/` holds the bridge (Rust). It signs in through the launcher, runs one
+  OpenCode server per workspace and guards it, and sends the model calls
+  through the platform's model gateway.
+- `plugin/` is the built-in OpenCode plugin. It starts the bridge, lists the
+  workspaces as OpenCode's servers, and holds OpenBuild's strings and
+  settings (technical view, account).
+- `app/` holds OpenBuild's own screens, copied into OpenCode's app by the
+  sync: the sign-in, the workspace rail, each workspace's apps with their
+  chats, the overview where a new app starts, and the titlebar with
+  "Preview & publish".
+- `build.sh <macos-universal|windows-x64> <out-dir>` builds the package, with
+  Node.js, the `openbase` CLI and git bundled. `universal.mjs` joins the two
+  macOS builds.
+- `brand/` holds the program icons (`desktop/craft-icons.sh essentials/openbuild openbuild`).
+
+Admins may always build. Admins choose which members may build, in the same setting as hosted
+building: nobody, everyone, or named groups and people.
+
+It speaks English, German, Polish and Norwegian, in the language each person
+chose in OpenBase.one. OpenBuild's own screens are complete in all four; a
+few of OpenCode's strings stay English where OpenCode has no translation yet.
+
+Experimental.
