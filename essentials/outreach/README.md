@@ -72,7 +72,7 @@ About 35 mailboxes at 30 a day give roughly 1,000 emails a day once all are ramp
 2. Install Playbooks and Pipeline (the GTM bundle) and create a market there with its time zone, consent basis and postal address.
 3. In **Pipeline**, give `cold_step_1` (or the proposal kind a sequence uses) a trust policy that approves automatically, with a daily cap of at least the planned volume (for example 1,000). Without it, every email waits for a person to approve it in Pipeline.
 4. Grant Outreach read access to Playbooks and Pipeline, call access to Pipeline's `propose` and `proposalStatus`, and add Outreach to the apps allowed to report outcomes and fetch briefings in Playbooks' permissions, so the autopilot can read leads, the market briefing (product profile, confirmed facts, lessons) and approvals while nobody is signed in.
-5. Create a sequence, add a whole market or a selection of leads, and turn the autopilot on in Settings.
+5. Preview 2–3 sample emails for real Pipeline leads (`previewDraft`) to check tone, style and length, then create the sequence, add a whole market or a selection of leads, and turn the autopilot on in Settings.
 
 ## Known limits
 

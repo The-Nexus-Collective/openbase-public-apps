@@ -5,6 +5,7 @@ import {
   CONTINUE_MS,
   draftEnrollmentStep,
   loadCapacity,
+  previewSequenceDraft,
   REPLY_TICK_MS,
   REPLY_TIMER,
   runReplyPass,
@@ -279,7 +280,7 @@ const createSequence = defineAction(
     effect: 'write',
     title: 'Add outreach sequence',
     description:
-      'Adds a multi-step cold email and follow-up sequence in Outreach for an existing Playbooks market and reviewed messaging angle (does not create a market), with sending hours and weekdays in the market time zone. Get market and message refs from formChoices.',
+      'Adds a multi-step cold email and follow-up sequence in Outreach for an existing Playbooks market and reviewed messaging angle (does not create a market), with sending hours and weekdays in the market time zone. Get market and message refs from formChoices. When setting up a first sequence, preview 2–3 sample emails for real leads with previewDraft first so the person can review tone, style and length before saving.',
     input: {
       name: f.string({ required: true, maxLength: 160, label: 'Sequence name' }),
       market: f.string({
@@ -517,6 +518,67 @@ const enrollChoices = defineAction(
     const seq = await ctx.db.collection('sequences').get(input.sequence)
     if (!seq) throw new OpenBaseError(404, 'not_found', 'Sequence not found.')
     return { leads: await marketLeadChoices(ctx, seq) }
+  },
+)
+
+const previewDraft = defineAction(
+  app,
+  {
+    // Writes nothing, but drafting runs a paid AI call and reads other apps through os.formats.call, which a read-only session refuses.
+    effect: 'write',
+    title: 'Preview sample outreach email',
+    description:
+      'Generates a sample outreach email for one real Pipeline lead using the exact same drafter, Playbooks market briefing, messaging angle, Company Brain knowledge and lead dossier that live sequences use — without creating a sequence, enrolling the lead, submitting a proposal or sending anything. Use this on 2–3 real leads from formChoices during first-time sequence setup so the person can review tone, style and length before calling createSequence.',
+    input: {
+      leadRef: f.string({
+        required: true,
+        maxLength: 300,
+        label: 'Lead ref',
+        description: 'Pipeline lead ref to write a sample email for (from formChoices or enrollChoices).',
+      }),
+      market: f.string({
+        maxLength: 300,
+        label: 'Market',
+        description: 'Playbooks market ref (from formChoices). Required when sequence is omitted.',
+      }),
+      message: f.string({
+        maxLength: 300,
+        label: 'Messaging angle',
+        description: 'Optional Playbooks messaging angle ref (from formChoices).',
+      }),
+      sequence: f.string({
+        maxLength: 100,
+        label: 'Sequence ID',
+        description: 'Optional existing sequence ID; supplies market, messaging angle, step count and step instructions unless overridden.',
+      }),
+      step: f.number({
+        integer: true,
+        min: 1,
+        max: 6,
+        label: 'Step number',
+        description: 'Which sequence step to preview (default 1).',
+      }),
+      stepCount: f.number({
+        integer: true,
+        min: 1,
+        max: 6,
+        label: 'Total steps',
+        description: 'Planned number of steps in the sequence (default 3).',
+      }),
+      stepBriefs: f.text({
+        maxLength: 6_000,
+        label: 'Step instructions',
+        description: 'Draft step instructions and tone/length guidance to test (required when sequence is omitted).',
+      }),
+      senderName: f.string({
+        maxLength: 160,
+        label: 'Sender name',
+        description: 'Optional sender display name; defaults to an active mailbox or the signed-in person.',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    return previewSequenceDraft(ctx, input)
   },
 )
 
@@ -966,13 +1028,13 @@ const setupStatus = defineAction(
         missing.push(
           `No active outreach sequence yet for ${uncovered.map((m) => str(m.name) || str(m.code) || String(m.ref)).join(', ')}.`,
         )
-        setNext('Run formChoices to get market and reviewed angle refs, then run createSequence for each missing market.')
+        setNext('Run formChoices to get market, reviewed angle and lead refs, preview 2–3 sample emails with previewDraft so the person can review tone and style, then run createSequence once they confirm.')
       }
     } else if (activeSequences.length > 0) {
       done.push(`${activeSequences.length} active outreach sequence${activeSequences.length === 1 ? '' : 's'} configured.`)
     } else {
       missing.push('No active outreach sequence exists yet.')
-      setNext('Run formChoices to get market and reviewed angle refs, then run createSequence.')
+      setNext('Run formChoices to get market, reviewed angle and lead refs, preview 2–3 sample emails with previewDraft so the person can review tone and style, then run createSequence once they confirm.')
     }
 
     // 4. Sending hours
@@ -2024,6 +2086,7 @@ export const actions = {
   enrollLead,
   enrollLeads,
   enrollChoices,
+  previewDraft,
   draftStep,
   sendApprovedEmail,
   pollReplies,

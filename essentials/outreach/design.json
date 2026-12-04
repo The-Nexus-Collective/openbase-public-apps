@@ -1176,6 +1176,10 @@
       "effect": "read",
       "description": "Overview of automatic sending: emails sent in the last 24 hours against today's capacity, the queue of due and waiting steps, each mailbox's health and warmup ramp, and recent replies and bounces."
     },
+    "previewDraft": {
+      "effect": "read",
+      "description": "Generates a sample outreach email for one real Pipeline lead using the same drafter, Playbooks market briefing, messaging angle and dossier that live sequences use — without saving, enrolling, proposing or sending anything."
+    },
     "queueWarmEmail": {
       "effect": "write",
       "description": "Queues a 1:1 warm workspace mailbox email for an opt-in, inbound or customer lead (never cold opt_out)."
@@ -1613,6 +1617,17 @@
       "given": "an Outreach workspace before and after mailboxes complete OAuth, every market has a sequence, autopilot is switched on, and capacity is reported",
       "when": "an operator calls setupStatus before and after completing those setup steps",
       "then": "setupStatus returns ordered done and missing checklists with nextStep pointing to the next setup action or screen until all items are complete"
+    },
+    {
+      "id": "S20",
+      "rule": "R4",
+      "covers": [
+        "previewDraft"
+      ],
+      "expect": "allowed",
+      "given": "a Playbooks market, messaging angle and real Pipeline lead with dossier facts before any sequence exists",
+      "when": "an operator previews step 1, a follow-up step, a no-fit lead and a cross-market lead via previewDraft",
+      "then": "grounded sample emails and no-fit results are returned with zero sequences, enrollments, proposals or send logs created, and cross-market previews are refused"
     }
   ],
   "answers": {},

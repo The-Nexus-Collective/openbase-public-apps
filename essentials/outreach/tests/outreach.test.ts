@@ -1427,4 +1427,277 @@ describe('sending hours, spacing and the warmup ramp', () => {
       expect(requestsSent).toBeLessThanOrEqual(2)
     }
   })
+
+  it('[S20] previews grounded sample emails for real leads without creating sequences, enrollments, proposals or sending mail', async () => {
+    const adm = admin()
+    const op = operator()
+
+    const beforeSeqs = (await adm.collection('sequences').list({ limit: 200 })).length
+    const beforeEnrs = (await adm.collection('enrollments').list({ limit: 200 })).length
+    const beforeFacts = (await adm.collection('draftFacts').list({ limit: 200 })).length
+    const beforeLogs = (await adm.collection('sendLog').list({ limit: 200 })).length
+
+    const MARKET_PREVIEW_ID = '91111111-1111-4111-8111-111111111111'
+    const MARKET_OTHER_ID = '92222222-2222-4222-8222-222222222222'
+    const MSG_PREVIEW_ID = '93333333-3333-4333-8333-333333333333'
+    const ACC_PREVIEW_ID = '94444444-4444-4444-8444-444444444444'
+    const LEAD_PREVIEW_ID = '95555555-5555-4555-8555-555555555555'
+    const LEAD_OTHER_ID = '96666666-6666-4666-8666-666666666666'
+
+    const markets = await fakeHolder('market@1', {
+      name: 'Playbooks',
+      records: [
+        {
+          id: MARKET_PREVIEW_ID,
+          name: 'US-OUTREACH',
+          code: 'US-OUTREACH',
+          language: 'en',
+          timeZone: 'America/New_York',
+          contactBasis: 'opt_out',
+          postalAddress: '100 Main St, Austin, TX 78701',
+        },
+        {
+          id: MARKET_OTHER_ID,
+          name: 'DACH',
+          code: 'DE',
+          language: 'de',
+          timeZone: 'Europe/Berlin',
+          contactBasis: 'consent_required',
+        },
+      ],
+      answers: {
+        getBriefing: {
+          result: {
+            id: `market@1:00000000-0000-4000-8000-000000000000:${MARKET_PREVIEW_ID}`,
+            code: 'US-OUTREACH',
+            name: 'US-OUTREACH',
+            language: 'en',
+            productName: 'OpenBase.one',
+            productProfileStatus: 'ready',
+            productProfile: 'Company operating system where domain experts own their software.',
+            facts: [],
+            lessons: [],
+          },
+        },
+      },
+    })
+    // Re-seed briefing with the actual fake holder ref for market@1.
+    await fakeHolder('market@1', {
+      name: 'Playbooks',
+      records: [
+        {
+          id: MARKET_PREVIEW_ID,
+          name: 'US-OUTREACH',
+          code: 'US-OUTREACH',
+          language: 'en',
+          timeZone: 'America/New_York',
+          contactBasis: 'opt_out',
+          postalAddress: '100 Main St, Austin, TX 78701',
+        },
+        {
+          id: MARKET_OTHER_ID,
+          name: 'DACH',
+          code: 'DE',
+          language: 'de',
+          timeZone: 'Europe/Berlin',
+          contactBasis: 'consent_required',
+        },
+      ],
+      answers: marketBriefingAnswer(markets.refs[0]!, 'US-OUTREACH', 'US-OUTREACH', 'en'),
+    })
+
+    const messages = await fakeHolder('message@1', {
+      name: 'Playbooks',
+      records: [
+        {
+          id: MSG_PREVIEW_ID,
+          market: markets.refs[0],
+          name: 'Own your software, not more seats',
+          hypothesis: 'Operations leaders are tired of paying per-seat SaaS taxes for rigid tools.',
+          claims: 'Build internal apps in hours with tenant isolation built in.',
+        },
+      ],
+    })
+
+    const accounts = await fakeHolder('account@1', {
+      name: 'Pipeline',
+      records: [
+        {
+          id: ACC_PREVIEW_ID,
+          name: 'Cascade Freight',
+          domain: 'cascadefreight.example',
+          market: markets.refs[0],
+          summary: 'Regional multi-branch logistics operator.',
+        },
+      ],
+    })
+
+    const leads = await fakeHolder('lead@1', {
+      name: 'Pipeline',
+      records: [
+        {
+          id: LEAD_PREVIEW_ID,
+          email: 'morgan@cascadefreight.example',
+          name: 'Morgan Shaw',
+          account: accounts.refs[0],
+          market: markets.refs[0],
+          jobTitle: 'VP Operations',
+          role: 'decision_maker',
+          basis: 'opt_out',
+          suppressionState: 'active',
+        },
+        {
+          id: LEAD_OTHER_ID,
+          email: 'klaus@beispiel.example',
+          name: 'Klaus Weber',
+          market: markets.refs[1],
+          basis: 'consent',
+          suppressionState: 'active',
+        },
+      ],
+      answers: {
+        dossier: { result: { id: `lead@1:${accounts.holder.app}:${LEAD_PREVIEW_ID}`, facts: [SAMPLE_DOSSIER_FACT] } },
+      },
+    })
+    // Re-seed lead@1 dossier answer with the actual lead ref.
+    await fakeHolder('lead@1', {
+      name: 'Pipeline',
+      records: [
+        {
+          id: LEAD_PREVIEW_ID,
+          email: 'morgan@cascadefreight.example',
+          name: 'Morgan Shaw',
+          account: accounts.refs[0],
+          market: markets.refs[0],
+          jobTitle: 'VP Operations',
+          role: 'decision_maker',
+          basis: 'opt_out',
+          suppressionState: 'active',
+        },
+        {
+          id: LEAD_OTHER_ID,
+          email: 'klaus@beispiel.example',
+          name: 'Klaus Weber',
+          market: markets.refs[1],
+          basis: 'consent',
+          suppressionState: 'active',
+        },
+      ],
+      answers: baseLeadAnswers('unused-preview-prop', leads.refs[0]!),
+    })
+
+    await adm.ai.script(
+      [
+        {
+          text: JSON.stringify({
+            subject: 'Owning your ops software at Cascade Freight',
+            body: 'Hi Morgan,\n\nSaw Cascade Freight runs multi-branch regional operations across North America. Instead of adding more per-seat tools, teams are running their own internal apps on one platform.\n\nWorth a quick look next week?',
+            rationale: 'Grounded in multi-branch regional operations fact [F1].',
+            usedFactIndices: [1],
+          }),
+        },
+        {
+          text: JSON.stringify({
+            subject: 'Quick follow-up for Cascade Freight',
+            body: 'Hi Morgan,\n\nWanted to share one concrete example of how ops teams replace scattered spreadsheets without per-seat licenses. Open to a 10-minute walkthrough?',
+            rationale: 'Concise step 2 follow-up.',
+            usedFactIndices: [],
+          }),
+        },
+        {
+          text: JSON.stringify({
+            noFit: true,
+            noFitReason: 'Company falls outside confirmed ICP.',
+          }),
+        },
+      ],
+      { reset: true },
+    )
+
+    // 1. Step 1 preview before any sequence is created.
+    const step1 = (await op.action('previewDraft', {
+      leadRef: leads.refs[0],
+      market: markets.refs[0],
+      message: messages.refs[0],
+      stepBriefs: 'Step 1: short, plain-text opener under 110 words.',
+      stepCount: 3,
+      senderName: 'Alex Morgan',
+    })) as {
+      preview: boolean
+      saved: boolean
+      noFit: boolean
+      step: number
+      stepCount: number
+      recipient: { ref: string; name: string; email: string | null; company: string | null }
+      market: string
+      angle: string | null
+      subject: string
+      body: string
+      usedFacts: Array<{ kind: string; text: string }>
+      dossierFactsAvailable: number
+    }
+
+    expect(step1.preview).toBe(true)
+    expect(step1.saved).toBe(false)
+    expect(step1.noFit).toBe(false)
+    expect(step1.step).toBe(1)
+    expect(step1.stepCount).toBe(3)
+    expect(step1.recipient).toEqual({
+      ref: leads.refs[0],
+      name: 'Morgan Shaw',
+      email: 'morgan@cascadefreight.example',
+      company: 'Cascade Freight',
+    })
+    expect(step1.market).toBe('US-OUTREACH')
+    expect(step1.angle).toBe('Own your software, not more seats')
+    expect(step1.subject).toBe('Owning your ops software at Cascade Freight')
+    expect(step1.body).toContain('Hi Morgan,')
+    expect(step1.body).toContain('100 Main St, Austin, TX 78701')
+    expect(step1.body).toContain('unsubscribe')
+    expect(step1.usedFacts).toHaveLength(1)
+    expect(step1.usedFacts[0]?.text).toBe(SAMPLE_DOSSIER_FACT.text)
+    expect(step1.dossierFactsAvailable).toBe(1)
+
+    // 2. Step 2 follow-up preview.
+    const step2 = (await op.action('previewDraft', {
+      leadRef: leads.refs[0],
+      market: markets.refs[0],
+      message: messages.refs[0],
+      stepBriefs: 'Step 2: brief follow-up with a new angle.',
+      step: 2,
+      stepCount: 3,
+    })) as { preview: boolean; saved: boolean; noFit: boolean; step: number; subject: string }
+    expect(step2.preview).toBe(true)
+    expect(step2.saved).toBe(false)
+    expect(step2.noFit).toBe(false)
+    expect(step2.step).toBe(2)
+    expect(step2.subject).toBe('Quick follow-up for Cascade Freight')
+
+    // 3. No-fit preview returns cleanly without throwing or writing.
+    const noFit = (await op.action('previewDraft', {
+      leadRef: leads.refs[0],
+      market: markets.refs[0],
+      stepBriefs: 'Step 1: concise opener.',
+    })) as { preview: boolean; saved: boolean; noFit: boolean; reason: string }
+    expect(noFit.preview).toBe(true)
+    expect(noFit.saved).toBe(false)
+    expect(noFit.noFit).toBe(true)
+    expect(noFit.reason).toContain('ICP')
+
+    // 4. Refuses lead from another market and missing required inputs when sequence is omitted.
+    await expect(
+      op.action('previewDraft', {
+        leadRef: leads.refs[1],
+        market: markets.refs[0],
+        stepBriefs: 'Step 1',
+      }),
+    ).rejects.toThrow(/different market/i)
+    await expect(op.action('previewDraft', { leadRef: leads.refs[0] })).rejects.toThrow(/market/i)
+
+    // 5. Verify zero side effects in Outreach collections.
+    expect((await adm.collection('sequences').list({ limit: 200 })).length).toBe(beforeSeqs)
+    expect((await adm.collection('enrollments').list({ limit: 200 })).length).toBe(beforeEnrs)
+    expect((await adm.collection('draftFacts').list({ limit: 200 })).length).toBe(beforeFacts)
+    expect((await adm.collection('sendLog').list({ limit: 200 })).length).toBe(beforeLogs)
+  })
 })

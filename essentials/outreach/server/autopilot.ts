@@ -10,6 +10,7 @@ import {
   extractAllowedLinks,
   fetchLeadDossierWithStatus,
   fetchMarketBriefingWithStatus,
+  isMessageRef,
   parseDraftOutput,
   validateAngleRecord,
 } from './drafter'
@@ -420,6 +421,220 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
       .catch(() => null)
   }
   return { outcome: 'drafted', enrollment: drafted, proposalStatus, proposalId: proposed.proposalId, usedFacts: parsed.usedFacts }
+}
+
+export type PreviewDraftInput = {
+  leadRef: string
+  market?: string | null
+  message?: string | null
+  sequence?: string | null
+  step?: number | null
+  stepCount?: number | null
+  stepBriefs?: string | null
+  senderName?: string | null
+}
+
+export type PreviewDraftResult =
+  | {
+      preview: true
+      saved: false
+      noFit: true
+      reason: string
+      step: number
+      stepCount: number
+      recipient: { ref: string; name: string; email: string | null; company: string | null }
+      market: string
+      language: string
+      angle: string | null
+      angleState: string | null
+      dossierFactsAvailable: number
+    }
+  | {
+      preview: true
+      saved: false
+      noFit: false
+      step: number
+      stepCount: number
+      recipient: { ref: string; name: string; email: string | null; company: string | null }
+      market: string
+      language: string
+      angle: string | null
+      angleState: string | null
+      subject: string
+      body: string
+      rationale: string
+      usedFacts: UsedDossierFact[]
+      dossierFactsAvailable: number
+    }
+
+/**
+ * Generates a read-only sample email for one real Pipeline lead using the exact
+ * same drafter, briefing, messaging angle, knowledge and dossier inputs as live
+ * sequences — writing nothing to Outreach or Pipeline and sending nothing.
+ */
+export async function previewSequenceDraft(ctx: Ctx, input: PreviewDraftInput): Promise<PreviewDraftResult> {
+  const seq = input.sequence ? await ctx.db.collection('sequences').get(input.sequence) : null
+  if (input.sequence && !seq) throw new OpenBaseError(404, 'not_found', 'Sequence not found.')
+
+  const marketRef = input.market?.trim() || seq?.market || ''
+  if (!marketRef) throw new OpenBaseError(400, 'missing_market', 'Provide a Playbooks market ref or an existing sequence ID.')
+
+  const messageRef = input.message !== undefined ? input.message?.trim() || null : (seq?.message ?? null)
+  const stepBriefs = input.stepBriefs?.trim() || seq?.stepBriefs || ''
+  if (!stepBriefs) throw new OpenBaseError(400, 'missing_brief', 'Provide step instructions (stepBriefs) or an existing sequence ID.')
+
+  const stepCount = input.stepCount ?? seq?.stepCount ?? 3
+  const step = input.step ?? 1
+  if (step > stepCount) throw new OpenBaseError(400, 'invalid_step', `Step ${step} exceeds the sequence's ${stepCount} steps.`)
+
+  const [leadRec, marketRec, messageRec, briefingRes, dossierRes, boxes] = await Promise.all([
+    readRecord(ctx, input.leadRef),
+    readRecord(ctx, marketRef),
+    messageRef ? readRecord(ctx, messageRef) : Promise.resolve(null),
+    fetchMarketBriefingWithStatus(ctx, marketRef, false),
+    fetchLeadDossierWithStatus(ctx, input.leadRef),
+    ctx.db.collection('mailboxes').list({ limit: 20 }).catch(() => []),
+  ])
+
+  if (!leadRec) throw new OpenBaseError(404, 'not_found', 'Lead could not be read from Pipeline (lead@1).')
+  if (!marketRec) throw new OpenBaseError(404, 'not_found', 'Market could not be read from Playbooks (market@1).')
+
+  if (messageRef) {
+    if (!isMessageRef(messageRef) || !messageRec) {
+      throw new OpenBaseError(404, 'not_found', 'Messaging angle could not be read from Playbooks (message@1).')
+    }
+    const angleMarket = str(messageRec.market)
+    if (angleMarket && angleMarket !== marketRef) {
+      throw new OpenBaseError(409, 'market_mismatch', 'Messaging angle belongs to a different market.')
+    }
+    if (messageRec.state === 'stopped') {
+      throw new OpenBaseError(409, 'angle_stopped', 'Messaging angle is stopped and cannot be used for outreach.')
+    }
+  }
+
+  const leadMarket = str(leadRec.market)
+  if (leadMarket && leadMarket !== marketRef) {
+    throw new OpenBaseError(409, 'market_mismatch', 'Lead belongs to a different market.')
+  }
+
+  const accountRef = str(leadRec.account)
+  const accountRec = accountRef ? await readRecord(ctx, accountRef) : null
+
+  const briefing = briefingRes.status === 'ok' ? briefingRes.briefing : null
+  const dossierFacts = dossierRes.status === 'ok' ? dossierRes.facts : []
+
+  const language = seq?.marketLanguage || briefing?.language || str(marketRec.language) || 'en'
+  const postalAddress = seq?.postalAddress || str(marketRec.postalAddress)
+  const marketName = seq?.marketName || briefing?.name || str(marketRec.name) || 'Target market'
+  const angle = angleFromRecord(messageRec)
+  const angleState = messageRec ? str(messageRec.state) || null : null
+  const allowedLinks = extractAllowedLinks(briefing, stepBriefs)
+  const ctaGuidance = allowedLinks.length > 0 ? allowedLinks.map((u) => `- ${u}`).join('\n') : ''
+
+  const sampleMailbox = boxes.find((b) => b.status === 'active') ?? boxes[0] ?? null
+  const senderName = input.senderName?.trim() || sampleMailbox?.senderName || 'Sender'
+  const senderAddress = sampleMailbox?.address || ''
+  const signature = sampleMailbox?.signature ?? undefined
+
+  const recipientEmail = normalizeEmail(str(leadRec.email)) || null
+  const recipientName = str(leadRec.name).trim() || recipientEmail || 'Recipient'
+  const accountName = str(accountRec?.name)
+
+  let knowledgeExcerpts = ''
+  const searchQuery = (str(messageRec?.name) || briefing?.productName || str(marketRec.product) || seq?.name || marketName).slice(0, 200)
+  const kb = await callContract<{ hits?: { title: string; excerpt?: string }[] }>(ctx, 'knowledge@1', 'search', { query: searchQuery, limit: 3 }).catch(() => null)
+  if (kb?.hits?.length) knowledgeExcerpts = kb.hits.map((h) => `- ${h.title}: ${h.excerpt ?? ''}`).join('\n')
+
+  const now = new Date()
+  let system: string
+  let prompt: string
+
+  if (step <= 1) {
+    const promptIn = {
+      now,
+      senderName,
+      senderAddress,
+      marketName,
+      language,
+      stepCount,
+      stepBriefs,
+      briefing,
+      angle,
+      dossierFacts,
+      knowledgeExcerpts,
+      recipientName,
+      recipientJobTitle: str(leadRec.jobTitle),
+      recipientRole: str(leadRec.role),
+      accountName,
+      accountDomain: str(accountRec?.domain),
+      accountSummary: str(accountRec?.summary),
+      ctaGuidance,
+    }
+    system = buildFirstTouchSystemPrompt(promptIn)
+    prompt = buildFirstTouchUserPrompt(promptIn)
+  } else {
+    const promptIn = {
+      now,
+      senderName,
+      marketName,
+      language,
+      currentStep: step,
+      stepCount,
+      stepBriefs,
+      briefing,
+      angle,
+      dossierFacts,
+      priorTouches: [],
+      recipientName,
+      accountName,
+      ctaGuidance,
+    }
+    system = buildFollowupSystemPrompt(promptIn)
+    prompt = buildFollowupUserPrompt(promptIn)
+  }
+
+  const aiRes = await ctx.ai.text({ model: MODEL, system, prompt, output: 'json', temperature: 0.2, maxTokens: 900 })
+  const parsed = parseDraftOutput(aiRes.text, dossierFacts, {
+    subject: `${angle?.name || marketName} — step ${step}`,
+    rationale: `Preview step ${step} of ${stepCount}`,
+  })
+
+  const recipient = { ref: input.leadRef, name: recipientName, email: recipientEmail, company: accountName || null }
+  if (parsed.kind === 'no_fit') {
+    return {
+      preview: true,
+      saved: false,
+      noFit: true,
+      reason: parsed.reason,
+      step,
+      stepCount,
+      recipient,
+      market: marketName,
+      language,
+      angle: angle?.name ?? null,
+      angleState,
+      dossierFactsAvailable: dossierFacts.length,
+    }
+  }
+
+  const fullBody = `${parsed.body}\n\n--\n${footerFor({ postalAddress, marketLanguage: language }, { senderName, signature })}`
+  return {
+    preview: true,
+    saved: false,
+    noFit: false,
+    step,
+    stepCount,
+    recipient,
+    market: marketName,
+    language,
+    angle: angle?.name ?? null,
+    angleState,
+    subject: parsed.subject,
+    body: fullBody,
+    rationale: parsed.rationale,
+    usedFacts: parsed.usedFacts,
+    dossierFactsAvailable: dossierFacts.length,
+  }
 }
 
 // ---------------------------------------------------------------- approval gate
