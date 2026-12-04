@@ -258,6 +258,8 @@
   "skippedCount": "Utelatt: {count} (har allerede fravær da, eller ingen konto)",
   "everyone": "Alle",
   "teamFilter": "Vis",
+  "department": "Avdeling eller team",
+  "allDepartments": "Alle avdelinger",
   "followsIllness": "Følger en tidligere sykdom",
   "colour": "Farge",
   "colourNone": "Standard",

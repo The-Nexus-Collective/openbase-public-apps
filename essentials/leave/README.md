@@ -28,7 +28,8 @@ Till releases it. What it does and why is in
   note as a photo or PDF (`sendCertificate`); only they and HR (leave,
   health) see it.
 - **Calendar** (`/calendar`): who is away over three months, sorted by name
-  in the reader's language, for everyone, the manager's team or one person.
+  in the reader's language, for everyone, the manager's team or one person,
+  and by a department or team of HR Core with the teams below it.
 - **Leave plan** (`/plan`, HR): the year's requests people marked as planned
   (PL11, PQ5), with a CSV export.
 - **Team** (`/team`): the reports' requests and cancellations waiting for a

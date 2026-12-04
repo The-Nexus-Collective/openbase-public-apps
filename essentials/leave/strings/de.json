@@ -258,6 +258,8 @@
   "skippedCount": "Ausgelassen: {count} (dann schon abwesend oder ohne Konto)",
   "everyone": "Alle",
   "teamFilter": "Anzeigen",
+  "department": "Abteilung oder Team",
+  "allDepartments": "Alle Abteilungen",
   "followsIllness": "Folgeerkrankung von",
   "colour": "Farbe",
   "colourNone": "Standard",

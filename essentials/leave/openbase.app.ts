@@ -19,9 +19,10 @@ const HEALTH = ['role:leaveHealth', 'app'] as const
 
 /**
  * The contracts Leave reads at HR Core (ADR 0007): who works where, from when, how many hours on which day and
- * with how many contractual days, and in which country the legal entity is, which picks the country pack.
+ * with how many contractual days, in which country the legal entity is, which picks the country pack, and the
+ * departments and teams the team calendar filters by.
  */
-export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'working-time@1', 'approval@1', 'overtime-account@1'] as const
+export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'team@1', 'working-time@1', 'approval@1', 'overtime-account@1'] as const
 
 /**
  * A company setting of one legal entity from a day on (country-rule-packs.md, 1.3): the notice date, the
@@ -166,6 +167,7 @@ const absences = defineCollection({
     cancelAsked: f.boolean({ label: 'Cancellation asked', description: 'The person asked to cancel this approved absence; Approvals or the manager decides.' }),
     recountedAt: f.datetime({ label: 'Counted again', description: 'When Leave last counted its days again because HR Core’s holidays, company days or working time changed.' }),
     cancelApproval: f.string({ maxLength: 300, label: 'Cancellation approval', description: 'The approval@1 ref of the cancellation request in Approvals.' }),
+    team: f.string({ maxLength: 300, label: 'Team', description: 'The team@1 ref of HR Core the employment belongs to, for the team calendar’s filter; Leave keeps it in line with HR Core.' }),
     kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },
   lifecycle: {

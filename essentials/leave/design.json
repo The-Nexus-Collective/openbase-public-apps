@@ -673,6 +673,12 @@
           "label": "Cancellation approval",
           "description": "The approval@1 ref of the cancellation request in Approvals."
         },
+        "team": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Team",
+          "description": "The team@1 ref of HR Core the employment belongs to, for the team calendar’s filter; Leave keeps it in line with HR Core."
+        },
         "kept": {
           "type": "boolean",
           "label": "Kept by HR",
@@ -1779,6 +1785,10 @@
       "effect": "read",
       "description": "The public holidays of the person’s location and the company days of their legal entity from today for a year, as HR Core plans their days (the caller when person is left out; the manager reads their reports’, HR everyone’s). A half day shows as half. Without HR Core’s personDays, at most the next 93 days."
     },
+    "teams": {
+      "effect": "read",
+      "description": "HR Core’s departments and teams (team@1) with the team each belongs to, for the team calendar’s filter. Every member reads them, as at HR Core; empty without HR Core."
+    },
     "findings": {
       "effect": "read",
       "description": "What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read."
@@ -1899,13 +1909,14 @@
     },
     {
       "id": "R6",
-      "text": "Colleagues see that someone is away and the name of types HR shows; the manager sees the type, every sickness only as sick; the kind of sickness, the amount and the comment only the person, their manager (not the kind) and HR.",
+      "text": "Colleagues see that someone is away and the name of types HR shows; the manager sees the type, every sickness only as sick; the kind of sickness, the amount and the comment only the person, their manager (not the kind) and HR. The team calendar narrows to a department or team of HR Core and the teams below it.",
       "enforcedBy": [
         "absences.access",
         "absences.type",
         "absences.healthType",
         "ledger.access",
-        "facts.access"
+        "facts.access",
+        "teams"
       ]
     },
     {
@@ -2938,6 +2949,18 @@
       "given": "an overtime account with 10 hours whose time-off factor Time keeps",
       "when": "HR sets two days (16 hours) that Time says cost 8, and the person asks for one day (8 hours) that Time says costs 12",
       "then": "Leave asks Time for the cost on the first day, with who sets it; HR's booking fits and is approved without a warning; the person's request is refused although its hours alone would fit"
+    },
+    {
+      "id": "S64",
+      "rule": "R6",
+      "covers": [
+        "teams",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "HR Core with the departments Engineering (with the team Backend) and Sales; the employee in Backend, a colleague in Sales",
+      "when": "both ask for the same two days, a member reads the departments, and HR then moves the employee to Sales",
+      "then": "every member reads the departments with the team each belongs to; each absence carries the person's team, so Engineering shows only the employee; after the move the employee's absences from today on carry Sales"
     }
   ],
   "confirmed": true

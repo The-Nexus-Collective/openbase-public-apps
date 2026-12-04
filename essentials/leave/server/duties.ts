@@ -85,6 +85,15 @@ async function remindCertificates(ctx: Ctx, state: AccountState, person: string)
   }
 }
 
+/** The team calendar filters by HR Core's teams: absences from today on follow the employment's team. */
+async function keepTeam(ctx: Ctx, state: AccountState): Promise<void> {
+  const team = state.employment.team
+  for (const a of state.absences) {
+    if (a.endDate < state.today || (a.state !== 'requested' && a.state !== 'approved') || (a.team ?? null) === team) continue
+    await ctx.db.collection('absences').update(a.id, { team })
+  }
+}
+
 /**
  * An employment that ended takes no absence after its last day: requests are withdrawn and approved
  * absences cancelled, by the app. One that runs over the exit stays for HR to see in the findings.
@@ -204,6 +213,7 @@ async function retentionFor(ctx: Ctx, state: AccountState): Promise<number> {
  */
 export async function runDuties(ctx: Ctx, employment: Employment, person: string): Promise<{ notices: number; purged: number }> {
   const before = await stateOf(ctx, employment)
+  await keepTeam(ctx, before)
   await endWithExit(ctx, before)
   await runOpenEnds(ctx, before)
   await recountFuture(ctx, before, person)

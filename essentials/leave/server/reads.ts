@@ -4,9 +4,10 @@ import app from '../openbase.app'
 import { addDays, isDay, rulesState } from '../rules/core'
 import { offeredIn } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
+import type { Team } from '../shared/teams'
 import { typesOf } from './absences'
 import { accountLines, stateOf } from './account'
-import { employmentOn, employmentsOf, plannedDays } from './hr'
+import { employmentOn, employmentsOf, formats, plannedDays } from './hr'
 import { forbidden, invalid, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
 
 /** An app calling absence@1 as itself must be allowed under Connected apps. */
@@ -204,5 +205,32 @@ export const holidays = defineAction(
       .filter((d) => d.reason === 'holiday' || d.reason === 'company-day')
       .map((d) => ({ date: d.date, kind: d.reason, name: d.holiday ?? null, half: d.scheduled > 0 && d.hours > 0 && d.hours < d.scheduled }))
     return { days }
+  },
+)
+
+/** Reads at most this many pages of 100 teams. */
+const MAX_TEAM_PAGES = 10
+
+export const teams = defineAction(
+  app,
+  {
+    description: 'HR Core’s departments and teams (team@1) with the team each belongs to, for the team calendar’s filter. Every member reads them, as at HR Core; empty without HR Core.',
+    effect: 'read',
+    input: {},
+    output: { teams: f.json({ required: true }) },
+  },
+  async (_input, ctx) => {
+    const out: Team[] = []
+    let cursor: string | undefined
+    for (let i = 0; i < MAX_TEAM_PAGES; i++) {
+      const page = await formats(ctx).list('team@1', { limit: 100, ...(cursor ? { cursor } : {}) }).catch(() => ({ items: [], next: null }))
+      for (const t of page.items) {
+        const name = typeof t.name === 'string' ? t.name : ''
+        if (name) out.push({ ref: t.ref, name, kind: typeof t.kind === 'string' ? t.kind : null, parent: typeof t.parent === 'string' && t.parent ? t.parent : null })
+      }
+      if (!page.next) break
+      cursor = page.next
+    }
+    return { teams: out }
   },
 )

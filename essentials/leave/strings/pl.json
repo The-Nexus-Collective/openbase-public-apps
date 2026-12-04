@@ -258,6 +258,8 @@
   "skippedCount": "Pominięto: {count} (mają już wtedy nieobecność lub nie mają konta)",
   "everyone": "Wszyscy",
   "teamFilter": "Pokaż",
+  "department": "Dział lub zespół",
+  "allDepartments": "Wszystkie działy",
   "followsIllness": "Kontynuacja wcześniejszej choroby",
   "colour": "Kolor",
   "colourNone": "Domyślny",

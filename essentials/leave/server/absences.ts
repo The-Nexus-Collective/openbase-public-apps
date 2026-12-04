@@ -298,6 +298,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
       child: type.limit?.per === 'child' ? (input.child ?? null) : null,
       inHours: inHours ? true : null,
       openEnd: input.openEnd ? true : null,
+      team: employment.team,
       state: 'requested' as const,
     }
     return { data, amount, unit: state.unit.unit, warning }

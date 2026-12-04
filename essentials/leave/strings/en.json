@@ -258,6 +258,8 @@
   "skippedCount": "Left out: {count} (they already have an absence then, or no account)",
   "everyone": "Everyone",
   "teamFilter": "Show",
+  "department": "Department or team",
+  "allDepartments": "All departments",
   "followsIllness": "Follows an earlier illness",
   "colour": "Colour",
   "colourNone": "Default",
