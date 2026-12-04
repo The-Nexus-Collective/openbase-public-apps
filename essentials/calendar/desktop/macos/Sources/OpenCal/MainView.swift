@@ -85,20 +85,10 @@ struct MainView: View {
                 if model.events.loading {
                     ProgressView().controlSize(.small)
                 }
-                ControlGroup {
-                    Button {
-                        board.step(-1, model)
-                    } label: {
-                        Label(L("Previous"), systemImage: "chevron.left")
-                    }
-                    Button(L("Today")) { model.go(to: .now) }
-                    Button {
-                        board.step(1, model)
-                    } label: {
-                        Label(L("Next"), systemImage: "chevron.right")
-                    }
+                StepControl(previous: L("Previous"), today: L("Today"), next: L("Next")) { offset in
+                    if offset == 0 { model.go(to: .now) } else { board.step(offset, model) }
                 }
-                .controlGroupStyle(.navigation)
+                .fixedSize()
                 Button {
                     model.create()
                 } label: {
@@ -412,5 +402,51 @@ struct SignInView: View {
         .frame(maxWidth: 440)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Platform.background)
+    }
+}
+
+/// Back, today and forward as one control, as in the system's Calendar. A SwiftUI ControlGroup
+/// in the toolbar drew three separate bezels with a text button between the arrows.
+private struct StepControl: NSViewRepresentable {
+    let previous: String
+    let today: String
+    let next: String
+    let step: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(step: step) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(
+            labels: ["", today, ""],
+            trackingMode: .momentary,
+            target: context.coordinator,
+            action: #selector(Coordinator.click(_:))
+        )
+        update(control)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.step = step
+        update(control)
+    }
+
+    private func update(_ control: NSSegmentedControl) {
+        control.setImage(NSImage(systemSymbolName: "chevron.left", accessibilityDescription: previous), forSegment: 0)
+        control.setLabel(today, forSegment: 1)
+        control.setImage(NSImage(systemSymbolName: "chevron.right", accessibilityDescription: next), forSegment: 2)
+        control.setToolTip(previous, forSegment: 0)
+        control.setToolTip(next, forSegment: 2)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var step: (Int) -> Void
+
+        init(step: @escaping (Int) -> Void) { self.step = step }
+
+        @objc func click(_ sender: NSSegmentedControl) {
+            step(sender.selectedSegment - 1)
+        }
     }
 }
