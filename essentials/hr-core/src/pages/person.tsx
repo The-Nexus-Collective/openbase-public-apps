@@ -915,6 +915,8 @@ type DetailKey =
   | 'emergencyContact'
   | 'workPermit'
   | 'birthName'
+  | 'namePrefix'
+  | 'nameSuffix'
   | 'birthPlace'
   | 'birthCountry'
   | 'workPermitValidUntil'
@@ -953,6 +955,8 @@ function DetailsView({ data }: { data: Overview }) {
         <Properties>
           {field(t('dateOfBirth'), 'dateOfBirth', 'date')}
           {field(t('birthName'), 'birthName')}
+          {field(t('namePrefix'), 'namePrefix')}
+          {field(t('nameSuffix'), 'nameSuffix')}
           {field(t('birthPlace'), 'birthPlace')}
           {field(t('birthCountry'), 'birthCountry')}
           <Property

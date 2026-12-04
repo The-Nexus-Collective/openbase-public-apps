@@ -29,6 +29,8 @@ export const LABELS: Record<string, Texts> = {
   workPhone: { en: 'Work phone', de: 'Telefon (Arbeit)', pl: 'Telefon służbowy', nb: 'Telefon (jobb)' },
   dateOfBirth: { en: 'Date of birth', de: 'Geburtsdatum', pl: 'Data urodzenia', nb: 'Fødselsdato' },
   birthName: { en: 'Birth name', de: 'Geburtsname', pl: 'Nazwisko rodowe', nb: 'Fødenavn' },
+  namePrefix: { en: 'Name prefix', de: 'Namensvorsatz', pl: 'Przedrostek nazwiska', nb: 'Navneprefiks' },
+  nameSuffix: { en: 'Name suffix', de: 'Namenszusatz', pl: 'Dodatek do nazwiska', nb: 'Navnetillegg' },
   birthPlace: { en: 'Place of birth', de: 'Geburtsort', pl: 'Miejsce urodzenia', nb: 'Fødested' },
   birthCountry: { en: 'Country of birth', de: 'Geburtsland', pl: 'Kraj urodzenia', nb: 'Fødeland' },
   gender: { en: 'Gender', de: 'Geschlecht', pl: 'Płeć', nb: 'Kjønn' },

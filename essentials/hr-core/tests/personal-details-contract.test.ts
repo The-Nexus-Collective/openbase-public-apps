@@ -91,4 +91,16 @@ describe('personal-details@1', () => {
       await settle()
     }
   }, UPKEEP_MS)
+
+  it('[S251] keeps a name prefix and suffix apart, as DATEV asks, and shares them through personal-details@1', async () => {
+    expect(contract.fields.namePrefix).toEqual({ type: 'string' })
+    expect(contract.fields.nameSuffix).toEqual({ type: 'string' })
+    const made = await hire({ firstName: 'Clara', lastName: unique('Stein'), startDate: '2026-01-01' })
+    await hr.action('savePersonalDetails', { employee: made.employee, namePrefix: ' von ', nameSuffix: 'Freiin ' })
+    const [details] = (await hr.collection('personalDetails').list({ where: { employee: made.employee }, limit: 1 })) as Details[]
+    expect(shared(details!)).toMatchObject({ namePrefix: 'von', nameSuffix: 'Freiin' })
+    await expect(hr.action('savePersonalDetails', { employee: made.employee, namePrefix: 'x'.repeat(21) })).rejects.toMatchObject({ status: 400 })
+    await hr.action('savePersonalDetails', { employee: made.employee, namePrefix: null })
+    expect(((await hr.collection('personalDetails').get(details!.id)) as Details | null)?.namePrefix ?? null).toBeNull()
+  })
 })

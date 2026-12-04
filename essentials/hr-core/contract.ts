@@ -436,7 +436,8 @@ export const payComponentContract: ContractDefinition = {
 
 /**
  * The private details of a person that payroll needs (ADR 0007 §4, defined
- * with its first reader, Payroll data): birth name, date and place of birth,
+ * with its first reader, Payroll data): birth name, name prefix (von) and
+ * suffix (Freiherr), date and place of birth,
  * gender, nationality, the national identifier (PESEL for Poland), the
  * private address and a disability (degree 20–100, equal status by decision
  * of the employment agency, valid until). One record per person, named by
@@ -451,6 +452,9 @@ export const personalDetailsContract: ContractDefinition = {
   fields: {
     employee: { type: 'ref', ref: 'employee@1', required: true },
     birthName: { type: 'string' },
+    // Added after the first release: the parts of a name DATEV keeps apart (OPEN-200).
+    namePrefix: { type: 'string' },
+    nameSuffix: { type: 'string' },
     dateOfBirth: { type: 'date' },
     birthPlace: { type: 'string' },
     birthCountry: { type: 'string' },

@@ -196,7 +196,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: cancelSigning, personSignings, previewSigning, refreshSigningPreview, signingPreviews.access, signings.access
 - **R101** Only HR of the workspace lets other apps read pay (base pay and pay components) as themselves, e.g. Payroll data checking pay at night outside a person’s session; no app reads pay until HR names it, and naming an app that reads people does not. HR Core names those apps on every pay record, new ones included; an app HR takes away is never written back, also when upkeep that read the list before runs later. The apps read only what the pay contracts share, never notes.
   - Enforced by: savePayApps, readerApps, readerGrants.payApps, payEntries.payApps, payComponents.payApps, payEntries.access, payComponents.access
-- **R102** Other apps, Payroll data first, read birth name, birth data, gender, nationality, the national identifier, the private address and the disability (degree, equal status, valid until) through personal-details@1, and names with the title through employee@1. Only as the person or HR with the personal-details right: an app reading as itself gets none of it, and an HR team without the right gets nothing. Every read of personal details is logged, never a value. Apps checking on their own ask only narrow questions that carry no value: which named fields are missing (never the disability), and whether an age is reached on the first day of whole calendar months or within them.
+- **R102** Other apps, Payroll data first, read birth name, the name prefix and suffix kept apart as DATEV asks (von, Freiherr), birth data, gender, nationality, the national identifier, the private address and the disability (degree, equal status, valid until) through personal-details@1, and names with the title through employee@1. Only as the person or HR with the personal-details right: an app reading as itself gets none of it, and an HR team without the right gets nothing. Every read of personal details is logged, never a value. Apps checking on their own ask only narrow questions that carry no value: which named fields are missing (never the disability), and whether an age is reached on the first day of whole calendar months or within them.
   - Enforced by: personalDetails.access, personalDetails.nationalId, personalDetails.disabilityEqualStatus, employees.title, savePersonalDetails, missingPersonalDetails, reachesAge
 - **R103** Other apps file documents into a person’s file through employee@1 (a signed contract, a payslip, a certificate, a reference), always as the person who runs them, under a system category, with the same rights as filing in HR Core: HR of the person (health data only with the personal-details right), or the person themself where the category lets them upload, and then HR is asked to review it. HR Core keeps a copy of the bytes with their SHA-256, so the file stays whatever the other app does later. An app acting as itself files nothing.
   - Enforced by: fileFromApp, personnelDocuments.source, personnelDocuments.sha256
@@ -1780,6 +1780,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given A person, their manager, a colleague and an app acting as itself
 - When Each tries to file a document into the person’s file, and HR names a category that does not exist
 - Then All are refused and the file stays empty
+
+### S251 (R102)
+
+- Given A person whose name carries a prefix and a suffix
+- When HR saves von and Freiin with spaces around, a prefix longer than 20 characters, then clears the prefix
+- Then Both are kept trimmed and shared through personal-details@1; the long one is refused; the cleared prefix is empty
+- Covers: savePersonalDetails
 
 ## Shared data
 

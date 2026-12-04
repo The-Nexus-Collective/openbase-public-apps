@@ -835,19 +835,21 @@ export const removeAssignment = defineAction(
 )
 
 const ADDRESS = ['privateAddress', 'privatePostalCode', 'privateCity', 'privateCountry'] as const
-const TEXTS = ['privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'birthName', 'birthPlace', ...ADDRESS] as const
+const TEXTS = ['privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'birthName', 'namePrefix', 'nameSuffix', 'birthPlace', ...ADDRESS] as const
 
 export const savePersonalDetails = defineAction(
   app,
   {
     title: 'Save personal details',
     description:
-      'Saves a person’s private details: date of birth, gender, nationality, the national identifier where the country of the person’s legal entity has one (PESEL in Poland, checked; none elsewhere), private address (street, postal code, city, country), private email and phone, emergency contact, work permit and until when it is valid, and a disability (degree, equal status, valid until), and whether colleagues may see day and month of the birthday (only the person agrees). Only HR and the person themself; never shared with other apps. With `validFrom` a new address is a move from that date: kept in the history, applied on its day when it lies ahead. Fields left out keep their value; null clears one. Returns the details. When the person changes their own and their legal entity asks for approval, it returns `{ proposal }` instead: the change waits for the Approvals app (sharing the birthday never waits).',
+      'Saves a person’s private details: date of birth, birth name, name prefix (von) and suffix (Freiherr), gender, nationality, the national identifier where the country of the person’s legal entity has one (PESEL in Poland, checked; none elsewhere), private address (street, postal code, city, country), private email and phone, emergency contact, work permit and until when it is valid, and a disability (degree, equal status, valid until), and whether colleagues may see day and month of the birthday (only the person agrees). Only HR and the person themself; never shared with other apps. With `validFrom` a new address is a move from that date: kept in the history, applied on its day when it lies ahead. Fields left out keep their value; null clears one. Returns the details. When the person changes their own and their legal entity asks for approval, it returns `{ proposal }` instead: the change waits for the Approvals app (sharing the birthday never waits).',
     effect: 'write',
     input: {
       employee: f.ref('employees', { required: true, label: 'Person' }),
       dateOfBirth: f.date({ label: 'Date of birth' }),
       birthName: f.string({ maxLength: 100, label: 'Birth name' }),
+      namePrefix: f.string({ maxLength: 20, label: 'Name prefix', description: 'e.g. von, van der.' }),
+      nameSuffix: f.string({ maxLength: 20, label: 'Name suffix', description: 'e.g. Freiherr, Gräfin.' }),
       birthPlace: f.string({ maxLength: 100, label: 'Place of birth' }),
       birthCountry: f.string({ maxLength: 2, label: 'Country of birth', description: 'ISO country code, e.g. DE.' }),
       gender: f.enum(GENDERS, { label: 'Gender' }),
@@ -906,7 +908,7 @@ function detailsPatch(input: Record<string, unknown> & { dateOfBirth?: string | 
     const v = trimmed(input[k] as string | null | undefined)?.toUpperCase()
     if (v && !COUNTRY.test(v)) throw invalid('A country is its two-letter ISO code', [`${k}: e.g. DE, AT, PL`])
   }
-  const patch: Record<string, unknown> = patchOf(input, ['dateOfBirth', 'gender', 'nationality', 'privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'workPermitValidUntil', 'disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil', 'shareBirthday', 'birthName', 'birthPlace', 'birthCountry', ...ADDRESS])
+  const patch: Record<string, unknown> = patchOf(input, ['dateOfBirth', 'gender', 'nationality', 'privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'workPermitValidUntil', 'disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil', 'shareBirthday', 'birthName', 'namePrefix', 'nameSuffix', 'birthPlace', 'birthCountry', ...ADDRESS])
   for (const k of TEXTS) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
   for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) if (typeof patch[k] === 'string') patch[k] = (patch[k] as string).toUpperCase()
   return patch

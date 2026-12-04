@@ -505,6 +505,8 @@ export const personalDetails = defineCollection({
     person: f.person({ label: 'Account', description: 'The person’s account, so they read and change their own details.' }),
     dateOfBirth: f.date({ sensitive: 'personal', label: 'Date of birth' }),
     birthName: f.string({ maxLength: 100, sensitive: 'personal', label: 'Birth name' }),
+    namePrefix: f.string({ maxLength: 20, sensitive: 'personal', label: 'Name prefix', description: 'Part of the last name written before it and sorted apart, e.g. von or van der (DATEV Namensvorsatz).' }),
+    nameSuffix: f.string({ maxLength: 20, sensitive: 'personal', label: 'Name suffix', description: 'A title of nobility or similar added to the name, e.g. Freiherr or Gräfin (DATEV Namenszusatz).' }),
     birthPlace: f.string({ maxLength: 100, sensitive: 'personal', label: 'Place of birth' }),
     birthCountry: f.string({ maxLength: 2, sensitive: 'personal', label: 'Country of birth', description: 'ISO country code, e.g. DE.' }),
     gender: f.enum(GENDERS, { sensitive: 'personal', label: 'Gender', description: 'female, male, diverse or not stated.' }),
@@ -1163,6 +1165,8 @@ export default defineApp({
         fields: {
           employee: 'employee',
           birthName: 'birthName',
+          namePrefix: 'namePrefix',
+          nameSuffix: 'nameSuffix',
           dateOfBirth: 'dateOfBirth',
           birthPlace: 'birthPlace',
           birthCountry: 'birthCountry',
