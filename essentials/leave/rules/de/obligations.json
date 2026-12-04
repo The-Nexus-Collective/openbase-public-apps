@@ -175,5 +175,13 @@
     "functions": [
       "type"
     ]
+  },
+  {
+    "id": "OD22",
+    "title": "Leave certificate at the end: leave granted and taken in the current year (§ 6 (2) BUrlG)",
+    "carriedBy": "pack",
+    "functions": [
+      "exitFigures"
+    ]
   }
 ]

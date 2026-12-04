@@ -1866,7 +1866,7 @@
     },
     "exitFigures": {
       "effect": "read",
-      "description": "The figures at the end of an employment (LD3, LD11, PL15, PL42): the days or hours left at the last day, paid in lieu by payroll, and the figures the leave or work certificate carries, by the country pack. HR for leave."
+      "description": "The figures at the end of an employment (LD3, LD11, PL15, PL42, OD22, OP24): the days or hours left at the last day, paid in lieu by payroll, and the figures the leave or work certificate carries, by the country pack; sickness figures only for HR (leave, health). HR for leave."
     },
     "monthExport": {
       "effect": "read",
@@ -1946,7 +1946,7 @@
     },
     "payrollExit": {
       "effect": "read",
-      "description": "absence-payroll@1 exit: the figures at the end of an employment for payroll: days or hours left at the last day, paid in lieu, and the certificate’s figures. HR for leave, and apps HR named for its legal entity under Payroll apps."
+      "description": "absence-payroll@1 exit: the figures at the end of an employment for payroll and the leave or work certificate (OD22, OP24): days or hours left at the last day, paid in lieu, and the certificate’s figures; sickness figures only with the sick details. HR for leave, and apps HR named for its legal entity under Payroll apps."
     },
     "payrollApps": {
       "effect": "read",
@@ -2352,6 +2352,15 @@
       "id": "R42",
       "text": "Job search is a type only during notice: it ends on or before the last day HR Core records. In Germany (§ 629 BGB) the person asks for it with no number of days; in Poland (art. 37 KP) only during a notice the employer gave, which HR records, 2 days across that notice, 3 with a 3-month notice.",
       "enforcedBy": [
+        "requestAbsence"
+      ]
+    },
+    {
+      "id": "R43",
+      "text": "At the end of an employment Leave gives the leave or work certificate's figures through absence-payroll@1 exit, for Offboarding and payroll: in Germany leave granted and taken (§ 6 (2) BUrlG); in Poland leave due, used and paid in lieu also in whole days and hours, the releases, paternity, parental and childcare leave in parts and per child, occasional remote work days and the art. 92 sick-pay days. Sickness figures only for HR (leave, health) and apps with the sick details. A paternity, parental or childcare leave names which child it is for, never data about the child.",
+      "enforcedBy": [
+        "exitFigures",
+        "payrollExit",
         "requestAbsence"
       ]
     }
@@ -3262,6 +3271,18 @@
       "given": "a Polish employment that ends on 30 September",
       "when": "the person asks for two job-search days before and after HR records the employer's notice, a third, and one after the end",
       "then": "refused before the notice; two are granted; the third only once HR records a 3-month notice; a fourth and one after the end are refused"
+    },
+    {
+      "id": "S77",
+      "rule": "R43",
+      "covers": [
+        "payrollExit",
+        "exitFigures"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employment ending on 30 June with three parental leave parts for two children, two remote work days and three sick days",
+      "when": "HR (leave, health), HR (leave) alone and an app without the sick details read the figures at the end",
+      "then": "the first gets the parts per child, the remote days and three art. 92 days; the others the same without any sickness figure; the employee is refused"
     }
   ],
   "confirmed": true

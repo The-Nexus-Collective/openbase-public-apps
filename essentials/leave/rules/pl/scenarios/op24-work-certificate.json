@@ -1,0 +1,108 @@
+{
+  "id": "op24-work-certificate",
+  "obligations": [
+    "OP24"
+  ],
+  "title": "Leaves on 30 June, over 50: leave in days and hours, parental leave per child in parts, remote work, 14 days of sick pay",
+  "fn": "exitFigures",
+  "facts": {
+    "exit": "2027-06-30",
+    "flags": [
+      {
+        "kind": "over-50",
+        "from": "2027-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "left": 20,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2027-03-01",
+          "to": "2027-03-05"
+        },
+        "amount": 36,
+        "days": []
+      },
+      {
+        "type": "pl.parental",
+        "span": {
+          "from": "2027-01-04",
+          "to": "2027-01-17"
+        },
+        "amount": 0,
+        "days": [],
+        "child": 1
+      },
+      {
+        "type": "pl.parental",
+        "span": {
+          "from": "2027-02-01",
+          "to": "2027-02-07"
+        },
+        "amount": 0,
+        "days": [],
+        "child": 1
+      },
+      {
+        "type": "pl.parental",
+        "span": {
+          "from": "2027-04-05",
+          "to": "2027-04-11"
+        },
+        "amount": 0,
+        "days": [],
+        "child": 2
+      },
+      {
+        "type": "pl.remote-work",
+        "span": {
+          "from": "2027-05-10",
+          "to": "2027-05-11"
+        },
+        "amount": 0,
+        "days": [
+          {
+            "date": "2027-05-10",
+            "amount": 1
+          },
+          {
+            "date": "2027-05-11",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "type": "sick",
+        "span": {
+          "from": "2027-05-17",
+          "to": "2027-06-04"
+        },
+        "amount": 0,
+        "days": []
+      }
+    ]
+  },
+  "expect": {
+    "inLieu": 20,
+    "figures": {
+      "pl.leaveUsed": 36,
+      "pl.leaveUsedDays": 4,
+      "pl.leaveUsedHoursBeyond": 4,
+      "pl.inLieuDays": 2,
+      "pl.inLieuHoursBeyond": 4,
+      "pl.parentalParts": 3,
+      "pl.parentalParts.child1": 2,
+      "pl.parentalDays.child1": 21,
+      "pl.parentalParts.child2": 1,
+      "pl.parentalDays.child2": 7,
+      "pl.remoteWorkDays": 2,
+      "pl.sickDays": 19,
+      "pl.sickPayDays": 14
+    }
+  }
+}

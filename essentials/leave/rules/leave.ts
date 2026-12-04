@@ -4,7 +4,8 @@ import type { Day, Facts, Finding, PackBase, PlannedDay, Span } from './core'
 export type AccountUnit = { unit: 'days'; halfDays: boolean } | { unit: 'hours'; hoursPerDay: number; partDays: 'always' | 'below-one-day' }
 
 /** `planned`: part of the year's leave plan (PL11). */
-export type Booking = { type: string; span: Span; amount: number; days: readonly { date: Day; amount: number }[]; planned?: boolean }
+/** `child`: which of the person's children it is for, where the type names one (1 for the first). */
+export type Booking = { type: string; span: Span; amount: number; days: readonly { date: Day; amount: number }[]; planned?: boolean; child?: number | null }
 
 export type Grant = {
   /** The leave year it belongs to, named by the year it starts in. */
@@ -87,6 +88,8 @@ export type StatutoryType = {
   requiresFlag?: string
   /** Booked only by HR, never asked for by the person (maternity, parental and care leave). */
   bookedBy?: 'hr'
+  /** Asks which of the person's children it is for, as the work certificate counts it per child (PL: paternity, parental and childcare leave). */
+  namesChild?: boolean
   /** Only while an exit is recorded, and the absence ends on or before the last day (job search: § 629 BGB, art. 37 KP). */
   duringNotice?: boolean
   /** Draws its hours on Time's overtime account (L27, `overtime-account@1`), not on the leave account. */

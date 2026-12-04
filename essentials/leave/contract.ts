@@ -182,7 +182,7 @@ export const absencePayrollContract: ContractDefinition = {
     },
     exit: {
       description:
-        'The figures at the end of an employment (LD3, LD11, PL15, PL42): the leave year, the days or hours left at the last day (`left`, in `unit`), what payroll pays in lieu (`inLieu`) and the figures the leave or work certificate carries, by the country rules. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',
+        'The figures at the end of an employment (LD3, LD11, PL15, PL42, OD22, OP24): the leave year, the days or hours left at the last day (`left`, in `unit`), what payroll pays in lieu (`inLieu`) and the figures the leave or work certificate carries, by the country rules. Germany: `de.LD3.granted`, `de.LD3.taken`. Poland: leave due, used and paid in lieu also as whole days and the hours beyond them, on-demand days, releases, carer’s and unpaid leave, paternity, parental and childcare leave in days and parts, also per child (`…Parts.childN`), occasional remote work days and the art. 92 sick-pay days. Sickness figures only for a reader with the sick details (`sickDetails`). For Offboarding’s leave and work certificates and for payroll. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',
       apps: true,
       input: { type: 'object', properties: { employment: employmentRef }, required: ['employment'] },
       output: {
@@ -192,7 +192,8 @@ export const absencePayrollContract: ContractDefinition = {
           unit: { type: 'string', enum: ['days', 'hours'] },
           left: { type: 'number' },
           inLieu: { type: 'number' },
-          figures: { type: 'object', properties: {}, additionalProperties: { type: 'number' }, maxProperties: 50 },
+          figures: { type: 'object', properties: {}, additionalProperties: { type: 'number' }, maxProperties: 100 },
+          sickDetails: { type: 'boolean', description: 'Whether sickness figures are in (sick days, art. 92 days, carer’s leave); without the sick details they are left out.' },
         },
         required: ['year', 'unit', 'left', 'inLieu', 'figures'],
       },

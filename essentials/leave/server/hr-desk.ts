@@ -152,17 +152,17 @@ export const exitFigures = defineAction(
   app,
   {
     description:
-      'The figures at the end of an employment (LD3, LD11, PL15, PL42): the days or hours left at the last day, paid in lieu by payroll, and the figures the leave or work certificate carries, by the country pack. HR for leave.',
+      'The figures at the end of an employment (LD3, LD11, PL15, PL42, OD22, OP24): the days or hours left at the last day, paid in lieu by payroll, and the figures the leave or work certificate carries, by the country pack; sickness figures only for HR (leave, health). HR for leave.',
     effect: 'read',
     api: true,
     input: { employment: f.string({ required: true, maxLength: 300, label: 'Employment' }) },
-    output: { year: f.number(), unit: f.string(), left: f.number(), inLieu: f.number(), figures: f.json() },
+    output: { year: f.number(), unit: f.string(), left: f.number(), inLieu: f.number(), figures: f.json(), sickDetails: f.boolean() },
   },
   async (input, ctx) => {
     await requireHr(ctx)
     const employment = await getEmployment(ctx, input.employment)
     if (!employment) throw notFound('Employment')
-    return exitOf(ctx, employment)
+    return exitOf(ctx, employment, await isHealth(ctx))
   },
 )
 

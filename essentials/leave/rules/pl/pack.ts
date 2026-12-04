@@ -225,21 +225,59 @@ const FIGURES: Record<string, string> = {
   'pl.childcare-leave': 'pl.childcareLeaveDays',
   'pl.carer': 'pl.carerDays',
   sick: 'pl.sickDays',
+  'pl.remote-work': 'pl.remoteWorkDays',
 }
 
-/** PL15, PL42: days left are paid in lieu; the work certificate carries the year's figures the next employer reads. */
+/** OP24: the work certificate counts these per child and in parts. */
+const PER_CHILD: Record<string, string> = { 'pl.paternity': 'pl.paternity', 'pl.parental': 'pl.parental', 'pl.childcare-leave': 'pl.childcareLeave' }
+
+/**
+ * PL15, PL42, OP24: days left are paid in lieu; the work certificate carries the year's figures the next employer
+ * reads: leave due, used and paid in lieu also in whole days and the hours beyond them (art. 154² § 1: a day is the
+ * daily norm), the releases, paternity, parental and childcare leave per child with how many parts, occasional
+ * remote work (art. 67³³) and the days of sick pay under art. 92 (33 a calendar year, 14 from the year one turns 50).
+ */
 function exitFigures({ facts, year, left, bookings }: { facts: Facts; year: number; left: number; bookings: readonly Booking[] }) {
   const figures: Record<string, number> = {}
+  const end = facts.exit ?? `${year}-12-31`
+  const norm = hoursPerDay(facts, end)
+  const inDays = (key: string, hours: number) => {
+    figures[`${key}Days`] = Math.floor(round(hours / norm, 6))
+    figures[`${key}HoursBeyond`] = round(hours - figures[`${key}Days`]! * norm, 4)
+  }
   const due = entitlement({ facts, year, bookings }).reduce((s, g) => s + g.amount, 0)
   figures['pl.leaveDue'] = round(due, 4)
   figures['pl.leaveUsed'] = takenIn(bookings.filter((b) => b.type === 'vacation' || b.type === 'pl.on-demand'))
+  const inLieu = Math.max(0, round(left, 4))
+  inDays('pl.leaveDue', figures['pl.leaveDue'])
+  inDays('pl.leaveUsed', figures['pl.leaveUsed'])
+  inDays('pl.inLieu', inLieu)
   for (const b of bookings) {
     const key = FIGURES[b.type]
-    if (!key) continue
-    const counted = key.endsWith('Used') ? b.days.filter((d) => d.amount > 0).length || spanDays(b.span) : spanDays(b.span)
-    figures[key] = (figures[key] ?? 0) + counted
+    if (key) {
+      const counted = key.endsWith('Used') || key === 'pl.remoteWorkDays' ? b.days.filter((d) => d.amount > 0).length || spanDays(b.span) : spanDays(b.span)
+      figures[key] = (figures[key] ?? 0) + counted
+    }
+    const base = PER_CHILD[b.type]
+    if (base) {
+      figures[`${base}Parts`] = (figures[`${base}Parts`] ?? 0) + 1
+      if (b.child) {
+        figures[`${base}Parts.child${b.child}`] = (figures[`${base}Parts.child${b.child}`] ?? 0) + 1
+        figures[`${base}Days.child${b.child}`] = (figures[`${base}Days.child${b.child}`] ?? 0) + spanDays(b.span)
+      }
+    }
   }
-  return { inLieu: Math.max(0, round(left, 4)), figures }
+  // Art. 92 § 1 KP: the employer pays the first 33 days of sickness in the calendar year (14 from the year one turns 50).
+  const sick = bookings.filter((b) => b.type === 'sick')
+  if (sick.length) {
+    const calendar = yearSpan(yearOf(end))
+    const days = new Set(sick.flatMap((b) => {
+      const cut = intersect(b.span, { from: calendar.from, to: end < calendar.to ? end : calendar.to })
+      return cut ? eachDay(cut) : []
+    }))
+    figures['pl.sickPayDays'] = Math.min(days.size, values.get<number>(flagOn(facts, 'over-50', end) ? 'pl.sick.employerDaysOver50' : 'pl.sick.employerDays', end))
+  }
+  return { inLieu, figures }
 }
 
 /**
@@ -284,9 +322,9 @@ const TYPES: StatutoryType[] = [
   type('pl.force-majeure', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.release.forceMajeure', per: 'year', choose: 'days-or-hours-per-year', hoursKey: 'pl.release.forceMajeureHours' }, approval: 'grant' }),
   type('pl.carer', { ...none, category: 'care', counts: 'own', limit: { key: 'pl.leave.carer', per: 'year' }, approval: 'grant', health: true, askAheadDays: 1 }),
   type('pl.maternity', { ...none, category: 'maternity', counts: 'none', approval: 'none', health: true, interruptsLeave: true, bookedBy: 'hr' }),
-  type('pl.paternity', { ...none, category: 'parental', counts: 'none', approval: 'grant', askAheadDays: 7 }),
-  type('pl.parental', { ...none, category: 'parental', counts: 'none', approval: 'none', bookedBy: 'hr' }),
-  type('pl.childcare-leave', { ...none, category: 'parental', counts: 'none', approval: 'none', reducesAnnual: true, bookedBy: 'hr' }),
+  type('pl.paternity', { ...none, category: 'parental', counts: 'none', approval: 'grant', askAheadDays: 7, namesChild: true }),
+  type('pl.parental', { ...none, category: 'parental', counts: 'none', approval: 'none', bookedBy: 'hr', namesChild: true }),
+  type('pl.childcare-leave', { ...none, category: 'parental', counts: 'none', approval: 'none', reducesAnnual: true, bookedBy: 'hr', namesChild: true }),
   // PQ13: occasional remote work, at the person's request, never an absence.
   type('pl.remote-work', { ...none, category: 'other', counts: 'own', limit: { key: 'pl.remote.occasionalDays', per: 'year' }, approval: 'request', away: false }),
   // Art. 37 KP: paid release to look for work during a notice the employer gave, 2 days, 3 with a 3-month notice (also when shortened, art. 36¹).

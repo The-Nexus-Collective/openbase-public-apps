@@ -162,8 +162,17 @@ export const payrollMonth = defineAction(
   },
 )
 
-/** The figures at the end of an employment (LD3, LD11, PL15, PL42), for `exitFigures` and `absence-payroll@1` `exit`. */
-export async function exitOf(ctx: Ctx, employment: Employment): Promise<{ year: number; unit: 'days' | 'hours'; left: number; inLieu: number; figures: Record<string, number> }> {
+/**
+ * The figures at the end of an employment (LD3, LD11, PL15, PL42, OD22, OP24), for `exitFigures` and
+ * `absence-payroll@1` `exit`. Without `health` no sickness or other health type counts (sick days, art. 92 days,
+ * carer's leave): HR (leave) reads every kind of sickness as plain sick, so those figures would be wrong, and an
+ * app without the sick details may not have them. `sickDetails` says which it is.
+ */
+export async function exitOf(
+  ctx: Ctx,
+  employment: Employment,
+  health: boolean,
+): Promise<{ year: number; unit: 'days' | 'hours'; left: number; inLieu: number; figures: Record<string, number>; sickDetails: boolean }> {
   const state = await stateOf(ctx, employment)
   const last = employment.exit ?? today()
   const year = yearOf(last)
@@ -171,25 +180,33 @@ export async function exitOf(ctx: Ctx, employment: Employment): Promise<{ year: 
   const left = round(lines.filter((l) => l.year <= year).reduce((s, l) => s + l.left, 0), 4)
   const bookings = state.absences
     .filter((a) => a.state === 'approved' && a.startDate.slice(0, 4) === String(year))
-    .map((a) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, amount: a.amount ?? 0, days: ((a.days ?? []) as CountedDay[]).map((d) => ({ date: d.date, amount: d.amount })) }))
+    .filter((a) => health || (a.type !== 'sick' && !state.types.find((t) => t.key === typeOfAbsence(a))?.health))
+    .map((a) => ({
+      type: typeOfAbsence(a),
+      span: { from: a.startDate, to: a.endDate },
+      amount: a.amount ?? 0,
+      days: ((a.days ?? []) as CountedDay[]).map((d) => ({ date: d.date, amount: d.amount })),
+      child: a.child ?? null,
+    }))
   const out = state.pack.exitFigures({ facts: state.facts, year, left, bookings })
-  return { year, unit: state.unit.unit, left, inLieu: out.inLieu, figures: { ...out.figures } }
+  return { year, unit: state.unit.unit, left, inLieu: out.inLieu, figures: { ...out.figures }, sickDetails: health }
 }
 
 export const payrollExit = defineAction(
   app,
   {
-    description: 'absence-payroll@1 exit: the figures at the end of an employment for payroll: days or hours left at the last day, paid in lieu, and the certificate’s figures. HR for leave, and apps HR named for its legal entity under Payroll apps.',
+    description:
+      'absence-payroll@1 exit: the figures at the end of an employment for payroll and the leave or work certificate (OD22, OP24): days or hours left at the last day, paid in lieu, and the certificate’s figures; sickness figures only with the sick details. HR for leave, and apps HR named for its legal entity under Payroll apps.',
     effect: 'read',
     api: true,
     input: { employment: f.string({ required: true, maxLength: 300, label: 'Employment' }) },
-    output: { year: f.number(), unit: f.string(), left: f.number(), inLieu: f.number(), figures: f.json() },
+    output: { year: f.number(), unit: f.string(), left: f.number(), inLieu: f.number(), figures: f.json(), sickDetails: f.boolean() },
   },
   async (input, ctx) => {
     const employment = await getEmployment(ctx, input.employment)
     if (!employment) throw notFound('Employment')
-    await payrollReader(ctx, employment.legalEntity)
-    return exitOf(ctx, employment)
+    const reader = await payrollReader(ctx, employment.legalEntity)
+    return exitOf(ctx, employment, reader.health)
   },
 )
 

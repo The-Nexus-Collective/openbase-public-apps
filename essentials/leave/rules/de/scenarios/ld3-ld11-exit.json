@@ -2,7 +2,8 @@
   "id": "ld3-ld11-exit",
   "obligations": [
     "LD3",
-    "LD11"
+    "LD11",
+    "OD22"
   ],
   "title": "Leaves on 30 September with 3 days left: paid in lieu; the certificate states granted and taken",
   "fn": "exitFigures",

@@ -324,5 +324,13 @@
     "functions": [
       "type"
     ]
+  },
+  {
+    "id": "OP24",
+    "title": "Work certificate: leave in days and hours, releases, parental leave per child and in parts, occasional remote work, art. 92 sick-pay days",
+    "carriedBy": "pack",
+    "functions": [
+      "exitFigures"
+    ]
   }
 ]

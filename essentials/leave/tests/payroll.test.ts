@@ -50,7 +50,8 @@ describe('absences for payroll (absence-payroll@1, L19)', () => {
     const exit = await caller.action<{ unit: string; left: number; inLieu: number; year: number }>('payrollExit', { employment: c.eEmployee })
     expect(exit.unit).toBe('days')
     expect(exit.inLieu).toBeGreaterThanOrEqual(0)
-    expect(exit).toEqual(await hr.action('exitFigures', { employment: c.eEmployee }))
+    // HR here has the health role; the app was named without the sick details, which Germany's figures do not hold.
+    expect(exit).toEqual({ ...(await hr.action<Record<string, unknown>>('exitFigures', { employment: c.eEmployee })), sickDetails: false })
     await as('member').action('allowPayrollApp', { app: TEST_APPS.caller.id, legalEntity: other, allowed: false })
     await as('member').action('allowPayrollApp', { app: TEST_APPS.caller.id, legalEntity: c.entity, allowed: false })
     await expect(caller.action('payrollExit', { employment: c.eEmployee })).rejects.toMatchObject({ status: 403 })

@@ -105,7 +105,11 @@ Till releases it. What it does and why is in
   stood at the end of a day (for the export, the month's last day: absences
   with their days up to it, HR's adjustments dated up to it, parts expired by
   then; later years left out); `exit` (`payrollExit`) the figures at the end of
-  an employment. People with "HR (leave)" read them; an app only once HR
+  an employment, which Offboarding draws the DE leave certificate and the PL
+  work certificate from (OD22, OP24): in Poland also leave in whole days and
+  hours, parental leave per child and in parts (a paternity, parental or
+  childcare leave names which child, `child`), occasional remote work days and
+  the art. 92 sick-pay days; sickness figures only with the sick details. People with "HR (leave)" read them; an app only once HR
   names it for a legal entity (or every one) under Setup → Payroll apps
   (`allowPayrollApp`, kept in `payrollReaders`, the contract's records). The
   sick details (the certificate's kind and state, the follow-up illness, the

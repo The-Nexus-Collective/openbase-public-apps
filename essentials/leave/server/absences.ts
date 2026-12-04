@@ -322,7 +322,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
       bookedBy: forOther ? self : null,
       partTimeWork: hr && input.partTimeWork ? true : null,
       planned: input.planned ? true : null,
-      child: type.limit?.per === 'child' ? (input.child ?? null) : null,
+      child: type.limit?.per === 'child' || type.namesChild ? (input.child ?? null) : null,
       inHours: inHours ? true : null,
       openEnd: input.openEnd ? true : null,
       team: employment.team,
@@ -351,7 +351,7 @@ export const requestAbsence = defineAction(
       partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'HR: the person works part time during this leave, so its months reduce nothing (L17).' }),
       planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan (PQ5).' }),
       hours: f.number({ min: 0.25, max: 24, label: 'Hours', description: 'PL art. 188 or force majeure taken in hours: the hours of one day.' }),
-      child: f.number({ integer: true, min: 1, max: 20, label: 'Child', description: 'For a sick child: which of the person’s children, 1 for the first; no data about the child is kept.' }),
+      child: f.number({ integer: true, min: 1, max: 20, label: 'Child', description: 'For a sick child, or a paternity, parental or childcare leave: which of the person’s children, 1 for the first; no data about the child is kept.' }),
     },
     output: {
       id: f.string({ required: true }),
