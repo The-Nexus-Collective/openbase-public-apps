@@ -572,5 +572,9 @@
   "table_nationality": "Klucz obywatelstwa (DATEV)",
   "remindPersonal": "{name}, {month}: osoby, którym w danych osobowych w HR Core brakuje tego, czego potrzebują płace: {count}",
   "remindTurns26": "{name}, {month}: osoby kończące w tym miesiącu 26 lat, którym kończy się ulga dla młodych: {count}",
-  "report_export_no_house_number": "Wysłano bez numeru domu: ulica w HR Core nie zawiera numeru do oddzielenia"
+  "report_export_no_house_number": "Wysłano bez numeru domu: ulica w HR Core nie zawiera numeru do oddzielenia",
+  "proofTitle": "Dokument płacowy: {area} od {from}",
+  "fileDocuments": "Przenieś oczekujące dokumenty do akt osobowych",
+  "fileDocumentsHint": "Dokumenty do danych płacowych i paski płacowe od dnia udostępnienia trafiają do akt osobowych w HR Core; Payroll data zachowuje swoje kopie.",
+  "documentsFiled": "Przeniesiono: {filed}. Nadal czeka: {waiting}."
 }

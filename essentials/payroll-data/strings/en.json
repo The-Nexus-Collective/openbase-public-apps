@@ -572,5 +572,9 @@
   "table_nationality": "Nationality key (DATEV)",
   "remindPersonal": "{name}, {month}: people whose personal details in HR Core lack what payroll needs: {count}",
   "remindTurns26": "{name}, {month}: people who turn 26 this month, when the relief for the young ends: {count}",
-  "report_export_no_house_number": "Sent without a house number: the street in HR Core has none to split off"
+  "report_export_no_house_number": "Sent without a house number: the street in HR Core has none to split off",
+  "proofTitle": "Payroll proof: {area} from {from}",
+  "fileDocuments": "File waiting documents into the personnel file",
+  "fileDocumentsHint": "Proofs behind the payroll data and payslips from their release day go to HR Core’s personnel file; Payroll data keeps its copies.",
+  "documentsFiled": "Filed: {filed}. Still waiting: {waiting}."
 }

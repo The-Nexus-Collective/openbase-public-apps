@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Card, Dialog, EmptyState, FileField, Heading, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Card, Dialog, EmptyState, FileField, Heading, notify, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { categoryKey } from '../../shared/strings'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
@@ -22,6 +22,7 @@ export function missingText(t: ReturnType<typeof useT>['t'], missing: readonly s
 function Payslip({ employment }: { employment: string }) {
   const { t } = useT()
   const upload = useAction(app, 'uploadPayslip')
+  const file = useAction(app, 'fileDocuments')
   const [month, setMonth] = useState('')
   const [releaseOn, setReleaseOn] = useState(new Date().toISOString().slice(0, 10))
   return (
@@ -42,6 +43,19 @@ function Payslip({ employment }: { employment: string }) {
             if (file) void attempt(t, () => upload.run({ employment, month, file, releaseOn }))
           }}
         />
+        <Text tone="muted">{t('fileDocumentsHint')}</Text>
+        <Button
+          variant="secondary"
+          loading={file.loading}
+          onPress={() =>
+            void attempt(t, async () => {
+              const res = (await file.run({ employment })) as { filed: number; waiting: number }
+              void notify({ message: t('documentsFiled', { filed: String(res.filed), waiting: String(res.waiting) }) })
+            })
+          }
+        >
+          {t('fileDocuments')}
+        </Button>
       </Stack>
     </Card>
   )

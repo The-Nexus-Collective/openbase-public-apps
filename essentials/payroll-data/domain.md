@@ -62,6 +62,8 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: importStart, importCheck, importRun, importUndo, importStatus, importDescribe
 - **R28** An import run and its rows are read only by who started it.
   - Enforced by: importRuns.access, importChunks.access, importStop, importContinue
+- **R29** Payslips from their release day and the proofs behind payroll master data also go into HR Core's personnel file (employee@1 file, category payroll), titled in the person's language, in an action a payroll person runs; Payroll data keeps its copies, and what a write by the app itself could not file waits for fileDocuments.
+  - Enforced by: uploadPayslip, saveMasterData, fileDocuments
 
 ## Scenarios
 
@@ -551,6 +553,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR opens November, answers the questions wrongly, then rightly, and opens the person
 - Then the checklist warns of the note, the end of continued pay and the open questions; the wrong answer is refused; answered, the question goes and the figures carry the absence and the answers
 - Covers: monthOverview, answerAbsence, personMonth
+
+### S73 (R29)
+
+- Given HR Core's personnel file takes documents
+- When HR files October's payslip for today and November's for a day far ahead, and saves bank data with a proof
+- Then October's payslip and the proof are in the personnel file, November's waits for its day; Payroll data keeps every copy and nothing is left waiting
+- Covers: uploadPayslip, saveMasterData, fileDocuments
+
+### S74 (R29) - refused
+
+- Given the employee
+- When they try to file their documents into the personnel file
+- Then refused: only the payroll roles of the legal entity file
+- Covers: fileDocuments
 
 ## Shared data
 

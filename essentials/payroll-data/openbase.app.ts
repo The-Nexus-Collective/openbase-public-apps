@@ -75,6 +75,7 @@ const records = defineCollection({
     source: f.enum(SOURCES, { required: true, label: 'Entered by', description: 'hr, the person through a proposal, or the import.' }),
     proposal: f.string({ maxLength: 200, label: 'Proposal', description: 'The proposal it came from.' }),
     note: f.text({ maxLength: 1000, label: 'Note' }),
+    filed: f.string({ maxLength: 100, label: 'In the personnel file', description: 'HR Core’s id of the document once filed through employee@1 file.' }),
   },
   guarantees: { reads: 'logged' },
 })
@@ -320,6 +321,8 @@ const payslips = defineCollection({
     month: f.string({ required: true, maxLength: 7, label: 'Month' }),
     file: f.file({ accept: ['application/pdf'], label: 'Payslip' }),
     releaseOn: f.date({ required: true, label: 'Released on' }),
+    employee: f.string({ maxLength: 200, label: 'Employee', description: 'The employee@1 ref, for the personnel file.' }),
+    filed: f.string({ maxLength: 100, label: 'In the personnel file', description: 'HR Core’s id of the payslip once filed through employee@1 file, from the release day.' }),
   },
   guarantees: { reads: 'logged' },
 })

@@ -9,6 +9,7 @@ import { AREAS, checkValues, maskIban, merge, missing, type Area, type FieldDef,
 import type { PayrollPack } from '../rules/payroll'
 import { payrollPackFor } from '../rules/registry'
 import { canPayroll, forbidden, invalid, notFound, reader, requireAdmin, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
+import { fileIntoPersonnelFile, proofTitle } from './personnel-file'
 
 export const today = () => new Date().toISOString().slice(0, 10)
 
@@ -81,7 +82,10 @@ export async function writeArea(
     ...(extra.document ? { document: extra.document as never } : {}),
   }
   const same = rows.find((r) => r.area === area && r.validFrom === validFrom)
-  return same ? ctx.db.collection('records').update(same.id, data, { expectedVersion: same.version }) : ctx.db.collection('records').insert(data)
+  const row = same ? await ctx.db.collection('records').update(same.id, { ...data, ...(extra.document ? { filed: null } : {}) }, { expectedVersion: same.version }) : await ctx.db.collection('records').insert(data)
+  // The proof goes to the personnel file too (PD40); a write by the app itself, e.g. after an approval, leaves it for fileDocuments.
+  if (extra.document) await fileIntoPersonnelFile(ctx, { collection: 'records', id: row.id, field: 'document' }, { employee: data.employee, person: data.person, title: (t) => proofTitle(t, area, validFrom), date: validFrom, notify: false })
+  return row
 }
 
 /** Checks a change of one area for a subject; throws 400 with the issues. */

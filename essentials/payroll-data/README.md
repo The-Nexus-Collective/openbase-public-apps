@@ -78,7 +78,14 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   `creative`). No catalogue is shipped.
 - **Payslips**: HR files the advisor's PDF per person and month with a
   release day (People); the person reads it under My payroll data from that
-  day and is told.
+  day and is told. From that day it also goes into HR Core's personnel file
+  (`employee@1` `file`, category `payroll`, titled in the person's
+  language), as does the proof behind a master data change (PD40). Filing
+  needs a payroll person's action, since an app calling as itself sends no
+  documents: a payslip released later, or a proof that came through an
+  approval, is filed by the next upload for the employment or by
+  `fileDocuments` (the button under the payslip). Payroll data keeps its
+  copies.
 - **Country rules** (`/rules`): the values of the law in force on a day,
   each with its unit, source and whether the source was checked.
 - **Settings** (`/settings`, payroll admins): per legal entity from a day on

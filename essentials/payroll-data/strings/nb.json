@@ -572,5 +572,9 @@
   "table_nationality": "Statsborgerskapsnøkkel (DATEV)",
   "remindPersonal": "{name}, {month}: personer som mangler personopplysninger i HR Core som lønn trenger: {count}",
   "remindTurns26": "{name}, {month}: personer som fyller 26 denne måneden, da fritaket for unge slutter: {count}",
-  "report_export_no_house_number": "Sendt uten husnummer: gaten i HR Core har ingen som kan skilles ut"
+  "report_export_no_house_number": "Sendt uten husnummer: gaten i HR Core har ingen som kan skilles ut",
+  "proofTitle": "Lønnsdokumentasjon: {area} fra {from}",
+  "fileDocuments": "Arkiver ventende dokumenter i personalmappen",
+  "fileDocumentsHint": "Dokumentasjon bak lønnsdataene og lønnsslipper fra frigivelsesdagen går til personalmappen i HR Core; Payroll data beholder sine kopier.",
+  "documentsFiled": "Arkivert: {filed}. Venter fortsatt: {waiting}."
 }

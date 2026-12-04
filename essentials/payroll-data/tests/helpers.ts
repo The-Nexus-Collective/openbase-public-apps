@@ -27,13 +27,12 @@ export async function entities() {
 export async function hrCore() {
   const { de, pl, nl } = await entities()
   await fakeHolder('working-time@1', { records: [] })
-  const employees = await fakeHolder('employee@1', {
-    records: [
-      { firstName: 'Emil', lastName: 'Employee', account: people.employee.id },
-      { firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
-      { firstName: 'Mia', lastName: 'Member', account: people.member.id },
-    ],
-  })
+  const employeeRecords = [
+    { id: crypto.randomUUID(), firstName: 'Emil', lastName: 'Employee', account: people.employee.id },
+    { id: crypto.randomUUID(), firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
+    { id: crypto.randomUUID(), firstName: 'Mia', lastName: 'Member', account: people.member.id },
+  ]
+  const employees = await fakeHolder('employee@1', { records: employeeRecords })
   const [employee, colleague, member] = employees.refs as [string, string, string]
   const records = [
     { id: crypto.randomUUID(), employee, legalEntity: de, startDate: '2020-01-01', personnelNumber: '1001', relationship: 'employee' },
@@ -49,7 +48,7 @@ export async function hrCore() {
       reachesAge: { result: { employment: colleagueJob, age: 26, from: '2026-11-01', to: '2026-11-30', reached: false, reaches: true } },
     },
   })
-  return { de, pl, nl, employee, colleague, member, employeeJob, colleagueJob, memberJob }
+  return { de, pl, nl, employee, colleague, member, employeeJob, colleagueJob, memberJob, employeeRecords }
 }
 
 export async function settle(): Promise<void> {

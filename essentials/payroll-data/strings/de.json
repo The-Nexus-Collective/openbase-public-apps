@@ -572,5 +572,9 @@
   "table_nationality": "Staatsangehörigkeitsschlüssel (DATEV)",
   "remindPersonal": "{name}, {month}: Personen, deren persönlichen Daten in HR Core fehlt, was die Abrechnung braucht: {count}",
   "remindTurns26": "{name}, {month}: Personen, die in diesem Monat 26 werden und deren Befreiung für junge Menschen endet: {count}",
-  "report_export_no_house_number": "Ohne Hausnummer gesendet: die Straße in HR Core enthält keine, die sich abtrennen lässt"
+  "report_export_no_house_number": "Ohne Hausnummer gesendet: die Straße in HR Core enthält keine, die sich abtrennen lässt",
+  "proofTitle": "Nachweis Lohnabrechnung: {area} ab {from}",
+  "fileDocuments": "Wartende Dokumente in die Personalakte legen",
+  "fileDocumentsHint": "Nachweise zu den Abrechnungsdaten und Lohnabrechnungen ab ihrem Freigabetag kommen in die Personalakte in HR Core; Payroll data behält seine Kopien.",
+  "documentsFiled": "Abgelegt: {filed}. Noch wartend: {waiting}."
 }

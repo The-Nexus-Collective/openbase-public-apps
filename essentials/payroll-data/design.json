@@ -226,6 +226,12 @@
           "type": "text",
           "maxLength": 1000,
           "label": "Note"
+        },
+        "filed": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "In the personnel file",
+          "description": "HR Core’s id of the document once filed through employee@1 file."
         }
       },
       "unique": [
@@ -1338,6 +1344,18 @@
           "type": "date",
           "required": true,
           "label": "Released on"
+        },
+        "employee": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Employee",
+          "description": "The employee@1 ref, for the personnel file."
+        },
+        "filed": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "In the personnel file",
+          "description": "HR Core’s id of the payslip once filed through employee@1 file, from the release day."
         }
       },
       "guarantees": {
@@ -1687,6 +1705,10 @@
       "effect": "write",
       "description": "Sets which parts the readable export of a legal entity carries and in which order (job, master, personal, pay, absences, time, exit, corrections, checks), from a day on. Payroll admins only."
     },
+    "fileDocuments": {
+      "effect": "write",
+      "description": "Files the documents of one employment that are not in HR Core’s personnel file yet: the proofs behind payroll master data and the payslips whose release day has come (PD40, section 12). Payroll data keeps its copies. Payroll roles of the legal entity only."
+    },
     "holdRecords": {
       "effect": "write",
       "description": "Puts a hold on an employment’s payroll records (a dispute, an audit): nothing of it is deleted while the hold lasts, whatever the retention says (section 13). Payroll admins only."
@@ -1813,7 +1835,7 @@
     },
     "uploadPayslip": {
       "effect": "write",
-      "description": "Files the payslip the tax advisor’s or accounting office’s software made for one employment and month (PDF) with the day the person may read it (section 12); on that day the person is told. Until the personnel file takes documents, payslips stay in Payroll data. Payroll roles only."
+      "description": "Files the payslip the tax advisor’s or accounting office’s software made for one employment and month (PDF) with the day the person may read it (section 12); on that day the person is told. Once released it also goes into HR Core’s personnel file (employee@1 file); a later release day is filed by the next upload for the employment or by fileDocuments. Payroll data keeps the copy the person reads here. Payroll roles only."
     },
     "withdrawProposal": {
       "effect": "write",
@@ -2111,6 +2133,15 @@
         "importChunks.access",
         "importStop",
         "importContinue"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "Payslips from their release day and the proofs behind payroll master data also go into HR Core's personnel file (employee@1 file, category payroll), titled in the person's language, in an action a payroll person runs; Payroll data keeps its copies, and what a write by the app itself could not file waits for fileDocuments.",
+      "enforcedBy": [
+        "uploadPayslip",
+        "saveMasterData",
+        "fileDocuments"
       ]
     }
   ],
@@ -2925,6 +2956,30 @@
       "given": "Leave answers a German sick period of November with the sick note not received and continued pay ending on 13 November",
       "when": "HR opens November, answers the questions wrongly, then rightly, and opens the person",
       "then": "the checklist warns of the note, the end of continued pay and the open questions; the wrong answer is refused; answered, the question goes and the figures carry the absence and the answers"
+    },
+    {
+      "id": "S73",
+      "rule": "R29",
+      "covers": [
+        "uploadPayslip",
+        "saveMasterData",
+        "fileDocuments"
+      ],
+      "expect": "allowed",
+      "given": "HR Core's personnel file takes documents",
+      "when": "HR files October's payslip for today and November's for a day far ahead, and saves bank data with a proof",
+      "then": "October's payslip and the proof are in the personnel file, November's waits for its day; Payroll data keeps every copy and nothing is left waiting"
+    },
+    {
+      "id": "S74",
+      "rule": "R29",
+      "covers": [
+        "fileDocuments"
+      ],
+      "expect": "refused",
+      "given": "the employee",
+      "when": "they try to file their documents into the personnel file",
+      "then": "refused: only the payroll roles of the legal entity file"
     }
   ],
   "answers": {},
