@@ -59,7 +59,10 @@ describe('flags', () => {
   })
 
   it('[S28][S29] a warning that follows from a flag reaches the person and HR, never the manager', async () => {
-    const day = daysAgo(12)
+    // A weekday: on a weekend the minors' rules add their Sunday or Saturday warning to the daily one.
+    let back = 12
+    while ([0, 6].includes(new Date(`${daysAgo(back)}T12:00:00Z`).getUTCDay())) back += 1
+    const day = daysAgo(back)
     await hr.action('setFlag', { person: people.employee.id, kind: 'under-18', from: day, to: day })
     await as('employee').action('saveEntry', { start: berlin(day, '07:00'), end: berlin(day, '16:30'), breakMinutes: 60 })
     await settle()
