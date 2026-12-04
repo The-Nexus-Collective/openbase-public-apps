@@ -1,6 +1,6 @@
 import type { ContractDefinition } from '@openbase/app-sdk'
 import { SYSTEM_CATEGORIES } from './shared/documents'
-import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
+import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_MODES, PROBATION_OUTCOMES } from './shared/exits'
 import { COMPONENT_KINDS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { GENDER_DIMENSIONS, GENDER_MEASURES } from './shared/gender-figures'
 import { GENDERS, PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
@@ -31,7 +31,7 @@ export const employeeContract: ContractDefinition = {
     // Added while apps used employee@1 in live (ADR 0007 §7, ADR 0015): optional for holders; a person sends the document, so not for apps as themselves.
     file: {
       description:
-        'Files a document into the person’s personnel file: a signed contract, a payslip, a certificate, a reference. `document` is a file grant of the calling app for the calling person; the holder keeps a copy of the bytes, so the file stays whatever the calling app does later. `category` is a system category of the file: contract, reference, payroll, identity, qualification, health, correspondence or other; the holder decides who besides HR sees it and how long it is kept. Only HR of the person may file (health data only HR with the personal-details right), or the person themself where the category lets them upload. With `acknowledge` the person is asked to confirm reading it; `notify: false` files it without telling the person. Answers the holder’s id of the filed document.',
+        'Files a document into the person’s personnel file: a signed contract, a payslip, a certificate, a reference. `document` is a file grant of the calling app for the calling person; the holder keeps a copy of the bytes, so the file stays whatever the calling app does later. `category` is a system category of the file: contract, reference, payroll, identity, qualification, health, correspondence or other; the holder decides who besides HR sees it and how long it is kept. Only HR of the person may file (health data only HR with the personal-details right), or the person themself where the category lets them upload. With `acknowledge` the person is asked to confirm reading it; `notify: false` files it without telling the person. `part` (a to e) places it in a part of a Polish personnel file (A recruitment and medical checks, B course of the employment, C its end, D penalties, E sobriety checks); left out, the holder takes the category’s default part where the file has parts; pay and working-time records stay outside them. Answers the holder’s id of the filed document.',
       input: {
         type: 'object',
         properties: {
@@ -44,6 +44,8 @@ export const employeeContract: ContractDefinition = {
           validUntil: date,
           acknowledge: { type: 'boolean' },
           notify: { type: 'boolean' },
+          // Added for Polish files (PL41, OPEN-200): a to e; left out, the category's default part where the file has parts.
+          part: { type: 'string', enum: ['a', 'b', 'c', 'd', 'e'] },
         },
         required: ['employee', 'document', 'category', 'title'],
       },
@@ -114,6 +116,11 @@ export const employmentContract: ContractDefinition = {
     exitDate: { type: 'date' },
     lastWorkingDay: { type: 'date' },
     exitType: { type: 'enum', values: [...EXIT_TYPES] },
+    // Added for Poland's work certificate (OP19, OPEN-200): how the employment ends and the provision named, read like exitType.
+    exitMode: { type: 'enum', values: [...PL_EXIT_MODES] },
+    exitLegalBasis: { type: 'string' },
+    // Added for the PL packs (OP2, OPEN-200): indefinite, fixed-term or Poland's trial contract; read like the contract terms.
+    contractKind: { type: 'enum', values: [...CONTRACT_KINDS] },
     probationOutcome: { type: 'enum', values: [...PROBATION_OUTCOMES] },
     previous: { type: 'ref' },
     team: { type: 'ref', ref: 'team@1' },
@@ -268,6 +275,25 @@ export const employmentContract: ContractDefinition = {
       },
       target: 'employment',
       optional: true,
+    },
+    // Added for the PL packs' fixed-term checks (art. 25¹ KP, OP2, OPEN-200): optional for holders; counts only.
+    fixedTerms: {
+      description:
+        'The kind of contract of the employment (indefinite, fixed-term, trial) and the fixed-term contracts of the same person with the same legal entity as art. 25¹ KP counts them: `contracts` (each fixed-term employment one, each extension of its end another; trial contracts not) and `days` (their total length, start to end). The limits (Poland: 33 months, 3 contracts) are the reader’s country rules. Apps acting as themselves call it for employments HR lets them read; among people the person and HR of the person, never managers.',
+      input: { type: 'object', properties: { employment: { type: 'string', ref: 'employment@1' } }, required: ['employment'] },
+      output: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          contractKind: { type: 'string', enum: [...CONTRACT_KINDS] },
+          contracts: { type: 'number', minimum: 0, integer: true },
+          days: { type: 'number', minimum: 0, integer: true },
+        },
+        required: ['employment', 'contractKind', 'contracts', 'days'],
+      },
+      target: 'employment',
+      optional: true,
+      apps: true,
     },
   },
   states: { hired: {}, active: {}, leaving: {}, left: { final: true } },

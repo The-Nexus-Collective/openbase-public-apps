@@ -1,8 +1,9 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { DEFAULT_EXPIRY_NOTICE_DAYS, DOCUMENT_SOURCES, documentDeleteFrom, expiryNotices, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, type CategorySettings } from '../shared/documents'
+import { COUNTRIES_WITH_PARTS, DEFAULT_EXPIRY_NOTICE_DAYS, DOCUMENT_SOURCES, documentDeleteFrom, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, SYSTEM_PARTS, type CategorySettings, type FilePart } from '../shared/documents'
 import { addDays } from '../shared/dates'
+import { polishFileYears } from '../shared/retention'
 import { companyHr, dateIn, type Lang } from './reminders'
 import { conflict, forbidden, hasRight, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, requireHr, teamMembers, today, type Ctx, type HrScope, type Rec } from './model'
 
@@ -30,6 +31,19 @@ export async function ensureCategories(ctx: Ctx): Promise<Category[]> {
 const settingsOf = (c: Category): CategorySettings => ({ person: c.person, managers: Boolean(c.managers) && !c.health, health: Boolean(c.health), retentionYears: c.retentionYears ?? null, retentionFrom: c.retentionFrom ?? 'exit', expiryNoticeDays: c.expiryNoticeDays ?? DEFAULT_EXPIRY_NOTICE_DAYS })
 
 /** Who reads a document besides HR: the person when the category shows it to them, their managers when it allows and it is no health data. */
+/** Whether a person's file has parts: they are or were employed by a legal entity in a country whose files have them (Poland). */
+export async function fileHasParts(ctx: Ctx, employee: string): Promise<boolean> {
+  const entities = new Set((await listAll(ctx, 'employments', { employee })).map((e) => e.legalEntity))
+  for (const id of entities) {
+    const entity = await ctx.db.collection('legalEntities').get(id)
+    if (entity?.country && COUNTRIES_WITH_PARTS.includes(entity.country)) return true
+  }
+  return false
+}
+
+/** The part a category's documents go to by default: its own, else its system category's. */
+export const defaultPartOf = (c: Category): FilePart | null => (c.part as FilePart | null | undefined) ?? (c.system ? SYSTEM_PARTS[c.system] : null)
+
 export function readersOf(category: Category, person: Pick<Rec<'employees'>, 'account' | 'managers'>): string[] {
   const s = settingsOf(category)
   const ids = [...(s.person !== 'none' && person.account ? [person.account] : []), ...(s.managers ? [...(person.managers ?? [])] : [])]
@@ -89,6 +103,21 @@ function hex(buffer: ArrayBuffer): string {
 }
 
 /** The last day of a former person's last employment, from which retention by exit counts. */
+/** The first day a Polish file may lose documents: 10 or 50 years after the end of the exit year (PL32); null without a Polish employment or before the exit. */
+async function polishFileUntil(ctx: Ctx, person: Rec<'employees'>, lastDay: string | null): Promise<string | null> {
+  if (!lastDay) return null
+  const employments = await listAll(ctx, 'employments', { employee: person.id })
+  let years = 0
+  for (const e of employments) {
+    const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+    if (entity?.country === 'PL') years = Math.max(years, polishFileYears(e))
+  }
+  return years ? `${String(Number(lastDay.slice(0, 4)) + years + 1).padStart(4, '0')}-01-01` : null
+}
+
+/** A document's own deletion day, never before its Polish file may lose documents. */
+const notBefore = (from: string | null, until: string | null): string | null => (from && until && until > from ? until : from)
+
 async function lastDayOf(ctx: Ctx, person: Rec<'employees'>): Promise<string | null> {
   if (person.state !== 'former') return null
   const ends = (await listAll(ctx, 'employments', { employee: person.id })).map((e) => e.exitDate).filter((d): d is string => Boolean(d)).sort()
@@ -174,6 +203,7 @@ const documentView = (d: Doc, deleteFrom: string | null) => ({
   category: d.category,
   title: d.title,
   date: d.date,
+  part: d.part ?? null,
   comment: d.comment ?? null,
   file: d.file,
   sha256: d.sha256,
@@ -191,7 +221,7 @@ const documentView = (d: Doc, deleteFrom: string | null) => ({
   deleteFrom,
 })
 
-const categoryView = (c: Category) => ({ id: c.id, system: c.system ?? null, name: c.name ?? null, ...settingsOf(c), archived: Boolean(c.archived), position: c.position ?? 0 })
+const categoryView = (c: Category) => ({ id: c.id, system: c.system ?? null, name: c.name ?? null, ...settingsOf(c), part: defaultPartOf(c), archived: Boolean(c.archived), position: c.position ?? 0 })
 
 const byPosition = (a: Category, b: Category) => (a.position ?? 0) - (b.position ?? 0) || (a.name ?? a.system ?? '').localeCompare(b.name ?? b.system ?? '')
 
@@ -235,6 +265,8 @@ export const personnelFile = defineAction(
       person: { id: person.id, name: `${person.firstName} ${person.lastName}`, former: person.state === 'former' },
       self,
       manage: hr,
+      // A Polish file shows its documents in parts A to E.
+      parts: await fileHasParts(ctx, person.id),
       categories: categories.map((c) => ({ ...categoryView(c), canAdd: !c.archived && ((hr && (!c.health || health)) || (self && c.person === 'upload')) })),
       documents: docs.map((d) => {
         const c = byId.get(d.category)
@@ -249,7 +281,7 @@ export const addDocument = defineAction(
   {
     title: 'Add a document to the personnel file',
     description:
-      'Files an uploaded file (upload it for personnelDocuments.file first) into a person’s file under a category, with title, date, comment and an optional valid-until date, and keeps the SHA-256 of its bytes. HR of the person (health data only with the personal-details right), or the person themself in categories that let them upload; HR is then told to review it. With acknowledge the person is asked to confirm reading it; the person is told about a document they can see unless notify is false. Returns the document.',
+      'Files an uploaded file (upload it for personnelDocuments.file first) into a person’s file under a category, with title, date, comment, an optional valid-until date and, in a Polish file, its part (a to e; default: the category’s), and keeps the SHA-256 of its bytes. HR of the person (health data only with the personal-details right), or the person themself in categories that let them upload; HR is then told to review it. With acknowledge the person is asked to confirm reading it; the person is told about a document they can see unless notify is false. Returns the document.',
     effect: 'write',
     input: {
       employee: f.ref('employees', { required: true, label: 'Person' }),
@@ -261,6 +293,7 @@ export const addDocument = defineAction(
       validUntil: f.date({ label: 'Valid until' }),
       acknowledge: f.boolean({ label: 'Ask to confirm reading' }),
       notify: f.boolean({ label: 'Tell the person', description: 'Default true when the person sees the category.' }),
+      part: f.enum(FILE_PARTS, { label: 'Part of the file', description: 'Poland: a to e (A recruitment and medical checks, B course of the employment, C its end, D penalties, E sobriety checks); left out, the category’s default part in a Polish file.' }),
     },
   },
   async (input, ctx) => {
@@ -305,6 +338,7 @@ export const fileFromApp = defineAction(
       validUntil: f.date({ label: 'Valid until' }),
       acknowledge: f.boolean({ label: 'Ask to confirm reading' }),
       notify: f.boolean({ label: 'Tell the person', description: 'Default true when the person sees the category.' }),
+      part: f.enum(FILE_PARTS, { label: 'Part of the file', description: 'Poland: a to e (A recruitment and medical checks, B course of the employment, C its end, D penalties, E sobriety checks); left out, the category’s default part in a Polish file.' }),
     },
   },
   async (input, ctx) => {
@@ -334,7 +368,7 @@ export async function fileDocument(
   ctx: Ctx,
   person: Rec<'employees'>,
   category: Category,
-  input: { title: string; date?: string | null; comment?: string | null; file: FileRef; validUntil?: string | null; acknowledge: boolean; notify?: boolean | null; source: (typeof DOCUMENT_SOURCES)[number] },
+  input: { title: string; date?: string | null; comment?: string | null; file: FileRef; validUntil?: string | null; acknowledge: boolean; notify?: boolean | null; source: (typeof DOCUMENT_SOURCES)[number]; part?: FilePart | null },
 ): Promise<Doc> {
   const title = input.title.trim()
   if (!title) throw invalid('A document needs a title', ['title: required'])
@@ -343,6 +377,8 @@ export async function fileDocument(
   const { bytes } = await ctx.files.read(input.file.id)
   const sha256 = hex(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))
   const members = await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))
+  // A part given wins; otherwise a Polish file takes the category's default part, other files none.
+  const part = input.part !== undefined && input.part !== null ? input.part : (await fileHasParts(ctx, person.id)) ? defaultPartOf(category) : null
   const doc = await ctx.db.collection('personnelDocuments').insert({
     employee: person.id,
     category: category.id,
@@ -352,6 +388,7 @@ export async function fileDocument(
     file: input.file,
     sha256,
     validUntil: input.validUntil ?? null,
+    part,
     addedBy: ctx.user.id,
     source: input.source,
     acknowledge: input.acknowledge,
@@ -380,6 +417,7 @@ export const updateDocument = defineAction(
       acknowledge: f.boolean({ label: 'Ask to confirm reading' }),
       keep: f.boolean({ label: 'Keep' }),
       keepReason: f.string({ maxLength: 300, label: 'Why it is kept' }),
+      part: f.enum(FILE_PARTS, { label: 'Part of the file', description: 'Poland: a to e; null takes it out of the parts.' }),
     },
   },
   async (input, ctx) => {
@@ -402,6 +440,7 @@ export const updateDocument = defineAction(
     const validUntil = input.validUntil !== undefined ? input.validUntil : (doc.validUntil ?? null)
     if (validUntil && validUntil < (input.date ?? doc.date)) throw invalid('A document cannot expire before its own date', ['validUntil: on or after date'])
     if (input.comment !== undefined) patch.comment = input.comment?.trim() || null
+    if (input.part !== undefined) patch.part = input.part
     if (to.id !== from.id) {
       patch.category = to.id
       patch.readers = readersOf(to, person)
@@ -625,7 +664,7 @@ async function dueDocuments(ctx: Ctx, scope: HrScope): Promise<{ doc: Doc; delet
   if (!categories.length) return []
   const day = today()
   const out: { doc: Doc; deleteFrom: string; name: string }[] = []
-  const people = new Map<string, { person: Rec<'employees'>; lastDay: string | null; allowed: boolean }>()
+  const people = new Map<string, { person: Rec<'employees'>; lastDay: string | null; until: string | null; allowed: boolean }>()
   for (const c of categories) {
     for (const d of await listAll(ctx, 'personnelDocuments', { category: c.id })) {
       if (d.keep) continue
@@ -633,11 +672,12 @@ async function dueDocuments(ctx: Ctx, scope: HrScope): Promise<{ doc: Doc; delet
       if (!p) {
         const person = await ctx.db.collection('employees').get(d.employee)
         if (!person) continue
-        p = { person, lastDay: await lastDayOf(ctx, person), allowed: await hrOfPerson(ctx, scope, person.id, 'deletion') }
+        const lastDay = await lastDayOf(ctx, person)
+        p = { person, lastDay, until: await polishFileUntil(ctx, person, lastDay), allowed: await hrOfPerson(ctx, scope, person.id, 'deletion') }
         people.set(d.employee, p)
       }
       if (!p.allowed) continue
-      const deleteFrom = documentDeleteFrom(settingsOf(c), d.date, p.lastDay)
+      const deleteFrom = notBefore(documentDeleteFrom(settingsOf(c), d.date, p.lastDay), p.until)
       if (deleteFrom && deleteFrom <= day) out.push({ doc: d, deleteFrom, name: `${p.person.firstName} ${p.person.lastName}` })
     }
   }
@@ -699,6 +739,7 @@ export const saveDocumentCategory = defineAction(
       archived: f.boolean({ label: 'Archived' }),
       position: f.number({ integer: true, min: 0, max: 1000, label: 'Order' }),
       expiryNoticeDays: f.number({ integer: true, min: 0, max: 365, label: 'Remind before expiry (days)', description: 'null: 60 days.' }),
+      part: f.enum(FILE_PARTS, { label: 'Part in a Polish file', description: 'a to e: where its documents go by default in a Polish personnel file; null: the system category’s default, else outside the parts.' }),
     },
   },
   async (input, ctx) => {
@@ -718,6 +759,7 @@ export const saveDocumentCategory = defineAction(
       ...(input.archived !== undefined && input.archived !== null ? { archived: input.archived } : {}),
       ...(input.position !== undefined && input.position !== null ? { position: input.position } : {}),
       ...(input.expiryNoticeDays !== undefined ? { expiryNoticeDays: input.expiryNoticeDays } : {}),
+      ...(input.part !== undefined ? { part: input.part } : {}),
     }
     if (!have) {
       const all = await listAll(ctx, 'documentCategories')
@@ -757,7 +799,10 @@ export const deleteDocumentCategory = defineAction(
 export async function reduceDocuments(ctx: Ctx, person: Rec<'employees'>): Promise<void> {
   const categories = new Map((await listAll(ctx, 'documentCategories')).map((c) => [c.id, c]))
   const lastDay = await lastDayOf(ctx, person)
+  const until = await polishFileUntil(ctx, person, lastDay)
   const day = today()
+  // A Polish file loses nothing before its period has passed (PL32).
+  if (until && until > day) return
   for (const d of await listAll(ctx, 'personnelDocuments', { employee: person.id })) {
     if (d.keep) continue
     const c = categories.get(d.category)

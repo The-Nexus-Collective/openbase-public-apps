@@ -20,6 +20,22 @@ export const DOCUMENT_SOURCES = ['hr', 'person', 'app'] as const
 export const SYSTEM_CATEGORIES = ['contract', 'reference', 'payroll', 'identity', 'qualification', 'health', 'correspondence', 'other'] as const
 export type SystemCategory = (typeof SYSTEM_CATEGORIES)[number]
 
+/**
+ * The parts of a Polish personnel file (akta osobowe, art. 94 pkt 9a KP,
+ * § 3 of the regulation on employee documentation): A recruitment and
+ * medical checks, B start and course of the employment, C its end, D
+ * disciplinary penalties, E sobriety checks. Used for people employed by a
+ * legal entity in Poland; pay and working-time records stay outside them.
+ */
+export const FILE_PARTS = ['a', 'b', 'c', 'd', 'e'] as const
+export type FilePart = (typeof FILE_PARTS)[number]
+
+/** The part a system category's documents go to by default in a Polish file; null: outside the parts. */
+export const SYSTEM_PARTS: Record<SystemCategory, FilePart | null> = { contract: 'b', reference: 'c', payroll: null, identity: 'a', qualification: 'a', health: 'a', correspondence: 'b', other: null }
+
+/** Countries whose personnel files have parts. */
+export const COUNTRIES_WITH_PARTS: readonly string[] = ['PL']
+
 export type CategorySettings = { person: PersonAccess; managers: boolean; health: boolean; retentionYears: number | null; retentionFrom: RetentionFrom; expiryNoticeDays: number }
 
 /**

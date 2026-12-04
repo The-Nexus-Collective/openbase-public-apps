@@ -62,4 +62,29 @@ describe('filing from another app (employee@1 file)', () => {
     await expect(hr.action('fileFromApp', { ...input, category: 'payslips' })).rejects.toMatchObject({ status: 400 })
     expect((await hr.action<File>('personnelFile', { employee: report.employee })).documents).toEqual([])
   })
+
+  it('[S261] a Polish file keeps documents in parts A to E, by default their category’s; a German file has none', async () => {
+    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akta Sp. z o.o.'), country: 'PL' })
+    const german = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akte GmbH'), country: 'DE' })
+    const pl = await hire({ firstName: 'Ola', lastName: unique('Akta'), legalEntity: polish.id, startDate: '2026-01-01' })
+    const de = await hire({ firstName: 'Uwe', lastName: unique('Akte'), legalEntity: german.id, startDate: '2026-01-01' })
+    const file = (await hr.action<File & { parts: boolean }>('personnelFile', { employee: pl.employee }))
+    expect(file.parts).toBe(true)
+    const of = (system: string) => file.categories.find((c) => c.system === system)!.id
+    const add = async (employee: string, category: string, extra: Record<string, unknown> = {}) => {
+      const upload = await hr.files.upload(new Blob([`%PDF ${unique('akta')}`], { type: 'application/pdf' }), { collection: 'personnelDocuments', field: 'file', name: 'a.pdf' })
+      return (await hr.action<Doc & { part: string | null }>('addDocument', { employee, category, title: unique('Dok'), file: upload, notify: false, ...extra }))
+    }
+    expect((await add(pl.employee, of('contract'))).part).toBe('b')
+    expect((await add(pl.employee, of('contract'), { part: 'a' })).part).toBe('a')
+    expect((await add(pl.employee, of('payroll'))).part ?? null).toBeNull()
+    const filed = await hr.action<{ id: string }>('fileFromApp', { employee: pl.employee, document: await grantOf(`%PDF ${unique('ref')}`), category: 'reference', title: 'Świadectwo pracy' })
+    expect((await hr.collection('personnelDocuments').get(filed.id))?.part).toBe('c')
+    const moved = await hr.action<Doc & { part: string | null }>('updateDocument', { document: filed.id, part: null })
+    expect(moved.part ?? null).toBeNull()
+    const own = await hr.action<{ id: string }>('saveDocumentCategory', { name: unique('Kary'), part: 'd' })
+    expect((await add(pl.employee, own.id)).part).toBe('d')
+    expect((await hr.action<File & { parts: boolean }>('personnelFile', { employee: de.employee })).parts).toBe(false)
+    expect((await add(de.employee, of('contract'))).part ?? null).toBeNull()
+  })
 })

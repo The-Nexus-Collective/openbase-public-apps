@@ -9,6 +9,41 @@ import { addDays, addMonths, endOfMonth } from './dates'
 export const EXIT_TYPES = ['resignation', 'dismissal', 'mutual-agreement', 'fixed-term-end', 'retirement', 'death', 'new-employment'] as const
 export type ExitType = (typeof EXIT_TYPES)[number]
 
+/**
+ * How a Polish employment ends (art. 30 and the following of the KP), as the
+ * work certificate states it with its legal basis: by agreement, by notice of
+ * either side, without notice (by the employer at the employee's fault, art.
+ * 52, or without it, art. 53; by the employee, art. 55), when the term
+ * expires, by expiry in law (art. 63 and the following), or on a transfer
+ * of the workplace (art. 23¹).
+ */
+export const PL_EXIT_MODES = ['agreement', 'notice-by-employer', 'notice-by-employee', 'without-notice-fault', 'without-notice-employer', 'without-notice-employee', 'term-expiry', 'expiry', 'transfer'] as const
+export type PlExitMode = (typeof PL_EXIT_MODES)[number]
+
+/** The legal basis HR Core proposes for each mode; HR checks and changes it (a lawyer reviews the PL pack before go-live). */
+export const PL_EXIT_BASIS: Record<PlExitMode, string> = {
+  agreement: 'art. 30 § 1 pkt 1 KP',
+  'notice-by-employer': 'art. 30 § 1 pkt 2 KP',
+  'notice-by-employee': 'art. 30 § 1 pkt 2 KP',
+  'without-notice-fault': 'art. 52 § 1 KP',
+  'without-notice-employer': 'art. 53 § 1 KP',
+  'without-notice-employee': 'art. 55 § 1¹ KP',
+  'term-expiry': 'art. 30 § 1 pkt 4 KP',
+  expiry: 'art. 63 KP',
+  transfer: 'art. 23¹ KP',
+}
+
+/** The Polish mode an exit type suggests; null where HR has to choose (retirement, a move within the group). */
+export const PL_MODE_OF_EXIT: Record<ExitType, PlExitMode | null> = {
+  resignation: 'notice-by-employee',
+  dismissal: 'notice-by-employer',
+  'mutual-agreement': 'agreement',
+  'fixed-term-end': 'term-expiry',
+  retirement: null,
+  death: 'expiry',
+  'new-employment': null,
+}
+
 export const PROBATION_OUTCOMES = ['passed', 'ended'] as const
 export type ProbationOutcome = (typeof PROBATION_OUTCOMES)[number]
 
@@ -124,4 +159,35 @@ export function dueReminders(
   }
   if (e.probationEndDate && !e.probationOutcome && !(e.exitDate && e.exitDate <= e.probationEndDate)) due('probation-4w', e.probationEndDate)
   return out
+}
+
+/**
+ * The kind of contract an employment rests on: open-ended, for a fixed term,
+ * or Poland's separate trial contract (art. 25 KP, at most three months).
+ * Empty means fixed-term when the employment has a contract end, else
+ * open-ended.
+ */
+export const CONTRACT_KINDS = ['indefinite', 'fixed-term', 'trial'] as const
+export type ContractKind = (typeof CONTRACT_KINDS)[number]
+
+export function contractKindOf(e: { contractKind?: string | null; contractEndDate?: string | null }): ContractKind {
+  return (e.contractKind as ContractKind | null | undefined) ?? (e.contractEndDate ? 'fixed-term' : 'indefinite')
+}
+
+/**
+ * Fixed-term contracts of one person with one employer, as art. 25¹ KP counts
+ * them: each fixed-term employment is one contract and each extension of its
+ * end another; their days add up from start to end (or exit). Trial contracts
+ * are not counted.
+ */
+export function fixedTermsOf(employments: readonly { startDate: string; exitDate?: string | null; contractEndDate?: string | null; contractKind?: string | null; contractExtensions?: number | null }[]): { contracts: number; days: number } {
+  let contracts = 0
+  let days = 0
+  for (const e of employments) {
+    if (contractKindOf(e) !== 'fixed-term') continue
+    contracts += 1 + (e.contractExtensions ?? 0)
+    const end = e.exitDate ?? e.contractEndDate
+    if (end) days += Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${e.startDate}T00:00:00Z`)) / 86_400_000) + 1
+  }
+  return { contracts, days }
 }

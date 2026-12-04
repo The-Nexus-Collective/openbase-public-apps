@@ -243,7 +243,7 @@
         "retentionYears": {
           "type": "number",
           "min": 1,
-          "max": 30,
+          "max": 50,
           "integer": true,
           "label": "Keep after exit (years)",
           "description": "Years after the end of the exit year before HR Core offers to reduce a person to the small record; default 3."
@@ -1032,6 +1032,45 @@
           "maxLength": 16,
           "label": "Followed up",
           "description": "Kept by HR Core."
+        },
+        "exitMode": {
+          "type": "enum",
+          "values": [
+            "agreement",
+            "notice-by-employer",
+            "notice-by-employee",
+            "without-notice-fault",
+            "without-notice-employer",
+            "without-notice-employee",
+            "term-expiry",
+            "expiry",
+            "transfer"
+          ],
+          "label": "Polish exit mode",
+          "sensitive": "personal",
+          "description": "Poland: how the employment ends as the work certificate states it (agreement, notice by either side, without notice, expiry of the term, expiry in law, transfer)."
+        },
+        "exitLegalBasis": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Legal basis of the exit",
+          "sensitive": "personal",
+          "description": "Poland: the provision the work certificate names, e.g. art. 30 § 1 pkt 2 KP; proposed from the mode, HR checks it."
+        },
+        "contractKind": {
+          "type": "enum",
+          "values": [
+            "indefinite",
+            "fixed-term",
+            "trial"
+          ],
+          "label": "Kind of contract",
+          "description": "indefinite, fixed-term or trial (Poland’s separate trial contract); empty: fixed-term with a contract end, else indefinite."
+        },
+        "zusReported": {
+          "type": "boolean",
+          "label": "ZUS OSW and RIA filed",
+          "description": "Poland: for an employment that began 1999–2018, the employer filed the ZUS OSW statement and RIA reports, so its file is kept 10 years instead of 50."
         }
       },
       "lifecycle": {
@@ -2924,6 +2963,18 @@
           "min": 0,
           "max": 365,
           "label": "Remind before expiry (days)"
+        },
+        "part": {
+          "type": "enum",
+          "values": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e"
+          ],
+          "label": "Part in a Polish file",
+          "description": "a to e: the part of a Polish personnel file its documents go to by default; empty: a system category’s own default, else outside the parts."
         }
       }
     },
@@ -3039,6 +3090,18 @@
         "hr": {
           "type": "people",
           "label": "HR who see it"
+        },
+        "part": {
+          "type": "enum",
+          "values": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e"
+          ],
+          "label": "Part of the file",
+          "description": "Poland: a recruitment and medical checks, b start and course of the employment, c its end, d disciplinary penalties, e sobriety checks (art. 94 pkt 9a KP); empty outside the parts."
         }
       }
     },
@@ -4295,6 +4358,10 @@
     "privateEmailOf": {
       "effect": "read",
       "description": "The private email of one person for another app’s guest invite before the start: only HR of the person with the personal-details right, in an action they run; never an app as itself."
+    },
+    "fixedTermsFor": {
+      "effect": "read",
+      "description": "The kind of contract of an employment and the fixed-term contracts with the same legal entity as art. 25¹ KP counts them (each extension another, trial contracts not) with their total days; for apps HR lets read people, the person and HR of the person."
     }
   },
   "contracts": {
@@ -4561,12 +4628,13 @@
     },
     {
       "id": "R23",
-      "text": "An exit records how the employment ends: resignation, dismissal by the employer, mutual agreement, end of fixed term, retirement, death or a move to a new employment. Only HR sees the exit type, when notice was received, the reason and whether it is regretted; managers and the person see the end and the last working day. After the last working day and until the end, the planned hours are zero.",
+      "text": "An exit records how the employment ends: resignation, dismissal by the employer, mutual agreement, end of fixed term, retirement, death or a move to a new employment. Only HR sees the exit type, when notice was received, the reason and whether it is regretted; managers and the person see the end and the last working day. After the last working day and until the end, the planned hours are zero. For a legal entity in Poland the exit also names the mode and legal basis the work certificate states (agreement, notice by either side, without notice, expiry of the term or in law, transfer; e.g. art. 30 § 1 pkt 2 KP), proposed from the exit type and changed by HR; taking the exit back clears them.",
       "enforcedBy": [
         "endEmployment",
         "employments.exitType",
         "employments.access",
-        "plannedHours"
+        "plannedHours",
+        "employments.exitMode"
       ]
     },
     {
@@ -4597,11 +4665,13 @@
     },
     {
       "id": "R27",
-      "text": "A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end under § 622 BGB as a hint.",
+      "text": "A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end under § 622 BGB as a hint. An employment names its kind of contract (open-ended, fixed-term, or Poland’s trial contract), and other apps read the fixed-term contracts with one employer as art. 25¹ KP counts them (each extension another, trial contracts not) and their total days; the limits are the packs’.",
       "enforcedBy": [
         "hire",
         "updateEmployment",
-        "employments.fixedTermWithReason"
+        "employments.fixedTermWithReason",
+        "fixedTermsFor",
+        "employments.contractKind"
       ]
     },
     {
@@ -4709,12 +4779,13 @@
     },
     {
       "id": "R39",
-      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first.",
+      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32): neither reduced, deleted nor losing documents before.",
       "enforcedBy": [
         "retentionOverview",
         "reducePerson",
         "deletePerson",
-        "legalEntities.retentionYears"
+        "legalEntities.retentionYears",
+        "employments.zusReported"
       ]
     },
     {
@@ -5050,12 +5121,15 @@
     },
     {
       "id": "R77",
-      "text": "Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents.",
+      "text": "Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents. A file of someone employed in Poland keeps its documents in parts A to E (art. 94 pkt 9a KP): by default the part of their category (contracts B, references C, ID, qualifications and health A), outside the parts for pay and other categories without one; HR sets a category’s part and moves a document to another part, also when another app files it.",
       "enforcedBy": [
         "saveDocumentCategory",
         "deleteDocumentCategory",
         "documentCategoryList",
-        "documentCategories.access"
+        "documentCategories.access",
+        "personnelDocuments.part",
+        "documentCategories.part",
+        "updateDocument"
       ]
     },
     {
@@ -7936,6 +8010,55 @@
         "importStart",
         "importRun",
         "importUndo"
+      ]
+    },
+    {
+      "id": "S261",
+      "rule": "R77",
+      "given": "A person employed in Poland and one in Germany",
+      "when": "HR files a contract, a contract in part A, a payslip, another app files a reference, HR takes it out of the parts and files into a category of its own with part D",
+      "then": "The Polish file shows parts: B, A, none, C, none and D; the German file has no parts",
+      "covers": [
+        "addDocument",
+        "fileFromApp",
+        "updateDocument",
+        "saveDocumentCategory",
+        "personnelFile"
+      ]
+    },
+    {
+      "id": "S262",
+      "rule": "R23",
+      "given": "A person employed in Poland and one in Germany",
+      "when": "HR records a dismissal, then one without notice with its own basis, takes it back, records a retirement, and records a German dismissal",
+      "then": "The first proposes notice by the employer under art. 30 § 1 pkt 2 KP, the second keeps HR’s choice, the take-back clears both, retirement leaves the mode to HR, and the German exit has none",
+      "covers": [
+        "endEmployment",
+        "takeBackExit"
+      ]
+    },
+    {
+      "id": "S263",
+      "rule": "R27",
+      "given": "A person in Poland with a trial contract, then a fixed-term one extended once",
+      "when": "HR asks the fixed-term facts of both employments and a manager tries",
+      "then": "Two contracts and 401 days, the trial not counted; the kind of each contract; the manager gets nothing",
+      "covers": [
+        "fixedTermsFor",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S264",
+      "rule": "R39",
+      "given": "Two people who left a Polish legal entity about twelve years ago, one of them with ZUS OSW and RIA filed",
+      "when": "HR looks at the retention and tries to reduce and delete the first",
+      "then": "The first is kept until 50 years after the exit year and is neither reduced nor deleted; the second is due ten years after",
+      "covers": [
+        "retentionOverview",
+        "reducePerson",
+        "deletePerson",
+        "updateEmployment"
       ]
     }
   ],

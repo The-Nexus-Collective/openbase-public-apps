@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { polishFileYears, retentionOf } from '../shared/retention'
 import { day, hire, hr, settle, unique, week } from './helpers'
 
 type Rec = Record<string, unknown> & { id: string }
-type Due = { employee: string; stage: string }
+type Due = { employee: string; stage: string; deleteFrom?: string }
 
 describe('working time and holidays', () => {
   it('[S57] each working-time entry carries its statutory leave part', async () => {
@@ -70,5 +71,25 @@ describe('retention and deletion', () => {
     await hr.action('deletePerson', { employee: old.employee })
     expect(await hr.collection('employees').get(old.employee)).toBeNull()
     expect(await hr.collection('employments').get(old.id)).toBeNull()
+  })
+
+  it('[S264] a Polish file is kept 10 years after the exit year, 50 for employments begun before 1999 or 1999–2018 without ZUS OSW and RIA', async () => {
+    expect(polishFileYears({ startDate: '1998-12-31' })).toBe(50)
+    expect(polishFileYears({ startDate: '2010-05-01' })).toBe(50)
+    expect(polishFileYears({ startDate: '2010-05-01', zusReported: true })).toBe(10)
+    expect(polishFileYears({ startDate: '2019-01-01' })).toBe(10)
+    expect(retentionOf('2020-06-30', '2026-12-04', 3, 10)).toMatchObject({ reduceFrom: '2031-01-01', deleteFrom: '2031-01-01', stage: 'keep' })
+    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Archiwum Sp. z o.o.'), country: 'PL' })
+    const long = await hire({ firstName: 'Jan', lastName: unique('Dawny'), legalEntity: polish.id, startDate: day(-5000), exitDate: day(-4500) })
+    const short = await hire({ firstName: 'Zofia', lastName: unique('Dawna'), legalEntity: polish.id, startDate: day(-5000), exitDate: day(-4500) })
+    await hr.action('updateEmployment', { employment: short.id, zusReported: true })
+    await settle()
+    const due = (await hr.action<{ due: Due[] }>('retentionOverview', {})).due
+    const exitYear = Number(day(-4500).slice(0, 4))
+    // The overview lists only who is due; the file kept 50 years is not.
+    expect(due.find((d) => d.employee === long.employee)).toBeUndefined()
+    expect(due.find((d) => d.employee === short.employee)?.deleteFrom).toBe(`${exitYear + 11}-01-01`)
+    await expect(hr.action('deletePerson', { employee: long.employee })).rejects.toMatchObject({ status: 409 })
+    await expect(hr.action('reducePerson', { employee: long.employee })).rejects.toMatchObject({ status: 409 })
   })
 })

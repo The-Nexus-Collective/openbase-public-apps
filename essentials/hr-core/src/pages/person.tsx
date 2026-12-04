@@ -30,7 +30,7 @@ import {
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { asksLeaveSeniority, showsStatutoryLeave } from '../../shared/countries'
-import { EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType } from '../../shared/exits'
+import { CONTRACT_KINDS, contractKindOf, EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType, PL_EXIT_BASIS, PL_EXIT_MODES, PL_MODE_OF_EXIT, type PlExitMode } from '../../shared/exits'
 import { nationalIdTypesFor, type NationalIdType } from '../../shared/national-ids'
 import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
@@ -418,7 +418,7 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
   const masked = new Set(e.masked ?? [])
   // Asked only where the legal entity's country counts leave by seniority built up before (PQ3); a German entity never sees it.
   const leaveSeniority = asksLeaveSeniority(e.legalEntityCountry) && !masked.has('leaveSeniorityFrom')
-  const shown = (field: 'exitType' | 'noticeReceivedOn' | 'exitReason' | 'regretted') => Boolean(e.exitDate) && !masked.has(field) && e[field] !== null && e[field] !== undefined
+  const shown = (field: 'exitType' | 'noticeReceivedOn' | 'exitReason' | 'regretted' | 'exitMode' | 'exitLegalBasis') => Boolean(e.exitDate) && !masked.has(field) && e[field] !== null && e[field] !== undefined
   const date = (label: string, field: 'startDate' | 'seniorityDate' | 'leaveSeniorityFrom' | 'probationEndDate' | 'contractEndDate', required = false) => (
     <Property
       label={label}
@@ -459,6 +459,19 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
           />
         ) : null}
         {date(t('contractEndDate'), 'contractEndDate')}
+        {e.legalEntityCountry === 'PL' && e.startDate >= '1999-01-01' && e.startDate < '2019-01-01' && !masked.has('zusReported') ? (
+          <Property label={t('zusReported')} type="checkbox" value={e.zusReported ? 'true' : 'false'} readOnly={!editable} onChange={editable ? (v) => void attempt(() => update.run({ employment: e.id, zusReported: v === 'true' })) : undefined} />
+        ) : null}
+        {e.legalEntityCountry === 'PL' && !masked.has('contractKind') ? (
+          <Property
+            label={t('contractKind')}
+            type="select"
+            value={contractKindOf(e)}
+            options={CONTRACT_KINDS.map((k) => ({ value: k, label: t(`contractKind_${k}`) }))}
+            readOnly={!editable}
+            onChange={editable ? save('contractKind') : undefined}
+          />
+        ) : null}
         {e.contractEndDate && !masked.has('fixedTermWithReason') ? (
           <>
             <Property
@@ -479,6 +492,8 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
         {e.lastWorkingDay ? <Property label={t('lastWorkingDay')} value={formatDate(e.lastWorkingDay, locale)} readOnly /> : null}
         {shown('exitType') ? <Property label={t('exitType')} value={t(`exitType_${e.exitType as ExitType}`)} readOnly /> : null}
         {shown('noticeReceivedOn') ? <Property label={t('noticeReceivedOn')} value={formatDate(e.noticeReceivedOn, locale)} readOnly /> : null}
+        {shown('exitMode') ? <Property label={t('exitMode')} value={e.exitMode ? t(`exitMode_${e.exitMode}`) : ''} readOnly /> : null}
+        {shown('exitLegalBasis') ? <Property label={t('exitLegalBasis')} value={e.exitLegalBasis ?? ''} readOnly /> : null}
         {shown('exitReason') ? <Property label={t('exitReason')} value={e.exitReason ?? ''} readOnly /> : null}
         {shown('regretted') ? <Property label={t('regretted')} value={e.regretted ? t('yes') : t('no')} readOnly /> : null}
       </Properties>
@@ -653,7 +668,8 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
 function ExitDialog({ open, employment, onClose }: { open: boolean; employment: EmploymentView; onClose: () => void }) {
   const { t, locale } = useT()
   const end = useAction(app, 'endEmployment')
-  const empty = { exitDate: '', exitType: '', lastWorkingDay: '', noticeReceivedOn: '', exitReason: '', regretted: false, handOverToManager: false }
+  const polish = employment.legalEntityCountry === 'PL'
+  const empty = { exitDate: '', exitType: '', lastWorkingDay: '', noticeReceivedOn: '', exitReason: '', regretted: false, handOverToManager: false, exitMode: '', exitLegalBasis: '' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
     if (!open) return
@@ -666,10 +682,14 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
       exitReason: e.exitReason ?? '',
       regretted: Boolean(e.regretted),
       handOverToManager: false,
+      exitMode: e.exitMode ?? '',
+      exitLegalBasis: e.exitLegalBasis ?? '',
     })
     // The form starts from the exit as recorded when the dialog opens.
   }, [open])
-  const set = (k: 'exitDate' | 'exitType' | 'lastWorkingDay' | 'noticeReceivedOn' | 'exitReason') => (v: string) => setForm((f) => ({ ...f, [k]: v }))
+  const set = (k: 'exitDate' | 'exitType' | 'lastWorkingDay' | 'noticeReceivedOn' | 'exitReason' | 'exitLegalBasis') => (v: string) => setForm((f) => ({ ...f, [k]: v }))
+  // A Polish exit proposes the mode from the type, and the basis from the mode, until HR changes them.
+  const mode = (form.exitMode || (form.exitType ? PL_MODE_OF_EXIT[form.exitType as ExitType] : null) || '') as PlExitMode | ''
   const by = form.exitType === 'dismissal' ? 'employer' : form.exitType === 'resignation' ? 'employee' : null
   const hint = by && form.noticeReceivedOn
     ? earliestEnd({ received: form.noticeReceivedOn, by, tenureFrom: employment.seniorityDate ?? employment.startDate, probationEndDate: employment.probationEndDate ?? null })
@@ -685,6 +705,7 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
         exitReason: form.exitReason.trim() || null,
         regretted: form.regretted,
         handOverToManager: form.handOverToManager,
+        ...(polish && mode ? { exitMode: mode, exitLegalBasis: form.exitLegalBasis.trim() || PL_EXIT_BASIS[mode] } : {}),
       }),
     )
     if (ok) onClose()
@@ -715,6 +736,12 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
             </Banner>
           ) : null}
           <TextField label={t('lastWorkingDay')} type="date" value={form.lastWorkingDay} min={employment.startDate} max={form.exitDate || undefined} description={t('lastWorkingDayHint')} onChange={set('lastWorkingDay')} />
+          {polish ? (
+            <>
+              <Select label={t('exitMode')} value={mode} placeholder={t('choose')} options={PL_EXIT_MODES.map((m) => ({ value: m, label: t(`exitMode_${m}`) }))} onChange={(v) => setForm((f) => ({ ...f, exitMode: v, exitLegalBasis: '' }))} />
+              <TextField label={t('exitLegalBasis')} value={form.exitLegalBasis} placeholder={mode ? PL_EXIT_BASIS[mode] : undefined} description={t('exitLegalBasisHint')} onChange={set('exitLegalBasis')} />
+            </>
+          ) : null}
           <TextField label={t('exitReason')} value={form.exitReason} onChange={set('exitReason')} />
           <Switch label={t('regretted')} description={t('regrettedHint')} checked={form.regretted} onChange={(v) => setForm((f) => ({ ...f, regretted: v }))} />
           <Switch label={t('handOverToManager')} description={t('handOverToManagerHint')} checked={form.handOverToManager} onChange={(v) => setForm((f) => ({ ...f, handOverToManager: v }))} />

@@ -12,10 +12,26 @@ export const MINIMAL_RECORD_YEARS = 10
 
 export type RetentionStage = 'keep' | 'reduce' | 'delete'
 
-export function retentionOf(lastDay: string, today: string, years: number = DEFAULT_RETENTION_YEARS): { reduceFrom: string; deleteFrom: string; stage: RetentionStage } {
+/**
+ * Poland (PL32, art. 94 pkt 9b KP): the employee documentation of an
+ * employment is kept 10 years from the end of the year it ended; 50 years
+ * for one that began before 1999, and for one that began 1999–2018 unless
+ * the employer filed the ZUS OSW statement and the RIA reports.
+ */
+export function polishFileYears(e: { startDate: string; zusReported?: boolean | null }): number {
+  if (e.startDate < '1999-01-01') return 50
+  if (e.startDate < '2019-01-01') return e.zusReported ? 10 : 50
+  return 10
+}
+
+/**
+ * `fileYears`: a period the whole file must be kept (Poland), during which
+ * the person is neither reduced nor deleted; 0 where no such law applies.
+ */
+export function retentionOf(lastDay: string, today: string, years: number = DEFAULT_RETENTION_YEARS, fileYears = 0): { reduceFrom: string; deleteFrom: string; stage: RetentionStage } {
   const exitYear = Number(lastDay.slice(0, 4))
-  const reduceFrom = `${String(exitYear + years + 1).padStart(4, '0')}-01-01`
-  const deleteFrom = `${String(exitYear + MINIMAL_RECORD_YEARS + 1).padStart(4, '0')}-01-01`
+  const reduceFrom = `${String(exitYear + Math.max(years, fileYears) + 1).padStart(4, '0')}-01-01`
+  const deleteFrom = `${String(exitYear + Math.max(MINIMAL_RECORD_YEARS, fileYears) + 1).padStart(4, '0')}-01-01`
   const stage: RetentionStage = today >= deleteFrom ? 'delete' : today >= reduceFrom ? 'reduce' : 'keep'
   return { reduceFrom, deleteFrom, stage }
 }

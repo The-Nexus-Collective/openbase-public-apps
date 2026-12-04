@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { inEffect } from '../shared/dates'
 import { RELATIONSHIPS, TEAM_KINDS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES } from '../shared/hr'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from '../shared/pay'
-import { SYSTEM_CATEGORIES } from '../shared/documents'
+import { FILE_PARTS, SYSTEM_CATEGORIES } from '../shared/documents'
 import { customFieldOptions, type CustomField } from '@openbase/app-sdk'
 import { IMPORT_LABELS as L } from '../shared/import-labels'
 import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, notFound, today, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
@@ -767,6 +767,7 @@ export const documents: Target = {
     date: { input: f.date(), labels: L.documentDate },
     validUntil: { input: f.date(), labels: L.validUntil },
     comment: { input: f.text({ maxLength: 2000 }), labels: L.documentComment },
+    part: { input: f.enum(FILE_PARTS), labels: L.documentPart, values: Object.fromEntries(FILE_PARTS.map((p) => [p, L[`documentPart_${p}`]])) },
   },
   lookups: { legalEntity: lookups.legalEntity, category: { labels: L.documentCategory, find: findCategory } },
   needs: [['workEmail', 'personnelNumber'], ['file'], ['category']],
@@ -791,7 +792,7 @@ export const documents: Target = {
     requireImportOf(scope, placeOfRow(e))
     const file = row.values.file as { id: string; name: string }
     const title = str(row.values.title) ?? file.name.replace(/\.[a-z0-9]+$/i, '')
-    const doc = (await addDocument({ employee: e.employee, category: row.refs.category!, title, date: str(row.values.date), comment: str(row.values.comment), validUntil: str(row.values.validUntil), file: file as never, notify: false } as Parameters<typeof addDocument>[0], ctx)) as { id: string }
+    const doc = (await addDocument({ employee: e.employee, category: row.refs.category!, title, date: str(row.values.date), comment: str(row.values.comment), validUntil: str(row.values.validUntil), file: file as never, notify: false, ...(row.values.part ? { part: row.values.part } : {}) } as Parameters<typeof addDocument>[0], ctx)) as { id: string }
     return { status: 'created', records: [await recordOf(ctx, 'personnelDocuments', doc.id)] }
   },
   reverse: (records, c) => removeImportedEntries(records, c as Ctx),

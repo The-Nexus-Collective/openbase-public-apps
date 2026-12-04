@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, type CustomField } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { DEFAULT_RETENTION_YEARS, retentionOf } from '../shared/retention'
+import { DEFAULT_RETENTION_YEARS, polishFileYears, retentionOf } from '../shared/retention'
 import { reduceDocuments, removeAllDocuments } from './documents'
 import { conflict, forbidden, hasRight, hrOfPerson, listAll, notFound, requireAnyHr, requireHrOfPerson, today, type Ctx, type Rec } from './model'
 
@@ -17,7 +17,9 @@ async function dueOf(ctx: Ctx, person: Rec<'employees'>, entities: Map<string, R
   const lastDay = ends[ends.length - 1]
   if (!lastDay) return null
   const years = Math.max(DEFAULT_RETENTION_YEARS, ...employments.map((e) => entities.get(e.legalEntity)?.retentionYears ?? DEFAULT_RETENTION_YEARS))
-  const r = retentionOf(lastDay, today(), years)
+  // Poland keeps the whole file 10 or 50 years (PL32), whatever the legal entity's own period.
+  const fileYears = Math.max(0, ...employments.filter((e) => entities.get(e.legalEntity)?.country === 'PL').map(polishFileYears))
+  const r = retentionOf(lastDay, today(), years, fileYears)
   return { employee: person.id, name: `${person.firstName} ${person.lastName}`, lastDay, ...r, reducedOn: person.reducedOn ?? null }
 }
 

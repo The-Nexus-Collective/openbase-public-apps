@@ -270,7 +270,7 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
           <TextField label={t('city')} value={office.city} onChange={(v) => setOffice((o) => ({ ...o, city: v }))} />
           <TextField label={t('fullTimeHours')} type="number" min="1" max="80" step="0.5" suffix="h" value={fullTime} placeholder="40" description={t('fullTimeHint')} onChange={setFullTime} />
           <TextField label={t('nextPersonnelNumber')} type="number" min="1" step="1" value={next} description={t('nextPersonnelNumberHint')} onChange={setNext} />
-          <TextField label={t('retentionYears')} type="number" min="1" max="30" step="1" value={keep} placeholder="3" description={t('retentionYearsHint')} onChange={setKeep} />
+          <TextField label={t('retentionYears')} type="number" min="1" max="50" step="1" value={keep} placeholder="3" description={t('retentionYearsHint')} onChange={setKeep} />
           <TextField label={t('currency')} value={currency} placeholder="EUR" description={t('currencyHint')} onChange={setCurrency} />
           <Select label={t('payForManagers')} value={payForManagers} options={PAY_FOR_MANAGERS.map((v) => ({ value: v, label: t(`payForManagers_${v}`), description: t(`payForManagers_${v}_hint`) }))} onChange={(v) => setPayForManagers(v as PayForManagers)} />
           <Text tone="muted">{t('selfServiceHint')}</Text>

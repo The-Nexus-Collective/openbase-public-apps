@@ -3,7 +3,7 @@ import { f, type InputOfFields } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { accountStatusOf } from '../shared/accounts'
 import { addDays, addMonths, inEffect } from '../shared/dates'
-import { EXIT_TYPES, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type FixedTermWarning } from '../shared/exits'
+import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_BASIS, PL_EXIT_MODES, PL_MODE_OF_EXIT, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type ExitType, type FixedTermWarning, type PlExitMode } from '../shared/exits'
 import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
 import { NATIONAL_ID_TYPES, nationalIdIssue, nationalIdTypesFor, normalNationalId, type NationalIdType } from '../shared/national-ids'
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
@@ -102,6 +102,7 @@ const hireInputs = {
   probationMonths: f.number({ min: 1, max: 6, integer: true, label: 'Probation (months)', description: 'Instead of probationEndDate: the probation ends the day before the same date that many months after the start.' }),
   contractEndDate: date('Contract ends', 'For fixed-term contracts.'),
   fixedTermWithReason: f.boolean({ label: 'Objective reason', description: 'The fixed term has an objective reason (§ 14 (1) TzBfG).' }),
+  contractKind: f.enum(CONTRACT_KINDS, { label: 'Kind of contract', description: 'indefinite, fixed-term or trial (Poland’s trial contract); left out, derived from the contract end.' }),
   exitDate: date('Ends', 'When the end is already known.'),
   previous: ref('Follows', 'The employment of the same person this one follows; default: their latest one'),
   team: ref('Team', 'The team'),
@@ -187,6 +188,7 @@ export async function planHire(ctx: Ctx, input: HireInput) {
     contractEndDate: input.contractEndDate ?? null,
     fixedTermWithReason: input.contractEndDate ? (input.fixedTermWithReason ?? false) : null,
     contractExtensions: input.contractEndDate ? 0 : null,
+    contractKind: input.contractKind ?? null,
     exitDate: input.exitDate ?? null,
     previous: previous?.id ?? null,
     team: team?.id ?? null,
@@ -405,12 +407,22 @@ export const updateEmployment = defineAction(
       probationOutcome: f.enum(PROBATION_OUTCOMES, { label: 'Probation' }),
       contractEndDate: date('Contract ends'),
       fixedTermWithReason: f.boolean({ label: 'Objective reason' }),
+      contractKind: f.enum(CONTRACT_KINDS, { label: 'Kind of contract' }),
+      zusReported: f.boolean({ label: 'ZUS OSW and RIA filed', description: 'Poland, employments that began 1999–2018: the file is kept 10 years instead of 50.' }),
       jobDescription: f.text({ maxLength: 4000, label: 'Job description' }),
       collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement' }),
     },
   },
   async (input, ctx) => {
     const scope = await requireAnyHr(ctx)
+    // Whether the ZUS reports were filed decides how long a Polish file is kept, so HR may record it after the exit too.
+    const given = Object.keys(input).filter((k) => k !== 'employment' && (input as Record<string, unknown>)[k] !== undefined)
+    if (given.length === 1 && given[0] === 'zusReported') {
+      const ended = await ctx.db.collection('employments').get(input.employment)
+      if (!ended) throw notFound('Employment')
+      requireHrOf(scope, ended)
+      return ctx.db.collection('employments').update(ended.id, { zusReported: input.zusReported ?? null })
+    }
     const e = await requireRunning(ctx, input.employment)
     requireHrOf(scope, e)
     const now = today()
@@ -427,7 +439,7 @@ export const updateEmployment = defineAction(
     const leaveSeniority = input.leaveSeniorityFrom === undefined ? (e.leaveSeniorityFrom ?? null) : input.leaveSeniorityFrom
     if (leaveSeniority && leaveSeniority > startDate) issues.push(`leaveSeniorityFrom: must not be after startDate (${startDate})`)
     if (issues.length) throw invalid('The dates do not fit together', issues)
-    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'leaveSeniorityFrom', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'jobDescription', 'collectiveAgreement'])
+    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'leaveSeniorityFrom', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'contractKind', 'zusReported', 'jobDescription', 'collectiveAgreement'])
     for (const k of ['personnelNumber', 'jobDescription', 'collectiveAgreement'] as const) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
     const end = next.contractEndDate ?? null
     if (end !== (e.contractEndDate ?? null)) {
@@ -457,14 +469,27 @@ export const updateEmployment = defineAction(
   },
 )
 
-const CLEARED_EXIT = { exitDate: null, lastWorkingDay: null, exitType: null, noticeReceivedOn: null, exitReason: null, regretted: null } as const
+const CLEARED_EXIT = { exitDate: null, lastWorkingDay: null, exitType: null, noticeReceivedOn: null, exitReason: null, regretted: null, exitMode: null, exitLegalBasis: null } as const
+
+/**
+ * The Polish mode and legal basis of an exit (OP19): as HR gives them, else
+ * proposed from the exit type for a legal entity in Poland; elsewhere only
+ * what HR gives.
+ */
+async function plExitOf(ctx: Ctx, e: Rec<'employments'>, input: { exitType: ExitType; exitMode?: PlExitMode | null; exitLegalBasis?: string | null }): Promise<{ exitMode: PlExitMode | null; exitLegalBasis: string | null }> {
+  const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+  const polish = entity?.country === 'PL'
+  const mode = input.exitMode ?? (polish ? PL_MODE_OF_EXIT[input.exitType] : null)
+  const basis = trimmed(input.exitLegalBasis) ?? (mode && polish ? PL_EXIT_BASIS[mode] : null)
+  return { exitMode: mode, exitLegalBasis: basis }
+}
 
 export const endEmployment = defineAction(
   app,
   {
     title: 'Record exit',
     description:
-      'Records an exit: the day the employment ends, how it ends (exitType) and, for HR only, when notice was received, the reason and whether it is regretted. lastWorkingDay is the last day worked when it is earlier, e.g. when released from work until the end. The employment is leaving until its end and left the day after; a day in the past ends it at once. Calling it again changes the exit until the end has passed; takeBackExit removes it. An exit on or before the end of probation marks probation as ended. Returns the employment.',
+      'Records an exit: the day the employment ends, how it ends (exitType; for a Polish legal entity also the mode and legal basis the work certificate names, proposed from the type) and, for HR only, when notice was received, the reason and whether it is regretted. lastWorkingDay is the last day worked when it is earlier, e.g. when released from work until the end. The employment is leaving until its end and left the day after; a day in the past ends it at once. Calling it again changes the exit until the end has passed; takeBackExit removes it. An exit on or before the end of probation marks probation as ended. Returns the employment.',
     effect: 'write',
     api: true,
     input: {
@@ -475,6 +500,8 @@ export const endEmployment = defineAction(
       noticeReceivedOn: date('Notice received'),
       exitReason: f.string({ maxLength: 200, label: 'Exit reason' }),
       regretted: f.boolean({ label: 'Regretted' }),
+      exitMode: f.enum(PL_EXIT_MODES, { label: 'Polish exit mode', description: 'Poland: how the employment ends as the work certificate states it; left out for a Polish legal entity, the mode the exit type suggests.' }),
+      exitLegalBasis: f.string({ maxLength: 100, label: 'Legal basis', description: 'Poland: e.g. art. 30 § 1 pkt 2 KP; left out, the basis HR Core proposes for the mode.' }),
       handOverToManager: f.boolean({ label: 'Hand over to the line manager', description: 'When the person’s access ends, the records and own files they own go to their line manager’s account. Default: they stay for an admin to hand over (personal files may hold private content).' }),
     },
   },
@@ -495,6 +522,7 @@ export const endEmployment = defineAction(
       noticeReceivedOn: input.noticeReceivedOn ?? null,
       exitReason: trimmed(input.exitReason),
       regretted: input.regretted ?? null,
+      ...(await plExitOf(ctx, e, input)),
     }
     const outcome = probationOutcome({ ...e, ...exit }, today())
     const updated = await ctx.db.collection('employments').update(e.id, asPatch({ ...exit, ...(outcome === 'ended' || e.probationOutcome === 'ended' ? { probationOutcome: outcome } : {}) }))

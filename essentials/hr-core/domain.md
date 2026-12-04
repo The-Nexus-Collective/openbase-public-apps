@@ -50,16 +50,16 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: saveLocation, deleteLegalEntity, orgData
 - **R22** Two employments of one person with one legal entity never run on the same day: a change of relationship within the same legal entity ends the old employment before the new one starts.
   - Enforced by: hire, updateEmployment, endEmployment
-- **R23** An exit records how the employment ends: resignation, dismissal by the employer, mutual agreement, end of fixed term, retirement, death or a move to a new employment. Only HR sees the exit type, when notice was received, the reason and whether it is regretted; managers and the person see the end and the last working day. After the last working day and until the end, the planned hours are zero.
-  - Enforced by: endEmployment, employments.exitType, employments.access, plannedHours
+- **R23** An exit records how the employment ends: resignation, dismissal by the employer, mutual agreement, end of fixed term, retirement, death or a move to a new employment. Only HR sees the exit type, when notice was received, the reason and whether it is regretted; managers and the person see the end and the last working day. After the last working day and until the end, the planned hours are zero. For a legal entity in Poland the exit also names the mode and legal basis the work certificate states (agreement, notice by either side, without notice, expiry of the term or in law, transfer; e.g. art. 30 § 1 pkt 2 KP), proposed from the exit type and changed by HR; taking the exit back clears them.
+  - Enforced by: endEmployment, employments.exitType, employments.access, plannedHours, employments.exitMode
 - **R24** An exit can be taken back until its end has passed; then it is a rehire. The end of a fixed term is taken back by moving the contract end (an extension) or clearing it (a permanent contract).
   - Enforced by: takeBackExit, updateEmployment, employments.stay
 - **R25** A fixed-term contract ends by itself: two weeks before its end HR Core records the exit, unless another exit is recorded. Moving the end later while the employment runs is an extension: it counts, and the recorded exit goes. HR and the manager are told eight weeks and two weeks before the end, and four weeks before probation ends.
   - Enforced by: updateEmployment, employments.contractExtensions
 - **R26** Probation is passed once it is over without an exit inside it, and ended when the employment ends on or before its last day. HR may correct the outcome.
   - Enforced by: endEmployment, updateEmployment, employments.probationOutcome
-- **R27** A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end under § 622 BGB as a hint.
-  - Enforced by: hire, updateEmployment, employments.fixedTermWithReason
+- **R27** A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end under § 622 BGB as a hint. An employment names its kind of contract (open-ended, fixed-term, or Poland’s trial contract), and other apps read the fixed-term contracts with one employer as art. 25¹ KP counts them (each extension another, trial contracts not) and their total days; the limits are the packs’.
+  - Enforced by: hire, updateEmployment, employments.fixedTermWithReason, fixedTermsFor, employments.contractKind
 - **R28** FTE is the weekly hours of a working-time entry against the full-time week that applied when it was set: the location's, else the legal entity's, else 40.
   - Enforced by: setWorkingTime, hire, workingTimes.fte, legalEntities.fullTimeHours, locations.fullTimeHours
 - **R30** Each legal entity may keep a list of cost centres, plus cost centres for every legal entity. Once the list that applies has entries, a cost centre given there must be one of them; while it is empty, any text goes. Job titles form a list HR picks from; other titles stay possible.
@@ -80,8 +80,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave, updateEmployment, employments.leaveSeniorityFrom
 - **R38** A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).
   - Enforced by: saveLocation, plannedHours, publicHolidays, locations.holidayExceptions
-- **R39** After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first.
-  - Enforced by: retentionOverview, reducePerson, deletePerson, legalEntities.retentionYears
+- **R39** After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32): neither reduced, deleted nor losing documents before.
+  - Enforced by: retentionOverview, reducePerson, deletePerson, legalEntities.retentionYears, employments.zusReported
 - **R40** Managers see how a report works here (dates, team, job, working time), not the terms of the contract: seniority date, objective reason and extensions of a fixed term, and the collective agreement are for the person and HR only, on every way of reading.
   - Enforced by: employments.seniorityDate, employments.fixedTermWithReason, employments.contractExtensions, employments.collectiveAgreement
 - **R41** Besides HR of the workspace, HR teams are HR for part of the company: the legal entities and locations they cover, or all of it. Their people read and change only the people, employments, working time and notes of those, hire only there, and lose access as soon as they leave the team or a person leaves what it covers; settings stay with HR of the workspace.
@@ -150,8 +150,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: saveReaderApps, readerApps, employees.readerApps, employments.readerApps, teams.readerApps
 - **R76** HR Core keeps the workspace’s departments once a workspace admin chooses it: after every change of a team, an employment’s team or line manager, or an account, and once a day, it sends every team with the accounts of the people working in it or in a team inside it, its lead, co-lead and deputy lead, and each person’s line manager, never the dotted line. People without an account, who do not work here today, or who are no members of the workspace stay out. HR sees whether the departments follow, wait for an admin or are not chosen yet. HR Core keeps groups in the workspace the same way once an admin lets it (ADR 0062): HR names each group and narrows who is in it by legal entity, location, team with the teams inside it, job title and relationship, an empty choice meaning any; everyone working here today whose employment matches every choice is in it. Which app roles a group holds, workspace admins decide; members can neither define nor send groups.
   - Enforced by: sendTeamsToWorkspace, workspaceTeams, importWorkspaceTeams, teamKeeping.writes, saveWorkspaceGroup, deleteWorkspaceGroup, sendGroupsToWorkspace, workspaceGroupKeeping, workspaceGroups.writes, groupKeeping.writes
-- **R77** Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents.
-  - Enforced by: saveDocumentCategory, deleteDocumentCategory, documentCategoryList, documentCategories.access
+- **R77** Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents. A file of someone employed in Poland keeps its documents in parts A to E (art. 94 pkt 9a KP): by default the part of their category (contracts B, references C, ID, qualifications and health A), outside the parts for pay and other categories without one; HR sets a category’s part and moves a document to another part, also when another app files it.
+  - Enforced by: saveDocumentCategory, deleteDocumentCategory, documentCategoryList, documentCategories.access, personnelDocuments.part, documentCategories.part, updateDocument
 - **R78** A document is read by HR of the person and, as its category says, by the person and by their managers; a health category only by HR with the personal-details right and never by managers. HR Core names them on the document and renames them when the category, the person’s account, their managers or the HR teams change, so the platform enforces it.
   - Enforced by: personnelDocuments.access, personnelDocuments.readers, personnelDocuments.hr, personnelFile
 - **R79** HR of the person files documents; the person adds documents only to categories that let them upload, and deletes those they added only until HR has reviewed them. Each document keeps the SHA-256 of its file, and the file never changes: a new file is a new document. Every change and deletion stays in the revision-safe history.
@@ -1837,6 +1837,34 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR imports the list, imports the job ticket again with a new amount, then undoes the first import
 - Then Three components are created (the allowance 2,000), the row with both is refused, the second list changes the ticket, and the undo takes back the two nobody changed since
 - Covers: importStart, importRun, importUndo
+
+### S261 (R77)
+
+- Given A person employed in Poland and one in Germany
+- When HR files a contract, a contract in part A, a payslip, another app files a reference, HR takes it out of the parts and files into a category of its own with part D
+- Then The Polish file shows parts: B, A, none, C, none and D; the German file has no parts
+- Covers: addDocument, fileFromApp, updateDocument, saveDocumentCategory, personnelFile
+
+### S262 (R23)
+
+- Given A person employed in Poland and one in Germany
+- When HR records a dismissal, then one without notice with its own basis, takes it back, records a retirement, and records a German dismissal
+- Then The first proposes notice by the employer under art. 30 § 1 pkt 2 KP, the second keeps HR’s choice, the take-back clears both, retirement leaves the mode to HR, and the German exit has none
+- Covers: endEmployment, takeBackExit
+
+### S263 (R27)
+
+- Given A person in Poland with a trial contract, then a fixed-term one extended once
+- When HR asks the fixed-term facts of both employments and a manager tries
+- Then Two contracts and 401 days, the trial not counted; the kind of each contract; the manager gets nothing
+- Covers: fixedTermsFor, updateEmployment
+
+### S264 (R39)
+
+- Given Two people who left a Polish legal entity about twelve years ago, one of them with ZUS OSW and RIA filed
+- When HR looks at the retention and tries to reduce and delete the first
+- Then The first is kept until 50 years after the exit year and is neither reduced nor deleted; the second is due ten years after
+- Covers: retentionOverview, reducePerson, deletePerson, updateEmployment
 
 ## Shared data
 

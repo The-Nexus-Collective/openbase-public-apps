@@ -30,7 +30,7 @@ import {
   useNavigate,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { DEFAULT_EXPIRY_NOTICE_DAYS, expiryNotices, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, type PersonAccess, type RetentionFrom } from '../../shared/documents'
+import { DEFAULT_EXPIRY_NOTICE_DAYS, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, type FilePart, type PersonAccess, type RetentionFrom } from '../../shared/documents'
 import { listOf } from '../../shared/views'
 import { attempt, formatDate, todayLocal, useHr, type Rec } from '../hr'
 import { ViewNameDialog } from './people'
@@ -40,6 +40,7 @@ export type CategoryView = {
   id: string
   system: string | null
   name: string | null
+  part?: FilePart | null
   person: PersonAccess
   managers: boolean
   health: boolean
@@ -57,6 +58,7 @@ export type DocumentView = {
   category: string
   title: string
   date: string
+  part?: FilePart | null
   comment: string | null
   file: FileRef
   sha256: string
@@ -78,7 +80,7 @@ export type DocumentView = {
   name?: string
 }
 
-type PersonnelFile = { person: { id: string; name: string; former: boolean }; self: boolean; manage: boolean; categories: (CategoryView & { canAdd: boolean })[]; documents: (DocumentView & { canChange: boolean; canRemove: boolean; canReview: boolean })[] }
+type PersonnelFile = { person: { id: string; name: string; former: boolean }; self: boolean; manage: boolean; parts?: boolean; categories: (CategoryView & { canAdd: boolean })[]; documents: (DocumentView & { canChange: boolean; canRemove: boolean; canReview: boolean })[] }
 
 const FILE_COLLECTIONS = ['personnelDocuments', 'documentCategories'] as const
 
@@ -110,6 +112,9 @@ function ExpiryBadge({ validUntil, noticeDays }: { validUntil: string | null; no
 }
 
 /** The documents of one person's file: per category, with adding, changing, deleting, confirming and downloading all of them. */
+/** A cell of the index, quoted when it holds a separator, a quote or a line break. */
+const csvCell = (v: string) => (/[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+
 export function PersonDocuments({ employee, account = null }: { employee: string; account?: string | null }) {
   const { t, locale } = useT()
   const client = useClient(app)
@@ -128,7 +133,10 @@ export function PersonDocuments({ employee, account = null }: { employee: string
 
   const addable = data.categories.filter((c) => c.canAdd)
   const byCategory = new Map(data.categories.map((c) => [c.id, c]))
-  const groups = data.categories.map((c) => ({ c, docs: data.documents.filter((d) => d.category === c.id) })).filter((g) => g.docs.length)
+  // A Polish file shows its parts A to E, then what lies outside them; other files go by category.
+  const groups: { key: string; title: string; description?: string; docs: PersonnelFile['documents'] }[] = data.parts
+    ? [...FILE_PARTS.map((p) => ({ key: p, title: t(`filePart_${p}`), docs: data.documents.filter((d) => d.part === p) })), { key: 'none', title: t('filePartNone'), docs: data.documents.filter((d) => !d.part) }].filter((g) => g.docs.length)
+    : data.categories.map((c) => ({ key: c.id, title: categoryName(t, c), description: c.health ? t('healthData') : undefined, docs: data.documents.filter((d) => d.category === c.id) })).filter((g) => g.docs.length)
 
   async function downloadAll() {
     if (!data?.documents.length) return
@@ -137,13 +145,18 @@ export function PersonDocuments({ employee, account = null }: { employee: string
     setZipping(true)
     const ok = await attempt(async () => {
       const entries: Record<string, Uint8Array> = {}
+      // A Polish file goes out in its parts A to E, with an index of every document and its checksum ([DOK] § 9).
+      const index: string[][] = [[t('filePart'), t('documentCategory'), t('documentTitle'), t('documentDate'), t('documentFile'), 'SHA-256']]
       for (const d of data.documents) {
         const bytes = new Uint8Array(await (await client.files.download(d.file.id)).arrayBuffer())
-        const base = `${safeName(categoryName(t, byCategory.get(d.category)))}/${d.date} ${safeName(d.title)}`
+        const folder = data.parts ? safeName(d.part ? t(`filePart_${d.part}`) : t('filePartNone')) : safeName(categoryName(t, byCategory.get(d.category)))
+        const base = `${folder}/${d.date} ${safeName(d.title)}`
         let name = `${base}${extensionOf(d.file.name)}`
         for (let i = 2; entries[name]; i++) name = `${base} (${i})${extensionOf(d.file.name)}`
         entries[name] = bytes
+        if (data.parts) index.push([d.part ? d.part.toUpperCase() : '', categoryName(t, byCategory.get(d.category)), d.title, d.date, name, d.sha256])
       }
+      if (data.parts) entries[`${safeName(t('documentIndex'))}.csv`] = new TextEncoder().encode(index.map((row) => row.map(csvCell).join(';')).join('\r\n'))
       await client.files.save(new Blob([zipSync(entries, { level: 0 })], { type: 'application/zip' }), target)
     })
     setZipping(false)
@@ -175,8 +188,8 @@ export function PersonDocuments({ employee, account = null }: { employee: string
       </Stack>
       {data.manage ? <SentToSign employee={employee} /> : null}
       {groups.length ? (
-        groups.map(({ c, docs }) => (
-          <Section key={c.id} title={categoryName(t, c)} description={c.health ? t('healthData') : undefined}>
+        groups.map(({ key, title, description, docs }) => (
+          <Section key={key} title={title} description={description}>
             <Stack gap="md">
               {docs.map((d) => (
                 <Stack key={d.id} gap="xs">
@@ -184,13 +197,13 @@ export function PersonDocuments({ employee, account = null }: { employee: string
                     <Stack gap="xs">
                       <Text weight="medium">{d.title}</Text>
                       <Text tone="muted" size="sm">
-                        {[formatDate(d.date, locale), d.validUntil ? t('validUntilDate', { date: formatDate(d.validUntil, locale) }) : null, d.source === 'person' ? t('addedByPerson') : null, d.keep && d.keepReason ? t('keptBecause', { reason: d.keepReason }) : null, d.deleteFrom ? t('deleteFromDate', { date: formatDate(d.deleteFrom, locale) }) : null]
+                        {[data.parts ? categoryName(t, byCategory.get(d.category)) : null, formatDate(d.date, locale), d.validUntil ? t('validUntilDate', { date: formatDate(d.validUntil, locale) }) : null, d.source === 'person' ? t('addedByPerson') : null, d.keep && d.keepReason ? t('keptBecause', { reason: d.keepReason }) : null, d.deleteFrom ? t('deleteFromDate', { date: formatDate(d.deleteFrom, locale) }) : null]
                           .filter(Boolean)
                           .join(' · ')}
                       </Text>
                     </Stack>
                     <Stack direction="horizontal" gap="sm" align="center">
-                      <ExpiryBadge validUntil={d.validUntil} noticeDays={c.expiryNoticeDays ?? DEFAULT_EXPIRY_NOTICE_DAYS} />
+                      <ExpiryBadge validUntil={d.validUntil} noticeDays={byCategory.get(d.category)?.expiryNoticeDays ?? DEFAULT_EXPIRY_NOTICE_DAYS} />
                       {d.canReview ? (
                         <>
                           <Button size="sm" variant="primary" icon="check" loading={review.loading} onPress={() => void attempt(() => review.run({ document: d.id, accept: true }))}>
@@ -228,9 +241,9 @@ export function PersonDocuments({ employee, account = null }: { employee: string
       ) : (
         <EmptyState icon="file" title={t('noDocuments')} description={addable.length ? t('noDocumentsHint') : undefined} />
       )}
-      {adding ? <AddDocumentDialog employee={employee} categories={addable} manage={data.manage} onClose={() => setAdding(false)} /> : null}
+      {adding ? <AddDocumentDialog employee={employee} categories={addable} manage={data.manage} parts={Boolean(data.parts)} onClose={() => setAdding(false)} /> : null}
       {rejecting ? <RejectDialog document={rejecting} onClose={() => setRejecting(null)} /> : null}
-      {editing ? <EditDocumentDialog document={editing} categories={data.categories.filter((c) => c.canAdd || c.id === editing.category)} onClose={() => setEditing(null)} /> : null}
+      {editing ? <EditDocumentDialog document={editing} categories={data.categories.filter((c) => c.canAdd || c.id === editing.category)} parts={Boolean(data.parts)} onClose={() => setEditing(null)} /> : null}
       <Dialog
         open={removing !== null}
         size="sm"
@@ -285,18 +298,35 @@ function RejectDialog({ document: d, onClose }: { document: DocumentView; onClos
   )
 }
 
-function AddDocumentDialog({ employee, categories, manage, onClose }: { employee: string; categories: CategoryView[]; manage: boolean; onClose: () => void }) {
+/** The part of a Polish file a document goes to; empty: the category's default (`fallback`), or outside the parts. */
+function PartSelect({ value, fallback, onChange }: { value: FilePart | ''; fallback: FilePart | null; onChange: (v: FilePart | '') => void }) {
+  const { t } = useT()
+  return (
+    <Stack gap="xs">
+      <Select
+        label={t('filePart')}
+        value={value}
+        options={[{ value: '', label: fallback ? t('filePartDefault', { part: t(`filePart_${fallback}`) }) : t('filePartNone') }, ...FILE_PARTS.map((p) => ({ value: p, label: t(`filePart_${p}`) }))]}
+        onChange={(v) => onChange(v as FilePart | '')}
+      />
+      <Text tone="muted" size="sm">{t('filePartHint')}</Text>
+    </Stack>
+  )
+}
+
+function AddDocumentDialog({ employee, categories, manage, parts, onClose }: { employee: string; categories: CategoryView[]; manage: boolean; parts: boolean; onClose: () => void }) {
   const { t } = useT()
   const add = useAction(app, 'addDocument')
   const [file, setFile] = useState<FileRef | null>(null)
-  const [form, setForm] = useState({ category: categories[0]?.id ?? '', title: '', date: todayLocal(), validUntil: '', comment: '', acknowledge: false, notify: true })
+  const [form, setForm] = useState({ category: categories[0]?.id ?? '', title: '', date: todayLocal(), validUntil: '', comment: '', acknowledge: false, notify: true, part: '' as FilePart | '' })
+  const defaultPart = categories.find((c) => c.id === form.category)?.part ?? null
   const shownToPerson = categories.find((c) => c.id === form.category)?.person !== 'none'
   const validOk = !form.validUntil || form.validUntil >= form.date
   const ready = Boolean(file && form.category && form.title.trim() && form.date) && validOk
   async function submit() {
     if (!ready || !file) return
     const ok = await attempt(() =>
-      add.run({ employee, category: form.category, title: form.title.trim(), date: form.date, validUntil: form.validUntil || null, comment: form.comment.trim() || null, file, acknowledge: manage && shownToPerson ? form.acknowledge : false, notify: shownToPerson ? form.notify : false }),
+      add.run({ employee, category: form.category, title: form.title.trim(), date: form.date, validUntil: form.validUntil || null, comment: form.comment.trim() || null, file, acknowledge: manage && shownToPerson ? form.acknowledge : false, notify: shownToPerson ? form.notify : false, ...(parts && manage && form.part ? { part: form.part } : {}) }),
     )
     if (ok) onClose()
   }
@@ -328,6 +358,7 @@ function AddDocumentDialog({ employee, categories, manage, onClose }: { employee
             }}
           />
           <Select label={t('documentCategory')} value={form.category} options={categories.map((c) => ({ value: c.id, label: categoryName(t, c) }))} onChange={(v) => setForm((x) => ({ ...x, category: v }))} />
+          {parts && manage ? <PartSelect value={form.part} fallback={defaultPart} onChange={(v) => setForm((x) => ({ ...x, part: v }))} /> : null}
           <TextField label={t('documentTitle')} required value={form.title} onChange={(v) => setForm((x) => ({ ...x, title: v }))} />
           <TextField label={t('documentDate')} type="date" value={form.date} description={t('documentDateHint')} onChange={(v) => setForm((x) => ({ ...x, date: v }))} />
           <TextField label={t('validUntil')} type="date" value={form.validUntil} description={t('validUntilHint')} error={validOk ? undefined : t('validUntilBeforeDate')} onChange={(v) => setForm((x) => ({ ...x, validUntil: v }))} />
@@ -342,10 +373,10 @@ function AddDocumentDialog({ employee, categories, manage, onClose }: { employee
   )
 }
 
-function EditDocumentDialog({ document: d, categories, onClose }: { document: DocumentView; categories: CategoryView[]; onClose: () => void }) {
+function EditDocumentDialog({ document: d, categories, parts, onClose }: { document: DocumentView; categories: CategoryView[]; parts: boolean; onClose: () => void }) {
   const { t } = useT()
   const update = useAction(app, 'updateDocument')
-  const [form, setForm] = useState({ category: d.category, title: d.title, date: d.date, validUntil: d.validUntil ?? '', comment: d.comment ?? '', acknowledge: d.acknowledge, keep: d.keep, keepReason: d.keepReason ?? '' })
+  const [form, setForm] = useState({ category: d.category, title: d.title, date: d.date, validUntil: d.validUntil ?? '', comment: d.comment ?? '', acknowledge: d.acknowledge, keep: d.keep, keepReason: d.keepReason ?? '', part: (d.part ?? '') as FilePart | '' })
   const shownToPerson = categories.find((c) => c.id === form.category)?.person !== 'none'
   const validOk = !form.validUntil || form.validUntil >= form.date
   async function submit() {
@@ -361,6 +392,7 @@ function EditDocumentDialog({ document: d, categories, onClose }: { document: Do
         acknowledge: shownToPerson ? form.acknowledge : false,
         keep: form.keep,
         keepReason: form.keep ? form.keepReason.trim() || null : null,
+        ...(parts ? { part: form.part || null } : {}),
       }),
     )
     if (ok) onClose()
@@ -382,6 +414,7 @@ function EditDocumentDialog({ document: d, categories, onClose }: { document: Do
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
           <Select label={t('documentCategory')} value={form.category} options={categories.map((c) => ({ value: c.id, label: categoryName(t, c) }))} onChange={(v) => setForm((x) => ({ ...x, category: v }))} />
+          {parts ? <PartSelect value={form.part} fallback={null} onChange={(v) => setForm((x) => ({ ...x, part: v }))} /> : null}
           <TextField label={t('documentTitle')} required value={form.title} onChange={(v) => setForm((x) => ({ ...x, title: v }))} />
           <TextField label={t('documentDate')} type="date" value={form.date} onChange={(v) => setForm((x) => ({ ...x, date: v }))} />
           <TextField label={t('validUntil')} type="date" value={form.validUntil} description={t('validUntilHint')} error={validOk ? undefined : t('validUntilBeforeDate')} onChange={(v) => setForm((x) => ({ ...x, validUntil: v }))} />
@@ -670,6 +703,7 @@ function CategoryDialog({ category: c, onClose }: { category: CategoryView | nul
     from: c?.retentionFrom ?? ('exit' as RetentionFrom),
     archived: c?.archived ?? false,
     notice: c && c.expiryNoticeDays !== DEFAULT_EXPIRY_NOTICE_DAYS ? String(c.expiryNoticeDays) : '',
+    part: (c?.part ?? '') as FilePart | '',
   })
   const years = form.years.trim() === '' ? null : Number(form.years)
   const validYears = years === null || (Number.isInteger(years) && years >= 0 && years <= MAX_DOCUMENT_RETENTION_YEARS)
@@ -689,6 +723,7 @@ function CategoryDialog({ category: c, onClose }: { category: CategoryView | nul
         retentionFrom: form.from,
         archived: form.archived,
         expiryNoticeDays: notice,
+        part: form.part || null,
       }),
     )
     if (ok) onClose()
@@ -716,6 +751,8 @@ function CategoryDialog({ category: c, onClose }: { category: CategoryView | nul
           <TextField label={t('keepYears')} type="number" value={form.years} description={t('keepYearsHint')} error={validYears ? undefined : t('keepYearsInvalid', { n: MAX_DOCUMENT_RETENTION_YEARS })} onChange={(v) => setForm((x) => ({ ...x, years: v }))} />
           {years !== null ? <Select label={t('retentionFrom')} value={form.from} options={RETENTION_FROM.map((r) => ({ value: r, label: t(`from_${r}`) }))} onChange={(v) => setForm((x) => ({ ...x, from: v as RetentionFrom }))} /> : null}
           <TextField label={t('expiryNoticeDays')} type="number" value={form.notice} placeholder={String(DEFAULT_EXPIRY_NOTICE_DAYS)} description={t('expiryNoticeDaysHint')} error={validNotice ? undefined : t('expiryNoticeDaysInvalid')} onChange={(v) => setForm((x) => ({ ...x, notice: v }))} />
+          <Text tone="muted" size="sm">{t('filePartDefaultHint')}</Text>
+          <Select label={t('filePartDefaultLabel')} value={form.part} options={[{ value: '', label: t('filePartNone') }, ...FILE_PARTS.map((p) => ({ value: p, label: t(`filePart_${p}`) }))]} onChange={(v) => setForm((x) => ({ ...x, part: v as FilePart | '' }))} />
           {c ? <Switch label={t('archivedCategory')} description={t('archivedCategoryHint')} checked={form.archived} onChange={(v) => setForm((x) => ({ ...x, archived: v }))} /> : null}
         </Stack>
       </Form>

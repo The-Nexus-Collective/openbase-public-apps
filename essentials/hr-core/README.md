@@ -15,7 +15,7 @@ actions, rules and scenarios.
 | Contract | Collection | What |
 |---|---|---|
 | `employee@1` | `employees` | The person: legal name, called name, academic title, Openbase account, work email. States joining → active → departing → former, derived from the employments; a rehire makes a former person joining again. Action `file`: another app files a document into the person's file (a file grant, a system category, title, date), as the person running it, with the rights of filing in HR Core; HR Core keeps a copy and its SHA-256. Action `invite`: HR of the person invites the account from another app (Onboarding's welcome step), in an action they run; never an app as itself. Action `privateEmail`: the private email for a guest invite before the start, only to HR with the personal-details right. |
-| `employment@1` | `employments` | One working relationship with one legal entity; the values of the org entry valid today, and the exit type (sensitive: only HR with the exits right reads it). States hired → active → leaving → left (final), from the start and exit dates. Action `hire`; without a legal entity it takes the one running the location, else the default one. Action `ageBands(employment, from, to)`: age bands (under 15, 16, 17, 18 or none), never the date of birth (a band boundary still shows a young worker's birthday); a birthday on 29 February counts as 28 February for a Polish legal entity, 1 March otherwise; apps call it as themselves for employments HR lets them read. Actions `workPermit(employment, on)` (needed, valid that day; apps as themselves too) and `severeDisability(employment, on)` (yes or no, only HR with the personal-details right), never the values behind them. `leaveSeniorityFrom`: the day leave seniority counts from, entered by HR from proofs (Poland, PQ3); read by the person, HR and reader apps such as Leave, not by managers. |
+| `employment@1` | `employments` | One working relationship with one legal entity; the values of the org entry valid today, and the exit type (sensitive: only HR with the exits right reads it). States hired → active → leaving → left (final), from the start and exit dates. Action `hire`; without a legal entity it takes the one running the location, else the default one. Action `ageBands(employment, from, to)`: age bands (under 15, 16, 17, 18 or none), never the date of birth (a band boundary still shows a young worker's birthday); a birthday on 29 February counts as 28 February for a Polish legal entity, 1 March otherwise; apps call it as themselves for employments HR lets them read. Actions `workPermit(employment, on)` (needed, valid that day; apps as themselves too) and `severeDisability(employment, on)` (yes or no, only HR with the personal-details right), never the values behind them. For Poland: `exitMode` and `exitLegalBasis` (read like the exit type), `contractKind` (indefinite, fixed-term, trial) and `fixedTerms(employment)` (fixed-term contracts with the same legal entity as art. 25¹ KP counts them, and their days). `leaveSeniorityFrom`: the day leave seniority counts from, entered by HR from proofs (Poland, PQ3); read by the person, HR and reader apps such as Leave, not by managers. |
 | `legal-entity@1` | `legalEntities` | The companies of the group; a default one is created with the first person. `undeclaredWorkSector` (a German § 2a SchwarzArbG sector) and `worksCouncil` for the packs of Onboarding and Offboarding. |
 | `team@1` | `teams` | Nested teams with lead and cost centre. |
 | `location@1` | `locations` | Address (street, postal code, city, country), the legal entity running it (`legal-entity@1`, none for a shared office), public holiday calendar of the OS (`DE`, `DE-BY`, `GB-SCT`, …) and time zone. |
@@ -144,8 +144,11 @@ it; HR Core copies the bytes, so the document stays whatever the other app
 does later, and files it under a system category with `source: 'app'`. The
 rights are those of filing in HR Core (HR of the person, health data only
 with the personal-details right, or the person where the category lets them
-upload, then HR reviews it). An app acting as itself files nothing. Polish
-file parts A–E (PL41) are not modelled yet.
+upload, then HR reviews it). An app acting as itself files nothing. Polish file parts A–E (PL41): a document of someone employed in Poland goes into
+part A to E, by default its category's (contracts B, references C, ID,
+qualifications and health A; pay and others outside the parts); HR changes a
+category's or a document's part, `file` takes `part`, and the file shows and
+downloads in its parts, with an index of every document and its SHA-256.
 
 A document may carry a valid-until date (a work permit, a first-aid
 certificate). Its readers are reminded the category's notice days before it
@@ -196,6 +199,16 @@ and template replaces the old one; it is deleted once that is sent, with the
 person (the app deletes every preview of a deleted person, whoever made it),
 and once older than an hour: by the sender's next preview, at the latest in
 the daily run. HR Core has no trigger left for an hourly timer (20 at most).
+
+## Polish files
+
+A person employed by a legal entity in Poland has a file in parts A–E (see the
+personnel file) and keeps it 10 years after the end of the exit year, 50 for
+an employment begun before 1999, or 1999–2018 unless HR marks that the ZUS OSW
+statement and RIA reports were filed (`zusReported`, PL32): until then the
+person is neither reduced nor deleted and the file loses no document. Exits
+carry the Polish mode and legal basis, employments the kind of contract, and
+`employment@1` `fixedTerms` counts fixed-term contracts as art. 25¹ KP does.
 
 ## Pay
 

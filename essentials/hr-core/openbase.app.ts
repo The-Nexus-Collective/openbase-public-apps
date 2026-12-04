@@ -1,9 +1,9 @@
 import { importCollections } from '@openbase/app-sdk/import'
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONTRACTS } from './contract'
-import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
+import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_MODES, PROBATION_OUTCOMES } from './shared/exits'
 import { REMINDER_DATES } from './shared/reminders'
-import { DOCUMENT_SOURCES, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
+import { DOCUMENT_SOURCES, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
 import { KEEPING_STATUSES } from './shared/kept-teams'
 import { GROUP_KEEPING_STATUSES } from './shared/kept-groups'
 import { VIEW_LISTS } from './shared/views'
@@ -115,7 +115,7 @@ export const legalEntities = defineCollection({
     city: f.string({ maxLength: 100, label: 'City' }),
     fullTimeHours: f.number({ min: 1, max: 80, label: 'Full time', description: 'Hours a week of a full-time job, the base of FTE; default 40.' }),
     nextPersonnelNumber: f.number({ min: 1, max: 999999999, label: 'Next personnel number', description: 'When set, a hire without a personnel number gets the next free one from here; numbers are never given twice.' }),
-    retentionYears: f.number({ min: 1, max: 30, integer: true, label: 'Keep after exit (years)', description: 'Years after the end of the exit year before HR Core offers to reduce a person to the small record; default 3.' }),
+    retentionYears: f.number({ min: 1, max: 50, integer: true, label: 'Keep after exit (years)', description: 'Years after the end of the exit year before HR Core offers to reduce a person to the small record; default 3.' }),
     currency: f.string({ maxLength: 3, label: 'Currency', description: 'ISO 4217, e.g. EUR; the default of its locations.' }),
     dissolvedOn: f.date({ label: 'Dissolved on', description: 'From this day nobody is hired into it; its people and their history stay.' }),
     payForManagers: f.enum(PAY_FOR_MANAGERS, { label: 'Managers see pay', description: 'none (default), line: the line manager, chain: everyone above in the reporting line; read only, while the employment runs.' }),
@@ -231,11 +231,15 @@ export const employments = defineCollection({
     contractEndDate: f.date({ label: 'Contract ends', description: 'For fixed-term contracts. Without an extension the employment ends then; HR Core records that exit two weeks before.' }),
     fixedTermWithReason: f.boolean({ label: 'Objective reason', description: 'The fixed term has an objective reason (§ 14 (1) TzBfG); without one HR Core warns about the limits of § 14 (2).', access: CONTRACT_TERMS }),
     contractExtensions: f.number({ min: 0, max: 100, label: 'Extensions', description: 'How often the contract end moved later while the employment ran.', access: CONTRACT_TERMS }),
+    zusReported: f.boolean({ label: 'ZUS OSW and RIA filed', description: 'Poland: for an employment that began 1999–2018, the employer filed the ZUS OSW statement and RIA reports, so its file is kept 10 years instead of 50.', access: CONTRACT_TERMS }),
+    contractKind: f.enum(CONTRACT_KINDS, { label: 'Kind of contract', description: 'indefinite, fixed-term or trial (Poland’s separate trial contract); empty: fixed-term with a contract end, else indefinite.', access: CONTRACT_TERMS }),
     exitDate: f.date({ label: 'Ends', description: 'The last day of the employment, set when someone leaves; the employment is leaving until then and left the day after.' }),
     lastWorkingDay: f.date({ label: 'Last working day', description: 'When it is before the end, e.g. while released from work until the contract ends; empty means the end.' }),
     exitType: f.enum(EXIT_TYPES, { label: 'Exit type', sensitive: 'personal' }),
     noticeReceivedOn: f.date({ label: 'Notice received', sensitive: 'personal' }),
     exitReason: f.string({ maxLength: 200, label: 'Exit reason', sensitive: 'personal' }),
+    exitMode: f.enum(PL_EXIT_MODES, { label: 'Polish exit mode', sensitive: 'personal', description: 'Poland: how the employment ends as the work certificate states it (agreement, notice by either side, without notice, expiry of the term, expiry in law, transfer).' }),
+    exitLegalBasis: f.string({ maxLength: 100, label: 'Legal basis of the exit', sensitive: 'personal', description: 'Poland: the provision the work certificate names, e.g. art. 30 § 1 pkt 2 KP; proposed from the mode, HR checks it.' }),
     regretted: f.boolean({ label: 'Regretted', description: 'The company would have liked the person to stay.', sensitive: 'personal' }),
     previous: f.ref('employments', { onDelete: 'nullify', label: 'Follows', description: 'The employment of the same person this one follows.' }),
     team: f.ref('teams', { label: 'Team' }),
@@ -598,6 +602,7 @@ export const documentCategories = defineCollection({
     archived: f.boolean({ label: 'Archived', description: 'Takes no new documents; the ones filed stay.' }),
     position: f.number({ integer: true, min: 0, max: 1000, label: 'Order' }),
     expiryNoticeDays: f.number({ integer: true, min: 0, max: 365, label: 'Remind before expiry (days)', description: 'How many days before a document’s valid-until date its readers are reminded; empty: 60.' }),
+    part: f.enum(FILE_PARTS, { label: 'Part in a Polish file', description: 'a to e: the part of a Polish personnel file its documents go to by default; empty: a system category’s own default, else outside the parts.' }),
   },
 })
 
@@ -633,6 +638,7 @@ export const personnelDocuments = defineCollection({
     validUntil: f.date({ label: 'Valid until', description: 'When the document expires, e.g. a work permit or a first-aid certificate; its readers are reminded before and after.' }),
     reviewedAt: f.datetime({ label: 'Reviewed on', description: 'When HR accepted a document the person added themself.' }),
     reviewedBy: f.person({ label: 'Reviewed by' }),
+    part: f.enum(FILE_PARTS, { label: 'Part of the file', description: 'Poland: a recruitment and medical checks, b start and course of the employment, c its end, d disciplinary penalties, e sobriety checks (art. 94 pkt 9a KP); empty outside the parts.' }),
     readers: f.people({ label: 'Who reads it besides HR', description: 'The person and their managers, as the category allows; kept by HR Core.' }),
     hr: f.people({ label: 'HR who see it', description: 'Members of the HR teams covering the person, only those with the personal-details right for health data; kept by HR Core.' }),
   },
@@ -1086,6 +1092,9 @@ export default defineApp({
           exitDate: 'exitDate',
           lastWorkingDay: 'lastWorkingDay',
           exitType: 'exitType',
+          exitMode: 'exitMode',
+          contractKind: 'contractKind',
+          exitLegalBasis: 'exitLegalBasis',
           probationOutcome: 'probationOutcome',
           previous: 'previous',
           team: 'team',
@@ -1098,7 +1107,7 @@ export default defineApp({
           jobDescription: 'jobDescription',
           collectiveAgreement: 'collectiveAgreement',
         },
-        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn' },
+        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor' },
         // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },

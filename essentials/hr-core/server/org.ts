@@ -236,7 +236,7 @@ export const saveLegalEntity = defineAction(
       country: f.string({ maxLength: 2, label: 'Country', description: 'ISO code, e.g. DE.' }),
       fullTimeHours: f.number({ min: 1, max: 80, label: 'Full time', description: 'Hours a week of a full-time job; default 40.' }),
       nextPersonnelNumber: f.number({ min: 1, max: 999999999, label: 'Next personnel number', description: 'Set it to number hires automatically from here; null to number by hand.' }),
-      retentionYears: f.number({ min: 1, max: 30, integer: true, label: 'Keep after exit (years)', description: 'Years after the end of the exit year before a former person may be reduced to the small record; default 3.' }),
+      retentionYears: f.number({ min: 1, max: 50, integer: true, label: 'Keep after exit (years)', description: 'Years after the end of the exit year before a former person may be reduced to the small record; default 3.' }),
       legalForm: f.string({ maxLength: 40, label: 'Legal form', description: 'e.g. GmbH.' }),
       registerNumber: f.string({ maxLength: 60, label: 'Commercial register', description: 'e.g. Amtsgericht München HRB 123456.' }),
       street: f.string({ maxLength: 200, label: 'Street', description: 'Of the registered office.' }),

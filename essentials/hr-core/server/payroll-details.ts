@@ -2,6 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { ageReachedOn } from '../shared/age-bands'
+import { contractKindOf, fixedTermsOf } from '../shared/exits'
 import { ASKABLE_DETAILS, missingOf, REACHES_AGE_MONTHS, wholeMonthsIssue, type AskableDetail } from '../shared/payroll-details'
 import { forbidden, hrOfPerson, hrScope, invalid, notFound, type Ctx, type Rec } from './model'
 import { requireReader } from './time'
@@ -113,5 +114,28 @@ export const severeDisabilityOn = defineAction(
     const until = details?.disabilityValidUntil ?? null
     const recognised = (details?.disabilityDegree ?? 0) >= SEVERE_DEGREE || Boolean(details?.disabilityEqualStatus)
     return { employment: e.id, on: input.on, severe: recognised && (!until || until >= input.on) }
+  },
+)
+
+export const fixedTermsFor = defineAction(
+  app,
+  {
+    description:
+      'The kind of contract of an employment and the fixed-term contracts of the same person with the same legal entity as art. 25¹ KP counts them: how many (each extension another) and their days in total; trial contracts not counted. For the fixed-term checks of the Polish packs; apps acting as themselves for employments HR lets them read, among people the person and HR of the person.',
+    effect: 'read',
+    api: true,
+    input: { employment: f.ref('employments', { required: true, label: 'Employment' }) },
+  },
+  async (input, ctx) => {
+    const e = await ctx.db.collection('employments').get(input.employment)
+    if (!e) throw notFound('Employment')
+    if (ctx.user.app) requireReader(ctx, e)
+    else {
+      const person = await ctx.db.collection('employees').get(e.employee)
+      const self = Boolean(person?.account) && person?.account === ctx.user.id
+      if (!self && !(await hrOfPerson(ctx, await hrScope(ctx), e.employee))) throw forbidden('Only the person and HR of the person read the contract terms')
+    }
+    const same = (await ctx.db.collection('employments').list({ where: { employee: e.employee, legalEntity: e.legalEntity }, limit: 200 })) as Rec<'employments'>[]
+    return { employment: e.id, contractKind: contractKindOf(e), ...fixedTermsOf(same) }
   },
 )
