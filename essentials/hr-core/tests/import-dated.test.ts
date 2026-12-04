@@ -68,6 +68,38 @@ describe('import of dated entries, pay, documents and added fields', () => {
     expect(await hr.collection('employments').get(made.id)).toMatchObject({ team: a.id, jobTitle: 'Junior' })
   })
 
+  it('[S253] pay components: fixed amounts and a percent of base pay, a row naming an existing one changes it, and an undo takes the new ones back', async () => {
+    const email = `${unique('teile').replace(/\W/g, '').toLowerCase()}@x.de`
+    const made = await hire({ firstName: 'Tom', lastName: unique('Teile'), workEmail: email, startDate: day(-300) })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-300), amount: { amount: '4000', currency: 'EUR' }, interval: 'month' })
+    const first = await dryRun(hr, 'payComponents', csv([
+      ['Work email', 'Kind', 'Name', 'Amount', 'Percent', 'Paid', 'Valid from', 'Until'],
+      [email, 'Benefit in kind', 'Job ticket', '49.00 EUR', '', 'Every month', day(-300), ''],
+      [email, 'Allowance', 'Holiday allowance', '', '50', 'Every year', day(-300), ''],
+      [email, 'Bonus', 'Bonus 2026', '1500.00 EUR', '', 'Once', day(-20), ''],
+      [email, 'Allowance', 'Both', '10.00 EUR', '5', 'Every month', day(-300), ''],
+    ]))
+    expect(first.counts).toMatchObject({ create: 3, failed: 1 })
+    expect(byLine(first)[5]?.reason).toMatch(/amount or a percent/)
+    expect((await runIt(hr, first.id)).counts).toMatchObject({ created: 3 })
+    const parts = await hr.collection('payComponents').list({ where: { employment: made.id } })
+    expect(Object.fromEntries(parts.map((c) => [c.name, [c.kind, c.recurrence, c.amount.amount, c.percent ?? null]]))).toEqual({
+      'Job ticket': ['benefit', 'monthly', '49.00', null],
+      'Holiday allowance': ['allowance', 'yearly', '2000.00', 50],
+      'Bonus 2026': ['bonus', 'once', '1500.00', null],
+    })
+    const again = await dryRun(hr, 'payComponents', csv([
+      ['Work email', 'Kind', 'Name', 'Amount', 'Paid', 'Valid from'],
+      [email, 'Benefit in kind', 'job ticket', '58.00 EUR', 'Every month', day(-300)],
+    ]))
+    expect(again.counts).toMatchObject({ update: 1 })
+    expect((await runIt(hr, again.id)).counts).toMatchObject({ updated: 1 })
+    expect((await hr.collection('payComponents').list({ where: { employment: made.id, name: 'Job ticket' } }))[0]?.amount.amount).toBe('58.00')
+    // The undo takes back what nobody changed since: the job ticket the second list changed stays.
+    await undo(hr, first.id)
+    expect((await hr.collection('payComponents').list({ where: { employment: made.id } })).map((c) => c.name)).toEqual(['Job ticket'])
+  })
+
   it('[S223] working time and base pay valid since past dates; an HR team without the pay right imports the working time and no pay', async () => {
     const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Lohn GmbH') })
     const number = unique('PN').replace(/\W/g, '')

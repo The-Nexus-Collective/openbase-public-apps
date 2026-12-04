@@ -5,12 +5,12 @@ import app from '../../openbase.app'
 import { useT, type Key } from '../i18n'
 
 /** The imports of HR Core (ADR 0014): the people first, then their history, pay and documents; teams and locations on their own. */
-const TARGETS = ['people', 'orgHistory', 'workingTime', 'pay', 'documents', 'teams', 'locations'] as const
+const TARGETS = ['people', 'orgHistory', 'workingTime', 'pay', 'payComponents', 'documents', 'teams', 'locations'] as const
 type Target = (typeof TARGETS)[number]
 const isTarget = (v: string | undefined): v is Target => (TARGETS as readonly string[]).includes(v ?? '')
 
-const TARGET_LABEL: Record<Target, Key> = { people: 'people', orgHistory: 'importOrgHistory', workingTime: 'workingTime', pay: 'pay_base', documents: 'documents', teams: 'teams', locations: 'locations' }
-const TARGET_HINT: Record<Target, Key> = { people: 'importPeopleHint', orgHistory: 'importOrgHistoryHint', workingTime: 'importWorkingTimeHint', pay: 'importPayHint', documents: 'importDocumentsHint', teams: 'importTeamsHint', locations: 'importLocationsHint' }
+const TARGET_LABEL: Record<Target, Key> = { people: 'people', orgHistory: 'importOrgHistory', workingTime: 'workingTime', pay: 'pay_base', payComponents: 'importPayComponents', documents: 'documents', teams: 'teams', locations: 'locations' }
+const TARGET_HINT: Record<Target, Key> = { people: 'importPeopleHint', orgHistory: 'importOrgHistoryHint', workingTime: 'importWorkingTimeHint', pay: 'importPayHint', payComponents: 'importPayComponentsHint', documents: 'importDocumentsHint', teams: 'importTeamsHint', locations: 'importLocationsHint' }
 const STATE_LABEL: Record<string, Key> = {
   ready: 'importStateReady',
   checking: 'importStateChecking',

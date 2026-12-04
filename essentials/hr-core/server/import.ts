@@ -3,7 +3,7 @@ import { defineImport, type ImportField, type ImportLookup, type ImportRow, type
 import app from '../openbase.app'
 import { inEffect } from '../shared/dates'
 import { RELATIONSHIPS, TEAM_KINDS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES } from '../shared/hr'
-import { PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
+import { COMPONENT_KINDS, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from '../shared/pay'
 import { SYSTEM_CATEGORIES } from '../shared/documents'
 import { customFieldOptions, type CustomField } from '@openbase/app-sdk'
 import { IMPORT_LABELS as L } from '../shared/import-labels'
@@ -12,7 +12,7 @@ import { assign, planHire, updateEmployment, updatePerson, writeHire, type HireI
 import { deleteLocation, deleteTeam, saveCostCenter, saveJobTitle, saveLocation, saveTeam } from './org'
 import { removeEverything } from './retention'
 import { setWorkingTime } from './time'
-import { setPay } from './pay'
+import { removePayComponent, savePayComponent, setPay } from './pay'
 import { addDocument, removeDocument } from './documents'
 import { applyAssignments } from './sync'
 
@@ -560,6 +560,14 @@ async function removeImportedEntries(records: readonly WrittenRecord[], ctx: Ctx
       await removeDocument({ document: r.id }, ctx)
       continue
     }
+    if (r.collection === 'payComponents') {
+      const part = await ctx.db.collection('payComponents').get(r.id)
+      const e = part?.employment ? await ctx.db.collection('employments').get(part.employment) : null
+      if (!part || !e) continue
+      if (!hrOf(scope, e, 'deletion') || !hrOf(scope, e, 'pay')) throw forbidden('Only HR with the deletion and the pay right undoes pay components')
+      await removePayComponent({ component: part.id }, ctx)
+      continue
+    }
     const collection = r.collection as Dated
     const entry = (await ctx.db.collection(collection).get(r.id)) as (Record<string, unknown> & { id: string; version: number; employment: string; validFrom: string; validTo?: string | null }) | null
     if (!entry) continue
@@ -649,6 +657,78 @@ export const pay = dated({
   },
 })
 
+/** A component of an employment that a row names: the same kind and name, from the same day. */
+async function componentOfRow(ctx: Ctx, row: ImportRow, e: Rec<'employments'>): Promise<Rec<'payComponents'> | null> {
+  const name = lower(str(row.values.name) ?? '')
+  const parts = await listAll(ctx, 'payComponents', { employment: e.id, validFrom: str(row.values.validFrom)! })
+  return parts.find((c) => c.kind === row.values.kind && lower(c.name ?? '') === name) ?? null
+}
+
+/**
+ * Pay components (allowances, benefits in kind, company cars, bonuses and
+ * one-time payments, OPEN-200): one row per component, as a fixed amount or
+ * a percent of base pay, through `savePayComponent`, so its checks apply. A
+ * row with the kind, name and day of a component the employment has changes
+ * that one. HR of the person with the pay right.
+ */
+export const payComponents: Target = {
+  labels: L.pay_components,
+  fields: {
+    ...whoFields,
+    kind: { input: f.enum(COMPONENT_KINDS, { required: true }), labels: L.pay_kind, values: Object.fromEntries(COMPONENT_KINDS.map((k) => [k, L[`pay_kind_${k}`]])) },
+    name: text(L.pay_componentName, 100),
+    amount: { input: f.money(), labels: L.pay_amount, aliases: ['Amount', 'Betrag', 'Kwota'] },
+    percent: { input: f.number({ min: MIN_PERCENT, max: MAX_PERCENT }), labels: L.pay_percent, aliases: ['Percent', 'Prozent', 'Procent', '%'] },
+    recurrence: { input: f.enum(RECURRENCES), labels: L.pay_recurrence, values: Object.fromEntries(RECURRENCES.map((r) => [r, L[`pay_recurrence_${r}`]])) },
+    validFrom: { input: f.date({ required: true }), labels: L.validFrom, aliases: ['Valid from', 'Gültig ab', 'Paid on', 'Ausgezahlt am', 'From', 'Ab'] },
+    validTo: { input: f.date(), labels: L.pay_until },
+    note: { input: f.text({ maxLength: 1000 }), labels: L.pay_note },
+  },
+  lookups: { legalEntity: lookups.legalEntity },
+  needs: [['workEmail', 'personnelNumber'], ['kind'], ['validFrom'], ['amount', 'percent']],
+  allowed: async (ctx) => void (await importScope(ctx as Ctx)),
+  async check(row, c) {
+    const ctx = c as Ctx
+    if (!row.values.validFrom) throw invalid('Each row needs the day the component starts or is paid', ['validFrom: required'])
+    const byAmount = Boolean(row.values.amount)
+    const byPercent = row.values.percent !== undefined && row.values.percent !== null
+    if (byAmount === byPercent) throw invalid('Each row gives an amount or a percent of base pay, not both', ['amount or percent'])
+    const scope = await importScope(ctx)
+    const e = await employmentOfRow(ctx, row)
+    requireImportOf(scope, placeOfRow(e))
+    if (!hrOf(scope, e, 'pay')) throw forbidden('Pay rows need the pay right for this person')
+    const had = await componentOfRow(ctx, row, e)
+    return had ? (row.existing === 'skip' ? 'skip' : 'update') : 'create'
+  },
+  async write(row, c): Promise<ImportWritten> {
+    const ctx = c as Ctx
+    const scope = await importScope(ctx)
+    const e = await employmentOfRow(ctx, row)
+    requireImportOf(scope, placeOfRow(e))
+    if (!hrOf(scope, e, 'pay')) throw forbidden('Pay rows need the pay right for this person')
+    const had = await componentOfRow(ctx, row, e)
+    if (had && row.existing === 'skip') return { status: 'skipped' }
+    const v = row.values
+    const input = Object.fromEntries(
+      Object.entries({
+        ...(had ? { component: had.id } : { employment: e.id }),
+        kind: v.kind,
+        // The row found the component by its name in any case; the name keeps how HR wrote it.
+        name: had ? (had.name ?? null) : (str(v.name) ?? null),
+        ...(v.amount ? { amount: v.amount } : { percent: v.percent }),
+        recurrence: v.recurrence ?? had?.recurrence ?? 'monthly',
+        validFrom: v.validFrom,
+        validTo: v.validTo,
+        note: v.note,
+      }).filter(([, x]) => x !== undefined),
+    )
+    const saved = (await savePayComponent(input as Parameters<typeof savePayComponent>[0], ctx)) as { id: string }
+    if (had) return { status: 'updated', before: pick(had as unknown as Record<string, unknown>, ['amount', 'percent', 'recurrence', 'validTo', 'note']) }
+    return { status: 'created', records: [await recordOf(ctx, 'payComponents', saved.id)] }
+  },
+  reverse: (records, c) => removeImportedEntries(records, c as Ctx),
+}
+
 const CATEGORY_NAMES: Record<(typeof SYSTEM_CATEGORIES)[number], string[]> = {
   contract: ['Contracts and amendments', 'Verträge und Nachträge', 'Umowy i aneksy', 'Kontrakter og tillegg', 'Contract', 'Vertrag'],
   reference: ['References', 'Zeugnisse', 'Świadectwa i referencje', 'Attester', 'Zeugnis'],
@@ -722,4 +802,4 @@ async function recordOf(ctx: Ctx, collection: keyof Collections & string, id: st
   return { collection, id, version: r?.version ?? 1 }
 }
 
-export const hrImport = defineImport(app, { targets: { people, teams, locations, orgHistory, workingTime, pay, documents } })
+export const hrImport = defineImport(app, { targets: { people, teams, locations, orgHistory, workingTime, pay, payComponents, documents } })

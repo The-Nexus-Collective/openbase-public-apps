@@ -984,6 +984,8 @@ const en = {
   importOrgHistoryHint: 'Team, manager, location, job title and cost centre valid since a date, one row per change, also long past. A row on a day that has an entry corrects it.',
   importWorkingTimeHint: 'Hours per weekday or a working-time template, valid since a date, one row per change.',
   importPayHint: 'Base pay valid since a date, one row per change. Needs the pay right.',
+  importPayComponents: 'Pay components',
+  importPayComponentsHint: 'Allowances, benefits in kind, company cars, bonuses and one-time payments, one row each, as an amount or a percent of base pay. A row with the kind, name and day of an existing one changes it. Needs the pay right.',
   importDocumentsHint: 'Files for the personnel file, uploaded together with a list that names person, category, title and date per file name. Nobody is told. Health documents need the personal-details right.',
 }
 
@@ -1975,6 +1977,8 @@ const de: Record<Key, string> = {
   importOrgHistoryHint: 'Team, Führungskraft, Standort, Stelle und Kostenstelle gültig ab einem Datum, eine Zeile je Änderung, auch weit zurück. Eine Zeile an einem Tag, der schon einen Eintrag hat, korrigiert ihn.',
   importWorkingTimeHint: 'Stunden je Wochentag oder ein Arbeitszeitmodell, gültig ab einem Datum, eine Zeile je Änderung.',
   importPayHint: 'Grundvergütung gültig ab einem Datum, eine Zeile je Änderung. Braucht das Recht für Vergütung.',
+  importPayComponents: 'Vergütungsbestandteile',
+  importPayComponentsHint: 'Zulagen, Sachbezüge, Dienstwagen, Boni und Einmalzahlungen, je eine Zeile, als Betrag oder Prozent der Grundvergütung. Eine Zeile mit Art, Bezeichnung und Tag eines vorhandenen ändert ihn. Braucht das Recht für Vergütung.',
   importDocumentsHint: 'Dateien für die Personalakte, zusammen hochgeladen mit einer Liste, die je Dateiname Person, Kategorie, Titel und Datum nennt. Niemand wird benachrichtigt. Gesundheitsdokumente brauchen das Recht für persönliche Daten.',
 }
 
@@ -2962,6 +2966,8 @@ const pl: Record<Key, string> = {
   importOrgHistoryHint: 'Zespół, przełożony, lokalizacja, stanowisko i centrum kosztów ważne od daty, jeden wiersz na zmianę, także dawno wstecz. Wiersz z dniem, który ma już wpis, poprawia go.',
   importWorkingTimeHint: 'Godziny w poszczególne dni tygodnia lub wzorzec czasu pracy, ważne od daty, jeden wiersz na zmianę.',
   importPayHint: 'Wynagrodzenie zasadnicze ważne od daty, jeden wiersz na zmianę. Wymaga prawa do wynagrodzeń.',
+  importPayComponents: 'Składniki wynagrodzenia',
+  importPayComponentsHint: 'Dodatki, świadczenia rzeczowe, samochody służbowe, premie i wypłaty jednorazowe, każdy w jednym wierszu, jako kwota lub procent wynagrodzenia zasadniczego. Wiersz z rodzajem, nazwą i dniem istniejącego składnika zmienia go. Wymaga prawa do wynagrodzeń.',
   importDocumentsHint: 'Pliki do akt osobowych, przesłane razem z listą, która dla każdej nazwy pliku podaje osobę, kategorię, tytuł i datę. Nikt nie dostaje powiadomienia. Dokumenty zdrowotne wymagają prawa do danych osobowych.',
 }
 
@@ -3949,6 +3955,8 @@ const nb: Record<Key, string> = {
   importOrgHistoryHint: 'Team, leder, lokasjon, stilling og kostnadssted gyldig fra en dato, én rad per endring, også langt tilbake. En rad på en dag som allerede har en oppføring, retter den.',
   importWorkingTimeHint: 'Timer per ukedag eller en arbeidstidsmal, gyldig fra en dato, én rad per endring.',
   importPayHint: 'Grunnlønn gyldig fra en dato, én rad per endring. Krever retten til lønn.',
+  importPayComponents: 'Lønnselementer',
+  importPayComponentsHint: 'Tillegg, naturalytelser, firmabiler, bonuser og engangsbeløp, én rad hver, som beløp eller prosent av grunnlønnen. En rad med type, navn og dag for et eksisterende element endrer det. Krever retten til lønn.',
   importDocumentsHint: 'Filer til personalmappen, lastet opp sammen med en liste som for hvert filnavn nevner person, kategori, tittel og dato. Ingen får beskjed. Helsedokumenter krever retten til personopplysninger.',
 }
 

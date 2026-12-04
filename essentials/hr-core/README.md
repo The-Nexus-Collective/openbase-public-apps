@@ -208,7 +208,9 @@ weekly hours of that day times 52. Pay components (`payComponents`, shared as
 monthly, quarterly, half-yearly or yearly, or a bonus, commission or special
 payment paid once. A quarterly, half-yearly or yearly one is paid in the month
 of its first day and every three, six or twelve months after; a year of them
-counts 12, 4, 2 or 1 payments. A component may be a percent of a month of
+counts 12, 4, 2 or 1 payments. Import → Pay components brings them from a
+list, one row each, through `savePayComponent`; a row with the kind, name and
+day of an existing one changes it. A component may be a percent of a month of
 base pay instead of an amount (a holiday allowance of 50 %): a monthly salary,
 a yearly one divided by 12, an hourly wage times weekly hours times 52 divided
 by 12, on the day it is due. HR Core keeps its amount current when base pay

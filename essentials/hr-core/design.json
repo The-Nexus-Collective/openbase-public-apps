@@ -5144,7 +5144,7 @@
     },
     {
       "id": "R90",
-      "text": "Pay components are paid monthly, quarterly, half-yearly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. A quarterly, half-yearly or yearly one is paid in the month of its first day and every three, six or twelve months after. The recurring ones running today are added up for a year (12, 4, 2 or 1 payments) when they share one currency. Other apps read them as pay-component@1. A component may be a percent of a month of base pay instead of an amount (a holiday allowance of 50 %): a monthly salary, a yearly one divided by 12, an hourly wage times weekly hours times 52 divided by 12, on the day it is due; HR Core keeps its amount current as base pay changes, and refuses it without base pay on that day.",
+      "text": "Pay components are paid monthly, quarterly, half-yearly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. A quarterly, half-yearly or yearly one is paid in the month of its first day and every three, six or twelve months after. The recurring ones running today are added up for a year (12, 4, 2 or 1 payments) when they share one currency. Other apps read them as pay-component@1. A component may be a percent of a month of base pay instead of an amount (a holiday allowance of 50 %): a monthly salary, a yearly one divided by 12, an hourly wage times weekly hours times 52 divided by 12, on the day it is due; HR Core keeps its amount current as base pay changes, and refuses it without base pay on that day. HR imports components from a list, one row each, through the same checks; a row with the kind, name and day of an existing one changes it.",
       "enforcedBy": [
         "savePayComponent",
         "removePayComponent",
@@ -7835,6 +7835,18 @@
       "covers": [
         "savePayComponent",
         "setPay"
+      ]
+    },
+    {
+      "id": "S253",
+      "rule": "R90",
+      "given": "A person with base pay and a list of a job ticket, a holiday allowance of 50 %, a bonus and a row with both an amount and a percent",
+      "when": "HR imports the list, imports the job ticket again with a new amount, then undoes the first import",
+      "then": "Three components are created (the allowance 2,000), the row with both is refused, the second list changes the ticket, and the undo takes back the two nobody changed since",
+      "covers": [
+        "importStart",
+        "importRun",
+        "importUndo"
       ]
     }
   ],
