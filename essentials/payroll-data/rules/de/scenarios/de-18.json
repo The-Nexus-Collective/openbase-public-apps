@@ -1,0 +1,14 @@
+{
+  "id": "de-18",
+  "obligations": [
+    "PD30"
+  ],
+  "title": "Without a category nothing is suggested",
+  "fn": "suggest",
+  "facts": {},
+  "input": {
+    "category": null,
+    "insurance": {}
+  },
+  "expect": {}
+}

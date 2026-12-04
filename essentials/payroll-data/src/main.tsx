@@ -1,12 +1,18 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { strings } from '../shared/strings'
 import { HomePage } from './pages/home'
+import { MePage } from './pages/me'
+import { PeoplePage } from './pages/people'
+import { ProposalsPage } from './pages/proposals'
 import { RulesPage } from './pages/rules'
 import { SettingsPage } from './pages/settings'
 
 mountApp({
   pages: {
     '/': { title: 'Payroll data', titles: strings.byLanguage('appName'), icon: 'banknote', component: HomePage },
+    '/me': { title: 'My payroll data', titles: strings.byLanguage('myData'), icon: 'user', component: MePage },
+    '/people': { title: 'People', titles: strings.byLanguage('people'), icon: 'users', component: PeoplePage },
+    '/proposals': { title: 'Proposed changes', titles: strings.byLanguage('proposals'), icon: 'inbox', component: ProposalsPage },
     '/rules': { title: 'Country rules', titles: strings.byLanguage('rules'), icon: 'scale', component: RulesPage },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage },
   },

@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { legalEntities } from '../shared/hr'
+import { legalEntities, quietly, text } from '../shared/hr'
 import { PRORATION, RELATIONSHIPS, VARIABLE_ITEMS } from '../shared/settings'
 import { isDay, rulesState, unverified } from '../rules/core'
 import { payrollPackFor } from '../rules/registry'
@@ -59,7 +59,7 @@ export const legalEntityList = defineAction(
   app,
   {
     description:
-      'The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) and the payroll categories of its country.',
+      'The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) the payroll categories of its country and the employer numbers it keeps.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
@@ -67,10 +67,15 @@ export const legalEntityList = defineAction(
   async (_input, ctx) => {
     await requirePayroll(ctx)
     return {
-      items: (await legalEntities(reader(ctx))).map((e) => {
-        const pack = payrollPackFor(e.country)
-        return { ...e, rules: rulesState(pack, e.country), categories: pack.categories.map((c) => c.key) }
-      }),
+      items: await Promise.all(
+        (await legalEntities(reader(ctx))).map(async (e) => {
+          const pack = payrollPackFor(e.country)
+          // Locations with a company number of their own (DE establishments) are chosen from HR Core's locations of the legal entity.
+          const found = await quietly(() => reader(ctx).list('location@1', { where: { legalEntity: e.ref }, limit: 100 }), { items: [] })
+          const locations = found.items.filter((l) => l.format === 'location@1').map((l) => ({ ref: l.ref, name: text(l.name) ?? '' }))
+          return { ...e, rules: rulesState(pack, e.country), categories: pack.categories.map((c) => c.key), employerFields: pack.employer, locations }
+        }),
+      ),
     }
   },
 )

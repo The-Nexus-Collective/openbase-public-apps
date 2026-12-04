@@ -1,4 +1,5 @@
 import { NEUTRAL_BASE } from './core'
+import { BANK_FIELDS } from './fields'
 import type { PayrollPack } from './payroll'
 
 /**
@@ -11,6 +12,16 @@ export const neutralPack: PayrollPack = {
   ...NEUTRAL_BASE,
   rules: [],
   categories: [],
+  // Generic master data: an identifier for tax and one for insurance as the country knows them, bank details, children.
+  fields: {
+    category: [],
+    tax: [{ key: 'taxId', kind: 'text', maxLength: 40, self: true }],
+    insurance: [{ key: 'insuranceNumber', kind: 'text', maxLength: 40, self: true }],
+    bank: BANK_FIELDS,
+    family: [{ key: 'children', kind: 'children', self: true }],
+  },
+  employer: [{ key: 'taxNumber', kind: 'text', maxLength: 40 }],
   minimumWage: () => [],
+  suggest: () => ({}),
   payBand: () => ({ band: null, findings: [] }),
 }

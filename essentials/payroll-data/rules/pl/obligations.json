@@ -9,25 +9,25 @@
     "id": "PL46",
     "title": "Insurance title code with pension and disability digits",
     "carriedBy": "payroll-data",
-    "reason": "Dated per employment; the PL disability degree from HR Core (PQ12)"
+    "reason": "Dated per employment; the PL disability degree from HR Core (PQ12). Built (OPEN-197 step 2): `insurance.zusTitle`, six digits with the pension and disability digits, dated per employment"
   },
   {
     "id": "PL47",
     "title": "ZUS ZZA, health insurance only",
     "carriedBy": "payroll-data",
-    "reason": "The program decides; Payroll data keeps the title and other contracts"
+    "reason": "The program decides; Payroll data keeps the title and other contracts. Built (OPEN-197 step 2): the title per employment; another contract is another employment"
   },
   {
     "id": "PL48",
     "title": "Family members for health insurance (ZCNA)",
     "carriedBy": "payroll-data",
-    "reason": "Per family member, HR and the person only; data minimised (PL43)"
+    "reason": "Per family member, HR and the person only; data minimised (PL43). Built (OPEN-197 step 2): `family.members` (relation, name, birth date, PESEL), the person and the payroll roles only"
   },
   {
     "id": "PL49",
     "title": "Changes reported within 7 days",
     "carriedBy": "payroll-data",
-    "reason": "Dated history with the day entered"
+    "reason": "Dated history with the day entered. Built (OPEN-197 step 2): every row dated, the day entered in its history"
   },
   {
     "id": "PL50",
@@ -57,7 +57,7 @@
     "id": "PL54",
     "title": "Accident insurance rate per contribution year",
     "carriedBy": "payroll-data",
-    "reason": "Per legal entity, from the ZUS notice"
+    "reason": "Per legal entity, from the ZUS notice. Built (OPEN-197 step 2): `employers.accidentRate`"
   },
   {
     "id": "PL55",
@@ -69,7 +69,7 @@
     "id": "PL56",
     "title": "Yearly ceiling of the pension and disability base",
     "carriedBy": "payroll-data",
-    "reason": "The person's statement about other payers; the cumulative base is the program's"
+    "reason": "The person's statement about other payers; the cumulative base is the program's. Built (OPEN-197 step 2): `insurance.otherPayersAboveCeiling`"
   },
   {
     "id": "PL57",
@@ -81,7 +81,7 @@
     "id": "PL58",
     "title": "Sick pay: 33 or 14 days, 80 % or 100 %",
     "carriedBy": "payroll-data",
-    "reason": "Leave counts employer days (built) and keeps the e-ZLA number; the 100 % letter code (never the diagnosis) and the days at the previous employer here"
+    "reason": "Leave counts employer days (built) and keeps the e-ZLA number; the 100 % letter code (never the diagnosis) and the days at the previous employer here. Built (OPEN-197 step 2): `insurance.sickDaysPreviousEmployer`; rate and letter code at the close (step 4)"
   },
   {
     "id": "PL59",
@@ -93,7 +93,7 @@
     "id": "PL60",
     "title": "Waiting period 30 or 90 days",
     "carriedBy": "payroll-data",
-    "reason": "Insurance start and earlier insured periods; a flag on sick periods inside it"
+    "reason": "Insurance start and earlier insured periods; a flag on sick periods inside it. Built (OPEN-197 step 2): `insurance.insuredSince`; the flag on sick periods at the close (step 4)"
   },
   {
     "id": "PL61",
@@ -129,31 +129,31 @@
     "id": "PL66",
     "title": "PIT-2 statement",
     "carriedBy": "payroll-data",
-    "reason": "Dated record and the document (P10)"
+    "reason": "Dated record and the document (P10). Built (OPEN-197 step 2): `tax.pit2`, `pit2On` and the statement as a document"
   },
   {
     "id": "PL67",
     "title": "Employee costs 250 / 300 PLN, creative work",
     "carriedBy": "payroll-data",
-    "reason": "Commuter statement; a flag per component for creative work"
+    "reason": "Commuter statement; a flag per component for creative work. Built (OPEN-197 step 2): `tax.costs` (commuter); the creative-work flag per component with the mapping (step 5)"
   },
   {
     "id": "PL68",
     "title": "Reliefs: under 26 and others, cap 85,528 PLN",
     "carriedBy": "payroll-data",
-    "reason": "Birth date from HR Core; the statements here"
+    "reason": "Birth date from HR Core; the statements here. Built (OPEN-197 step 2): `tax.youthReliefWaived`; the birth date from `personal-details@1`"
   },
   {
     "id": "PL69",
     "title": "Advances to the tax office by the 20th",
     "carriedBy": "payroll-data",
-    "reason": "Tax office per legal entity"
+    "reason": "Tax office per legal entity. Built (OPEN-197 step 2): `employers.taxOffice` and the person's `tax.taxOffice`"
   },
   {
     "id": "PL70",
     "title": "PIT-11 per person",
     "carriedBy": "payroll-data",
-    "reason": "Residence address and the person's tax office, dated"
+    "reason": "Residence address and the person's tax office, dated. Built (OPEN-197 step 2): the person's tax office, dated; the residence address with `personal-details@1`"
   },
   {
     "id": "PL71",
@@ -171,13 +171,13 @@
     "id": "PL73",
     "title": "PPK rates",
     "carriedBy": "payroll-data",
-    "reason": "Dated per person and legal entity"
+    "reason": "Dated per person and legal entity. Built (OPEN-197 step 2): `ppk`, `ppkReduced`, `ppkEmployeeAdditional`, `ppkEmployerAdditional`, dated"
   },
   {
     "id": "PL74",
     "title": "Opt-out and re-enrolment (next in 2027)",
     "carriedBy": "payroll-data",
-    "reason": "Declarations as documents; a list for the re-enrolment notice"
+    "reason": "Declarations as documents; a list for the re-enrolment notice. Built (OPEN-197 step 2): `ppkOptOutOn` with the declaration as a document; the re-enrolment list at the close (step 4)"
   },
   {
     "id": "PL75",
@@ -189,7 +189,7 @@
     "id": "PL76",
     "title": "Data for the PPK institution",
     "carriedBy": "payroll-data",
-    "reason": "Fields from HR Core and here; e-mail and phone only by the person's choice"
+    "reason": "Fields from HR Core and here; e-mail and phone only by the person's choice. Built (OPEN-197 step 2): the PPK fields; contact data from HR Core"
   },
   {
     "id": "PL77",
@@ -217,7 +217,7 @@
     "id": "PL80",
     "title": "Night supplement on the minimum-wage hourly rate",
     "carriedBy": "payroll-data",
-    "reason": "Night hours from Time (built); the month's norm from Time's settlement period"
+    "reason": "Night hours and the month's norm from Time (`nightHours`, `normHours`, built); the rate here"
   },
   {
     "id": "PL81",
@@ -247,7 +247,7 @@
     "id": "PL85",
     "title": "Overtime supplements 50 % / 100 %",
     "carriedBy": "payroll-data",
-    "reason": "Time computes the kinds; its month contract must carry them (Time §11)"
+    "reason": "Time computes the kinds and its month contract carries them (`overtime50Hours`, `overtime100Hours`, OPEN-196); the supplements in money are payroll's"
   },
   {
     "id": "PL86",

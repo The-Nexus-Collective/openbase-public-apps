@@ -1,0 +1,20 @@
+{
+  "id": "de-16",
+  "obligations": [
+    "PD30"
+  ],
+  "title": "A mini job exempt from pension insurance and privately insured: 109 and 0500",
+  "fn": "suggest",
+  "facts": {},
+  "input": {
+    "category": "de.mini-job",
+    "insurance": {
+      "insuranceKind": "private",
+      "pensionExemption": true
+    }
+  },
+  "expect": {
+    "personGroup": "109",
+    "contributionGroup": "0500"
+  }
+}

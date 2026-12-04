@@ -1,4 +1,5 @@
 import { addMonths, createValues, yearOf, type DatedValue, type Day, type Facts, type Flag } from '../core'
+import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
 import { cents, finding, fteOn, money, type Category, type PayrollPack, type RecordClass } from '../payroll'
 import table from './values.json'
 
@@ -14,6 +15,46 @@ const values = createValues(VALUES)
 const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly'] as const
 
 const CATEGORIES: Category[] = [{ key: 'pl.employment' }, { key: 'pl.mandate' }, { key: 'pl.specific-task' }]
+
+/**
+ * Polish payroll master data (PL45–PL76, P10): the tax office and the
+ * statements (PIT-2, costs, relief), the ZUS title with its pension and
+ * disability digits, PPK, and the family members insured through the person
+ * (PL48). PESEL, names and address come from HR Core's personal details.
+ */
+const FIELDS: Fields = {
+  category: [{ key: 'category', kind: 'enum', values: CATEGORIES.map((c) => c.key), required: true }],
+  tax: [
+    { key: 'taxOffice', kind: 'text', check: 'pl-tax-office', required: true, self: true },
+    { key: 'pit2', kind: 'boolean', self: true },
+    { key: 'pit2On', kind: 'date', self: true, when: { field: 'pit2', is: [true] } },
+    { key: 'costs', kind: 'enum', values: ['basic', 'commuter', 'none'], self: true },
+    { key: 'youthReliefWaived', kind: 'boolean', self: true },
+  ],
+  insurance: [
+    { key: 'zusTitle', kind: 'text', check: 'pl-zus-title', required: true },
+    { key: 'voluntarySickness', kind: 'boolean', self: true },
+    { key: 'insuredSince', kind: 'date', self: true },
+    { key: 'otherPayersAboveCeiling', kind: 'boolean', self: true },
+    { key: 'sickDaysPreviousEmployer', kind: 'number', min: 0, max: 182, self: true },
+    { key: 'ppk', kind: 'enum', values: ['enrolled', 'opted-out', 'not-eligible'], self: true },
+    { key: 'ppkOptOutOn', kind: 'date', self: true, when: { field: 'ppk', is: ['opted-out'] } },
+    { key: 'ppkReduced', kind: 'boolean', self: true, when: { field: 'ppk', is: ['enrolled'] } },
+    { key: 'ppkEmployeeAdditional', kind: 'number', min: 0, max: 2, self: true, when: { field: 'ppk', is: ['enrolled'] } },
+    { key: 'ppkEmployerAdditional', kind: 'number', min: 0, max: 2.5, when: { field: 'ppk', is: ['enrolled'] } },
+  ],
+  bank: BANK_FIELDS,
+  family: [{ key: 'members', kind: 'members', self: true }],
+}
+
+/** What the payer keeps per legal entity (PL51, PL54, PL69): NIP, REGON, payer kind for the declaration day, tax office, accident rate. */
+const EMPLOYER: readonly FieldDef[] = [
+  { key: 'nip', kind: 'text', check: 'pl-nip', required: true },
+  { key: 'regon', kind: 'text', check: 'pl-regon', required: true },
+  { key: 'payerKind', kind: 'enum', values: ['legal-person', 'other', 'budget-unit'], required: true },
+  { key: 'taxOffice', kind: 'text', check: 'pl-tax-office' },
+  { key: 'accidentRate', kind: 'number', min: 0.4, max: 8.12 },
+]
 
 /** A mandate contract (umowa zlecenie) has the hourly minimum; a contract for a specific task (umowa o dzieło) none. */
 function minimumWage({ facts, pay, category }: Parameters<PayrollPack['minimumWage']>[0]) {
@@ -57,7 +98,10 @@ export const plPack: PayrollPack = {
   reviewed: null,
   rules: RULES,
   categories: CATEGORIES,
+  fields: FIELDS,
+  employer: EMPLOYER,
   minimumWage,
   payBand: () => ({ band: null, findings: [] }),
+  suggest: () => ({}),
   retention,
 }

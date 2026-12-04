@@ -1,5 +1,5 @@
 {
-  "summary": "Payroll data prepares payroll for every employment HR Core holds and hands it to the tax advisor or the accounting office; it never computes pay, tax or contributions (P1). Its rules follow the country of the employment's legal entity: Germany and Poland as country packs of dated values (the minimum wage, the mini-job limit and transition zone, deadlines, retention periods), each row with its source; any other country gets the neutral pack, and HR sees which rules apply and that they are not yet reviewed by a lawyer (CP1). Settings per legal entity are dated: who is not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). Values the law sets are never stored per company. The roles: Payroll admin sets up legal entities; Payroll keeps master data, closes months and makes exports. Later steps add the payroll master data with self-service, narrow answers for Leave and Time, the month close, the exports, retention and the import.",
+  "summary": "Payroll data prepares payroll for every employment HR Core holds and hands it to the tax advisor or the accounting office; it never computes pay, tax or contributions (P1). Its rules follow the country of the employment's legal entity: Germany and Poland as country packs of dated values (the minimum wage, the mini-job limit and transition zone, deadlines, retention periods), each row with its source; any other country gets the neutral pack, and HR sees which rules apply and that they are not yet reviewed by a lawyer (CP1). Settings per legal entity are dated: who is not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). Values the law sets are never stored per company. The roles: Payroll admin sets up legal entities; Payroll keeps master data, closes months and makes exports. Payroll master data is kept per employment and area (category, tax, insurance, bank, family), each row valid from a day, with only the fields the country pack names (German tax ID and social security keys, Polish tax office, ZUS title, PPK; bank details everywhere), each checked by its check digits. The values are sealed and every read is logged; the person and the payroll roles read them, managers never. People propose changes to their own data, which the payroll roles confirm through the Approvals app or, without it, in Payroll data; nobody confirms their own. Employer numbers per legal entity are kept dated. Later steps add narrow answers for Leave and Time, the month close, the exports, retention and the import.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -91,6 +91,396 @@
       "guarantees": {
         "revision": true
       }
+    },
+    "records": {
+      "label": "Payroll master data",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "sensitive": [
+          "owner",
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "label": "Person",
+          "description": "The account of the person, when HR Core knows one."
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employee",
+          "description": "The employee@1 ref."
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country",
+          "description": "Of the legal entity when the row was written; picks the fields."
+        },
+        "area": {
+          "type": "enum",
+          "values": [
+            "category",
+            "tax",
+            "insurance",
+            "bank",
+            "family"
+          ],
+          "required": true,
+          "label": "Area"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "Valid from"
+        },
+        "values": {
+          "type": "json",
+          "sensitive": "personal",
+          "label": "Values",
+          "description": "The area’s fields as the country pack names them, all of them as in force from this day."
+        },
+        "document": {
+          "type": "file",
+          "accept": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg"
+          ],
+          "label": "Document",
+          "description": "A statement or proof behind the values, e.g. a PIT-2 or a pension exemption request."
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "hr",
+            "person",
+            "import"
+          ],
+          "required": true,
+          "label": "Entered by",
+          "description": "hr, the person through a proposal, or the import."
+        },
+        "proposal": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Proposal",
+          "description": "The proposal it came from."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note"
+        }
+      },
+      "unique": [
+        [
+          "employment",
+          "area",
+          "validFrom"
+        ]
+      ],
+      "guarantees": {
+        "reads": "logged"
+      }
+    },
+    "proposals": {
+      "label": "Proposed changes",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "sensitive": [
+          "owner",
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employee"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country"
+        },
+        "area": {
+          "type": "enum",
+          "values": [
+            "category",
+            "tax",
+            "insurance",
+            "bank",
+            "family"
+          ],
+          "required": true,
+          "label": "Area"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "changes": {
+          "type": "json",
+          "sensitive": "personal",
+          "label": "Changes",
+          "description": "The fields and their new values; null clears one."
+        },
+        "document": {
+          "type": "file",
+          "accept": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg"
+          ],
+          "label": "Document"
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 5,
+          "label": "Language",
+          "description": "The person’s language, in which approvers read the request."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "applied",
+            "declined",
+            "withdrawn",
+            "failed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "approval": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Approval",
+          "description": "The request in the Approvals app (approval@1)."
+        },
+        "decidedBy": {
+          "type": "person",
+          "label": "Decided by"
+        },
+        "decidedAt": {
+          "type": "datetime",
+          "label": "Decided at"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note"
+        },
+        "record": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Row written"
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "apply": {
+            "from": [
+              "open"
+            ],
+            "to": "applied",
+            "label": "Apply",
+            "by": [
+              "role:payrollAdmin",
+              "role:payroll",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note",
+              "record"
+            ]
+          },
+          "decline": {
+            "from": [
+              "open"
+            ],
+            "to": "declined",
+            "label": "Decline",
+            "by": [
+              "role:payrollAdmin",
+              "role:payroll",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note"
+            ]
+          },
+          "withdraw": {
+            "from": [
+              "open"
+            ],
+            "to": "withdrawn",
+            "label": "Withdraw",
+            "by": [
+              "owner",
+              "role:payrollAdmin",
+              "role:payroll",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note"
+            ]
+          },
+          "fail": {
+            "from": [
+              "open"
+            ],
+            "to": "failed",
+            "label": "Could not apply",
+            "by": [
+              "role:payrollAdmin",
+              "role:payroll",
+              "app"
+            ],
+            "sets": [
+              "decidedAt",
+              "note"
+            ]
+          }
+        }
+      },
+      "guarantees": {
+        "reads": "logged"
+      }
+    },
+    "employers": {
+      "label": "Employer numbers",
+      "access": {
+        "read": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "Valid from"
+        },
+        "values": {
+          "type": "json",
+          "label": "Values",
+          "description": "The employer fields of the country pack."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note"
+        }
+      },
+      "unique": [
+        [
+          "legalEntity",
+          "validFrom"
+        ]
+      ],
+      "guarantees": {
+        "revision": true
+      }
     }
   },
   "roles": {
@@ -105,17 +495,53 @@
     }
   },
   "actions": {
+    "decideProposal": {
+      "effect": "write",
+      "description": "The payroll roles confirm or decline a person’s proposed change in Payroll data, where it waits for no request in the Approvals app; a request that waits there is decided there. Nobody decides their own change. Confirmed, the change becomes the person’s master data from its day. Answers the proposal."
+    },
     "lawValues": {
       "effect": "read",
       "description": "The values of a country’s payroll rules in force on a day (today when `on` is empty), each with its unit, the day it applies from and until, its source and whether the source was checked: the minimum wage, the mini-job limit, deadlines and retention periods. Never stored per company; a change in the law is a new row of the pack."
     },
     "legalEntityList": {
       "effect": "read",
-      "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) and the payroll categories of its country."
+      "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) the payroll categories of its country and the employer numbers it keeps."
+    },
+    "masterData": {
+      "effect": "read",
+      "description": "The payroll master data of one employment as in force on a day (today when empty): per area (category, tax, insurance, bank, family) the fields of the legal entity’s country, the values, from when and by whom, rows planned for later, and for the payroll roles the history. Also what is still missing before the month can close, and open proposals. The person reads their own; the payroll roles everyone’s. Reads are logged."
+    },
+    "myPayrollData": {
+      "effect": "read",
+      "description": "The caller’s own employments with their payroll master data as in force today, the fields they may propose changes to, what is missing and their open proposals (P10). Each person reads only their own."
+    },
+    "openProposals": {
+      "effect": "read",
+      "description": "Every proposed change still open, oldest first, with the person’s employment, area, day, the changed fields and whether a request waits in the Approvals app. Payroll roles only."
+    },
+    "payrollPeople": {
+      "effect": "read",
+      "description": "The employments of a legal entity that run on a day (today when empty) or ended within the three months before it, each with name, personnel number, relationship, start and exit, whether the legal entity pays it through payroll, the payroll category, a masked IBAN and the master data still missing. Payroll roles only."
+    },
+    "proposeChange": {
+      "effect": "write",
+      "description": "The person proposes a change to their own payroll master data for one employment (P10): tax ID, insurance number and insurer, bank account, tax office, PIT-2 and PPK statements, children; only the fields their country lets them propose, each checked. The payroll roles confirm it through the Approvals app, or in Payroll data without one. Answers the proposal."
+    },
+    "saveEmployer": {
+      "effect": "write",
+      "description": "Sets a legal entity’s employer numbers from a day: in Germany the company number (Betriebsnummer), tax number, tax office, the DATEV advisor and client numbers, the sector for immediate registration, the U1 levy and the last audit; in Poland NIP, REGON, the payer kind, tax office and accident rate. Checked by the country pack; merged into what is in force; the same day again replaces that row. Payroll admins only."
+    },
+    "saveMasterData": {
+      "effect": "write",
+      "description": "Sets fields of one area of an employment’s payroll master data from a day: only the fields of the legal entity’s country, each checked (IBAN, tax ID and social security number check digits, NIP, ZUS title code). The change is merged into what is in force that day; null clears a field; the same day again replaces that row. Payroll roles only."
     },
     "saveSettings": {
       "effect": "write",
       "description": "Saves a legal entity’s payroll settings from a day on: relationships not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). The same day again replaces that row. Payroll admins only."
+    },
+    "withdrawProposal": {
+      "effect": "write",
+      "description": "Takes back a change that waits for confirmation: by the person who proposed it, or the payroll roles. A request in the Approvals app is withdrawn too. Answers the proposal."
     }
   },
   "contracts": {
@@ -134,6 +560,9 @@
       },
       "working-time@1": {
         "for": "weekly hours and FTE, for the minimum-wage check and the pro rata hint"
+      },
+      "approval@1": {
+        "for": "asking the payroll roles to confirm a change a person proposed to their own payroll data (P10); the decision arrives as its events"
       }
     }
   },
@@ -172,6 +601,67 @@
       "text": "The law's values are read from the country pack by day, each with its source and whether it was checked; never stored per company.",
       "enforcedBy": [
         "lawValues"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Payroll master data is kept per employment and area as rows valid from a day; a change merges into the row in force that day, the same day replaces its row, a later day plans a new row; history keeps every row.",
+      "enforcedBy": [
+        "saveMasterData",
+        "records.access"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Only the fields the country pack of the employment's legal entity names are kept, each checked by its form and check digit (IBAN, German tax ID and social security number, NIP, REGON, ZUS title); a field shown only under a condition goes when the condition goes.",
+      "enforcedBy": [
+        "saveMasterData",
+        "proposeChange",
+        "saveEmployer"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "The person reads their own payroll master data and the payroll roles everyone's; managers and colleagues do not. Values are sealed and every read is logged; lists show the IBAN masked.",
+      "enforcedBy": [
+        "masterData",
+        "payrollPeople",
+        "records.access"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Only the payroll roles save master data directly; a person proposes changes to their own data, and only to the fields open to them.",
+      "enforcedBy": [
+        "saveMasterData",
+        "proposeChange"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "A proposed change is confirmed through the Approvals app where it is installed, else by the payroll roles in Payroll data; while a request waits in Approvals it is decided there, and a request withdrawn there leaves the change to the payroll roles; nobody confirms their own change; a confirmed change that no longer fits fails with its reason.",
+      "enforcedBy": [
+        "decideProposal",
+        "proposals.apply",
+        "proposals.decline",
+        "proposals.fail",
+        "proposals.lifecycle"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "The person or the payroll roles withdraw an open change; a request in the Approvals app is withdrawn with it.",
+      "enforcedBy": [
+        "withdrawProposal",
+        "proposals.withdraw"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Employer numbers are kept per legal entity from a day, checked by the country pack; only payroll admins change them.",
+      "enforcedBy": [
+        "saveEmployer",
+        "employers.access"
       ]
     }
   ],
@@ -284,6 +774,242 @@
       "given": "the neutral pack",
       "when": "a payroll admin reads the values of the Netherlands",
       "then": "there are none"
+    },
+    {
+      "id": "S11",
+      "rule": "R7",
+      "covers": [],
+      "expect": "allowed",
+      "given": "bank details",
+      "when": "IBANs are checked",
+      "then": "a German and a Polish IBAN pass, a wrong check digit or length fails, lists show DE•• •••• 3000"
+    },
+    {
+      "id": "S12",
+      "rule": "R7",
+      "covers": [],
+      "expect": "allowed",
+      "given": "German and Polish identifiers",
+      "when": "their check digits are tested",
+      "then": "valid tax ID, social security number, NIP and REGON pass and altered ones fail"
+    },
+    {
+      "id": "S13",
+      "rule": "R7",
+      "covers": [],
+      "expect": "allowed",
+      "given": "the German fields",
+      "when": "values with spaces, unknown fields, HR-only fields proposed by the person and children with names are checked",
+      "then": "values are kept without spaces, unknown and HR-only fields are refused, children keep only dates"
+    },
+    {
+      "id": "S14",
+      "rule": "R7",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a factor for tax class 4 and an insurer for statutory insurance",
+      "when": "the condition goes or a required field is empty",
+      "then": "the dependent field is dropped and the empty required ones are listed"
+    },
+    {
+      "id": "S15",
+      "rule": "R7",
+      "covers": [],
+      "expect": "allowed",
+      "given": "the Polish fields",
+      "when": "a ZUS title and family members are entered",
+      "then": "the title keeps six digits with valid pension and disability digits, members need a known relation"
+    },
+    {
+      "id": "S16",
+      "rule": "R6",
+      "covers": [
+        "saveMasterData",
+        "masterData"
+      ],
+      "expect": "allowed",
+      "given": "a German employment",
+      "when": "HR enters tax ID, employer kind and tax class from 1 January 2026",
+      "then": "they are kept checked, from that day, by HR, and the fields still missing are listed"
+    },
+    {
+      "id": "S17",
+      "rule": "R8",
+      "covers": [
+        "masterData"
+      ],
+      "expect": "refused",
+      "given": "the employee's payroll data",
+      "when": "the employee, a colleague and a manager read it",
+      "then": "the employee reads the values without history; colleague and manager are refused"
+    },
+    {
+      "id": "S18",
+      "rule": "R9",
+      "covers": [
+        "saveMasterData"
+      ],
+      "expect": "refused",
+      "given": "an employee and a manager without the payroll role",
+      "when": "they save bank data directly",
+      "then": "both are refused; the manager with the payroll role may"
+    },
+    {
+      "id": "S19",
+      "rule": "R7",
+      "covers": [
+        "saveMasterData"
+      ],
+      "expect": "refused",
+      "given": "a German employment",
+      "when": "HR enters a tax ID with a wrong check digit or a Polish ZUS title",
+      "then": "both are refused; the ZUS title is accepted for the Polish employment"
+    },
+    {
+      "id": "S20",
+      "rule": "R6",
+      "covers": [
+        "saveMasterData",
+        "masterData"
+      ],
+      "expect": "allowed",
+      "given": "insurance data from January",
+      "when": "HR saves the same day again and private insurance from September",
+      "then": "January's row is replaced, September's is planned, both are in the history, and the insurer goes with the switch"
+    },
+    {
+      "id": "S21",
+      "rule": "R8",
+      "covers": [
+        "payrollPeople",
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "a Dutch legal entity that keeps contractors off payroll",
+      "when": "HR lists the people of the German and Dutch legal entities",
+      "then": "each row has category, masked IBAN and missing fields, the contractor is marked off payroll; an employee is refused"
+    },
+    {
+      "id": "S22",
+      "rule": "R10",
+      "covers": [
+        "proposeChange",
+        "openProposals",
+        "decideProposal",
+        "proposals.apply"
+      ],
+      "expect": "allowed",
+      "given": "no Approvals app",
+      "when": "the employee proposes a new IBAN from July and HR confirms it in Payroll data",
+      "then": "the change applies from July as the person's, decided by HR; the employee may not list open changes"
+    },
+    {
+      "id": "S23",
+      "rule": "R9",
+      "covers": [
+        "proposeChange"
+      ],
+      "expect": "refused",
+      "given": "the employee",
+      "when": "they propose an HR-only key, a change to a colleague's employment or a wrong IBAN",
+      "then": "each is refused"
+    },
+    {
+      "id": "S24",
+      "rule": "R10",
+      "covers": [
+        "proposeChange",
+        "decideProposal",
+        "proposals.apply"
+      ],
+      "expect": "allowed",
+      "given": "the Approvals app",
+      "when": "the colleague proposes a Polish tax office and PIT-2",
+      "then": "Approvals is asked in Polish, a decision in Payroll data is refused while it waits, and its approval applies the change"
+    },
+    {
+      "id": "S25",
+      "rule": "R10",
+      "covers": [
+        "proposeChange",
+        "decideProposal",
+        "proposals.decline"
+      ],
+      "expect": "allowed",
+      "given": "the Approvals app",
+      "when": "a request is rejected there with a reason, and another is withdrawn there",
+      "then": "the first change is declined with that reason; the second waits for the payroll roles, who confirm it in Payroll data"
+    },
+    {
+      "id": "S26",
+      "rule": "R11",
+      "covers": [
+        "withdrawProposal",
+        "proposals.withdraw"
+      ],
+      "expect": "allowed",
+      "given": "an open change waiting in Approvals",
+      "when": "a colleague and then the person withdraw it",
+      "then": "the colleague is refused; the person's withdrawal also withdraws the request"
+    },
+    {
+      "id": "S27",
+      "rule": "R10",
+      "covers": [
+        "decideProposal",
+        "proposals.fail"
+      ],
+      "expect": "refused",
+      "given": "a person with the payroll role and an employment HR Core no longer shares",
+      "when": "they confirm their own change, and HR confirms the other",
+      "then": "their own is refused; the other fails with the reason"
+    },
+    {
+      "id": "S28",
+      "rule": "R9",
+      "covers": [
+        "myPayrollData"
+      ],
+      "expect": "allowed",
+      "given": "the employee and a manager without employment",
+      "when": "they open their payroll data",
+      "then": "the employee sees one German employment with the fields they may propose; the manager sees none"
+    },
+    {
+      "id": "S29",
+      "rule": "R12",
+      "covers": [
+        "saveEmployer"
+      ],
+      "expect": "allowed",
+      "given": "a German legal entity",
+      "when": "a payroll admin enters the company number, tax number and DATEV numbers, then the last audit",
+      "then": "a short company number is refused, the rest merges into one row"
+    },
+    {
+      "id": "S30",
+      "rule": "R12",
+      "covers": [
+        "saveEmployer"
+      ],
+      "expect": "refused",
+      "given": "a Polish legal entity",
+      "when": "a payroll admin enters NIP and REGON and a payroll role person changes the accident rate",
+      "then": "a wrong NIP is refused, the NIP is kept without PL and dashes, the payroll role is refused"
+    },
+    {
+      "id": "S31",
+      "rule": "R10",
+      "covers": [
+        "proposals.apply",
+        "proposals.decline",
+        "proposals.fail",
+        "proposals.withdraw"
+      ],
+      "expect": "refused",
+      "given": "an open change the employee proposed",
+      "when": "the employee applies, declines or fails it directly, and a colleague withdraws it",
+      "then": "each step is refused; only the payroll roles and the app decide, only the person and the payroll roles withdraw"
     }
   ],
   "answers": {},

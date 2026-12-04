@@ -4,8 +4,10 @@ import app from '../../openbase.app'
 import type { LegalEntity } from '../../shared/hr'
 import { categoryKey } from '../../shared/strings'
 import { RULES_TEXT, useRoles, useT, type RulesState } from '../i18n'
+import type { FieldDef } from '../../rules/fields'
+import { MePage } from './me'
 
-export type Entity = LegalEntity & { rules: RulesState; categories: string[] }
+export type Entity = LegalEntity & { rules: RulesState; categories: string[]; employerFields: FieldDef[]; locations: { ref: string; name: string }[] }
 
 /** Until a lawyer reviewed a country's rules, HR sees that they are not reviewed (CP1). */
 export function ReviewBanner({ entities }: { entities: Entity[] }) {
@@ -24,13 +26,8 @@ export function HomePage() {
   const { payroll, loading } = useRoles()
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   const entities = listed.data?.items ?? []
-  if (!loading && !payroll) {
-    return (
-      <Page title={t('appName')} icon="banknote">
-        <EmptyState icon="lock" title={t('payrollOnly')} description={t('payrollOnlyHint')} />
-      </Page>
-    )
-  }
+  // Everyone else sees their own payroll data here (P10).
+  if (!loading && !payroll) return <MePage />
   return (
     <Page title={t('appName')} subtitle={t('homeHint')} icon="banknote">
       <Stack gap="md">

@@ -1,0 +1,19 @@
+{
+  "id": "de-15",
+  "obligations": [
+    "PD30"
+  ],
+  "title": "A mini job, statutorily insured and paying into the pension insurance: person group 109, contribution group 6100",
+  "fn": "suggest",
+  "facts": {},
+  "input": {
+    "category": "de.mini-job",
+    "insurance": {
+      "insuranceKind": "statutory"
+    }
+  },
+  "expect": {
+    "personGroup": "109",
+    "contributionGroup": "6100"
+  }
+}

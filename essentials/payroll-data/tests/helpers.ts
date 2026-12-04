@@ -18,3 +18,39 @@ export async function entities() {
   const [de, pl, nl] = holder.refs as [string, string, string]
   return { holder, de, pl, nl }
 }
+
+/**
+ * HR Core as fake holders: the employee works for the German GmbH, the
+ * colleague for the Polish company, the member for the Dutch B.V.; the
+ * manager has no employment.
+ */
+export async function hrCore() {
+  const { de, pl, nl } = await entities()
+  await fakeHolder('working-time@1', { records: [] })
+  const employees = await fakeHolder('employee@1', {
+    records: [
+      { firstName: 'Emil', lastName: 'Employee', account: people.employee.id },
+      { firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
+      { firstName: 'Mia', lastName: 'Member', account: people.member.id },
+    ],
+  })
+  const [employee, colleague, member] = employees.refs as [string, string, string]
+  const employments = await fakeHolder('employment@1', {
+    records: [
+      { employee, legalEntity: de, startDate: '2020-01-01', personnelNumber: '1001', relationship: 'employee' },
+      { employee: colleague, legalEntity: pl, startDate: '2021-01-01', personnelNumber: '2001', relationship: 'employee' },
+      { employee: member, legalEntity: nl, startDate: '2022-01-01', personnelNumber: '3001', relationship: 'contractor' },
+    ],
+  })
+  const [employeeJob, colleagueJob, memberJob] = employments.refs as [string, string, string]
+  return { de, pl, nl, employee, colleague, member, employeeJob, colleagueJob, memberJob }
+}
+
+export async function settle(): Promise<void> {
+  const res = await hr.triggers.settle()
+  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+}
+
+let n = 0
+/** A fresh id for a fake record. */
+export const id = () => `00000000-0000-4000-9000-${String(++n).padStart(12, '0')}`

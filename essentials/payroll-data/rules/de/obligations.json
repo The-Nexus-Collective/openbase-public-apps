@@ -115,7 +115,7 @@
     "id": "PD19",
     "title": "Several jobs added up",
     "carriedBy": "payroll-data",
-    "reason": "The person's declaration with its date; asked at hire and yearly"
+    "reason": "The person's declaration with its date; asked at hire and yearly. Built (OPEN-197 step 2): the declaration with its day (`multipleEmploymentOn`); the yearly reminder comes with the close (step 4)"
   },
   {
     "id": "PD20",
@@ -135,13 +135,13 @@
     "id": "PD22",
     "title": "Mini-job pension exemption request",
     "carriedBy": "payroll-data",
-    "reason": "The request and revocation with receipt dates, as documents"
+    "reason": "The request and revocation with receipt dates, as documents. Built (OPEN-197 step 2): `pensionExemption`, `pensionExemptionOn` and the request as a document; a revocation is a later row"
   },
   {
     "id": "PD23",
     "title": "Flat-rate tax for mini jobs",
     "carriedBy": "payroll-data",
-    "reason": "Flat or ELStAM, per mini job"
+    "reason": "Flat or ELStAM, per mini job. Built (OPEN-197 step 2): `tax.flatTax`"
   },
   {
     "id": "PD24",
@@ -182,8 +182,10 @@
   {
     "id": "PD30",
     "title": "What every report contains",
-    "carriedBy": "payroll-data",
-    "reason": "HR Core has names, birth data, nationality and address (through `personal-details@1`); the keys are Payroll data's (section 2)"
+    "carriedBy": "pack",
+    "functions": [
+      "suggest"
+    ]
   },
   {
     "id": "PD31",
@@ -201,7 +203,7 @@
     "id": "PD33",
     "title": "ELStAM at entry",
     "carriedBy": "payroll-data",
-    "reason": "Tax ID, first or further employment; the birth date from `personal-details@1` (P3)"
+    "reason": "Tax ID, first or further employment; the birth date from `personal-details@1` (P3). Built (OPEN-197 step 2): tax ID and main or secondary employer; the birth date with `personal-details@1`"
   },
   {
     "id": "PD34",
@@ -249,13 +251,13 @@
     "id": "PD41",
     "title": "Health insurance rate and the insurer's additional rate",
     "carriedBy": "payroll-data",
-    "reason": "The insurer, dated; rates are the advisor's"
+    "reason": "The insurer, dated; rates are the advisor's. Built (OPEN-197 step 2): the insurer, dated"
   },
   {
     "id": "PD42",
     "title": "Care insurance: childless surcharge, reductions per child, proof",
     "carriedBy": "payroll-data",
-    "reason": "Children with birth dates and proof dates (P5)"
+    "reason": "Children with birth dates and proof dates (P5). Built (OPEN-197 step 2): children with birth and proof dates"
   },
   {
     "id": "PD43",

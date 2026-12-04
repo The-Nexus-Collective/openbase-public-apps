@@ -1,7 +1,7 @@
 /**
- * What Time reads from HR Core (ADR 0007). The reader is `ctx.formats` on
- * the server; without a holder it finds nothing, and Time shows that HR
- * Core is missing instead of guessing.
+ * What Payroll data reads from HR Core (ADR 0007). The reader is `ctx.formats` on
+ * the server; without a holder it finds nothing, and Payroll data shows
+ * that HR Core is missing instead of guessing.
  */
 
 export type ContractItem = { ref: string; format: string; state: string | null } & Record<string, unknown>
@@ -17,7 +17,7 @@ export type LegalEntity = { ref: string; name: string; country: string | null }
 
 export const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 
-/** A holder that refuses a read gives nothing; Time never fails a person's call because HR Core said no. */
+/** A holder that refuses a read gives nothing; Payroll data never fails a person's call because HR Core said no. */
 export async function quietly<T>(work: () => Promise<T>, empty: T): Promise<T> {
   try {
     return await work()
@@ -44,9 +44,11 @@ export async function legalEntities(reader: ContractReader): Promise<LegalEntity
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** What Time keeps of an employment while recording: where it belongs and who manages it. */
+/** What Payroll data reads of an employment (employment@1). */
 export type Employment = {
   ref: string
+  employee: string | null
+  relationship: string | null
   legalEntity: string | null
   location: string | null
   manager: string | null
@@ -58,6 +60,8 @@ export type Employment = {
 export function employmentOf(item: ContractItem): Employment {
   return {
     ref: item.ref,
+    employee: text(item.employee),
+    relationship: text(item.relationship),
     legalEntity: text(item.legalEntity),
     location: text(item.location),
     manager: text(item.manager),
@@ -93,4 +97,45 @@ export async function timeZoneOf(reader: ContractReader, location: string | null
   if (!location) return null
   const l = await quietly(() => reader.get(location), null)
   return l?.format === 'location@1' ? text(l.timeZone) : null
+}
+
+/** The employments of a legal entity HR Core lets the caller read, including those that ended. */
+export async function employmentsOfEntity(reader: ContractReader, legalEntity: string): Promise<Employment[]> {
+  const out: Employment[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < 20; page++) {
+    const res = await quietly(() => reader.list('employment@1', { where: { legalEntity }, limit: 100, ...(cursor ? { cursor } : {}) }), { items: [], next: null })
+    out.push(...res.items.filter((i) => i.format === 'employment@1').map(employmentOf))
+    if (!res.next) break
+    cursor = res.next
+  }
+  return out
+}
+
+/** An employee's name and Openbase account, from employee@1. */
+export type Employee = { ref: string; name: string; account: string | null }
+
+export async function employeeOf(reader: ContractReader, ref: string | null): Promise<Employee | null> {
+  if (!ref) return null
+  const e = await quietly(() => reader.get(ref), null)
+  if (e?.format !== 'employee@1') return null
+  const name = text(e.displayName) ?? [text(e.firstName), text(e.lastName)].filter(Boolean).join(' ')
+  return { ref, name, account: text(e.account) }
+}
+
+/** One employment by its ref, or null when HR Core does not share it with the caller. */
+export async function employmentByRef(reader: ContractReader, ref: string): Promise<Employment | null> {
+  const e = await quietly(() => reader.get(ref), null)
+  return e?.format === 'employment@1' ? employmentOf(e) : null
+}
+
+/** Every employment of an Openbase account, ended ones included, through the employee records naming the account. */
+export async function allEmploymentsOfPerson(reader: ContractReader, person: string): Promise<Employment[]> {
+  const employees = (await quietly(() => reader.list('employee@1', { where: { account: person }, limit: 5 }), { items: [] })).items
+  const out: Employment[] = []
+  for (const employee of employees) {
+    const found = (await quietly(() => reader.list('employment@1', { where: { employee: employee.ref }, limit: 20 }), { items: [] })).items
+    out.push(...found.filter((i) => i.format === 'employment@1').map(employmentOf))
+  }
+  return out
 }

@@ -5,6 +5,8 @@ import app from '../../openbase.app'
 import { DEFAULTS, PRORATION, RELATIONSHIPS, settingsOn, VARIABLE_ITEMS, type Proration, type Settings, type VariableItems } from '../../shared/settings'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, RULES_TEXT, useRoles, useT } from '../i18n'
+import type { Values } from '../../rules/fields'
+import { changedOf, FieldsForm } from '../fields'
 import { ReviewBanner, type Entity } from './home'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
@@ -68,10 +70,47 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
   )
 }
 
+function EmployerDialog({ entity, current, onClose }: { entity: Entity; current: Values; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveEmployer')
+  const [validFrom, setValidFrom] = useState(todayIso())
+  const [values, setValues] = useState<Values>(current)
+  const [note, setNote] = useState('')
+  async function submit() {
+    if (await attempt(t, () => save.run({ legalEntity: entity.ref, validFrom, values: changedOf(current, values), note }))) onClose()
+  }
+  return (
+    <Dialog
+      open
+      title={t('employerNumbers')}
+      description={entity.name}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="secondary" onPress={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" type="submit" loading={save.loading}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <TextField label={t('validFrom')} type="date" value={validFrom} onChange={setValidFrom} />
+        <FieldsForm t={t} defs={entity.employerFields} values={values} onChange={setValues} locations={entity.locations} />
+        <TextField label={t('note')} multiline value={note} onChange={setNote} />
+      </Form>
+    </Dialog>
+  )
+}
+
 export function SettingsPage() {
   const { t, locale } = useT()
   const { admin, payroll } = useRoles()
   const [editing, setEditing] = useState<string | null>(null)
+  const [employer, setEmployer] = useState<string | null>(null)
+  const { items: employers } = useCollection(app, 'employers', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   const { items: rows } = useCollection(app, 'settings', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
   const entities = listed.data?.items ?? []
@@ -104,15 +143,23 @@ export function SettingsPage() {
                 validFrom: since ? formatDate(since, locale) : t('defaults'),
               }
             })}
-            rowActions={admin ? [{ id: 'edit', label: t('edit'), icon: 'edit' }] : []}
+            rowActions={admin ? [{ id: 'edit', label: t('edit'), icon: 'edit' }, { id: 'employer', label: t('employerNumbers'), icon: 'building' }] : []}
             onRowAction={(detail) => {
               if (detail.actionId === 'edit') setEditing(detail.rowId)
+              if (detail.actionId === 'employer') setEmployer(detail.rowId)
             }}
           />
         ) : (
           <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
         )}
       </Stack>
+      {employer && entities.find((e) => e.ref === employer) && (
+        <EmployerDialog
+          entity={entities.find((e) => e.ref === employer)!}
+          current={(employers.filter((r) => r.legalEntity === employer && r.validFrom <= day).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]?.values ?? {}) as Values}
+          onClose={() => setEmployer(null)}
+        />
+      )}
       {open && <SettingsDialog entity={open} current={settingsOn(rows, open.ref, day) ?? DEFAULTS} onClose={() => setEditing(null)} />}
     </Page>
   )

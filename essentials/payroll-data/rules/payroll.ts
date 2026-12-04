@@ -1,4 +1,5 @@
 import { moneyOf, type Day, type Facts, type Finding, type Money, type PackBase, type Values } from './core'
+import type { FieldDef, Fields, Values as FieldValues } from './fields'
 
 /**
  * Payroll data's side of the country packs (checklist P2). A pack is pure: it
@@ -31,13 +32,23 @@ export type PayrollPack = PackBase & {
   rules: readonly string[]
   /** The payroll categories HR chooses from for an employment of this country; empty: none. */
   categories: readonly Category[]
+  /** The master data of this country per area (P2): only these fields are kept and shown for its employments. */
+  fields: Fields
+  /** What a legal entity of this country keeps as employer: company and tax numbers, advisor numbers (sections 2, 15, 16). */
+  employer: readonly FieldDef[]
   /** Minimum wage of a month (DE per hour, PL per month by FTE). A hint at the close, never a block (P7). */
   minimumWage(input: { facts: Facts; pay: MonthPay; category: string | null }): readonly Finding[]
+  /**
+   * Values a country derives from others as a suggestion HR confirms, e.g.
+   * the German person group and contribution group keys from the category
+   * and the insurance (PD30). Never written by itself.
+   */
+  suggest(input: { category: string | null; insurance: FieldValues }): FieldValues
   /** The band of a month's regular pay and what does not fit the person's category (DE PD16, PD21). */
   payBand(input: { facts: Facts; month: Day; regular: Money | null; category: string | null }): { band: Band | null; findings: readonly Finding[] }
 }
 
-export const PAYROLL_FUNCTIONS = ['minimumWage', 'payBand', 'retention'] as const
+export const PAYROLL_FUNCTIONS = ['minimumWage', 'payBand', 'suggest', 'retention'] as const
 
 /** The record classes Payroll data keeps, each with its own retention (PD45–PD49, PL32, PL91). */
 export const RECORD_CLASSES = ['master-data', 'statement', 'close', 'export'] as const

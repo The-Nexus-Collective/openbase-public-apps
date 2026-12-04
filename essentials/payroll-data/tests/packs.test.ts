@@ -17,12 +17,14 @@ const OBLIGATIONS: Record<string, Obligation[]> = { de: deObligations as Obligat
 /** Calls the scenario's function with its facts and input, as the core would. */
 function run(pack: PayrollPack, s: Scenario): unknown {
   const facts = scenarioFacts(s, pack.country)
-  const input = s.input as { pay: MonthPay; category?: string | null; month: string; regular?: Money | null; record: string; date: string }
+  const input = s.input as { pay: MonthPay; category?: string | null; month: string; regular?: Money | null; record: string; date: string; insurance?: Record<string, unknown> }
   switch (s.fn) {
     case 'minimumWage':
       return pack.minimumWage({ facts, pay: input.pay, category: input.category ?? null })
     case 'payBand':
       return pack.payBand({ facts, month: input.month, regular: input.regular ?? null, category: input.category ?? null })
+    case 'suggest':
+      return pack.suggest({ category: input.category ?? null, insurance: input.insurance ?? {} })
     case 'retention':
       return pack.retention({ record: input.record, facts, date: input.date })
     default:

@@ -1,0 +1,19 @@
+{
+  "id": "de-17",
+  "obligations": [
+    "PD30"
+  ],
+  "title": "A regular employee with private health insurance: 101 and 0110",
+  "fn": "suggest",
+  "facts": {},
+  "input": {
+    "category": "de.regular",
+    "insurance": {
+      "insuranceKind": "private"
+    }
+  },
+  "expect": {
+    "personGroup": "101",
+    "contributionGroup": "0110"
+  }
+}
