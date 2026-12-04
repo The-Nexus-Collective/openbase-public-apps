@@ -1,6 +1,6 @@
 # OpenBuild
 
-OpenCode's desktop app as an OpenBase.one program (ADR 0080). A person
+OpenCode's desktop app as an OpenBase.one program (ADR 0081). A person
 describes the app they need, and a coding agent on their own computer builds,
 tests and shows it. The person then publishes it in OpenBase.one, as with a
 hosted build session.

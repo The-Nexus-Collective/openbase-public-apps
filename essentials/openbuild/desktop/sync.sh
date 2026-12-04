@@ -8,7 +8,7 @@
 #   (defaults: desktop/.upstream and desktop/.work; OPENBUILD_SYNC_REUSE=1 resets an existing
 #   checkout without deleting its installed dependencies)
 #
-# What the edits do (ADR 0080):
+# What the edits do (ADR 0081):
 # - OpenCode's desktop app (Electron) becomes OpenBuild: its own name, app id and folders, so
 #   nothing of an OpenCode the person installed themselves (its service, providers, keys,
 #   sessions) meets OpenBuild's.

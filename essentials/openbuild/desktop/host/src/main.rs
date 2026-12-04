@@ -1,4 +1,4 @@
-//! OpenBuild's bridge: OpenCode's desktop app, building nothing but OpenBase.one apps (ADR 0080).
+//! OpenBuild's bridge: OpenCode's desktop app, building nothing but OpenBase.one apps (ADR 0081).
 //!
 //! The desktop's built-in plugin `openbase` starts this program and talks to it in JSON lines on
 //! stdin and stdout (protocol.rs). It holds the person's sign-in of the launcher, shared through
