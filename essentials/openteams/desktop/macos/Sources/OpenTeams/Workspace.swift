@@ -12,9 +12,8 @@ struct WorkspacePane: View {
     var body: some View {
         @Bindable var model = model
         NavigationSplitView {
-            HStack(spacing: 0) {
-                RailPane()
-                Divider()
+            VStack(spacing: 0) {
+                PlacesList()
                 Group {
                     // Switched at once, as in Slack: the column's list is replaced, never slid.
                     switch model.place {
@@ -23,26 +22,30 @@ struct WorkspacePane: View {
                     case .activity: ActivityPane()
                     }
                 }
-                // An inset, not a row under the list: the list stays as tall as the window and
-                // scrolls above the hint.
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+            }
+            // An inset, not a row under the list: the list stays as tall as the window and
+            // scrolls above the hint and the account.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
                     if model.notificationsBlocked && !model.notificationsHintClosed {
                         NotificationsHint()
                     }
+                    AccountButton()
                 }
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
-            .modifier(TitleBarEdge())
-            // Back and forward walk the sidebar's places, so they sit over the sidebar, at its
-            // right edge where the system can put them (macOS 26), else after the sidebar button.
-            // ToolbarSpacer exists only in the macOS 26 SDK (Swift 6.2); the release builds use an older one.
-            .toolbar {
-                #if compiler(>=6.2)
-                if #available(macOS 26, *) {
-                    ToolbarSpacer(.flexible)
+        } detail: {
+            Group {
+                switch model.assistant.place {
+                case .chat: AssistantChatPane(beside: false).transition(.opacity)
+                case .all: AssistantAllChats().transition(.opacity)
+                case .hidden, .beside: ConversationPane()
                 }
-                #endif
-                ToolbarItem(placement: .automatic) {
+            }
+            .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
+            // Back and forward before the title, as in Finder.
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
                     ControlGroup {
                         Button { model.engine.goBack() } label: { Label(L("Back"), systemImage: "chevron.left") }
                             .help(L("Back"))
@@ -53,17 +56,22 @@ struct WorkspacePane: View {
                     }
                     .controlGroupStyle(.navigation)
                 }
-            }
-        } detail: {
-            Group {
-                switch model.assistant.place {
-                case .chat: AssistantChatPane(beside: false).transition(.opacity)
-                case .all: AssistantAllChats().transition(.opacity)
-                case .hidden, .beside: ConversationPane()
+                // One builder for everything at the right, so the gaps fall where they should:
+                // search, the members, a huddle and a meeting, the assistant, each a group of its own.
+                ToolbarItem(placement: .primaryAction) { SearchField() }
+                if let conv = model.conversation, model.assistant.place == .hidden || model.assistant.place == .beside {
+                    if conv.members > 0 {
+                        ToolbarSpacing()
+                        ToolbarItem(placement: .primaryAction) { MembersButton(conv: conv) }
+                    }
+                    ToolbarSpacing()
+                    ToolbarItemGroup(placement: .primaryAction) { CallButtons(conv: conv) }
+                    if model.assistant.available {
+                        ToolbarSpacing()
+                        ToolbarItem(placement: .primaryAction) { AssistantToggle() }
+                    }
                 }
             }
-            .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
-            .modifier(TitleBarEdge())
         }
         // On the split view, not in the detail column: the side column then gets a toolbar section of
         // its own, so the search centres over the conversation instead of running across its divider.
@@ -77,18 +85,8 @@ struct WorkspacePane: View {
                     ThreadPane()
                 }
             }
-            .modifier(TitleBarEdge())
-            // The column's edge starts under the title bar, which stays one band across the window.
-            .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
-            .background(QuietDivider())
             .inspectorColumnWidth(min: 320, ideal: 400, max: 640)
         }
-        .toolbar {
-            ToolbarItem(placement: .principal) { SearchField() }
-        }
-        // No bar of its own: each column's ground runs up under the title bar, so the search sits
-        // on the conversation's page and the arrows on the sidebar.
-        .toolbarBackground(.hidden, for: .windowToolbar)
         .sheet(isPresented: $model.shortcuts) { ShortcutsSheet() }
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -104,7 +102,7 @@ struct WorkspacePane: View {
                 Banner(text: L("No connection – what you write is sent as soon as it is back."), symbol: "wifi.slash")
             }
         }
-        .overlay(alignment: .top) { SearchDropdown() }
+        .overlay(alignment: .topTrailing) { SearchDropdown() }
         .overlay(alignment: .top) {
             if model.switcher {
                 ZStack(alignment: .top) {
@@ -122,46 +120,15 @@ struct WorkspacePane: View {
     }
 }
 
-/// The system draws the side column's divider as a black line from the top of the window, through
-/// the title bar; a page-coloured strip covers it, so the title bar stays one band and the column
-/// draws its own edge below it. The strip lets clicks through, so the divider still drags.
-private struct QuietDivider: NSViewRepresentable {
-    func makeNSView(context: Context) -> Finder { Finder() }
-    func updateNSView(_ view: Finder, context: Context) {}
-
-    final class Finder: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            DispatchQueue.main.async { [weak self] in self?.quiet() }
+/// A gap between two groups of toolbar buttons; before macOS 26 they have no groups to part.
+/// ToolbarSpacer exists only in the macOS 26 SDK (Swift 6.2).
+struct ToolbarSpacing: ToolbarContent {
+    var body: some ToolbarContent {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
         }
-
-        private func quiet() {
-            var column: NSView = self
-            while let parent = column.superview {
-                if let split = parent as? NSSplitView, split.arrangedSubviews.contains(column) {
-                    let edge = column.frame.minX
-                    for divider in split.subviews where !split.arrangedSubviews.contains(divider)
-                        && divider.frame.width < 10 && abs(divider.frame.maxX - edge) < 6
-                        && !divider.subviews.contains(where: { $0 is Cover }) {
-                        let line = split.dividerThickness
-                        let cover = Cover(frame: NSRect(x: edge - line - divider.frame.minX, y: 0, width: line, height: divider.bounds.height))
-                        cover.autoresizingMask = [.height]
-                        divider.addSubview(cover)
-                    }
-                    return
-                }
-                column = parent
-            }
-        }
-    }
-
-    final class Cover: NSView {
-        override func draw(_ dirtyRect: NSRect) {
-            NSColor.textBackgroundColor.setFill()
-            bounds.fill()
-        }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        #endif
     }
 }
 
@@ -208,35 +175,6 @@ struct ShortcutsSheet: View {
     }
 }
 
-/// Your picture at the foot of the rail, as in Slack: a status emoji stands above it in a pill,
-/// and the presence dot stays on the picture.
-struct OwnAvatar: View {
-    let person: PersonView
-    let busy: Bool
-
-    var body: some View {
-        let emoji = person.statusEmoji
-        VStack(spacing: 3) {
-            if !emoji.isEmpty {
-                Text(emoji)
-                    .font(.system(size: 17))
-                    .frame(height: 22)
-                    .accessibilityHidden(true)
-            }
-            Avatar(person: person, size: 32)
-                .overlay(alignment: .bottomTrailing) {
-                    PresenceDot(color: busy ? .red : person.online ? .green : .secondary.opacity(0.5), size: 10)
-                }
-        }
-        .padding(emoji.isEmpty ? 0 : 4)
-        .background {
-            if !emoji.isEmpty {
-                RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.primary.opacity(0.1))
-            }
-        }
-    }
-}
-
 /// Under the sidebar while macOS keeps OpenTeams from alerting or badging the Dock icon: only
 /// the person can allow it, in System Settings, so the app asks for it as Slack does.
 struct NotificationsHint: View {
@@ -280,115 +218,30 @@ struct Banner: View {
     }
 }
 
-struct RailPane: View {
+/// Home, DMs and Activity at the top of the sidebar, as Finder lists Recents and Shared: each
+/// chooses what the column lists below it, with what is new there.
+struct PlacesList: View {
     @Environment(AppModel.self) private var model
-    @State private var accountShown = false
-    @State private var editingStatus = false
 
     var body: some View {
-        VStack(spacing: 10) {
-            ForEach(model.account.workspaces, id: \.id) { w in
-                WorkspaceTile(workspace: w, selected: w.id == model.account.current)
-                    .onTapGesture { model.engine.selectWorkspace(id: w.id) }
-                    .help(w.name)
-                    .contextMenu {
-                        if !model.demo && model.account.workspaces.count > 1 {
-                            Button(L("Sign out of %@", w.name)) { model.engine.signOutOf(workspace: w.id) }
-                        }
-                    }
-            }
-            if !model.demo && !model.account.workspaces.isEmpty {
-                Button { model.engine.addWorkspace() } label: {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(.secondary, lineWidth: 1.5)
-                        .frame(width: 40, height: 40)
-                        .overlay(Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(.secondary))
-                }
-                .buttonStyle(Springy())
-                .help(L("Add workspace"))
-            }
-            Divider().frame(width: 32).padding(.vertical, 2)
+        VStack(spacing: 1) {
             // Mentions count once, in Activity; Home only marks that a channel has something new.
-            PlaceButton(place: .home, title: L("Home"), symbol: "house", count: 0, dot: homeDot)
-            PlaceButton(place: .direct, title: L("DMs"), symbol: "bubble.left.and.bubble.right", count: directCount, dot: false)
-            PlaceButton(place: .activity, title: L("Activity"), symbol: "bell", count: model.activity.unread, dot: false)
-            Spacer()
-            if let person = model.account.person {
-                Button {
-                    editingStatus = false
-                    accountShown = true
-                } label: {
-                    OwnAvatar(person: person, busy: model.account.status?.busy == true)
-                }
-                .buttonStyle(Springy())
-                .help(person.name)
-                .popover(isPresented: $accountShown, arrowEdge: .trailing) {
-                    if editingStatus {
-                        StatusEditor { accountShown = false }
-                    } else {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 10) {
-                                Avatar(person: person, size: 40)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(person.name).font(.headline)
-                                    Text(model.sidebar.workspace).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            Button { editingStatus = true } label: {
-                                let line = model.account.status.map(statusLine) ?? ""
-                                Label(line.isEmpty ? L("Set status") : line, systemImage: model.account.status?.busy == true ? "minus.circle" : "face.smiling")
-                                    .lineLimit(2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help(L("Set status"))
-                            if !model.demo {
-                                Divider()
-                                Button(L("Add workspace")) {
-                                    accountShown = false
-                                    model.engine.addWorkspace()
-                                }
-                                .buttonStyle(.link)
-                                if model.account.workspaces.count > 1, let current = model.account.workspaces.first(where: { $0.id == model.account.current }) {
-                                    Button(L("Sign out of %@", current.name)) {
-                                        accountShown = false
-                                        model.engine.signOutOf(workspace: current.id)
-                                    }
-                                    .buttonStyle(.link)
-                                }
-                                Button(L("Sign out")) {
-                                    accountShown = false
-                                    model.engine.signOut()
-                                }
-                                .buttonStyle(.link)
-                            }
-                        }
-                        .padding(16)
-                        .frame(minWidth: 220, alignment: .leading)
-                    }
-                }
-            }
+            PlaceRow(place: .home, title: L("Home"), symbol: "house", count: 0, dot: homeDot)
+            PlaceRow(place: .direct, title: L("DMs"), symbol: "bubble.left.and.bubble.right", count: directCount, dot: false)
+            PlaceRow(place: .activity, title: L("Activity"), symbol: "bell", count: model.activity.unread, dot: false)
         }
-        .padding(.vertical, 12)
-        .frame(width: 68)
-        .onReceive(NotificationCenter.default.publisher(for: .tourStatus)) { note in
-            editingStatus = note.object as? Bool ?? false
-            accountShown = note.object != nil
-        }
+        .padding(.horizontal, 10)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
-}
 
-extension RailPane {
-    private var channels: [RowView] { model.rows.filter { $0.kind == .channel || $0.kind == .private } }
-
-    /// A channel with something new.
-    private var homeDot: Bool { channels.contains(where: \.isNew) }
+    private var homeDot: Bool { model.rows.contains { ($0.kind == .channel || $0.kind == .private) && $0.isNew } }
     private var directCount: UInt32 { model.sidebar.direct.reduce(0) { $0 + ($1.badge ?? 0) } }
 }
 
-/// Home, DMs or Activity in the rail: what the sidebar column lists, with what is new there.
-struct PlaceButton: View {
+/// One place in the sidebar, drawn as its rows are: counts in grey as Mail shows them, a dot in
+/// the accent colour for something new without a count.
+struct PlaceRow: View {
     @Environment(AppModel.self) private var model
     let place: Place
     let title: String
@@ -399,67 +252,135 @@ struct PlaceButton: View {
     var body: some View {
         let chosen = model.place == place
         Button { model.place = place } label: {
-            VStack(spacing: 3) {
+            HStack(spacing: 7) {
                 Image(systemName: chosen ? "\(symbol).fill" : symbol)
-                    .font(.system(size: 16, weight: .medium))
-                    .frame(width: 38, height: 32)
-                    .background(chosen ? Color.primary.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(alignment: .topTrailing) {
-                        if count > 0 {
-                            Badge(count: count).offset(x: 7, y: -5).transition(Motion.pop(0.4))
-                        } else if dot {
-                            Circle().fill(Color.red).frame(width: 8, height: 8)
-                                .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-                                .offset(x: 2, y: -1)
-                                .transition(Motion.pop(0.4))
-                        }
-                    }
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(chosen ? .primary : .secondary)
+                    .frame(width: 20)
+                Text(title).fontWeight(chosen ? .semibold : .regular)
+                Spacer(minLength: 4)
+                if count > 0 {
+                    Text(count > 99 ? "99+" : "\(count)")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                } else if dot {
+                    Circle().fill(.tint).frame(width: 7, height: 7)
+                }
             }
-            .frame(width: 64)
-            .foregroundStyle(chosen ? .primary : .secondary)
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            // No selection background: the list below holds the one selected row, as in Finder.
             .contentShape(Rectangle())
         }
-        .buttonStyle(Springy())
-        .help(title)
+        .buttonStyle(.plain)
         .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
         .accessibilityAddTraits(chosen ? .isSelected : [])
-        .animation(Motion.spring(response: 0.3, damping: 0.6), value: count > 0 || dot)
     }
 }
 
-struct WorkspaceTile: View {
-    let workspace: WorkspaceView
-    let selected: Bool
-    @State private var hover = false
+/// You and the open workspace at the foot of the sidebar. A system menu holds your status, the
+/// workspaces and signing out; the Go menu in the menu bar switches workspaces too, with ⌘1 to ⌘9.
+struct AccountButton: View {
+    @Environment(AppModel.self) private var model
+    @State private var editingStatus = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            RoundedRectangle(cornerRadius: selected ? 12 : 14, style: .continuous)
-                .fill(Color(rgb: workspace.color).gradient)
-                .frame(width: 40, height: 40)
-                .overlay(Text(workspace.initials).font(.system(size: 15, weight: .bold)).foregroundStyle(.white))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(selected ? 0.85 : 0), lineWidth: 2)
-                        .padding(-4)
-                )
-                .scaleEffect(hover && !selected ? 1.06 : 1)
-            // The open workspace's counts are on Home, DMs and Activity below it: only another
-            // workspace says what waits there.
-            if workspace.attention > 0 && !selected {
-                Badge(count: workspace.attention).offset(x: 6, y: -6).transition(Motion.pop(0.4))
+        if let person = model.account.person {
+            let workspaces = model.account.workspaces
+            let current = workspaces.first { $0.id == model.account.current }
+            // The open workspace's counts are on Home, DMs and Activity: only the others say what waits there.
+            let elsewhere = workspaces.filter { $0.id != model.account.current }.reduce(0) { $0 + $1.attention }
+            let busy = model.account.status?.busy == true
+            Menu {
+                Button { editingStatus = true } label: {
+                    let line = model.account.status.map(statusLine) ?? ""
+                    Label(line.isEmpty ? L("Set status") : line, systemImage: busy ? "minus.circle" : "face.smiling")
+                }
+                if workspaces.count > 1 {
+                    Divider()
+                    Picker(L("Workspaces"), selection: Binding(
+                        get: { model.account.current ?? "" },
+                        set: { model.engine.selectWorkspace(id: $0) }
+                    )) {
+                        ForEach(workspaces, id: \.id) { w in
+                            Text(w.attention > 0 && w.id != model.account.current ? "\(w.name)   \(w.attention)" : w.name).tag(w.id)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+                if !model.demo {
+                    Divider()
+                    Button(L("Add workspace")) { model.engine.addWorkspace() }
+                    if workspaces.count > 1, let current {
+                        Button(L("Sign out of %@", current.name)) { model.engine.signOutOf(workspace: current.id) }
+                    }
+                    Button(L("Sign out")) { model.engine.signOut() }
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    Avatar(person: person, size: 28)
+                        .overlay(alignment: .bottomTrailing) {
+                            PresenceDot(color: busy ? .red : person.online ? .green : .secondary.opacity(0.5), size: 9)
+                        }
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(person.name).fontWeight(.semibold).lineLimit(1)
+                            StatusEmoji(person: person, size: 12)
+                        }
+                        if let current {
+                            HStack(spacing: 4) {
+                                WorkspaceMark(workspace: current, size: 12)
+                                Text(current.name).lineLimit(1)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if elsewhere > 0 {
+                        Text(elsewhere > 99 ? "99+" : "\(elsewhere)")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 17, minHeight: 17)
+                            .background(.tint, in: Capsule())
+                            .help(L("New in your other workspaces"))
+                    }
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel(L("You and your workspaces"))
+            .popover(isPresented: $editingStatus, arrowEdge: .top) {
+                StatusEditor { editingStatus = false }
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+            .onReceive(NotificationCenter.default.publisher(for: .tourStatus)) { note in
+                editingStatus = note.object as? Bool ?? false
             }
         }
-        .frame(width: 48, height: 48)
-        .contentShape(Rectangle())
-        .onHover { hover = $0 }
-        .animation(.snappy(duration: 0.18), value: hover)
-        .animation(.snappy(duration: 0.18), value: selected)
-        .animation(Motion.spring(response: 0.3, damping: 0.6), value: workspace.attention > 0 && !selected)
+    }
+}
+
+/// A workspace's coloured square with its initials.
+struct WorkspaceMark: View {
+    let workspace: WorkspaceView
+    var size: CGFloat = 12
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(Color(rgb: workspace.color).gradient)
+            .frame(width: size, height: size)
+            .overlay(Text(workspace.initials).font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(.white))
+            .accessibilityHidden(true)
     }
 }
 
@@ -475,7 +396,7 @@ struct Badge: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 5)
             .frame(minWidth: 17, minHeight: 17)
-            .background(Color.red, in: Capsule())
+            .background(.tint, in: Capsule())
             .contentTransition(.numericText())
             .scaleEffect(bump ? 1.3 : 1)
             .animation(.snappy(duration: 0.2), value: count)
@@ -495,7 +416,8 @@ struct Avatar: View {
     var size: CGFloat = 36
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        // Round, as people are in Apple's own apps.
+        let shape = Circle()
         let photo = person.image.flatMap(Previews.image)
         shape
             .fill(Color(rgb: person.color).gradient)
@@ -577,7 +499,6 @@ struct SidebarPane: View {
             set: { id in if let id, id != AssistantSidebarRows.shown(model.selection, expanded: chatsExpanded, assistant: model.assistant) { model.select(id) } }
         )
         VStack(alignment: .leading, spacing: 0) {
-            ColumnTitle(title: model.sidebar.workspace)
             List(selection: selection) {
                 ForEach(model.sidebar.sections, id: \.id) { section in
                     let isFolded = folded.contains(section.id)
@@ -585,9 +506,6 @@ struct SidebarPane: View {
                     // A row of its own, not a Section's header: a sidebar Section brings the
                     // system's chevron, which only shows under the pointer and pushes the + aside.
                     HStack(spacing: 5) {
-                        Image(systemName: section.id == "channels" ? "number" : section.id == "direct" ? "bubble.left" : "star")
-                            .frame(width: 18)
-                            .accessibilityHidden(true)
                         Text(section.title)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
@@ -1025,9 +943,8 @@ struct SearchField: View {
                 .accessibilityHidden(model.searchQuery.isEmpty)
         }
         .padding(.horizontal, 8)
-        .frame(minWidth: 240, idealWidth: 380, maxWidth: 420)
+        .frame(minWidth: 180, idealWidth: 240, maxWidth: 300)
         .frame(height: 26)
-        .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
         .onChange(of: model.searchQuery) { _, asked in
             Task {
                 try? await Task.sleep(for: .milliseconds(220))
@@ -1068,7 +985,7 @@ struct SearchDropdown: View {
     var body: some View {
         @Bindable var model = model
         if model.searchOpen {
-            ZStack(alignment: .top) {
+            ZStack(alignment: .topTrailing) {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { model.searchOpen = false }
@@ -1077,6 +994,7 @@ struct SearchDropdown: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
                     .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
                     .padding(.top, 6)
+                    .padding(.trailing, 12)
             }
         }
     }

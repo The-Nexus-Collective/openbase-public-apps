@@ -138,11 +138,3 @@ struct TopBar<Bar: View>: ViewModifier {
         }
     }
 }
-
-/// The line under the title bar, drawn by each column at its top: the bar has no ground of its own,
-/// so it has no line of its own either.
-struct TitleBarEdge: ViewModifier {
-    func body(content: Content) -> some View {
-        content.overlay(alignment: .top) { Divider() }
-    }
-}

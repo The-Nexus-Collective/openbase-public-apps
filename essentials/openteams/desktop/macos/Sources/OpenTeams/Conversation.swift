@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ConversationPane: View {
     @Environment(AppModel.self) private var model
-    @State private var peopleShown = false
 
     var body: some View {
         Group {
@@ -13,15 +12,16 @@ struct ConversationPane: View {
                     // other, each at its own place, read as the messages jumping.
                     MessageList(conv: conv, thread: false)
                         .id(conv.channel)
-                        .modifier(TopBar { ConversationHeader(conv: conv, title: title(conv), peopleShown: $peopleShown) })
                     if conv.member {
                         Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, kind: conv.kind, typing: conv.typing, lastMine: conv.lastMine, attachments: conv.attachments, commands: conv.commands)
                     } else {
                         JoinBar(channel: conv.channel, title: conv.title)
                     }
                 }
+                // In the window's toolbar, as Finder shows the folder: the name, the topic under
+                // it, and what acts on the conversation at the right.
                 .navigationTitle(title(conv))
-                .modifier(HidesToolbarTitle())
+                .navigationSubtitle(conv.topic)
                 .sheet(item: Binding(get: { conv.form }, set: { if $0 == nil, let open = conv.form { model.engine.closeForm(form: open.id) } })) { form in
                     SlackFormSheet(form: form)
                 }
@@ -30,7 +30,6 @@ struct ConversationPane: View {
             }
         }
         .background(.page)
-        .onReceive(NotificationCenter.default.publisher(for: .tourPeople)) { _ in peopleShown.toggle() }
     }
 
     private func title(_ conv: ConversationView) -> String {
@@ -41,86 +40,74 @@ struct ConversationPane: View {
     }
 }
 
-/// The name and topic of the open conversation, who is in it, and a meeting.
-struct ConversationHeader: View {
+/// Who is in the open conversation: a toolbar button with their count, and the list under it.
+struct MembersButton: View {
     @Environment(AppModel.self) private var model
     let conv: ConversationView
-    let title: String
-    @Binding var peopleShown: Bool
+    @State private var peopleShown = false
     @State private var addingPeople = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                if !conv.topic.isEmpty {
-                    Text(conv.topic).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+        if conv.members > 0 {
+            Button { peopleShown.toggle() } label: {
+                Label {
+                    Text("\(conv.members)").monospacedDigit()
+                } icon: {
+                    Image(systemName: "person.2")
+                }
+                .labelStyle(.titleAndIcon)
+            }
+            .help(L("Show %@ members", String(conv.members)))
+            .accessibilityLabel(L("Show %@ members", String(conv.members)))
+            .popover(isPresented: $peopleShown, arrowEdge: .bottom) {
+                MemberList(
+                    people: conv.people,
+                    me: model.account.person?.id,
+                    admins: Set(conv.admins),
+                    add: conv.canAddPeople ? { peopleShown = false; addingPeople = true } : nil,
+                    manage: conv.canManageMembers
+                        ? MemberActions(
+                            setAdmin: { model.engine.setAdmin(channel: conv.channel, person: $0.id, admin: $1) },
+                            remove: conv.canRemoveMembers ? { model.engine.removeMember(channel: conv.channel, person: $0.id) } : nil
+                        )
+                        : nil
+                ) { person in
+                    peopleShown = false
+                    model.engine.openDirect(people: [person.id])
                 }
             }
-            .help(conv.topic.isEmpty ? title : "\(title) – \(conv.topic)")
-            Spacer(minLength: 12)
-            if conv.members > 0 {
-                Button { peopleShown.toggle() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "person.2")
-                        Text("\(conv.members)").monospacedDigit()
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 8)
-                    .frame(height: 26)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(HeaderButton())
-                .help(L("Show %@ members", String(conv.members)))
-                .popover(isPresented: $peopleShown, arrowEdge: .bottom) {
-                    MemberList(
-                        people: conv.people,
-                        me: model.account.person?.id,
-                        admins: Set(conv.admins),
-                        add: conv.canAddPeople ? { peopleShown = false; addingPeople = true } : nil,
-                        manage: conv.canManageMembers
-                            ? MemberActions(
-                                setAdmin: { model.engine.setAdmin(channel: conv.channel, person: $0.id, admin: $1) },
-                                remove: conv.canRemoveMembers ? { model.engine.removeMember(channel: conv.channel, person: $0.id) } : nil
-                            )
-                            : nil
-                    ) { person in
-                        peopleShown = false
-                        model.engine.openDirect(people: [person.id])
-                    }
-                }
-                .sheet(isPresented: $addingPeople) { AddPeopleSheet(conv: conv) }
-                .onReceive(NotificationCenter.default.publisher(for: .tourAddPeople)) { _ in addingPeople.toggle() }
-            }
-            if conv.canHuddle {
-                HuddleButton(people: conv.huddle) { model.meeting.huddle(channel: conv.channel) }
-            }
-            Button { model.engine.startMeeting() } label: {
-                Image(systemName: "video").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
-            }
-            .buttonStyle(HeaderButton())
-            .help(L("Start meeting"))
-            if model.assistant.available {
-                let on = model.assistant.place == .beside
-                Button { model.engine.toggleAssistantBeside() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "sparkles")
-                        Text(model.assistant.name)
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(on ? Color.white : Color.primary)
-                    .padding(.horizontal, 9)
-                    .frame(height: 26)
-                    .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(on ? 0 : 0.35)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(on ? L("Close assistant (⌘J)") : L("Ask %@ about this conversation (⌘J)", model.assistant.name))
-            }
+            .sheet(isPresented: $addingPeople) { AddPeopleSheet(conv: conv) }
+            .onReceive(NotificationCenter.default.publisher(for: .tourAddPeople)) { _ in addingPeople.toggle() }
+            .onReceive(NotificationCenter.default.publisher(for: .tourPeople)) { _ in peopleShown.toggle() }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 48)
+    }
+}
+
+/// A huddle and a meeting in the open conversation.
+struct CallButtons: View {
+    @Environment(AppModel.self) private var model
+    let conv: ConversationView
+
+    var body: some View {
+        if conv.canHuddle {
+            HuddleButton(people: conv.huddle) { model.meeting.huddle(channel: conv.channel) }
+        }
+        Button { model.engine.startMeeting() } label: { Label(L("Start meeting"), systemImage: "video") }
+            .help(L("Start meeting"))
+    }
+}
+
+/// The assistant beside the conversation, on and off.
+struct AssistantToggle: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let on = model.assistant.place == .beside
+        Toggle(isOn: Binding(get: { on }, set: { _ in model.engine.toggleAssistantBeside() })) {
+            Label(model.assistant.name, systemImage: "sparkles").labelStyle(.titleAndIcon)
+        }
+        .toggleStyle(.button)
+        .help(on ? L("Close assistant (⌘J)") : L("Ask %@ about this conversation (⌘J)", model.assistant.name))
     }
 }
 
@@ -131,11 +118,8 @@ struct HuddleButton: View {
 
     var body: some View {
         if people.isEmpty {
-            Button(action: action) {
-                Image(systemName: "headphones").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
-            }
-            .buttonStyle(HeaderButton())
-            .help(L("Start a huddle"))
+            Button(action: action) { Label(L("Start a huddle"), systemImage: "headphones") }
+                .help(L("Start a huddle"))
         } else {
             Button(action: action) {
                 HStack(spacing: 6) {

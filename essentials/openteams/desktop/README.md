@@ -27,28 +27,36 @@ again and redraws the rows whose content changed.
 - **Local first**: every workspace keeps its sidebar, people and recent messages in SQLite
   (`openteams-<server>.sqlite` in the app's data folder). A conversation opens at once from what
   was kept, and the server's newest page takes over when it arrives.
-- **Workspace rail** with each workspace's unread direct messages and mentions; every workspace
-  keeps its own connection, so switching is instant and badges stay current in the background.
-  On the Mac only the other workspaces show their count: the open one's is in Home, DMs and
-  Activity below. The Mac's Dock icon counts mentions and direct messages of all workspaces and
+- **The Mac window** follows Finder on macOS 26: a floating glass sidebar, and a toolbar with back
+  and forward, the conversation's name and topic, its people, huddle, meeting and assistant, and
+  search at the end. `Package.swift` names the real SDK to the linker: SwiftPM otherwise stamps
+  the binary with the deployment target (14.0) as its SDK, and macOS then draws the old look.
+- **Workspaces**: on Windows a rail with each workspace's unread direct messages and mentions; on
+  the Mac, as Finder lays out its sidebar, an account button at the foot of the sidebar (your
+  picture and presence, the open workspace) whose system menu holds your status, the workspaces
+  with their counts, *Add workspace* and signing out, and the Go menu switches with ⌘1 to ⌘9.
+  Every workspace keeps its own connection, so switching is instant and badges stay current in the
+  background. On the Mac only the other workspaces show their count, summed on the account button:
+  the open one's is in Home, DMs and Activity. The Mac's Dock icon counts mentions and direct messages of all workspaces and
   shows a dot for any other unread, as Slack does. macOS draws it only while OpenTeams may alert and
   badge its icon, so while either is off in System Settings a card under the sidebar says so and
   opens the app's page there; *Not now* hides it until the next start.
 - **Signing out of one workspace**: with more than one, *Sign out of <workspace>* (a workspace's
-  context menu in the rail on the Mac and Windows, the account menu and the app menu; on the phones
+  context menu in the rail on Windows, the account menu on both and the app menu; on the phones
   the workspace drawer and the account menu) signs out of that one and keeps the others
   (`Engine::sign_out_of`, `Desktop::sign_out_of`). Its token goes from the shared account, so every
   OpenBase.one program on the device leaves it; it stays out although another workspace's sign-in
   still lists it, until the person signs in to it again with *Add workspace*. The server hears that
   the person left and that this device takes no more of its notifications, and what was kept of it
   (messages, sidebar, outbox) is deleted. Signing out of the last workspace is *Sign out*.
-- **Home, DMs and Activity**, as in Slack: on the Mac and on Windows three places in the rail under
-  the workspaces choose what the sidebar column lists, on the iPhone they are tabs. *Home* is the
+- **Home, DMs and Activity**, as in Slack: three places choose what the sidebar column lists: on
+  Windows in the rail under the workspaces, on the Mac as the sidebar's first rows (as Finder's
+  Recents and Shared), and on the iPhone they are tabs. *Home* is the
   sidebar below; *DMs* lists every direct message and group, the newest first, with the time of its
   newest message (the assistant first, and on the Mac whether each person is here); *Activity* lists the person's notifications of the app (`_notifications`, the same
   the web's Activity page and the bell read), newest first, with *Unread only* and *Mark all as
   read*. Opening one opens its conversation or thread and marks it read. Reading a conversation
-  marks its notifications read (group `channel:<id>`), as the web does, so the rail's count and the
+  marks its notifications read (group `channel:<id>`), as the web does, so the place's count and the
   bell agree on every device. Home shows the mentions in channels (a dot for anything new there),
   DMs the unread direct messages, Activity the unread notifications. On the Mac a mention counts
   once, in Activity, and Home shows only the dot; each notification there carries a small sign

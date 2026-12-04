@@ -12,7 +12,7 @@ struct OpenTeamsApp: App {
                 .environment(model)
                 .frame(minWidth: 820, minHeight: 520)
         }
-        .windowToolbarStyle(.unifiedCompact(showsTitle: true))
+        .windowToolbarStyle(.unified(showsTitle: true))
         .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -28,6 +28,19 @@ struct OpenTeamsApp: App {
                     .keyboardShortcut("k", modifiers: .command)
                 Button(L("Search")) { SearchField.focus() }
                     .keyboardShortcut("f", modifiers: .command)
+                if model.account.workspaces.count > 1 {
+                    Divider()
+                    ForEach(Array(model.account.workspaces.prefix(9).enumerated()), id: \.element.id) { index, w in
+                        Toggle(w.name, isOn: Binding(
+                            get: { w.id == model.account.current },
+                            set: { _ in model.engine.selectWorkspace(id: w.id) }
+                        ))
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                    }
+                }
+                if model.account.phase == .ready && !model.demo {
+                    Button(L("Add workspace")) { model.engine.addWorkspace() }
+                }
                 Divider()
                 Button(L("Previous conversation")) { model.move(-1) }
                     .keyboardShortcut(.upArrow, modifiers: .option)
