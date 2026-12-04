@@ -327,5 +327,10 @@
   "field_establishments": "Establishments with their own company number",
   "field_location": "Location",
   "addEstablishment": "Add an establishment",
-  "suggested": "Suggested {field}: {value} (please confirm)"
+  "suggested": "Suggested {field}: {value} (please confirm)",
+  "field_singleParent": "Single parent",
+  "field_eauBy": "Who retrieves eAUs",
+  "option_eauBy_advisor": "The tax advisor",
+  "option_eauBy_employer": "The employer’s certified program",
+  "option_eauBy_sv_net": "sv.net"
 }

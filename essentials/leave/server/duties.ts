@@ -6,7 +6,7 @@ import { strings, type Key } from '../shared/strings'
 import { countedFrom, OPEN_AHEAD_DAYS, periodOf, recounted, tell } from './absences'
 import { sameDays, totalOf, type CountedDay } from '../shared/counting'
 import { accountLines, longAbsences, ownSickness, stateOf, syncAccount, yearsOf, type AccountState } from './account'
-import type { Employment } from './hr'
+import { payrollInsurance, type Employment } from './hr'
 import { listAll, type Ctx } from './model'
 
 const BELOW_ALLOWED = 'core.L20.below-allowed'
@@ -62,13 +62,15 @@ async function certificatesFor(ctx: Ctx, state: AccountState, person: string): P
     if (a.state !== 'approved' || existing.has(a.id) || !ownSickness(state.types, a)) continue
     const s = state.pack.sickness({ facts: state.facts, sick: [{ span: { from: a.startDate, to: a.endDate }, certificate: 'expected' }], on: a.startDate })
     const due = s.certificateFrom
+    // Only the statutorily insured get an eAU (§ 109 SGB IV); Payroll data knows who is not and must hand in paper (P6).
+    const insurance = s.certificate === 'eau' ? await payrollInsurance(ctx, state.employment.ref, a.startDate) : null
     await ctx.db.collection('certificates').insert({
       person,
       employment: state.employment.ref,
       absence: a.id,
       state: due && due <= a.endDate ? 'expected' : 'none',
       dueFrom: due && due <= a.endDate ? due : null,
-      kind: s.certificate,
+      kind: insurance === 'private' || insurance === 'other' ? 'paper' : s.certificate,
     })
   }
 }
@@ -80,6 +82,8 @@ async function remindCertificates(ctx: Ctx, state: AccountState, person: string)
     if (c.remindedOn || c.file || !c.dueFrom || c.dueFrom > state.today) continue
     const a = state.absences.find((x) => x.id === c.absence)
     if (!a || a.state !== 'approved') continue
+    // An eAU comes from the insurer: the statutorily insured are not asked to upload one (P6). Without Payroll data's answer, Leave asks as before.
+    if (c.kind === 'eau' && (await payrollInsurance(ctx, state.employment.ref, a.startDate)) === 'statutory') continue
     await tell(ctx, [person], a, 'notifyCertificateDue', { period: periodOf(a) })
     await certificates.update(c.id, { remindedOn: state.today })
   }

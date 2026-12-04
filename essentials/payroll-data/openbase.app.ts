@@ -3,6 +3,7 @@ import { ASKED_CONTRACTS } from './shared/hr'
 import { PRORATION, VARIABLE_ITEMS } from './shared/settings'
 import { AREAS } from './rules/fields'
 import { PROPOSAL_STATES, SOURCES } from './shared/master'
+import { CONTRACTS } from './contract'
 
 /** HR running payroll: the admin role, and the app itself in triggers. */
 const SETUP = ['role:payrollAdmin', 'app'] as const
@@ -130,6 +131,15 @@ const employers = defineCollection({
   guarantees: { revision: true },
 })
 
+/** The apps a payroll admin lets ask payroll-facts@1 as themselves (`callers`). */
+const connections = defineCollection({
+  label: 'Connected apps',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...PAYROLL], write: [...SETUP] },
+  fields: { apps: f.apps({ label: 'Apps', description: 'Apps that may ask payroll facts: Leave, Time.' }) },
+})
+
 export default defineApp({
   name: 'Payroll data',
   description:
@@ -142,6 +152,17 @@ export default defineApp({
     payrollAdmin: { label: 'Payroll admin', description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
     payroll: { label: 'Payroll', description: 'Keeps payroll master data, closes months and makes the exports.' },
   },
-  collections: { settings, records, proposals, employers },
-  contracts: { asks: [...ASKED_CONTRACTS, 'approval@1'] },
+  collections: { settings, records, proposals, employers, connections },
+  contracts: {
+    defines: CONTRACTS,
+    asks: [...ASKED_CONTRACTS, 'approval@1'],
+    holds: {
+      'payroll-facts@1': {
+        collection: 'records',
+        fields: { employment: 'employment', area: 'area', validFrom: 'validFrom' },
+        actions: { insurance: 'insuranceFact', children: 'childrenFact', minimumWageRecords: 'minimumWageRecords' },
+        callers: 'connections.apps',
+      },
+    },
+  },
 })

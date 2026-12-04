@@ -327,5 +327,10 @@
   "field_establishments": "Zakłady z własnym numerem",
   "field_location": "Lokalizacja",
   "addEstablishment": "Dodaj zakład",
-  "suggested": "Sugerowany {field}: {value} (potwierdź)"
+  "suggested": "Sugerowany {field}: {value} (potwierdź)",
+  "field_singleParent": "Samotny rodzic",
+  "field_eauBy": "Kto pobiera eAU",
+  "option_eauBy_advisor": "Doradca podatkowy",
+  "option_eauBy_employer": "Certyfikowany program pracodawcy",
+  "option_eauBy_sv_net": "sv.net"
 }

@@ -327,5 +327,10 @@
   "field_establishments": "Driftssteder med eget foretaksnummer",
   "field_location": "Sted",
   "addEstablishment": "Legg til et driftssted",
-  "suggested": "Forslag {field}: {value} (bekreft)"
+  "suggested": "Forslag {field}: {value} (bekreft)",
+  "field_singleParent": "Enslig forsørger",
+  "field_eauBy": "Hvem henter eAU",
+  "option_eauBy_advisor": "Regnskapsføreren",
+  "option_eauBy_employer": "Arbeidsgiverens sertifiserte program",
+  "option_eauBy_sv_net": "sv.net"
 }

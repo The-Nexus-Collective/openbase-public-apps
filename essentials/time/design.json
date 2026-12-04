@@ -1694,6 +1694,9 @@
       },
       "approval@1": {
         "for": "asking once per person and week about exceptions; the decision arrives as its events (T10)"
+      },
+      "payroll-facts@1": {
+        "for": "whether minimum-wage records (MiLoG § 17) are required because an employment is a mini or short-term job, from its payroll category (T7); HR’s flag still counts where Payroll data does not answer"
       }
     },
     "holds": {
@@ -2123,6 +2126,13 @@
         "payrollMonths.lifecycle",
         "allowMonthReader",
         "closedThrough"
+      ]
+    },
+    {
+      "id": "R50",
+      "text": "A person must record time under MiLoG § 17 when HR flags them or Payroll data says their employment is a mini or short-term job (payroll-facts@1); without Payroll data's answer the flag alone decides. Such a person is reminded of a planned workday six days back still without time.",
+      "enforcedBy": [
+        "flags.access"
       ]
     }
   ],
@@ -3386,6 +3396,15 @@
       "given": "a payroll record",
       "when": "HR closes or reopens it directly instead of the month",
       "then": "it is refused: only Time moves it, following the month"
+    },
+    {
+      "id": "S116",
+      "rule": "R50",
+      "covers": [],
+      "expect": "allowed",
+      "given": "Payroll data answers for two employments, one of them a mini job",
+      "when": "Time asks whether records are required, also with an unknown, a refused and no answer",
+      "then": "records are required for the mini job; otherwise HR's flag decides"
     }
   ],
   "answers": {},

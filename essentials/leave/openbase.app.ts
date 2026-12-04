@@ -22,7 +22,7 @@ const HEALTH = ['role:leaveHealth', 'app'] as const
  * with how many contractual days, in which country the legal entity is, which picks the country pack, and the
  * departments and teams the team calendar filters by.
  */
-export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'team@1', 'working-time@1', 'approval@1', 'overtime-account@1'] as const
+export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'team@1', 'working-time@1', 'approval@1', 'overtime-account@1', 'payroll-facts@1'] as const
 
 /**
  * A company setting of one legal entity from a day on (country-rule-packs.md, 1.3): the notice date, the

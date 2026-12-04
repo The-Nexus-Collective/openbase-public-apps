@@ -30,6 +30,8 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: withdrawProposal, proposals.withdraw
 - **R12** Employer numbers are kept per legal entity from a day, checked by the country pack; only payroll admins change them.
   - Enforced by: saveEmployer, employers.access
+- **R13** Other apps learn from payroll master data only narrow answers through payroll-facts@1 (insurance kind, children under an age with single parent, whether minimum-wage records are required), and only once a payroll admin allowed them; a person asking gets their own answers, anyone else learns nothing.
+  - Enforced by: insuranceFact, childrenFact, minimumWageRecords, allowApp, connections.access
 
 ## Scenarios
 
@@ -246,8 +248,37 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then each step is refused; only the payroll roles and the app decide, only the person and the payroll roles withdraw
 - Covers: proposals.apply, proposals.decline, proposals.fail, proposals.withdraw
 
+### S32 (R13) - refused
+
+- Given an app not yet allowed
+- When it asks the insurance kind, and an employee tries to allow it
+- Then both are refused; once a payroll admin allows it, it learns private
+- Covers: insuranceFact, allowApp, askingApps
+
+### S33 (R13)
+
+- Given children born 2015 and 2021, single parent; a Polish child and spouse
+- When Leave asks children under 12 in March 2026 and on 10 March 2027, under 14 for the Polish employment, and the Polish insurance kind
+- Then 2 then 1 with single parent, 1 Polish child; the Polish kind and a person without family data are unknown
+- Covers: childrenFact, insuranceFact
+
+### S34 (R13)
+
+- Given a regular employment that becomes a mini job in July
+- When Time asks in March and August
+- Then records are not required in March and required in August; without a category it is unknown
+- Covers: minimumWageRecords
+
+### S35 (R13) - refused
+
+- Given the employee, a colleague and an app allowed and then withdrawn
+- When each asks
+- Then the employee learns their own kind, the colleague nothing, the withdrawn app is refused
+- Covers: insuranceFact, childrenFact, minimumWageRecords, askingApps
+
 ## Shared data
 
+- Holds **payroll-facts@1** in records, for Leave: whether a person is statutorily insured (eAU or paper, P6) and how many children under an age (§ 45 SGB V, P5); Time: whether minimum-wage records are required (T7). Narrow answers, never the master data
 - Asks for **employee@1**: the person behind an employment and their Openbase account
 - Asks for **employment@1**: personnel number, legal entity, relationship, start, exit and cost centre of each employment paid through payroll
 - Asks for **legal-entity@1**: the legal entities payroll is prepared for, and the country that picks the country rule pack

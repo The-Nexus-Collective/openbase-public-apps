@@ -8,6 +8,7 @@ import { dayKey } from './days'
 import { localDay } from '../shared/time'
 import { contextOf, planOf } from './facts'
 import { hrTeamFor, reader, type Ctx } from './model'
+import { recordsRequired, type PayrollFacts } from '../shared/milog'
 
 const CLOCK_HOURS = 12
 
@@ -65,7 +66,8 @@ export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '
     if (offered) continue
     const sixth = addDays(yesterday, -5)
     const flagged = (await ctx.db.collection('flags').list({ where: { person, kind: 'minimum-wage-records' }, limit: 5 })).some((f) => f.from <= sixth && (!f.to || sixth <= f.to))
-    if (!flagged) continue
+    // Payroll data knows who is a mini or short-term job (payroll-facts@1, T7); HR's flag still counts, e.g. for the sectors of § 2a SchwarzArbG.
+    if (!flagged && !(await recordsRequired(ctx.formats as unknown as PayrollFacts, jobs.map((j) => j.ref), sixth))) continue
     const [late] = await ctx.db.collection('days').list({ where: { person, date: sixth, missing: true }, limit: 1 })
     if (late && (await ctx.db.collection('entries').count({ person, workday: sixth })) === 0) {
       await tell(ctx, person, 'remindRecordBy', { day: sixth }, `milog:${person}:${sixth}`, { collection: 'days', id: late.id })

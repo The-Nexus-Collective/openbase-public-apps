@@ -15,6 +15,31 @@ type Loose = {
 }
 export const formats = (ctx: Ctx) => ctx.formats as unknown as Loose
 
+/**
+ * Payroll data's narrow answers (payroll-facts@1, P5, P6). Null where no app holds it, it does not know or it
+ * refuses (a payroll admin has not allowed Leave yet): Leave then keeps its own figure, as before.
+ */
+async function payrollFact(ctx: Ctx, action: string, input: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await formats(ctx).call('payroll-facts@1', action, input)
+    return res.status === 'ok' ? res.result : null
+  } catch {
+    return null
+  }
+}
+
+/** How many children younger than `ageUnder` the person has on a day, and whether they are a single parent, as Payroll data keeps them. */
+export async function payrollChildren(ctx: Ctx, employment: string, on: Day, ageUnder: number): Promise<{ count: number; singleParent: boolean } | null> {
+  const r = await payrollFact(ctx, 'children', { employment, on, ageUnder })
+  return r?.known === true && typeof r.count === 'number' ? { count: r.count, singleParent: r.singleParent === true } : null
+}
+
+/** Whether the person is statutorily insured on a day (they get an eAU), privately or otherwise (they hand in paper), as Payroll data keeps it. */
+export async function payrollInsurance(ctx: Ctx, employment: string, on: Day): Promise<'statutory' | 'private' | 'other' | null> {
+  const kind = (await payrollFact(ctx, 'insurance', { employment, on }))?.kind
+  return kind === 'statutory' || kind === 'private' || kind === 'other' ? kind : null
+}
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 

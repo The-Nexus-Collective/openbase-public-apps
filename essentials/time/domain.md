@@ -104,6 +104,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: timesheetDays, exportTimesheet, collectPdf
 - **R49** Each employment's month is held for payroll as time-month@1 (T15): open while people change it, closed with its hours on the close day (target, worked, absent, overtime change and balance, paid out with factor, time off in lieu, hours per premium window, Polish overtime by 50 and 100 %, Sunday and holiday hours without a day off, the settlement norm), emptied when HR reopens it. Only HR reads it: Time admins, Time payroll, HR for the legal entity, and the apps HR names, never the person or their manager there and no app by default. HR and a named app ask which month of a legal entity closed last (P8).
   - Enforced by: payrollMonths.access, payrollMonths.lifecycle, allowMonthReader, closedThrough
+- **R50** A person must record time under MiLoG § 17 when HR flags them or Payroll data says their employment is a mini or short-term job (payroll-facts@1); without Payroll data's answer the flag alone decides. Such a person is reminded of a planned workday six days back still without time.
+  - Enforced by: flags.access
 
 ## Scenarios
 
@@ -894,6 +896,12 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then it is refused: only Time moves it, following the month
 - Covers: payrollMonths.close, payrollMonths.reopen
 
+### S116 (R50)
+
+- Given Payroll data answers for two employments, one of them a mini job
+- When Time asks whether records are required, also with an unknown, a refused and no answer
+- Then records are required for the mini job; otherwise HR's flag decides
+
 ## Shared data
 
 - Holds **overtime-account@1** in account, for Leave: its hour-based time off in lieu draws on Time's overtime account and is refused when it would overdraw (T13, L27)
@@ -905,3 +913,4 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Asks for **working-time@1**: target hours per day (plannedHours, personDays) and the working-time kind, e.g. trust-based
 - Asks for **absence@1**: absent hours per day, which lower the target and mark work on an absence day as an exception (T12)
 - Asks for **approval@1**: asking once per person and week about exceptions; the decision arrives as its events (T10)
+- Asks for **payroll-facts@1**: whether minimum-wage records (MiLoG § 17) are required because an employment is a mini or short-term job, from its payroll category (T7); HR’s flag still counts where Payroll data does not answer

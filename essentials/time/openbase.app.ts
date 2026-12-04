@@ -460,7 +460,7 @@ export default defineApp({
   collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, payrollMonths, exports, holds, policies, assignments, hrScopes },
   contracts: {
     defines: CONTRACTS,
-    asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1'],
+    asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1', 'payroll-facts@1'],
     holds: {
       'overtime-account@1': {
         collection: 'account',

@@ -327,5 +327,10 @@
   "field_establishments": "Betriebsstätten mit eigener Betriebsnummer",
   "field_location": "Standort",
   "addEstablishment": "Betriebsstätte hinzufügen",
-  "suggested": "Vorschlag {field}: {value} (bitte bestätigen)"
+  "suggested": "Vorschlag {field}: {value} (bitte bestätigen)",
+  "field_singleParent": "Alleinerziehend",
+  "field_eauBy": "Wer eAUs abruft",
+  "option_eauBy_advisor": "Die Steuerberatung",
+  "option_eauBy_employer": "Das zertifizierte Programm des Arbeitgebers",
+  "option_eauBy_sv_net": "sv.net"
 }

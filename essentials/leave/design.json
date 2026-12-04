@@ -1871,6 +1871,9 @@
       },
       "overtime-account@1": {
         "for": "time off in lieu (L27): the hours on a person's overtime account, drawn when the absence is approved and released when it is taken back"
+      },
+      "payroll-facts@1": {
+        "for": "whether a person is statutorily insured (eAU) or hands in a paper sick note (P6), and how many children under 12 they have and whether they are a single parent (§ 45 SGB V, P5); Leave keeps its own figures where Payroll data does not answer"
       }
     }
   },
@@ -2203,6 +2206,14 @@
         "undoAdjustment",
         "savePolicy",
         "saveType"
+      ]
+    },
+    {
+      "id": "R40",
+      "text": "Where Payroll data answers (payroll-facts@1), its children under 12 and single-parent status set the child sick limits and its insurance kind decides the sick note: the statutorily insured get an eAU and are not asked to upload, the others hand in paper; without an answer Leave keeps its own figure, flag and reminders.",
+      "enforcedBy": [
+        "requestAbsence",
+        "recalculate"
       ]
     }
   ],
@@ -2995,6 +3006,29 @@
       "given": "a shutdown from 13 to 20 July; a colleague's vacation request from 15 to 18 July waiting in Approvals",
       "when": "HR books the company leave",
       "then": "the request is withdrawn, marked with the company leave that took its days, and the colleague is told; the company leave takes the 8 days once"
+    },
+    {
+      "id": "S67",
+      "rule": "R40",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "HR recorded three children in Leave and Payroll data knows one child under 12",
+      "when": "the employee asks child sick days for child 2, then for child 1",
+      "then": "child 2 is refused naming Payroll data; child 1 is allowed"
+    },
+    {
+      "id": "S68",
+      "rule": "R40",
+      "covers": [
+        "requestAbsence",
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "Payroll data answers private, later statutory, for the employee",
+      "when": "the employee is sick in August and in September and Leave recalculates",
+      "then": "the privately insured gets a paper note and a reminder; the statutorily insured an eAU and no reminder"
     }
   ],
   "confirmed": true

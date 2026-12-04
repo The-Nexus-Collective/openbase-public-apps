@@ -27,7 +27,7 @@
     "id": "PD5",
     "title": "Report and certificate; eAU for the statutorily insured (§ 5 EFZG)",
     "carriedBy": "payroll-data",
-    "reason": "Leave keeps certificates by hand (L10); the insurance type is Payroll data's (P6)"
+    "reason": "Leave keeps certificates by hand (L10); the insurance type is Payroll data's (P6). Built (OPEN-197 step 3): the insurance kind reaches Leave through `payroll-facts@1`"
   },
   {
     "id": "PD6",
@@ -39,7 +39,7 @@
     "id": "PD7",
     "title": "Child sick (§ 45 SGB V) and its pay certificate",
     "carriedBy": "payroll-data",
-    "reason": "Leave records the days per child (LD15, built); the children are Payroll data's (P5)"
+    "reason": "Leave records the days per child (LD15, built); the children are Payroll data's (P5). Built (OPEN-197 step 3): Leave reads the children through `payroll-facts@1`"
   },
   {
     "id": "PD8",
@@ -69,19 +69,19 @@
     "id": "PD12",
     "title": "eAU content and what a request needs",
     "carriedBy": "payroll-data",
-    "reason": "Insurer, insurance number, start date (P6)"
+    "reason": "Insurer, insurance number, start date (P6). Built (OPEN-197 step 3): insurer and its number, the insurance number; the start date from HR Core"
   },
   {
     "id": "PD13",
     "title": "Retrieval only with a system-checked program or completion aid; a third party may be commissioned",
     "carriedBy": "payroll-data",
-    "reason": "A setting per legal entity: who retrieves; own retrieval postponed (P6, section 8)"
+    "reason": "A setting per legal entity: who retrieves; own retrieval postponed (P6, section 8). Built (OPEN-197 step 3): `employers.eauBy` per legal entity (the tax advisor, the employer's certified program, sv.net); own retrieval stays postponed (P6)"
   },
   {
     "id": "PD14",
     "title": "Not covered by the eAU (private, household mini jobs, abroad)",
     "carriedBy": "payroll-data",
-    "reason": "Per person and per sick period; Leave asks for paper where no eAU comes"
+    "reason": "Per person and per sick period; Leave asks for paper where no eAU comes. Built (OPEN-197 step 3): private and other insurance kinds get paper notes in Leave"
   },
   {
     "id": "PD15",

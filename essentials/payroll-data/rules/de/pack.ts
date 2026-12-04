@@ -71,6 +71,7 @@ const FIELDS: Fields = {
   bank: BANK_FIELDS,
   family: [
     { key: 'children', kind: 'children', self: true },
+    { key: 'singleParent', kind: 'boolean', self: true },
     { key: 'maritalStatus', kind: 'enum', values: ['single', 'married', 'partnership', 'divorced', 'widowed'], self: true },
   ],
 }
@@ -85,6 +86,7 @@ const EMPLOYER: readonly FieldDef[] = [
   { key: 'establishments', kind: 'establishments' },
   { key: 'sector', kind: 'enum', values: SECTORS },
   { key: 'u1', kind: 'boolean' },
+  { key: 'eauBy', kind: 'enum', values: ['advisor', 'employer', 'sv-net'] },
   { key: 'lastAuditOn', kind: 'date' },
 ]
 

@@ -481,6 +481,29 @@
       "guarantees": {
         "revision": true
       }
+    },
+    "connections": {
+      "label": "Connected apps",
+      "access": {
+        "read": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "apps": {
+          "type": "apps",
+          "label": "Apps",
+          "description": "Apps that may ask payroll facts: Leave, Time."
+        }
+      }
     }
   },
   "roles": {
@@ -495,9 +518,25 @@
     }
   },
   "actions": {
+    "allowApp": {
+      "effect": "write",
+      "description": "Lets another app of the workspace (Leave, Time) ask payroll-facts@1 as itself: the insurance kind, children under an age, whether minimum-wage records are required; never the master data. Or takes that back. Payroll admins only."
+    },
+    "askingApps": {
+      "effect": "read",
+      "description": "The apps a payroll admin allowed to ask payroll-facts@1 as themselves, and the apps of the workspace that ask for it. Payroll roles only."
+    },
+    "childrenFact": {
+      "effect": "read",
+      "description": "payroll-facts@1 children: how many children of the person are younger than ageUnder years on a day, and whether they are a single parent; known false without family data (P5). Never names or birth dates. For Leave’s child sick days (§ 45 SGB V)."
+    },
     "decideProposal": {
       "effect": "write",
       "description": "The payroll roles confirm or decline a person’s proposed change in Payroll data, where it waits for no request in the Approvals app; a request that waits there is decided there. Nobody decides their own change. Confirmed, the change becomes the person’s master data from its day. Answers the proposal."
+    },
+    "insuranceFact": {
+      "effect": "read",
+      "description": "payroll-facts@1 insurance: how the person of an employment is health insured on a day (statutory, private, other or unknown), never the insurer or a number (P6). For Leave, which asks for paper sick notes only where no eAU comes."
     },
     "lawValues": {
       "effect": "read",
@@ -510,6 +549,10 @@
     "masterData": {
       "effect": "read",
       "description": "The payroll master data of one employment as in force on a day (today when empty): per area (category, tax, insurance, bank, family) the fields of the legal entity’s country, the values, from when and by whom, rows planned for later, and for the payroll roles the history. Also what is still missing before the month can close, and open proposals. The person reads their own; the payroll roles everyone’s. Reads are logged."
+    },
+    "minimumWageRecords": {
+      "effect": "read",
+      "description": "payroll-facts@1 minimumWageRecords: whether working time of an employment must be recorded under § 17 (1) MiLoG on a day because it is a mini job or a short-term job, from its payroll category; known false without one. For Time (T7, G9)."
     },
     "myPayrollData": {
       "effect": "read",
@@ -563,6 +606,12 @@
       },
       "approval@1": {
         "for": "asking the payroll roles to confirm a change a person proposed to their own payroll data (P10); the decision arrives as its events"
+      }
+    },
+    "holds": {
+      "payroll-facts@1": {
+        "collection": "records",
+        "consumer": "Leave: whether a person is statutorily insured (eAU or paper, P6) and how many children under an age (§ 45 SGB V, P5); Time: whether minimum-wage records are required (T7). Narrow answers, never the master data"
       }
     }
   },
@@ -662,6 +711,17 @@
       "enforcedBy": [
         "saveEmployer",
         "employers.access"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Other apps learn from payroll master data only narrow answers through payroll-facts@1 (insurance kind, children under an age with single parent, whether minimum-wage records are required), and only once a payroll admin allowed them; a person asking gets their own answers, anyone else learns nothing.",
+      "enforcedBy": [
+        "insuranceFact",
+        "childrenFact",
+        "minimumWageRecords",
+        "allowApp",
+        "connections.access"
       ]
     }
   ],
@@ -1010,6 +1070,56 @@
       "given": "an open change the employee proposed",
       "when": "the employee applies, declines or fails it directly, and a colleague withdraws it",
       "then": "each step is refused; only the payroll roles and the app decide, only the person and the payroll roles withdraw"
+    },
+    {
+      "id": "S32",
+      "rule": "R13",
+      "covers": [
+        "insuranceFact",
+        "allowApp",
+        "askingApps"
+      ],
+      "expect": "refused",
+      "given": "an app not yet allowed",
+      "when": "it asks the insurance kind, and an employee tries to allow it",
+      "then": "both are refused; once a payroll admin allows it, it learns private"
+    },
+    {
+      "id": "S33",
+      "rule": "R13",
+      "covers": [
+        "childrenFact",
+        "insuranceFact"
+      ],
+      "expect": "allowed",
+      "given": "children born 2015 and 2021, single parent; a Polish child and spouse",
+      "when": "Leave asks children under 12 in March 2026 and on 10 March 2027, under 14 for the Polish employment, and the Polish insurance kind",
+      "then": "2 then 1 with single parent, 1 Polish child; the Polish kind and a person without family data are unknown"
+    },
+    {
+      "id": "S34",
+      "rule": "R13",
+      "covers": [
+        "minimumWageRecords"
+      ],
+      "expect": "allowed",
+      "given": "a regular employment that becomes a mini job in July",
+      "when": "Time asks in March and August",
+      "then": "records are not required in March and required in August; without a category it is unknown"
+    },
+    {
+      "id": "S35",
+      "rule": "R13",
+      "covers": [
+        "insuranceFact",
+        "childrenFact",
+        "minimumWageRecords",
+        "askingApps"
+      ],
+      "expect": "refused",
+      "given": "the employee, a colleague and an app allowed and then withdrawn",
+      "when": "each asks",
+      "then": "the employee learns their own kind, the colleague nothing, the withdrawn app is refused"
     }
   ],
   "answers": {},

@@ -10,7 +10,7 @@ import { countDays, countFrom, totalOf, type CountedDay, type Half } from '../sh
 import { strings, type Key } from '../shared/strings'
 import { accountLines, policyIn, shortfall, stateOf, syncAccount } from './account'
 import { runDuties } from './duties'
-import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, plannedDays, type Employment } from './hr'
+import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, payrollChildren, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
 
 const OPEN = ['requested', 'approved'] as const
@@ -45,20 +45,25 @@ function valueOf(country: string | null, key: string | undefined, on: Day): numb
   return typeof v === 'number' ? v : null
 }
 
+/** § 45 (1) SGB V: child sick days for a child younger than 12 (no age limit for a disabled child, which HR books as such). */
+const CHILD_SICK_AGE_UNDER = 12
+
 /**
  * A limit per child (§ 45 SGB V): the days for this child in the year, and all children together under the yearly
- * cap; a single parent (the flag `single-parent`) has the higher numbers. Leave keeps no children: HR enters how
- * many there are (the figure `children`) and the person names which one (1, 2, …).
+ * cap; a single parent (the flag `single-parent`) has the higher numbers. Leave keeps no children: Payroll data answers how
+ * many there are under 12 (payroll-facts@1, P5); without it HR enters the figure `children`. The person names which one (1, 2, …).
  */
 async function childLimit(
   ctx: Ctx,
   input: { type: TypeDef; country: string | null; employment: string; facts: Facts; mine: readonly Absence[]; child: number | null; these: number; on: Day },
 ): Promise<{ over: boolean; issue: string }> {
   const limit = input.type.limit!
-  const children = (await listAll(ctx, 'facts', { employment: input.employment, kind: 'figure', key: 'children' })).map((f) => f.value ?? 0).pop() ?? 1
+  // Payroll data keeps the children (P5): asked first, Leave's own figure and flag where it does not answer.
+  const asked = await payrollChildren(ctx, input.employment, input.on, CHILD_SICK_AGE_UNDER)
+  const children = asked ? asked.count : ((await listAll(ctx, 'facts', { employment: input.employment, kind: 'figure', key: 'children' })).map((f) => f.value ?? 0).pop() ?? 1)
   if (!input.child) throw invalid('Name the child', ['child: 1 for the first child, 2 for the second …'])
-  if (input.child > Math.max(1, children)) throw invalid('No such child', [`child: HR recorded ${children} child(ren)`])
-  const single = input.facts.flags.some((f) => f.kind === 'single-parent' && f.from <= input.on && (f.to === null || input.on <= f.to))
+  if (input.child > Math.max(1, children)) throw invalid('No such child', [`child: ${asked ? 'Payroll data knows' : 'HR recorded'} ${children} child(ren) under ${CHILD_SICK_AGE_UNDER}`])
+  const single = asked?.singleParent === true || input.facts.flags.some((f) => f.kind === 'single-parent' && f.from <= input.on && (f.to === null || input.on <= f.to))
   const perChild = valueOf(input.country, single ? (limit.single ?? limit.key) : limit.key, input.on)
   const cap = valueOf(input.country, single ? (limit.capSingle ?? limit.cap) : limit.cap, input.on)
   const year = input.on.slice(0, 4)
