@@ -91,6 +91,21 @@ Till releases it. What it does and why is in
 - **`absence@1`**: `absentOn` and `days` (`absentDays`) answer who is away
   and for how many hours, never why; other apps call them as themselves
   once HR allowed them (`allowApp`).
+- **`absence-payroll@1`** (L19), HR-only, for Payroll data: `month`
+  (`payrollMonth`) answers the approved absences of one legal entity in one
+  month, cut at its borders, with the type key, the payroll category, the
+  absent days (a half day 0.5), the planned hours, what each takes and each
+  day, at most 500 a page; `exit` (`payrollExit`) the figures at the end of
+  an employment. People with "HR (leave)" read them; an app only once HR
+  names it for a legal entity (or every one) under Setup → Payroll apps
+  (`allowPayrollApp`, kept in `payrollReaders`, the contract's records). The
+  sick details (the certificate's kind and state, the follow-up illness, the
+  pack's counters on the absence's last day in the month with the day each
+  runs out: continued pay per illness in Germany, employer-paid days per year
+  in Poland) go only to "HR (leave, health)" and to apps that role lets have
+  them; without them every kind of sickness reads as `sick`. Nothing is
+  copied: `monthExport` and `exitFigures` compute the same way
+  (`server/payroll.ts`).
 
 Built-in types every country has: vacation, sick, unpaid, special,
 business trip, training, the home-office day (off until HR switches it
@@ -110,8 +125,8 @@ Other programs reach Leave with an API key, as the key's person with their
 access (`packages/reference/guide/api.md`): the account, listing and getting
 absences as the caller may read them (`listAbsences`, `getAbsence`), asking
 for, withdrawing, deciding and cancelling absences, who is absent, the types,
-HR's adjustments, month and balance exports, findings, exit figures, the legal
-entities, marking sick notes and the person sending theirs.
+HR's adjustments, month and balance exports, the absences of a legal entity's
+month for payroll, findings, exit figures, the legal entities, marking sick notes and the person sending theirs.
 Setup actions stay in the app.
 
 ## Country rule packs

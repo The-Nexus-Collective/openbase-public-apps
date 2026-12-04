@@ -311,5 +311,12 @@
   "adjustSet": "Rest festlegen",
   "changeNote": "Grund der Änderung",
   "legalEntities": "Gesellschaften",
-  "monthView": "Monat"
+  "monthView": "Monat",
+  "payrollApps": "Apps für die Lohnabrechnung",
+  "payrollAppsHint": "Hier genannte Apps wie Payroll data lesen die Abwesenheiten einer Gesellschaft für die Lohnabrechnung: Art, Lohnkategorie, Tage und Stunden je Monat und die Zahlen beim Austritt. Keine App liest sie, solange du sie nicht nennst.",
+  "namePayrollApp": "App nennen",
+  "payrollApp": "App",
+  "sickDetails": "Angaben zur Krankheit",
+  "sickDetailsHint": "Angaben zur Krankheit sind Gesundheitsdaten: der Stand der AU, eine Fortsetzungserkrankung und die Entgeltfortzahlung. Ohne sie gilt jede Art von Krankheit als krank.",
+  "sickDetailsHealthOnly": "Nur HR (Abwesenheiten, Gesundheit) gibt die Angaben zur Krankheit mit."
 }

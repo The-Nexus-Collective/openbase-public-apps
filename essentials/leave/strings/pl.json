@@ -311,5 +311,12 @@
   "adjustSet": "Ustaw pozostałe",
   "changeNote": "Powód zmiany",
   "legalEntities": "Spółki",
-  "monthView": "Miesiąc"
+  "monthView": "Miesiąc",
+  "payrollApps": "Aplikacje płacowe",
+  "payrollAppsHint": "Wskazane tu aplikacje, np. Payroll data, odczytują nieobecności podmiotu do płac: rodzaj, kategorię płacową, dni i godziny w miesiącu oraz dane przy odejściu. Żadna aplikacja ich nie odczyta, dopóki jej nie wskażesz.",
+  "namePayrollApp": "Wskaż aplikację",
+  "payrollApp": "Aplikacja",
+  "sickDetails": "Dane o chorobie",
+  "sickDetailsHint": "Dane o chorobie to dane o zdrowiu: stan zwolnienia lekarskiego, kontynuacja choroby i wynagrodzenie chorobowe. Bez nich każdy rodzaj choroby jest widoczny jako choroba.",
+  "sickDetailsHealthOnly": "Tylko HR (nieobecności, zdrowie) przekazuje dane o chorobie razem z nieobecnościami."
 }

@@ -311,5 +311,12 @@
   "adjustSet": "Sett det som er igjen",
   "changeNote": "Hvorfor det endres",
   "legalEntities": "Selskaper",
-  "monthView": "Måned"
+  "monthView": "Måned",
+  "payrollApps": "Lønnsapper",
+  "payrollAppsHint": "Apper du nevner her, for eksempel Payroll data, leser fraværet i en juridisk enhet for lønn: type, lønnskategori, dager og timer per måned og tallene ved fratreden. Ingen app leser dem før du nevner den.",
+  "namePayrollApp": "Nevn en app",
+  "payrollApp": "App",
+  "sickDetails": "Sykeopplysninger",
+  "sickDetailsHint": "Sykeopplysninger er helseopplysninger: status for sykmeldingen, en fortsatt sykdom og sykepenger fra arbeidsgiver. Uten dem vises all sykdom som syk.",
+  "sickDetailsHealthOnly": "Bare HR (fravær, helse) lar sykeopplysningene følge med fraværet."
 }

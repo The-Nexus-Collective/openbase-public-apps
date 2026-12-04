@@ -233,6 +233,83 @@ function Policies({ types }: { types: TypeDef[] }) {
   )
 }
 
+type PayrollGrant = { id: string; app: string; name: string; legalEntity: string | null; sickDetails: boolean }
+
+/** The apps HR names to read the absences for payroll (absence-payroll@1, L19); never any by default. */
+function PayrollApps() {
+  const { t } = useT()
+  const listed = useReadAction<{ grants: PayrollGrant[]; apps: { id: string; name: string }[]; health: boolean }>(app, 'payrollApps', {}, { collections: ['payrollReaders'] })
+  const entities = useReadAction<{ entities: { ref: string; name: string }[] }>(app, 'legalEntities', {}, { collections: [] })
+  const allow = useAction(app, 'allowPayrollApp')
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState('')
+  const [entity, setEntity] = useState('')
+  const [sickDetails, setSickDetails] = useState(false)
+  const grants = listed.data?.grants ?? []
+  const health = listed.data?.health ?? false
+  const entityName = new Map((entities.data?.entities ?? []).map((e) => [e.ref, e.name]))
+  const run = (g: Pick<PayrollGrant, 'app' | 'legalEntity'>, patch: { allowed: boolean; sickDetails?: boolean }) => attempt(t, () => allow.run({ app: g.app, ...(g.legalEntity ? { legalEntity: g.legalEntity } : {}), ...patch }))
+  async function submit() {
+    if (await run({ app: picked, legalEntity: entity || null }, { allowed: true, sickDetails })) {
+      setPicked('')
+      setEntity('')
+      setSickDetails(false)
+      setOpen(false)
+    }
+  }
+  return (
+    <Section title={t('payrollApps')}>
+      <Text tone="muted">{t('payrollAppsHint')}</Text>
+      <Stack direction="horizontal" gap="sm" wrap>
+        <Button variant="secondary" icon="add" onPress={() => setOpen(true)}>
+          {t('namePayrollApp')}
+        </Button>
+      </Stack>
+      {grants.length > 0 && (
+        <Table
+          columns={[
+            { key: 'name', label: t('payrollApp') },
+            { key: 'scope', label: t('legalEntity') },
+            { key: 'sick', label: t('sickDetails'), width: 'sm', type: 'checkbox', editor: health ? { type: 'checkbox' } : undefined },
+          ]}
+          rows={grants.map((g) => ({ id: g.id, name: g.name || g.app, scope: g.legalEntity ? (entityName.get(g.legalEntity) ?? t('legalEntity')) : t('allEntities'), sick: g.sickDetails }))}
+          rowActions={[{ id: 'remove', label: t('delete'), icon: 'trash' }]}
+          onRowAction={(d) => {
+            const g = grants.find((x) => x.id === d.rowId)
+            if (g) void run(g, { allowed: false })
+          }}
+          onCellChange={(c) => {
+            const g = grants.find((x) => x.id === c.rowId)
+            if (g && typeof c.value === 'boolean') void run(g, { allowed: true, sickDetails: c.value })
+          }}
+        />
+      )}
+      <Dialog
+        open={open}
+        title={t('namePayrollApp')}
+        onClose={() => setOpen(false)}
+        actions={
+          <>
+            <Button variant="secondary" onPress={() => setOpen(false)}>
+              {t('cancel')}
+            </Button>
+            <Button variant="primary" type="submit" loading={allow.loading} disabled={!picked}>
+              {t('save')}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={() => void submit()}>
+          <Select label={t('payrollApp')} value={picked} options={[{ value: '', label: '' }, ...(listed.data?.apps ?? []).map((x) => ({ value: x.id, label: x.name }))]} onChange={setPicked} />
+          <Select label={t('legalEntity')} value={entity} options={[{ value: '', label: t('allEntities') }, ...(entities.data?.entities ?? []).map((e) => ({ value: e.ref, label: e.name }))]} onChange={setEntity} />
+          {health && <Checkbox label={t('sickDetails')} checked={sickDetails} onChange={setSickDetails} />}
+          <Text tone="muted">{t(health ? 'sickDetailsHint' : 'sickDetailsHealthOnly')}</Text>
+        </Form>
+      </Dialog>
+    </Section>
+  )
+}
+
 /** HR for leave: types, shown to colleagues, on or off, and the leave policy. */
 export function SetupPage() {
   const { t } = useT()
@@ -306,6 +383,7 @@ export function SetupPage() {
         </Section>
       )}
       <Policies types={all} />
+      <PayrollApps />
       <NewType open={open} onClose={() => setOpen(false)} />
     </Page>
   )

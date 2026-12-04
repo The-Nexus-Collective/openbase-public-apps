@@ -1,6 +1,6 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { importCollections } from '@openbase/app-sdk/import'
-import { CONTRACTS, AWAY, HALF } from './contract'
+import { CONTRACTS, AWAY, HALF, SICK_DETAILS } from './contract'
 import { SETTING_BASES } from './rules/core/rooms'
 import { CATEGORIES } from './rules/leave'
 import { ABSENCE_STATES, APPROVAL_MODES, COLOURS, COUNTS, ENTRY_KINDS, PARTS, ROUNDINGS, UNITS } from './shared/catalog'
@@ -342,6 +342,23 @@ const connections = defineCollection({
   fields: { apps: f.apps({ label: 'Apps', description: 'Apps that may ask who is absent.' }) },
 })
 
+/**
+ * The apps HR named to read the absences for payroll (`absence-payroll@1`, L19): one record per app and legal
+ * entity (empty: every legal entity). Never by default. Only HR (leave, health) lets the sick details go with
+ * them, as health data stays with that role (Till, 2026-12-03). A named app reads its own records as itself.
+ */
+const payrollReaders = defineCollection({
+  label: 'Payroll apps',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:apps', 'app'], write: [...HR, 'app'] },
+  fields: {
+    apps: f.apps({ required: true, label: 'App', description: 'The app that reads, one per record.' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref of HR Core; empty: every legal entity.' }),
+    sickDetails: f.enum(SICK_DETAILS, { required: true, label: 'Sick details', description: 'yes: the sick details go with the absences (certificate, follow-up illness, counters); only HR (leave, health) sets it.' }),
+  },
+})
+
 export default defineApp({
   name: 'Leave',
   description:
@@ -354,7 +371,7 @@ export default defineApp({
     leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
     leaveHealth: { label: 'HR (leave, health)', description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
   },
-  collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, births, connections, ...importCollections() },
+  collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, births, connections, payrollReaders, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...READS],
@@ -365,6 +382,12 @@ export default defineApp({
         actions: { absentOn: 'absentOn', days: 'absentDays' },
         states: { requested: ['requested'], approved: ['approved'], cancelled: ['rejected', 'withdrawn', 'cancelled'] },
         callers: 'connections.apps',
+      },
+      'absence-payroll@1': {
+        collection: 'payrollReaders',
+        fields: { legalEntity: 'legalEntity', sickDetails: 'sickDetails' },
+        actions: { month: 'payrollMonth', exit: 'payrollExit' },
+        callers: 'payrollReaders.apps',
       },
     },
   },

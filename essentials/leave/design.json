@@ -1,5 +1,5 @@
 {
-  "summary": "Leave keeps the leave, sickness and other absences of a company's people and defines and holds absence@1 (ADR 0007 §5): person, employment, the days, half days and whether the person is away, never the type or a reason. It reads people, employments, working time and the legal entity's country from HR Core (employee@1, employment@1, working-time@1, legal-entity@1) and asks Approvals (approval@1) about requests. The law comes from country rule packs (docs/designs/hr-bundle/country-rule-packs.md): a country-neutral core asks the pack of the employment's legal entity country; a country without one gets the neutral pack and HR sees that nothing is checked against the law. A person asks for an absence: Leave counts the working days, or hours where the pack says so, from HR Core's planned hours (holidays and days off take nothing), refuses overlaps, more than the account holds after open requests (HR books beyond with a warning) and more than a type's own yearly limit. Types that need approval go to Approvals as the app; without Approvals the manager decides in Leave. Sickness, types booked at once and bookings by HR or the manager are approved at once. The leave account is a journal per employment, leave year and part (statutory, contractual, company) that only the app posts: grants the rules give and bookings of approved absences in the order of use (the part that expires first, the older year, statutory before contractual); a change is a reversal and a new entry, HR adjusts with a reason. Colleagues see that someone is away and the types HR shows; managers the type, every sickness only as sick; the kind of sickness only the person and HR. Experimental and held back until Till releases it (OPEN-187).",
+  "summary": "Leave keeps the leave, sickness and other absences of a company's people and defines and holds absence@1 (ADR 0007 §5): person, employment, the days, half days and whether the person is away, never the type or a reason; and absence-payroll@1 (L19), HR-only, through which Payroll data reads a legal entity's absences of a month with category, type, days, hours and the sick details, and the figures at exit. It reads people, employments, working time and the legal entity's country from HR Core (employee@1, employment@1, working-time@1, legal-entity@1) and asks Approvals (approval@1) about requests. The law comes from country rule packs (docs/designs/hr-bundle/country-rule-packs.md): a country-neutral core asks the pack of the employment's legal entity country; a country without one gets the neutral pack and HR sees that nothing is checked against the law. A person asks for an absence: Leave counts the working days, or hours where the pack says so, from HR Core's planned hours (holidays and days off take nothing), refuses overlaps, more than the account holds after open requests (HR books beyond with a warning) and more than a type's own yearly limit. Types that need approval go to Approvals as the app; without Approvals the manager decides in Leave. Sickness, types booked at once and bookings by HR or the manager are approved at once. The leave account is a journal per employment, leave year and part (statutory, contractual, company) that only the app posts: grants the rules give and bookings of approved absences in the order of use (the part that expires first, the older year, statutory before contractual); a change is a reversal and a new entry, HR adjusts with a reason. Colleagues see that someone is away and the types HR shows; managers the type, every sickness only as sick; the kind of sickness only the person and HR. Experimental and held back until Till releases it (OPEN-187).",
   "collections": {
     "settings": {
       "label": "Company settings",
@@ -1639,6 +1639,48 @@
       "trash": {
         "purgeAfterDays": 30
       }
+    },
+    "payrollReaders": {
+      "label": "Payroll apps",
+      "access": {
+        "read": [
+          "role:leaveAdmin",
+          "admin",
+          "field:apps",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "apps": {
+          "type": "apps",
+          "required": true,
+          "label": "App",
+          "description": "The app that reads, one per record."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref of HR Core; empty: every legal entity."
+        },
+        "sickDetails": {
+          "type": "enum",
+          "values": [
+            "yes",
+            "no"
+          ],
+          "required": true,
+          "label": "Sick details",
+          "description": "yes: the sick details go with the absences (certificate, follow-up illness, counters); only HR (leave, health) sets it."
+        }
+      }
     }
   },
   "roles": {
@@ -1844,6 +1886,22 @@
     "importStatus": {
       "effect": "read",
       "description": "An import’s state, progress, counts, the values its dry run found missing, its report file, and its rows of the latest step with their status and reason (failed ones first with only: problems)."
+    },
+    "payrollMonth": {
+      "effect": "read",
+      "description": "absence-payroll@1 month (L19): the approved absences of one legal entity in one month for payroll, cut at the month’s borders, with type key, payroll category, days, hours and what each takes, each day, and for readers who get them the sick details (certificate, follow-up illness, continued-pay and employer-day counters). HR for leave, and apps HR named under Payroll apps."
+    },
+    "payrollExit": {
+      "effect": "read",
+      "description": "absence-payroll@1 exit: the figures at the end of an employment for payroll: days or hours left at the last day, paid in lieu, and the certificate’s figures. HR for leave, and apps HR named for its legal entity under Payroll apps."
+    },
+    "payrollApps": {
+      "effect": "read",
+      "description": "The apps HR named to read the absences for payroll (absence-payroll@1), per legal entity and whether the sick details go with them, and the other apps of the workspace that could be named. HR for leave."
+    },
+    "allowPayrollApp": {
+      "effect": "write",
+      "description": "Lets an app of the workspace (Payroll data) read the absences of a legal entity, or of every one, for payroll as itself (absence-payroll@1), or takes that back. Only HR (leave, health) lets the sick details go with them. HR for leave."
     }
   },
   "contracts": {
@@ -1851,6 +1909,10 @@
       "absence@1": {
         "collection": "absences",
         "consumer": "Time (absent hours lower the target), Approvals (substitutes of absent approvers), HR Analytics and shift planning: every app that needs to know who is away, never why"
+      },
+      "absence-payroll@1": {
+        "collection": "payrollReaders",
+        "consumer": "Payroll data (M3): its month close reads a legal entity's absences of a month, and its nightly checks read them as the app once HR named it; HR-only, never readable by default"
       }
     },
     "asks": {
@@ -2214,6 +2276,17 @@
       "enforcedBy": [
         "requestAbsence",
         "recalculate"
+      ]
+    },
+    {
+      "id": "R41",
+      "text": "What payroll needs of the absences (payroll category, type, days and hours per month, the figures at exit) is read only by HR for leave and by the apps HR names for a legal entity, never by default; the sick details (certificate, follow-up illness, continued pay and employer days) only by HR (leave, health) and by apps HR (leave, health) let have them. Without them, every kind of sickness reads as sick. absence@1 stays free of reasons.",
+      "enforcedBy": [
+        "payrollMonth",
+        "payrollExit",
+        "allowPayrollApp",
+        "monthExport",
+        "exitFigures"
       ]
     }
   ],
@@ -3029,6 +3102,43 @@
       "given": "Payroll data answers private, later statutory, for the employee",
       "when": "the employee is sick in August and in September and Leave recalculates",
       "then": "the privately insured gets a paper note and a reminder; the statutorily insured an eAU and no reminder"
+    },
+    {
+      "id": "S69",
+      "rule": "R41",
+      "covers": [
+        "payrollMonth",
+        "payrollApps",
+        "allowPayrollApp"
+      ],
+      "expect": "refused",
+      "given": "approved absences in March of a legal entity, and an app HR has not named",
+      "when": "the app, an employee or the manager reads the absences of that month for payroll",
+      "then": "each is refused; HR for leave reads them"
+    },
+    {
+      "id": "S70",
+      "rule": "R41",
+      "covers": [
+        "payrollMonth",
+        "allowPayrollApp"
+      ],
+      "expect": "allowed",
+      "given": "a vacation from 29 March to 2 April with a half day at the end, and a sick period with a certificate received",
+      "when": "HR names an app for the legal entity without the sick details, then HR (leave, health) lets them go with it, and the app reads March and April",
+      "then": "each month carries only its days with days, hours and category; the sick period first reads as plain sick without its details, then with the certificate's state and the counters"
+    },
+    {
+      "id": "S71",
+      "rule": "R41",
+      "covers": [
+        "payrollExit",
+        "allowPayrollApp"
+      ],
+      "expect": "refused",
+      "given": "HR (leave) without the health role, and an app HR named for one legal entity",
+      "when": "HR (leave) tries to let the sick details go with the app, and the app asks for the figures at exit of an employment in another legal entity",
+      "then": "both are refused; for an employment of its legal entity the app gets the days left and paid in lieu"
     }
   ],
   "confirmed": true

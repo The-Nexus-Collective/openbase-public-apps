@@ -311,5 +311,12 @@
   "adjustSet": "Set what is left",
   "changeNote": "Why it changes",
   "legalEntities": "Legal entities",
-  "monthView": "Month"
+  "monthView": "Month",
+  "payrollApps": "Payroll apps",
+  "payrollAppsHint": "Apps named here, such as Payroll data, read the absences of a legal entity for payroll: type, payroll category, days and hours per month, and the figures at exit. No app reads them unless you name it.",
+  "namePayrollApp": "Name an app",
+  "payrollApp": "App",
+  "sickDetails": "Sick details",
+  "sickDetailsHint": "Sick details are health data: the sick note’s state, a follow-up illness and continued pay. Without them, every kind of sickness reads as sick.",
+  "sickDetailsHealthOnly": "Only HR (leave, health) lets the sick details go with the absences."
 }

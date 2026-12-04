@@ -1,4 +1,4 @@
-import type { ContractDefinition } from '@openbase/app-sdk'
+import type { ContractDefinition, ContractValueSchema } from '@openbase/app-sdk'
 
 /**
  * `absence@1`, which Leave defines and holds (ADR 0007 §5, L12): that someone is away, never why. No type and
@@ -67,4 +67,106 @@ export const absenceContract: ContractDefinition = {
   },
 }
 
-export const CONTRACTS = { 'absence@1': absenceContract }
+/**
+ * `absence-payroll@1`, which Leave defines and holds (L19, P3): what payroll needs of the absences, HR-only. Each
+ * record is one hand-over HR made: an app that may read the absences of a legal entity (or of every one) for
+ * payroll, and whether the sick details go with them. People with Leave's HR right read through the actions
+ * without one. The absences come through `month` (one legal entity, one month) and the figures at exit through
+ * `exit`, so a month close reads exactly its month and nothing is copied. `absence@1` stays free of reasons.
+ */
+
+const month = { type: 'string', minLength: 7, maxLength: 7, description: 'YYYY-MM.' } as const
+const employmentRef = { type: 'string', ref: 'employment@1' } as const
+const counter: ContractValueSchema = {
+  type: 'object',
+  properties: {
+    rule: { type: 'string', maxLength: 120 },
+    used: { type: 'number', minimum: 0 },
+    limit: { type: 'number', minimum: 0 },
+    unit: { type: 'string', enum: ['days', 'weeks'] },
+    per: { type: 'string', enum: ['illness', 'calendar-year'] },
+    endsOn: { type: ['string', 'null'], format: 'date', description: 'The first day of this period past the limit; null while within it.' },
+  },
+  required: ['rule', 'used', 'limit', 'unit', 'per'],
+}
+
+export const SICK_DETAILS = ['yes', 'no'] as const
+
+export const absencePayrollContract: ContractDefinition = {
+  label: { en: 'absences for payroll', de: 'Abwesenheiten für die Lohnabrechnung', nb: 'fravær for lønn', pl: 'nieobecności do płac' },
+  fields: {
+    legalEntity: { type: 'ref', ref: 'legal-entity@1' },
+    sickDetails: { type: 'enum', values: [...SICK_DETAILS] },
+  },
+  actions: {
+    month: {
+      description:
+        'The approved absences of one legal entity in one month, for payroll (L19): one item per absence, cut at the month’s borders, with the person, the employment and its personnel number, the whole period with half days, the type key and payroll category, and in the month the first and last day, the calendar days, the absent working days (`days`, a half day 0.5), the planned hours they cover (`hours`), what it takes from the account (`amount`, in `unit`) and each day. At most 500 a page, in the order of the personnel number; `next` reads on. For a reader who gets the sick details, a sick period also carries them: the absence of the same illness it follows (`followsIllness`), the certificate’s kind and state, and the country’s `counters` on its last day in the month (continued pay per illness in Germany, employer-paid days per year in Poland) each with the first day of the period past its limit (`endsOn`). Without them, every kind of sickness reads as `sick`. People with Leave’s HR right, and apps HR named for the legal entity.',
+      apps: true,
+      input: { type: 'object', properties: { legalEntity: { type: 'string', ref: 'legal-entity@1' }, month, cursor: { type: 'string', maxLength: 20, description: 'The `next` of the page before.' } }, required: ['legalEntity', 'month'] },
+      output: {
+        type: 'object',
+        properties: {
+          sickDetails: { type: 'boolean' },
+          next: { type: ['string', 'null'], maxLength: 20, description: 'Pass it as `cursor` for the next page; null on the last.' },
+          absences: {
+            type: 'array',
+            maxItems: 500,
+            items: {
+              type: 'object',
+              properties: {
+                absence: { type: 'string', maxLength: 60, description: 'Leave’s id of the absence; stays the same across months.' },
+                person: { type: 'string', format: 'uuid' },
+                employment: employmentRef,
+                personnelNumber: { type: 'string', maxLength: 60 },
+                startDate: date,
+                endDate: date,
+                half: { type: 'string', enum: [...HALF] },
+                type: { type: 'string', maxLength: 60 },
+                category: { type: 'string', maxLength: 30 },
+                unit: { type: 'string', enum: ['days', 'hours'] },
+                from: date,
+                to: date,
+                calendarDays: { type: 'number', minimum: 0, maximum: 31 },
+                days: { type: 'number', minimum: 0, maximum: 31 },
+                hours: { type: 'number', minimum: 0, maximum: 744 },
+                amount: { type: 'number' },
+                dayList: {
+                  type: 'array',
+                  maxItems: 31,
+                  items: { type: 'object', properties: { date, share: { type: 'number', minimum: 0, maximum: 1 }, hours: { type: 'number', minimum: 0, maximum: 24 }, amount: { type: 'number' } }, required: ['date', 'share', 'hours'] },
+                },
+                followsIllness: { type: ['string', 'null'], maxLength: 60, description: 'Sick details: the absence of the same illness this one follows.' },
+                certificate: { type: 'string', enum: ['expected', 'received', 'none'], description: 'Sick details: the certificate’s state.' },
+                certificateKind: { type: ['string', 'null'], maxLength: 20, description: 'Sick details: eau, e-zla or paper, by the country rules.' },
+                receivedOn: { type: ['string', 'null'], format: 'date', description: 'Sick details: when HR marked the certificate received.' },
+                counters: { type: 'array', maxItems: 10, items: counter, description: 'Sick details: the country’s counters on the last day in the month.' },
+              },
+              required: ['absence', 'person', 'employment', 'startDate', 'endDate', 'type', 'category', 'unit', 'from', 'to', 'calendarDays', 'days', 'hours', 'amount'],
+            },
+          },
+        },
+        required: ['sickDetails', 'absences', 'next'],
+      },
+    },
+    exit: {
+      description:
+        'The figures at the end of an employment (LD3, LD11, PL15, PL42): the leave year, the days or hours left at the last day (`left`, in `unit`), what payroll pays in lieu (`inLieu`) and the figures the leave or work certificate carries, by the country rules. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',
+      apps: true,
+      input: { type: 'object', properties: { employment: employmentRef }, required: ['employment'] },
+      output: {
+        type: 'object',
+        properties: {
+          year: { type: 'number' },
+          unit: { type: 'string', enum: ['days', 'hours'] },
+          left: { type: 'number' },
+          inLieu: { type: 'number' },
+          figures: { type: 'object', properties: {}, additionalProperties: { type: 'number' }, maxProperties: 50 },
+        },
+        required: ['year', 'unit', 'left', 'inLieu', 'figures'],
+      },
+    },
+  },
+}
+
+export const CONTRACTS = { 'absence@1': absenceContract, 'absence-payroll@1': absencePayrollContract }

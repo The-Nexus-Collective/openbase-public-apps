@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import worker from '../server/index'
 
-const API = ['account', 'absentOn', 'absentDays', 'countryRules', 'requestAbsence', 'withdrawAbsence', 'decideAbsence', 'cancelAbsence', 'listTypes', 'adjustAccount', 'monthExport', 'findings', 'exitFigures', 'markCertificate']
+const API = ['account', 'absentOn', 'absentDays', 'countryRules', 'requestAbsence', 'withdrawAbsence', 'decideAbsence', 'cancelAbsence', 'listTypes', 'adjustAccount', 'monthExport', 'findings', 'exitFigures', 'markCertificate', 'payrollMonth', 'payrollExit']
 
 describe('the API (section 13)', () => {
   it('offers the actions other programs need with a key, which runs as the key’s person', () => {

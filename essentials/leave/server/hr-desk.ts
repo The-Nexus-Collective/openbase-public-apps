@@ -8,6 +8,7 @@ import { giveBack, restore } from '../shared/duties'
 import { queueSync, tell } from './absences'
 import { accountLines, ownSickness, stateOf, yearsOf } from './account'
 import { accountOf, formats, getEmployment, type Employment } from './hr'
+import { exitOf, monthLines } from './payroll'
 import { conflict, invalid, isHealth, listAll, notFound, requireHealth, requireHr, today, type Absence, type Ctx } from './model'
 
 /** The Openbase account of the employment's manager at HR Core, or null. */
@@ -161,16 +162,7 @@ export const exitFigures = defineAction(
     await requireHr(ctx)
     const employment = await getEmployment(ctx, input.employment)
     if (!employment) throw notFound('Employment')
-    const state = await stateOf(ctx, employment)
-    const last = employment.exit ?? today()
-    const year = yearOf(last)
-    const { lines } = accountLines(state)
-    const left = round(lines.filter((l) => l.year <= year).reduce((s, l) => s + l.left, 0), 4)
-    const bookings = state.absences
-      .filter((a) => a.state === 'approved' && a.startDate.slice(0, 4) === String(year))
-      .map((a) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, amount: a.amount ?? 0, days: ((a.days ?? []) as CountedDay[]).map((d) => ({ date: d.date, amount: d.amount })) }))
-    const out = state.pack.exitFigures({ facts: state.facts, year, left, bookings })
-    return { year, unit: state.unit.unit, left, inLieu: out.inLieu, figures: out.figures }
+    return exitOf(ctx, employment)
   },
 )
 
@@ -188,37 +180,21 @@ export const monthExport = defineAction(
   },
   async (input, ctx) => {
     await requireHr(ctx)
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw invalid('Not a month', ['month: YYYY-MM'])
-    const span = { from: `${input.month}-01`, to: lastOfMonth(`${input.month}-01`) }
-    const rows: Row[] = []
-    const all = (await listAll(ctx, 'absences', { state: 'approved', startDate: { lte: span.to } })).filter((a) => a.endDate >= span.from)
-    const cache = new Map<string, Employment | null>()
     // The sick note's state is health data: only for HR (leave, health).
-    const notes = (await isHealth(ctx)) ? new Map((await listAll(ctx, 'certificates', {})).map((c) => [c.absence, c.state])) : new Map<string, string>()
-    for (const a of all) {
-      if (!cache.has(a.employment)) cache.set(a.employment, await getEmployment(ctx, a.employment))
-      const employment = cache.get(a.employment)
-      if (input.legalEntity && employment?.legalEntity !== input.legalEntity) continue
-      const cut = intersect({ from: a.startDate, to: a.endDate }, span)!
-      const days = ((a.days ?? []) as CountedDay[]).filter((d) => d.date >= cut.from && d.date <= cut.to)
-      const item = await formats(ctx).get(a.employment)
-      const state = employment ? await stateOf(ctx, employment) : null
-      const type = typeOfAbsence(a)
-      const def = state?.types.find((t) => t.key === type) ?? null
-      rows.push({
-        personnelNumber: typeof item?.personnelNumber === 'string' ? item.personnelNumber : '',
-        person: a.person,
-        category: def?.category ?? 'other',
-        type: def?.name ?? type,
-        from: cut.from,
-        to: cut.to,
-        amount: round(days.reduce((s, d) => s + d.amount, 0), 4),
-        unit: a.unit ?? 'days',
-        days: Math.round((Date.parse(cut.to) - Date.parse(cut.from)) / 86_400_000) + 1,
-        certificate: notes.get(a.id) ?? '',
-      })
-    }
-    return { rows: rows.sort((x, y) => x.personnelNumber.localeCompare(y.personnelNumber) || x.from.localeCompare(y.from)) }
+    const lines = await monthLines(ctx, input.month, input.legalEntity || null, await isHealth(ctx))
+    const rows: Row[] = lines.map((l) => ({
+      personnelNumber: l.personnelNumber,
+      person: l.person,
+      category: l.category,
+      type: l.name ?? l.type,
+      from: l.from,
+      to: l.to,
+      amount: l.amount,
+      unit: l.unit,
+      days: l.calendarDays,
+      certificate: l.certificate ?? '',
+    }))
+    return { rows }
   },
 )
 
