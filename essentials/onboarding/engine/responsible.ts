@@ -1,0 +1,59 @@
+// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/engine-copies.mjs.
+import type { Responsible } from './types'
+
+/**
+ * The people a run's relative roles stand for, as the app found them (accounts).
+ * `person` is null while the person has no account; a guest before the start
+ * (Onboarding, O3) is their guest account.
+ */
+export type RunPeople = {
+  person: string | null
+  manager: string | null
+  dottedLineManager: string | null
+  /** HR for the run's legal entity: the app's HR role, or the HR Core group for it (O19). */
+  hr: readonly string[]
+  /** The app's own roles on the run, e.g. buddy and mentor (O6). */
+  extra?: Readonly<Record<string, readonly string[]>>
+  /** Members of team@1 records, by ref. */
+  teams?: Readonly<Record<string, readonly string[]>>
+  /** Members of the app's groups, by id. */
+  groups?: Readonly<Record<string, readonly string[]>>
+}
+
+/** Who one entry stands for; empty when the role has nobody (no manager yet, an empty group). */
+export function resolveOne(r: Responsible, people: RunPeople): string[] {
+  switch (r.role) {
+    case 'person':
+      return people.person ? [people.person] : []
+    case 'manager':
+      return people.manager ? [people.manager] : []
+    case 'dottedLineManager':
+      return people.dottedLineManager ? [people.dottedLineManager] : []
+    case 'hr':
+      return [...people.hr]
+    case 'extra':
+      return [...(people.extra?.[r.name] ?? [])]
+    case 'team':
+      return [...(people.teams?.[r.ref] ?? [])]
+    case 'group':
+      return [...(people.groups?.[r.ref] ?? [])]
+    case 'named':
+      return [r.ref]
+  }
+}
+
+/**
+ * Everyone a step is given to, each once (§4). Every one of them gets the task and
+ * one completing it is enough (§1.3). When nobody is left (no manager, an empty
+ * group), the step falls to HR, so no step is left without someone responsible.
+ */
+export function resolveResponsible(list: readonly Responsible[], people: RunPeople): { people: string[]; fallback: boolean } {
+  const out = [...new Set(list.flatMap((r) => resolveOne(r, people)))]
+  if (out.length) return { people: out, fallback: false }
+  return { people: [...new Set(people.hr)], fallback: list.length > 0 }
+}
+
+/** Whether a step's responsible people depend on the run's manager, so a manager change resolves them again. */
+export function dependsOnManager(list: readonly Responsible[]): boolean {
+  return list.some((r) => r.role === 'manager' || r.role === 'dottedLineManager')
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Onboarding",
+  "subtitle": "Każdy nowy pracownik gotowy pierwszego dnia",
+  "description": "Onboarding osób zatrudnianych w HR Core: biblioteka kroków, grupy i szablony z osobami odpowiedzialnymi i terminami liczonymi od dnia rozpoczęcia pracy. Reguły szablonu wybierają go dla każdej nowej osoby; procesy zachowują własną kopię kroków, a sprawdzenie konfiguracji pokazuje, czego brakuje w którymkolwiek języku.",
+  "releaseNotes": "Onboarding jako aplikacja eksperymentalna: biblioteka kroków, grupy i szablony ze sprawdzeniem konfiguracji."
+}

@@ -1,0 +1,360 @@
+{
+  "summary": "Onboarding takes a company's new hires from the hire in HR Core to their first weeks. It shares one step engine with Offboarding (O1): a library of steps (general steps with items, mails, documents to sign, legal steps from a country pack, the welcome and the guest invite), groups of people, and templates that list steps with their responsible people (the person, their manager, HR, a team, a group, a named person, the buddy and the mentor) and deadlines counted from the start, the first working day or the hire. A template's rules choose it for a new run, the first match winning (O7). Every saved change raises a template's revision; runs keep their own copy of the steps and change only when HR applies a revision (O9). A setup check names what is missing: texts in every language, items, recipients, members of groups, known placeholders, and legal steps left out without a reason (O10). HR (onboarding) keeps the setup; workspace admins have the role by default. Later steps add the runs on HR Core's hired event, the time before the start as a guest, mails, reminders and the digest, the person-page tab, the list, and the German and Polish packs.",
+  "collections": {
+    "library": {
+      "label": "Step library",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "general",
+            "mail",
+            "sign",
+            "legal",
+            "welcome",
+            "guest"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "name": {
+          "type": "json",
+          "required": true,
+          "label": "Name",
+          "description": "The step’s name in every platform language: { en, de, pl, nb }."
+        },
+        "items": {
+          "type": "json",
+          "label": "Items",
+          "description": "What the step asks for: text, document, checkbox, text field, URL, upload, date, choice or an HR Core detail (O4)."
+        },
+        "mail": {
+          "type": "json",
+          "label": "Mail",
+          "description": "For a mail step: mode (manual, onDue, afterSteps), subject and body per language, recipients."
+        },
+        "legal": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Legal step",
+          "description": "The country pack’s code, e.g. OD8; set only by the app when it seeds a pack (O10)."
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country",
+          "description": "The pack a legal step comes from."
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived",
+          "description": "Archived instead of deleted once a run used it; runs keep their copy."
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "templates": {
+      "label": "Templates",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "name": {
+          "type": "json",
+          "required": true,
+          "label": "Name",
+          "description": "In every platform language."
+        },
+        "position": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "max": 100000,
+          "label": "Order",
+          "description": "Lower first; the first template whose rule matches a new run is chosen (O7)."
+        },
+        "rules": {
+          "type": "json",
+          "label": "Rules",
+          "description": "[{ legalEntity, country, relationship, location, team }]: a rule matches when every fact it names matches."
+        },
+        "steps": {
+          "type": "json",
+          "label": "Steps",
+          "description": "[{ key, step, responsible, deadline, after, blocks }]."
+        },
+        "reminders": {
+          "type": "json",
+          "label": "Reminders",
+          "description": "{ lead, every }: days before the deadline, then every n days while overdue (O14)."
+        },
+        "dropped": {
+          "type": "json",
+          "label": "Legal steps left out",
+          "description": "{ [libraryStep]: reason }: legal steps of a pack HR left out on purpose, with the reason (O10)."
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "groups": {
+      "label": "Groups",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "name": {
+          "type": "json",
+          "required": true,
+          "label": "Name",
+          "description": "In every platform language."
+        },
+        "members": {
+          "type": "people",
+          "label": "Members",
+          "description": "Members only; a person who left drops out when their membership ends."
+        }
+      }
+    }
+  },
+  "roles": {
+    "hr": {
+      "label": "HR (onboarding)",
+      "description": "Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "saveStep": {
+      "effect": "write",
+      "description": "Saves a step of the library: kind, name in every language, items, and for a mail or welcome step its mode, subject, body and recipients. Legal steps come only from a country pack. HR (onboarding) only."
+    },
+    "archiveStep": {
+      "effect": "write",
+      "description": "Archives a library step or brings it back; runs keep their copies. HR (onboarding) only."
+    },
+    "saveGroup": {
+      "effect": "write",
+      "description": "Saves a group of people by name in every language, with its members. HR (onboarding) only."
+    },
+    "deleteGroup": {
+      "effect": "write",
+      "description": "Deletes a group no template names. HR (onboarding) only."
+    },
+    "saveTemplate": {
+      "effect": "write",
+      "description": "Saves a template: name, order, rules, steps with responsible people, deadlines, waits and blocking, reminders and legal steps left out with a reason. Raises its revision. Refuses unusable templates and answers the setup check. HR (onboarding) only."
+    },
+    "copyTemplate": {
+      "effect": "write",
+      "description": "Copies a template without its rules, named with (copy) in every language. HR (onboarding) only."
+    },
+    "archiveTemplate": {
+      "effect": "write",
+      "description": "Archives a template or brings it back; open runs keep their steps. HR (onboarding) only."
+    },
+    "setupCheck": {
+      "effect": "read",
+      "description": "The setup check of every template that is not archived, as finding codes. HR (onboarding) only."
+    },
+    "myAccess": {
+      "effect": "read",
+      "description": "Whether the caller is HR for onboarding."
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only HR (onboarding) and workspace admins read and change the step library, the groups and the templates; nobody else reads them.",
+      "enforcedBy": [
+        "saveStep",
+        "saveGroup",
+        "saveTemplate",
+        "setupCheck",
+        "library.access",
+        "templates.access",
+        "groups.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A template is kept only when every step it names is in the library, every key is used once, every step it waits for is in it, every group it names exists, its deadlines count from start, firstWork or hired, and no legal step of a pack is left out without a reason.",
+      "enforcedBy": [
+        "saveTemplate"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Every saved change raises a template's record version; runs keep the steps they copied and change only when HR applies a newer version.",
+      "enforcedBy": [
+        "saveTemplate"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The setup check names texts missing in a platform language, steps without items, mails without recipients, subject or text, unknown placeholders, empty groups and archived steps still in use.",
+      "enforcedBy": [
+        "saveTemplate",
+        "setupCheck"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A copy of a template has no rules, so it is chosen by hand until HR gives it some, and its name ends in (copy) in every language. Archiving keeps a template and its runs.",
+      "enforcedBy": [
+        "copyTemplate",
+        "archiveTemplate"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A group a template names cannot be deleted.",
+      "enforcedBy": [
+        "deleteGroup"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "A step is kept only with items whose keys are letters, digits, - or _, and a mail step only with its mode, subject, body and recipients; HR cannot change a legal step of a pack.",
+      "enforcedBy": [
+        "saveStep",
+        "archiveStep"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R3",
+      "covers": [
+        "saveStep",
+        "saveGroup",
+        "saveTemplate"
+      ],
+      "given": "a step in the library and a group with one member",
+      "when": "HR saves a template for German legal entities with that step and the group responsible, then saves it again",
+      "then": "the template keeps its rule with the country in capitals, default reminders, the step and the deadline, has no findings, and its revision is 2 after the second save"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "saveStep",
+        "saveTemplate",
+        "saveGroup",
+        "setupCheck",
+        "myAccess"
+      ],
+      "expect": "refused",
+      "given": "an employee without HR (onboarding)",
+      "when": "they save a step, a template or a group, run the setup check or list templates",
+      "then": "every change and the check are refused, they read no templates and no groups, and myAccess says they are not HR while HR is"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "saveTemplate"
+      ],
+      "expect": "refused",
+      "given": "a step in the library",
+      "when": "HR saves a template with a deadline counted from the exit, a key used twice, an unknown role, or a step that is not in the library",
+      "then": "the save is refused naming every problem with its path"
+    },
+    {
+      "id": "S4",
+      "rule": "R4",
+      "covers": [
+        "saveTemplate",
+        "setupCheck"
+      ],
+      "given": "an empty group, a step without items and a mail with an English subject only, no recipients and an unknown placeholder",
+      "when": "HR saves a template named in English only with both steps",
+      "then": "the template is kept and the setup check names the missing names and subjects per language, the empty group, the missing items and recipients and the unknown placeholder"
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "covers": [
+        "copyTemplate",
+        "archiveTemplate"
+      ],
+      "given": "a template for Polish legal entities",
+      "when": "HR copies it and archives the original",
+      "then": "the copy has no rules, revision 1 and its name ends in (copy), (Kopie), (kopia) and (kopi); the original is kept as archived"
+    },
+    {
+      "id": "S6",
+      "rule": "R6",
+      "covers": [
+        "deleteGroup"
+      ],
+      "given": "a group a template names and a group no template names",
+      "when": "HR deletes both",
+      "then": "the first is refused and the second is deleted"
+    },
+    {
+      "id": "S7",
+      "rule": "R7",
+      "covers": [
+        "archiveStep",
+        "saveStep",
+        "setupCheck"
+      ],
+      "given": "a template using a step",
+      "when": "HR archives the step, then brings it back, then saves a step with a key containing a space and a mail step without a mail",
+      "then": "while archived the setup check names it; the two steps are refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R1",
+      "covers": [
+        "saveGroup",
+        "myAccess"
+      ],
+      "given": "a group with one member and a colleague given the role HR (onboarding)",
+      "when": "the colleague lists the groups, then loses the role and lists them again",
+      "then": "with the role they read the group and its members and myAccess says they are HR; without it they read nothing"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

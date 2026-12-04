@@ -32,6 +32,7 @@ them against the SDK of the same commit.
 | [`approvals`](approvals/README.md) | Approvals: requests other apps send for approval, steps per app and kind with managers and team leads from HR Core, roles, delegations, reminders and escalation on working days, one inbox and a revision-safe trail; defines and holds `approval@1` (ADR 0009); held back; experimental |
 | [`leave`](leave/README.md) | Leave: leave, sickness and other absences with the law of each legal entity's country from country rule packs (Germany and Poland first); will hold `absence@1`; being built (OPEN-187); held back; experimental |
 | [`time`](time/README.md) | Time: working time per employment by the law of the legal entity's country (country packs for Germany and Poland, dated values and scenarios): clock and timesheet with start and end, warnings that never block, approvals of exceptions through Approvals, the overtime account with time off in lieu for Leave (holds `overtime-account@1`), the month close and the payroll export, retention by country; held back; experimental |
+| [`onboarding`](onboarding/README.md) | Onboarding: the people HR Core hires, from the hire to their first weeks; a step engine shared with Offboarding (`engine/`, identical copies checked by `scripts/essentials/engine-copies.mjs`); being built (OPEN-203); held back; experimental |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in
