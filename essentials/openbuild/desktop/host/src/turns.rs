@@ -59,11 +59,26 @@ pub fn refusal(e: &ApiError) -> String {
             "Denne appen finnes ikke (lenger) i dette arbeidsområdet.",
         )
         .to_string(),
+        // The platform's reasons (apps/web/src/lib/openbuild/errors.ts).
+        ApiError::Status(409, msg) if msg.starts_with("This app was installed from the App Store") => t(
+            "This app comes from the App Store. To change it, make your own copy first: open it in OpenBase.one and choose Customize on its store page.",
+            "Ta aplikacja pochodzi z App Store. Aby ją zmienić, najpierw utwórz własną kopię: otwórz ją w OpenBase.one i wybierz Dostosuj na jej stronie w sklepie.",
+            "Diese App kommt aus dem App Store. Um sie zu ändern, erstelle zuerst eine eigene Kopie: Öffne sie in OpenBase.one und wähle auf ihrer Store-Seite Anpassen.",
+            "Denne appen kommer fra App Store. For å endre den må du først lage din egen kopi: åpne den i OpenBase.one og velg Tilpass på butikksiden.",
+        )
+        .to_string(),
+        ApiError::Status(409, msg) if msg.starts_with("This session is being worked on elsewhere") || msg.starts_with("This claim") => t(
+            "Your previous message on this app is still being worked on, here or on another computer. Try again in a moment.",
+            "Twoja poprzednia wiadomość dotycząca tej aplikacji jest jeszcze przetwarzana, tutaj albo na innym komputerze. Spróbuj ponownie za chwilę.",
+            "Deine vorige Nachricht zu dieser App wird noch bearbeitet, hier oder auf einem anderen Computer. Versuch es gleich noch einmal.",
+            "Den forrige meldingen din om denne appen behandles fortsatt, her eller på en annen datamaskin. Prøv igjen om et øyeblikk.",
+        )
+        .to_string(),
         ApiError::Status(409, _) => t(
-            "This app is being built right now, in OpenBase.one or on another computer. Try again when that is done.",
-            "Ta aplikacja jest właśnie budowana, w OpenBase.one albo na innym komputerze. Spróbuj ponownie, gdy to się skończy.",
-            "An dieser App wird gerade gebaut, in OpenBase.one oder auf einem anderen Computer. Versuch es wieder, wenn das fertig ist.",
-            "Denne appen bygges akkurat nå, i OpenBase.one eller på en annen datamaskin. Prøv igjen når det er ferdig.",
+            "This app is being built right now: by someone else, or by you in OpenBase.one. Try again when that is done, or stop that build in OpenBase.one.",
+            "Ta aplikacja jest właśnie budowana: przez kogoś innego albo przez Ciebie w OpenBase.one. Spróbuj ponownie, gdy to się skończy, albo zatrzymaj tamtą budowę w OpenBase.one.",
+            "An dieser App wird gerade gebaut: von jemand anderem oder von dir in OpenBase.one. Versuch es wieder, wenn das fertig ist, oder stoppe das Bauen dort in OpenBase.one.",
+            "Denne appen bygges akkurat nå: av noen andre, eller av deg i OpenBase.one. Prøv igjen når det er ferdig, eller stopp byggingen i OpenBase.one.",
         )
         .to_string(),
         other => other.to_string(),
@@ -134,6 +149,17 @@ mod tests {
         assert_eq!(turn.turn.generation, 2);
         assert_eq!(turn.session.model, "claude-opus-5-5");
         assert_eq!(turn.tenant.slug, "acme");
+    }
+
+    #[test]
+    fn each_refusal_has_its_own_words() {
+        let say = |msg: &str| refusal(&ApiError::Status(409, msg.to_string()));
+        let library = say("This app was installed from the App Store; customize it first");
+        let busy = say("Someone is already building this app");
+        let elsewhere = say("This session is being worked on elsewhere");
+        assert_ne!(library, busy);
+        assert_ne!(busy, elsewhere);
+        assert_eq!(say("This claim is no longer valid"), elsewhere);
     }
 
     #[test]
