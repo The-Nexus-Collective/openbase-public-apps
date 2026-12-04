@@ -35,22 +35,55 @@ roles on a run.
 `tests/engine.test.ts` tests the engine with plain data; Offboarding carries
 the same file.
 
-## What HR does
+## What people do
 
-- **Setup** (`/`, HR (onboarding)): the templates in order with their rules
-  and revision, the step library and the groups, and the setup check: texts
-  missing in a platform language, steps without items, mails without
-  recipients, unknown placeholders, empty groups, archived steps in use.
-- Steps, groups and templates are saved through actions (`saveStep`,
-  `saveGroup`, `saveTemplate`, `copyTemplate`, `archiveTemplate`,
-  `archiveStep`, `deleteGroup`), also by the assistant. A template is refused
-  when a step it names is missing, a key is used twice, it waits for a step
-  it does not have, or it leaves out a pack's legal step without a reason.
+- **Onboardings** (`/`, `/runs`, HR (onboarding) and managers): the runs the
+  reader may see with progress and late steps, by state, with a CSV export.
+- **An onboarding** (`/runs/:id`): its steps with due day, status and who is
+  responsible, whether it is ready to start (blocking steps still open), the
+  buddy and mentor (HR and the manager name them, O6), and closing it (HR;
+  open legal steps need a reason, O10).
+- **A step** (`/steps/:id`): what it shows of the new hire (copied values,
+  O5) and its items to answer: checkboxes, text, URLs, dates, choices,
+  uploads, HR Core details to confirm. Saved any number of times, completed
+  once every required item is answered; a manual mail is sent from here.
+- **My tasks** (`/tasks`): the reader's open steps, and their own onboarding.
+- **The tab on HR Core's person page** (`record:employee@1`, ADR 0010): the
+  person's runs the reader may see; HR starts one there. Onboarding is also a
+  section of HR Core's navigation (`nav:employee@1`, ADR 0040).
+- **Setup** (`/setup`, HR (onboarding)): templates with rules, steps in order
+  with responsible people, deadline and blocking; the step library; groups;
+  every text per language; copy, archive, apply to open runs; the setup check.
 
-Coming in the next steps of OPEN-203: runs on HR Core's `hired`, the person's
-and the responsible people's views, mails, reminders and the digest, the tab
-on HR Core's person page and the list; the time before the start as a guest
-(O3); the German and Polish packs; the hand-offs to Payroll data, HR Core's
+## How it works
+
+- **A run starts** on HR Core's `employment@1` `hired` with the first template
+  whose rules match (legal entity, country, relationship, location, team; O7),
+  or by hand, from the tab or in bulk. It copies the template's steps (O9)
+  with their due days from the start, the first working day (weekends
+  skipped) or the hire, and the people their roles stand for. One open run
+  per employment; a rehire is a new employment and a new run.
+- **Who sees what** (O5, O19): HR (onboarding) everything; the new hire,
+  their manager, buddy and mentor the run (`readers`); responsible people
+  their steps with the copied values they need; the new hire never HR's own
+  steps; nobody else anything. Only HR closes or cancels a run.
+- **Changes** (O8): HR Core's `changed` moves open deadlines and gives the
+  manager's steps to a new manager; an account found makes the person
+  responsible for their own steps; `left` cancels an open run. A template
+  change reaches open runs only when HR applies it, and never done steps or
+  steps changed for one person (O9).
+- **Mails** (§3): on the due day (a timer), when earlier steps are finished,
+  or by hand. The new hire gets a mail at the work email HR Core holds; the
+  app sends it from a shared mailbox an admin gave it (Admin, Mail), and HR
+  is told when there is none. Everyone else named gets the mail as a
+  notification in their language: the app never learns members' addresses.
+- **Reminders** (O14): every morning, once from the template's lead days
+  before a deadline (7 by default) and every few days while overdue (7);
+  every Monday a digest per responsible person. Overdue steps leave both
+  after three months, legal steps never.
+
+Coming in the next steps of OPEN-203: the time before the start as a guest
+(O3), the German and Polish packs, the hand-offs to Payroll data, HR Core's
 personnel file and Leave.
 
 ## Roles

@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Checkbox, Dialog, EmptyState, Page, PersonSelect, Progress, Section, SegmentedControl, Stack, Table, Text, TextField, saveFileDialog, useNavigate } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import type { Key } from '../../shared/strings'
+import { attempt, useAccess, useT } from '../i18n'
+import type { RunDetail, RunView, StepView } from '../views'
+import { STATUS_TONE } from '../views'
+
+/** The onboardings the reader may see (§8, O13): HR all, managers their reports'. */
+export function RunsPage() {
+  const { t, date } = useT()
+  const navigate = useNavigate()
+  const [state, setState] = useState<'open' | 'closed' | 'cancelled'>('open')
+  const [lateOnly, setLateOnly] = useState(false)
+  const res = useReadAction<{ items: RunView[]; hr: boolean }>(app, 'listRuns', { state, ...(lateOnly ? { late: true } : {}) }, { collections: ['runs'] })
+  const exporter = useAction<{ csv: string }>(app, 'exportRuns')
+  const client = useClient(app)
+  const runs = res.data?.items ?? []
+  return (
+    <Page title={t('onboardings')} icon="clipboard-check">
+      <Stack gap="md">
+        <Stack direction="horizontal" gap="md" align="center" wrap>
+          <SegmentedControl value={state} onChange={(v) => setState(v as typeof state)} options={(['open', 'closed', 'cancelled'] as const).map((s) => ({ value: s, label: t(`run_${s}` as Key) }))} />
+          <Checkbox label={t('lateOnly')} checked={lateOnly} onChange={setLateOnly} />
+          <Button
+            variant="ghost"
+            icon="download"
+            onPress={() =>
+              void attempt(t, async () => {
+                const out = await exporter.run({ state })
+                const target = out ? await saveFileDialog({ name: 'onboardings.csv' }) : null
+                if (out && target) await client.files.save(new Blob([out.csv], { type: 'text/csv;charset=utf-8' }), target)
+              })
+            }
+          >
+            {t('export')}
+          </Button>
+        </Stack>
+        {runs.length ? (
+          <Table
+            columns={[
+              { key: 'name', label: t('person') },
+              { key: 'start', label: t('startDate'), width: 'sm' },
+              { key: 'progress', label: t('progress'), width: 'sm' },
+              { key: 'late', label: t('late'), width: 'sm' },
+            ]}
+            rows={runs.map((r) => ({ id: r.id, name: r.name, start: r.start ? date(r.start) : '', progress: `${r.finished}/${r.total}`, late: r.late || '' }))}
+            rowPath="/runs/{id}"
+            onRowPress={(id) => navigate(`/runs/${id}`)}
+          />
+        ) : (
+          <EmptyState icon="clipboard-check" title={t('noRuns')} description={res.data?.hr ? t('noRunsHint') : undefined} />
+        )}
+      </Stack>
+    </Page>
+  )
+}
+
+/** The steps of one run in order, each opening its page. */
+export function StepsTable({ steps }: { steps: StepView[] }) {
+  const { t, tx, date } = useT()
+  const navigate = useNavigate()
+  return (
+    <Table
+      columns={[
+        { key: 'name', label: t('step') },
+        { key: 'due', label: t('due'), width: 'sm' },
+        { key: 'status', label: t('status'), width: 'sm', type: 'badge', tones: Object.fromEntries(Object.entries(STATUS_TONE).map(([k, v]) => [t(`status_${k}` as Key), v])) },
+        { key: 'people', label: t('responsible'), type: 'people' },
+      ]}
+      rows={steps.map((s) => ({ id: s.id, name: `${tx(s.name)}${s.legal ? ` · ${s.legal}` : ''}${s.blocks ? ` · ${t('blocksStart')}` : ''}`, due: s.due ? date(s.due) : '', status: t(`status_${s.status}` as Key), people: s.people }))}
+      rowPath="/steps/{id}"
+      onRowPress={(id) => navigate(`/steps/${id}`)}
+    />
+  )
+}
+
+export function RunPage({ params }: { params: Record<string, string> }) {
+  const { t, date } = useT()
+  const { hr } = useAccess()
+  const res = useReadAction<RunDetail>(app, 'getRun', { run: params.id }, { collections: ['runs', 'steps'] })
+  const close = useAction(app, 'closeRun')
+  const setPeople = useAction(app, 'setRunPeople')
+  const [closing, setClosing] = useState(false)
+  const [reason, setReason] = useState('')
+  const d = res.data
+  if (!d) return <Page title={t('onboarding')} icon="clipboard-check">{!res.loading && <EmptyState icon="lock" title={t('runNotFound')} />}</Page>
+  const { run } = d
+  const mayName = hr || false
+  return (
+    <Page title={run.name} subtitle={run.start ? t('startsOn', { date: date(run.start) }) : undefined} icon="clipboard-check">
+      <Stack gap="md">
+        {run.state === 'open' && (d.readyToStart ? <Banner tone="success" title={t('readyToStart')} /> : <Banner tone="warning" title={t('notReadyToStart')}>{t('notReadyHint', { n: d.blocking.length })}</Banner>)}
+        {run.state !== 'open' && <Banner tone="info" title={t(`run_${run.state}` as Key)}>{run.reason === 'employment-ended' ? t('endedReason') : (run.reason ?? '')}</Banner>}
+        <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />
+        <Section title={t('people')}>
+          <Stack gap="sm">
+            {(mayName || run.supervisor) && (
+              <>
+                <PersonSelect app={app} label={t('buddy')} value={run.buddy} disabled={run.state !== 'open'} onChange={(p) => void attempt(t, () => setPeople.run({ run: run.id, buddy: p || null, mentor: run.mentor }))} />
+                <PersonSelect app={app} label={t('mentor')} value={run.mentor} disabled={run.state !== 'open'} onChange={(p) => void attempt(t, () => setPeople.run({ run: run.id, buddy: run.buddy, mentor: p || null }))} />
+              </>
+            )}
+          </Stack>
+        </Section>
+        <Section title={t('steps', { count: d.steps.length })}>
+          <StepsTable steps={d.steps} />
+        </Section>
+        {hr && run.state === 'open' && (
+          <Stack direction="horizontal" gap="sm">
+            <Button variant="secondary" onPress={() => setClosing(true)}>{t('closeRun')}</Button>
+          </Stack>
+        )}
+        <Dialog
+          open={closing}
+          title={t('closeRun')}
+          onClose={() => setClosing(false)}
+          actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await close.run({ run: run.id, reason: reason || null }); setClosing(false) })}>{t('closeRun')}</Button>}
+        >
+          <Stack gap="sm">
+            {d.legal.length > 0 && <Text>{t('legalOpenHint', { n: d.legal.length })}</Text>}
+            <TextField label={t('reason')} multiline value={reason} onChange={setReason} />
+          </Stack>
+        </Dialog>
+      </Stack>
+    </Page>
+  )
+}
+
+/** The reader's open steps and their own onboarding (§2.2, §12.3). */
+export function TasksPage() {
+  const { t } = useT()
+  const navigate = useNavigate()
+  const res = useReadAction<{ steps: StepView[]; own: RunView[] }>(app, 'myTasks', {}, { collections: ['steps', 'runs'] })
+  const steps = res.data?.steps ?? []
+  const own = res.data?.own ?? []
+  return (
+    <Page title={t('myTasks')} icon="check-circle">
+      <Stack gap="md">
+        {own.map((r) => (
+          <Section key={r.id} title={t('yourOnboarding')}>
+            <Progress value={r.total ? Math.round((r.finished * 100) / r.total) : 100} label={`${r.finished}/${r.total}`} />
+            <Button variant="secondary" onPress={() => navigate(`/runs/${r.id}`)}>{t('open')}</Button>
+          </Section>
+        ))}
+        {steps.length ? <StepsTable steps={steps} /> : <EmptyState icon="check-circle" title={t('noTasks')} />}
+      </Stack>
+    </Page>
+  )
+}
+
+export function HomePage() {
+  const { hr, loading } = useAccess()
+  if (loading) return null
+  return hr ? <RunsPage /> : <TasksPage />
+}

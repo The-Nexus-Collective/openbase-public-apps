@@ -12,3 +12,68 @@ export const all = (s: string) => ({ en: s, de: `${s} (de)`, pl: `${s} (pl)`, nb
 let n = 0
 /** A name no other test uses. */
 export const unique = (s: string) => `${s} ${++n}-${Math.random().toString(36).slice(2, 7)}`
+
+export const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+
+export async function settle(): Promise<void> {
+  const res = await hr.triggers.settle()
+  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+}
+
+type HireInput = { start: string; country?: 'DE' | 'PL' | 'NL'; account?: string | null; relationship?: string; manager?: 'manager' | 'colleague'; workEmail?: string | null }
+
+/**
+ * HR Core as fake holders for one hire: a German, a Polish and a Dutch legal
+ * entity, the new hire (with an account or without), two possible managers and
+ * the employment. Each call replaces the holders, so a test sets every hire it
+ * needs at once.
+ */
+export async function hrCore(hires: HireInput[]) {
+  const { fakeHolder } = await import('@openbase/app-sdk/testing')
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE' }, { name: 'Acme sp. z o.o.', country: 'PL' }, { name: 'Acme B.V.', country: 'NL' }] })
+  const [de, pl, nl] = entities.refs as [string, string, string]
+  const byCountry = { DE: de, PL: pl, NL: nl }
+  await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })
+  const employees = await fakeHolder('employee@1', {
+    records: [
+      { firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
+      { firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
+      ...hires.map((h, i) => ({ firstName: `New${i}`, lastName: 'Hire', account: h.account === undefined ? people.employee.id : h.account, workEmail: h.workEmail === undefined ? `new${i}@acme.test` : h.workEmail })),
+    ],
+  })
+  const [manager, colleague, ...newHires] = employees.refs as [string, string, ...string[]]
+  const records = hires.map((h, i) => ({
+    id: crypto.randomUUID(),
+    employee: newHires[i],
+    legalEntity: byCountry[h.country ?? 'DE'],
+    startDate: h.start,
+    relationship: h.relationship ?? 'employee',
+    manager: h.manager === 'colleague' ? colleague : manager,
+    jobTitle: 'Engineer',
+  }))
+  const employments = await fakeHolder('employment@1', { records }).catch((e: { issues?: string[] }) => { throw new Error(JSON.stringify(e.issues)) })
+  return { de, pl, nl, employees, employments, newHires, refs: employments.refs as string[], records }
+}
+
+/** A template for a country with three steps: the laptop by HR, the safety instruction by the manager, a mail to the new hire. */
+export async function officeTemplate(rule: Record<string, string>, extra: Record<string, unknown> = {}) {
+  const laptop = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Laptop')), items: [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }] })).id
+  const safety = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all('Safety instruction'), items: [{ key: 'given', type: 'date', label: all('Given on'), required: true }] })).id
+  const hello = (await hr.action<{ id: string }>('saveStep', {
+    kind: 'mail',
+    name: all('Hello'),
+    mail: { mode: 'onDue', subject: all('Welcome {{firstName}}'), body: all('See you on {{startDate}} in {{location}}.'), to: [{ role: 'person' }, { role: 'manager' }] },
+  })).id
+  const t = await hr.action<{ id: string }>('saveTemplate', {
+    name: all(unique('Office')),
+    position: 0,
+    rules: [rule],
+    steps: [
+      { key: 'laptop', step: laptop, responsible: [{ role: 'hr' }], deadline: { anchor: 'start', offset: -3, unit: 'days' } },
+      { key: 'safety', step: safety, responsible: [{ role: 'manager' }], deadline: { anchor: 'firstWork', offset: 0, unit: 'days' }, blocks: true },
+      { key: 'hello', step: hello, responsible: [], deadline: { anchor: 'start', offset: -7, unit: 'days' } },
+    ],
+    ...extra,
+  })
+  return { template: t.id, laptop, safety, hello }
+}

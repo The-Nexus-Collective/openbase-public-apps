@@ -43,14 +43,18 @@ export function resolveOne(r: Responsible, people: RunPeople): string[] {
 }
 
 /**
- * Everyone a step is given to, each once (§4). Every one of them gets the task and
- * one completing it is enough (§1.3). When nobody is left (no manager, an empty
- * group), the step falls to HR, so no step is left without someone responsible.
+ * Everyone a step is given to, each once (§4), and the workspace teams named
+ * (`team` entries), which the app grants through a teams field and tells
+ * through `ctx.notify({ teams })`: an app never learns a team's members.
+ * Every one of them gets the task and one completing it is enough (§1.3).
+ * When nobody is left (no manager, an empty group), the step falls to HR, so
+ * no step is left without someone responsible.
  */
-export function resolveResponsible(list: readonly Responsible[], people: RunPeople): { people: string[]; fallback: boolean } {
+export function resolveResponsible(list: readonly Responsible[], people: RunPeople): { people: string[]; teams: string[]; fallback: boolean } {
   const out = [...new Set(list.flatMap((r) => resolveOne(r, people)))]
-  if (out.length) return { people: out, fallback: false }
-  return { people: [...new Set(people.hr)], fallback: list.length > 0 }
+  const teams = [...new Set(list.flatMap((r) => (r.role === 'team' && !people.teams?.[r.ref] ? [r.ref] : [])))]
+  if (out.length || teams.length) return { people: out, teams, fallback: false }
+  return { people: [...new Set(people.hr)], teams: [], fallback: list.length > 0 }
 }
 
 /** Whether a step's responsible people depend on the run's manager, so a manager change resolves them again. */

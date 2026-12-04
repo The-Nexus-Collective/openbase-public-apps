@@ -1,0 +1,59 @@
+import { defineTrigger } from '@openbase/app-sdk/server'
+import app from '../openbase.app'
+import { waitingFor, type Mail } from '../engine'
+import { listAll, type Ctx } from './model'
+import { finishMail } from './notices'
+import { refreshRun, startRun, stepsOf, syncRun, toRunStep, today } from './runs'
+
+/** HR Core recorded a hire (O8): the run starts with the first template whose rules match (O7). */
+export const onHired = defineTrigger(app, { on: { contract: 'employment@1', event: 'hired' }, as: 'app', description: 'Starts the onboarding of a new hire' }, async (event, ctx) => {
+  if (event.kind !== 'contract' || !event.ref) return
+  await startRun(ctx, event.ref, null, today())
+})
+
+/** A moved start, a new manager or another job title reaches the open run (O8). */
+export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employment@1', event: 'changed' }, as: 'app', description: 'Moves deadlines and responsible people with the employment' }, async (event, ctx) => {
+  if (event.kind !== 'contract' || !event.ref) return
+  for (const run of await listAll(ctx, 'runs', { employment: event.ref, state: 'open' })) await syncRun(ctx, run)
+})
+
+/** The person got an account or another work email: their own steps and mails follow. */
+export const onEmployeeChanged = defineTrigger(app, { on: { contract: 'employee@1', event: 'changed' }, as: 'app', description: 'Gives the new hire their own steps once they have an account' }, async (event, ctx) => {
+  if (event.kind !== 'contract' || !event.ref) return
+  for (const run of await listAll(ctx, 'runs', { employee: event.ref, state: 'open' })) await syncRun(ctx, run)
+})
+
+/** A hire withdrawn or an employment ended while its onboarding was open: the run is cancelled; done steps stay as evidence. */
+export const onEmploymentLeft = defineTrigger(app, { on: { contract: 'employment@1', event: 'left' }, as: 'app', description: 'Cancels the onboarding of an employment that ended' }, async (event, ctx) => {
+  if (event.kind !== 'contract' || !event.ref) return
+  for (const run of await listAll(ctx, 'runs', { employment: event.ref, state: 'open' })) {
+    for (const s of await stepsOf(ctx, run.id)) await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${s.id}` })
+    await ctx.db.collection('runs').transition(run.id, 'cancel', { expectedVersion: run.version, data: { closedAt: new Date().toISOString(), closedBy: null, reason: 'employment-ended' } })
+  }
+})
+
+/**
+ * After a step changed: the run's counts, its closing once every step is done
+ * or skipped, and mails sent "when previous steps are completed" (§3).
+ */
+export async function afterStep(ctx: Ctx, runId: string): Promise<void> {
+  const run = await ctx.db.collection('runs').get(runId)
+  if (!run || run.state !== 'open') return
+  const steps = await stepsOf(ctx, run.id)
+  const all = steps.map(toRunStep)
+  for (const s of steps) {
+    const mail = s.mail as Mail | null
+    if (s.state !== 'open' || mail?.mode !== 'afterSteps' || s.sentAt) continue
+    // Without steps named, a mail waits for every step before it.
+    const own = toRunStep(s)
+    const after = own.after?.length ? own : { after: steps.filter((x) => (x.position ?? 0) < (s.position ?? 0)).map((x) => x.key) }
+    if (!waitingFor(after, all).length) await finishMail(ctx, s, run)
+  }
+  await refreshRun(ctx, run.id)
+}
+
+export const onStepChanged = defineTrigger(app, { on: { collection: 'steps', event: 'updated' }, as: 'app', description: 'Keeps the onboarding’s progress and sends mails that wait for other steps' }, async (event, ctx) => {
+  if (event.kind !== 'record') return
+  const step = await ctx.db.collection('steps').get(event.recordId)
+  if (step) await afterStep(ctx, step.run)
+})

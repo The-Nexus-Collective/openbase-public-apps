@@ -1,5 +1,5 @@
 // Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/engine-copies.mjs.
-import { defineCollection, f, type AccessRules, type AnyField } from '@openbase/app-sdk'
+import { defineCollection, f, type AccessRules, type AnyField, type Principal } from '@openbase/app-sdk'
 import { STEP_STATES } from './types'
 
 /** Run states: open while steps are worked on, closed when HR or the last step closes it, cancelled when its reason went away (a withdrawn hire or exit). */
@@ -17,6 +17,8 @@ export type EngineAccess = {
   runs: AccessRules
   /** The steps of runs: readable by the people they name through `field:people` (O5). */
   steps: AccessRules
+  /** Who may close or cancel a run, also through the data API: HR, never every writer of the run. */
+  close: Principal[]
 }
 
 /**
@@ -80,8 +82,8 @@ export function engineCollections<R extends Record<string, AnyField>>(o: { kinds
       field: 'state',
       initial: 'open',
       transitions: {
-        close: { from: ['open'], to: 'closed', label: 'Close', by: [...o.access.runs.write], sets: ['closedAt', 'closedBy', 'reason'] },
-        cancel: { from: ['open'], to: 'cancelled', label: 'Cancel', by: [...o.access.runs.write], sets: ['closedAt', 'closedBy', 'reason'] },
+        close: { from: ['open'], to: 'closed', label: 'Close', by: [...o.access.close], sets: ['closedAt', 'closedBy', 'reason'] },
+        cancel: { from: ['open'], to: 'cancelled', label: 'Cancel', by: [...o.access.close], sets: ['closedAt', 'closedBy', 'reason'] },
       },
       final: ['closed', 'cancelled'],
     },
@@ -95,10 +97,14 @@ export function engineCollections<R extends Record<string, AnyField>>(o: { kinds
       template: f.ref('templates', { onDelete: 'restrict', label: 'Template' }),
       templateRevision: f.number({ integer: true, min: 1, label: 'Template revision', description: 'The template’s record version the steps were copied from (O9).' }),
       anchors: f.json({ label: 'Anchors', description: 'The days deadlines count from, by name.' }),
+      reminders: f.json({ label: 'Reminders', description: 'The template’s { lead, every } when the run started (O14).' }),
       facts: f.json({ label: 'Facts', description: 'The facts templates match on (legal entity, country, relationship, location, team).' }),
       values: f.json({ label: 'Copied values', description: 'What steps show of the person: name, start, job title, location, work email (O5). Gone with the run.' }),
       readers: f.people({ label: 'Can see', description: 'People who see the whole run besides HR: the manager, in Onboarding the person and buddy.' }),
       hr: f.people({ label: 'HR', description: 'HR for this run’s legal entity (O19).' }),
+      total: f.number({ integer: true, min: 0, label: 'Steps' }),
+      finished: f.number({ integer: true, min: 0, label: 'Steps done or skipped' }),
+      late: f.number({ integer: true, min: 0, label: 'Steps late', description: 'As of the last change or the night.' }),
       state: f.enum(RUN_STATES, { required: true, label: 'State' }),
       closedAt: f.datetime({ label: 'Closed at' }),
       closedBy: f.person({ label: 'Closed by' }),
@@ -124,6 +130,8 @@ export function engineCollections<R extends Record<string, AnyField>>(o: { kinds
       legal: f.string({ maxLength: 40, label: 'Legal step' }),
       responsible: f.json({ label: 'Responsible', description: 'As the template named them: roles, teams, groups, people.' }),
       people: f.people({ label: 'Responsible people', description: 'Who the roles stand for now; they read and complete the step (O5).' }),
+      teams: f.teams({ label: 'Responsible teams', description: 'Workspace teams named as responsible; their members read and complete the step.' }),
+      readers: f.people({ label: 'Can see', description: 'People who see the step without being responsible: the run’s readers, as the app decides (O19).' }),
       deadline: f.json({ label: 'Deadline', description: '{ anchor, offset, unit } or { fixed }.' }),
       due: f.date({ label: 'Due' }),
       after: f.json({ label: 'After', description: 'Keys of steps this one waits for.' }),

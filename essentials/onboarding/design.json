@@ -1,5 +1,5 @@
 {
-  "summary": "Onboarding takes a company's new hires from the hire in HR Core to their first weeks. It shares one step engine with Offboarding (O1): a library of steps (general steps with items, mails, documents to sign, legal steps from a country pack, the welcome and the guest invite), groups of people, and templates that list steps with their responsible people (the person, their manager, HR, a team, a group, a named person, the buddy and the mentor) and deadlines counted from the start, the first working day or the hire. A template's rules choose it for a new run, the first match winning (O7). Every saved change raises a template's revision; runs keep their own copy of the steps and change only when HR applies a revision (O9). A setup check names what is missing: texts in every language, items, recipients, members of groups, known placeholders, and legal steps left out without a reason (O10). HR (onboarding) keeps the setup; workspace admins have the role by default. Later steps add the runs on HR Core's hired event, the time before the start as a guest, mails, reminders and the digest, the person-page tab, the list, and the German and Polish packs.",
+  "summary": "Onboarding takes a company's new hires from the hire in HR Core to their first weeks. It shares one step engine with Offboarding (O1): a library of steps (general steps with items, mails, documents to sign, legal steps from a country pack, the welcome and the guest invite), groups of people, and templates that list steps with their responsible people (the person, their manager, HR, a team, a group, a named person, the buddy and the mentor) and deadlines counted from the start, the first working day or the hire. A template's rules choose it for a new run, the first match winning (O7). Every saved change raises a template's revision; runs keep their own copy of the steps and change only when HR applies a revision (O9). A setup check names what is missing: texts in every language, items, recipients, members of groups, known placeholders, and legal steps left out without a reason (O10). HR (onboarding) keeps the setup; workspace admins have the role by default. A run starts on HR Core's hired event with the first template whose rules match, or by hand; it copies the template's steps with their due days and the people their roles stand for, and copies of the values the steps need (name, start, job title, location, work email), so responsible people see only their steps. A moved start moves open deadlines, a new manager takes over the manager's steps, an ended employment cancels the run. Responsible people answer and complete their steps; HR skips with a reason, changes a step for one person, adds steps, applies a newer template version to open runs, and closes runs (open legal steps need a reason). Mails go to the new hire's work email and to everyone else as notifications in their language. Every morning people are reminded of steps due within a week or overdue, every Monday they get a digest. The new hire, their manager, buddy and mentor see the run; a tab on HR Core's person page and HR's list show runs with progress. Later steps add the time before the start as a guest and the German and Polish packs.",
   "collections": {
     "library": {
       "label": "Step library",
@@ -153,6 +153,415 @@
           "description": "Members only; a person who left drops out when their membership ends."
         }
       }
+    },
+    "runs": {
+      "label": "Runs",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "person",
+        "read": [
+          "role:hr",
+          "app",
+          "owner",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:supervisor"
+        ]
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "close": {
+            "from": [
+              "open"
+            ],
+            "to": "closed",
+            "label": "Close",
+            "by": [
+              "role:hr",
+              "app"
+            ],
+            "sets": [
+              "closedAt",
+              "closedBy",
+              "reason"
+            ]
+          },
+          "cancel": {
+            "from": [
+              "open"
+            ],
+            "to": "cancelled",
+            "label": "Cancel",
+            "by": [
+              "role:hr",
+              "app"
+            ],
+            "sets": [
+              "closedAt",
+              "closedBy",
+              "reason"
+            ]
+          }
+        },
+        "final": [
+          "closed",
+          "cancelled"
+        ]
+      },
+      "fields": {
+        "person": {
+          "type": "person",
+          "label": "Person",
+          "description": "The person’s account, or their guest account before it (O3)."
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employee",
+          "description": "The employee@1 ref."
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref; one open run per employment."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country",
+          "description": "Of the legal entity; picks the country pack."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300,
+          "search": true,
+          "label": "Name",
+          "description": "The person’s name as HR Core gave it, copied for the people the run names (O5)."
+        },
+        "template": {
+          "type": "ref",
+          "collection": "templates",
+          "onDelete": "restrict",
+          "label": "Template"
+        },
+        "templateRevision": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "label": "Template revision",
+          "description": "The template’s record version the steps were copied from (O9)."
+        },
+        "anchors": {
+          "type": "json",
+          "label": "Anchors",
+          "description": "The days deadlines count from, by name."
+        },
+        "reminders": {
+          "type": "json",
+          "label": "Reminders",
+          "description": "The template’s { lead, every } when the run started (O14)."
+        },
+        "facts": {
+          "type": "json",
+          "label": "Facts",
+          "description": "The facts templates match on (legal entity, country, relationship, location, team)."
+        },
+        "values": {
+          "type": "json",
+          "label": "Copied values",
+          "description": "What steps show of the person: name, start, job title, location, work email (O5). Gone with the run."
+        },
+        "readers": {
+          "type": "people",
+          "label": "Can see",
+          "description": "People who see the whole run besides HR: the manager, in Onboarding the person and buddy."
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR",
+          "description": "HR for this run’s legal entity (O19)."
+        },
+        "total": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps"
+        },
+        "finished": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps done or skipped"
+        },
+        "late": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps late",
+          "description": "As of the last change or the night."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "closed",
+            "cancelled"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "closedAt": {
+          "type": "datetime",
+          "label": "Closed at"
+        },
+        "closedBy": {
+          "type": "person",
+          "label": "Closed by"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Reason",
+          "description": "Why it was cancelled, or closed with legal steps open (O10)."
+        },
+        "buddy": {
+          "type": "person",
+          "label": "Buddy",
+          "description": "Shown to the new hire and in the welcome; may be responsible for steps; no HR Core rights, never an approver (O6)."
+        },
+        "mentor": {
+          "type": "person",
+          "label": "Mentor",
+          "description": "As the buddy (O6)."
+        },
+        "supervisor": {
+          "type": "person",
+          "label": "Manager",
+          "description": "The manager’s account, from employment@1.manager."
+        }
+      }
+    },
+    "steps": {
+      "label": "Steps of runs",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:people",
+          "field:teams",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:people",
+          "field:teams",
+          "field:readers"
+        ]
+      },
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "runs",
+          "required": true,
+          "label": "Run"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Key",
+          "description": "The template step it was copied from (O9)."
+        },
+        "step": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Library step"
+        },
+        "position": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Order"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "general",
+            "mail",
+            "sign",
+            "legal",
+            "welcome",
+            "guest"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "name": {
+          "type": "json",
+          "required": true,
+          "label": "Name"
+        },
+        "items": {
+          "type": "json",
+          "label": "Items"
+        },
+        "mail": {
+          "type": "json",
+          "label": "Mail"
+        },
+        "legal": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Legal step"
+        },
+        "responsible": {
+          "type": "json",
+          "label": "Responsible",
+          "description": "As the template named them: roles, teams, groups, people."
+        },
+        "people": {
+          "type": "people",
+          "label": "Responsible people",
+          "description": "Who the roles stand for now; they read and complete the step (O5)."
+        },
+        "teams": {
+          "type": "teams",
+          "label": "Responsible teams",
+          "description": "Workspace teams named as responsible; their members read and complete the step."
+        },
+        "readers": {
+          "type": "people",
+          "label": "Can see",
+          "description": "People who see the step without being responsible: the run’s readers, as the app decides (O19)."
+        },
+        "deadline": {
+          "type": "json",
+          "label": "Deadline",
+          "description": "{ anchor, offset, unit } or { fixed }."
+        },
+        "due": {
+          "type": "date",
+          "label": "Due"
+        },
+        "after": {
+          "type": "json",
+          "label": "After",
+          "description": "Keys of steps this one waits for."
+        },
+        "blocks": {
+          "type": "boolean",
+          "label": "Blocks",
+          "description": "\"Ready to start\" or \"Dismissal sent\" waits for it."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "done",
+            "skipped"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "answers": {
+          "type": "json",
+          "label": "Answers",
+          "description": "By item key."
+        },
+        "values": {
+          "type": "json",
+          "label": "Copied values",
+          "description": "What the responsible people need to know of the person (O5)."
+        },
+        "own": {
+          "type": "boolean",
+          "label": "Changed for this run",
+          "description": "HR changed it for this person alone; template changes pass it by (O9)."
+        },
+        "doneBy": {
+          "type": "person",
+          "label": "Done by"
+        },
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Reason",
+          "description": "Why it was skipped."
+        },
+        "remindedOn": {
+          "type": "date",
+          "label": "Last reminder"
+        },
+        "sentAt": {
+          "type": "datetime",
+          "label": "Mail sent at"
+        }
+      }
+    },
+    "uploads": {
+      "label": "Uploads",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "step"
+        ]
+      },
+      "fields": {
+        "step": {
+          "type": "ref",
+          "collection": "steps",
+          "required": true,
+          "label": "Step"
+        },
+        "item": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Item"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg"
+          ],
+          "maxSizeMb": 20,
+          "label": "File"
+        },
+        "by": {
+          "type": "person",
+          "label": "Uploaded by"
+        }
+      }
     }
   },
   "roles": {
@@ -198,6 +607,106 @@
     "myAccess": {
       "effect": "read",
       "description": "Whether the caller is HR for onboarding."
+    },
+    "startOnboarding": {
+      "effect": "write",
+      "description": "Starts the onboarding of one employment with a named template or the first matching one; one open run per employment. HR (onboarding) only."
+    },
+    "closeRun": {
+      "effect": "write",
+      "description": "Closes an open run by hand; open legal steps need a reason. HR (onboarding) only."
+    },
+    "setRunPeople": {
+      "effect": "write",
+      "description": "Names the buddy and the mentor of a run. HR (onboarding) and the manager."
+    },
+    "editRunStep": {
+      "effect": "write",
+      "description": "Changes one open step of one run: responsible people, deadline, blocking; template changes then pass it by. HR (onboarding) only."
+    },
+    "addRunStep": {
+      "effect": "write",
+      "description": "Adds a library step to one open run. HR (onboarding) only."
+    },
+    "applyTemplate": {
+      "effect": "write",
+      "description": "Brings a template's open runs to its current version: open steps only, never done ones or ones changed for one person; legal removals need a reason. HR (onboarding) only."
+    },
+    "saveAnswers": {
+      "effect": "write",
+      "description": "Saves answers to an open step's items. Its responsible people and HR."
+    },
+    "completeStep": {
+      "effect": "write",
+      "description": "Completes an open step once its required items are answered. Its responsible people and HR."
+    },
+    "sendMail": {
+      "effect": "write",
+      "description": "Sends a manual mail step from the caller's mailbox and completes it. Its responsible people and HR."
+    },
+    "attachUpload": {
+      "effect": "write",
+      "description": "Adds a file to an upload item of an open step. Its responsible people and HR."
+    },
+    "skipStep": {
+      "effect": "write",
+      "description": "Skips an open step with a reason. HR (onboarding) only."
+    },
+    "reopenStep": {
+      "effect": "write",
+      "description": "Opens a done or skipped step of an open run again. HR (onboarding) only."
+    },
+    "listRuns": {
+      "effect": "read",
+      "description": "The runs the caller may see with progress and late steps, filtered by state, lateness, template and legal entity."
+    },
+    "getRun": {
+      "effect": "read",
+      "description": "One run with the steps the caller may see and whether it is ready to start."
+    },
+    "runsOf": {
+      "effect": "read",
+      "description": "The runs of one HR Core person the caller may see, for the tab on the person page."
+    },
+    "getStep": {
+      "effect": "read",
+      "description": "One step the caller may see, with its copied values and uploads."
+    },
+    "myTasks": {
+      "effect": "read",
+      "description": "The caller's open steps and their own onboarding."
+    },
+    "exportRuns": {
+      "effect": "read",
+      "description": "The runs the caller may see as CSV."
+    },
+    "changeTemplate": {
+      "effect": "write",
+      "description": "Gives one open run another template: open steps replaced, finished ones kept; legal removals need a reason. HR (onboarding) only."
+    },
+    "startOnboardings": {
+      "effect": "write",
+      "description": "Starts up to 200 onboardings at once. HR (onboarding) only."
+    },
+    "closeRuns": {
+      "effect": "write",
+      "description": "Closes up to 200 open runs with one reason. HR (onboarding) only."
+    }
+  },
+  "contracts": {
+    "asks": {
+      "employee@1": {
+        "for": "the new hire's name, account and work email, and the manager's account"
+      },
+      "employment@1": {
+        "for": "the hire that starts a run, its start, legal entity, relationship, location, team and managers, and its changes and end"
+      },
+      "legal-entity@1": {
+        "for": "the legal entity's name and the country that picks the template rules and the country pack"
+      },
+      "location@1": {
+        "for": "the workplace's name shown in steps and mails"
+      }
     }
   },
   "rules": [
@@ -257,6 +766,105 @@
       "enforcedBy": [
         "saveStep",
         "archiveStep"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A run starts when HR Core records a hire, with the first template in order whose rules match; without a match no run starts and HR starts one by hand. An employment has at most one open run.",
+      "enforcedBy": [
+        "startOnboarding",
+        "runs.employment"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Only the people a step names, directly or through a team or group, and HR complete or answer it; a step is done only with every required item answered; done and skipped steps are locked.",
+      "enforcedBy": [
+        "completeStep",
+        "saveAnswers",
+        "attachUpload",
+        "steps.access"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "The new hire, their manager, buddy and mentor and HR see the run; responsible people see their steps with copies of the values they need; nobody else sees them.",
+      "enforcedBy": [
+        "runs.access",
+        "steps.access",
+        "uploads.access",
+        "getRun",
+        "getStep"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A moved start moves the deadlines of open steps only; a new manager takes over the steps the manager role gives; an ended employment cancels its open run.",
+      "enforcedBy": [
+        "runs.cancel",
+        "steps.due"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Only HR skips a step, with a reason; a run with open legal steps closes only with a reason; a run closes by itself once every step is done or skipped; closed runs never reopen. Only HR closes or cancels a run, also through the data API.",
+      "enforcedBy": [
+        "skipStep",
+        "reopenStep",
+        "closeRun",
+        "runs.close",
+        "runs.cancel"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Applying a newer template version adds, changes and removes open steps only; done and skipped steps and steps changed for one person stay; removing a legal step needs a reason.",
+      "enforcedBy": [
+        "applyTemplate",
+        "editRunStep",
+        "addRunStep"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A mail step on its due day goes to the new hire's work email and to everyone else named as a notification, each in their language, and is then done; a manual mail is sent by a responsible person.",
+      "enforcedBy": [
+        "sendMail",
+        "steps.sentAt"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "People are reminded once from the template's lead days before a step's deadline and every few days while it is overdue; overdue steps leave reminders and the Monday digest after three months, legal steps never.",
+      "enforcedBy": [
+        "steps.remindedOn"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "The manager or HR names the buddy and the mentor, who then see the run and may be responsible for steps; nobody else names them.",
+      "enforcedBy": [
+        "setRunPeople"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "HR's list, the person-page tab, my tasks and the export show only what the caller may see.",
+      "enforcedBy": [
+        "listRuns",
+        "runsOf",
+        "myTasks",
+        "exportRuns"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Only HR gives a run another template, starts onboardings in bulk or from the person tab, and closes them in bulk; finished steps stay.",
+      "enforcedBy": [
+        "changeTemplate",
+        "startOnboardings",
+        "closeRuns",
+        "runsOf"
       ]
     }
   ],
@@ -353,6 +961,219 @@
       "given": "a group with one member and a colleague given the role HR (onboarding)",
       "when": "the colleague lists the groups, then loses the role and lists them again",
       "then": "with the role they read the group and its members and myAccess says they are HR; without it they read nothing"
+    },
+    {
+      "id": "S9",
+      "rule": "R8",
+      "covers": [
+        "listRuns"
+      ],
+      "expect": "allowed",
+      "given": "HR Core's German legal entity, a template whose rule names it with three steps, and a hire starting in 10 days",
+      "when": "HR Core records the hire",
+      "then": "a run starts with the three steps, the laptop due 7 days from now, the manager responsible for the blocking safety instruction, and it is not ready to start"
+    },
+    {
+      "id": "S10",
+      "rule": "R8",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a hire at a Dutch legal entity no template's rule names",
+      "when": "HR Core records it, then HR starts the onboarding by hand twice and an employee tries",
+      "then": "no run starts by itself; HR's first start makes one run, the second answers the same run, the employee is refused"
+    },
+    {
+      "id": "S11",
+      "rule": "R9",
+      "covers": [
+        "completeStep",
+        "saveAnswers",
+        "getRun",
+        "runs.close"
+      ],
+      "expect": "refused",
+      "given": "a run whose safety instruction the manager is responsible for",
+      "when": "the manager completes it without the date, a colleague tries to complete it, the manager completes it with the date and then changes the answer",
+      "then": "the first is refused naming the date, the colleague does not find the step, the step is done with the date and the run is ready to start, the new hire reads their run, the colleague does not, and the later change is refused"
+    },
+    {
+      "id": "S12",
+      "rule": "R11",
+      "expect": "allowed",
+      "given": "a run with the laptop step done",
+      "when": "HR Core moves the start a week later and names another manager",
+      "then": "the done step keeps its due day, the safety instruction is due on the new start and given to the new manager"
+    },
+    {
+      "id": "S13",
+      "rule": "R12",
+      "covers": [
+        "skipStep",
+        "reopenStep",
+        "completeStep",
+        "runs.close"
+      ],
+      "expect": "allowed",
+      "given": "a run with a blocking safety instruction",
+      "when": "the manager tries to skip it, HR skips it without and with a reason, skips and reopens and skips the mail, then completes the laptop",
+      "then": "the manager and the empty reason are refused; once every step is finished the run is closed and a step of it cannot be reopened"
+    },
+    {
+      "id": "S14",
+      "rule": "R13",
+      "covers": [
+        "applyTemplate",
+        "editRunStep",
+        "saveTemplate"
+      ],
+      "expect": "allowed",
+      "given": "a run with the laptop done and the safety instruction changed for this person",
+      "when": "HR moves every deadline of the template, adds a step and applies it, first as a dry run",
+      "then": "the dry run counts one run, one added and one changed step and changes nothing; then the new step is added, the mail moves, the done laptop and the person's own step stay"
+    },
+    {
+      "id": "S15",
+      "rule": "R14",
+      "expect": "allowed",
+      "given": "a run whose welcome mail to the new hire and the manager is due",
+      "when": "its timer fires",
+      "then": "the mail goes to the work email, the manager gets it as a notification in German, and the step is done"
+    },
+    {
+      "id": "S16",
+      "rule": "R15",
+      "expect": "allowed",
+      "given": "a run starting in 5 days",
+      "when": "the morning reminder and the Monday digest run",
+      "then": "the manager is reminded of the step for the new hire and gets the digest; the step remembers the day it was reminded"
+    },
+    {
+      "id": "S17",
+      "rule": "R11",
+      "covers": [
+        "runs.cancel"
+      ],
+      "expect": "allowed",
+      "given": "an open run",
+      "when": "HR Core ends the employment",
+      "then": "the run is cancelled because the employment ended"
+    },
+    {
+      "id": "S18",
+      "rule": "R16",
+      "covers": [
+        "setRunPeople",
+        "addRunStep",
+        "completeStep"
+      ],
+      "expect": "refused",
+      "given": "an open run",
+      "when": "the employee tries to name a buddy, the manager names a colleague, HR adds a step for the buddy and the buddy completes it",
+      "then": "the employee is refused; the buddy sees the run and completes the step, which is this person's own"
+    },
+    {
+      "id": "S19",
+      "rule": "R17",
+      "covers": [
+        "listRuns",
+        "runsOf",
+        "myTasks",
+        "exportRuns"
+      ],
+      "expect": "allowed",
+      "given": "an open run",
+      "when": "HR, the manager and a colleague list runs, the manager opens the person tab and their tasks, the new hire opens theirs, HR exports",
+      "then": "HR and the manager list the run, the colleague does not; the tab and tasks show it; the export has its header and the person"
+    },
+    {
+      "id": "S20",
+      "rule": "R9",
+      "covers": [
+        "saveAnswers",
+        "getStep",
+        "attachUpload",
+        "completeStep"
+      ],
+      "expect": "refused",
+      "given": "an open run",
+      "when": "HR saves an answer, then an answer to an unknown item, the manager opens their step, HR uploads into a text item and completes the step",
+      "then": "the first answer is kept, the unknown item and the upload into a text item are refused, the manager reads the step, and the step is done with the saved answer"
+    },
+    {
+      "id": "S21",
+      "rule": "R10",
+      "covers": [
+        "getRun",
+        "getStep",
+        "attachUpload"
+      ],
+      "expect": "allowed",
+      "given": "an open run with an upload item the manager is responsible for",
+      "when": "the manager uploads a PDF into it, then reads the run, the step and the upload",
+      "then": "the manager sees the run, the step and the file"
+    },
+    {
+      "id": "S22",
+      "rule": "R10",
+      "covers": [
+        "getRun",
+        "getStep"
+      ],
+      "expect": "refused",
+      "given": "the same run with the upload",
+      "when": "a colleague who is not involved reads the run, the step and the uploads",
+      "then": "the run and the step are not found and no upload is listed"
+    },
+    {
+      "id": "S23",
+      "rule": "R12",
+      "covers": [
+        "closeRun",
+        "runs.close",
+        "runs.cancel",
+        "sendMail"
+      ],
+      "expect": "refused",
+      "given": "an open run with a manual mail step for the manager",
+      "when": "the manager tries to close and cancel the run directly, the manager sends the mail, HR closes the run with a reason",
+      "then": "the manager's transitions are refused; the mail is sent and its step done; the run closes with the reason and HR kept"
+    },
+    {
+      "id": "S24",
+      "rule": "R18",
+      "covers": [
+        "changeTemplate"
+      ],
+      "expect": "refused",
+      "given": "an open run with the laptop step done",
+      "when": "the manager and then HR give it another template with a lunch step and the laptop step",
+      "then": "the manager is refused; the run keeps the done laptop step, gets the lunch step and names the new template"
+    },
+    {
+      "id": "S25",
+      "rule": "R18",
+      "covers": [
+        "startOnboardings",
+        "closeRuns"
+      ],
+      "expect": "refused",
+      "given": "two hires, one without an account",
+      "when": "the manager and then HR start both and an unknown employment in bulk, then HR closes both with a reason",
+      "then": "the manager is refused; both start, the unknown one is skipped, both close"
+    },
+    {
+      "id": "S26",
+      "rule": "R18",
+      "covers": [
+        "runsOf",
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a hire no template's rules pick",
+      "when": "HR and the manager open the person's tab, and HR starts the onboarding there",
+      "then": "HR sees the employment as startable, the manager does not; after the start the tab shows the run and nothing left to start"
     }
   ],
   "answers": {},

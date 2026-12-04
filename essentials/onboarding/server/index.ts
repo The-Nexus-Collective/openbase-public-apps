@@ -1,8 +1,44 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
+import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onHired, onStepChanged } from './events'
+import { addRunStep, applyTemplate, changeTemplate, closeRun, closeRuns, editRunStep, setRunPeople, startOnboarding, startOnboardings } from './manage'
+import { daily, digest, mailTimer } from './notices'
+import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
+import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
 
 export default createWorker(app, {
-  actions: { saveStep, archiveStep, saveGroup, deleteGroup, saveTemplate, copyTemplate, archiveTemplate, setupCheck, myAccess },
-  triggers: {},
+  actions: {
+    saveStep,
+    archiveStep,
+    saveGroup,
+    deleteGroup,
+    saveTemplate,
+    copyTemplate,
+    archiveTemplate,
+    setupCheck,
+    myAccess,
+    startOnboarding,
+    closeRun,
+    setRunPeople,
+    editRunStep,
+    addRunStep,
+    applyTemplate,
+    changeTemplate,
+    startOnboardings,
+    closeRuns,
+    saveAnswers,
+    completeStep,
+    sendMail,
+    attachUpload,
+    skipStep,
+    reopenStep,
+    listRuns,
+    getRun,
+    runsOf,
+    getStep,
+    myTasks,
+    exportRuns,
+  },
+  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest },
 })

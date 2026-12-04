@@ -1,0 +1,189 @@
+import { defineAction } from '@openbase/app-sdk/server'
+import { f } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { blockingOpen, legalOpen, stepStatus, waitingFor, type Mail } from '../engine'
+import { isHr, isPerson, listAll, notFound, type Ctx } from './model'
+import { formats, quietly } from './hr'
+import { stepsOf, toRunStep, today, type RunRec, type StepRec } from './runs'
+
+/** One step as screens show it: what the caller may do with it is decided again by the actions. */
+function stepView(s: StepRec, all: StepRec[], day: string) {
+  const rs = toRunStep(s)
+  const mail = s.mail as Mail | null
+  return {
+    id: s.id,
+    run: s.run,
+    key: s.key,
+    kind: s.kind,
+    name: s.name,
+    items: s.items ?? [],
+    answers: s.answers ?? {},
+    mailMode: mail?.mode ?? null,
+    legal: s.legal ?? null,
+    blocks: Boolean(s.blocks),
+    due: s.due ?? null,
+    state: s.state,
+    status: stepStatus(rs, day),
+    people: s.people ?? [],
+    teams: s.teams ?? [],
+    doneBy: s.doneBy ?? null,
+    doneAt: s.doneAt ?? null,
+    reason: s.reason ?? null,
+    waitingFor: waitingFor(rs, all.map(toRunStep)),
+    values: s.values ?? {},
+    own: Boolean(s.own),
+  }
+}
+
+function runView(r: RunRec) {
+  return {
+    id: r.id,
+    name: r.name ?? '',
+    person: r.person ?? null,
+    employee: r.employee,
+    employment: r.employment,
+    legalEntity: r.legalEntity ?? null,
+    country: r.country ?? null,
+    template: r.template ?? null,
+    start: ((r.anchors ?? {}) as Record<string, string | null>).start ?? null,
+    state: r.state,
+    total: r.total ?? 0,
+    finished: r.finished ?? 0,
+    late: r.late ?? 0,
+    supervisor: r.supervisor ?? null,
+    buddy: r.buddy ?? null,
+    mentor: r.mentor ?? null,
+    values: r.values ?? {},
+    reason: r.reason ?? null,
+    closedAt: r.closedAt ?? null,
+  }
+}
+
+export const listRuns = defineAction(
+  app,
+  {
+    title: 'List onboardings',
+    description: 'The onboardings the caller may see, newest start first, with progress and late steps (§8): HR sees every run, managers their reports’ runs, the buddy and mentor theirs. Filters: state (open, closed, cancelled), only runs with late steps, a template, a legal entity.',
+    api: true,
+    effect: 'read',
+    input: { state: f.enum(['open', 'closed', 'cancelled'] as const), late: f.boolean(), template: f.string({ maxLength: 80 }), legalEntity: f.string({ maxLength: 300 }) },
+    output: { items: f.json({ required: true }), hr: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => {
+    const where: Record<string, unknown> = {}
+    if (input.state) where.state = input.state
+    if (input.template) where.template = input.template
+    if (input.legalEntity) where.legalEntity = input.legalEntity
+    const runs = (await listAll(ctx, 'runs', where)).filter((r) => !input.late || (r.late ?? 0) > 0)
+    const items = runs.map(runView).sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
+    return { items, hr: await isHr(ctx) }
+  },
+)
+
+async function detail(ctx: Ctx, run: RunRec) {
+  const steps = await stepsOf(ctx, run.id)
+  const day = today()
+  const all = steps.map(toRunStep)
+  return { run: runView(run), steps: steps.map((s) => stepView(s, steps, day)), blocking: blockingOpen(all), legal: legalOpen(all), readyToStart: blockingOpen(all).length === 0 }
+}
+
+export const getRun = defineAction(
+  app,
+  {
+    title: 'Open an onboarding',
+    description: 'One run with the steps the caller may see, each with its status, due day and who is responsible, and whether "Ready to start" is reached: the blocking steps still open (country packs).',
+    api: true,
+    effect: 'read',
+    input: { run: f.string({ required: true, maxLength: 80 }) },
+    output: { run: f.json({ required: true }), steps: f.json({ required: true }), blocking: f.json({ required: true }), legal: f.json({ required: true }), readyToStart: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => {
+    const run = await ctx.db.collection('runs').get(input.run)
+    if (!run) throw notFound('Run')
+    return detail(ctx, run)
+  },
+)
+
+export const runsOf = defineAction(
+  app,
+  {
+    title: 'Onboardings of a person',
+    description: 'The runs of one person of HR Core (employee@1 ref) the caller may see, newest first, each with its steps: the tab on HR Core’s person page (ADR 0010).',
+    effect: 'read',
+    input: { employee: f.string({ required: true, maxLength: 300 }) },
+    output: { items: f.json({ required: true }), startable: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const runs = (await listAll(ctx, 'runs', { employee: input.employee })).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    // HR may start an onboarding from the tab for an employment without an open run (§7.2).
+    let startable: { ref: string; startDate: string | null }[] = []
+    if (await isHr(ctx)) {
+      const open = new Set(runs.filter((r) => r.state === 'open').map((r) => r.employment))
+      const page = await quietly(() => formats(ctx).list('employment@1', { where: { employee: input.employee }, limit: 20 }), { items: [], next: null })
+      startable = page.items.filter((e) => !open.has(e.ref) && !e.exitDate).map((e) => ({ ref: e.ref, startDate: typeof e.startDate === 'string' ? e.startDate : null }))
+    }
+    return { items: await Promise.all(runs.map((r) => detail(ctx, r))), startable }
+  },
+)
+
+export const getStep = defineAction(
+  app,
+  {
+    title: 'Open a step',
+    description: 'One step the caller may see, with the values it shows of the new hire (O5) and its uploads.',
+    effect: 'read',
+    input: { step: f.string({ required: true, maxLength: 80 }) },
+    output: { step: f.json({ required: true }), uploads: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const step = await ctx.db.collection('steps').get(input.step)
+    if (!step) throw notFound('Step')
+    const uploads = await ctx.db.collection('uploads').list({ where: { step: step.id }, limit: 100 })
+    return { step: stepView(step, await stepsOf(ctx, step.run), today()), uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null })) }
+  },
+)
+
+export const myTasks = defineAction(
+  app,
+  {
+    title: 'My onboarding tasks',
+    description: 'The open steps the caller is responsible for, directly or through a team, by due day, and the caller’s own onboarding when they are the new hire.',
+    api: true,
+    effect: 'read',
+    input: {},
+    output: { steps: f.json({ required: true }), own: f.json({ required: true }) },
+  },
+  async (_input, ctx) => {
+    if (!isPerson(ctx)) return { steps: [], own: [] }
+    const me = await ctx.access.me()
+    const mine = (await listAll(ctx, 'steps', { state: 'open' })).filter((s) => (s.people ?? []).includes(ctx.user.id) || (s.teams ?? []).some((t) => (me.teams ?? []).includes(t)))
+    const day = today()
+    const steps = mine.map((s) => stepView(s, [], day)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'))
+    const own = (await listAll(ctx, 'runs', { person: ctx.user.id, state: 'open' })).map(runView)
+    return { steps, own }
+  },
+)
+
+const csvCell = (v: unknown) => {
+  const raw = v === null || v === undefined ? '' : String(v)
+  // A cell a spreadsheet would run as a formula is kept as text.
+  const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+export const exportRuns = defineAction(
+  app,
+  {
+    title: 'Export onboardings',
+    description: 'The onboardings the caller may see as CSV: name, start, state, steps, done or skipped, late (§8). HR (onboarding) and managers.',
+    api: true,
+    effect: 'read',
+    input: { state: f.enum(['open', 'closed', 'cancelled'] as const) },
+    output: { csv: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const runs = await listAll(ctx, 'runs', input.state ? { state: input.state } : {})
+    const rows = [['name', 'start', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r); return [v.name, v.start, v.state, v.total, v.finished, v.late] })]
+    return { csv: rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n' }
+  },
+)

@@ -2,23 +2,29 @@ import { defineApp, f } from '@openbase/app-sdk'
 import { engineCollections } from './engine/collections'
 import { KINDS } from './shared/onboarding'
 
-/** HR for onboarding (O19): templates, every run, legal steps. Workspace admins by default. */
+/** HR for onboarding (O19): templates, every run, legal steps. Workspace admins by default; a role can go to a group HR Core keeps per legal entity (ADR 0062). */
 const HR = ['role:hr', 'app'] as const
 
 const engine = engineCollections({
   kinds: KINDS,
   access: {
     setup: { read: [...HR], write: [...HR] },
-    runs: { owner: 'person', read: [...HR, 'owner', 'field:readers', 'field:hr'], write: [...HR, 'field:hr'] },
-    steps: { read: [...HR, 'field:people'], write: [...HR, 'field:people'] },
+    // The new hire, the manager, buddy and mentor see the run through `readers` (O6, O19). No `owner`: a run HR
+    // starts for someone without an account yet would otherwise belong to HR.
+    // The manager names the buddy and mentor (setRunPeople), which writes the run.
+    runs: { read: [...HR, 'field:readers'], write: [...HR, 'field:supervisor'] },
+    // Responsible people read and complete their steps (O5); the run's readers see them. Writes go through
+    // actions only, which let only responsible people and HR complete a step (mayWork); a reader's write is
+    // the people of a step following a new buddy or mentor.
+    steps: { read: [...HR, 'field:people', 'field:teams', 'field:readers'], write: [...HR, 'field:people', 'field:teams', 'field:readers'] },
+    close: [...HR],
   },
   runFields: {
     buddy: f.person({ label: 'Buddy', description: 'Shown to the new hire and in the welcome; may be responsible for steps; no HR Core rights, never an approver (O6).' }),
     mentor: f.person({ label: 'Mentor', description: 'As the buddy (O6).' }),
+    supervisor: f.person({ label: 'Manager', description: 'The manager’s account, from employment@1.manager.' }),
   },
 })
-
-const { library, templates, groups } = engine
 
 export default defineApp({
   name: 'Onboarding',
@@ -28,8 +34,14 @@ export default defineApp({
   icon: 'clipboard-check',
   color: 'teal',
   category: 'hr',
+  services: ['mail'],
   roles: {
     hr: { label: 'HR (onboarding)', description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
   },
-  collections: { library, templates, groups },
+  collections: engine,
+  contracts: {
+    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1'],
+  },
+  // A tab on HR Core's person page (ADR 0010) and a section of its navigation (ADR 0040).
+  surfaces: { 'record:employee@1': { title: 'Onboarding' }, 'nav:employee@1': { title: 'Onboarding' } },
 })

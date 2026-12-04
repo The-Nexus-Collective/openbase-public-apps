@@ -226,11 +226,12 @@ describe('responsible people (§4)', () => {
   const people = { person: 'p', manager: 'm', dottedLineManager: null, hr: ['h1', 'h2'], extra: { buddy: ['b'] }, teams: { t: ['m', 'x'] }, groups: { g: [] } }
 
   it('roles resolve to people, each once', () => {
-    expect(resolveResponsible([{ role: 'manager' }, { role: 'team', ref: 't' }, { role: 'extra', name: 'buddy' }, { role: 'named', ref: 'n' }], people)).toEqual({ people: ['m', 'x', 'b', 'n'], fallback: false })
+    expect(resolveResponsible([{ role: 'manager' }, { role: 'team', ref: 't' }, { role: 'extra', name: 'buddy' }, { role: 'named', ref: 'n' }], people)).toEqual({ people: ['m', 'x', 'b', 'n'], teams: [], fallback: false })
   })
 
   it('a step whose roles name nobody falls to HR', () => {
-    expect(resolveResponsible([{ role: 'dottedLineManager' }, { role: 'group', ref: 'g' }], people)).toEqual({ people: ['h1', 'h2'], fallback: true })
+    expect(resolveResponsible([{ role: 'dottedLineManager' }, { role: 'group', ref: 'g' }], people)).toEqual({ people: ['h1', 'h2'], teams: [], fallback: true })
+    expect(resolveResponsible([{ role: 'team', ref: 'w' }], { ...people, teams: {} })).toEqual({ people: [], teams: ['w'], fallback: false })
   })
 })
 
