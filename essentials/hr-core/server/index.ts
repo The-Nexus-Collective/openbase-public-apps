@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
 import { hrImport } from './import'
-import { readerApps, saveReaderApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
+import { readerApps, saveReaderApps, savePayApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
 import { deletePerson, reducePerson, retentionOverview } from './retention'
@@ -287,6 +287,7 @@ export default createWorker(app, {
     orgChart,
     readerApps,
     saveReaderApps,
+    savePayApps,
     workspaceTeams,
     sendTeamsToWorkspace,
     importWorkspaceTeams,

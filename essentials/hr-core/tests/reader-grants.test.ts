@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { patchAll, type Check, type Ctx, type Patch, type Source } from '../server/model'
+import { refreshPayReaders } from '../server/pay'
 import { insertTeam, readerGrant } from '../server/sync'
 
 type Row = Record<string, unknown> & { id: string; version: number }
@@ -145,5 +146,28 @@ describe('reader apps after a revocation', () => {
     await fresh.write()
     expect(ws.find('employments', 'e1')?.readerApps).toEqual([APP])
     expect(ws.find('teams', 't1')?.readerApps).toEqual([APP])
+  })
+})
+
+describe('apps that read pay after a revocation', () => {
+  const pay = (payApps: string[]): Row => ({ id: 'p1', version: 1, employment: 'e1', account: null, payHr: [], payManagers: [], payApps })
+  const readers = new Map([['e1', { account: 'account-of-e1', payHr: ['hr-with-pay'], payManagers: [] }]])
+
+  it('[S243] a round that read the apps before HR took one away never writes it onto pay, and still writes the other readers', async () => {
+    const ws = workspace({ readerGrants: [{ id: 'grant', version: 1, apps: [], payApps: [APP] }], payEntries: [pay([])], payComponents: [] })
+    ws.beforeNextWrite(async () => {
+      ws.write('readerGrants', 'grant', { payApps: [] })
+    })
+    await refreshPayReaders(ws.ctx, readers)
+    expect(ws.find('payEntries', 'p1')).toMatchObject({ payApps: [], account: 'account-of-e1', payHr: ['hr-with-pay'] })
+  })
+
+  it('[S243] with the grant unchanged the round names the app on pay, and taking it away takes it off', async () => {
+    const ws = workspace({ readerGrants: [{ id: 'grant', version: 1, apps: [APP], payApps: [APP] }], payEntries: [pay([])], payComponents: [] })
+    await refreshPayReaders(ws.ctx, readers)
+    expect(ws.find('payEntries', 'p1')?.payApps).toEqual([APP])
+    ws.write('readerGrants', 'grant', { payApps: [] })
+    await refreshPayReaders(ws.ctx, readers)
+    expect(ws.find('payEntries', 'p1')?.payApps).toEqual([])
   })
 })

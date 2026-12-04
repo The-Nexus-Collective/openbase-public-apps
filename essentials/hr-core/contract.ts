@@ -313,7 +313,8 @@ export const orgAssignmentContract: ContractDefinition = {
  * One dated base pay of an employment (ADR 0007 §3): a monthly or yearly
  * salary or an hourly wage from `validFrom`, until the next entry. Defined
  * with its first reader, HR Analytics. Only the person, HR with the pay
- * right and the managers the legal entity lets read it; no app as itself. A year's base pay is a monthly
+ * right, the managers the legal entity lets read it and the apps HR names
+ * among those that read pay (none by default). A year's base pay is a monthly
  * salary times `paymentsPerYear` (12 when empty), a yearly one as it is, an
  * hourly wage times the weekly hours of `working-time@1` times 52.
  */

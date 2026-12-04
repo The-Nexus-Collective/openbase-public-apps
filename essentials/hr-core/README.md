@@ -21,7 +21,7 @@ actions, rules and scenarios.
 | `location@1` | `locations` | Address (street, postal code, city, country), the legal entity running it (`legal-entity@1`, none for a shared office), public holiday calendar of the OS (`DE`, `DE-BY`, `GB-SCT`, …) and time zone. |
 | `working-time@1` | `workingTimes` | Dated working time per employment: hours per weekday (`hoursMon` … `hoursSun`), kind, weekly hours, leave days. Actions `plannedHours(employment, date)` and `personDays(employment, from, to)`; `statutoryLeave` is Germany’s minimum, a hint for German legal entities only. |
 | `org-assignment@1` | `orgAssignments` | Dated org entries per employment: team, manager, location, job title, cost centre (the largest share), work mode and dotted-line manager from `validFrom`. Defined with its first reader, HR Analytics (ADR 0007 §4). |
-| `compensation@1` | `payEntries` | Dated base pay per employment: amount (money), per month, year or hour, salaries a year, reason, from `validFrom`. Only the person, HR with the pay right and the managers the legal entity lets read it; no app as itself. Defined with its first reader, HR Analytics. |
+| `compensation@1` | `payEntries` | Dated base pay per employment: amount (money), per month, year or hour, salaries a year, reason, from `validFrom`. Only the person, HR with the pay right, the managers the legal entity lets read it and the apps HR names among the apps that read pay (`readerGrants.payApps`, none by default). Defined with its first reader, HR Analytics. |
 
 Fields naming another contract are `{ type: 'ref', ref: '<key>' }`, held as
 `f.ref()` to the collection holding that contract (ADR 0016).
@@ -192,8 +192,12 @@ salary times its salaries, a yearly one as it is, or an hourly wage times the
 weekly hours of that day times 52. Pay components (`payComponents`) are
 allowances, benefits in kind and a company car paid monthly or yearly, or a
 bonus, commission or special payment paid once. Only the person, HR of the
-workspace and HR teams with the pay right read pay, and no app reads it as
-itself. Each legal entity decides whether managers read the pay of its people
+workspace and HR teams with the pay right read pay. An app reads it as itself
+only once HR of the workspace names it among the apps that read pay
+(settings, `savePayApps`, kept in `readerGrants.payApps`; none by default, and
+naming an app that reads people does not count): e.g. Payroll data checking pay
+at night. HR Core writes those apps onto every pay record (`payApps`) as it
+does the apps that read people, and an app taken away is never written back. Each legal entity decides whether managers read the pay of its people
 too (`payForManagers`): nobody (the default), the line manager, or everyone
 above in the reporting line, read only and while the employment runs. HR Core
 writes the readers onto each record (`account`, `payHr`, `payManagers`) and deletes pay with the small record and with the

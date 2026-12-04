@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
 import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, MAX_PAYMENTS, MIN_PAYMENTS, PAY_INTERVALS, PAY_REASONS, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
-import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, requireAnyHr, requireHrOf, today, trimmed, type Ctx, type HrScope, type Rec } from './model'
+import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, today, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
 
 /** Who reads one employment's pay besides HR of the workspace: the person's account, the HR team members with the pay right and the managers its legal entity lets read it. */
 export type PayReaders = { account: string | null; payHr: string[]; payManagers: string[] }
@@ -60,19 +60,34 @@ export async function refreshPayOf(ctx: Ctx, employment: string): Promise<void> 
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-/** Writes the readers onto every pay record of these employments where they changed. */
+/**
+ * The apps HR lets read pay as themselves (`readerGrants.payApps`), sorted,
+ * and the grant at the version they were read: they are written onto pay
+ * only in atomic calls that check it, so a list read before HR took an app
+ * away is never written after (as for the apps that read people).
+ */
+export async function payGrant(ctx: Ctx): Promise<{ apps: string[]; check: Check | null }> {
+  const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
+  return { apps: [...(grant?.payApps ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null }
+}
+
+/** Writes the readers, and the apps HR lets read pay, onto every pay record of these employments where they changed. */
 export async function refreshPayReaders(ctx: Ctx, readers: ReadonlyMap<string, PayReaders>): Promise<void> {
+  const grant = await payGrant(ctx)
+  const patches: Patch[] = []
   for (const name of ['payEntries', 'payComponents'] as const) {
     for (const r of await listAll(ctx, name)) {
       const want = r.employment ? readers.get(r.employment) : undefined
       if (!want) continue
-      const patch: Partial<PayReaders> = {}
+      const patch: Partial<PayReaders> & { payApps?: string[] } = {}
       if ((r.account ?? null) !== want.account) patch.account = want.account
       if (!same([...(r.payHr ?? [])].sort(), want.payHr)) patch.payHr = want.payHr
       if (!same([...(r.payManagers ?? [])].sort(), want.payManagers)) patch.payManagers = want.payManagers
-      if (Object.keys(patch).length) await ctx.db.collection(name).update(r.id, patch)
+      if (!same([...(r.payApps ?? [])].sort(), grant.apps)) patch.payApps = grant.apps
+      if (Object.keys(patch).length) patches.push({ collection: name, id: r.id, version: r.version, patch })
     }
   }
+  await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['payApps'] } : undefined)
 }
 
 /**

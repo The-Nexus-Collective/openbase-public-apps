@@ -11,6 +11,7 @@ import { listOf, VIEW_LISTS } from '../shared/views'
 /** What of their own place an HR team's members may cover. */
 const OWN = ['legalEntity', 'location', 'team']
 import { holidayBook } from './holidays'
+import { payGrant } from './pay'
 import { coveredTeams, grantedApps, insertTeam, refreshCoveredTeams, refreshTeamHr } from './sync'
 import { checkCostCenter, conflict, existing, forbidden, invalid, isHr, listAll, notFound, patchOf, requireHr, trimmed, type Ctx, type Rec } from './model'
 
@@ -369,15 +370,26 @@ export const deleteHrTeam = defineAction(
 export const readerApps = defineAction(
   app,
   {
-    description: 'The apps HR lets read people, employments and teams as themselves, and every app of the workspace with the contracts it asks for, so HR sees which want people. HR of the workspace only.',
+    description:
+      'The apps HR lets read people, employments and teams as themselves (`granted`), those HR lets read pay (`payGranted`), and every app of the workspace with the contracts it asks for, so HR sees which want people or pay. HR of the workspace only.',
     effect: 'read',
   },
   async (_input, ctx) => {
     await requireHr(ctx)
-    const [granted, apps] = await Promise.all([grantedApps(ctx), ctx.apps.list()])
-    return { granted, apps: apps.map((a) => ({ id: a.id, name: a.name, asks: a.asks })) }
+    const [granted, pay, apps] = await Promise.all([grantedApps(ctx), payGrant(ctx), ctx.apps.list()])
+    return { granted, payGranted: pay.apps, apps: apps.map((a) => ({ id: a.id, name: a.name, asks: a.asks })) }
   },
 )
+
+/** Checks a list of apps HR names: at most 20, each an app of this workspace. */
+async function workspaceApps(ctx: Ctx, given: readonly string[] | null | undefined): Promise<string[]> {
+  const apps = [...new Set(given ?? [])]
+  if (apps.length > 20) throw invalid('At most 20 apps', ['apps: up to 20'])
+  const known = new Set((await ctx.apps.list()).map((a) => a.id))
+  const unknown = apps.filter((id) => !known.has(id))
+  if (unknown.length) throw invalid('Not an app of this workspace', [`apps: ${unknown.join(', ')}`])
+  return apps
+}
 
 export const saveReaderApps = defineAction(
   app,
@@ -389,15 +401,30 @@ export const saveReaderApps = defineAction(
   },
   async (input, ctx) => {
     await requireHr(ctx)
-    const apps = [...new Set(input.apps ?? [])]
-    if (apps.length > 20) throw invalid('At most 20 apps', ['apps: up to 20'])
-    const known = new Set((await ctx.apps.list()).map((a) => a.id))
-    const unknown = apps.filter((id) => !known.has(id))
-    if (unknown.length) throw invalid('Not an app of this workspace', [`apps: ${unknown.join(', ')}`])
+    const apps = await workspaceApps(ctx, input.apps)
     const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
     const saved = grant ? await ctx.db.collection('readerGrants').update(grant.id, { apps }) : await ctx.db.collection('readerGrants').insert({ apps })
     await refreshTeamHr(ctx)
     return { apps: [...(saved.apps ?? [])] }
+  },
+)
+
+export const savePayApps = defineAction(
+  app,
+  {
+    title: 'Let apps read pay',
+    description:
+      'Sets which other apps of the workspace read base pay and pay components as themselves (up to 20), e.g. Payroll data checking pay at night, outside a person’s session. None by default. They read only what compensation@1 and pay-component@1 share, never notes. HR of the workspace only; every change is in the history, and an app taken away reads no pay from then on.',
+    effect: 'write',
+    input: { apps: f.apps({ label: 'Apps' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const apps = await workspaceApps(ctx, input.apps)
+    const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
+    const saved = grant ? await ctx.db.collection('readerGrants').update(grant.id, { payApps: apps }) : await ctx.db.collection('readerGrants').insert({ apps: [], payApps: apps })
+    await refreshTeamHr(ctx)
+    return { apps: [...(saved.payApps ?? [])] }
   },
 )
 

@@ -79,4 +79,37 @@ describe('HR teams for their own place, and team leads', () => {
       await settle()
     }
   }, UPKEEP_MS)
+
+  it('[S241][S242] HR lets an app read pay apart from people; every pay record names it, new ones too, until HR takes it away', async () => {
+    const caller = TEST_APPS.caller.id
+    const eur = (amount: string) => ({ amount, currency: 'EUR' })
+    const appsOn = async (collection: 'payEntries' | 'payComponents', id: string) => (await hr.collection(collection).get(id))?.payApps ?? []
+    await expect(member.action('savePayApps', { apps: [caller] })).rejects.toMatchObject({ status: 403 })
+    await expect(hr.action('savePayApps', { apps: ['0e5a7000-0000-4000-8000-0000000000ff'] })).rejects.toMatchObject({ status: 400 })
+    const made = await hire({ firstName: 'Lara', lastName: unique('Lohnlesen'), startDate: day(-30) })
+    const entry = await hr.action<{ id: string }>('setPay', { employment: made.id, validFrom: day(-30), amount: eur('3000'), interval: 'month' })
+    await settle()
+    expect(await appsOn('payEntries', entry.id)).toEqual([])
+    try {
+      await hr.action('saveReaderApps', { apps: [caller] })
+      await settle()
+      expect(await appsOn('payEntries', entry.id)).toEqual([])
+      await hr.action('savePayApps', { apps: [caller] })
+      await settle()
+      expect(await appsOn('payEntries', entry.id)).toEqual([caller])
+      const part = await hr.action<{ id: string }>('savePayComponent', { employment: made.id, kind: 'allowance', amount: eur('50'), recurrence: 'monthly', validFrom: day(-30) })
+      await settle()
+      expect(await appsOn('payComponents', part.id)).toEqual([caller])
+      expect(await hr.action('readerApps', {})).toMatchObject({ granted: [caller], payGranted: [caller] })
+      await hr.action('savePayApps', { apps: [] })
+      await settle()
+      expect(await appsOn('payEntries', entry.id)).toEqual([])
+      expect(await appsOn('payComponents', part.id)).toEqual([])
+      expect((await hr.collection('employments').get(made.id))?.readerApps).toEqual([caller])
+    } finally {
+      await hr.action('savePayApps', { apps: [] })
+      await hr.action('saveReaderApps', { apps: [] })
+      await settle()
+    }
+  }, UPKEEP_MS)
 })

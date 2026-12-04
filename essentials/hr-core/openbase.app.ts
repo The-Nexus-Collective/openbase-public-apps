@@ -29,8 +29,12 @@ const CONTRACT_TERMS = { read: [...TEAM_HR, 'field:account' as const] }
 /** A fact about the person's past that sets their leave (PQ3): the person, their HR and the apps HR lets read employments, such as Leave; managers not. */
 const LEAVE_FACTS = { read: [...TEAM_HR, 'field:account' as const, 'field:readerApps' as const], write: [...TEAM_HR] }
 
-/** Pay: the person, HR of the workspace, HR teams with the pay right (`payHr`) and, where the legal entity lets them, managers (`payManagers`); both kept by HR Core. */
-const PAY = ['field:account', ...HR, 'field:payHr', 'field:payManagers'] as const
+/**
+ * Pay: the person, HR of the workspace, HR teams with the pay right (`payHr`),
+ * where the legal entity lets them, managers (`payManagers`), and the apps HR
+ * lets read pay as themselves (`payApps`); all kept by HR Core.
+ */
+const PAY = ['field:account', ...HR, 'field:payHr', 'field:payManagers', 'field:payApps'] as const
 
 const teamHr = () => f.people({ label: 'HR of this person', description: 'Members of the HR teams that cover this person; kept by HR Core.' })
 const privateHr = () => f.people({ label: 'HR with personal details', description: 'Members of the HR teams covering this person that have the personal-details right; kept by HR Core.' })
@@ -341,12 +345,14 @@ export const workingTimes = defineCollection({
 const payHr = () => f.people({ label: 'HR with pay', description: 'Members of the HR teams covering this person that have the pay right; kept by HR Core.' })
 const payManagers = () => f.people({ label: 'Managers who see pay', description: 'The line manager, or everyone above, while the employment runs and its legal entity lets them; kept by HR Core.' })
 const payAccount = () => f.person({ label: 'Account of the person', description: 'The person’s Openbase account, so they read their own pay; kept by HR Core.' })
+const payApps = () => f.apps({ label: 'Apps that read pay', description: 'Apps HR lets read this pay as themselves; kept by HR Core from readerGrants.payApps.' })
 
 /**
  * Dated base pay of an employment (ADR 0007 §3): a monthly or yearly salary
  * or an hourly wage from `validFrom`, until the next entry. Shared as
  * `compensation@1`. The person and HR with the pay right read it, managers
- * only as their legal entity says (`payForManagers`), and no app as itself.
+ * only as their legal entity says (`payForManagers`), and an app as itself
+ * only once HR names it among the apps that read pay (`readerGrants.payApps`).
  */
 export const payEntries = defineCollection({
   label: 'Base pay',
@@ -366,6 +372,7 @@ export const payEntries = defineCollection({
     account: payAccount(),
     payHr: payHr(),
     payManagers: payManagers(),
+    payApps: payApps(),
   },
 })
 
@@ -392,6 +399,7 @@ export const payComponents = defineCollection({
     account: payAccount(),
     payHr: payHr(),
     payManagers: payManagers(),
+    payApps: payApps(),
   },
 })
 
@@ -691,8 +699,9 @@ export const teamChanges = defineCollection({
 })
 
 /**
- * Which other apps may read people, employments and teams as themselves: one
- * record, kept by HR of the workspace. Every change is in its history.
+ * Which other apps may read people, employments and teams as themselves, and
+ * which may read pay: one record, kept by HR of the workspace. Every change is
+ * in its history.
  */
 export const readerGrants = defineCollection({
   label: 'Apps that read people',
@@ -700,6 +709,8 @@ export const readerGrants = defineCollection({
   access: { read: [...HR], write: [...HR] },
   fields: {
     apps: f.apps({ label: 'Apps', description: 'Up to 20 apps of the workspace.' }),
+    // Never on by default: pay is read by an app as itself only once HR names it here.
+    payApps: f.apps({ label: 'Apps that read pay', description: 'Up to 20 apps that read base pay and pay components as themselves, e.g. Payroll data for its nightly checks.' }),
   },
 })
 

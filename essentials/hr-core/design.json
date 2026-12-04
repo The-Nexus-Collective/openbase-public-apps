@@ -1,5 +1,5 @@
 {
-  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details are seen only by the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent; gender leaves only as counts above a minimum. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions take an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends filled signing templates to one or many and files the signed PDF. Imports files.",
+  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details are seen only by the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent; gender leaves only as counts above a minimum. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions take an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details, which HR Core shows, filters, exports and clears with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; HR lets other apps such as Approvals read people, and apps such as Payroll data read pay. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends filled signing templates to one or many and files the signed PDF. Imports files.",
   "collections": {
     "employees": {
       "label": "People",
@@ -1439,7 +1439,8 @@
           "role:hr",
           "app",
           "field:payHr",
-          "field:payManagers"
+          "field:payManagers",
+          "field:payApps"
         ],
         "write": [
           "role:hr",
@@ -1527,6 +1528,11 @@
           "type": "people",
           "label": "Managers who see pay",
           "description": "The line manager, or everyone above, while the employment runs and its legal entity lets them; kept by HR Core."
+        },
+        "payApps": {
+          "type": "apps",
+          "label": "Apps that read pay",
+          "description": "Apps HR lets read this pay as themselves; kept by HR Core from readerGrants.payApps."
         }
       }
     },
@@ -1539,7 +1545,8 @@
           "role:hr",
           "app",
           "field:payHr",
-          "field:payManagers"
+          "field:payManagers",
+          "field:payApps"
         ],
         "write": [
           "role:hr",
@@ -1622,6 +1629,11 @@
           "type": "people",
           "label": "Managers who see pay",
           "description": "The line manager, or everyone above, while the employment runs and its legal entity lets them; kept by HR Core."
+        },
+        "payApps": {
+          "type": "apps",
+          "label": "Apps that read pay",
+          "description": "Apps HR lets read this pay as themselves; kept by HR Core from readerGrants.payApps."
         }
       }
     },
@@ -2600,6 +2612,11 @@
           "type": "apps",
           "label": "Apps",
           "description": "Up to 20 apps of the workspace."
+        },
+        "payApps": {
+          "type": "apps",
+          "label": "Apps that read pay",
+          "description": "Up to 20 apps that read base pay and pay components as themselves, e.g. Payroll data for its nightly checks."
         }
       }
     },
@@ -3989,11 +4006,15 @@
     },
     "readerApps": {
       "effect": "read",
-      "description": "The apps HR lets read people, employments and teams as themselves, and every app of the workspace with the contracts it asks for. HR of the workspace only."
+      "description": "The apps HR lets read people, employments and teams as themselves, those HR lets read pay, and every app of the workspace with the contracts it asks for. HR of the workspace only."
     },
     "saveReaderApps": {
       "effect": "write",
       "description": "Sets which other apps read people, employments and teams as themselves, e.g. Approvals finding a person’s manager (up to 20). They read only what the contracts share: never sensitive fields or the contract terms. HR of the workspace only."
+    },
+    "savePayApps": {
+      "effect": "write",
+      "description": "Sets which other apps read base pay and pay components as themselves, e.g. Payroll data checking pay at night (up to 20). None by default. They read only what the pay contracts share, never notes. HR of the workspace only; an app taken away reads no pay from then on."
     },
     "workspaceTeams": {
       "effect": "read",
@@ -4381,9 +4402,11 @@
     },
     {
       "id": "R13",
-      "text": "A personnel number is unique within its legal entity.",
+      "text": "A personnel number is unique within its legal entity. A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.",
       "enforcedBy": [
-        "employments.unique(legalEntity,personnelNumber)"
+        "employments.unique(legalEntity,personnelNumber)",
+        "hire",
+        "legalEntities.nextPersonnelNumber"
       ]
     },
     {
@@ -4448,10 +4471,11 @@
     },
     {
       "id": "R21",
-      "text": "A location has an address and may name the legal entity that runs it; a shared office names none.",
+      "text": "A location has an address and may name the legal entity that runs it (a shared office names none) and its coordinates, so apps that check where people clock in can find it.",
       "enforcedBy": [
         "saveLocation",
-        "deleteLegalEntity"
+        "deleteLegalEntity",
+        "orgData"
       ]
     },
     {
@@ -4517,14 +4541,6 @@
         "workingTimes.fte",
         "legalEntities.fullTimeHours",
         "locations.fullTimeHours"
-      ]
-    },
-    {
-      "id": "R29",
-      "text": "A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.",
-      "enforcedBy": [
-        "hire",
-        "legalEntities.nextPersonnelNumber"
       ]
     },
     {
@@ -4770,10 +4786,11 @@
     },
     {
       "id": "R55",
-      "text": "A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.",
+      "text": "A team has a code, a description and up to three leads, all people of HR Core: the lead, a co-lead and a deputy lead. Looking for the people of a team finds those of the teams inside it too.",
       "enforcedBy": [
         "saveTeam",
-        "listPeople"
+        "listPeople",
+        "orgData"
       ]
     },
     {
@@ -4813,16 +4830,8 @@
       ]
     },
     {
-      "id": "R60",
-      "text": "A location may name its coordinates, so apps that check where people clock in can find it.",
-      "enforcedBy": [
-        "saveLocation",
-        "orgData"
-      ]
-    },
-    {
       "id": "R61",
-      "text": "A reminder HR set up reaches whom HR chose once per date, on its day before or after the date it counts from, a week late at most when the daily run missed days; birthdays and work anniversaries come every year.",
+      "text": "A reminder HR set up reaches whom HR chose once per date, on its day before or after the date it counts from, a week late at most when the daily run missed days; birthdays and work anniversaries come every year. Only HR of the whole company sets up reminders for everyone; they count from a date of each person who works here.",
       "enforcedBy": [
         "saveReminder",
         "listReminders",
@@ -4837,13 +4846,6 @@
         "listReminders",
         "reminders.hr",
         "reminders.access"
-      ]
-    },
-    {
-      "id": "R63",
-      "text": "Only HR of the whole company sets up reminders for everyone; they count from a date of each person who works here.",
-      "enforcedBy": [
-        "saveReminder"
       ]
     },
     {
@@ -4935,14 +4937,6 @@
         "saveHrTeam",
         "hrTeams.own",
         "employees.teamHr"
-      ]
-    },
-    {
-      "id": "R73",
-      "text": "A team has up to three leads: the lead, a co-lead and a deputy lead, all people of HR Core.",
-      "enforcedBy": [
-        "saveTeam",
-        "orgData"
       ]
     },
     {
@@ -5078,24 +5072,18 @@
     },
     {
       "id": "R87",
-      "text": "Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled.",
+      "text": "Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled. A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52; a change in percent is shown only against an entry with the same interval and currency.",
       "enforcedBy": [
         "setPay",
         "removePay",
-        "payEntries.validFrom"
-      ]
-    },
-    {
-      "id": "R88",
-      "text": "A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52. A change in percent is shown only against an entry with the same interval and currency.",
-      "enforcedBy": [
+        "payEntries.validFrom",
         "personPay",
         "payEntries.interval"
       ]
     },
     {
       "id": "R89",
-      "text": "Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1 and the timeline; no app as itself. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.",
+      "text": "Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1 and the timeline; an app as itself only as R101 says. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.",
       "enforcedBy": [
         "personPay",
         "personOverview",
@@ -5161,11 +5149,13 @@
     },
     {
       "id": "R95",
-      "text": "Approvers read a proposal in the proposer's language, each changed field before and after. Lines about personal details are confidential, and health values never leave HR Core. While the workspace set no steps, HR with the personal-details right decides contact and personal details, the manager working time and org changes.",
+      "text": "A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else. Approvers read it in the proposer's language, each changed field before and after. Lines about personal details are confidential, and health values never leave HR Core. While the workspace set no steps, HR with the personal-details right decides contact and personal details, the manager working time and org changes.",
       "enforcedBy": [
         "savePersonalDetails",
         "proposeWorkingTime",
-        "assign"
+        "assign",
+        "proposals.access",
+        "personProposals"
       ]
     },
     {
@@ -5177,14 +5167,6 @@
         "legalEntities.approveOrgChanges",
         "proposals.lifecycle",
         "proposals.readers"
-      ]
-    },
-    {
-      "id": "R97",
-      "text": "A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else.",
-      "enforcedBy": [
-        "proposals.access",
-        "personProposals"
       ]
     },
     {
@@ -5215,6 +5197,19 @@
         "refreshSigningPreview",
         "signingPreviews.access",
         "signings.access"
+      ]
+    },
+    {
+      "id": "R101",
+      "text": "Only HR of the workspace lets other apps read pay (base pay and pay components) as themselves, e.g. Payroll data checking pay at night outside a person’s session; no app reads pay until HR names it, and naming an app that reads people does not. HR Core names those apps on every pay record, new ones included; an app HR takes away is never written back, also when upkeep that read the list before runs later. The apps read only what the pay contracts share, never notes.",
+      "enforcedBy": [
+        "savePayApps",
+        "readerApps",
+        "readerGrants.payApps",
+        "payEntries.payApps",
+        "payComponents.payApps",
+        "payEntries.access",
+        "payComponents.access"
       ]
     }
   ],
@@ -5742,7 +5737,7 @@
     },
     {
       "id": "S45",
-      "rule": "R29",
+      "rule": "R13",
       "given": "A legal entity numbers from 1001",
       "when": "HR hires Ada without a number, Bea with 1002 by hand, then Cid without a number, and Dan at an entity that numbers by hand",
       "then": "Ada gets 1001, Bea 1002, Cid 1003, the counter is at 1004; Dan has no number",
@@ -6237,7 +6232,7 @@
     },
     {
       "id": "S87",
-      "rule": "R60",
+      "rule": "R21",
       "given": "The Marienplatz office is at 48.1374, 11.5755",
       "when": "HR saves it and a member reads the organisation",
       "then": "The member gets the coordinates; a latitude of 123 is refused",
@@ -6280,7 +6275,7 @@
     },
     {
       "id": "S90",
-      "rule": "R63",
+      "rule": "R61",
       "given": "Jo started three years ago today",
       "when": "An HR team tries a reminder for everyone, HR sets one on each work anniversary to the manager",
       "then": "The team is refused; Jo’s manager hears of three years at the company",
@@ -6419,7 +6414,7 @@
     },
     {
       "id": "S102",
-      "rule": "R73",
+      "rule": "R55",
       "given": "Lea, Cora and Dirk work here",
       "when": "HR makes them lead, co-lead and deputy lead of a team",
       "then": "Every member reads all three in the organisation",
@@ -6666,7 +6661,7 @@
     },
     {
       "id": "S123",
-      "rule": "R88",
+      "rule": "R87",
       "given": "A part-timer of 20 hours a week paid by the hour",
       "when": "HR reads their pay, then changes it to a yearly salary in another currency",
       "then": "The year is the wage times 20 times 52; the yearly salary counts as it is and shows no change in percent; wrong amounts, dates and salaries a year are refused",
@@ -6808,7 +6803,7 @@
     },
     {
       "id": "S144",
-      "rule": "R97",
+      "rule": "R95",
       "expect": "allowed",
       "given": "A proposal of working time that waits",
       "when": "The person and HR read it",
@@ -6843,7 +6838,7 @@
     },
     {
       "id": "S147",
-      "rule": "R97",
+      "rule": "R95",
       "expect": "refused",
       "given": "A proposal of working time that waits",
       "when": "A colleague reads it or the person's proposals",
@@ -7640,6 +7635,38 @@
       "covers": [
         "ageBands"
       ]
+    },
+    {
+      "id": "S241",
+      "rule": "R101",
+      "given": "An app of the workspace asks for pay, and a person has base pay and a pay component",
+      "when": "HR lets the app read people, then names it among the apps that read pay, then takes it away again",
+      "then": "The app reads no pay while it only reads people; once named it reads the base pay and the component, new pay included; once taken away it reads none",
+      "covers": [
+        "savePayApps",
+        "readerApps",
+        "setPay",
+        "savePayComponent"
+      ]
+    },
+    {
+      "id": "S242",
+      "rule": "R101",
+      "expect": "refused",
+      "given": "An app of the workspace and a member who is not HR",
+      "when": "The member names the app among the apps that read pay, and HR names an app that is not in the workspace",
+      "then": "Both are refused and no pay record names an app",
+      "covers": [
+        "savePayApps"
+      ]
+    },
+    {
+      "id": "S243",
+      "rule": "R101",
+      "given": "A round of upkeep read the apps that read pay before HR took an app away",
+      "when": "The round writes the readers onto the pay records after the change",
+      "then": "It writes the other readers but never the app HR took away",
+      "covers": []
     }
   ],
   "answers": {},
