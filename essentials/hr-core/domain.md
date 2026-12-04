@@ -2,7 +2,7 @@
 
 Status: confirmed.
 
-HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends signing templates filled by HR Core and files the signed PDF. Imports files.
+HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details are seen only by the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent; gender leaves only as counts above a minimum. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions take an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends filled signing templates to one or many and files the signed PDF. Imports files.
 
 ## Rules
 
@@ -30,8 +30,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: personalDetails.access, personalChanges.access, savePersonalDetails, personalDetails.nationalId
 - **R12** An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out. HR can later give such an account a mail address, which the person confirms with a mailed code on their phone; it becomes the work email.
   - Enforced by: employees.unique(account), hire, inviteAccounts, createAccountWithoutMail, issueActivationCode, signOutPhones, addMailAddress
-- **R13** A personnel number is unique within its legal entity.
-  - Enforced by: employments.unique(legalEntity,personnelNumber)
+- **R13** A personnel number is unique within its legal entity. A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.
+  - Enforced by: employments.unique(legalEntity,personnelNumber), hire, legalEntities.nextPersonnelNumber
 - **R14** Every employment belongs to a legal entity. When none is named, it belongs to the one running its location, otherwise to the default one, which HR Core creates when the workspace has none.
   - Enforced by: hire, employments.legalEntity
 - **R15** Teams, locations and legal entities still named by an employment, a planned change, a company day, a location or another team are not deleted, and a team never sits inside itself.
@@ -46,8 +46,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire
 - **R20** A company day can repeat every year on the same date, from the year of its date on. One for the location wins over one for all locations, so a local holiday stays; within each, a day for that one date wins over a yearly one, so a single year can differ. One yearly day per day of the year and locations.
   - Enforced by: saveCompanyDay, plannedHours
-- **R21** A location has an address and may name the legal entity that runs it; a shared office names none.
-  - Enforced by: saveLocation, deleteLegalEntity
+- **R21** A location has an address and may name the legal entity that runs it (a shared office names none) and its coordinates, so apps that check where people clock in can find it.
+  - Enforced by: saveLocation, deleteLegalEntity, orgData
 - **R22** Two employments of one person with one legal entity never run on the same day: a change of relationship within the same legal entity ends the old employment before the new one starts.
   - Enforced by: hire, updateEmployment, endEmployment
 - **R23** An exit records how the employment ends: resignation, dismissal by the employer, mutual agreement, end of fixed term, retirement, death or a move to a new employment. Only HR sees the exit type, when notice was received, the reason and whether it is regretted; managers and the person see the end and the last working day. After the last working day and until the end, the planned hours are zero.
@@ -62,19 +62,17 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, updateEmployment, employments.fixedTermWithReason
 - **R28** FTE is the weekly hours of a working-time entry against the full-time week that applied when it was set: the location's, else the legal entity's, else 40.
   - Enforced by: setWorkingTime, hire, workingTimes.fte, legalEntities.fullTimeHours, locations.fullTimeHours
-- **R29** A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.
-  - Enforced by: hire, legalEntities.nextPersonnelNumber
 - **R30** Each legal entity may keep a list of cost centres, plus cost centres for every legal entity. Once the list that applies has entries, a cost centre given there must be one of them; while it is empty, any text goes. Job titles form a list HR picks from; other titles stay possible.
   - Enforced by: hire, assign, saveTeam, saveCostCenter, saveJobTitle
 - **R31** A dotted-line manager sees the person like the line manager, but not the people below them, and approves nothing by default. Teams can be departments or teams.
   - Enforced by: assign, hire, employees.managers
 - **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement (§ 2 NachwG) from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone; what HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.
   - Enforced by: hire, updateEmployment, essentialTerms, legalEntities.statementTerms
-- **R33** Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out.
-  - Enforced by: savePersonalDetails, personalDetails.access, personalDetails.disabilityDegree
+- **R33** Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out. Gender leaves HR Core only as counts per group (company, team, location, legal entity, relationship) counted once a day as the app: a count below the workspace’s minimum group size (default 5, the usual small-cell threshold of statistics offices; HR of the workspace sets 3 to 50), every count of a group of one gender, and any count the headcount or the company’s count would give away stay empty. Pay by gender (mean, median, gap) only where every gender paid reaches it, read by whoever may read every pay counted (gender-figures@1).
+  - Enforced by: savePersonalDetails, personalDetails.access, personalDetails.disabilityDegree, saveFigureSettings, genderFigures.access, figureSettings.access
 - **R34** A new name or private address can take effect from a date: it is kept as a change, applied on its day, and stays in the history; a planned one can be cancelled. Without a date it is a correction.
   - Enforced by: updatePerson, savePersonalDetails, removePersonalChange, personalChanges.applied
-- **R35** Colleagues see day and month of a person's birthday only while the person agrees and still works here; only the person turns it on, HR may turn it off. The year and the date of birth stay with the person and HR.
+- **R35** Colleagues see day and month of a person's birthday only while the person agrees and still works here; only the person turns it on, HR may turn it off. The year and the date of birth stay with the person and HR. Other apps read the shared ones as birthday@1: the account and MM-DD, nothing else.
   - Enforced by: savePersonalDetails, birthdays.access, personalDetails.shareBirthday
 - **R36** The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when.
   - Enforced by: directory.access, updatePerson, listPeople, proposalHistory
@@ -114,8 +112,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: assign, orgAssignments.workMode, employments.workMode
 - **R54** A dissolved legal entity hires nobody from the day it is dissolved; its people and their history stay. Legal entities and locations carry a currency as its ISO code.
   - Enforced by: hire, saveLegalEntity, saveLocation
-- **R55** A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.
-  - Enforced by: saveTeam, listPeople
+- **R55** A team has a code, a description and up to three leads, all people of HR Core: the lead, a co-lead and a deputy lead. Looking for the people of a team finds those of the teams inside it too.
+  - Enforced by: saveTeam, listPeople, orgData
 - **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call), and the person’s age bands over a range through employment@1 (ageBands: under 15, 16, 17 or 18, or none from 18; never the date of birth). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to) and ageBands, and only for employments HR lets it read. Among people, age bands are for the person and HR with the personal-details right, never for managers. Someone born on 29 February reaches an age on the day the country of their legal entity gives: 28 February in Poland, 1 March in Germany and for a legal entity without a country.
   - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime, ageBands
 - **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.
@@ -124,19 +122,15 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: saveView, deleteView, peopleViews.list
 - **R59** A yearly company day repeats on the same date, on the nth weekday of a month or a number of days from Easter Sunday, from the year of its date up to its last year.
   - Enforced by: saveCompanyDay, personDays
-- **R60** A location may name its coordinates, so apps that check where people clock in can find it.
-  - Enforced by: saveLocation, orgData
-- **R61** A reminder HR set up reaches whom HR chose once per date, on its day before or after the date it counts from, a week late at most when the daily run missed days; birthdays and work anniversaries come every year.
+- **R61** A reminder HR set up reaches whom HR chose once per date, on its day before or after the date it counts from, a week late at most when the daily run missed days; birthdays and work anniversaries come every year. Only HR of the whole company sets up reminders for everyone; they count from a date of each person who works here.
   - Enforced by: saveReminder, listReminders, deleteReminder
 - **R62** Reminders about a birthday or a work permit are set up and seen only by HR with the personal-details right; the manager and people named hear of a birthday only once the person shares it, of a work permit never.
   - Enforced by: saveReminder, listReminders, reminders.hr, reminders.access
-- **R63** Only HR of the whole company sets up reminders for everyone; they count from a date of each person who works here.
-  - Enforced by: saveReminder
 - **R64** A change of several people at once is checked for everyone first: when one of them cannot be changed (outside the employment, ended, not covered by the HR team), nobody is.
   - Enforced by: bulkAssign, bulkWorkingTime
-- **R65** Costs split across two to ten different cost centres with shares in percent that add up to 100; the largest share is the cost centre.
-  - Enforced by: assign, bulkAssign, costShares.share
-- **R66** Everyone sees the org chart of today; people HR takes out of it leave it, their reports show under the next manager up; only HR adds open positions and placeholders.
+- **R65** Costs split across two to ten different cost centres with shares in percent that add up to 100; the largest share is the cost centre. The org entry shares the whole split with the entry's readers (org-assignment@1 costShares, "code=share", largest first), written with the split and caught up nightly for older entries.
+  - Enforced by: assign, bulkAssign, costShares.share, orgAssignments.costShares, removeAssignment
+- **R66** Everyone sees the org chart of today; people HR takes out of it leave it, their reports show under the next manager up; only HR adds open positions and placeholders. Its cards show the picture of the account linked to a person, read with the viewer's rights like the shell's own avatars; people without one, open positions and placeholders keep their initials or mark, team cards their colour bar.
   - Enforced by: orgChart, savePlaceholder, deletePlaceholder, employees.hiddenInOrgChart
 - **R67** HR plans changes of teams from a day after today; they take effect on that day and never put a team inside itself. Only HR of the whole company sees the org chart of another day.
   - Enforced by: planTeamChange, cancelTeamChange, orgChart
@@ -150,8 +144,6 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: addNote, disabilityList, notes.teamHr, importStart, importCheck, importRun, importUndo, importRuns.access, saveHrTeam, importChunks.access
 - **R72** An HR team may cover each member’s own legal entity, location or team, as their own running employment has it; a member who moves covers their new place and leaves the old one.
   - Enforced by: saveHrTeam, hrTeams.own, employees.teamHr
-- **R73** A team has up to three leads: the lead, a co-lead and a deputy lead, all people of HR Core.
-  - Enforced by: saveTeam, orgData
 - **R74** A dated org or working-time entry on a day that already has one corrects it when the day is today or before; a second one on a day ahead is refused, and HR cancels the planned one first (Q30).
   - Enforced by: assign, bulkAssign, setWorkingTime, bulkWorkingTime
 - **R75** Only HR of the workspace lets other apps read people, employments and teams as themselves; HR Core names those apps on every such record, and they read only what the contracts share, never sensitive fields or the contract terms.
@@ -178,10 +170,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: addDocument, updateDocument, documentList, personnelDocuments.validUntil, documentCategories.expiryNoticeDays
 - **R86** HR of the person is told when the person adds a document to their own file and reviews it: accepted, it can then be changed or deleted only by HR; not accepted, it is deleted and the person reads HR’s reason. Only documents the person added are reviewed, each once.
   - Enforced by: addDocument, reviewDocument, removeDocument, documentList, personnelDocuments.reviewedAt
-- **R87** Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled.
-  - Enforced by: setPay, removePay, payEntries.validFrom
-- **R88** A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52. A change in percent is shown only against an entry with the same interval and currency.
-  - Enforced by: personPay, payEntries.interval
+- **R87** Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled. A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52; a change in percent is shown only against an entry with the same interval and currency.
+  - Enforced by: setPay, removePay, payEntries.validFrom, personPay, payEntries.interval
 - **R89** Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1 and the timeline; no app as itself. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.
   - Enforced by: personPay, personOverview, setPay, hrTeams.pay, payEntries.payHr, payComponents.payHr, payEntries.payManagers, payEntries.access, payComponents.access
 - **R90** Pay components are paid monthly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. The recurring ones running today are added up for a year when they share one currency.
@@ -194,18 +184,16 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: updatePerson, savePersonalDetails, proposeWorkingTime, saveLegalEntity, legalEntities.selfWorkingTime
 - **R94** A proposal waits until the Approvals app decides. Approved, HR Core applies it with the checks HR's own change has; a change that no longer fits fails with the reason. Rejected, nothing changes and the reason stays. Whoever proposed it, or HR, withdraws it, and the request with it. One proposal per person, area and employment waits at a time. Without the Approvals app a person's proposal waits for HR, and HR's own change goes ahead.
   - Enforced by: proposeWorkingTime, withdrawProposal, proposals.lifecycle, assign
-- **R95** Approvers read a proposal in the proposer's language, each changed field before and after. Lines about personal details are confidential, and health values never leave HR Core. While the workspace set no steps, HR with the personal-details right decides contact and personal details, the manager working time and org changes.
-  - Enforced by: savePersonalDetails, proposeWorkingTime, assign
+- **R95** A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else. Approvers read it in the proposer's language, each changed field before and after. Lines about personal details are confidential, and health values never leave HR Core. While the workspace set no steps, HR with the personal-details right decides contact and personal details, the manager working time and org changes.
+  - Enforced by: savePersonalDetails, proposeWorkingTime, assign, proposals.access, personProposals
 - **R96** One change of an employment from one date may carry its base pay along with team, manager, location, job title or cost centre, or the pay alone; the pay part needs the pay right and is never temporary. Where a legal entity wants org changes approved, HR's change waits for the Approvals app and takes effect as a whole; a bulk change of its people is refused. A proposal carrying pay is read only by HR with the pay right, its pay lines reach only those asked, and the Approvals app's policies may compare `pay` and `payChange`.
   - Enforced by: assign, bulkAssign, legalEntities.approveOrgChanges, proposals.lifecycle, proposals.readers
-- **R97** A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else.
-  - Enforced by: proposals.access, personProposals
-- **R98** HR of a person sends a template of the signing app to sign for one of their employments, as themself. HR Core fills the template's value keys from what the sender may read, never a masked field, and in the template's language; the sender adds what is missing and names one signer per role. Without a signing app nothing is sent.
-  - Enforced by: signingTemplates, sendToSign
+- **R98** HR of a person sends a template of the signing app to sign for one of their employments as themself, or one template to up to 50 people, one request each. HR Core fills the value keys from what the sender may read, in the template's language: its own values, the fields the workspace added (employee.forkliftLicence; a choice by its label, a person by name, yes or no in words, no files) and the gender as employee.gender for gender variants. A value the sender may not read, the gender included, never reaches the document; a gender variant then reads its form for everyone else. The sender adds what is missing (for many people once, for whoever HR Core has no value) and names one signer per role, for many people also the person themself by account or work email. Each person is checked as a single send is; who cannot get it is named with the reason and gets nothing, the others get it. Without a signing app nothing is sent.
+  - Enforced by: signingTemplates, sendToSign, signingPlan, sendToSignMany
 - **R99** Once everyone signed, HR Core files a copy of the signed PDF into the person's file under the category chosen, as the person who sent it. If the PDF does not reach HR Core, the signing stays completed for HR to file by hand. A request that ends without signature (declined, withdrawn, expired) shows so with its reason, read from the signing app, and nothing is filed.
   - Enforced by: sendToSign, signings.document
-- **R100** What was sent to sign is read by HR of the person and whoever sent it; only the sender withdraws it.
-  - Enforced by: signings.access, cancelSigning, personSignings
+- **R100** What was sent to sign is read by HR of the person and whoever sent it; only the sender withdraws it. Before sending, HR of the person looks at the document as it would go out: the signing app makes it with the values the sender may read, and HR Core keeps a copy only the sender reads, opened by the app the workspace opens PDFs with. A new preview of the same person and template replaces it; it is deleted once that is sent, with the person whoever made it, and once older than an hour, at the latest the next night. Nothing is sent and nobody is told.
+  - Enforced by: cancelSigning, personSignings, previewSigning, refreshSigningPreview, signingPreviews.access, signings.access
 
 ## Scenarios
 
@@ -516,7 +504,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then Lise's FTE is 0.53, then 1.05; Emmy's is 0.75
 - Covers: setWorkingTime, hire, saveLocation, saveLegalEntity
 
-### S45 (R29)
+### S45 (R13)
 
 - Given A legal entity numbers from 1001
 - When HR hires Ada without a number, Bea with 1002 by hand, then Cid without a number, and Dan at an entity that numbers by hand
@@ -828,7 +816,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then Friday 4 December is a company day with no hours, Thursday a working day; the rule without month and weekday is refused
 - Covers: saveCompanyDay, personDays
 
-### S87 (R60)
+### S87 (R21)
 
 - Given The Marienplatz office is at 48.1374, 11.5755
 - When HR saves it and a member reads the organisation
@@ -855,7 +843,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The team sets up a birthday reminder and looks for the one HR set up to HR and the manager
 - Then The team is refused and does not see HR’s reminder; the manager is not told
 
-### S90 (R63)
+### S90 (R61)
 
 - Given Jo started three years ago today
 - When An HR team tries a reminder for everyone, HR sets one on each work anniversary to the manager
@@ -939,7 +927,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then The member sees and changes Nele, not Sven, and may not hire at Süd; after the move they see Sven and no longer Nele
 - Covers: saveHrTeam, assign, hire, updateEmployment
 
-### S102 (R73)
+### S102 (R55)
 
 - Given Lea, Cora and Dirk work here
 - When HR makes them lead, co-lead and deputy lead of a team
@@ -1092,7 +1080,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then The first entry ends the day before the raise, the correction replaces the raise, a second planned entry on one day is refused, a started entry cannot be cancelled
 - Covers: setPay, removePay
 
-### S123 (R88)
+### S123 (R87)
 
 - Given A part-timer of 20 hours a week paid by the hour
 - When HR reads their pay, then changes it to a yearly salary in another currency
@@ -1182,7 +1170,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then The colleague is refused; the person's withdrawal closes it with their note and withdraws the request in Approvals
 - Covers: withdrawProposal, proposals.withdraw
 
-### S144 (R97)
+### S144 (R95)
 
 - Given A proposal of working time that waits
 - When The person and HR read it
@@ -1203,7 +1191,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then Both are refused; they cannot even see it
 - Covers: proposeWorkingTime, updatePerson
 
-### S147 (R97) - refused
+### S147 (R95) - refused
 
 - Given A proposal of working time that waits
 - When A colleague reads it or the person's proposals
@@ -1273,6 +1261,55 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then HR reads it, and it is the one signing of that person
 - Covers: personSignings
 
+### S157 (R98)
+
+- Given A choice and a yes-or-no field the workspace added to people, filled for a person
+- When HR lists the templates for the person
+- Then The template's keys for those fields hold the option's label and Ja in German; the added field is listed among the keys by its name
+- Covers: signingTemplates
+
+### S158 (R98) - refused
+
+- Given An employment field only role HR reads, and a person with a gender, in a legal entity an HR team covers without the personal-details right
+- When The team member lists the templates and sends one
+- Then Full HR sees both values; the team member sees neither, and the request carries neither
+- Covers: signingTemplates, sendToSign
+
+### S159 (R98)
+
+- Given Two people, one with a work email, one with neither account nor work email
+- When HR checks a template for both, then with a value for everyone; a colleague tries
+- Then HR sees per person the filled values, the missing required key until it is given for everyone, and how each signs; the colleague is refused
+- Covers: signingPlan
+
+### S160 (R98)
+
+- Given An HR team of one legal entity; two of its people, one without a way to sign, and one person of another entity
+- When The team member sends one template to all three, with the person themself and a member as signers and a value for everyone
+- Then One request goes out, with the person's own values over the shared ones and their work email; the other two are named as not sent with a reason and nothing is kept for them
+- Covers: sendToSignMany
+
+### S161 (R100)
+
+- Given A Word template of the signing app and a person HR may send to
+- When HR previews it with a value for everyone, a colleague tries, HR previews again and then sends it
+- Then The signing app gets the person's own values over the shared ones and HR Core keeps the PDF only HR reads; the colleague is refused, the second preview replaces the first and sending deletes it
+- Covers: previewSigning, sendToSign
+
+### S162 (R100)
+
+- Given A preview whose PDF the signing app is still making
+- When HR asks again once it is made, and a colleague asks
+- Then The preview turns ready with the copy; the colleague finds nothing
+- Covers: previewSigning, refreshSigningPreview
+
+### S163 (R100)
+
+- Given A person due for deletion with a preview by full HR and one by an HR team
+- When HR deletes the person
+- Then Both previews are gone, also the one HR could not read
+- Covers: previewSigning, deletePerson
+
 ### S170 (R96)
 
 - Given An employment with a monthly salary
@@ -1322,6 +1359,83 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then Pay and the address stay out and are named missing; the colleague is refused
 - Covers: essentialTerms
 
+### S180 (R92)
+
+- Given A legal entity that lets the whole reporting line read pay, and a manager with two running employments, the newer one reporting elsewhere
+- When The manager above the older employment reads the pay of someone below that manager
+- Then They read it: the walk up follows every running employment, as the reporting line does
+- Covers: personPay
+
+### S190 (R33)
+
+- Given A team of ten women and ten men, all reporting to one manager, next to two smaller teams
+- When The daily run counts by gender; HR, the manager and a member who reads none of them look
+- Then HR and the manager read women 10 and men 10, no one’s gender; the member reads no row and no personal details
+
+### S191 (R33)
+
+- Given A team of three women and one man, and a team of seven women
+- When The daily run counts by gender
+- Then Both rows show only the headcount: every count by gender is empty
+
+### S192 (R33)
+
+- Given A team of six women, seven men and one diverse person
+- When The daily run counts by gender
+- Then Diverse is hidden, and with it the women, so the headcount gives no count away; men show 7
+
+### S193 (R33) - refused
+
+- Given The minimum group size is 5
+- When A member sets it, HR sets 2 or 51, then HR sets 3 and back to 5
+- Then The member is refused, 2 and 51 are invalid, HR’s change counts again at once with the new minimum
+- Covers: saveFigureSettings
+
+### S194 (R33)
+
+- Given A team of five women and five men with pay, in a legal entity that keeps pay from managers
+- When HR and the manager read the figures
+- Then HR reads the means, medians and the gap of 10.5 % in EUR; the manager reads the counts but no pay row
+
+### S195 (R33)
+
+- Given A team of five women, five men and one diverse person, all paid, in a legal entity whose managers read pay
+- When The daily run counts
+- Then The pay row in EUR holds no figures, since the diverse person’s pay would be given away; the manager reads that empty row
+
+### S196 (R35)
+
+- Given A person shares their birthday, then stops sharing
+- When Another member reads the birthdays
+- Then First the account and 04-09 without the year, then nothing
+- Covers: savePersonalDetails
+
+### S197 (R33)
+
+- Given Three teams and the company, one team with two diverse people
+- When HR Core decides which counts show
+- Then No row and no gender across teams has exactly one hidden count that is not zero; whatever shows is a true count of at least the minimum
+
+### S198 (R33)
+
+- Given Five women and five men paid in EUR, then one diverse person paid too
+- When HR Core works out pay by gender
+- Then First the means 42,000 and 47,000 with a gap of 10.6 %; with the diverse person below the minimum, no pay figures
+
+### S200 (R66)
+
+- Given A chart with a CEO and someone else sharing the CEO's account, a hidden CFO with an account, a developer without one and an open position
+- When The chart is drawn by people and by teams
+- Then Only the CEO's account is asked for a picture; the developer and the position keep their marks and team cards ask for none
+- Covers: orgChart
+
+### S201 (R66)
+
+- Given A colleague whose account is linked to their person, and Nora without an account
+- When A member reads the chart
+- Then The colleague's card names their account, so the canvas asks for that picture; Nora's names none and shows initials
+- Covers: orgChart
+
 ### S202 (R76)
 
 - Given Ada and Bo work at Acme in Platform, inside Engineering, Ada as an apprentice; Cy works at Beta; Dee at Acme has no account; Eli left; Fay’s account is no member
@@ -1335,6 +1449,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When A member tries to save, send or read the groups, then HR saves a group for the legal entity, tries a second one with the same name, sends the groups and deletes the group
 - Then The member is refused; the second name is refused; HR sees what became of the write (applied in an Essential’s test workspace, not chosen where the OS does not count the app as one) and the group is gone
 - Covers: saveWorkspaceGroup, sendGroupsToWorkspace, workspaceGroupKeeping, deleteWorkspaceGroup
+
+### S204 (R65)
+
+- Given Kim works for two cost centres
+- When HR splits 40 and 60, plans a later change, then gives one cost centre
+- Then The entry shares both as code=share with the 60 % first, the later entry carries the split over, the single cost centre clears it; a member reads none of it
+- Covers: assign
+
+### S205 (R65)
+
+- Given A planned entry with a split, and an older entry split before its copy existed
+- When HR cancels the planned entry, and the nightly run passes
+- Then The planned entry and its shares are gone; the older entry gets its copy, an entry already right is left alone
+- Covers: removeAssignment
 
 ### S206 (R75)
 
@@ -1582,8 +1710,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Holds **team@1** in teams, for Analytics, Approvals and org charts
 - Holds **location@1** in locations, for Leave, Time tracking and Shift planning, for the public holidays of a place
 - Holds **working-time@1** in workingTimes, for Leave, Time tracking, Shift planning and Analytics (FTE, past months included)
-- Holds **org-assignment@1** in orgAssignments, for HR Analytics: who was in which team, location and job on a past day, and what changed in a timeframe
+- Holds **org-assignment@1** in orgAssignments, for HR Analytics: who was in which team, location and job on a past day, what changed in a timeframe, and figures by cost centre share
 - Holds **compensation@1** in payEntries, for HR Analytics (pay figures and pay changes), later Payroll preparation and Compensation planning
-- Keeps **personalDetails** to itself: Date of birth, national identifier, private address and emergency contact stay inside HR Core until a reader needs them (ADR 0007, data minimisation).
-- Keeps **companyDays** to itself: Company days only shape plannedHours, which HR Core answers itself.
-- Keeps **workingTimeTemplates** to itself: Templates only prefill working time inside HR Core.
+- Holds **birthday@1** in birthdays, for HR Analytics (upcoming birthdays), later intranet and team apps: day and month of the people who agreed, never the year
+- Holds **gender-figures@1** in genderFigures, for HR Analytics: headcount by gender and the gender pay gap (EU pay transparency), as counts per group above the minimum, never a person’s gender
