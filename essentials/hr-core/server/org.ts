@@ -228,7 +228,7 @@ export const saveLegalEntity = defineAction(
   {
     title: 'Save legal entity',
     description:
-      'Creates a legal entity of the group (a company people are employed by), or changes one when `legalEntity` is given: name, country, the full-time week (hours a week, the base of FTE; default 40), the next personnel number when hires should be numbered automatically, legal form, commercial register, the address of the registered office, the further terms of the written statement of the essential terms (`statementTerms`), the currency, `dissolvedOn`, from when nobody is hired into it, `payForManagers`, which managers read the pay of its people (none, line or chain), how its people change their own contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval or hr) and whether HR’s org changes need approval (`approveOrgChanges`). Fields left out keep their value; null clears one. Returns the legal entity.',
+      'Creates a legal entity of the group (a company people are employed by), or changes one when `legalEntity` is given: name, country, the full-time week (hours a week, the base of FTE; default 40), the next personnel number when hires should be numbered automatically, legal form, commercial register, the address of the registered office, the further terms of the written statement of the essential terms (`statementTerms`), the currency, `dissolvedOn`, from when nobody is hired into it, `payForManagers`, which managers read the pay of its people (none, line or chain), how its people change their own contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval or hr) whether HR’s org changes need approval (`approveOrgChanges`), whether it is in a German § 2a SchwarzArbG sector (`undeclaredWorkSector`) and has a works council (`worksCouncil`). Fields left out keep their value; null clears one. Returns the legal entity.',
     effect: 'write',
     input: {
       legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'Leave out to create one.' }),
@@ -249,6 +249,8 @@ export const saveLegalEntity = defineAction(
       selfDetails: f.enum(SELF_MODES, { label: 'People change their personal details', description: 'direct (default), approval or hr.' }),
       selfWorkingTime: f.enum(SELF_MODES, { label: 'People change their working time', description: 'approval (default), direct or hr.' }),
       approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'true: HR’s changes of team, manager, location, job title or cost centre wait for the Approvals app; default false.' }),
+      undeclaredWorkSector: f.boolean({ label: 'Sector of § 2a SchwarzArbG', description: 'Germany: the statement of terms goes out on paper and people carry their ID at work.' }),
+      worksCouncil: f.boolean({ label: 'Has a works council' }),
       statementTerms: f.text({ maxLength: 10000, label: 'Further terms of the written statement', description: 'The text the statement of the essential terms (essentialTerms) adds for everyone employed here: when and how pay is paid, breaks and rest periods, overtime, training, pension provider, notice procedure, works agreements.' }),
     },
   },
@@ -258,7 +260,7 @@ export const saveLegalEntity = defineAction(
     const country = input.country === undefined ? undefined : checkCountry(input.country)
     const texts = Object.fromEntries((['legalForm', 'registerNumber', 'street', 'postalCode', 'city', 'statementTerms'] as const).filter((k) => input[k] !== undefined).map((k) => [k, trimmed(input[k])]))
     const numbers = {
-      ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers', 'selfContact', 'selfDetails', 'selfWorkingTime', 'approveOrgChanges']),
+      ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers', 'selfContact', 'selfDetails', 'selfWorkingTime', 'approveOrgChanges', 'undeclaredWorkSector', 'worksCouncil']),
       ...texts,
       ...(input.currency !== undefined ? { currency: checkCurrency(input.currency) } : {}),
     }

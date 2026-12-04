@@ -1,6 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, type InputOfFields } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { accountStatusOf } from '../shared/accounts'
 import { addDays, addMonths, inEffect } from '../shared/dates'
 import { EXIT_TYPES, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type FixedTermWarning } from '../shared/exits'
 import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
@@ -1033,7 +1034,7 @@ export const listPeople = defineAction(
   app,
   {
     description:
-      'Lists the people the caller may see (HR: everyone, or the people of the legal entities naming them; a manager: their reports; anyone: themself), sorted by last name, with their state, current job title, team, location, legal entity, start, manager (a person id) and, for HR, `issues`: data still missing (noWorkingTime, noPersonnelNumber, noLocation, noManager). `custom`: values of fields the workspace added to the person and the current employment. Filters: words of the name, email, job title or personnel number (`query`), `team`, `location` and `state`; former people only with state former or `includeFormer`. `mine` is the caller’s own person record, if any.',
+      'Lists the people the caller may see (HR: everyone, or the people of the legal entities naming them; a manager: their reports; anyone: themself), sorted by last name, with their state, where their Openbase account stands (`accountStatus`: none, invited, joined), current job title, team, location, legal entity, start, manager (a person id) and, for HR, `issues`: data still missing (noWorkingTime, noPersonnelNumber, noLocation, noManager). `custom`: values of fields the workspace added to the person and the current employment. Filters: words of the name, email, job title or personnel number (`query`), `team`, `location` and `state`; former people only with state former or `includeFormer`. `mine` is the caller’s own person record, if any.',
     effect: 'read',
     api: true,
     input: {
@@ -1066,6 +1067,7 @@ export const listPeople = defineAction(
           firstName: p.firstName,
           lastName: p.lastName,
           account: p.account ?? null,
+          accountStatus: accountStatusOf(p),
           workEmail: p.workEmail ?? null,
           state: p.state,
           employment: current?.id ?? null,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { TEST_EMAILS } from '@openbase/app-sdk/testing'
+import { createTestClient, TEST_EMAILS } from '@openbase/app-sdk/testing'
+import app from '../openbase.app'
 import { as, day, hire, hr, people, settle, unique } from './helpers'
 
 type Invited = { results: { employee: string; status: string }[]; notChosen: boolean }
@@ -42,5 +43,22 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
     await expect(as('member').action('inviteAccounts', { employees: [someone.employee], language: 'en' })).rejects.toMatchObject({ status: 403 })
     await expect(hr.action('inviteAccounts', { employees: [someone.employee], language: 'fr' })).rejects.toMatchObject({ status: 400 })
     expect((await hr.collection('employees').get(someone.employee))!.accountInvite ?? null).toBeNull()
+  })
+
+  it('[S255] another app invites one person as HR of the person, never as itself; the private email goes only to HR with the personal-details right', async () => {
+    const caller = createTestClient(app, { app: 'caller' })
+    const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
+    const made = await hire({ firstName: 'Nia', lastName: unique('Neu'), workEmail: `nia.${Date.now()}@example.org`, startDate: day(10) })
+    await hr.action('savePersonalDetails', { employee: made.employee, privateEmail: 'nia.private@example.net' })
+    expect(await hr.action('privateEmailOf', { employee: made.employee })).toEqual({ employee: made.employee, email: 'nia.private@example.net' })
+    // A member does not even find the person.
+    expect(await status(as('member').action('privateEmailOf', { employee: made.employee }))).toBe(404)
+    expect(await status(caller.action('privateEmailOf', { employee: made.employee }))).toBe(403)
+    expect(await status(caller.action('inviteFromApp', { employee: made.employee, language: 'de' }))).toBe(403)
+    expect(await status(as('member').action('inviteFromApp', { employee: made.employee, language: 'de' }))).toBe(404)
+    expect(await hr.action('inviteFromApp', { employee: made.employee, language: 'de' })).toEqual({ employee: made.employee, status: 'invited' })
+    expect((await hr.collection('employees').get(made.employee))!.accountInvite).toMatch(/^[0-9a-f-]{36}$/)
+    const noMail = await hire({ firstName: 'Ole', lastName: unique('Ohne'), startDate: day(10) })
+    expect(await hr.action('inviteFromApp', { employee: noMail.employee, language: 'nb' })).toEqual({ employee: noMail.employee, status: 'no_email' })
   })
 })

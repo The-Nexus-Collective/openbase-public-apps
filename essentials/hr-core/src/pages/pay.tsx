@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Section, Select, Skeleton, Stack, Stat, Switch, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, FileLink, Form, List, ListItem, Section, Select, Skeleton, Stack, Stat, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { COMPONENT_KINDS, type PayForManagers, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES, type ComponentKind, type PayInterval, type PayReason, type Recurrence } from '../../shared/pay'
 import { attempt, formatDate, formatMoney, formatPercent, formatShare, todayLocal, type Rec } from '../hr'
@@ -23,9 +23,10 @@ type EmploymentPay = {
   oneTime: Component[]
   recurringYearly: Money | null
 }
-type PersonPayData = { self: boolean; employments: EmploymentPay[] }
+type Payslip = { id: string; title: string; date: string; file: Parameters<typeof FileLink>[0]['file'] }
+type PersonPayData = { self: boolean; employments: EmploymentPay[]; payslips?: Payslip[] }
 
-const PAY_COLLECTIONS = ['payEntries', 'payComponents', 'employments', 'workingTimes', 'locations', 'legalEntities'] as const
+const PAY_COLLECTIONS = ['payEntries', 'payComponents', 'employments', 'workingTimes', 'locations', 'legalEntities', 'personnelDocuments'] as const
 
 function span(from: string, to: string | null | undefined, locale: string, t: T): string {
   return to ? `${formatDate(from, locale)} – ${formatDate(to, locale)}` : t('fromDate', { date: formatDate(from, locale) })
@@ -35,7 +36,8 @@ export function perInterval(m: Money, interval: PayInterval, locale: string, t: 
   return t(`pay_per_${interval}`, { amount: formatMoney(m, locale) })
 }
 
-export function PersonPay({ employee }: { employee: string }) {
+/** `onDocuments` opens the person's file, where all payslips are. */
+export function PersonPay({ employee, onDocuments }: { employee: string; onDocuments?: () => void }) {
   const { t, locale } = useT()
   const { data, loading } = useReadAction<PersonPayData>(app, 'personPay', { employee }, { collections: PAY_COLLECTIONS })
   const [chosen, setChosen] = useState('')
@@ -129,6 +131,18 @@ export function PersonPay({ employee }: { employee: string }) {
       >
         {employment.oneTime.length ? <List>{employment.oneTime.map(componentItem)}</List> : <Text tone="muted">{t('pay_noOneTime')}</Text>}
       </Section>
+      {data.payslips?.length ? (
+        <Section title={t('pay_payslips')} description={t('pay_payslipsHint')} actions={onDocuments ? <Button icon="folder" onPress={onDocuments}>{t('pay_allDocuments')}</Button> : undefined}>
+          <Stack gap="sm">
+            {data.payslips.map((p) => (
+              <Stack key={p.id} gap="xs">
+                <Text weight="medium">{[p.title, formatDate(p.date, locale)].join(' · ')}</Text>
+                <FileLink file={p.file} />
+              </Stack>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
       {employment.canEdit ? (
         <>
           <BasePayDialog open={dialog?.kind === 'base'} employment={employment} onClose={() => setDialog(null)} />

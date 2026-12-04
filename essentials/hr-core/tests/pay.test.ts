@@ -228,6 +228,26 @@ describe('pay', () => {
     expect((await payOf(made.employee)).employments[0]!.recurringYearly).toEqual(eur('1200.00'))
   })
 
+  it('[S254] the pay page leads to the newest payslips of the payroll category, as the person and HR may read them', async () => {
+    const me = await personOf('colleague')
+    const start = (await hr.collection('employments').get(me.id))!.startDate
+    await hr.action('setPay', { employment: me.id, validFrom: start, amount: eur('3500'), interval: 'month' })
+    const categories = (await hr.action<{ categories: { id: string; system: string | null }[] }>('personnelFile', { employee: me.employee })).categories
+    const of = (system: string) => categories.find((c) => c.system === system)!.id
+    const add = async (category: string, title: string, date: string) => {
+      const file = await hr.files.upload(new Blob([`%PDF ${unique(title)}`], { type: 'application/pdf' }), { collection: 'personnelDocuments', field: 'file', name: `${title}.pdf` })
+      return (await hr.action<{ id: string }>('addDocument', { employee: me.employee, category, title, date, file, notify: false })).id
+    }
+    const october = await add(of('payroll'), unique('Payslip October'), '2026-10-31')
+    const november = await add(of('payroll'), unique('Payslip November'), '2026-11-30')
+    await add(of('contract'), unique('Contract'), '2026-11-30')
+    await settle()
+    type Shown = { payslips: { id: string }[] }
+    const own = await as('colleague').action<Shown>('personPay', { employee: me.employee })
+    expect(own.payslips.map((p) => p.id).slice(0, 2)).toEqual([november, october])
+    expect((await payOf(me.employee)) as unknown as Shown).toMatchObject({ payslips: expect.arrayContaining([expect.objectContaining({ id: november })]) })
+  })
+
   it('[S252] a holiday allowance given as a percent of base pay: its amount follows base pay, and needs base pay to count from', async () => {
     expect(monthlyBaseOf({ amount: eur('52000'), interval: 'year' })).toEqual(eur('4333.33'))
     expect(monthlyBaseOf({ amount: eur('20'), interval: 'hour' }, 40)).toEqual(eur('3466.67'))

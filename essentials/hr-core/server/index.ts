@@ -11,7 +11,7 @@ import { deletePerson, reducePerson, retentionOverview } from './retention'
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
 import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './reminders'
 import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
-import { accountJoined, inviteAccounts } from './accounts'
+import { accountJoined, inviteAccounts, inviteFromApp, privateEmailOf } from './accounts'
 import { accountEnded, accountRestored, confirmAccessEnds, saveAccessSettings } from './access'
 import { addMailAddress, createAccountWithoutMail, issueActivationCode, signOutPhones } from './phone-access'
 import { acknowledgeDocument, addDocument, fileFromApp, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
@@ -22,7 +22,7 @@ import { approvalApproved, approvalRejected, personProposals, proposalChanged, p
 import { essentialTerms } from './statement'
 import { refreshGenderFigures, saveFigureSettings } from './gender'
 import { ageBands } from './age'
-import { missingPersonalDetails, reachesAge } from './payroll-details'
+import { missingPersonalDetails, reachesAge, severeDisabilityOn, workPermitOn } from './payroll-details'
 import { sendSaturdayHolidays } from './saturday-holidays'
 import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
 
@@ -214,6 +214,8 @@ export default createWorker(app, {
   actions: {
     hire,
     inviteAccounts,
+    inviteFromApp,
+    privateEmailOf,
     confirmAccessEnds,
     saveAccessSettings,
     createAccountWithoutMail,
@@ -260,6 +262,8 @@ export default createWorker(app, {
     ageBands,
     missingPersonalDetails,
     reachesAge,
+    workPermitOn,
+    severeDisabilityOn,
     disabilityList,
     deleteLegalEntity,
     saveCostCenter,

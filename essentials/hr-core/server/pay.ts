@@ -367,11 +367,26 @@ export const removePayComponent = defineAction(
 
 type PayInfo = { amount: Money; interval: PayInterval; paymentsPerYear?: number | null }
 
+/** Payslips the pay page lists: at most this many, newest first. */
+const PAYSLIPS_SHOWN = 6
+
+/**
+ * The newest documents of the person's file in the payroll category, as the
+ * caller may read them (the category decides: by default the person and HR,
+ * never managers), so the pay page leads to the payslips Payroll data files.
+ */
+async function payslipsOf(ctx: Ctx, employee: string): Promise<{ id: string; title: string; date: string; file: unknown }[]> {
+  const [category] = await ctx.db.collection('documentCategories').list({ where: { system: 'payroll' }, limit: 1 })
+  if (!category) return []
+  const docs = await ctx.db.collection('personnelDocuments').list({ where: { employee, category: category.id }, orderBy: { field: 'date', direction: 'desc' }, limit: PAYSLIPS_SHOWN })
+  return docs.map((d) => ({ id: d.id, title: d.title, date: d.date, file: d.file }))
+}
+
 export const personPay = defineAction(
   app,
   {
     description:
-      'The pay of one person, for the person themself, HR with the pay right and the managers their legal entity lets read it: per employment (newest first) the base pay entries (newest first) with the yearly figure and the change against the entry before in percent, the base pay valid today, the recurring components and one-time payments, what recurring components add up to a year, whether the caller may change it (HR with the pay right only), which managers see it (none, line, chain), and the currency pay is entered in by default (location, else legal entity, else EUR). Others are refused.',
+      'The pay of one person, for the person themself, HR with the pay right and the managers their legal entity lets read it: per employment (newest first) the base pay entries (newest first) with the yearly figure and the change against the entry before in percent, the base pay valid today, the recurring components and one-time payments, what recurring components add up to a year, the newest documents of the person’s file in the payroll category the caller may read (payslips), whether the caller may change it (HR with the pay right only), which managers see it (none, line, chain), and the currency pay is entered in by default (location, else legal entity, else EUR). Others are refused.',
     effect: 'read',
     api: true,
     input: { employee: f.ref('employees', { required: true, label: 'Person' }) },
@@ -422,6 +437,6 @@ export const personPay = defineAction(
         recurringYearly: currencies.size === 1 ? { amount: running.reduce((s, c) => s + componentYearly(c), 0).toFixed(2), currency: [...currencies][0]! } : null,
       })
     }
-    return { self, employments: out }
+    return { self, employments: out, payslips: await payslipsOf(ctx, person.id) }
   },
 )

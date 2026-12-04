@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { day, hire, hr, people, settle, stateOf, today, unique } from './helpers'
+import { accountStatusOf } from '../shared/accounts'
 
 type Overview = { person: { id: string; state: string }; employments: { id: string; state: string; previous: string | null; legalEntity: string; assignments: { id: string; validFrom: string; validTo: string | null; jobTitle: string | null; team: string | null }[] }[] }
 
@@ -170,5 +171,20 @@ describe('dated org assignments', () => {
     const made = await hire({ firstName: 'Ida', lastName: unique('Rhodes'), startDate: day(-20) })
     const [entry] = await hr.collection('orgAssignments').list({ where: { employment: made.id } })
     await expect(hr.action('removeAssignment', { entry: entry!.id })).rejects.toMatchObject({ status: 409 })
+  })
+})
+
+describe('the people list', () => {
+  it('[S258] shows where each person’s Openbase account stands: not invited, invited or joined', async () => {
+    const fresh = await hire({ firstName: 'Kai', lastName: unique('Konto'), workEmail: `kai.${Date.now()}@example.org`, startDate: day(5) })
+    const later = await hire({ firstName: 'Lea', lastName: unique('Konto'), workEmail: `lea.${Date.now()}@example.org`, startDate: day(5) })
+    await hr.action('inviteAccounts', { employees: [later.employee], language: 'en' })
+    const linked = await hire({ firstName: 'Max', lastName: unique('Konto'), account: people.member.id, startDate: day(-5) }).catch(() => null)
+    const listed = await hr.action<{ people: { id: string; accountStatus: string }[] }>('listPeople', { query: 'Konto' })
+    const status = Object.fromEntries(listed.people.map((p) => [p.id, p.accountStatus]))
+    expect(status[fresh.employee]).toBe('none')
+    expect(status[later.employee]).toBe('invited')
+    if (linked) expect(status[linked.employee]).toBe('joined')
+    expect(accountStatusOf({ account: 'a', accountInvite: 'b' })).toBe('joined')
   })
 })

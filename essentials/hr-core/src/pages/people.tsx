@@ -12,8 +12,10 @@ import { HireDialog } from '../components/hire'
 import { PEOPLE_COLLECTIONS, attempt, formatDate, useChoices, type PeopleResult, type PersonRow, type Rec } from '../hr'
 import { disabilityCsv, peopleCsv, type DisabilityRow } from '../export'
 import { useT } from '../i18n'
+import { ACCOUNT_STATUSES, type AccountStatus } from '../../shared/accounts'
 
 const STATE_COLORS: Record<EmployeeState, string> = { joining: '#2563eb', active: '#16a34a', departing: '#d97706', former: '#6b7280' }
+const ACCOUNT_COLORS: Record<AccountStatus, string> = { none: '#6b7280', invited: '#d97706', joined: '#16a34a' }
 
 /** How someone looks at the list: what a saved view keeps. */
 type ViewState = {
@@ -29,7 +31,7 @@ type ViewState = {
   order: string[]
 }
 
-const START: ViewState = { query: '', team: '', location: '', state: '', incomplete: '', picked: {}, sort: { key: 'name', direction: 'asc' }, layout: 'list', hidden: ['workEmail', 'since', 'exitDate'], order: [] }
+const START: ViewState = { query: '', team: '', location: '', state: '', incomplete: '', picked: {}, sort: { key: 'name', direction: 'asc' }, layout: 'list', hidden: ['workEmail', 'since', 'exitDate', 'accountStatus'], order: [] }
 
 /** A saved view as stored, with what it does not say taken from the start. */
 function viewState(raw: unknown): ViewState {
@@ -258,6 +260,7 @@ export function PeoplePage() {
   const columnValue = (p: PersonRow, key: string): string => {
     if (key === 'name') return p.name
     if (key === 'state') return t(`state_${p.state}`)
+    if (key === 'accountStatus') return t(`accountStatus_${p.accountStatus}`)
     if (key === 'startDate' || key === 'since' || key === 'exitDate') return p[key] ?? ''
     if (key.startsWith('person:') || key.startsWith('employment:')) {
       const [on, k] = key.split(':') as ['person' | 'employment', string]
@@ -335,6 +338,7 @@ export function PeoplePage() {
     { key: 'since', label: t('seniorityDate'), type: 'date', sortable: true },
     { key: 'exitDate', label: t('exitDate'), type: 'date', sortable: true },
     { key: 'workEmail', label: t('workEmail'), sortable: true },
+    { key: 'accountStatus', label: t('accountStatus'), type: 'tag', colors: Object.fromEntries(ACCOUNT_STATUSES.map((s) => [t(`accountStatus_${s}`), ACCOUNT_COLORS[s]])), sortable: true },
     ...personFields.map((f) => ({ key: `person:${f.key}`, label: f.label, sortable: true })),
     ...employmentFields.map((f) => ({ key: `employment:${f.key}`, label: f.label, sortable: true })),
   ]

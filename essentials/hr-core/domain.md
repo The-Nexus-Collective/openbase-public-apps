@@ -88,7 +88,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hrTeams.people, employments.teamHr, employees.teamHr, hire, updateEmployment, saveHrTeam
 - **R42** A move to another legal entity or relationship without a day in between keeps the seniority date, unless HR gives another one; after a gap seniority starts again.
   - Enforced by: hire
-- **R43** HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it.
+- **R43** HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, invited or joined.
   - Enforced by: listPeople
 - **R44** HR notes about a person are read and written only by HR of that person, never by the person or their managers, and go when the record is reduced or deleted.
   - Enforced by: addNote, removeNote, notes.access, reducePerson
@@ -110,7 +110,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: employees.unique(workEmail), hire, updatePerson, savePersonalDetails
 - **R53** An org change may be temporary: with an end date, the values it changed go back the day after, the rest stays as planned. Where someone works (at the location, hybrid, remote) is part of the dated entry.
   - Enforced by: assign, orgAssignments.workMode, employments.workMode
-- **R54** A dissolved legal entity hires nobody from the day it is dissolved; its people and their history stay. Legal entities and locations carry a currency as its ISO code.
+- **R54** A dissolved legal entity hires nobody from the day it is dissolved; its people and their history stay. Legal entities and locations carry a currency as its ISO code. A legal entity also says whether it is in a German § 2a SchwarzArbG sector and has a works council, for the packs of Onboarding and Offboarding.
   - Enforced by: hire, saveLegalEntity, saveLocation
 - **R55** A team has a code, a description and up to three leads, all people of HR Core: the lead, a co-lead and a deputy lead. Looking for the people of a team finds those of the teams inside it too.
   - Enforced by: saveTeam, listPeople, orgData
@@ -172,7 +172,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: addDocument, reviewDocument, removeDocument, documentList, personnelDocuments.reviewedAt
 - **R87** Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled. A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52; a change in percent is shown only against an entry with the same interval and currency.
   - Enforced by: setPay, removePay, payEntries.validFrom, personPay, payEntries.interval
-- **R89** Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1, pay-component@1 and the timeline; an app as itself only as R101 says. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.
+- **R89** Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1, pay-component@1 and the timeline; an app as itself only as R101 says. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change. The pay page also lists the newest documents of the payroll category the reader may read (payslips), leading to the personnel file.
   - Enforced by: personPay, personOverview, setPay, hrTeams.pay, payEntries.payHr, payComponents.payHr, payEntries.payManagers, payEntries.access, payComponents.access
 - **R90** Pay components are paid monthly, quarterly, half-yearly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. A quarterly, half-yearly or yearly one is paid in the month of its first day and every three, six or twelve months after. The recurring ones running today are added up for a year (12, 4, 2 or 1 payments) when they share one currency. Other apps read them as pay-component@1. A component may be a percent of a month of base pay instead of an amount (a holiday allowance of 50 %): a monthly salary, a yearly one divided by 12, an hourly wage times weekly hours times 52 divided by 12, on the day it is due; HR Core keeps its amount current as base pay changes, and refuses it without base pay on that day. HR imports components from a list, one row each, through the same checks; a row with the kind, name and day of an existing one changes it.
   - Enforced by: savePayComponent, removePayComponent, personPay, payComponents.recurrence, setPay, payComponents.percent
@@ -196,10 +196,12 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: cancelSigning, personSignings, previewSigning, refreshSigningPreview, signingPreviews.access, signings.access
 - **R101** Only HR of the workspace lets other apps read pay (base pay and pay components) as themselves, e.g. Payroll data checking pay at night outside a person’s session; no app reads pay until HR names it, and naming an app that reads people does not. HR Core names those apps on every pay record, new ones included; an app HR takes away is never written back, also when upkeep that read the list before runs later. The apps read only what the pay contracts share, never notes.
   - Enforced by: savePayApps, readerApps, readerGrants.payApps, payEntries.payApps, payComponents.payApps, payEntries.access, payComponents.access
-- **R102** Other apps, Payroll data first, read birth name, the name prefix and suffix kept apart as DATEV asks (von, Freiherr), birth data, gender, nationality, the national identifier, the private address and the disability (degree, equal status, valid until) through personal-details@1, and names with the title through employee@1. Only as the person or HR with the personal-details right: an app reading as itself gets none of it, and an HR team without the right gets nothing. Every read of personal details is logged, never a value. Apps checking on their own ask only narrow questions that carry no value: which named fields are missing (never the disability), and whether an age is reached on the first day of whole calendar months or within them.
-  - Enforced by: personalDetails.access, personalDetails.nationalId, personalDetails.disabilityEqualStatus, employees.title, savePersonalDetails, missingPersonalDetails, reachesAge
+- **R102** Other apps, Payroll data first, read birth name, the name prefix and suffix kept apart as DATEV asks (von, Freiherr), birth data, gender, nationality, the national identifier, the private address and the disability (degree, equal status, valid until) through personal-details@1, and names with the title through employee@1. Only as the person or HR with the personal-details right: an app reading as itself gets none of it, and an HR team without the right gets nothing. Every read of personal details is logged, never a value. Apps checking on their own ask only narrow questions that carry no value: which named fields are missing (never the disability), and whether an age is reached on the first day of whole calendar months or within them. For packs they also ask whether a work permit is needed and valid on a day; only HR with that right asks whether the person counts as severely disabled on a day.
+  - Enforced by: personalDetails.access, personalDetails.nationalId, personalDetails.disabilityEqualStatus, employees.title, savePersonalDetails, missingPersonalDetails, reachesAge, workPermitOn, severeDisabilityOn
 - **R103** Other apps file documents into a person’s file through employee@1 (a signed contract, a payslip, a certificate, a reference), always as the person who runs them, under a system category, with the same rights as filing in HR Core: HR of the person (health data only with the personal-details right), or the person themself where the category lets them upload, and then HR is asked to review it. HR Core keeps a copy of the bytes with their SHA-256, so the file stays whatever the other app does later. An app acting as itself files nothing.
   - Enforced by: fileFromApp, personnelDocuments.source, personnelDocuments.sha256
+- **R104** Onboarding and other apps reach a new person through employee@1 without holding their data: HR of the person invites the person’s account from the app, in an action they run (the OS manages members only for a signed-in person, so never an app acting as itself), and HR with the personal-details right hands the app the private email for a guest invite before the start, which the app keeps no copy of; never the person, managers or an app acting as itself.
+  - Enforced by: inviteFromApp, privateEmailOf
 
 ## Scenarios
 
@@ -1780,6 +1782,40 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given A person, their manager, a colleague and an app acting as itself
 - When Each tries to file a document into the person’s file, and HR names a category that does not exist
 - Then All are refused and the file stays empty
+
+### S258 (R43)
+
+- Given A new person, one HR invited and one whose account is linked
+- When HR lists the people
+- Then They show as not invited, invited and joined
+- Covers: listPeople, inviteAccounts
+
+### S256 (R102)
+
+- Given A person with a permit valid until the end of 2026 and a disability of 40 with equal status, and a German legal entity
+- When HR sets the entity’s sector and works council flags and asks the permit and disability facts on days before and after their ends
+- Then The flags are kept and shared; the facts answer yes or no on each day, never the kind, the end or the degree
+- Covers: workPermitOn, severeDisabilityOn, saveLegalEntity
+
+### S257 (R102) - refused
+
+- Given The same person, their manager and an app HR lets read people
+- When The manager asks both facts and the app asks the disability
+- Then They are refused; the app gets only the permit fact
+
+### S255 (R104)
+
+- Given A future employee with a work and a private email, and an app HR has not let read people yet
+- When HR reads the private email, a member and the app ask for it, the app and a member try to invite the person, HR invites them and someone without a work email
+- Then HR gets the private email and sends the invite; the member and the app get nothing and invite nobody; without a work email nothing is sent
+- Covers: inviteFromApp, privateEmailOf
+
+### S254 (R89)
+
+- Given A person with base pay, two payslips and a contract in their file
+- When The person and HR open the pay page
+- Then It lists the payslips newest first, not the contract, and leads to the personnel file
+- Covers: personPay
 
 ### S251 (R102)
 

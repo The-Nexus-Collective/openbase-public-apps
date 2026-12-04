@@ -145,7 +145,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
       {view === 'overview' ? <OverviewView data={data} current={current} onExit={() => setDialog('exit')} /> : null}
       {view === 'employments' ? <EmploymentsView data={data} onNew={() => setDialog('hire')} /> : null}
       {view === 'time' ? <TimeView data={data} onChange={() => setDialog('time')} /> : null}
-      {view === 'pay' && data.payVisible ? <PersonPay employee={person.id} /> : null}
+      {view === 'pay' && data.payVisible ? <PersonPay employee={person.id} onDocuments={() => setView('documents')} /> : null}
       {view === 'details' && data.detailsVisible ? <DetailsView data={data} /> : null}
       {view === 'documents' ? <PersonDocuments employee={person.id} account={person.account ?? null} /> : null}
       {view === 'notes' && data.canNotes ? <NotesView data={data} /> : null}

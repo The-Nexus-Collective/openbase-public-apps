@@ -123,6 +123,8 @@ export const legalEntities = defineCollection({
     selfDetails: f.enum(SELF_MODES, { label: 'People change their personal details', description: 'direct (default), approval or hr.' }),
     selfWorkingTime: f.enum(SELF_MODES, { label: 'People change their working time', description: 'approval (default; the manager decides unless the workspace set other steps), direct or hr.' }),
     approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'When on, a change of team, manager, location, job title or cost centre HR plans goes through the Approvals app before it takes effect; off by default.' }),
+    undeclaredWorkSector: f.boolean({ label: 'Sector of § 2a SchwarzArbG', description: 'Germany: construction, hospitality, transport, cleaning and the other sectors of § 2a SchwarzArbG, where the statement of terms is on paper and people carry their ID at work.' }),
+    worksCouncil: f.boolean({ label: 'Has a works council', description: 'A works council (or a Polish employee representation) is heard before dismissals and some changes.' }),
     statementTerms: f.text({
       maxLength: 10000,
       label: 'Further terms of the written statement',
@@ -1066,7 +1068,7 @@ export default defineApp({
       'employee@1': {
         collection: 'employees',
         fields: { firstName: 'firstName', lastName: 'lastName', displayName: 'displayName', title: 'title', account: 'account', workEmail: 'workEmail' },
-        actions: { file: 'fileFromApp' },
+        actions: { file: 'fileFromApp', invite: 'inviteFromApp', privateEmail: 'privateEmailOf' },
         states: { joining: ['joining'], active: ['active'], departing: ['departing'], former: ['former'] },
       },
       'employment@1': {
@@ -1096,12 +1098,12 @@ export default defineApp({
           jobDescription: 'jobDescription',
           collectiveAgreement: 'collectiveAgreement',
         },
-        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge' },
+        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn' },
         // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
       },
-      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn' }, actions: {} },
+      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn', undeclaredWorkSector: 'undeclaredWorkSector', worksCouncil: 'worksCouncil' }, actions: {} },
       'team@1': { collection: 'teams', fields: { name: 'name', kind: 'kind', parent: 'parent', lead: 'lead', coLead: 'coLead', deputyLead: 'deputyLead', code: 'code', costCenter: 'costCenter' }, actions: {} },
       'location@1': {
         collection: 'locations',

@@ -232,11 +232,15 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
   const [payForManagers, setPayForManagers] = useState<PayForManagers>('none')
   const [modes, setModes] = useState<Record<SelfArea, SelfMode>>(DEFAULT_MODES)
   const [approveOrg, setApproveOrg] = useState(false)
+  const [sector, setSector] = useState(false)
+  const [council, setCouncil] = useState(false)
   useEffect(() => {
     setName(existing?.name ?? '')
     setPayForManagers(existing?.payForManagers ?? 'none')
     setModes({ contact: existing?.selfContact ?? DEFAULT_MODES.contact, personalDetails: existing?.selfDetails ?? DEFAULT_MODES.personalDetails, workingTime: existing?.selfWorkingTime ?? DEFAULT_MODES.workingTime })
     setApproveOrg(Boolean(existing?.approveOrgChanges))
+    setSector(Boolean(existing?.undeclaredWorkSector))
+    setCouncil(Boolean(existing?.worksCouncil))
     setCountry(existing?.country ?? 'DE')
     setFullTime(existing?.fullTimeHours ? String(existing.fullTimeHours) : '')
     setNext(existing?.nextPersonnelNumber ? String(existing.nextPersonnelNumber) : '')
@@ -249,7 +253,7 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
   async function submit() {
     const number = (v: string) => (v.trim() ? Number(v.replace(',', '.')) : null)
     const ok = await attempt(() =>
-      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country.trim().toUpperCase() || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...Object.fromEntries(SELF_AREAS.map((a) => [MODE_FIELDS[a], modes[a]])), approveOrgChanges: approveOrg, ...office }),
+      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country.trim().toUpperCase() || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...Object.fromEntries(SELF_AREAS.map((a) => [MODE_FIELDS[a], modes[a]])), approveOrgChanges: approveOrg, undeclaredWorkSector: sector, worksCouncil: council, ...office }),
     )
     if (ok) onClose()
   }
@@ -274,6 +278,8 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
             <Select key={area} label={t(`self_${area}`)} value={modes[area]} options={SELF_MODES.map((m) => ({ value: m, label: t(`selfMode_${m}`), description: t(`selfMode_${m}_hint`) }))} onChange={(v) => setModes((all) => ({ ...all, [area]: v as SelfMode }))} />
           ))}
           <Switch label={t('approveOrgChanges')} description={t('approveOrgChangesHint')} checked={approveOrg} onChange={setApproveOrg} />
+          {country.trim().toUpperCase() === 'DE' ? <Switch label={t('undeclaredWorkSector')} description={t('undeclaredWorkSectorHint')} checked={sector} onChange={setSector} /> : null}
+          <Switch label={t('worksCouncil')} description={t('worksCouncilHint')} checked={council} onChange={setCouncil} />
           <TextField label={t('statementTerms')} multiline value={office.statementTerms} description={t('statementTermsHint')} onChange={(v) => setOffice((o) => ({ ...o, statementTerms: v }))} />
           {existing ? <TextField label={t('dissolvedOn')} type="date" value={dissolvedOn} description={t('dissolvedOnHint')} onChange={setDissolvedOn} /> : null}
         </Stack>

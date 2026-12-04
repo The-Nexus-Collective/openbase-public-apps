@@ -51,6 +51,35 @@ export const employeeContract: ContractDefinition = {
       target: 'employee',
       optional: true,
     },
+    // Added for Onboarding (O2, OPEN-200): optional for holders. A person runs it: the OS manages members only in actions a signed-in person runs.
+    invite: {
+      description:
+        'Invites the person’s Openbase account by their work email, in `language` (en, de, pl or nb), with the role member, e.g. from a welcome step. Only HR of the person, in an action they run: the OS manages members only for a signed-in person, so an app acting as itself is refused. Answers `status`: invited, member (already in), has_account, left, no_email, not_hr, failed, or not_chosen while no workspace admin lets the holder manage members.',
+      input: {
+        type: 'object',
+        properties: { employee: { type: 'string', ref: 'employee@1' }, language: { type: 'string', enum: ['en', 'de', 'pl', 'nb'] } },
+        required: ['employee', 'language'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          employee: { type: 'string', ref: 'employee@1' },
+          status: { type: 'string', enum: ['invited', 'member', 'has_account', 'left', 'no_email', 'not_hr', 'failed', 'not_chosen'] },
+        },
+        required: ['employee', 'status'],
+      },
+      target: 'employee',
+      optional: true,
+    },
+    // Added for Onboarding's guest invite (O22, OPEN-200): optional for holders; never for apps as themselves.
+    privateEmail: {
+      description:
+        'The person’s private email, for a guest invite before the start: only HR of the person with the personal-details right, in an action they run; never the person, managers or an app acting as itself. `email` is null when the holder has none. Keep no copy.',
+      input: { type: 'object', properties: { employee: { type: 'string', ref: 'employee@1' } }, required: ['employee'] },
+      output: { type: 'object', properties: { employee: { type: 'string', ref: 'employee@1' }, email: { type: ['string', 'null'], maxLength: 320 } }, required: ['employee', 'email'] },
+      target: 'employee',
+      optional: true,
+    },
   },
   states: { joining: {}, active: {}, departing: {}, former: {} },
   events: {
@@ -214,6 +243,32 @@ export const employmentContract: ContractDefinition = {
       optional: true,
       apps: true,
     },
+    // Added for Onboarding's and Offboarding's country packs (O18, OPEN-200): optional for holders; yes or no, never the values behind them.
+    workPermit: {
+      description:
+        'Whether the employment’s person needs a work or residence permit (`needed`) and whether it is valid on `on` (`valid`; null when none is needed, true when it has no end), never its kind or end. For a start step that checks the right to work. Apps acting as themselves call it for employments HR lets them read; among people only the person and HR with the personal-details right.',
+      input: { type: 'object', properties: { employment: { type: 'string', ref: 'employment@1' }, on: date }, required: ['employment', 'on'] },
+      output: {
+        type: 'object',
+        properties: { employment: { type: 'string', ref: 'employment@1' }, on: date, needed: { type: 'boolean' }, valid: { type: ['boolean', 'null'] } },
+        required: ['employment', 'on', 'needed', 'valid'],
+      },
+      target: 'employment',
+      optional: true,
+      apps: true,
+    },
+    severeDisability: {
+      description:
+        'Whether the employment’s person counts as severely disabled on `on` (a degree of 50 or more, or equal status, valid that day), never the degree: for the special protection against dismissal in an exit step. Health data, so only HR of the person with the personal-details right, in an action they run; never managers or an app acting as itself.',
+      input: { type: 'object', properties: { employment: { type: 'string', ref: 'employment@1' }, on: date }, required: ['employment', 'on'] },
+      output: {
+        type: 'object',
+        properties: { employment: { type: 'string', ref: 'employment@1' }, on: date, severe: { type: 'boolean' } },
+        required: ['employment', 'on', 'severe'],
+      },
+      target: 'employment',
+      optional: true,
+    },
   },
   states: { hired: {}, active: {}, leaving: {}, left: { final: true } },
   events: {
@@ -233,6 +288,11 @@ export const legalEntityContract: ContractDefinition = {
     fullTimeHours: { type: 'number' },
     currency: { type: 'string' },
     dissolvedOn: { type: 'date' },
+    // Added for Onboarding's and Offboarding's country packs (O18, OPEN-200).
+    /** Germany's § 2a SchwarzArbG sectors: the statement of terms on paper, ID carried at work. */
+    undeclaredWorkSector: { type: 'boolean' },
+    /** A works council (or employee representation) is heard before dismissals. */
+    worksCouncil: { type: 'boolean' },
   },
   actions: {},
 }

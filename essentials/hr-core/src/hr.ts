@@ -4,6 +4,7 @@ import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import type { FixedTermWarning } from '../shared/exits'
 import type { DataIssue, EmployeeState, EmploymentState } from '../shared/hr'
+import type { AccountStatus } from '../shared/accounts'
 
 type C = (typeof app)['collections']
 export type Rec<K extends keyof C> = RecordOf<C[K]>
@@ -14,6 +15,7 @@ export type PersonRow = {
   firstName: string
   lastName: string
   account: string | null
+  accountStatus: AccountStatus
   workEmail: string | null
   state: EmployeeState
   employment: string | null

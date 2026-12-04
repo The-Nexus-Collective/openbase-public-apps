@@ -69,3 +69,49 @@ export const reachesAge = defineAction(
     return { ...base, reached: on <= input.from, reaches: on > input.from && on <= input.to }
   },
 )
+
+export const workPermitOn = defineAction(
+  app,
+  {
+    description:
+      'Whether an employment’s person needs a work or residence permit (`needed`: HR Core records one for them) and whether it is valid on `on` (`valid`; null when none is needed, true when it has no end). Never its kind or its end. For a start step that checks the right to work (DE, PL); among people only the person and HR with the personal-details right.',
+    effect: 'read',
+    api: true,
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      on: f.date({ required: true, label: 'On' }),
+    },
+  },
+  async (input, ctx) => {
+    const { e, details } = await askedEmployment(ctx, input.employment)
+    const needed = Boolean(details?.workPermit?.trim())
+    const until = details?.workPermitValidUntil ?? null
+    return { employment: e.id, on: input.on, needed, valid: needed ? !until || until >= input.on : null }
+  },
+)
+
+/** A degree from which a disability is severe (§ 2 (2) SGB IX), unless the employment agency gave equal status. */
+const SEVERE_DEGREE = 50
+
+export const severeDisabilityOn = defineAction(
+  app,
+  {
+    description:
+      'Whether an employment’s person counts as severely disabled on `on` (a degree of 50 or more, or equal status, valid that day): yes or no, never the degree. For the special protection against dismissal (§ 168 SGB IX) in an exit step. Only HR of the person with the personal-details right, in an action they run; never managers or an app acting as itself, since it is health data.',
+    effect: 'read',
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      on: f.date({ required: true, label: 'On' }),
+    },
+  },
+  async (input, ctx) => {
+    if (ctx.user.app) throw forbidden('This is health data; only HR asks, in an action they run')
+    const e = await ctx.db.collection('employments').get(input.employment)
+    if (!e) throw notFound('Employment')
+    if (!(await hrOfPerson(ctx, await hrScope(ctx), e.employee, 'personalDetails'))) throw forbidden('Only HR of this person with the personal-details right asks')
+    const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: e.employee }, limit: 1 })
+    const until = details?.disabilityValidUntil ?? null
+    const recognised = (details?.disabilityDegree ?? 0) >= SEVERE_DEGREE || Boolean(details?.disabilityEqualStatus)
+    return { employment: e.id, on: input.on, severe: recognised && (!until || until >= input.on) }
+  },
+)

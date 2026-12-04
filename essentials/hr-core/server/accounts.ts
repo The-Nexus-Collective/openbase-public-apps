@@ -1,7 +1,7 @@
 import { OpenBaseError, f, type MemberInviteResult } from '@openbase/app-sdk'
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { invalid, listAll, requireAnyHr, hrOfPerson, type Ctx, type Rec } from './model'
+import { forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, type Ctx, type Rec } from './model'
 import { sendWorkspaceGroups } from './workspace-groups'
 import { sendWorkspaceTeams } from './workspace-teams'
 
@@ -97,6 +97,58 @@ export const inviteAccounts = defineAction(
     const found = new Set(people.map((p) => p.id))
     if (ids.some((id) => !found.has(id))) throw invalid('Some people are unknown', ids.filter((id) => !found.has(id)).map((id) => `${id}: no such person`))
     return invitePeople(ctx, people, input.language)
+  },
+)
+
+/**
+ * Another app invites one person's account (`employee@1` `invite`, O2), e.g.
+ * from Onboarding's welcome step: as HR of the person, in an action they run.
+ * The OS manages members only for a signed-in person, so an app acting as
+ * itself is refused. The same invite as HR Core's own (ADR 0063).
+ */
+export const inviteFromApp = defineAction(
+  app,
+  {
+    title: 'Invite one person from another app',
+    description:
+      'Invites one person’s Openbase account by their work email, in `language`, with the role member, for another app such as Onboarding: only HR of the person, in an action they run (the OS manages members only for a signed-in person). Answers what became of it: invited, member, has_account, left, no_email, not_hr, failed, or not_chosen while no workspace admin lets HR Core manage members.',
+    effect: 'write',
+    input: {
+      employee: f.ref('employees', { required: true, label: 'Person' }),
+      language: f.enum(INVITE_LANGUAGES, { required: true, label: 'Language', description: 'The language of the invitation mail and of the person’s account.' }),
+    },
+  },
+  async (input, ctx) => {
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    if (ctx.user.app) throw forbidden('An invitation is sent by HR in an action they run; an app acting as itself cannot manage members')
+    const outcome = await invitePeople(ctx, [person], input.language)
+    return { employee: person.id, status: outcome.notChosen ? 'not_chosen' : (outcome.results[0]?.status ?? 'failed') }
+  },
+)
+
+/**
+ * The private email of a person, for the guest invite before the start (O22):
+ * only to HR of the person with the personal-details right, in an action they
+ * run. The calling app fills the invite with it and keeps no copy.
+ */
+export const privateEmailOf = defineAction(
+  app,
+  {
+    title: 'Private email for a guest invite',
+    description:
+      'The private email of one person, for another app’s guest invite before the start (e.g. Onboarding): only HR of the person with the personal-details right, never the person, managers or an app acting as itself. Null when HR Core has none. The calling app keeps no copy.',
+    effect: 'read',
+    input: { employee: f.ref('employees', { required: true, label: 'Person' }) },
+  },
+  async (input, ctx) => {
+    if (ctx.user.app) throw forbidden('The private email goes only to HR in an action they run')
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    const scope = await hrScope(ctx)
+    if (!isAnyHr(scope) || !(await hrOfPerson(ctx, scope, person.id, 'personalDetails'))) throw forbidden('Only HR of this person with the personal-details right reads the private email')
+    const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
+    return { employee: person.id, email: details?.privateEmail ?? null }
   },
 )
 
