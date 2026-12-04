@@ -22,6 +22,7 @@ actions, rules and scenarios.
 | `working-time@1` | `workingTimes` | Dated working time per employment: hours per weekday (`hoursMon` … `hoursSun`), kind, weekly hours, leave days. Actions `plannedHours(employment, date)` and `personDays(employment, from, to)`; `statutoryLeave` is Germany’s minimum, a hint for German legal entities only. |
 | `org-assignment@1` | `orgAssignments` | Dated org entries per employment: team, manager, location, job title, cost centre (the largest share), work mode and dotted-line manager from `validFrom`. Defined with its first reader, HR Analytics (ADR 0007 §4). |
 | `compensation@1` | `payEntries` | Dated base pay per employment: amount (money), per month, year or hour, salaries a year, reason, from `validFrom`. Only the person, HR with the pay right, the managers the legal entity lets read it and the apps HR names among the apps that read pay (`readerGrants.payApps`, none by default). Defined with its first reader, HR Analytics. |
+| `pay-component@1` | `payComponents` | Pay beyond the base pay per employment: kind (allowance, benefit, company car, bonus, commission, special payment, other), name, gross amount, paid monthly, quarterly, half-yearly, yearly (in the month of `validFrom` and every 3, 6 or 12 months after) or once on `validFrom`, until `validTo`. Read like `compensation@1`. Defined with its first reader, Payroll data. |
 
 Fields naming another contract are `{ type: 'ref', ref: '<key>' }`, held as
 `f.ref()` to the collection holding that contract (ADR 0016).
@@ -189,9 +190,12 @@ Base pay is a dated entry per employment (`payEntries`, shared as
 `compensation@1`): a monthly salary with 12 to 15 salaries a year, a yearly
 salary or an hourly wage, gross, with a reason. A year of it is a monthly
 salary times its salaries, a yearly one as it is, or an hourly wage times the
-weekly hours of that day times 52. Pay components (`payComponents`) are
-allowances, benefits in kind and a company car paid monthly or yearly, or a
-bonus, commission or special payment paid once. Only the person, HR of the
+weekly hours of that day times 52. Pay components (`payComponents`, shared as
+`pay-component@1`) are allowances, benefits in kind and a company car paid
+monthly, quarterly, half-yearly or yearly, or a bonus, commission or special
+payment paid once. A quarterly, half-yearly or yearly one is paid in the month
+of its first day and every three, six or twelve months after; a year of them
+counts 12, 4, 2 or 1 payments. Only the person, HR of the
 workspace and HR teams with the pay right read pay. An app reads it as itself
 only once HR of the workspace names it among the apps that read pay
 (settings, `savePayApps`, kept in `readerGrants.payApps`; none by default, and

@@ -1,6 +1,6 @@
 import type { ContractDefinition } from '@openbase/app-sdk'
 import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
-import { PAY_INTERVALS, PAY_REASONS } from './shared/pay'
+import { COMPONENT_KINDS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { GENDER_DIMENSIONS, GENDER_MEASURES } from './shared/gender-figures'
 import { PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 
@@ -333,6 +333,31 @@ export const compensationContract: ContractDefinition = {
 }
 
 /**
+ * Pay beyond the base pay of an employment (ADR 0007 §3): an allowance, a
+ * benefit in kind or a company car (its taxable value) paid `monthly`,
+ * `quarterly`, `half-yearly` or `yearly` from `validFrom` until `validTo`
+ * (empty: until further notice), or a bonus, a commission or a special
+ * payment paid `once` on `validFrom`. A quarterly, half-yearly or yearly
+ * component is paid in the month of `validFrom` and every 3, 6 or 12 months
+ * after it. Gross amounts. Defined with its first reader, Payroll data. Read
+ * like `compensation@1`: the person, HR with the pay right, the managers the
+ * legal entity lets read pay and the apps HR names among those that read pay.
+ */
+export const payComponentContract: ContractDefinition = {
+  label: { en: 'pay components', de: 'Vergütungsbestandteile', nb: 'lønnselementer', pl: 'składniki wynagrodzenia' },
+  fields: {
+    employment: { type: 'ref', ref: 'employment@1', required: true },
+    kind: { type: 'enum', values: [...COMPONENT_KINDS], required: true },
+    name: { type: 'string' },
+    amount: { type: 'money', required: true },
+    recurrence: { type: 'enum', values: [...RECURRENCES], required: true },
+    validFrom: { type: 'date', required: true },
+    validTo: { type: 'date' },
+  },
+  actions: {},
+}
+
+/**
  * A birthday colleagues may see (Q11): day and month (`MM-DD`), never the
  * year, of a person who agreed and still works here. Only the person turns
  * it on; HR Core removes it once they withdraw or leave. Defined with its
@@ -395,6 +420,7 @@ export const CONTRACTS = {
   'working-time@1': workingTimeContract,
   'org-assignment@1': orgAssignmentContract,
   'compensation@1': compensationContract,
+  'pay-component@1': payComponentContract,
   'birthday@1': birthdayContract,
   'gender-figures@1': genderFiguresContract,
 }

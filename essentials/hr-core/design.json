@@ -1,5 +1,5 @@
 {
-  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details are seen only by the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent; gender leaves only as counts above a minimum. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions take an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details, which HR Core shows, filters, exports and clears with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; HR lets other apps such as Approvals read people, and apps such as Payroll data read pay. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends filled signing templates to one or many and files the signed PDF. Imports files.",
+  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details are seen only by the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent; gender leaves only as counts above a minimum. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions take an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details, which HR Core shows, filters, exports and clears with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; HR lets other apps such as Approvals read people, and apps such as Payroll data read pay. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay and pay components (monthly to yearly, or once) are dated and shared as compensation@1 and pay-component@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends filled signing templates to one or many and files the signed PDF. Imports files.",
   "collections": {
     "employees": {
       "label": "People",
@@ -1592,12 +1592,14 @@
           "type": "enum",
           "values": [
             "monthly",
+            "quarterly",
+            "half-yearly",
             "yearly",
             "once"
           ],
           "required": true,
           "label": "Paid",
-          "description": "monthly, yearly or once."
+          "description": "monthly, quarterly, half-yearly, yearly or once; a quarterly, half-yearly or yearly one is paid in the month of validFrom and every 3, 6 or 12 months after."
         },
         "validFrom": {
           "type": "date",
@@ -1608,7 +1610,7 @@
         "validTo": {
           "type": "date",
           "label": "Until",
-          "description": "The last month or year a recurring component is paid; empty: until further notice."
+          "description": "The day a recurring component ends; payments due after it are not made. Empty: until further notice."
         },
         "note": {
           "type": "text",
@@ -4102,7 +4104,7 @@
     },
     "savePayComponent": {
       "effect": "write",
-      "description": "Adds or changes a pay component: an allowance, benefit in kind or company car paid monthly or yearly from a date until an end, or a bonus, commission or special payment paid once on a day. Within the employment. HR with the pay right."
+      "description": "Adds or changes a pay component: an allowance, benefit in kind or company car paid monthly, quarterly, half-yearly or yearly from a date until an end, or a bonus, commission or special payment paid once on a day. Within the employment. HR with the pay right."
     },
     "removePayComponent": {
       "effect": "write",
@@ -4266,6 +4268,10 @@
       "compensation@1": {
         "collection": "payEntries",
         "consumer": "HR Analytics (pay figures and pay changes), later Payroll preparation and Compensation planning"
+      },
+      "pay-component@1": {
+        "collection": "payComponents",
+        "consumer": "Payroll data: allowances, benefits in kind, company cars, bonuses and one-time payments of a month, with the base pay of compensation@1"
       },
       "birthday@1": {
         "collection": "birthdays",
@@ -5083,7 +5089,7 @@
     },
     {
       "id": "R89",
-      "text": "Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1 and the timeline; an app as itself only as R101 says. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.",
+      "text": "Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1, pay-component@1 and the timeline; an app as itself only as R101 says. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.",
       "enforcedBy": [
         "personPay",
         "personOverview",
@@ -5098,7 +5104,7 @@
     },
     {
       "id": "R90",
-      "text": "Pay components are paid monthly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. The recurring ones running today are added up for a year when they share one currency.",
+      "text": "Pay components are paid monthly, quarterly, half-yearly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. A quarterly, half-yearly or yearly one is paid in the month of its first day and every three, six or twelve months after. The recurring ones running today are added up for a year (12, 4, 2 or 1 payments) when they share one currency. Other apps read them as pay-component@1.",
       "enforcedBy": [
         "savePayComponent",
         "removePayComponent",
@@ -7667,6 +7673,17 @@
       "when": "The round writes the readers onto the pay records after the change",
       "then": "It writes the other readers but never the app HR took away",
       "covers": []
+    },
+    {
+      "id": "S240",
+      "rule": "R90",
+      "given": "An allowance paid every quarter and a bonus paid every half year, both running today",
+      "when": "HR reads the pay, then turns the quarterly one into a one-time payment",
+      "then": "They add four and two payments to the year; a recurrence other than monthly, quarterly, half-yearly, yearly or once is refused; pay-component@1 carries the same recurrences",
+      "covers": [
+        "savePayComponent",
+        "personPay"
+      ]
     }
   ],
   "answers": {},

@@ -1,4 +1,5 @@
 import type { StatementItem } from '../shared/statement'
+import type { Recurrence } from '../shared/pay'
 import { formatDate, formatHours, formatMoney } from './hr'
 import type { T } from './i18n'
 
@@ -19,7 +20,7 @@ export type Statement = {
   probationEndDate: string | null
   pay: {
     base: { amount: Money; interval: 'month' | 'year' | 'hour'; paymentsPerYear: number | null; validFrom: string } | null
-    components: { kind: string; name: string | null; amount: Money; recurrence: 'monthly' | 'yearly' | 'once'; validFrom: string; validTo: string | null }[]
+    components: { kind: string; name: string | null; amount: Money; recurrence: Recurrence; validFrom: string; validTo: string | null }[]
   } | null
   workingTime: { kind: 'fixed' | 'flexible' | 'trust-based' | 'shift'; weeklyHours: number | null; daysPerWeek: number | null; weeks: number; hours: number[] } | null
   leaveDays: number | null

@@ -253,7 +253,7 @@ export const savePayComponent = defineAction(
   {
     title: 'Save a pay component',
     description:
-      'Adds a part of pay beyond the base to an employment, or changes one when `component` is given: an allowance, a benefit in kind or a company car (its taxable value) paid monthly or yearly from `validFrom` until `validTo` (empty: until further notice), or a bonus, a commission or a special payment paid once on `validFrom`. Gross amounts. Fields left out keep their value when changing. HR with the pay right. Returns the component.',
+      'Adds a part of pay beyond the base to an employment, or changes one when `component` is given: an allowance, a benefit in kind or a company car (its taxable value) paid monthly, quarterly, half-yearly or yearly from `validFrom` until `validTo` (empty: until further notice; a quarterly, half-yearly or yearly one is paid in the month of `validFrom` and every three, six or twelve months after), or a bonus, a commission or a special payment paid once on `validFrom`. Gross amounts. Fields left out keep their value when changing. HR with the pay right. Returns the component.',
     effect: 'write',
     api: true,
     input: {
@@ -262,7 +262,7 @@ export const savePayComponent = defineAction(
       kind: f.enum(COMPONENT_KINDS, { label: 'Kind' }),
       name: f.string({ maxLength: 100, label: 'Name' }),
       amount: f.money({ label: 'Amount' }),
-      recurrence: f.enum(RECURRENCES, { label: 'Paid', description: 'monthly, yearly or once.' }),
+      recurrence: f.enum(RECURRENCES, { label: 'Paid', description: 'monthly, quarterly, half-yearly, yearly or once.' }),
       validFrom: f.date({ label: 'From', description: 'For a one-time payment the day it is paid; within the employment.' }),
       validTo: f.date({ label: 'Until', description: 'Recurring components only; null: until further notice.' }),
       note: f.text({ maxLength: 1000, label: 'Note' }),

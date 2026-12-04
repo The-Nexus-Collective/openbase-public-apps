@@ -378,9 +378,9 @@ export const payEntries = defineCollection({
 
 /**
  * Pay beyond the base: an allowance, a benefit in kind or a company car paid
- * every month or year from `validFrom` (until `validTo`), or a bonus, a
- * commission or a special payment paid once on `validFrom`. Read like the
- * base pay; kept inside HR Core.
+ * every month, quarter, half year or year from `validFrom` (until `validTo`),
+ * or a bonus, a commission or a special payment paid once on `validFrom`.
+ * Read like the base pay; shared as `pay-component@1`.
  */
 export const payComponents = defineCollection({
   label: 'Pay components',
@@ -392,9 +392,9 @@ export const payComponents = defineCollection({
     kind: f.enum(COMPONENT_KINDS, { required: true, label: 'Kind' }),
     name: f.string({ maxLength: 100, label: 'Name', description: 'e.g. Job ticket or Christmas bonus 2026.' }),
     amount: f.money({ required: true, label: 'Amount', description: 'Gross; for a benefit in kind or a company car its taxable value.' }),
-    recurrence: f.enum(RECURRENCES, { required: true, label: 'Paid', description: 'monthly, yearly or once.' }),
+    recurrence: f.enum(RECURRENCES, { required: true, label: 'Paid', description: 'monthly, quarterly, half-yearly, yearly or once; a quarterly, half-yearly or yearly one is paid in the month of validFrom and every 3, 6 or 12 months after.' }),
     validFrom: f.date({ required: true, label: 'From', description: 'For a one-time payment the day it is paid.' }),
-    validTo: f.date({ label: 'Until', description: 'The last month or year a recurring component is paid; empty: until further notice.' }),
+    validTo: f.date({ label: 'Until', description: 'The day a recurring component ends; payments due after it are not made. Empty: until further notice.' }),
     note: f.text({ maxLength: 1000, label: 'Note' }),
     account: payAccount(),
     payHr: payHr(),
@@ -1147,6 +1147,11 @@ export default defineApp({
       'compensation@1': {
         collection: 'payEntries',
         fields: { employment: 'employment', validFrom: 'validFrom', validTo: 'validTo', amount: 'amount', interval: 'interval', paymentsPerYear: 'paymentsPerYear', reason: 'reason' },
+        actions: {},
+      },
+      'pay-component@1': {
+        collection: 'payComponents',
+        fields: { employment: 'employment', kind: 'kind', name: 'name', amount: 'amount', recurrence: 'recurrence', validFrom: 'validFrom', validTo: 'validTo' },
         actions: {},
       },
       'birthday@1': { collection: 'birthdays', fields: { person: 'person', monthDay: 'monthDay' }, actions: {} },

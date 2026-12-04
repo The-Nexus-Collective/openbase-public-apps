@@ -16,11 +16,16 @@ export type PayInterval = (typeof PAY_INTERVALS)[number]
 export const PAY_REASONS = ['hire', 'raise', 'promotion', 'pay-scale', 'working-time', 'correction', 'other'] as const
 export type PayReason = (typeof PAY_REASONS)[number]
 
-/** Parts of pay beyond the base: paid with it every month or year, or once. */
+/** Parts of pay beyond the base: paid with it every month, quarter, half year or year, or once. */
 export const COMPONENT_KINDS = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'special-payment', 'other'] as const
 export type ComponentKind = (typeof COMPONENT_KINDS)[number]
 
-export const RECURRENCES = ['monthly', 'yearly', 'once'] as const
+/**
+ * How often a component is paid. A quarterly, half-yearly or yearly one is
+ * paid in the month of its first day and every three, six or twelve months
+ * after it.
+ */
+export const RECURRENCES = ['monthly', 'quarterly', 'half-yearly', 'yearly', 'once'] as const
 export type Recurrence = (typeof RECURRENCES)[number]
 
 /** Monthly salaries a year: 12, or up to 15 with a 13th and 14th month salary paid as such. */
@@ -54,10 +59,12 @@ export function yearlyOf(pay: { amount: Money; interval: PayInterval; paymentsPe
   return { amount: asAmount(n * weeklyHours * WEEKS_A_YEAR), currency: pay.amount.currency }
 }
 
-/** A recurring component for a year: twelve times a monthly one, a yearly one as it is; a one-time payment is not counted. */
+/** Payments a year of each recurrence; a one-time payment is not counted. */
+const PAYMENTS_A_YEAR: Record<Recurrence, number> = { monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1, once: 0 }
+
+/** A recurring component for a year: its amount times its payments a year (twelve, four, two or one). */
 export function componentYearly(c: { amount: Money; recurrence: Recurrence }): number {
-  const n = Number(c.amount.amount)
-  return c.recurrence === 'monthly' ? n * 12 : c.recurrence === 'yearly' ? n : 0
+  return Number(c.amount.amount) * PAYMENTS_A_YEAR[c.recurrence]
 }
 
 /** Change from one base pay to the next in percent, to one decimal; null across currencies, intervals or from nothing. */

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { CONTRACTS } from '../contract'
+import { componentYearly, RECURRENCES } from '../shared/pay'
 import { as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
 
 type Money = { amount: string; currency: string }
@@ -210,6 +212,20 @@ describe('pay', () => {
     expect((await payOf(made.employee)).employments[0]!.recurringYearly).toEqual(eur('1296.00'))
     await hr.action('removePayComponent', { component: bonus.id })
     expect((await payOf(made.employee)).employments[0]!.oneTime).toEqual([])
+  })
+
+  it('[S240] quarterly and half-yearly components count four and two times a year and are shared as pay-component@1', async () => {
+    expect(CONTRACTS['pay-component@1'].fields.recurrence?.values).toEqual([...RECURRENCES])
+    expect(RECURRENCES.map((recurrence) => componentYearly({ amount: eur('100'), recurrence }))).toEqual([1200, 400, 200, 100, 0])
+    const made = await hire({ firstName: 'Quirin', lastName: unique('Quartal'), startDate: day(-200) })
+    const quarterly = await hr.action<Component>('savePayComponent', { employment: made.id, kind: 'allowance', name: 'Shift allowance', amount: eur('300'), recurrence: 'quarterly', validFrom: day(-200) })
+    await hr.action('savePayComponent', { employment: made.id, kind: 'bonus', amount: eur('600'), recurrence: 'half-yearly', validFrom: day(-200) })
+    await expect(hr.action('savePayComponent', { employment: made.id, kind: 'bonus', amount: eur('1'), recurrence: 'weekly', validFrom: day(-5) })).rejects.toMatchObject({ status: 400 })
+    const pay = (await payOf(made.employee)).employments[0]!
+    expect(pay.recurring.map((c) => c.recurrence).sort()).toEqual(['half-yearly', 'quarterly'])
+    expect(pay.recurringYearly).toEqual(eur('2400.00'))
+    await hr.action('savePayComponent', { component: quarterly.id, recurrence: 'once', validFrom: day(-5) })
+    expect((await payOf(made.employee)).employments[0]!.recurringYearly).toEqual(eur('1200.00'))
   })
 
   it('[S126] pay goes with a hire deleted by mistake, also when HR who deletes may not read pay', async () => {
