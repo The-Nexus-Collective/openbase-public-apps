@@ -1331,6 +1331,13 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
     if (noEvidence.status === 'failed') {
       expect(noEvidence.reason).toBe('no_evidence')
     }
+
+    // 4. The synthesis call leaves room for a full answer: one cut off at the limit is not JSON and loses every fact.
+    const asked: Array<{ maxTokens?: number; output?: { schema: { properties: { facts: { maxItems: number } } } } }> = []
+    const roomy = { ...makeDossierCtx(), ai: { text: async (input: (typeof asked)[number]) => { asked.push(input); return { text: '', json: { facts: [] }, model: 'openbase:fast', usage: { inputTokens: 10, outputTokens: 10 }, costCents: 1 } } } } as unknown as Ctx
+    await advanceDossierStep(roomy, baseState({}))
+    expect(asked).toHaveLength(1)
+    expect(asked[0]!.maxTokens! / asked[0]!.output!.schema.properties.facts.maxItems).toBeGreaterThanOrEqual(250)
   })
 
   it('scopes sourcingRunWorkspaces to owner/admin/app and sets initiator for human runs', async () => {
