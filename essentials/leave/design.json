@@ -912,6 +912,59 @@
         "amount"
       ]
     },
+    "accountSyncs": {
+      "label": "Account syncs",
+      "access": {
+        "read": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open"
+          ],
+          "required": true,
+          "label": "State"
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "book": {
+            "from": [
+              "open"
+            ],
+            "to": "open",
+            "label": "Book",
+            "by": [
+              "app"
+            ]
+          }
+        },
+        "final": []
+      },
+      "unique": [
+        [
+          "employment"
+        ]
+      ]
+    },
     "notices": {
       "label": "Notices",
       "access": {
@@ -1972,13 +2025,14 @@
     },
     {
       "id": "R4",
-      "text": "Only the app and HR write the leave account. The app posts the grants the rules give per leave year and part and books each approved absence in the order of use; a withdrawn, rejected or cancelled absence gives its days back by reversal, never by an edit.",
+      "text": "Only the app and HR write the leave account. The app posts the grants the rules give per leave year and part and books each approved absence in the order of use; a withdrawn, rejected or cancelled absence gives its days back by reversal, never by an edit. Two syncs of one account at the same moment never book the same absence twice: each books at the version of the account's sync record it read first, the second reads again.",
       "enforcedBy": [
         "ledger.access",
         "ledger.journal",
         "absences.cancel",
         "withdrawAbsence",
-        "cancelAbsence"
+        "cancelAbsence",
+        "accountSyncs.book"
       ]
     },
     {
@@ -3155,6 +3209,30 @@
       "given": "a vacation from 11 to 15 October with a half day at the end, and an app HR named for the legal entity",
       "when": "the app reads the leave account at the end of 8, 13 and 31 October; an employee asks too",
       "then": "by 13 October three days are taken, by 31 October four and a half, and what is available falls by as much; no year after October's shows; the employee is refused"
+    },
+    {
+      "id": "S73",
+      "rule": "R4",
+      "covers": [
+        "requestAbsence",
+        "recalculate",
+        "accountSyncs.book"
+      ],
+      "expect": "allowed",
+      "given": "the employee's account with nothing booked yet",
+      "when": "HR books two vacations for the employee and recalculates the account at the same moment",
+      "then": "each vacation takes its days once; a later recalculation finds nothing to book or take back"
+    },
+    {
+      "id": "S74",
+      "rule": "R4",
+      "covers": [
+        "accountSyncs.book"
+      ],
+      "expect": "refused",
+      "given": "the employee's account with its sync record",
+      "when": "HR for leave runs the record's book transition with an entry of its own",
+      "then": "it is refused and nothing is booked: only the app books through it"
     }
   ],
   "confirmed": true

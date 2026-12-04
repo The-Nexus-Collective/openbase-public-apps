@@ -81,6 +81,12 @@ Till releases it. What it does and why is in
   reverses bookings of absences that were withdrawn, rejected or cancelled.
   It runs after every decision, when HR Core changes an employment, on
   HR's `recalculate` and every night. HR adds adjustments with a reason.
+  Two syncs of one employment can run at the same moment (a split absence
+  and the company leave that split it). Each books its entries with the
+  employment's `accountSyncs` record, through its `book` transition at the
+  version read before the account: the second finds the version moved,
+  reads the account again and books only what is still missing, so an
+  absence is never booked twice (OPEN-199).
 - **Who sees what** (L11): colleagues see that someone is away and the
   types HR shows; the manager the type, every sickness as `sick`; the role
   "HR (leave)" every absence in the workspace, sickness as `sick` (HR scoped

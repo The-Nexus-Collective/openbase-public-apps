@@ -1,3 +1,4 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { onMonthDay, round, yearOf, type Day, type Facts } from '../rules/core'
 import type { AccountUnit, Booking, LeavePack, LongAbsence, NoticeSent, SickSpan } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
@@ -249,36 +250,94 @@ export function planAccount(state: AccountState, opts: { reserve?: boolean } = {
   return { grants: [...grants, ...expiries], bookings: bookings.filter((b) => state.absences.find((a) => a.id === b.absence)?.state === 'approved'), reversals, buckets }
 }
 
-/** Brings the account in line with the rules and the absences: posts the missing grants and bookings, reverses the stale ones. As the app. */
-export async function syncAccount(ctx: Ctx, employment: Employment, person: string): Promise<{ posted: number; reversed: number }> {
-  const state = await stateOf(ctx, employment)
+/** The platform books at most this many journal entries with one transition. */
+const PER_BOOK = 20
+/** How often a sync reads the account again after another sync of it booked first. */
+const ATTEMPTS = 5
+
+type Guard = { id: string; version: number }
+
+/** The employment's record in `accountSyncs`, made on its first sync; a second made at the same moment is refused by the unique key. */
+async function guardOf(ctx: Ctx, employment: string): Promise<Guard> {
+  const syncs = ctx.db.collection('accountSyncs')
+  const find = async () => {
+    const [row] = await syncs.list({ where: { employment }, limit: 1 })
+    return row ? { id: row.id, version: row.version } : null
+  }
+  const found = await find()
+  if (found) return found
+  try {
+    const made = await syncs.insert({ employment, state: 'open' })
+    return { id: made.id, version: made.version }
+  } catch (err) {
+    if (!(err instanceof OpenBaseError) || err.status !== 409) throw err
+    const again = await find()
+    if (!again) throw err
+    return again
+  }
+}
+
+const isConflict = (err: unknown) => err instanceof OpenBaseError && err.status === 409
+
+/**
+ * Brings the account in line with the rules and the absences: posts the missing grants and bookings, reverses
+ * the stale ones. As the app. The entries are booked with the employment's `accountSyncs` record at the version
+ * read before the account (OPEN-199): when another sync booked in between, the version moved, the booking is
+ * refused whole and the account is read and planned again, so two syncs at the same moment never book the same
+ * absence twice. `load` reads the account; tests pass their own.
+ */
+export async function syncAccount(ctx: Ctx, employment: Employment, person: string, load: () => Promise<AccountState> = () => stateOf(ctx, employment)): Promise<{ posted: number; reversed: number }> {
+  for (let attempt = 1; ; attempt++) {
+    let guard = await guardOf(ctx, employment.ref)
+    const state = await load()
+    const writes = entriesOf(state, employment, person)
+    if (!writes.length) return { posted: 0, reversed: 0 }
+    try {
+      for (let i = 0; i < writes.length; i += PER_BOOK) {
+        const done = await ctx.db.collection('accountSyncs').transition(guard.id, 'book', { expectedVersion: guard.version, entries: writes.slice(i, i + PER_BOOK) })
+        guard = { id: guard.id, version: done.version }
+      }
+      const reversed = writes.filter((w) => w.reverse).length
+      return { posted: writes.length - reversed, reversed }
+    } catch (err) {
+      if (!isConflict(err) || attempt >= ATTEMPTS) throw err
+    }
+  }
+}
+
+type Write = { collection: 'ledger'; reverse?: string; data: Record<string, unknown> }
+
+/** The ledger writes that bring the account in line: the reversals first, then the new entries. */
+function entriesOf(state: AccountState, employment: Employment, person: string): Write[] {
   const plan = planAccount(state)
-  const ledger = ctx.db.collection('ledger')
   // A booking taken back because its absence was counted again says so; any other because the absence changed.
   const recounted = new Set(state.absences.filter((a) => a.recountedAt && a.state === 'approved').map((a) => a.id))
   const absenceOf = new Map(state.posted.map((e) => [e.id, e.absence ?? null]))
-  for (const id of plan.reversals) {
-    const why = recounted.has(absenceOf.get(id) ?? '') ? 'Counted again: HR Core’s holidays, company days or working time changed' : 'The absence changed or was cancelled'
-    await ledger.reverse(id, { note: why })
-  }
-  const entries = [...plan.grants, ...plan.bookings].map((e) => ({
-    person,
-    employment: employment.ref,
-    account: ANNUAL,
-    year: e.year,
-    part: e.part,
-    kind: e.kind,
-    amount: e.amount,
-    unit: state.unit.unit,
-    label: e.label ?? null,
-    rule: e.rule ?? null,
-    keys: e.keys ? [...e.keys] : null,
-    absence: e.absence ?? null,
-    on: e.on ?? null,
-    note: null,
+  const reversals: Write[] = plan.reversals.map((id) => ({
+    collection: 'ledger',
+    reverse: id,
+    data: { note: recounted.has(absenceOf.get(id) ?? '') ? 'Counted again: HR Core’s holidays, company days or working time changed' : 'The absence changed or was cancelled' },
   }))
-  if (entries.length) await ledger.post(entries)
-  return { posted: entries.length, reversed: plan.reversals.length }
+  const entries: Write[] = [...plan.grants, ...plan.bookings].map((e) => ({
+    collection: 'ledger',
+    data: {
+      person,
+      employment: employment.ref,
+      account: ANNUAL,
+      year: e.year,
+      part: e.part,
+      kind: e.kind,
+      amount: e.amount,
+      unit: state.unit.unit,
+      label: e.label ?? null,
+      rule: e.rule ?? null,
+      keys: e.keys ? [...e.keys] : null,
+      absence: e.absence ?? null,
+      on: e.on ?? null,
+      note: null,
+    },
+  }))
+  return [...reversals, ...entries]
 }
 
 /** One year and part of the account as the person sees it. */

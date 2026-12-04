@@ -218,6 +218,31 @@ const ledger = defineCollection({
 })
 
 /**
+ * One record per employment that every sync of its leave account books through: the entries go with its `book`
+ * transition at the version read before the account was. A second sync that read the account at the same
+ * moment finds the version moved, reads the account again and books only what is still missing, so the same
+ * absence is never booked twice (OPEN-199). Journal entries cannot carry a unique key, and `atomic` takes no
+ * journals; a transition takes both.
+ */
+const accountSyncs = defineCollection({
+  label: 'Account syncs',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'app'], write: ['app'] },
+  unique: [['employment']],
+  fields: {
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    state: f.enum(['open'] as const, { required: true, label: 'State' }),
+  },
+  lifecycle: {
+    field: 'state',
+    initial: 'open',
+    transitions: { book: { from: ['open'], to: 'open', label: 'Book', by: ['app'] } },
+    final: [],
+  },
+})
+
+/**
  * Every notice Leave sent about leave days (LD6, L5, PQ4) or to HR about a duty (BEM, a deadline), as evidence:
  * who was told, when, what was left per part and until when. Revision-safe, only added.
  */
@@ -371,7 +396,7 @@ export default defineApp({
     leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
     leaveHealth: { label: 'HR (leave, health)', description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
   },
-  collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, births, connections, payrollReaders, ...importCollections() },
+  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, connections, payrollReaders, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...READS],

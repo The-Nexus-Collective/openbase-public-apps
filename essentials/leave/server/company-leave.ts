@@ -117,8 +117,7 @@ export const bookCompanyLeave = defineAction(
           skipped.push({ employment: employment.ref, reason: err instanceof Error ? err.message.slice(0, 200) : 'refused' })
           continue
         }
-        // No sync of its own: the company leave's approval books the account once all of this is written, and a
-        // second sync at the same moment could book the same days twice until the next night.
+        // No sync of its own: the company leave's approval books the account once all of this is written.
         for (const a of own) {
           const outcome = await giveWay(ctx, a, made.id, input.startDate, input.endDate)
           split.push({ employment: employment.ref, absence: a.id, outcome })
