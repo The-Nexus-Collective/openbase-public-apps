@@ -167,5 +167,13 @@
     "functions": [
       "retention"
     ]
+  },
+  {
+    "id": "OD21",
+    "title": "Job search: reasonable paid time off once a permanent employment was given notice (§ 629 BGB)",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
   }
 ]

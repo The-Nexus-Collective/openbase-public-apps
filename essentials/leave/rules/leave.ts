@@ -60,7 +60,18 @@ export type StatutoryType = {
    * `per: 'child'`: `key` per child and year, `single` instead for a person with the flag `single-parent`, and at
    * most `cap` (`capSingle`) across all children in a year.
    */
-  limit?: { key: string; per: 'year' | 'occasion' | 'child'; choose?: 'days-or-hours-per-year'; hoursKey?: string; single?: string; cap?: string; capSingle?: string }
+  limit?: {
+    key: string
+    /** `flag`: across the span of the flag the type requires (`requiresFlag`), e.g. one notice period. */
+    per: 'year' | 'occasion' | 'child' | 'flag'
+    choose?: 'days-or-hours-per-year'
+    hoursKey?: string
+    single?: string
+    cap?: string
+    capSingle?: string
+    /** A person with `flag` on the first day gets the value of `key` instead (PL: 3 days of job search with a 3-month notice). */
+    withFlag?: { flag: string; key: string }
+  }
   approval: 'request' | 'grant' | 'none'
   away: boolean
   /** Health data: HR only. */
@@ -76,6 +87,8 @@ export type StatutoryType = {
   requiresFlag?: string
   /** Booked only by HR, never asked for by the person (maternity, parental and care leave). */
   bookedBy?: 'hr'
+  /** Only while an exit is recorded, and the absence ends on or before the last day (job search: § 629 BGB, art. 37 KP). */
+  duringNotice?: boolean
   /** Draws its hours on Time's overtime account (L27, `overtime-account@1`), not on the leave account. */
   drawsOvertime?: boolean
 }

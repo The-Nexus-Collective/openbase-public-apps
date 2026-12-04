@@ -2347,6 +2347,13 @@
         "monthExport",
         "exitFigures"
       ]
+    },
+    {
+      "id": "R42",
+      "text": "Job search is a type only during notice: it ends on or before the last day HR Core records. In Germany (§ 629 BGB) the person asks for it with no number of days; in Poland (art. 37 KP) only during a notice the employer gave, which HR records, 2 days across that notice, 3 with a 3-month notice.",
+      "enforcedBy": [
+        "requestAbsence"
+      ]
     }
   ],
   "scenarios": [
@@ -3233,6 +3240,28 @@
       "given": "the employee's account with its sync record",
       "when": "HR for leave runs the record's book transition with an entry of its own",
       "then": "it is refused and nothing is booked: only the app books through it"
+    },
+    {
+      "id": "S75",
+      "rule": "R42",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "refused",
+      "given": "a German employment HR Core ends on 30 June and a colleague with no exit",
+      "when": "the person asks for job-search time on 4 June and on 1 July, and the colleague asks too",
+      "then": "4 June waits for a decision; 1 July and the colleague's are refused"
+    },
+    {
+      "id": "S76",
+      "rule": "R42",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employment that ends on 30 September",
+      "when": "the person asks for two job-search days before and after HR records the employer's notice, a third, and one after the end",
+      "then": "refused before the notice; two are granted; the third only once HR records a 3-month notice; a fourth and one after the end are refused"
     }
   ],
   "confirmed": true

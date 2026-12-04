@@ -1,0 +1,17 @@
+{
+  "id": "od21-job-search",
+  "obligations": [
+    "OD21"
+  ],
+  "title": "Job search: a paid type during notice, with no number of days",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "de.job-search"
+  },
+  "expect": {
+    "counts": "none",
+    "duringNotice": true,
+    "category": "special"
+  }
+}

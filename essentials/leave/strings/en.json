@@ -318,5 +318,7 @@
   "payrollApp": "App",
   "sickDetails": "Sick details",
   "sickDetailsHint": "Sick details are health data: the sick note’s state, a follow-up illness and continued pay. Without them, every kind of sickness reads as sick.",
-  "sickDetailsHealthOnly": "Only HR (leave, health) lets the sick details go with the absences."
+  "sickDetailsHealthOnly": "Only HR (leave, health) lets the sick details go with the absences.",
+  "type_de-job-search": "Time off for job search",
+  "type_pl-job-search": "Job search release (art. 37)"
 }

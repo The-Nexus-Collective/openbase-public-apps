@@ -289,6 +289,16 @@ const TYPES: StatutoryType[] = [
   type('pl.childcare-leave', { ...none, category: 'parental', counts: 'none', approval: 'none', reducesAnnual: true, bookedBy: 'hr' }),
   // PQ13: occasional remote work, at the person's request, never an absence.
   type('pl.remote-work', { ...none, category: 'other', counts: 'own', limit: { key: 'pl.remote.occasionalDays', per: 'year' }, approval: 'request', away: false }),
+  // Art. 37 KP: paid release to look for work during a notice the employer gave, 2 days, 3 with a 3-month notice (also when shortened, art. 36¹).
+  type('pl.job-search', {
+    ...none,
+    category: 'special',
+    counts: 'own',
+    limit: { key: 'pl.leave.jobSearchDays', per: 'flag', withFlag: { flag: 'notice-3-months', key: 'pl.leave.jobSearchDaysLong' } },
+    approval: 'grant',
+    requiresFlag: 'employer-notice',
+    duringNotice: true,
+  }),
 ]
 
 export const plPack: LeavePack = {
@@ -297,7 +307,7 @@ export const plPack: LeavePack = {
   values: VALUES,
   rooms: ROOMS,
   // `childcare-188`: HR confirmed for the year that the person raises a child under 14 and is the parent who uses art. 188 (PL18, PL43).
-  flags: ['first-employment', 'reduced-daily-norm', 'over-50', 'records-50-years', 'childcare-188'],
+  flags: ['first-employment', 'reduced-daily-norm', 'over-50', 'records-50-years', 'childcare-188', 'employer-notice', 'notice-3-months'],
   // Art. 174 § 2 KP: unpaid leave does not count for leave seniority, so it moves the 10 years later (PL2).
   seniorityPausedBy: { types: ['unpaid'], thresholdYears: 10 },
   // Art. 167¹ KP: during notice the employer may send the person on leave, up to the pro rata share and overdue days (PL14).

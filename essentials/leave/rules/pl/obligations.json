@@ -316,5 +316,13 @@
     "title": "PESEL as identity and tax number",
     "carriedBy": "n/a",
     "reason": "not Leave's: HR Core's personal details or Payroll data (PQ12)"
+  },
+  {
+    "id": "OP22",
+    "title": "Job search: 2 working days, 3 with a 3-month notice, during a notice the employer gave (art. 37 KP)",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
   }
 ]

@@ -1,0 +1,25 @@
+{
+  "id": "op22-job-search",
+  "obligations": [
+    "OP22"
+  ],
+  "title": "Job search: 2 days, 3 with a 3-month notice, only during the employer's notice",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.job-search"
+  },
+  "expect": {
+    "counts": "own",
+    "duringNotice": true,
+    "requiresFlag": "employer-notice",
+    "limit": {
+      "key": "pl.leave.jobSearchDays",
+      "per": "flag",
+      "withFlag": {
+        "flag": "notice-3-months",
+        "key": "pl.leave.jobSearchDaysLong"
+      }
+    }
+  }
+}

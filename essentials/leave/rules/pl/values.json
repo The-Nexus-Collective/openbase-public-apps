@@ -492,6 +492,30 @@
       "country": "PL",
       "basis": "law",
       "checked": "secondary"
+    },
+    {
+      "key": "pl.leave.jobSearchDays",
+      "value": 2,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 37 § 2 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "pl.leave.jobSearchDaysLong",
+      "value": 3,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 37 § 2 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
     }
   ],
   "rooms": [

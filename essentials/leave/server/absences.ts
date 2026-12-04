@@ -21,6 +21,17 @@ export async function typesOf(ctx: Ctx, country: string | null): Promise<TypeDef
 }
 
 /** The yearly limit of a type with its own (company days, or the pack's dated value), in its unit. */
+/** Whether a dated flag HR keeps for the employment holds on a day. */
+function flagOn(facts: Facts, kind: string, on: Day): boolean {
+  return facts.flags.some((f) => f.kind === kind && f.from <= on && (f.to === null || on <= f.to))
+}
+
+/** The span of the flag that holds on a day. */
+function flagSpan(facts: Facts, kind: string, on: Day): { from: Day; to: Day | null } | null {
+  const f = facts.flags.find((x) => x.kind === kind && x.from <= on && (x.to === null || on <= x.to))
+  return f ? { from: f.from, to: f.to } : null
+}
+
 function limitOf(t: TypeDef, country: string | null, on: Day): number | null {
   if (t.limitDays !== null) return t.limitDays
   if (!t.limit) return null
@@ -235,6 +246,10 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     if (type.requiresFlag && !state.facts.flags.some((f) => f.kind === type.requiresFlag && f.from <= input.startDate && (f.to === null || input.startDate <= f.to))) {
       throw conflict('HR confirms this first', [`flag ${type.requiresFlag}: HR records that the person may use it this year`])
     }
+    const lastDay = state.facts.lastWorkingDay ?? state.facts.exit
+    if (type.duringNotice && (!lastDay || input.endDate > lastDay)) {
+      throw conflict('Only during the notice period', ['HR Core records an exit, and the absence ends on or before the last day'])
+    }
     if (type.limit?.choose === 'days-or-hours-per-year') {
       const checked = chosenLimit({ type, country, facts: state.facts, mine, inHours, days, on: input.startDate })
       if (checked.over) {
@@ -244,7 +259,9 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     }
     // A company type's yearly days may differ by policy: the legal entity's, or one person's (L1).
     const byPolicy = type.source === 'company' ? policyIn(state, Number(input.startDate.slice(0, 4)), type.key).limitDays : null
-    const limit = type.limit?.per === 'child' || type.limit?.choose ? null : type.counts === 'own' || type.limit ? (byPolicy ?? limitOf(type, country, input.startDate)) : null
+    const withFlag = type.limit?.withFlag && flagOn(state.facts, type.limit.withFlag.flag, input.startDate) ? type.limit.withFlag.key : null
+    const limit =
+      type.limit?.per === 'child' || type.limit?.choose ? null : type.counts === 'own' || type.limit ? (byPolicy ?? limitOf(withFlag ? { ...type, limit: { ...type.limit!, key: withFlag } } : type, country, input.startDate)) : null
     if (type.limit?.per === 'child') {
       const checked = await childLimit(ctx, { type, country, employment: employment.ref, facts: state.facts, mine, child: input.child ?? null, these: limitDays(days), on: input.startDate })
       if (checked.over) {
@@ -254,8 +271,11 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     }
     if (limit !== null) {
       const year = input.startDate.slice(0, 4)
+      // `per: 'flag'`: the span of the flag the type requires on the first day (one notice period), else the calendar year.
+      const span = type.limit?.per === 'flag' ? flagSpan(state.facts, type.requiresFlag ?? '', input.startDate) : null
+      const counted = (a: Absence) => (span ? a.startDate >= span.from && (span.to === null || a.startDate <= span.to) : a.startDate.startsWith(year))
       const prior =
-        mine.filter((a) => typeOfAbsence(a) === type.key && (OPEN as readonly string[]).includes(a.state) && a.startDate.startsWith(year)).reduce((s, a) => s + limitDays((a.days ?? []) as CountedDay[]), 0) +
+        mine.filter((a) => typeOfAbsence(a) === type.key && (OPEN as readonly string[]).includes(a.state) && counted(a)).reduce((s, a) => s + limitDays((a.days ?? []) as CountedDay[]), 0) +
         (type.acrossEmployers && employment.start.startsWith(year) ? (state.facts.previous[type.acrossEmployers] ?? 0) : 0)
       const these = limitDays(days)
       const over = type.limit?.per === 'occasion' ? these > limit + 1e-6 : prior + these > limit + 1e-6

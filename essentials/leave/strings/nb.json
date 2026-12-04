@@ -318,5 +318,7 @@
   "payrollApp": "App",
   "sickDetails": "Sykeopplysninger",
   "sickDetailsHint": "Sykeopplysninger er helseopplysninger: status for sykmeldingen, en fortsatt sykdom og sykepenger fra arbeidsgiver. Uten dem vises all sykdom som syk.",
-  "sickDetailsHealthOnly": "Bare HR (fravær, helse) lar sykeopplysningene følge med fraværet."
+  "sickDetailsHealthOnly": "Bare HR (fravær, helse) lar sykeopplysningene følge med fraværet.",
+  "type_de-job-search": "Fri for jobbsøking",
+  "type_pl-job-search": "Fri for jobbsøking (art. 37)"
 }

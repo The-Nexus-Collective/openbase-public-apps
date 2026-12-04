@@ -281,6 +281,8 @@ const TYPES: StatutoryType[] = [
   type('de.special-birth', { category: 'special', counts: 'own', limit: { key: 'de.release.birth', per: 'occasion' }, approval: 'request', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
   type('de.special-death', { category: 'special', counts: 'own', limit: { key: 'de.release.death', per: 'occasion' }, approval: 'request', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
   type('de.special-moving', { category: 'special', counts: 'own', limit: { key: 'de.release.moving', per: 'occasion' }, approval: 'request', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
+  // § 629 BGB: reasonable paid time to look for work once a permanent employment was given notice; the law names no number of days.
+  type('de.job-search', { category: 'special', counts: 'none', approval: 'request', away: true, health: false, interruptsLeave: false, reducesAnnual: false, duringNotice: true }),
 ]
 
 export const dePack: LeavePack = {

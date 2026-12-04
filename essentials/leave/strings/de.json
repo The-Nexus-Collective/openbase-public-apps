@@ -318,5 +318,7 @@
   "payrollApp": "App",
   "sickDetails": "Angaben zur Krankheit",
   "sickDetailsHint": "Angaben zur Krankheit sind Gesundheitsdaten: der Stand der AU, eine Fortsetzungserkrankung und die Entgeltfortzahlung. Ohne sie gilt jede Art von Krankheit als krank.",
-  "sickDetailsHealthOnly": "Nur HR (Abwesenheiten, Gesundheit) gibt die Angaben zur Krankheit mit."
+  "sickDetailsHealthOnly": "Nur HR (Abwesenheiten, Gesundheit) gibt die Angaben zur Krankheit mit.",
+  "type_de-job-search": "Freistellung zur Stellensuche",
+  "type_pl-job-search": "Freistellung zur Stellensuche (Art. 37 KP)"
 }
