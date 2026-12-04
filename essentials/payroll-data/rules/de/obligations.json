@@ -171,7 +171,7 @@
     "id": "PD27",
     "title": "Deregistration within six weeks",
     "carriedBy": "payroll-data",
-    "reason": "The exit in the month export"
+    "reason": "The exit in the month export. Built (OPEN-197 step 5): the exit date in every file and in LODAS"
   },
   {
     "id": "PD28",
@@ -203,7 +203,7 @@
     "id": "PD32",
     "title": "Certificate of employment for unemployment benefit",
     "carriedBy": "payroll-data",
-    "reason": "HR Core has exit type and notice dates; pay and interruptions from Payroll data and Leave"
+    "reason": "HR Core has exit type and notice dates; pay and interruptions from Payroll data and Leave. Built (OPEN-197 step 5): pay and absences of every closed month kept and exported"
   },
   {
     "id": "PD33",
@@ -221,7 +221,7 @@
     "id": "PD35",
     "title": "ELStAM at exit",
     "carriedBy": "payroll-data",
-    "reason": "The exit flagged in the export"
+    "reason": "The exit flagged in the export. Built (OPEN-197 step 5): the exit date in the LODAS master data"
   },
   {
     "id": "PD36",
@@ -327,7 +327,7 @@
     "id": "PD51",
     "title": "Tax-free night, Sunday and holiday premiums (§ 3b EStG)",
     "carriedBy": "payroll-data",
-    "reason": "Hours per window from Time (built); mapping to wage types here"
+    "reason": "Hours per window from Time (built); mapping to wage types here. Built (OPEN-197 step 5): hours per window mapped to the advisor's wage types"
   },
   {
     "id": "PD52",

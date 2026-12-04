@@ -3,7 +3,8 @@ import { ASKED_CONTRACTS } from './shared/hr'
 import { PRORATION, VARIABLE_ITEMS } from './shared/settings'
 import { AREAS } from './rules/fields'
 import { PROPOSAL_STATES, SOURCES } from './shared/master'
-import { CLOSE_STATES, FIGURE_KINDS } from './shared/settings'
+import { CLOSE_STATES, EXPORT_KINDS, EXPORT_STATUSES, FIGURE_KINDS } from './shared/settings'
+import { MAPPING_TABLES } from './shared/exports'
 import { CONTRACTS } from './contract'
 
 /** HR running payroll: the admin role, and the app itself in triggers. */
@@ -31,6 +32,7 @@ const settings = defineCollection({
     payDay: f.number({ min: 1, max: 31, integer: true, label: 'Payday', description: 'Day of the month pay is due; in Poland by the 10th of the next month at the latest (art. 85 § 2 KP).' }),
     reminderDay: f.number({ min: 1, max: 28, integer: true, label: 'Close reminder on day', description: 'Day of the month on which people with the payroll role are reminded to close the month before.' }),
     fourEyes: f.boolean({ label: 'Four eyes', description: 'A month closes only once a second person approves it through the Approvals app (P8).' }),
+    exportColumns: f.json({ label: 'Readable export parts', description: 'Which parts the readable export carries, in order.' }),
     proration: f.enum(PRORATION, { label: 'Pro rata hint by', description: 'How the hint for an entry or exit month divides pay: calendar days, 30 days or working days (P7). The payroll software’s result counts.' }),
     note: f.text({ maxLength: 1000, label: 'Note' }),
   },
@@ -251,6 +253,72 @@ const answers = defineCollection({
   },
 })
 
+/**
+ * A file made for a legal entity's month (P9, section 10): draft before the
+ * close, final after it, updated when made again; kept with the month and
+ * downloadable (section 13). The report says who was sent, who not and why.
+ */
+const exports = defineCollection({
+  label: 'Exports',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...PAYROLL], write: [...PAYROLL] },
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    name: f.string({ maxLength: 200, search: true, label: 'Name' }),
+    country: f.string({ maxLength: 2, label: 'Country' }),
+    month: f.string({ required: true, maxLength: 7, label: 'Month' }),
+    kind: f.enum(EXPORT_KINDS, { required: true, label: 'Kind' }),
+    status: f.enum(EXPORT_STATUSES, { required: true, label: 'Status', description: 'draft before the close, final the first time after it, updated after that.' }),
+    close: f.string({ maxLength: 200, label: 'Close' }),
+    people: f.number({ min: 0, integer: true, label: 'People' }),
+    held: f.number({ min: 0, integer: true, label: 'Held back' }),
+    file: f.file({ accept: ['text/csv', 'text/html', 'text/plain'], label: 'File' }),
+    report: f.file({ accept: ['text/csv'], label: 'Report' }),
+    reportLines: f.json({ label: 'Report lines', description: '[{ personnelNumber, name, level, code, data }]: not sent, dropped, unmapped, to note.' }),
+  },
+})
+
+/**
+ * A payslip the tax advisor's or accounting office's software made, uploaded
+ * by HR per person and month (sections 10, 12). The person reads it from its
+ * release day on (`reader` is set then); until the personnel file takes
+ * documents (`employee@1` file, ADR 0007 §7) it stays here.
+ */
+const payslips = defineCollection({
+  label: 'Payslips',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['field:reader', ...PAYROLL], write: [...PAYROLL] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    reader: f.person({ label: 'Readable by', description: 'The person, from the release day on; set by Payroll data.' }),
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    month: f.string({ required: true, maxLength: 7, label: 'Month' }),
+    file: f.file({ accept: ['application/pdf'], label: 'Payslip' }),
+    releaseOn: f.date({ required: true, label: 'Released on' }),
+  },
+  guarantees: { reads: 'logged' },
+})
+
+/** A legal entity's mapping to the tax advisor's numbers: wage types, absence keys, cost centres (section 10). */
+const mappings = defineCollection({
+  label: 'Mappings',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...PAYROLL], write: [...PAYROLL] },
+  unique: [['legalEntity', 'table', 'source']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    table: f.enum(MAPPING_TABLES, { required: true, label: 'Table' }),
+    source: f.string({ required: true, maxLength: 200, label: 'Source' }),
+    target: f.string({ required: true, maxLength: 20, label: 'Number' }),
+    options: f.json({ label: 'Options', description: 'Polish flags per component: in the contribution base, counts toward the minimum wage, variable, creative work.' }),
+  },
+  guarantees: { revision: true },
+})
+
 /** The apps a payroll admin lets ask payroll-facts@1 as themselves (`callers`). */
 const connections = defineCollection({
   label: 'Connected apps',
@@ -272,7 +340,7 @@ export default defineApp({
     payrollAdmin: { label: 'Payroll admin', description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
     payroll: { label: 'Payroll', description: 'Keeps payroll master data, closes months and makes the exports.' },
   },
-  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers },
+  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'absence-payroll@1', 'time-month@1'],

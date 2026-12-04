@@ -2,6 +2,8 @@ import { checkSource, checkTranslation } from '@openbase/app-sdk'
 import { describe, expect, it } from 'vitest'
 import { VALUE_UNITS } from '../rules/core'
 import { CHECK_RULES } from '../shared/close'
+import { MAPPING_TABLES, READABLE_PARTS, REPORT_CODES } from '../shared/exports'
+import { EXPORT_KINDS, EXPORT_STATUSES } from '../shared/settings'
 import { CATEGORY_KEYS, PACKS, RULE_CODES } from '../rules/registry'
 import { PRORATION, RELATIONSHIPS, VARIABLE_ITEMS } from '../shared/settings'
 import { categoryKey, ruleKey, strings } from '../shared/strings'
@@ -47,6 +49,11 @@ describe('languages', () => {
       ...RELATIONSHIPS.map((r) => `relationship_${r.replace(/-/g, '_')}`),
       ...VARIABLE_ITEMS.map((v) => `variable_${v.replace(/-/g, '_')}`),
       ...PRORATION.map((p) => `proration_${p.replace(/-/g, '_')}`),
+      ...REPORT_CODES.map((c) => `report_${c.replace(/[.-]/g, '_')}`),
+      ...EXPORT_KINDS.map((k) => `export_${k.replace(/-/g, '_')}`),
+      ...EXPORT_STATUSES.map((k) => `exportStatus_${k}`),
+      ...MAPPING_TABLES.map((k) => `table_${k.replace(/-/g, '_')}`),
+      ...READABLE_PARTS.map((k) => `part_${k}`),
       ...fieldDefs.map((d) => `field_${d.key}`),
       ...fieldDefs.flatMap((d) => (d.kind === 'enum' && d.key !== 'category' ? (d.values ?? []).map((v) => optionKey(d.key, v)) : [])),
     ]

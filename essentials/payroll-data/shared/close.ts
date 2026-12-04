@@ -59,6 +59,8 @@ export type PersonMonth = {
   relationship: string | null
   startDate: Day | null
   exitDate: Day | null
+  costCenter?: string | null
+  exitType?: string | null
   master: Partial<Record<Area, Values>>
   basePay: BasePay[]
   components: Component[]
@@ -256,6 +258,8 @@ export const blocked = (checks: readonly Check[]): boolean => checks.some((c) =>
 
 /** The figures frozen for one person and month: what the export hands over, each value with its source (P9). */
 export type Figures = {
+  /** The employment as HR Core gave it at the close. */
+  job: { startDate: Day | null; exitDate: Day | null; relationship: string | null; costCenter: string | null; exitType?: string | null }
   master: Partial<Record<Area, Values>>
   base: BasePay | null
   monthlyBase: Money | null
@@ -275,6 +279,7 @@ export function figuresOf(p: PersonMonth, input: Pick<CloseInput, 'month' | 'tim
   const to = lastOf(input.month)
   const base = baseOn(p.basePay, to) ?? baseOn(p.basePay, p.exitDate && p.exitDate < to ? p.exitDate : to)
   return {
+    job: { startDate: p.startDate, exitDate: p.exitDate, relationship: p.relationship, costCenter: p.costCenter ?? null, exitType: p.exitType ?? null },
     master: p.master,
     base,
     monthlyBase: monthly(base),

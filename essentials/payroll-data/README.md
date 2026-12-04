@@ -43,6 +43,33 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   into a closed month (up to three back) goes into the next close as a
   correction marked with its month, reported once. On the reminder day the
   payroll roles are told the month before is not closed.
+- **Exports** (`/exports`, payroll roles): the files of a legal entity's
+  month (P9). A draft before the close, final from the frozen figures after
+  it, updated when made again; corrections carry the month they belong to;
+  every file is kept with the month (`exports`). Kinds:
+  - `readable`: one row per value with its source (the contract or record
+    it came from); the parts and their order per legal entity
+    (`exportColumns`).
+  - `month-file`: one HTML page per legal entity and month, per person
+    master data, pay, absences, hours, corrections and the checklist's
+    warnings, for the accounting office or the tax advisor to read and print.
+  - `people`, `absences`, `hours`, `pay`: the documented CSV per area (see
+    below), for Poland's accounting office and any country without a
+    program file.
+  - `datev-lodas` (Germany): the LODAS ASCII import with master data,
+    bookings under the advisor's wage types, absences under absence keys,
+    and a report (CSV) of who was sent, who not and why, and what was left
+    out. Needs the advisor's and client numbers in the employer numbers.
+  The advisor's numbers are mapped per legal entity (`saveMapping`): wage
+  types for `base`, `hours`, `component:<kind>[:<name>]`, `time:<field>`;
+  absence keys (DATEV Ausfallschlüssel, Polish RSA codes) for
+  `absence:<category or type key>`; cost centres for `cost:<HR Core cost
+  centre>`; ZUS exit codes for `exit:<exit type>`. Options per component
+  carry the Polish flags (`inBase`, `countsMinimum`, `variable`,
+  `creative`). No catalogue is shipped.
+- **Payslips**: HR files the advisor's PDF per person and month with a
+  release day (People); the person reads it under My payroll data from that
+  day and is told.
 - **Country rules** (`/rules`): the values of the law in force on a day,
   each with its unit, source and whether the source was checked.
 - **Settings** (`/settings`, payroll admins): per legal entity from a day on
@@ -79,6 +106,26 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   (`scripts/essentials/rules-core.mjs`); keys two apps read (the continued
   pay weeks, the Polish employer sick days and retention years) have the
   same rows.
+
+## The documented CSV files
+
+`;`-separated, UTF-8 with a byte order mark, dates `YYYY-MM-DD`, numbers with
+a dot. Column names never change; new columns come at the end.
+
+- `people`: personnel_number, name, employment, start_date, exit_date,
+  relationship, cost_center, category, held_back, exit_type, exit_code, then
+  every master data field as `<area>.<field>` (e.g. `tax.taxOffice`,
+  `insurance.zusTitle`, `bank.iban`) and every personal detail as
+  `personal.<field>`, sorted.
+- `absences`: personnel_number, name, for_month, absence, type, category,
+  start_date, end_date, half, from, to, calendar_days, days, hours, unit,
+  certificate, answers, correction, mapped_key.
+- `hours`: personnel_number, name, for_month, time_state, field, hours,
+  source; one row per field of Time's month (`workedHours`,
+  `overtime50Hours`, `nightHours` …), holiday hours and hours set by HR.
+- `pay`: personnel_number, name, for_month, item (base, prorated-hint,
+  component, correction), kind, label, amount, currency, interval,
+  recurrence, before, after, mapped_number, flags.
 
 ## Roles
 

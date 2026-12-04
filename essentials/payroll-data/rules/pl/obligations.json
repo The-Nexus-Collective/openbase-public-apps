@@ -33,19 +33,19 @@
     "id": "PL50",
     "title": "ZUS ZWUA within 7 days, with the termination code",
     "carriedBy": "payroll-data",
-    "reason": "`employment@1` exit and `exitType`; mode, basis and initiative mapped to ZUS codes here"
+    "reason": "`employment@1` exit and `exitType`; mode, basis and initiative mapped to ZUS codes here. Built (OPEN-197 step 5): the exit type mapped to the ZUS code per legal entity (`exit:<type>`), in the people file"
   },
   {
     "id": "PL51",
     "title": "DRA with RCA and RSA by the 15th or 20th",
     "carriedBy": "payroll-data",
-    "reason": "Legal personality per legal entity; bases per component"
+    "reason": "Legal personality per legal entity; bases per component. Built (OPEN-197 step 5): each component's mapping flags whether it is in the contribution base; in the pay file"
   },
   {
     "id": "PL52",
     "title": "RSA codes for breaks and benefits",
     "carriedBy": "payroll-data",
-    "reason": "Leave's absences split at month borders (built); the map to RSA codes (331, 313, 152, …) here"
+    "reason": "Leave's absences split at month borders (built); the map to RSA codes (331, 313, 152, …) here. Built (OPEN-197 step 5): absences mapped to RSA codes as absence keys; in the absences file"
   },
   {
     "id": "PL53",
@@ -139,7 +139,7 @@
     "id": "PL67",
     "title": "Employee costs 250 / 300 PLN, creative work",
     "carriedBy": "payroll-data",
-    "reason": "Commuter statement; a flag per component for creative work. Built (OPEN-197 step 2): `tax.costs` (commuter); the creative-work flag per component with the mapping (step 5)"
+    "reason": "Commuter statement; a flag per component for creative work. Built (OPEN-197 step 2): `tax.costs` (commuter); the creative-work flag per component with the mapping (step 5). Built (OPEN-197 step 5): commuter costs; creative work as a flag per component in the mapping"
   },
   {
     "id": "PL68",
@@ -241,7 +241,7 @@
     "id": "PL83",
     "title": "Leave pay with variable components over 3 months",
     "carriedBy": "payroll-data",
-    "reason": "Leave days and hours per month (built); components marked fixed or variable here"
+    "reason": "Leave days and hours per month (built); components marked fixed or variable here. Built (OPEN-197 step 5): components flagged variable in the mapping; Leave's days and hours in the files"
   },
   {
     "id": "PL84",
@@ -271,7 +271,7 @@
     "id": "PL88",
     "title": "Paid releases (art. 188, art. 148¹)",
     "carriedBy": "payroll-data",
-    "reason": "Leave's types in days or hours (built, #1551); the pay rate per type here"
+    "reason": "Leave's types in days or hours (built, #1551); the pay rate per type here. Built (OPEN-197 step 5): Leave's release types in the absences file; a rate per type in the mapping options"
   },
   {
     "id": "PL89",

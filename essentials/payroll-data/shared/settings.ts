@@ -1,3 +1,5 @@
+import type { ReadablePart } from './exports'
+
 /** Where the month's variable items come from (P8). */
 export const VARIABLE_ITEMS = ['previous-month', 'same-month'] as const
 export type VariableItems = (typeof VARIABLE_ITEMS)[number]
@@ -18,11 +20,12 @@ export type SettingsRow = {
   reminderDay?: number | null
   proration?: Proration | null
   fourEyes?: boolean | null
+  exportColumns?: unknown
 }
 
-export type Settings = { notOnPayroll: string[]; variableItems: VariableItems; payDay: number | null; reminderDay: number | null; proration: Proration; fourEyes: boolean }
+export type Settings = { notOnPayroll: string[]; variableItems: VariableItems; payDay: number | null; reminderDay: number | null; proration: Proration; fourEyes: boolean; exportColumns: ReadablePart[] }
 
-export const DEFAULTS: Settings = { notOnPayroll: [], variableItems: 'previous-month', payDay: null, reminderDay: null, proration: 'calendar-days', fourEyes: false }
+export const DEFAULTS: Settings = { notOnPayroll: [], variableItems: 'previous-month', payDay: null, reminderDay: null, proration: 'calendar-days', fourEyes: false, exportColumns: [] }
 
 /** The settings of a legal entity on a day: the row with the latest `validFrom` not after it, the defaults for what it leaves empty. */
 export function settingsOn(rows: readonly SettingsRow[], legalEntity: string, on: string): Settings {
@@ -35,9 +38,13 @@ export function settingsOn(rows: readonly SettingsRow[], legalEntity: string, on
     reminderDay: row.reminderDay ?? DEFAULTS.reminderDay,
     proration: row.proration ?? DEFAULTS.proration,
     fourEyes: row.fourEyes ?? DEFAULTS.fourEyes,
+    exportColumns: Array.isArray(row.exportColumns) ? (row.exportColumns as ReadablePart[]) : DEFAULTS.exportColumns,
   }
 }
 
 export const CLOSE_STATES = ['open', 'inApproval', 'closed'] as const
 export type CloseState = (typeof CLOSE_STATES)[number]
 export const FIGURE_KINDS = ['month', 'correction'] as const
+
+export const EXPORT_KINDS = ['readable', 'month-file', 'people', 'absences', 'hours', 'pay', 'datev-lodas'] as const
+export const EXPORT_STATUSES = ['draft', 'final', 'updated'] as const

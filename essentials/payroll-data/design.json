@@ -71,6 +71,11 @@
           "label": "Four eyes",
           "description": "A month closes only once a second person approves it through the Approvals app (P8)."
         },
+        "exportColumns": {
+          "type": "json",
+          "label": "Readable export parts",
+          "description": "Which parts the readable export carries, in order."
+        },
         "proration": {
           "type": "enum",
           "values": [
@@ -979,6 +984,237 @@
           "absence"
         ]
       ]
+    },
+    "exports": {
+      "label": "Exports",
+      "access": {
+        "read": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country"
+        },
+        "month": {
+          "type": "string",
+          "required": true,
+          "maxLength": 7,
+          "label": "Month"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "readable",
+            "month-file",
+            "people",
+            "absences",
+            "hours",
+            "pay",
+            "datev-lodas"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "final",
+            "updated"
+          ],
+          "required": true,
+          "label": "Status",
+          "description": "draft before the close, final the first time after it, updated after that."
+        },
+        "close": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Close"
+        },
+        "people": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "People"
+        },
+        "held": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Held back"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "text/csv",
+            "text/html",
+            "text/plain"
+          ],
+          "label": "File"
+        },
+        "report": {
+          "type": "file",
+          "accept": [
+            "text/csv"
+          ],
+          "label": "Report"
+        },
+        "reportLines": {
+          "type": "json",
+          "label": "Report lines",
+          "description": "[{ personnelNumber, name, level, code, data }]: not sent, dropped, unmapped, to note."
+        }
+      }
+    },
+    "mappings": {
+      "label": "Mappings",
+      "access": {
+        "read": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "table": {
+          "type": "enum",
+          "values": [
+            "wage-type",
+            "absence-key",
+            "cost-centre",
+            "exit-code"
+          ],
+          "required": true,
+          "label": "Table"
+        },
+        "source": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Source"
+        },
+        "target": {
+          "type": "string",
+          "required": true,
+          "maxLength": 20,
+          "label": "Number"
+        },
+        "options": {
+          "type": "json",
+          "label": "Options",
+          "description": "Polish flags per component: in the contribution base, counts toward the minimum wage, variable, creative work."
+        }
+      },
+      "unique": [
+        [
+          "legalEntity",
+          "table",
+          "source"
+        ]
+      ],
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "payslips": {
+      "label": "Payslips",
+      "access": {
+        "read": [
+          "field:reader",
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "reader": {
+          "type": "person",
+          "label": "Readable by",
+          "description": "The person, from the release day on; set by Payroll data."
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "month": {
+          "type": "string",
+          "required": true,
+          "maxLength": 7,
+          "label": "Month"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "label": "Payslip"
+        },
+        "releaseOn": {
+          "type": "date",
+          "required": true,
+          "label": "Released on"
+        }
+      },
+      "guarantees": {
+        "reads": "logged"
+      }
     }
   },
   "roles": {
@@ -1021,6 +1257,10 @@
       "effect": "write",
       "description": "The payroll roles confirm or decline a person’s proposed change in Payroll data, where it waits for no request in the Approvals app; a request that waits there is decided there. Nobody decides their own change. Confirmed, the change becomes the person’s master data from its day. Answers the proposal."
     },
+    "exportColumns": {
+      "effect": "write",
+      "description": "Sets which parts the readable export of a legal entity carries and in which order (job, master, personal, pay, absences, time, exit, corrections, checks), from a day on. Payroll admins only."
+    },
     "insuranceFact": {
       "effect": "read",
       "description": "payroll-facts@1 insurance: how the person of an employment is health insured on a day (statutory, private, other or unknown), never the insurer or a number (P6). For Leave, which asks for paper sick notes only where no eAU comes."
@@ -1032,6 +1272,10 @@
     "legalEntityList": {
       "effect": "read",
       "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) the payroll categories of its country and the employer numbers it keeps."
+    },
+    "makeExport": {
+      "effect": "write",
+      "description": "Makes one file of a legal entity’s month (P9, section 10): `readable` (every value with its source, columns as the legal entity chose), `month-file` (a page per person for the accounting office or tax advisor), `people`, `absences`, `hours` or `pay` (the documented CSV per area), or `datev-lodas` (Germany: the LODAS import file with its report, under the wage types and absence keys mapped for the legal entity). Before the close a draft from the sources now; after it the frozen figures, final the"
     },
     "masterData": {
       "effect": "read",
@@ -1077,6 +1321,10 @@
       "effect": "write",
       "description": "Sets a legal entity’s employer numbers from a day: in Germany the company number (Betriebsnummer), tax number, tax office, the DATEV advisor and client numbers, the sector for immediate registration, the U1 levy and the last audit; in Poland NIP, REGON, the payer kind, tax office and accident rate. Checked by the country pack; merged into what is in force; the same day again replaces that row. Payroll admins only."
     },
+    "saveMapping": {
+      "effect": "write",
+      "description": "Sets one line of a legal entity’s mapping for the exports (section 10): a wage type for base pay (`base`, `base:month`, `hours`), a component (`component:<kind>` or `component:<kind>:<name>`) or a Time field (`time:overtimeHours`, `time:nightHours` …); an absence key for a Leave category or type (`absence:sick`, `absence:de.child-sick`); a cost-centre number (`cost:<HR Core cost centre>`); in Poland the ZUS code of an exit type (`exit:<type>`, ZWUA) and RSA codes as absence keys. No catalogue is"
+    },
     "saveMasterData": {
       "effect": "write",
       "description": "Sets fields of one area of an employment’s payroll master data from a day: only the fields of the legal entity’s country, each checked (IBAN, tax ID and social security number check digits, NIP, ZUS title code). The change is merged into what is in force that day; null clears a field; the same day again replaces that row. Payroll roles only."
@@ -1084,6 +1332,10 @@
     "saveSettings": {
       "effect": "write",
       "description": "Saves a legal entity’s payroll settings from a day on: relationships not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder, four eyes for the close through the Approvals app, and how the pro rata hint divides pay (P7). The same day again replaces that row. Payroll admins only."
+    },
+    "uploadPayslip": {
+      "effect": "write",
+      "description": "Files the payslip the tax advisor’s or accounting office’s software made for one employment and month (PDF) with the day the person may read it (section 12); on that day the person is told. Until the personnel file takes documents, payslips stay in Payroll data. Payroll roles only."
     },
     "withdrawProposal": {
       "effect": "write",
@@ -1279,6 +1531,46 @@
       "enforcedBy": [
         "answerAbsence",
         "answers.access"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "A month's files are made from the frozen figures once it is closed (final the first time, updated after) and as a draft from the sources before; every value of the readable file names its source; corrections carry the month they belong to; files are kept with the month. Only the payroll roles make them.",
+      "enforcedBy": [
+        "makeExport",
+        "exports.access"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "The documented CSV per area (people, absences, hours, pay) keeps its column names; a new column comes at the end. The month file is one readable page per legal entity and month.",
+      "enforcedBy": [
+        "makeExport"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "The DATEV LODAS file is made only for German legal entities with the advisor's and client numbers; people held back, without a number from 1 to 99999 or without an entry date are not sent; values longer than DATEV takes and items without a mapped number are left out; the report names each.",
+      "enforcedBy": [
+        "makeExport",
+        "saveMapping"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "The tax advisor's numbers are mapped per legal entity by the payroll roles (wage types, absence keys, cost centres); payroll admins choose the parts of the readable file.",
+      "enforcedBy": [
+        "saveMapping",
+        "exportColumns",
+        "mappings.access"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "HR files the payslip the advisor's software made per employment and month with a release day; the person reads it from that day and is told; nobody else but the payroll roles reads it.",
+      "enforcedBy": [
+        "uploadPayslip",
+        "payslips.access"
       ]
     }
   ],
@@ -1842,6 +2134,111 @@
       "given": "a Polish close waiting in the Approvals app",
       "when": "an employee runs the close's steps directly, HR declines it directly, and Approvals rejects it",
       "then": "the direct steps are refused; the rejection opens the month again with the reason"
+    },
+    {
+      "id": "S51",
+      "rule": "R19",
+      "covers": [],
+      "expect": "allowed",
+      "given": "one person's figures",
+      "when": "the readable file is made with all parts, then with pay only",
+      "then": "each value names its source and month; only pay is written when chosen"
+    },
+    {
+      "id": "S52",
+      "rule": "R20",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a person with a correction to September",
+      "when": "the four area files are made",
+      "then": "people carry every field as a column; the correction is in the pay file marked September"
+    },
+    {
+      "id": "S53",
+      "rule": "R21",
+      "covers": [],
+      "expect": "allowed",
+      "given": "four people: complete, held back, a wrong number, a name too long",
+      "when": "the LODAS file is made",
+      "then": "the complete one is sent with mapped wage types and the absence key; the others are not sent or their field is left out, each in the report"
+    },
+    {
+      "id": "S54",
+      "rule": "R20",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a person whose name holds markup",
+      "when": "the month file is made",
+      "then": "the page is escaped and shows pay and corrections"
+    },
+    {
+      "id": "S55",
+      "rule": "R19",
+      "covers": [
+        "makeExport"
+      ],
+      "expect": "refused",
+      "given": "the German legal entity's open month",
+      "when": "HR makes a readable file, an employee too, and HR a LODAS file for Poland",
+      "then": "HR gets a draft; the employee and the Polish LODAS are refused"
+    },
+    {
+      "id": "S56",
+      "rule": "R21",
+      "covers": [
+        "makeExport",
+        "saveEmployer",
+        "saveMapping",
+        "closeMonth"
+      ],
+      "expect": "refused",
+      "given": "May closed",
+      "when": "HR makes the LODAS file without and with the advisor's numbers, twice, and the Polish area files",
+      "then": "without numbers it is refused; then final, then updated, with the report; the Polish files are drafts"
+    },
+    {
+      "id": "S57",
+      "rule": "R22",
+      "covers": [
+        "saveMapping"
+      ],
+      "expect": "refused",
+      "given": "the German legal entity",
+      "when": "HR maps a wrong source, an employee maps, HR maps and removes an absence key",
+      "then": "the wrong source and the employee are refused; the key is kept and removed"
+    },
+    {
+      "id": "S58",
+      "rule": "R22",
+      "covers": [
+        "exportColumns"
+      ],
+      "expect": "refused",
+      "given": "the readable file's parts",
+      "when": "HR chooses an unknown part, a payroll person chooses, a payroll admin chooses pay and master",
+      "then": "the first two are refused; the admin's choice is kept in that order"
+    },
+    {
+      "id": "S59",
+      "rule": "R23",
+      "covers": [
+        "uploadPayslip"
+      ],
+      "expect": "allowed",
+      "given": "the employee with an account",
+      "when": "HR files October's payslip for today and November's for a day far ahead, and the release runs",
+      "then": "the employee reads October's and is told; November's stays hidden; a colleague reads none"
+    },
+    {
+      "id": "S60",
+      "rule": "R23",
+      "covers": [
+        "uploadPayslip"
+      ],
+      "expect": "refused",
+      "given": "the employee's employment",
+      "when": "the employee files a payslip, and HR files one for a wrong month",
+      "then": "both are refused"
     },
     {
       "id": "S72",

@@ -53,6 +53,8 @@ export type Employment = {
   location: string | null
   manager: string | null
   personnelNumber: string | null
+  costCenter: string | null
+  exitType: string | null
   startDate: string | null
   exitDate: string | null
 }
@@ -66,6 +68,8 @@ export function employmentOf(item: ContractItem): Employment {
     location: text(item.location),
     manager: text(item.manager),
     personnelNumber: text(item.personnelNumber),
+    costCenter: text(item.costCenter),
+    exitType: text(item.exitType),
     startDate: text(item.startDate),
     exitDate: text(item.exitDate),
   }

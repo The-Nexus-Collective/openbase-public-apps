@@ -42,6 +42,16 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: closeMonth, closes.submit, closes.approve, closes.decline
 - **R18** HR answers the payroll questions the country asks about an absence of the month (accident and third party in Germany, the sick pay rate and controls in Poland); the answers are health data the payroll roles alone read; unanswered ones are warnings in the close.
   - Enforced by: answerAbsence, answers.access
+- **R19** A month's files are made from the frozen figures once it is closed (final the first time, updated after) and as a draft from the sources before; every value of the readable file names its source; corrections carry the month they belong to; files are kept with the month. Only the payroll roles make them.
+  - Enforced by: makeExport, exports.access
+- **R20** The documented CSV per area (people, absences, hours, pay) keeps its column names; a new column comes at the end. The month file is one readable page per legal entity and month.
+  - Enforced by: makeExport
+- **R21** The DATEV LODAS file is made only for German legal entities with the advisor's and client numbers; people held back, without a number from 1 to 99999 or without an entry date are not sent; values longer than DATEV takes and items without a mapped number are left out; the report names each.
+  - Enforced by: makeExport, saveMapping
+- **R22** The tax advisor's numbers are mapped per legal entity by the payroll roles (wage types, absence keys, cost centres); payroll admins choose the parts of the readable file.
+  - Enforced by: saveMapping, exportColumns, mappings.access
+- **R23** HR files the payslip the advisor's software made per employment and month with a release day; the person reads it from that day and is told; nobody else but the payroll roles reads it.
+  - Enforced by: uploadPayslip, payslips.access
 
 ## Scenarios
 
@@ -384,6 +394,72 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When an employee runs the close's steps directly, HR declines it directly, and Approvals rejects it
 - Then the direct steps are refused; the rejection opens the month again with the reason
 - Covers: closeMonth, closes.decline, closes.submit, closes.approve, closes.close, closes.reopen
+
+### S51 (R19)
+
+- Given one person's figures
+- When the readable file is made with all parts, then with pay only
+- Then each value names its source and month; only pay is written when chosen
+
+### S52 (R20)
+
+- Given a person with a correction to September
+- When the four area files are made
+- Then people carry every field as a column; the correction is in the pay file marked September
+
+### S53 (R21)
+
+- Given four people: complete, held back, a wrong number, a name too long
+- When the LODAS file is made
+- Then the complete one is sent with mapped wage types and the absence key; the others are not sent or their field is left out, each in the report
+
+### S54 (R20)
+
+- Given a person whose name holds markup
+- When the month file is made
+- Then the page is escaped and shows pay and corrections
+
+### S55 (R19) - refused
+
+- Given the German legal entity's open month
+- When HR makes a readable file, an employee too, and HR a LODAS file for Poland
+- Then HR gets a draft; the employee and the Polish LODAS are refused
+- Covers: makeExport
+
+### S56 (R21) - refused
+
+- Given May closed
+- When HR makes the LODAS file without and with the advisor's numbers, twice, and the Polish area files
+- Then without numbers it is refused; then final, then updated, with the report; the Polish files are drafts
+- Covers: makeExport, saveEmployer, saveMapping, closeMonth
+
+### S57 (R22) - refused
+
+- Given the German legal entity
+- When HR maps a wrong source, an employee maps, HR maps and removes an absence key
+- Then the wrong source and the employee are refused; the key is kept and removed
+- Covers: saveMapping
+
+### S58 (R22) - refused
+
+- Given the readable file's parts
+- When HR chooses an unknown part, a payroll person chooses, a payroll admin chooses pay and master
+- Then the first two are refused; the admin's choice is kept in that order
+- Covers: exportColumns
+
+### S59 (R23)
+
+- Given the employee with an account
+- When HR files October's payslip for today and November's for a day far ahead, and the release runs
+- Then the employee reads October's and is told; November's stays hidden; a colleague reads none
+- Covers: uploadPayslip
+
+### S60 (R23) - refused
+
+- Given the employee's employment
+- When the employee files a payslip, and HR files one for a wrong month
+- Then both are refused
+- Covers: uploadPayslip
 
 ### S72 (R18)
 

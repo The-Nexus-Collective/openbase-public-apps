@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { useReadAction } from '@openbase/app-sdk/react'
-import { Dialog, EmptyState, Page, Select, Stack, Table, Text } from '@openbase/app-sdk/ui'
+import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { Card, Dialog, EmptyState, FileField, Heading, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { categoryKey } from '../../shared/strings'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
 import { areaKey, fieldKey } from '../fields'
-import { formatDate, useRoles, useT } from '../i18n'
+import { attempt, formatDate, useRoles, useT } from '../i18n'
 import type { Entity } from './home'
 
 type Person = { employment: string; name: string; personnelNumber: string | null; relationship: string | null; startDate: string | null; exitDate: string | null; onPayroll: boolean; category: string | null; iban: string | null; missing: string[] }
@@ -16,6 +16,35 @@ export function missingText(t: ReturnType<typeof useT>['t'], missing: readonly s
     const [area, field] = m.split('.') as [string, string]
     return `${t(areaKey(area))}: ${t(fieldKey(field))}`
   }).join('; ')
+}
+
+/** HR files the payslip of a month with the day the person may read it (section 12). */
+function Payslip({ employment }: { employment: string }) {
+  const { t } = useT()
+  const upload = useAction(app, 'uploadPayslip')
+  const [month, setMonth] = useState('')
+  const [releaseOn, setReleaseOn] = useState(new Date().toISOString().slice(0, 10))
+  return (
+    <Card>
+      <Stack gap="sm">
+        <Heading level={3}>{t('uploadPayslip')}</Heading>
+        <Stack direction="horizontal" wrap gap="md">
+          <TextField label={t('month')} description="YYYY-MM" value={month} onChange={setMonth} />
+          <TextField label={t('releaseOn')} type="date" value={releaseOn} onChange={setReleaseOn} />
+        </Stack>
+        <FileField
+          label={t('payslips')}
+          collection="payslips"
+          field="file"
+          accept={['application/pdf']}
+          value={null}
+          onChange={(file) => {
+            if (file) void attempt(t, () => upload.run({ employment, month, file, releaseOn }))
+          }}
+        />
+      </Stack>
+    </Card>
+  )
 }
 
 function PersonDialog({ employment, onClose }: { employment: string; onClose: () => void }) {
@@ -32,6 +61,7 @@ function PersonDialog({ employment, onClose }: { employment: string; onClose: ()
           {v.areas.map((a) => (
             <AreaCard key={a.area} view={a} onEdit={() => setEditing(a)} editLabel={t('edit')} />
           ))}
+          <Payslip employment={employment} />
         </Stack>
       )}
       {editing && <AreaDialog employment={employment} view={editing} self={false} onClose={() => setEditing(null)} />}

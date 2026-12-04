@@ -36,6 +36,9 @@ export async function closeOf(ctx: Ctx, legalEntity: string, month: Month): Prom
   return row ?? null
 }
 
+/** The month as the sources say now, for the exports' drafts. */
+export const liveMonth = (ctx: Ctx, entity: LegalEntity, month: Month) => live(ctx, entity, month)
+
 /** The month as the sources say now: everyone on payroll with figures, checklist and the corrections to earlier closed months. */
 async function live(ctx: Ctx, entity: LegalEntity, month: Month, withCorrections = true): Promise<MonthView> {
   const pack = payrollPackFor(entity.country)

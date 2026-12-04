@@ -216,6 +216,8 @@ export async function collect(ctx: Ctx, input: { entity: LegalEntity; pack: Payr
         relationship: e.relationship,
         startDate: e.startDate,
         exitDate: e.exitDate,
+        costCenter: e.costCenter,
+        exitType: e.exitType,
         master,
         basePay,
         holidayHours: hourly ? await holidayHoursOf(ctx, e.ref, from, to) : null,

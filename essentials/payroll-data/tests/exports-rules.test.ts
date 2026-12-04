@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { areaCsv, lodasFile, monthHtml, readableCsv, splitStreet, type ExportPerson, type Mapping } from '../shared/exports'
+import type { Figures } from '../shared/close'
+
+const figures = (over: Partial<Figures> = {}): Figures => ({
+  job: { startDate: '2020-01-01', exitDate: null, relationship: 'employee', costCenter: '100' },
+  master: { tax: { taxId: '86095742719', taxClass: '1' }, insurance: { svNumber: '65170839J003', personGroup: '101', contributionGroup: '1111' }, bank: { iban: 'DE89370400440532013000' }, category: { category: 'de.regular' } },
+  base: { validFrom: '2026-01-01', validTo: null, amount: { amount: 3100, currency: 'EUR' }, interval: 'month', paymentsPerYear: 12 },
+  monthlyBase: { amount: 3100, currency: 'EUR' },
+  components: [{ kind: 'allowance', name: 'Travel', amount: { amount: 50, currency: 'EUR' }, recurrence: 'monthly', validFrom: null, validTo: null, dueOn: null }],
+  prorated: null,
+  absences: [{ absence: 'a1', type: 'sick', category: 'sick', unit: 'days', startDate: '2026-10-05', endDate: '2026-10-07', half: 'none', from: '2026-10-05', to: '2026-10-07', calendarDays: 3, days: 3, hours: 24, amount: 0, certificate: 'received', certificateKind: 'eau', followsIllness: null, counters: [] }],
+  time: { month: '2026-09', state: 'closed', workedHours: 168, overtimeHours: 4 },
+  timeMonth: '2026-09',
+  exit: null,
+  personal: { firstName: 'Emil', lastName: 'Employee', dateOfBirth: '1990-04-02', street: 'Hauptstraße 12a', postalCode: '10115', city: 'Berlin', nationality: 'DE' },
+  answers: { a1: { thirdParty: true } },
+  holidayHours: null,
+  hoursOverride: null,
+  ...over,
+})
+
+const person = (over: Partial<ExportPerson> = {}): ExportPerson => ({ employment: 'e1', name: 'Emil Employee', personnelNumber: '1001', figures: figures(), checks: [], blocked: false, corrections: [], ...over })
+
+const HEADER = ['no', 'name', 'part', 'field', 'value', 'currency', 'month', 'source']
+
+describe('the export files (P9, section 10)', () => {
+  it('[S51] the readable file names every value’s source, in the parts and order the legal entity chose', () => {
+    const csv = readableCsv([person()], '2026-10', HEADER)
+    expect(csv.startsWith('﻿no;name;part;field;value;currency;month;source')).toBe(true)
+    expect(csv).toContain('1001;Emil Employee;pay;base.month;3100;EUR;2026-10;HR Core compensation@1, from 2026-01-01')
+    expect(csv).toContain('1001;Emil Employee;time;overtimeHours;4;;2026-09;Time time-month@1, closed')
+    expect(csv).toContain('1001;Emil Employee;absences;sick 2026-10-05 thirdParty;true;;2026-10;Payroll data, answered by HR')
+    const onlyPay = readableCsv([person()], '2026-10', HEADER, ['pay'])
+    expect(onlyPay).not.toContain(';master;')
+    expect(onlyPay).toContain(';pay;component.allowance.Travel;50;EUR;')
+  })
+
+  it('[S52] the documented CSV per area: people with every field as a column, absences, hours and pay with corrections marked by month', () => {
+    const corrected = person({ corrections: [{ month: '2026-09', part: 'pay', field: 'base', before: '3000 EUR/month', after: '3100 EUR/month' }] })
+    const people = areaCsv('people', [corrected], '2026-10').split('\r\n')
+    expect(people[0]).toContain('personnel_number;name;employment;start_date;exit_date;relationship;cost_center;category;held_back')
+    expect(people[0]).toContain('tax.taxId')
+    expect(people[1]).toContain('1001;Emil Employee;e1;2020-01-01;;employee;100;de.regular;no')
+    // Polish codes come from the mapping: the RSA code of an absence, the ZUS code of an exit, flags per component.
+    const pl = areaCsv('pay', [corrected], '2026-10', [{ table: 'wage-type', source: 'component:allowance', target: '310', options: { inBase: true, variable: false } }])
+    expect(pl).toContain(';component;allowance;Travel;50;EUR;;monthly;;;310;inBase')
+    expect(areaCsv('absences', [corrected], '2026-10', [{ table: 'absence-key', source: 'absence:sick', target: '331' }])).toMatch(/;331\r\n/)
+    const leaver = person({ figures: figures({ job: { startDate: '2020-01-01', exitDate: '2026-10-31', relationship: 'employee', costCenter: null, exitType: 'resignation' } }) })
+    expect(areaCsv('people', [leaver], '2026-10', [{ table: 'exit-code', source: 'exit:resignation', target: '100' }])).toContain(';resignation;100')
+    expect(areaCsv('absences', [corrected], '2026-10')).toContain('1001;Emil Employee;2026-10;a1;sick;sick;2026-10-05;2026-10-07;none;2026-10-05;2026-10-07;3;3;24;days;received;')
+    expect(areaCsv('hours', [corrected], '2026-10')).toContain('1001;Emil Employee;2026-09;closed;workedHours;168;time-month@1')
+    expect(areaCsv('pay', [corrected], '2026-10')).toContain('1001;Emil Employee;2026-09;correction;pay;base;;;;;3000 EUR/month;3100 EUR/month')
+  })
+
+  it('[S53] the DATEV LODAS file: master data, bookings under mapped wage types, absences under keys, and a report of what was not sent', () => {
+    const mappings: Mapping[] = [
+      { table: 'wage-type', source: 'base', target: '2000' },
+      { table: 'wage-type', source: 'time:overtimeHours', target: '2100' },
+      { table: 'absence-key', source: 'absence:sick', target: 'K' },
+      { table: 'cost-centre', source: 'cost:100', target: '4711' },
+    ]
+    const people = [
+      person(),
+      person({ employment: 'e2', name: 'Bo Blocked', personnelNumber: '1002', blocked: true }),
+      person({ employment: 'e3', name: 'Ann Number', personnelNumber: 'A-7' }),
+      person({ employment: 'e4', name: 'Liz Long', personnelNumber: '1004', figures: figures({ personal: { firstName: 'Liz', lastName: 'Wolfeschlegelsteinhausenbergerdorff' } }) }),
+    ]
+    const { text, report } = lodasFile({ people, month: '2026-10', employer: { advisorNumber: '1234567', clientNumber: '12345' }, mappings })
+    expect(text).toContain('BeraterNr=1234567')
+    expect(text).toContain('MandantenNr=12345')
+    expect(text).toContain('Datumsangaben=TTMMJJJJ')
+    expect(text).toContain('10;1001;"Employee";"Emil";02041990;01012020;;"Hauptstraße";"12a";"10115";"Berlin";"DE";"65170839J003";"86095742719";"1";;"101";"1";"1";"1";"1";;"DE89370400440532013000";;"4711"')
+    expect(text).toContain('20;01102026;1001;2000;3100,00;"4711"')
+    expect(text).toContain('20;01092026;1001;2100;4,00;"4711"')
+    expect(text).toContain('21;01102026;1001;05102026;07102026;K')
+    // Empty fields are never sent as a space, which would overwrite in LODAS.
+    expect(text).not.toMatch(/;" ";/)
+    expect(text).not.toContain('1002;')
+    expect(report).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ personnelNumber: '1001', code: 'export.unmapped', data: { source: 'component:allowance:Travel' } }),
+        expect.objectContaining({ personnelNumber: '1002', code: 'export.held-back', level: 'error' }),
+        expect.objectContaining({ personnelNumber: 'A-7', code: 'export.no-number', level: 'error' }),
+        expect.objectContaining({ personnelNumber: '1004', code: 'export.too-long', data: { field: 'lastName', max: 30 } }),
+      ]),
+    )
+    // A number used twice sends neither person.
+    const twice = lodasFile({ people: [person(), person({ employment: 'e9', name: 'Twin' })], month: '2026-10', employer: { advisorNumber: '1', clientNumber: '1' }, mappings })
+    expect(twice.report.filter((r) => r.code === 'export.duplicate-number')).toHaveLength(2)
+  })
+
+  it('[S54] the month file is one readable page per legal entity and month, its text escaped', () => {
+    const html = monthHtml([person({ name: 'Emil <b>Employee</b>', corrections: [{ month: '2026-09', part: 'pay', field: 'base', before: 1, after: 2 }] })], '2026-10', {
+      title: 'Acme: payroll for 2026-10',
+      status: 'Final',
+      labels: { person: 'Name', number: 'No.', master: 'Master data', pay: 'Pay', absences: 'Absences', hours: 'Hours', corrections: 'Corrections', heldBack: 'Held back', notes: 'Checklist' },
+      checkText: (c) => c.rule,
+      money: (a, c) => `${a} ${c}`,
+      value: (_k, v) => String(v),
+    }, 'en')
+    expect(html).toContain('<h1>Acme: payroll for 2026-10</h1>')
+    expect(html).toContain('Emil &lt;b&gt;Employee&lt;/b&gt;')
+    expect(html).toContain('<th>base (month)</th><td>3100 EUR</td>')
+    expect(html).toContain('<h3>Corrections</h3>')
+    expect(splitStreet('Hauptstraße 12a')).toEqual({ street: 'Hauptstraße', houseNumber: '12a' })
+    expect(splitStreet('ul. Marszałkowska 10/12')).toEqual({ street: 'ul. Marszałkowska', houseNumber: '10/12' })
+  })
+})
