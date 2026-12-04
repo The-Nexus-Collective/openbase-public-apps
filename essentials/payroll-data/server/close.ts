@@ -254,7 +254,7 @@ export const answerAbsence = defineAction(
       month: f.string({ required: true, maxLength: 7, label: 'Month' }),
       employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
       absence: f.string({ required: true, maxLength: 200, label: 'Absence', description: 'Leave’s absence id, as absence-payroll@1 names it.' }),
-      values: f.json({ required: true, label: 'Answers' }),
+      values: f.json({ required: true, label: 'Answers', description: 'The answers by question, e.g. { "accident": "work", "thirdParty": true, "priorDays": 5 } in Germany or { "rate": "100", "letterCode": "B" } in Poland.' }),
     },
     output: { id: f.string({ required: true }) },
   },

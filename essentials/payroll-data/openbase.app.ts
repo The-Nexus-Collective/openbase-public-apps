@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { importCollections } from '@openbase/app-sdk/import'
 import { ASKED_CONTRACTS } from './shared/hr'
 import { PRORATION, VARIABLE_ITEMS } from './shared/settings'
 import { AREAS } from './rules/fields'
@@ -399,7 +400,7 @@ export default defineApp({
     payrollAdmin: { label: 'Payroll admin', description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
     payroll: { label: 'Payroll', description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.' },
   },
-  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds },
+  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'absence-payroll@1', 'time-month@1'],

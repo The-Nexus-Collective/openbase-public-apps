@@ -506,5 +506,9 @@
   "advisorsHint": "De leser avsluttede måneder og filene deres og får beskjed når en måned avsluttes.",
   "inviteAdvisor": "Inviter med adresse",
   "inviteAdvisorHint": "Noen utenfor arbeidsområdet blir gjest og ser bare dette selskapets avsluttede måneder og filer.",
-  "invite": "Inviter"
+  "invite": "Inviter",
+  "import": "Import",
+  "importHint": "Ved oppstart: lønnsstamdata fra verktøyet du forlater (DATEV, Personio, et regneark), én rad per person, koblet via ansattnummer eller jobb-e-post. En prøvekjøring viser først hva som skjer; en kjøring kan angres i 7 dager.",
+  "importMasterData": "Lønnsstamdata",
+  "importPerson": "Ansattnummer eller jobb-e-post"
 }

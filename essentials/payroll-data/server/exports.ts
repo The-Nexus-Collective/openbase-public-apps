@@ -164,7 +164,7 @@ export const saveMapping = defineAction(
       table: f.enum(MAPPING_TABLES, { required: true, label: 'Table' }),
       source: f.string({ required: true, maxLength: 200, label: 'Source' }),
       target: f.string({ maxLength: 20, label: 'Number', description: 'The advisor’s or accounting office’s number; empty removes the line.' }),
-      options: f.json({ label: 'Options' }),
+      options: f.json({ label: 'Options', description: 'Polish flags of a component, each true or false: { "inBase": true, "countsMinimum": false, "variable": true, "creative": false }.' }),
     },
     output: { id: f.string() },
   },
@@ -191,7 +191,7 @@ export const exportColumns = defineAction(
     title: 'Choose the readable export’s parts',
     description: 'Sets which parts the readable export of a legal entity carries and in which order (job, master, personal, pay, absences, time, exit, corrections, checks), from a day on. Payroll admins only.',
     effect: 'write',
-    input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), validFrom: f.date({ required: true, label: 'Valid from' }), parts: f.json({ required: true, label: 'Parts' }) },
+    input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), validFrom: f.date({ required: true, label: 'Valid from' }), parts: f.json({ required: true, label: 'Parts', description: 'The parts in order, e.g. ["job", "master", "pay", "absences", "time", "corrections"].' }) },
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {

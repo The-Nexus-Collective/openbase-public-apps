@@ -506,5 +506,9 @@
   "advisorsHint": "Sie lesen abgeschlossene Monate und ihre Dateien und werden beim Abschluss benachrichtigt.",
   "inviteAdvisor": "Per Adresse einladen",
   "inviteAdvisorHint": "Jemand außerhalb des Arbeitsbereichs wird Gast und sieht nur abgeschlossene Monate und Dateien dieser Gesellschaft.",
-  "invite": "Einladen"
+  "invite": "Einladen",
+  "import": "Import",
+  "importHint": "Beim Start: Lohnstammdaten aus dem bisherigen Werkzeug (DATEV, Personio, eine Tabelle), eine Zeile je Person, zugeordnet über Personalnummer oder Arbeits-E-Mail. Ein Probelauf zeigt zuerst, was passiert; ein Lauf lässt sich 7 Tage lang rückgängig machen.",
+  "importMasterData": "Lohnstammdaten",
+  "importPerson": "Personalnummer oder Arbeits-E-Mail"
 }

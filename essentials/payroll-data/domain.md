@@ -58,6 +58,10 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: holdRecords, holds.access, figures.access
 - **R26** The reads a payroll provider or the accounting office's program needs are offered by API key, running as the key's person: legal entities, law values, master data, the people on payroll, the months, a month and a person's month, the files.
   - Enforced by: listExports, monthOverview, personMonth, closeList, masterData, payrollPeople, legalEntityList, lawValues
+- **R27** At go-live payroll imports Payroll data's own master data (ADR 0014): one row per employment by personnel number or work email, every country's fields as columns with DATEV's, Personio's and Polish programs' column names; each row passes the same checks as typed in, a field the employment's country does not keep fails the row, a dry run comes first, the run can be undone within 7 days.
+  - Enforced by: importStart, importCheck, importRun, importUndo, importStatus, importDescribe
+- **R28** An import run and its rows are read only by who started it.
+  - Enforced by: importRuns.access, importChunks.access, importStop, importContinue
 
 ## Scenarios
 
@@ -505,6 +509,41 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given Polish records and the neutral pack
 - When the retention is checked
 - Then exports after five years from the payment deadline's year, documentation ten years after the exit; nothing without country rules
+
+### S67 (R27)
+
+- Given a German and a Polish employment
+- When payroll imports a file with DATEV's column names, an unknown person and a wrong tax ID
+- Then the dry run writes nothing and plans two rows; the run creates them with source import; the German tax ID and the Polish ZUS title and tax office land in their areas
+- Covers: importDescribe, importStart, importCheck, importRun, importStatus
+
+### S68 (R27)
+
+- Given the Polish employment
+- When a row carries a German tax ID, another a wrong IBAN, a German row a new IBAN, then the run is undone
+- Then the first two fail alone, the third adds a row from February; undo removes it
+- Covers: importStart, importRun, importUndo
+
+### S69 (R27) - refused
+
+- Given an employee
+- When they start an import
+- Then it is refused
+- Covers: importStart
+
+### S70 (R28)
+
+- Given a checked run of two rows
+- When payroll runs it, stops it and continues it
+- Then it ends done
+- Covers: importRun, importStop, importContinue, importStatus
+
+### S71 (R28) - refused
+
+- Given a run HR started
+- When HR and a colleague read it
+- Then HR reads it; the colleague does not
+- Covers: importStart, importStatus
 
 ### S72 (R18)
 

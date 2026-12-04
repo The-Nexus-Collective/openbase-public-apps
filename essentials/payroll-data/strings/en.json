@@ -506,5 +506,9 @@
   "advisorsHint": "They read the closed months and their files and are told when a month closes.",
   "inviteAdvisor": "Invite by address",
   "inviteAdvisorHint": "Someone outside the workspace becomes a guest who sees only this legal entity’s closed months and files.",
-  "invite": "Invite"
+  "invite": "Invite",
+  "import": "Import",
+  "importHint": "At go-live: payroll master data from the tool you leave (DATEV, Personio, a spreadsheet), one row per person, matched by personnel number or work email. A dry run shows what happens first; a run can be undone within 7 days.",
+  "importMasterData": "Payroll master data",
+  "importPerson": "Personnel number or work email"
 }

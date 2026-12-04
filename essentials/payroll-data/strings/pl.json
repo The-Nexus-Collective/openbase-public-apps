@@ -506,5 +506,9 @@
   "advisorsHint": "Czytają zamknięte miesiące i ich pliki oraz dostają powiadomienie o zamknięciu.",
   "inviteAdvisor": "Zaproś przez adres",
   "inviteAdvisorHint": "Osoba spoza obszaru roboczego zostaje gościem i widzi tylko zamknięte miesiące i pliki tego podmiotu.",
-  "invite": "Zaproś"
+  "invite": "Zaproś",
+  "import": "Import",
+  "importHint": "Na start: dane płacowe z dotychczasowego narzędzia (DATEV, Personio, arkusz), jeden wiersz na osobę, dopasowany po numerze ewidencyjnym lub służbowym e-mailu. Najpierw próbny przebieg pokazuje skutki; import można cofnąć w ciągu 7 dni.",
+  "importMasterData": "Dane płacowe",
+  "importPerson": "Numer ewidencyjny lub e-mail służbowy"
 }

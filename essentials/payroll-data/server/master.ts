@@ -263,7 +263,7 @@ export const saveEmployer = defineAction(
     input: {
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
       validFrom: f.date({ required: true, label: 'Valid from' }),
-      values: f.json({ required: true, label: 'Values' }),
+      values: f.json({ required: true, label: 'Values', description: 'The employer fields of the legal entity’s country to set, e.g. { "companyNumber": "12345678", "taxNumber": "27/123/45678" } in Germany or { "nip": "5260250995", "payerKind": "legal-person" } in Poland; null clears one.' }),
       note: f.text({ maxLength: 1000, label: 'Note' }),
     },
     output: { id: f.string({ required: true }) },

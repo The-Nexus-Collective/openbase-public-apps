@@ -1435,6 +1435,211 @@
           "description": "Empty while it lasts."
         }
       }
+    },
+    "importRuns": {
+      "label": "Imports",
+      "access": {
+        "read": [
+          "field:startedBy"
+        ],
+        "write": [
+          "field:startedBy"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "target": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Into"
+        },
+        "profile": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Profile"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "ready",
+            "checking",
+            "checked",
+            "running",
+            "stopped",
+            "done",
+            "undoing",
+            "undone"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "phase": {
+          "type": "enum",
+          "values": [
+            "check",
+            "run",
+            "undo"
+          ],
+          "label": "Step"
+        },
+        "source": {
+          "type": "file",
+          "required": true,
+          "maxSizeMb": 25,
+          "label": "File"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "File name"
+        },
+        "attachments": {
+          "type": "json",
+          "label": "Files uploaded with the list"
+        },
+        "columns": {
+          "type": "json",
+          "label": "Columns"
+        },
+        "mapping": {
+          "type": "json",
+          "label": "Mapping",
+          "description": "Column index by field."
+        },
+        "options": {
+          "type": "json",
+          "label": "Options"
+        },
+        "total": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Rows"
+        },
+        "cursor": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Done"
+        },
+        "step": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps"
+        },
+        "counts": {
+          "type": "json",
+          "label": "Counts"
+        },
+        "missing": {
+          "type": "json",
+          "label": "Missing values",
+          "description": "Values no record has yet, found by the dry run."
+        },
+        "stopRequested": {
+          "type": "boolean",
+          "label": "Stop requested"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Why it stopped"
+        },
+        "report": {
+          "type": "file",
+          "maxSizeMb": 25,
+          "label": "Report"
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Language"
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "label": "Checked"
+        },
+        "finishedAt": {
+          "type": "datetime",
+          "label": "Finished"
+        },
+        "undoUntil": {
+          "type": "datetime",
+          "label": "Undo until"
+        },
+        "undoFrom": {
+          "type": "datetime",
+          "label": "Undo started"
+        }
+      },
+      "trash": {
+        "purgeAfterDays": 30
+      }
+    },
+    "importChunks": {
+      "label": "Import rows",
+      "access": {
+        "read": [
+          "field:startedBy"
+        ],
+        "write": [
+          "field:startedBy"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "importRuns",
+          "required": true,
+          "label": "Import"
+        },
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "phase": {
+          "type": "enum",
+          "values": [
+            "check",
+            "run",
+            "undo"
+          ],
+          "required": true,
+          "label": "Step"
+        },
+        "seq": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Order"
+        },
+        "rows": {
+          "type": "json",
+          "label": "Rows"
+        }
+      },
+      "unique": [
+        [
+          "run",
+          "phase",
+          "seq"
+        ]
+      ],
+      "trash": {
+        "purgeAfterDays": 30
+      }
     }
   },
   "roles": {
@@ -1484,6 +1689,38 @@
     "holdRecords": {
       "effect": "write",
       "description": "Puts a hold on an employment’s payroll records (a dispute, an audit): nothing of it is deleted while the hold lasts, whatever the retention says (section 13). Payroll admins only."
+    },
+    "importCheck": {
+      "effect": "write",
+      "description": "Starts the dry run of an import with a mapping (column index by field key): every row is read, checked by the app’s rules without writing anything, and given what it would do. Runs in steps in the background; read importStatus. The run can start only after a dry run of the same file and mapping."
+    },
+    "importContinue": {
+      "effect": "write",
+      "description": "Continues a stopped dry run, run or undo from the row it stopped at. Rows already written match and are not written twice."
+    },
+    "importDescribe": {
+      "effect": "read",
+      "description": "The columns an import into a target takes, with their labels in the person’s language, the groups of which one must be mapped, and whether files go with the list and an undo exists."
+    },
+    "importRun": {
+      "effect": "write",
+      "description": "Runs an import whose dry run is done: each row through the app’s own actions, as the person, in steps in the background. create names the missing values the dry run listed that should be created, as lookup:value. Rows that fail do not stop the others. Read importStatus for progress and the report."
+    },
+    "importStart": {
+      "effect": "write",
+      "description": "Reads an uploaded CSV or Excel file (upload it for importRuns.source first; at most 10000 rows and 25 MB) and proposes which column fills which field. Files that go with the list (upload them for the target's attachments field) are named in attachments. Returns the run with its columns, the proposed mapping and the first rows. Nothing is written into the target yet."
+    },
+    "importStatus": {
+      "effect": "read",
+      "description": "An import’s state, progress, counts, the values its dry run found missing, its report file, and its rows of the latest step with their status and reason (failed ones first with only: problems)."
+    },
+    "importStop": {
+      "effect": "write",
+      "description": "Stops a dry run, run or undo after the row it is on; what was done stays done. Continue it with importContinue."
+    },
+    "importUndo": {
+      "effect": "write",
+      "description": "Within 7 days of a run, removes what its rows created, newest first, through the app’s reverse, for records nobody changed since. Updated rows are listed with their earlier values, not reverted; what other apps did with the records is not undone."
     },
     "insuranceFact": {
       "effect": "read",
@@ -1848,6 +2085,28 @@
         "payrollPeople",
         "legalEntityList",
         "lawValues"
+      ]
+    },
+    {
+      "id": "R27",
+      "text": "At go-live payroll imports Payroll data's own master data (ADR 0014): one row per employment by personnel number or work email, every country's fields as columns with DATEV's, Personio's and Polish programs' column names; each row passes the same checks as typed in, a field the employment's country does not keep fails the row, a dry run comes first, the run can be undone within 7 days.",
+      "enforcedBy": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importUndo",
+        "importStatus",
+        "importDescribe"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "An import run and its rows are read only by who started it.",
+      "enforcedBy": [
+        "importRuns.access",
+        "importChunks.access",
+        "importStop",
+        "importContinue"
       ]
     }
   ],
@@ -2584,6 +2843,71 @@
       "given": "Polish records and the neutral pack",
       "when": "the retention is checked",
       "then": "exports after five years from the payment deadline's year, documentation ten years after the exit; nothing without country rules"
+    },
+    {
+      "id": "S67",
+      "rule": "R27",
+      "covers": [
+        "importDescribe",
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ],
+      "expect": "allowed",
+      "given": "a German and a Polish employment",
+      "when": "payroll imports a file with DATEV's column names, an unknown person and a wrong tax ID",
+      "then": "the dry run writes nothing and plans two rows; the run creates them with source import; the German tax ID and the Polish ZUS title and tax office land in their areas"
+    },
+    {
+      "id": "S68",
+      "rule": "R27",
+      "covers": [
+        "importStart",
+        "importRun",
+        "importUndo"
+      ],
+      "expect": "allowed",
+      "given": "the Polish employment",
+      "when": "a row carries a German tax ID, another a wrong IBAN, a German row a new IBAN, then the run is undone",
+      "then": "the first two fail alone, the third adds a row from February; undo removes it"
+    },
+    {
+      "id": "S69",
+      "rule": "R27",
+      "covers": [
+        "importStart"
+      ],
+      "expect": "refused",
+      "given": "an employee",
+      "when": "they start an import",
+      "then": "it is refused"
+    },
+    {
+      "id": "S70",
+      "rule": "R28",
+      "covers": [
+        "importRun",
+        "importStop",
+        "importContinue",
+        "importStatus"
+      ],
+      "expect": "allowed",
+      "given": "a checked run of two rows",
+      "when": "payroll runs it, stops it and continues it",
+      "then": "it ends done"
+    },
+    {
+      "id": "S71",
+      "rule": "R28",
+      "covers": [
+        "importStart",
+        "importStatus"
+      ],
+      "expect": "refused",
+      "given": "a run HR started",
+      "when": "HR and a colleague read it",
+      "then": "HR reads it; the colleague does not"
     },
     {
       "id": "S72",
