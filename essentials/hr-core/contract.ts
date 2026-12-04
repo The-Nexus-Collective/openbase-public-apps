@@ -2,7 +2,9 @@ import type { ContractDefinition } from '@openbase/app-sdk'
 import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
 import { COMPONENT_KINDS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { GENDER_DIMENSIONS, GENDER_MEASURES } from './shared/gender-figures'
-import { PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
+import { GENDERS, PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
+import { NATIONAL_ID_TYPES } from './shared/national-ids'
+import { ASKABLE_DETAILS } from './shared/payroll-details'
 
 /**
  * The contracts HR Core defines and holds (ADR 0007). Global names: HR Core is
@@ -19,6 +21,8 @@ export const employeeContract: ContractDefinition = {
     firstName: { type: 'string', required: true },
     lastName: { type: 'string', required: true },
     displayName: { type: 'string' },
+    // Added while apps used employee@1 in live: the academic title before the name (Dr.), for payroll and letters.
+    title: { type: 'string' },
     account: { type: 'person' },
     workEmail: { type: 'string' },
   },
@@ -132,6 +136,54 @@ export const employmentContract: ContractDefinition = {
           },
         },
         required: ['employment', 'from', 'to', 'bands'],
+      },
+      target: 'employment',
+      optional: true,
+      apps: true,
+    },
+    // Added for Payroll data's checks at night (OPEN-194): optional for holders, callable by apps as themselves; answers without values.
+    missingPersonalDetails: {
+      description:
+        'Which of the named `fields` of personal-details@1 hold no value for the employment’s person: field names only, never a value. Askable: birthName, dateOfBirth, birthPlace, birthCountry, gender, nationality, nationalId, street, postalCode, city, country; never the disability, since whether one is recorded is health data. The caller decides which fields its country and case need. Apps acting as themselves call it for employments HR lets them read; among people only the person and HR with the personal-details right.',
+      input: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          fields: { type: 'array', minItems: 1, maxItems: 11, items: { type: 'string', enum: [...ASKABLE_DETAILS] } },
+        },
+        required: ['employment', 'fields'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          missing: { type: 'array', maxItems: 11, items: { type: 'string', enum: [...ASKABLE_DETAILS] } },
+        },
+        required: ['employment', 'missing'],
+      },
+      target: 'employment',
+      optional: true,
+      apps: true,
+    },
+    reachesAge: {
+      description:
+        'Whether the employment’s person has reached `age` on `from` (`reached`) or reaches it on a later day up to `to` (`reaches`), never the date of birth. The range is whole calendar months (from the first of a month to the last day of a month), at most 12, so the answer shows at most the month and year of birth. Both are null when the holder does not know the date of birth; someone born on 29 February reaches an age as ageBands says. For rules that end or start at an age, e.g. Poland’s relief for people under 26. Apps acting as themselves call it for employments HR lets them read; among people only the person and HR with the personal-details right.',
+      input: {
+        type: 'object',
+        properties: { employment: { type: 'string', ref: 'employment@1' }, age: { type: 'number', minimum: 1, maximum: 120, integer: true }, from: date, to: date },
+        required: ['employment', 'age', 'from', 'to'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          age: { type: 'number' },
+          from: date,
+          to: date,
+          reached: { type: ['boolean', 'null'] },
+          reaches: { type: ['boolean', 'null'] },
+        },
+        required: ['employment', 'age', 'from', 'to', 'reached', 'reaches'],
       },
       target: 'employment',
       optional: true,
@@ -358,6 +410,41 @@ export const payComponentContract: ContractDefinition = {
 }
 
 /**
+ * The private details of a person that payroll needs (ADR 0007 §4, defined
+ * with its first reader, Payroll data): birth name, date and place of birth,
+ * gender, nationality, the national identifier (PESEL for Poland), the
+ * private address and a disability (degree 20–100, equal status by decision
+ * of the employment agency, valid until). One record per person, named by
+ * `employee`; first and last name and the title are on `employee@1`. Every
+ * field is sensitive, the disability as health data: only the person and HR
+ * with the personal-details right read them, so a reader reads them in an
+ * action a person runs; an app reading as itself gets none. Every read is
+ * logged. Countries and nationality are ISO codes, e.g. DE.
+ */
+export const personalDetailsContract: ContractDefinition = {
+  label: { en: 'personal details', de: 'Persönliche Daten', nb: 'personopplysninger', pl: 'dane osobowe' },
+  fields: {
+    employee: { type: 'ref', ref: 'employee@1', required: true },
+    birthName: { type: 'string' },
+    dateOfBirth: { type: 'date' },
+    birthPlace: { type: 'string' },
+    birthCountry: { type: 'string' },
+    gender: { type: 'enum', values: [...GENDERS] },
+    nationality: { type: 'string' },
+    nationalIdType: { type: 'enum', values: [...NATIONAL_ID_TYPES] },
+    nationalId: { type: 'string' },
+    street: { type: 'text' },
+    postalCode: { type: 'string' },
+    city: { type: 'string' },
+    country: { type: 'string' },
+    disabilityDegree: { type: 'number' },
+    disabilityEqualStatus: { type: 'boolean' },
+    disabilityValidUntil: { type: 'date' },
+  },
+  actions: {},
+}
+
+/**
  * A birthday colleagues may see (Q11): day and month (`MM-DD`), never the
  * year, of a person who agreed and still works here. Only the person turns
  * it on; HR Core removes it once they withdraw or leave. Defined with its
@@ -421,6 +508,7 @@ export const CONTRACTS = {
   'org-assignment@1': orgAssignmentContract,
   'compensation@1': compensationContract,
   'pay-component@1': payComponentContract,
+  'personal-details@1': personalDetailsContract,
   'birthday@1': birthdayContract,
   'gender-figures@1': genderFiguresContract,
 }

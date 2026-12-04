@@ -1,5 +1,5 @@
 {
-  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details are seen only by the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent; gender leaves only as counts above a minimum. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions take an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details, which HR Core shows, filters, exports and clears with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; HR lets other apps such as Approvals read people, and apps such as Payroll data read pay. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay and pay components (monthly to yearly, or once) are dated and shared as compensation@1 and pay-component@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends filled signing templates to one or many and files the signed PDF. Imports files.",
+  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details are seen only by the person and HR, also as personal-details@1. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent; gender leaves only as counts above a minimum. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions take an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details, which HR Core shows, filters, exports and clears with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; HR lets other apps such as Approvals read people, and apps such as Payroll data read pay. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay and pay components (monthly to yearly, or once) are dated and shared as compensation@1 and pay-component@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends filled signing templates and files the signed PDF. Imports files.",
   "collections": {
     "employees": {
       "label": "People",
@@ -1833,7 +1833,7 @@
           "maxLength": 40,
           "sensitive": "personal",
           "label": "National identifier",
-          "description": "The person’s national identification number of the type in nationalIdType, checked as that type requires. Never in a contract, a log or a count."
+          "description": "The person’s national identification number of the type in nationalIdType, checked as that type requires. Shared only through personal-details@1; never in a log, a count or an approval request."
         },
         "privateAddress": {
           "type": "text",
@@ -1922,6 +1922,9 @@
           "label": "HR with personal details",
           "description": "Members of the HR teams covering this person that have the personal-details right; kept by HR Core."
         }
+      },
+      "guarantees": {
+        "reads": "logged"
       }
     },
     "personalChanges": {
@@ -4233,13 +4236,21 @@
     "ageBands": {
       "effect": "read",
       "description": "The age bands of an employment's person over a range of up to 366 days (under 15, 16, 17 or 18, or none from 18), never the date of birth; also an action of employment@1 that apps call as themselves for employments HR lets them read. For the person and HR with the personal-details right, never managers."
+    },
+    "missingPersonalDetails": {
+      "effect": "read",
+      "description": "Which of the named personal-details@1 fields hold no value for an employment’s person: field names only, never a value, never the disability. For apps checking on their own, e.g. before a registration is due; among people only the person and HR with the personal-details right."
+    },
+    "reachesAge": {
+      "effect": "read",
+      "description": "Whether an employment’s person has reached an age at the start of a range of whole calendar months, or reaches it within it; never the date of birth, at most the month and year. For rules that end or start at an age, e.g. Poland’s relief under 26; among people only the person and HR with the personal-details right."
     }
   },
   "contracts": {
     "holds": {
       "employee@1": {
         "collection": "employees",
-        "consumer": "IT, onboarding, accounts and news apps that react to people joining and leaving"
+        "consumer": "IT, onboarding, accounts and news apps that react to people joining and leaving; Payroll data for names and the title"
       },
       "employment@1": {
         "collection": "employments",
@@ -4269,6 +4280,10 @@
         "collection": "payEntries",
         "consumer": "HR Analytics (pay figures and pay changes), later Payroll preparation and Compensation planning"
       },
+      "personal-details@1": {
+        "collection": "personalDetails",
+        "consumer": "Payroll data: birth name, birth data, gender, nationality, national identifier, private address and disability for registrations and exports, read only as the person or HR with the personal-details right"
+      },
       "pay-component@1": {
         "collection": "payComponents",
         "consumer": "Payroll data: allowances, benefits in kind, company cars, bonuses and one-time payments of a month, with the base pay of compensation@1"
@@ -4283,7 +4298,7 @@
       }
     },
     "keeps": {
-      "personalDetails": "Date of birth, gender, national identifier, private address and emergency contact stay inside HR Core (ADR 0007, data minimisation); only consented birthdays (day and month) and counts by gender above a minimum group size leave it.",
+      "personalDetails": "Private email and phone, emergency contact and the work permit stay inside HR Core (ADR 0007, data minimisation); what payroll needs leaves only as personal-details@1, read by the person and HR with the personal-details right; consented birthdays (day and month) and counts by gender above a minimum group size leave too.",
       "companyDays": "Company days only shape plannedHours, which HR Core answers itself.",
       "workingTimeTemplates": "Templates only prefill working time inside HR Core."
     }
@@ -4385,7 +4400,7 @@
     },
     {
       "id": "R11",
-      "text": "Personal details (date of birth, private address, email and phone, emergency contact, national identifier) are kept apart from every shared contract and visible only to the person and HR. The national identifier is a type and a value: the type follows the country of the person's legal entities (PESEL for Poland), a country without one shows none, and each type checks its value (PESEL: eleven digits, a real date of birth, the check digit). It never reaches a contract, a count or an approval request, which only says it changed. Tax, social security, bank and pension numbers are Payroll data.",
+      "text": "Personal details (date of birth, private address, email and phone, emergency contact, national identifier) are visible only to the person and HR, also when another app reads what payroll needs of them through personal-details@1 (R102). The national identifier is a type and a value: the type follows the country of the person's legal entities (PESEL for Poland), a country without one shows none, and each type checks its value (PESEL: eleven digits, a real date of birth, the check digit). Apart from personal-details@1 it never reaches a contract, a count or an approval request, which only says it changed. Tax, social security, bank and pension numbers are Payroll data.",
       "enforcedBy": [
         "personalDetails.access",
         "personalChanges.access",
@@ -5216,6 +5231,19 @@
         "payComponents.payApps",
         "payEntries.access",
         "payComponents.access"
+      ]
+    },
+    {
+      "id": "R102",
+      "text": "Other apps, Payroll data first, read birth name, birth data, gender, nationality, the national identifier, the private address and the disability (degree, equal status, valid until) through personal-details@1, and names with the title through employee@1. Only as the person or HR with the personal-details right: an app reading as itself gets none of it, and an HR team without the right gets nothing. Every read of personal details is logged, never a value. Apps checking on their own ask only narrow questions that carry no value: which named fields are missing (never the disability), and whether an age is reached on the first day of whole calendar months or within them.",
+      "enforcedBy": [
+        "personalDetails.access",
+        "personalDetails.nationalId",
+        "personalDetails.disabilityEqualStatus",
+        "employees.title",
+        "savePersonalDetails",
+        "missingPersonalDetails",
+        "reachesAge"
       ]
     }
   ],
@@ -7684,6 +7712,54 @@
         "savePayComponent",
         "personPay"
       ]
+    },
+    {
+      "id": "S244",
+      "rule": "R102",
+      "given": "A person in Poland with a PESEL, a private address and a disability with equal status",
+      "when": "HR with the personal-details right reads them as personal-details@1 shares them",
+      "then": "HR reads every field, the equal status as yes; every field is sensitive, the disability as health data, the readers are only the person and HR, and reads are logged",
+      "covers": [
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S245",
+      "rule": "R102",
+      "expect": "refused",
+      "given": "The same person and an HR team covering them without the personal-details right",
+      "when": "The team member reads the personal details",
+      "then": "They read nothing",
+      "covers": []
+    },
+    {
+      "id": "S246",
+      "rule": "R102",
+      "given": "A person with a date of birth and a city but no street or nationality",
+      "when": "HR asks which of date of birth, city, street and nationality are missing, and asks about the disability",
+      "then": "The answer names street and nationality, no value; asking about the disability is refused",
+      "covers": [
+        "missingPersonalDetails"
+      ]
+    },
+    {
+      "id": "S247",
+      "rule": "R102",
+      "given": "A person born on 15 June 2000 and one without a date of birth",
+      "when": "HR asks whether they reach 26 in June 2026, in July 2026 and from January to May 2026, and with a range that is not whole months",
+      "then": "June: not reached at its start, reached within; July: reached; January to May: neither; without a date of birth both unknown; the partial range is refused",
+      "covers": [
+        "reachesAge"
+      ]
+    },
+    {
+      "id": "S248",
+      "rule": "R102",
+      "expect": "refused",
+      "given": "The same person, their manager and an app HR has not let read people",
+      "when": "The manager and the app ask both questions, then HR lets the app read people",
+      "then": "Both are refused until HR lets the app read people; then the app gets the same answers, never the date of birth",
+      "covers": []
     }
   ],
   "answers": {},

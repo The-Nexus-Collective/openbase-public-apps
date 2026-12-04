@@ -484,15 +484,19 @@ export const companyDays = defineCollection({
 })
 
 /**
- * Private details of a person, apart from every contract: only the person
- * and HR read them. Never part of employee@1 (ADR 0007).
+ * Private details of a person: only the person and HR read them. Never part
+ * of employee@1 (ADR 0007); what payroll needs is shared as
+ * `personal-details@1` with the same readers, and every read is logged.
  */
 export const personalDetails = defineCollection({
   label: 'Personal details',
   classification: 'personal',
   // No owner: an owner would default to whoever creates the record, and HR creates it for people without an account yet.
   // The app reads them too: its daily run applies planned address changes and reminds HR of expiring work permits.
+  // Who reads them is this access, not the contract: a reader added here later (an app HR names) needs no new version of personal-details@1.
   access: { read: [...PRIVATE], write: [...PRIVATE], sensitive: [...PRIVATE] },
+  // Every read is logged (who, through what, which records), never a value; payroll reads them through personal-details@1.
+  guarantees: { reads: 'logged' },
   unique: [['employee']],
   // Private details the company asks for beyond these (a T-shirt size, dietary needs); the person fills them in like the others.
   custom: true,
@@ -506,7 +510,7 @@ export const personalDetails = defineCollection({
     gender: f.enum(GENDERS, { sensitive: 'personal', label: 'Gender', description: 'female, male, diverse or not stated.' }),
     nationality: f.string({ maxLength: 2, sensitive: 'personal', label: 'Nationality', description: 'ISO country code, e.g. DE.' }),
     nationalIdType: f.enum(NATIONAL_ID_TYPES, { sensitive: 'personal', label: 'National identifier type', description: 'Which identifier nationalId holds; follows the country of the person’s legal entities, e.g. pesel for Poland.' }),
-    nationalId: f.string({ maxLength: 40, sensitive: 'personal', label: 'National identifier', description: 'The person’s national identification number of the type in nationalIdType, checked as that type requires. Never in a contract, a log or a count.' }),
+    nationalId: f.string({ maxLength: 40, sensitive: 'personal', label: 'National identifier', description: 'The person’s national identification number of the type in nationalIdType, checked as that type requires. Shared only through personal-details@1; never in a log, a count or an approval request.' }),
     privateAddress: f.text({ maxLength: 500, sensitive: 'personal', label: 'Street', description: 'Street and number of the private address.' }),
     privatePostalCode: f.string({ maxLength: 20, sensitive: 'personal', label: 'Postal code' }),
     privateCity: f.string({ maxLength: 100, sensitive: 'personal', label: 'City' }),
@@ -1058,7 +1062,7 @@ export default defineApp({
     holds: {
       'employee@1': {
         collection: 'employees',
-        fields: { firstName: 'firstName', lastName: 'lastName', displayName: 'displayName', account: 'account', workEmail: 'workEmail' },
+        fields: { firstName: 'firstName', lastName: 'lastName', displayName: 'displayName', title: 'title', account: 'account', workEmail: 'workEmail' },
         actions: {},
         states: { joining: ['joining'], active: ['active'], departing: ['departing'], former: ['former'] },
       },
@@ -1089,7 +1093,7 @@ export default defineApp({
           jobDescription: 'jobDescription',
           collectiveAgreement: 'collectiveAgreement',
         },
-        actions: { hire: 'hire', ageBands: 'ageBands' },
+        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge' },
         // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
@@ -1152,6 +1156,28 @@ export default defineApp({
       'pay-component@1': {
         collection: 'payComponents',
         fields: { employment: 'employment', kind: 'kind', name: 'name', amount: 'amount', recurrence: 'recurrence', validFrom: 'validFrom', validTo: 'validTo' },
+        actions: {},
+      },
+      'personal-details@1': {
+        collection: 'personalDetails',
+        fields: {
+          employee: 'employee',
+          birthName: 'birthName',
+          dateOfBirth: 'dateOfBirth',
+          birthPlace: 'birthPlace',
+          birthCountry: 'birthCountry',
+          gender: 'gender',
+          nationality: 'nationality',
+          nationalIdType: 'nationalIdType',
+          nationalId: 'nationalId',
+          street: 'privateAddress',
+          postalCode: 'privatePostalCode',
+          city: 'privateCity',
+          country: 'privateCountry',
+          disabilityDegree: 'disabilityDegree',
+          disabilityEqualStatus: 'disabilityEqualStatus',
+          disabilityValidUntil: 'disabilityValidUntil',
+        },
         actions: {},
       },
       'birthday@1': { collection: 'birthdays', fields: { person: 'person', monthDay: 'monthDay' }, actions: {} },

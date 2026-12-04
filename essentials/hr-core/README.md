@@ -14,7 +14,7 @@ actions, rules and scenarios.
 
 | Contract | Collection | What |
 |---|---|---|
-| `employee@1` | `employees` | The person: legal name, called name, Openbase account, work email. States joining → active → departing → former, derived from the employments; a rehire makes a former person joining again. |
+| `employee@1` | `employees` | The person: legal name, called name, academic title, Openbase account, work email. States joining → active → departing → former, derived from the employments; a rehire makes a former person joining again. |
 | `employment@1` | `employments` | One working relationship with one legal entity; the values of the org entry valid today, and the exit type (sensitive: only HR with the exits right reads it). States hired → active → leaving → left (final), from the start and exit dates. Action `hire`; without a legal entity it takes the one running the location, else the default one. Action `ageBands(employment, from, to)`: age bands (under 15, 16, 17, 18 or none), never the date of birth (a band boundary still shows a young worker's birthday); a birthday on 29 February counts as 28 February for a Polish legal entity, 1 March otherwise; apps call it as themselves for employments HR lets them read. `leaveSeniorityFrom`: the day leave seniority counts from, entered by HR from proofs (Poland, PQ3); read by the person, HR and reader apps such as Leave, not by managers. |
 | `legal-entity@1` | `legalEntities` | The companies of the group; a default one is created with the first person. |
 | `team@1` | `teams` | Nested teams with lead and cost centre. |
@@ -23,6 +23,7 @@ actions, rules and scenarios.
 | `org-assignment@1` | `orgAssignments` | Dated org entries per employment: team, manager, location, job title, cost centre (the largest share), work mode and dotted-line manager from `validFrom`. Defined with its first reader, HR Analytics (ADR 0007 §4). |
 | `compensation@1` | `payEntries` | Dated base pay per employment: amount (money), per month, year or hour, salaries a year, reason, from `validFrom`. Only the person, HR with the pay right, the managers the legal entity lets read it and the apps HR names among the apps that read pay (`readerGrants.payApps`, none by default). Defined with its first reader, HR Analytics. |
 | `pay-component@1` | `payComponents` | Pay beyond the base pay per employment: kind (allowance, benefit, company car, bonus, commission, special payment, other), name, gross amount, paid monthly, quarterly, half-yearly, yearly (in the month of `validFrom` and every 3, 6 or 12 months after) or once on `validFrom`, until `validTo`. Read like `compensation@1`. Defined with its first reader, Payroll data. |
+| `personal-details@1` | `personalDetails` | What payroll needs of a person's private details: birth name, date, place and country of birth, gender, nationality, national identifier (type and value, PESEL for Poland), private address (`street`, `postalCode`, `city`, `country`) and disability (degree, equal status as a boolean, valid until). Every field sensitive, the disability as health data; read only by the person and HR with the personal-details right, never by an app as itself; every read logged. Defined with its first reader, Payroll data. |
 
 Fields naming another contract are `{ type: 'ref', ref: '<key>' }`, held as
 `f.ref()` to the collection holding that contract (ADR 0016).
@@ -33,7 +34,9 @@ Fields naming another contract are `{ type: 'ref', ref: '<key>' }`, held as
   The one valid today is copied onto the employment. `costShares` split an
   entry's costs across cost centres in percent.
 - `personalDetails`: date of birth, private address, email and phone,
-  emergency contact. Only the person and HR read them; never in a contract.
+  emergency contact. Only the person and HR read them; what payroll needs is
+  shared as `personal-details@1` with the same readers, the rest (private
+  email and phone, emergency contact, work permit) is in no contract.
 - `companyDays` (closed, half or working days, per location or all, once or
   every year by date, weekday or Easter rule) and `workingTimeTemplates`;
   `templateWeeks` and `workingTimeWeeks` hold week 2 and on of a model that
