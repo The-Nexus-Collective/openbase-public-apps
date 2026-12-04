@@ -505,8 +505,6 @@ export default defineApp({
     defines: {
       'market@1': marketContract,
       'message@1': messageContract,
-      'account@1': accountContract,
-      'lead@1': leadContract,
       'knowledge@1': knowledgeContract,
     },
     asks: ['knowledge@1', 'lead@1'],

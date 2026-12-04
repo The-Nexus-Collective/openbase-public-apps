@@ -518,8 +518,6 @@ export default defineApp({
   },
   contracts: {
     defines: {
-      'market@1': marketContract,
-      'message@1': messageContract,
       'account@1': accountContract,
       'lead@1': leadContract,
       'deal@1': dealContract,
