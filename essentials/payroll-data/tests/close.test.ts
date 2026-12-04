@@ -21,6 +21,8 @@ async function pay(raisedFrom?: string) {
 beforeAll(async () => {
   job = await hrCore()
   await pay()
+  // HR Core's org entry: the employee's costs split across two cost centres.
+  await fakeHolder('org-assignment@1', { records: [{ employment: job.employeeJob, validFrom: '2020-01-01', costCenter: '4100', costShares: ['4100=60', '4200=40'] }] })
   // Time's months for payroll: the employee's August and September are closed.
   await fakeHolder('time-month@1', {
     records: [
@@ -143,9 +145,9 @@ describe('the month close (P7, P8)', () => {
     }
   })
 
-  it('[S72] Leave’s absences reach the close: an unreceived sick note, the end of continued pay and the questions to answer', async () => {
+  it('[S72] Leave’s absences reach the close: an unreceived sick note, the end of continued pay, the questions to answer and the leave left at the month’s end', async () => {
     const sick = { absence: 'a-sick-1', person: people.employee.id, employment: job.employeeJob, personnelNumber: '1001', startDate: '2026-11-02', endDate: '2026-11-20', half: 'none', type: 'sick', category: 'sick', unit: 'days', from: '2026-11-02', to: '2026-11-20', calendarDays: 19, days: 15, hours: 120, amount: 0, followsIllness: null, certificate: 'expected', certificateKind: 'eau', receivedOn: null, counters: [{ rule: 'de.LD13.continued-pay', used: 42, limit: 42, unit: 'days', per: 'illness', endsOn: '2026-11-13' }] }
-    await fakeHolder('absence-payroll@1', { records: [], answers: { month: { result: { sickDetails: true, absences: [sick], next: null } }, exit: { result: { year: 2026, unit: 'days', left: 0, inLieu: 0, figures: {} } } } })
+    await fakeHolder('absence-payroll@1', { records: [], answers: { month: { result: { sickDetails: true, absences: [sick], next: null } }, exit: { result: { year: 2026, unit: 'days', left: 0, inLieu: 0, figures: {} } }, balance: { result: { unit: 'days', available: 12, lines: [{ year: 2025, part: 'statutory', granted: 5, taken: 5, left: 0, expiresOn: '2026-03-31' }, { year: 2026, part: 'statutory', granted: 30, taken: 18, left: 12, expiresOn: null }] } } } })
     try {
       const o = await overview(job.de, '2026-11')
       expect(o.sources).toMatchObject({ leave: 'ok' })
@@ -155,7 +157,7 @@ describe('the month close (P7, P8)', () => {
       await hr.action('answerAbsence', { legalEntity: job.de, month: '2026-11', employment: job.employeeJob, absence: 'a-sick-1', values: { accident: 'none', thirdParty: false } })
       expect(row(await overview(job.de, '2026-11'), job.employeeJob).checks.map((c) => c.rule)).not.toContain('core.questions-open')
       const detail = await hr.action<{ data: { figures: { absences: { absence: string; days: number }[]; answers: Record<string, unknown> } } }>('personMonth', { legalEntity: job.de, month: '2026-11', employment: job.employeeJob })
-      expect(detail.data.figures).toMatchObject({ absences: [{ absence: 'a-sick-1', days: 15 }], answers: { 'a-sick-1': { accident: 'none', thirdParty: false } } })
+      expect(detail.data.figures).toMatchObject({ job: { costCenter: '4100', costShares: ['4100=60', '4200=40'] }, absences: [{ absence: 'a-sick-1', days: 15 }], balance: { unit: 'days', on: '2026-11-30', available: 12, taken: 23, left: 12 }, answers: { 'a-sick-1': { accident: 'none', thirdParty: false } } })
     } finally {
       await fakeHolder('absence-payroll@1', { records: [], answers: { month: { error: { status: 403, message: 'not named' } } } })
     }

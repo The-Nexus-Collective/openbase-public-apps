@@ -73,8 +73,8 @@ describe('the checklist of a person’s month (P8)', () => {
   })
 
   it('[S37] components go with the month they are due in: monthly ones in force, quarterly ones every third month, one-time ones once', () => {
-    const c = (recurrence: string, dueOn: string | null) => ({ kind: 'allowance', name: recurrence, amount: { amount: 50, currency: 'EUR' }, recurrence, validFrom: '2026-01-01', validTo: null, dueOn })
-    const list = [c('monthly', null), c('quarterly', '2026-01-15'), c('once', '2026-10-01'), c('once', '2026-11-01'), c('yearly', '2026-12-01')]
+    const c = (recurrence: string, validFrom: string) => ({ kind: 'allowance', name: recurrence, amount: { amount: 50, currency: 'EUR' }, recurrence, validFrom, validTo: null })
+    const list = [c('monthly', '2026-01-01'), c('quarterly', '2026-01-15'), c('once', '2026-10-01'), c('once', '2026-11-01'), c('yearly', '2026-12-01')]
     expect(componentsIn(list, '2026-10').map((x) => x.name)).toEqual(['monthly', 'quarterly', 'once'])
     expect(componentsIn(list, '2026-12').map((x) => x.name)).toEqual(['monthly', 'yearly'])
   })

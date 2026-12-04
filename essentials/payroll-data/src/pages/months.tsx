@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Card, Dialog, EmptyState, Form, Heading, Page, Select, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { Check } from '../../shared/close'
+import type { Check, Figures } from '../../shared/close'
 import type { FieldDef, Values } from '../../rules/fields'
 import { FieldsForm, areaKey } from '../fields'
 import { ruleKey, type Key } from '../../shared/strings'
@@ -15,6 +15,19 @@ type Question = { absence: string; type: string; from: string; to: string; field
 type Overview = { entityChecks?: Check[]; state: 'open' | 'inApproval' | 'closed'; people: Row[]; keyFigures: { people: number; blocked: number; starters: number; leavers: number; totals: Record<string, number> }; sources?: Record<string, string>; timeMonth?: string; canReopen: boolean; close: { reopenReason?: string | null } | null }
 
 const stateKey = (s: string) => `close_${s}` as Key
+const kindKey = (k: string) => `componentKind_${k === 'other' ? 'otherValue' : k.replace(/-/g, '_')}` as Key
+
+/** The pay of one person in the month as HR Core gives it: base pay, the pro rata hint, the components due and Leave's balance. */
+function PayTable({ t, f, locale }: { t: T; f: Figures; locale: string }) {
+  const money = (m: { amount: number; currency: string }) => formatMoney(m.amount, m.currency, locale)
+  const rows: { id: string; what: string; amount: string }[] = []
+  if (f.base) rows.push({ id: 'base', what: t('basePay'), amount: t(f.base.interval === 'hour' ? 'perHour' : f.base.interval === 'year' ? 'perYear' : 'perMonth', { amount: money(f.base.amount) }) })
+  if (f.prorated) rows.push({ id: 'prorated', what: t('proRataForChecking'), amount: money(f.prorated.amount) })
+  f.components.forEach((c, i) => rows.push({ id: `c${i}`, what: `${t(kindKey(c.kind))}${c.name ? `: ${c.name}` : ''} (${t(`recurrence_${c.recurrence.replace(/-/g, '_')}` as Key)})`, amount: money(c.amount) }))
+  if (f.balance) rows.push({ id: 'balance', what: `${t('leaveBalance')} (${formatDate(f.balance.on, locale)})`, amount: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(f.balance.available)} ${t(f.balance.unit === 'hours' ? 'unit_hours' : 'unit_days')}` })
+  if (!rows.length) return <Text tone="muted">{t('noPayThisMonth')}</Text>
+  return <Table columns={[{ key: 'what', label: t('payThisMonth') }, { key: 'amount', label: t('value'), width: 'sm' }]} rows={rows} />
+}
 
 /** A check of the checklist in the person's language, numbers and days in their format. */
 export function checkText(t: T, c: Check, locale: string): string {
@@ -41,7 +54,7 @@ function QuestionForm({ legalEntity, month, employment, q }: { legalEntity: stri
 function PersonDialog({ legalEntity, month, row, open, onClose }: { legalEntity: string; month: string; row: Row; open: boolean; onClose: () => void }) {
   const { t, locale } = useT()
   const review = useAction(app, 'reviewPerson')
-  const detail = useReadAction<{ data: { questions?: Question[] } }>(app, 'personMonth', open ? { legalEntity, month, employment: row.employment } : null, { collections: ['answers'] })
+  const detail = useReadAction<{ data: { questions?: Question[]; figures?: Figures } }>(app, 'personMonth', open ? { legalEntity, month, employment: row.employment } : null, { collections: ['answers'] })
   const [passing, setPassing] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
@@ -77,6 +90,7 @@ function PersonDialog({ legalEntity, month, row, open, onClose }: { legalEntity:
             </Button>
           </Form>
         )}
+        {detail.data?.data.figures && <PayTable t={t} f={detail.data.data.figures} locale={locale} />}
         {(detail.data?.data.questions ?? []).map((q) => (
           <QuestionForm key={q.absence} legalEntity={legalEntity} month={month} employment={row.employment} q={q} />
         ))}

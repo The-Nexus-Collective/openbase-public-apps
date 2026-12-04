@@ -1,4 +1,4 @@
-import { addMonths, createValues, yearOf, type DatedValue, type Day, type Facts, type Flag } from '../core'
+import { addDays, addMonths, createValues, yearOf, type DatedValue, type Day, type Facts, type Finding, type Flag } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
 import { cents, finding, fteOn, money, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
 import table from './values.json'
@@ -18,7 +18,7 @@ const yearsFor = (key: string, date: Day): number => {
   return values.get<number>(key, date < first ? first : date)
 }
 
-const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly', 'pl.PL74.re-enrolment'] as const
+const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly', 'pl.PL74.re-enrolment', 'pl.PL55.exemption-ended', 'pl.PL55.after-leave'] as const
 
 const CATEGORIES: Category[] = [{ key: 'pl.employment' }, { key: 'pl.mandate' }, { key: 'pl.specific-task' }]
 
@@ -49,6 +49,11 @@ const FIELDS: Fields = {
     { key: 'ppkReduced', kind: 'boolean', self: true, when: { field: 'ppk', is: ['enrolled'] } },
     { key: 'ppkEmployeeAdditional', kind: 'number', min: 0, max: 2, self: true, when: { field: 'ppk', is: ['enrolled'] } },
     { key: 'ppkEmployerAdditional', kind: 'number', min: 0, max: 2.5, when: { field: 'ppk', is: ['enrolled'] } },
+    { key: 'ppkShareContact', kind: 'boolean', self: true, when: { field: 'ppk', is: ['enrolled'] } },
+    { key: 'ppkEmail', kind: 'text', maxLength: 254, self: true, when: { field: 'ppkShareContact', is: [true] } },
+    { key: 'ppkPhone', kind: 'text', maxLength: 30, self: true, when: { field: 'ppkShareContact', is: [true] } },
+    { key: 'fundsExemption', kind: 'enum', values: ['none', 'age', 'after-leave', 'over-50-unemployed', 'under-30-first-job'] },
+    { key: 'fundsExemptionUntil', kind: 'date', when: { field: 'fundsExemption', is: ['after-leave', 'over-50-unemployed', 'under-30-first-job'] } },
   ],
   bank: BANK_FIELDS,
   family: [{ key: 'members', kind: 'members', self: true }],
@@ -83,11 +88,26 @@ function questions(category: string): readonly FieldDef[] {
  * opted out is enrolled again unless they decline anew; the employer tells
  * them by the end of February. A hint in the months before.
  */
-function monthChecks({ month, insurance }: MonthCheckInput) {
-  if (insurance.ppk !== 'opted-out') return []
-  const restart = `${month.slice(0, 4)}-04-01`
-  const fourYears = (Number(month.slice(0, 4)) - 2023) % 4 === 0
-  return fourYears && month <= restart && month >= `${month.slice(0, 4)}-01-01` ? [finding('pl.PL74.re-enrolment', month, { day: restart }, 'info')] : []
+/**
+ * The Polish checks of a month: the PPK re-enrolment every four years (PL74), and the FP, FGŚP and FS exemption
+ * (PL55): one that ended while it is still set, and a return from maternity, parental or childcare leave, which frees
+ * the employer for 36 months.
+ */
+function monthChecks({ month, insurance, absences }: MonthCheckInput) {
+  const out: Finding[] = []
+  const last = addDays(addMonths(month, 1), -1)
+  if (insurance.ppk === 'opted-out') {
+    const restart = `${month.slice(0, 4)}-04-01`
+    const fourYears = (Number(month.slice(0, 4)) - 2023) % 4 === 0
+    if (fourYears && month <= restart) out.push(finding('pl.PL74.re-enrolment', month, { day: restart }, 'info'))
+  }
+  const until = typeof insurance.fundsExemptionUntil === 'string' ? insurance.fundsExemptionUntil : null
+  if (until && until < last && insurance.fundsExemption !== 'none' && insurance.fundsExemption !== 'age') out.push(finding('pl.PL55.exemption-ended', month, { until }))
+  for (const a of absences) {
+    const leave = a.category === 'maternity' || (a.category === 'parental' && a.type !== 'pl.paternity')
+    if (leave && a.endDate === a.to && a.endDate < last && insurance.fundsExemption !== 'after-leave') out.push(finding('pl.PL55.after-leave', month, { day: addDays(a.endDate, 1) }, 'info'))
+  }
+  return out
 }
 
 /** A mandate contract (umowa zlecenie) has the hourly minimum; a contract for a specific task (umowa o dzieło) none. */

@@ -62,8 +62,10 @@
   {
     "id": "PL55",
     "title": "FP, FS, FGŚP, FEP and their exemptions",
-    "carriedBy": "payroll-data",
-    "reason": "Birth date and the return date after maternity or childcare leave from Leave"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PL56",

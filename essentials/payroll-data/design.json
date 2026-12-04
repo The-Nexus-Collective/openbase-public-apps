@@ -1847,6 +1847,9 @@
       },
       "time-month@1": {
         "for": "Time’s month per employment: worked, overtime, premium hours and whether it is closed (T15, P3, P8)"
+      },
+      "org-assignment@1": {
+        "for": "the cost centre and its split in force at a month’s end, for the files (section 1)"
       }
     },
     "holds": {

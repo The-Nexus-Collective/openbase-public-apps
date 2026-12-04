@@ -64,6 +64,7 @@ export function readableCsv(people: readonly ExportPerson[], month: Month, heade
           add('absences', `${a.type} ${a.from}..${a.to}`, `${a.days} d / ${a.hours} h`, null, month, `Leave absence-payroll@1, ${a.category}`)
           for (const [k, v] of Object.entries(f.answers?.[a.absence] ?? {})) add('absences', `${a.type} ${a.from} ${k}`, v, null, month, 'Payroll data, answered by HR')
         }
+        if (f.balance) for (const k of ['available', 'taken', 'left'] as const) add('absences', `balance.${k}.${f.balance.unit}`, f.balance[k], null, month, `Leave absence-payroll@1 balance, ${f.balance.on}`)
       }
       if (part === 'time') {
         for (const [k, v] of Object.entries(f.time ?? {})) if (k !== 'month' && k !== 'state' && v !== null) add('time', k, v, null, f.timeMonth, `Time time-month@1, ${f.time?.state ?? ''}`)
@@ -87,7 +88,7 @@ export type AreaFile = (typeof AREA_FILES)[number]
 
 /** The columns of each file, documented in the app's README; a new column is added at the end, never renamed. */
 export const AREA_COLUMNS: Record<AreaFile, readonly string[]> = {
-  people: ['personnel_number', 'name', 'employment', 'start_date', 'exit_date', 'relationship', 'cost_center', 'category', 'held_back', 'exit_type', 'exit_code'],
+  people: ['personnel_number', 'name', 'employment', 'start_date', 'exit_date', 'relationship', 'cost_center', 'category', 'held_back', 'exit_type', 'exit_code', 'cost_shares'],
   absences: ['personnel_number', 'name', 'for_month', 'absence', 'type', 'category', 'start_date', 'end_date', 'half', 'from', 'to', 'calendar_days', 'days', 'hours', 'unit', 'certificate', 'answers', 'correction', 'mapped_key'],
   hours: ['personnel_number', 'name', 'for_month', 'time_state', 'field', 'hours', 'source'],
   pay: ['personnel_number', 'name', 'for_month', 'item', 'kind', 'label', 'amount', 'currency', 'interval', 'recurrence', 'before', 'after', 'mapped_number', 'flags'],
@@ -113,7 +114,7 @@ export function areaCsv(area: AreaFile, people: readonly ExportPerson[], month: 
         return a === 'personal' ? p.figures.personal?.[k] : (p.figures.master as Record<string, Values | undefined>)[a!]?.[k]
       }
       const exitType = p.figures.job?.exitType ?? ''
-      rows.push([p.personnelNumber, p.name, p.employment, p.figures.job?.startDate, p.figures.job?.exitDate, p.figures.job?.relationship, p.figures.job?.costCenter, p.figures.master.category?.category ?? '', p.blocked ? 'yes' : 'no', exitType, exitType ? (mapped(mappings, 'exit-code', `exit:${exitType}`) ?? '') : '', ...extra.map(value)])
+      rows.push([p.personnelNumber, p.name, p.employment, p.figures.job?.startDate, p.figures.job?.exitDate, p.figures.job?.relationship, p.figures.job?.costCenter, p.figures.master.category?.category ?? '', p.blocked ? 'yes' : 'no', exitType, exitType ? (mapped(mappings, 'exit-code', `exit:${exitType}`) ?? '') : '', (p.figures.job?.costShares ?? []).join(' '), ...extra.map(value)])
     }
     return csv(rows)
   }
@@ -155,7 +156,7 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 export type MonthFileText = {
   title: string
   status: string
-  labels: Record<'person' | 'number' | 'master' | 'pay' | 'absences' | 'hours' | 'corrections' | 'heldBack' | 'notes', string>
+  labels: Record<'person' | 'number' | 'master' | 'pay' | 'absences' | 'hours' | 'corrections' | 'heldBack' | 'notes' | 'leaveBalance', string>
   checkText: (c: Check) => string
   money: (amount: number, currency: string) => string
   value: (field: string, v: unknown) => string
@@ -173,6 +174,7 @@ export function monthHtml(people: readonly ExportPerson[], month: Month, x: Mont
       ...f.components.map((c) => [`${c.kind}: ${c.name}`, x.money(c.amount.amount, c.amount.currency)] as [string, string]),
     ]
     const absences: [string, string][] = f.absences.map((a) => [`${a.type} ${a.from} – ${a.to}`, `${a.days} d, ${a.hours} h`])
+    if (f.balance) absences.push([`${x.labels.leaveBalance} (${f.balance.on})`, `${f.balance.available} ${f.balance.unit === 'hours' ? 'h' : 'd'}`])
     const hours: [string, string][] = Object.entries(f.time ?? {}).filter(([k, v]) => k !== 'month' && k !== 'state' && typeof v === 'number').map(([k, v]) => [`${k} (${f.timeMonth})`, String(v)])
     const corrections: [string, string][] = p.corrections.map((c) => [`${c.month} ${c.part}.${c.field}`, `${c.before ?? ''} → ${c.after ?? ''}`])
     const notes = p.checks.filter((c) => c.level !== 'info').map((c) => `<li>${esc(x.checkText(c))}</li>`).join('')

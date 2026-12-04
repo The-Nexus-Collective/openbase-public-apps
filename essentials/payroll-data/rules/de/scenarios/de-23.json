@@ -8,7 +8,9 @@
   "facts": {},
   "input": {
     "category": "de.mini-job",
-    "insurance": {},
+    "insurance": {
+      "multipleEmployment": false
+    },
     "regular": null,
     "hourly": false,
     "absences": [

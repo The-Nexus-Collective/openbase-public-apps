@@ -1,0 +1,28 @@
+{
+  "id": "pl-16",
+  "obligations": [
+    "PL55"
+  ],
+  "title": "An exemption until 20 May that is still set: contributions are due again",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": "pl.employment",
+    "regular": null,
+    "hourly": false,
+    "month": "2026-05-01",
+    "insurance": {
+      "fundsExemption": "under-30-first-job",
+      "fundsExemptionUntil": "2026-05-20"
+    },
+    "absences": []
+  },
+  "expect": [
+    {
+      "rule": "pl.PL55.exemption-ended",
+      "data": {
+        "until": "2026-05-20"
+      }
+    }
+  ]
+}

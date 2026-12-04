@@ -1,0 +1,42 @@
+{
+  "id": "pl-15",
+  "obligations": [
+    "PL55"
+  ],
+  "title": "Paternity leave frees nothing; an exemption already set needs no hint",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": "pl.employment",
+    "regular": null,
+    "hourly": false,
+    "month": "2026-05-01",
+    "insurance": {
+      "fundsExemption": "after-leave",
+      "fundsExemptionUntil": "2029-05-12"
+    },
+    "absences": [
+      {
+        "type": "pl.paternity",
+        "category": "parental",
+        "startDate": "2026-05-04",
+        "endDate": "2026-05-15",
+        "from": "2026-05-04",
+        "to": "2026-05-15",
+        "days": 10,
+        "hours": 80
+      },
+      {
+        "type": "pl.maternity",
+        "category": "maternity",
+        "startDate": "2025-11-01",
+        "endDate": "2026-05-10",
+        "from": "2026-05-01",
+        "to": "2026-05-10",
+        "days": 10,
+        "hours": 80
+      }
+    ]
+  },
+  "expect": []
+}

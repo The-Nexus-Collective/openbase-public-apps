@@ -22,7 +22,9 @@ export type Money = { amount: number; currency: string }
 /** Base pay as `compensation@1` holds it, dated. */
 export type BasePay = { validFrom: Day; validTo: Day | null; amount: Money; interval: 'month' | 'year' | 'hour'; paymentsPerYear: number | null }
 /** A pay component of HR Core (allowance, benefit, company car, bonus, one-time payment). */
-export type Component = { kind: string; name: string; amount: Money; recurrence: string; validFrom: Day | null; validTo: Day | null; dueOn: Day | null }
+export type LeaveBalance = { unit: string; on: Day; available: number; taken: number; left: number }
+
+export type Component = { kind: string; name: string; amount: Money; recurrence: string; validFrom: Day | null; validTo: Day | null }
 /** One absence in the month as Leave's `absence-payroll@1` gives it. */
 export type AbsenceRow = {
   absence: string
@@ -60,6 +62,8 @@ export type PersonMonth = {
   startDate: Day | null
   exitDate: Day | null
   costCenter?: string | null
+  /** The cost-centre split in force at the month's end, `code=share` in percent (`org-assignment@1.costShares`). */
+  costShares?: string[] | null
   exitType?: string | null
   master: Partial<Record<Area, Values>>
   basePay: BasePay[]
@@ -68,6 +72,8 @@ export type PersonMonth = {
   time: TimeMonth | null
   /** Leave's figures at the exit (days or hours left, paid in lieu), for a leaver. */
   exit: { unit: string; left: number; inLieu: number } | null
+  /** Leave's account at the month's last day (`balance`): available, taken and left summed over the leave years. */
+  balance?: LeaveBalance | null
   personal: Record<string, unknown> | null
   /** HR's answers to payroll questions per absence (section 6, 8). */
   answers: Record<string, Values>
@@ -110,7 +116,7 @@ export function monthly(b: BasePay | null): Money | null {
   return null
 }
 
-/** Components paid in the month: monthly ones in force, yearly and one-time ones due in it. */
+/** Components paid in the month: monthly ones in force; a one-time one in the month of `validFrom`, a quarterly, half-yearly or yearly one then and every 3, 6 or 12 months after (`pay-component@1`). */
 export function componentsIn(list: readonly Component[], month: Month): Component[] {
   const from = firstOf(month)
   const to = lastOf(month)
@@ -118,7 +124,7 @@ export function componentsIn(list: readonly Component[], month: Month): Componen
     if (c.validFrom && c.validFrom > to) return false
     if (c.validTo && c.validTo < from) return false
     if (c.recurrence === 'monthly') return true
-    const due = c.dueOn ?? c.validFrom
+    const due = c.validFrom
     if (!due) return false
     if (c.recurrence === 'once') return monthOf(due) === month
     const months = c.recurrence === 'quarterly' ? 3 : c.recurrence === 'half-yearly' ? 6 : 12
@@ -259,7 +265,7 @@ export const blocked = (checks: readonly Check[]): boolean => checks.some((c) =>
 /** The figures frozen for one person and month: what the export hands over, each value with its source (P9). */
 export type Figures = {
   /** The employment as HR Core gave it at the close. */
-  job: { startDate: Day | null; exitDate: Day | null; relationship: string | null; costCenter: string | null; exitType?: string | null }
+  job: { startDate: Day | null; exitDate: Day | null; relationship: string | null; costCenter: string | null; costShares?: string[] | null; exitType?: string | null }
   master: Partial<Record<Area, Values>>
   base: BasePay | null
   monthlyBase: Money | null
@@ -269,6 +275,7 @@ export type Figures = {
   time: TimeMonth | null
   timeMonth: Month
   exit: PersonMonth['exit']
+  balance?: LeaveBalance | null
   personal: Record<string, unknown> | null
   answers: Record<string, Values>
   holidayHours: number | null
@@ -279,7 +286,7 @@ export function figuresOf(p: PersonMonth, input: Pick<CloseInput, 'month' | 'tim
   const to = lastOf(input.month)
   const base = baseOn(p.basePay, to) ?? baseOn(p.basePay, p.exitDate && p.exitDate < to ? p.exitDate : to)
   return {
-    job: { startDate: p.startDate, exitDate: p.exitDate, relationship: p.relationship, costCenter: p.costCenter ?? null, exitType: p.exitType ?? null },
+    job: { startDate: p.startDate, exitDate: p.exitDate, relationship: p.relationship, costCenter: p.costCenter ?? null, costShares: p.costShares ?? null, exitType: p.exitType ?? null },
     master: p.master,
     base,
     monthlyBase: monthly(base),
@@ -289,6 +296,7 @@ export function figuresOf(p: PersonMonth, input: Pick<CloseInput, 'month' | 'tim
     time: p.time,
     timeMonth: input.timeMonth,
     exit: p.exit,
+    balance: p.balance ?? null,
     personal: p.personal,
     answers: Object.fromEntries(Object.entries(p.answers).filter(([absence]) => p.absences.some((a) => a.absence === absence))),
     holidayHours: p.holidayHours ?? null,

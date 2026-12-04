@@ -85,7 +85,7 @@ export const makeExport = defineAction(
         {
           title: t('monthFileTitle', { name: entity.name, month: input.month }),
           status: t(`exportStatus_${final}` as Key),
-          labels: { person: t('name'), number: t('personnelNumber'), master: t('masterData'), pay: t('basePay'), absences: t('source_leave'), hours: t('source_time'), corrections: t('corrections'), heldBack: t('heldBack'), notes: t('checklist') },
+          labels: { person: t('name'), number: t('personnelNumber'), master: t('masterData'), pay: t('basePay'), absences: t('source_leave'), hours: t('source_time'), corrections: t('corrections'), heldBack: t('heldBack'), notes: t('checklist'), leaveBalance: t('leaveBalance') },
           checkText: (c) => t(ruleKey(c.rule), Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, String(v)]))),
           money,
           value: (_k, v) => (Array.isArray(v) || (typeof v === 'object' && v !== null) ? JSON.stringify(v) : typeof v === 'boolean' ? t(v ? 'yes' : 'no') : String(v)),

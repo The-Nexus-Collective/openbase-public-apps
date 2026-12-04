@@ -11,7 +11,7 @@ export type ContractReader = {
   list(format: string, query: { where?: Record<string, string>; limit?: number; cursor?: string }): Promise<{ items: ContractItem[]; next?: string | null }>
 }
 
-export const ASKED_CONTRACTS = ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1'] as const
+export const ASKED_CONTRACTS = ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'org-assignment@1'] as const
 
 export type LegalEntity = { ref: string; name: string; country: string | null }
 

@@ -1,0 +1,21 @@
+{
+  "id": "de-31",
+  "obligations": [
+    "PD19"
+  ],
+  "title": "A yes on other jobs from April 2025 is still current in March 2026",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-03-01",
+    "category": "de.mini-job",
+    "insurance": {
+      "multipleEmployment": true,
+      "multipleEmploymentOn": "2025-04-01"
+    }
+  },
+  "expect": []
+}

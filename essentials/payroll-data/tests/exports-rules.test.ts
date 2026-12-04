@@ -3,11 +3,11 @@ import { areaCsv, lodasFile, monthHtml, readableCsv, splitStreet, type ExportPer
 import type { Figures } from '../shared/close'
 
 const figures = (over: Partial<Figures> = {}): Figures => ({
-  job: { startDate: '2020-01-01', exitDate: null, relationship: 'employee', costCenter: '100' },
+  job: { startDate: '2020-01-01', exitDate: null, relationship: 'employee', costCenter: '100', costShares: ['100=60', '200=40'] },
   master: { tax: { taxId: '86095742719', taxClass: '1' }, insurance: { svNumber: '65170839J003', personGroup: '101', contributionGroup: '1111' }, bank: { iban: 'DE89370400440532013000' }, category: { category: 'de.regular' } },
   base: { validFrom: '2026-01-01', validTo: null, amount: { amount: 3100, currency: 'EUR' }, interval: 'month', paymentsPerYear: 12 },
   monthlyBase: { amount: 3100, currency: 'EUR' },
-  components: [{ kind: 'allowance', name: 'Travel', amount: { amount: 50, currency: 'EUR' }, recurrence: 'monthly', validFrom: null, validTo: null, dueOn: null }],
+  components: [{ kind: 'allowance', name: 'Travel', amount: { amount: 50, currency: 'EUR' }, recurrence: 'monthly', validFrom: null, validTo: null }],
   prorated: null,
   absences: [{ absence: 'a1', type: 'sick', category: 'sick', unit: 'days', startDate: '2026-10-05', endDate: '2026-10-07', half: 'none', from: '2026-10-05', to: '2026-10-07', calendarDays: 3, days: 3, hours: 24, amount: 0, certificate: 'received', certificateKind: 'eau', followsIllness: null, counters: [] }],
   time: { month: '2026-09', state: 'closed', workedHours: 168, overtimeHours: 4 },
@@ -31,6 +31,8 @@ describe('the export files (P9, section 10)', () => {
     expect(csv).toContain('1001;Emil Employee;pay;base.month;3100;EUR;2026-10;HR Core compensation@1, from 2026-01-01')
     expect(csv).toContain('1001;Emil Employee;time;overtimeHours;4;;2026-09;Time time-month@1, closed')
     expect(csv).toContain('1001;Emil Employee;absences;sick 2026-10-05 thirdParty;true;;2026-10;Payroll data, answered by HR')
+    const withBalance = readableCsv([person({ figures: figures({ balance: { unit: 'days', on: '2026-10-31', available: 12, taken: 18, left: 12 } }) })], '2026-10', HEADER)
+    expect(withBalance).toContain('1001;Emil Employee;absences;balance.left.days;12;;2026-10;Leave absence-payroll@1 balance, 2026-10-31')
     const onlyPay = readableCsv([person()], '2026-10', HEADER, ['pay'])
     expect(onlyPay).not.toContain(';master;')
     expect(onlyPay).toContain(';pay;component.allowance.Travel;50;EUR;')
@@ -39,9 +41,9 @@ describe('the export files (P9, section 10)', () => {
   it('[S52] the documented CSV per area: people with every field as a column, absences, hours and pay with corrections marked by month', () => {
     const corrected = person({ corrections: [{ month: '2026-09', part: 'pay', field: 'base', before: '3000 EUR/month', after: '3100 EUR/month' }] })
     const people = areaCsv('people', [corrected], '2026-10').split('\r\n')
-    expect(people[0]).toContain('personnel_number;name;employment;start_date;exit_date;relationship;cost_center;category;held_back')
+    expect(people[0]).toContain('personnel_number;name;employment;start_date;exit_date;relationship;cost_center;category;held_back;exit_type;exit_code;cost_shares')
     expect(people[0]).toContain('tax.taxId')
-    expect(people[1]).toContain('1001;Emil Employee;e1;2020-01-01;;employee;100;de.regular;no')
+    expect(people[1]).toContain('1001;Emil Employee;e1;2020-01-01;;employee;100;de.regular;no;;;100=60 200=40')
     // Polish codes come from the mapping: the RSA code of an absence, the ZUS code of an exit, flags per component.
     const pl = areaCsv('pay', [corrected], '2026-10', [{ table: 'wage-type', source: 'component:allowance', target: '310', options: { inBase: true, variable: false } }])
     expect(pl).toContain(';component;allowance;Travel;50;EUR;;monthly;;;310;inBase')
@@ -94,7 +96,7 @@ describe('the export files (P9, section 10)', () => {
     const html = monthHtml([person({ name: 'Emil <b>Employee</b>', corrections: [{ month: '2026-09', part: 'pay', field: 'base', before: 1, after: 2 }] })], '2026-10', {
       title: 'Acme: payroll for 2026-10',
       status: 'Final',
-      labels: { person: 'Name', number: 'No.', master: 'Master data', pay: 'Pay', absences: 'Absences', hours: 'Hours', corrections: 'Corrections', heldBack: 'Held back', notes: 'Checklist' },
+      labels: { person: 'Name', number: 'No.', master: 'Master data', pay: 'Pay', absences: 'Absences', hours: 'Hours', corrections: 'Corrections', heldBack: 'Held back', notes: 'Checklist', leaveBalance: 'Leave left' },
       checkText: (c) => c.rule,
       money: (a, c) => `${a} ${c}`,
       value: (_k, v) => String(v),

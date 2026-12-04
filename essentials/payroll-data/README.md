@@ -49,9 +49,10 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   every file is kept with the month (`exports`). Kinds:
   - `readable`: one row per value with its source (the contract or record
     it came from); the parts and their order per legal entity
-    (`exportColumns`).
+    (`exportColumns`). The absences part ends with Leave's balance at the
+    month's last day (`absence-payroll@1` `balance`: available, taken, left).
   - `month-file`: one HTML page per legal entity and month, per person
-    master data, pay, absences, hours, corrections and the checklist's
+    master data, pay, absences with the leave left, hours, corrections and the checklist's
     warnings, for the accounting office or the tax advisor to read and print.
   - `people`, `absences`, `hours`, `pay`: the documented CSV per area (see
     below), for Poland's accounting office and any country without a
@@ -99,8 +100,9 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   `suggest` (DE person and contribution group keys from category and
   insurance, for HR to confirm), `questions` (payroll questions on an
   absence), `monthChecks` (DE short-term limits, the insurance threshold,
-  mini-job sickness, letter U, continued pay of the hourly paid; PL PPK
-  re-enrolment) and
+  mini-job sickness, letter U, continued pay of the hourly paid, the
+  declaration on other jobs of a mini or short-term job; PL PPK
+  re-enrolment, the FP, FGŚP and FS exemption after leave or when it ended) and
   `retention` per record class (master data, statements, closes, exports).
   `rules/core` is shared with Leave and Time and kept identical by CI
   (`scripts/essentials/rules-core.mjs`); keys two apps read (the continued
@@ -113,7 +115,8 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
 a dot. Column names never change; new columns come at the end.
 
 - `people`: personnel_number, name, employment, start_date, exit_date,
-  relationship, cost_center, category, held_back, exit_type, exit_code, then
+  relationship, cost_center, category, held_back, exit_type, exit_code,
+  cost_shares (`code=percent` separated by spaces, e.g. `4100=60 4200=40`), then
   every master data field as `<area>.<field>` (e.g. `tax.taxOffice`,
   `insurance.zusTitle`, `bank.iban`) and every personal detail as
   `personal.<field>`, sorted.

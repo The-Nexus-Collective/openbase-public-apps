@@ -564,3 +564,4 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Asks for **compensation@1**: base pay in force in a month, for the close, the pro rata hint and the minimum-wage check (P3, P7)
 - Asks for **absence-payroll@1**: Leave’s absences of a legal entity in a month with categories, days and hours, and with HR’s consent the sick details and counters (L19, P3); the leave left at an exit
 - Asks for **time-month@1**: Time’s month per employment: worked, overtime, premium hours and whether it is closed (T15, P3, P8)
+- Asks for **org-assignment@1**: the cost centre and its split in force at a month’s end, for the files (section 1)

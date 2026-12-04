@@ -118,8 +118,10 @@
   {
     "id": "PD19",
     "title": "Several jobs added up",
-    "carriedBy": "payroll-data",
-    "reason": "The person's declaration with its date; asked at hire and yearly. Built (OPEN-197 step 2): the declaration with its day (`multipleEmploymentOn`); the yearly reminder comes with the close (step 4)"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PD20",

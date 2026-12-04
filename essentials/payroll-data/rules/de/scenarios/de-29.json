@@ -1,0 +1,22 @@
+{
+  "id": "de-29",
+  "obligations": [
+    "PD19"
+  ],
+  "title": "A mini job without a declaration on other jobs: ask the person",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-03-01",
+    "category": "de.mini-job",
+    "insurance": {}
+  },
+  "expect": [
+    {
+      "rule": "de.PD19.ask"
+    }
+  ]
+}

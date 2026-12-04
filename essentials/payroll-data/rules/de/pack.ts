@@ -18,7 +18,7 @@ const yearsFor = (key: string, date: Day): number => {
   return values.get<number>(key, date < first ? first : date)
 }
 
-const RULES = ['de.PD16.limit-exceeded', 'de.PD16.below-limit', 'de.PD17.minimum-wage', 'de.PD21.outside-zone', 'de.PD21.in-zone', 'de.PD20.short-term-limit', 'de.PD43.above-threshold', 'de.PD11.minijob-sick', 'de.PD37.letter-u', 'de.PD4.hourly-sick'] as const
+const RULES = ['de.PD16.limit-exceeded', 'de.PD16.below-limit', 'de.PD17.minimum-wage', 'de.PD21.outside-zone', 'de.PD21.in-zone', 'de.PD20.short-term-limit', 'de.PD43.above-threshold', 'de.PD11.minijob-sick', 'de.PD37.letter-u', 'de.PD4.hourly-sick', 'de.PD19.ask', 'de.PD19.renew'] as const
 
 const CATEGORIES: Category[] = [
   { key: 'de.regular', band: 'regular' },
@@ -74,6 +74,10 @@ const FIELDS: Fields = {
     { key: 'agencyWork', kind: 'boolean' },
     { key: 'disabilityAuthority', kind: 'text', maxLength: 100, self: true },
     { key: 'disabilityFile', kind: 'text', maxLength: 50, self: true },
+    { key: 'pensionConversion', kind: 'boolean', self: true },
+    { key: 'pensionAmount', kind: 'number', min: 0, max: 10_000, self: true, when: { field: 'pensionConversion', is: [true] } },
+    { key: 'pensionProvider', kind: 'text', maxLength: 100, self: true, when: { field: 'pensionConversion', is: [true] } },
+    { key: 'pensionContract', kind: 'text', maxLength: 50, self: true, when: { field: 'pensionConversion', is: [true] } },
   ],
   bank: BANK_FIELDS,
   family: [
@@ -180,7 +184,9 @@ const workdaysIn = (from: Day, to: Day) => eachDay({ from, to }).filter((d) => w
  * (PD20), regular pay above the yearly insurance threshold (PD43), a mini
  * job's sickness for the Minijob-Zentrale (PD11), five or more working days
  * without pay that bring the letter U (PD37), and continued pay of the hourly
- * paid from the hours they would have worked (PD4).
+ * paid from the hours they would have worked (PD4), and for a mini or
+ * short-term job the declaration on other jobs: missing, or a yes older than a
+ * year, since jobs are added up and the person is asked again yearly (PD19).
  */
 function monthChecks({ facts, month, category, insurance, regular, hourly, absences }: MonthCheckInput): Finding[] {
   const out: Finding[] = []
@@ -202,6 +208,11 @@ function monthChecks({ facts, month, category, insurance, regular, hourly, absen
   const unpaid = absences.filter((a) => a.category === 'unpaid')
   for (const a of unpaid) if (workdaysIn(a.startDate, a.endDate) >= 5 && daysBetween(a.startDate, a.endDate) >= 4) out.push(finding('de.PD37.letter-u', month, { from: a.startDate, to: a.endDate }, 'info'))
   if (hourly && sick.length) out.push(finding('de.PD4.hourly-sick', month, { hours: cents(sick.reduce((s, a) => s + a.hours, 0)) }, 'info'))
+  if (category === 'de.mini-job' || category === 'de.short-term') {
+    const on = typeof insurance.multipleEmploymentOn === 'string' ? insurance.multipleEmploymentOn : null
+    if (typeof insurance.multipleEmployment !== 'boolean') out.push(finding('de.PD19.ask', month))
+    else if (insurance.multipleEmployment && (!on || addMonths(on, 12) <= last)) out.push(finding('de.PD19.renew', month, { on: on ?? '' }))
+  }
   return out
 }
 

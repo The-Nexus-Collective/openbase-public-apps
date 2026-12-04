@@ -62,7 +62,7 @@ export type MonthCheckInput = {
   /** Monthly base pay; null for the hourly paid. */
   regular: Money | null
   hourly: boolean
-  absences: readonly { category: string; startDate: Day; endDate: Day; from: Day; to: Day; days: number; hours: number }[]
+  absences: readonly { category: string; type?: string; startDate: Day; endDate: Day; from: Day; to: Day; days: number; hours: number }[]
 }
 
 export const PAYROLL_FUNCTIONS = ['minimumWage', 'payBand', 'suggest', 'questions', 'monthChecks', 'retention'] as const

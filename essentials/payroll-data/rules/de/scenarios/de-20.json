@@ -10,7 +10,9 @@
   },
   "input": {
     "category": "de.short-term",
-    "insurance": {},
+    "insurance": {
+      "multipleEmployment": false
+    },
     "regular": null,
     "hourly": false,
     "absences": [],

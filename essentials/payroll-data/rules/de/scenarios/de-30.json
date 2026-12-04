@@ -1,0 +1,28 @@
+{
+  "id": "de-30",
+  "obligations": [
+    "PD19"
+  ],
+  "title": "A short-term job whose yes on other jobs dates from February 2025: ask again in March 2026",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-03-01",
+    "category": "de.short-term",
+    "insurance": {
+      "multipleEmployment": true,
+      "multipleEmploymentOn": "2025-02-15"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.PD19.renew",
+      "data": {
+        "on": "2025-02-15"
+      }
+    }
+  ]
+}

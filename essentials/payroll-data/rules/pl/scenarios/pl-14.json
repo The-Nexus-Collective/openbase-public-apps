@@ -1,0 +1,36 @@
+{
+  "id": "pl-14",
+  "obligations": [
+    "PL55"
+  ],
+  "title": "Back from childcare leave on 13 May: FP and FGŚP free for 36 months, set the exemption",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": "pl.employment",
+    "regular": null,
+    "hourly": false,
+    "month": "2026-05-01",
+    "insurance": {},
+    "absences": [
+      {
+        "type": "pl.childcare-leave",
+        "category": "parental",
+        "startDate": "2025-05-12",
+        "endDate": "2026-05-12",
+        "from": "2026-05-01",
+        "to": "2026-05-12",
+        "days": 10,
+        "hours": 80
+      }
+    ]
+  },
+  "expect": [
+    {
+      "rule": "pl.PL55.after-leave",
+      "data": {
+        "day": "2026-05-13"
+      }
+    }
+  ]
+}

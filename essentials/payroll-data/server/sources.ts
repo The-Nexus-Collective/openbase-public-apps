@@ -3,7 +3,7 @@ import { AREAS, type Area, type Values } from '../rules/fields'
 import type { PayrollPack } from '../rules/payroll'
 import { employeeOf, employmentsOfEntity, text, type ContractItem, type Employment, type LegalEntity } from '../shared/hr'
 import { valuesOn } from '../shared/master'
-import { firstOf, lastOf, type AbsenceRow, type BasePay, type Component, type Month, type PersonMonth, type SourceState, type TimeMonth } from '../shared/close'
+import { firstOf, lastOf, type AbsenceRow, type BasePay, type Component, type LeaveBalance, type Month, type PersonMonth, type SourceState, type TimeMonth } from '../shared/close'
 import { reader, type Ctx, type Rec } from './model'
 
 /**
@@ -60,7 +60,7 @@ export function basePayOf(i: ContractItem): BasePay | null {
 export function componentOf(i: ContractItem): Component | null {
   const amount = moneyOf(i.amount)
   if (!amount) return null
-  return { kind: text(i.kind) ?? 'other', name: text(i.name) ?? '', amount, recurrence: text(i.recurrence) ?? 'monthly', validFrom: text(i.validFrom), validTo: text(i.validTo), dueOn: text(i.dueOn) }
+  return { kind: text(i.kind) ?? 'other', name: text(i.name) ?? '', amount, recurrence: text(i.recurrence) ?? 'monthly', validFrom: text(i.validFrom), validTo: text(i.validTo) }
 }
 
 function absenceOf(i: Record<string, unknown>): AbsenceRow & { employment: string | null } {
@@ -114,6 +114,19 @@ export async function exitOf(ctx: Ctx, employment: string): Promise<PersonMonth[
     const res = await formats(ctx).call('absence-payroll@1', 'exit', { employment })
     if (res.status !== 'ok') return null
     return { unit: text(res.result.unit) ?? 'days', left: num(res.result.left) ?? 0, inLieu: num(res.result.inLieu) ?? 0 }
+  } catch {
+    return null
+  }
+}
+
+/** Leave's account of an employment at the end of `on` (`balance`): taken and left summed over its leave years. */
+export async function balanceOf(ctx: Ctx, employment: string, on: string): Promise<LeaveBalance | null> {
+  try {
+    const res = await formats(ctx).call('absence-payroll@1', 'balance', { employment, on })
+    if (res.status !== 'ok') return null
+    const lines = Array.isArray(res.result.lines) ? (res.result.lines as Record<string, unknown>[]) : []
+    const sum = (k: string) => Math.round(lines.reduce((t, l) => t + (num(l[k]) ?? 0), 0) * 100) / 100
+    return { unit: text(res.result.unit) ?? 'days', on, available: num(res.result.available) ?? sum('left'), taken: sum('taken'), left: sum('left') }
   } catch {
     return null
   }
@@ -199,9 +212,12 @@ export async function collect(ctx: Ctx, input: { entity: LegalEntity; pack: Payr
       const v = valuesOn(rows, area, to)?.values
       if (v) master[area] = v as Values
     }
+    const org = await listAll(ctx, 'org-assignment@1', { employment: e.ref }, 100)
+    const orgNow = org.items.filter((o) => (text(o.validFrom) ?? '') <= to && (!text(o.validTo) || text(o.validTo)! >= to)).sort((a, b) => (text(b.validFrom) ?? '').localeCompare(text(a.validFrom) ?? ''))[0]
+    const costShares = Array.isArray(orgNow?.costShares) ? (orgNow!.costShares as unknown[]).filter((x): x is string => typeof x === 'string' && /=\d/.test(x)) : null
     const pay = await listAll(ctx, 'compensation@1', { employment: e.ref }, 200)
     if (pay.state !== 'ok') sources.pay = pay.state
-    // TODO: read HR Core's pay components and personal details by their final contract names once OPEN-194 merges them.
+    // Personal details reach only the person and HR (Till, 2026-12-04): read in the close an HR person runs, frozen into the month's figures.
     const components = await listAll(ctx, 'pay-component@1', { employment: e.ref }, 200)
     const personal = e.employee ? await listAll(ctx, 'personal-details@1', { employee: e.employee }, 5) : { items: [], state: 'none' as SourceState }
     if (personal.state !== 'ok') sources.personal = personal.state
@@ -218,7 +234,8 @@ export async function collect(ctx: Ctx, input: { entity: LegalEntity; pack: Payr
         relationship: e.relationship,
         startDate: e.startDate,
         exitDate: e.exitDate,
-        costCenter: e.costCenter,
+        costCenter: (orgNow && text(orgNow.costCenter)) ?? e.costCenter,
+        costShares: costShares?.length ? costShares : null,
         exitType: e.exitType,
         master,
         basePay,
@@ -227,6 +244,7 @@ export async function collect(ctx: Ctx, input: { entity: LegalEntity; pack: Payr
         absences: absences.byEmployment.get(e.ref) ?? [],
         time: times.byEmployment.get(e.ref) ?? null,
         exit: exiting ? await exitOf(ctx, e.ref) : null,
+        balance: await balanceOf(ctx, e.ref, exiting && e.exitDate ? e.exitDate : to),
         personal: personal.items[0] ? Object.fromEntries(Object.entries(personal.items[0]).filter(([k]) => !['ref', 'format', 'state'].includes(k))) : null,
         answers: Object.fromEntries(input.answers.filter((a) => a.employment === e.ref).map((a) => [a.absence, (a.values ?? {}) as Values])),
         changes: rows.filter((r) => r.validFrom >= from && r.validFrom <= to).map((r) => ({ area: r.area, validFrom: r.validFrom })),
