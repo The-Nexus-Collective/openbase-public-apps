@@ -109,7 +109,11 @@ Till releases it. What it does and why is in
   work certificate from (OD22, OP24): in Poland also leave in whole days and
   hours, parental leave per child and in parts (a paternity, parental or
   childcare leave names which child, `child`), occasional remote work days and
-  the art. 92 sick-pay days; sickness figures only with the sick details. People with "HR (leave)" read them; an app only once HR
+  the art. 92 sick-pay days; sickness figures only with the sick details;
+  `previousEmployer` (`savePreviousEmployer`) records, from Onboarding's step
+  at hire, what the previous employer's certificate says for the start year
+  (`leaveGranted`, `onDemandUsed`, `childcare188Used`, in days; OD16, LD3,
+  PL6, PL13): HR people only, never an app as itself. People with "HR (leave)" read them; an app only once HR
   names it for a legal entity (or every one) under Setup → Payroll apps
   (`allowPayrollApp`, kept in `payrollReaders`, the contract's records). The
   sick details (the certificate's kind and state, the follow-up illness, the

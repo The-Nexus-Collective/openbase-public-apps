@@ -180,6 +180,32 @@ export const absencePayrollContract: ContractDefinition = {
         required: ['unit', 'available', 'lines'],
       },
     },
+    previousEmployer: {
+      description:
+        'Records what the previous employer’s leave or work certificate says for the calendar year the employment starts in (LD3, PL6, PL13, OD16), so Leave does not grant again what was granted there and counts the days used against the yearly limits: `leaveGranted` (leave granted or taken there, in days), `onDemandUsed` (Poland, on-demand days) and `childcare188Used` (Poland, art. 188 days). A figure given replaces the one recorded; 0 removes it. Answers what is recorded. For Onboarding’s step at hire. People with Leave’s HR right only, never an app as itself.',
+      optional: true,
+      input: {
+        type: 'object',
+        properties: {
+          employment: employmentRef,
+          leaveGranted: { type: 'number', minimum: 0, maximum: 100 },
+          onDemandUsed: { type: 'number', minimum: 0, maximum: 10 },
+          childcare188Used: { type: 'number', minimum: 0, maximum: 10 },
+        },
+        required: ['employment'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          year: { type: 'number', integer: true },
+          leaveGranted: { type: 'number' },
+          onDemandUsed: { type: 'number' },
+          childcare188Used: { type: 'number' },
+        },
+        required: ['year'],
+      },
+      rules: [{ rule: 'atLeastOne', fields: ['leaveGranted', 'onDemandUsed', 'childcare188Used'] }],
+    },
     exit: {
       description:
         'The figures at the end of an employment (LD3, LD11, PL15, PL42, OD22, OP24): the leave year, the days or hours left at the last day (`left`, in `unit`), what payroll pays in lieu (`inLieu`) and the figures the leave or work certificate carries, by the country rules. Germany: `de.LD3.granted`, `de.LD3.taken`. Poland: leave due, used and paid in lieu also as whole days and the hours beyond them, on-demand days, releases, carer’s and unpaid leave, paternity, parental and childcare leave in days and parts, also per child (`…Parts.childN`), occasional remote work days and the art. 92 sick-pay days. Sickness figures only for a reader with the sick details (`sickDetails`). For Offboarding’s leave and work certificates and for payroll. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',

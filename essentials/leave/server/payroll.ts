@@ -6,8 +6,9 @@ import { addDays, intersect, lastOfMonth, round, yearOf, type Day } from '../rul
 import { typeOfAbsence } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { accountLines, balanceOn, ownSickness, stateOf, type AccountState } from './account'
-import { formats, getEmployment, type Employment } from './hr'
-import { forbidden, invalid, isHealth, listAll, notFound, requireHealth, requireHr, today, type Absence, type Ctx } from './model'
+import { queueSync } from './absences'
+import { accountOf, formats, getEmployment, type Employment } from './hr'
+import { conflict, forbidden, invalid, isHealth, listAll, notFound, requireHealth, requireHr, today, type Absence, type Ctx } from './model'
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
@@ -225,6 +226,50 @@ export const payrollBalance = defineAction(
     if (!employment) throw notFound('Employment')
     await payrollReader(ctx, employment.legalEntity)
     return balanceOn(await stateOf(ctx, employment), input.on)
+  },
+)
+
+/** The previous employer's figures Leave reads (LD3, PL6, PL13, PL18), all in days. */
+export const PREVIOUS_FIGURES = ['leaveGranted', 'onDemandUsed', 'childcare188Used'] as const
+
+export const savePreviousEmployer = defineAction(
+  app,
+  {
+    title: 'Save previous employer’s leave',
+    description:
+      'absence-payroll@1 previousEmployer (OD16): what the previous employer’s leave or work certificate says for the calendar year the employment starts in: leave granted or taken there, and in Poland on-demand and art. 188 days used, in days. Leave grants no leave twice and counts those days against the yearly limits. A figure given replaces the one recorded; 0 removes it. HR for leave.',
+    effect: 'write',
+    api: true,
+    input: {
+      employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+      leaveGranted: f.number({ min: 0, max: 100, label: 'Leave granted there', description: 'Days of leave the previous employer granted or paid in the year.' }),
+      onDemandUsed: f.number({ min: 0, max: 10, label: 'On-demand days used', description: 'Poland: on-demand days taken there in the year (art. 167² KP).' }),
+      childcare188Used: f.number({ min: 0, max: 10, label: 'Art. 188 days used', description: 'Poland: childcare release taken there in the year (art. 188 KP).' }),
+    },
+    output: { year: f.number({ required: true }), leaveGranted: f.number(), onDemandUsed: f.number(), childcare188Used: f.number() },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const given = PREVIOUS_FIGURES.filter((k) => typeof input[k] === 'number')
+    if (!given.length) throw invalid('Give at least one figure', [`one of ${PREVIOUS_FIGURES.join(', ')}`])
+    const employment = await getEmployment(ctx, input.employment)
+    if (!employment) throw notFound('Employment')
+    const person = await accountOf(ctx, employment)
+    if (!person) throw conflict('This person has no Openbase account yet')
+    const facts = ctx.db.collection('facts')
+    const rows = (await listAll(ctx, 'facts', { employment: employment.ref, kind: 'previous' })).filter((r) => (PREVIOUS_FIGURES as readonly string[]).includes(r.key))
+    for (const key of given) {
+      const value = input[key]!
+      const same = rows.filter((r) => r.key === key)
+      if (value === 0) for (const r of same) await facts.delete(r.id)
+      else if (same[0]) {
+        await facts.update(same[0].id, { value, from: employment.start })
+        for (const r of same.slice(1)) await facts.delete(r.id)
+      } else await facts.insert({ person, employment: employment.ref, kind: 'previous', key, value, from: employment.start, to: null })
+    }
+    await queueSync(ctx, employment.ref)
+    const now = (await listAll(ctx, 'facts', { employment: employment.ref, kind: 'previous' })).filter((r) => (PREVIOUS_FIGURES as readonly string[]).includes(r.key))
+    return { year: Number(employment.start.slice(0, 4)), ...Object.fromEntries(now.map((r) => [r.key, r.value ?? 0])) }
   },
 )
 

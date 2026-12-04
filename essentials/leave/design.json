@@ -1959,6 +1959,10 @@
     "payrollBalance": {
       "effect": "read",
       "description": "absence-payroll@1 balance: the leave account of an employment as it stood at the end of a day, for payroll the month’s last day: per leave year and part what was granted, taken and left by then, when it expires, and what was available. HR for leave, and apps HR named for its legal entity under Payroll apps."
+    },
+    "savePreviousEmployer": {
+      "effect": "write",
+      "description": "absence-payroll@1 previousEmployer (OD16): what the previous employer’s leave or work certificate says for the calendar year the employment starts in: leave granted or taken there, and in Poland on-demand and art. 188 days used, in days. Leave grants no leave twice and counts those days against the yearly limits. A figure given replaces the one recorded; 0 removes it. HR for leave."
     }
   },
   "contracts": {
@@ -2362,6 +2366,14 @@
         "exitFigures",
         "payrollExit",
         "requestAbsence"
+      ]
+    },
+    {
+      "id": "R44",
+      "text": "HR records the previous employer's leave for the year the employment starts in, also from Onboarding's step through absence-payroll@1 previousEmployer: leave granted there is not granted again (§ 6 (1) BUrlG lowers the statutory part, PL6 caps the year), on-demand and art. 188 days used there count against this year's limits. One figure per kind: a new one replaces it, 0 removes it. Only people with Leave's HR right, never an app as itself.",
+      "enforcedBy": [
+        "savePreviousEmployer",
+        "saveFact"
       ]
     }
   ],
@@ -3283,6 +3295,17 @@
       "given": "a Polish employment ending on 30 June with three parental leave parts for two children, two remote work days and three sick days",
       "when": "HR (leave, health), HR (leave) alone and an app without the sick details read the figures at the end",
       "then": "the first gets the parts per child, the remote days and three art. 92 days; the others the same without any sickness figure; the employee is refused"
+    },
+    {
+      "id": "S78",
+      "rule": "R44",
+      "covers": [
+        "savePreviousEmployer"
+      ],
+      "expect": "allowed",
+      "given": "a German employment that started on 1 January with 20 statutory days",
+      "when": "HR records 5 days the previous employer granted, then 3, then 0; the employee and an empty call try too",
+      "then": "the statutory days left fall by 5, then by 3, then are whole again, with one figure kept at a time; the employee and the empty call are refused"
     }
   ],
   "confirmed": true
