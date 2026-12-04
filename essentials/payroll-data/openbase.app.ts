@@ -3,7 +3,7 @@ import { ASKED_CONTRACTS } from './shared/hr'
 import { PRORATION, VARIABLE_ITEMS } from './shared/settings'
 import { AREAS } from './rules/fields'
 import { PROPOSAL_STATES, SOURCES } from './shared/master'
-import { CLOSE_STATES, EXPORT_KINDS, EXPORT_STATUSES, FIGURE_KINDS } from './shared/settings'
+import { CLOSE_STATES, EXPORT_KINDS, EXPORT_STATUSES, FIGURE_KINDS, TEAM_KINDS } from './shared/settings'
 import { MAPPING_TABLES } from './shared/exports'
 import { CONTRACTS } from './contract'
 
@@ -11,6 +11,12 @@ import { CONTRACTS } from './contract'
 const SETUP = ['role:payrollAdmin', 'app'] as const
 /** Payroll work: both payroll roles and the app. */
 const PAYROLL = ['role:payrollAdmin', 'role:payroll', 'app'] as const
+/** Payroll for some legal entities only (section 13): the people a payroll admin named for the record's legal entity, stamped on each of its records. */
+const TEAM = 'field:team' as const
+/** The tax advisor or accounting office of the record's legal entity, also as a guest (ADR 0021): reads closes, figures and exports, makes exports. */
+const ADVISORS = 'field:advisors' as const
+const team = () => f.people({ label: 'Payroll for this legal entity', description: 'People named for payroll of the record’s legal entity only; kept by Payroll data.' })
+const advisors = () => f.people({ label: 'Advisors of this legal entity', description: 'The tax advisor or accounting office of the record’s legal entity; kept by Payroll data.' })
 
 /**
  * What a legal entity decided for payroll preparation, from `validFrom` until
@@ -21,9 +27,10 @@ const settings = defineCollection({
   label: 'Settings',
   classification: 'internal',
   writes: 'actions',
-  access: { read: ['role:payrollAdmin', 'role:payroll', 'app'], write: [...SETUP] },
+  access: { read: ['role:payrollAdmin', 'role:payroll', 'app', TEAM], write: [...SETUP] },
   unique: [['legalEntity', 'validFrom']],
   fields: {
+    team: team(),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity', description: 'The legal-entity@1 ref as HR Core gave it.' }),
     name: f.string({ maxLength: 200, search: true, label: 'Name', description: 'The legal entity’s name when the setting was saved.' }),
     validFrom: f.date({ required: true, label: 'Valid from' }),
@@ -51,9 +58,10 @@ const records = defineCollection({
   label: 'Payroll master data',
   classification: 'personal',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', ...PAYROLL], write: [...PAYROLL], sensitive: ['owner', ...PAYROLL] },
+  access: { owner: 'person', read: ['owner', ...PAYROLL, TEAM], write: [...PAYROLL, TEAM], sensitive: ['owner', ...PAYROLL, TEAM] },
   unique: [['employment', 'area', 'validFrom']],
   fields: {
+    team: team(),
     person: f.person({ label: 'Person', description: 'The account of the person, when HR Core knows one.' }),
     employee: f.string({ required: true, maxLength: 200, label: 'Employee', description: 'The employee@1 ref.' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment', description: 'The employment@1 ref.' }),
@@ -81,18 +89,19 @@ const proposals = defineCollection({
   classification: 'personal',
   writes: 'actions',
   // The person writes only through proposeChange and withdrawProposal; the payroll roles decide through decideProposal.
-  access: { owner: 'person', read: ['owner', ...PAYROLL], write: ['owner', ...PAYROLL], sensitive: ['owner', ...PAYROLL] },
+  access: { owner: 'person', read: ['owner', ...PAYROLL, TEAM], write: ['owner', ...PAYROLL, TEAM], sensitive: ['owner', ...PAYROLL, TEAM] },
   lifecycle: {
     field: 'state',
     initial: 'open',
     transitions: {
-      apply: { from: ['open'], to: 'applied', label: 'Apply', by: [...PAYROLL], sets: ['decidedBy', 'decidedAt', 'note', 'record'] },
-      decline: { from: ['open'], to: 'declined', label: 'Decline', by: [...PAYROLL], sets: ['decidedBy', 'decidedAt', 'note'] },
-      withdraw: { from: ['open'], to: 'withdrawn', label: 'Withdraw', by: ['owner', ...PAYROLL], sets: ['decidedBy', 'decidedAt', 'note'] },
-      fail: { from: ['open'], to: 'failed', label: 'Could not apply', by: [...PAYROLL], sets: ['decidedAt', 'note'] },
+      apply: { from: ['open'], to: 'applied', label: 'Apply', by: [...PAYROLL, TEAM], sets: ['decidedBy', 'decidedAt', 'note', 'record'] },
+      decline: { from: ['open'], to: 'declined', label: 'Decline', by: [...PAYROLL, TEAM], sets: ['decidedBy', 'decidedAt', 'note'] },
+      withdraw: { from: ['open'], to: 'withdrawn', label: 'Withdraw', by: ['owner', ...PAYROLL, TEAM], sets: ['decidedBy', 'decidedAt', 'note'] },
+      fail: { from: ['open'], to: 'failed', label: 'Could not apply', by: [...PAYROLL, TEAM], sets: ['decidedAt', 'note'] },
     },
   },
   fields: {
+    team: team(),
     person: f.person({ required: true, label: 'Person' }),
     employee: f.string({ required: true, maxLength: 200, label: 'Employee' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
@@ -122,9 +131,11 @@ const employers = defineCollection({
   label: 'Employer numbers',
   classification: 'internal',
   writes: 'actions',
-  access: { read: [...PAYROLL], write: [...SETUP] },
+  access: { read: [...PAYROLL, TEAM, ADVISORS], write: [...SETUP] },
   unique: [['legalEntity', 'validFrom']],
   fields: {
+    team: team(),
+    advisors: advisors(),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     name: f.string({ maxLength: 200, search: true, label: 'Name' }),
     country: f.string({ maxLength: 2, label: 'Country' }),
@@ -145,20 +156,22 @@ const closes = defineCollection({
   label: 'Month closes',
   classification: 'personal',
   writes: 'actions',
-  access: { read: [...PAYROLL], write: [...PAYROLL] },
+  access: { read: [...PAYROLL, TEAM, ADVISORS], write: [...PAYROLL, TEAM] },
   unique: [['legalEntity', 'month']],
   lifecycle: {
     field: 'state',
     initial: 'open',
     transitions: {
-      close: { from: ['open'], to: 'closed', label: 'Close', by: [...PAYROLL], sets: ['closedAt', 'closedBy', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
-      submit: { from: ['open'], to: 'inApproval', label: 'Ask for approval', by: [...PAYROLL], sets: ['approval', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
+      close: { from: ['open'], to: 'closed', label: 'Close', by: [...PAYROLL, TEAM], sets: ['closedAt', 'closedBy', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
+      submit: { from: ['open'], to: 'inApproval', label: 'Ask for approval', by: [...PAYROLL, TEAM], sets: ['approval', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
       approve: { from: ['inApproval'], to: 'closed', label: 'Approved', by: ['app'], sets: ['closedAt', 'closedBy'] },
       decline: { from: ['inApproval'], to: 'open', label: 'Declined', by: ['app'], sets: ['note'] },
-      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: [...PAYROLL], sets: ['reopenReason', 'reopenedAt', 'reopenedBy'] },
+      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: [...PAYROLL, TEAM], sets: ['reopenReason', 'reopenedAt', 'reopenedBy'] },
     },
   },
   fields: {
+    team: team(),
+    advisors: advisors(),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     name: f.string({ maxLength: 200, search: true, label: 'Name' }),
     country: f.string({ maxLength: 2, label: 'Country' }),
@@ -192,8 +205,10 @@ const figures = defineCollection({
   label: 'Month figures',
   classification: 'personal',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', ...PAYROLL], write: [...PAYROLL], sensitive: ['owner', ...PAYROLL] },
+  access: { owner: 'person', read: ['owner', ...PAYROLL, TEAM, ADVISORS], write: [...PAYROLL, TEAM, ADVISORS], sensitive: ['owner', ...PAYROLL, TEAM, ADVISORS] },
   fields: {
+    team: team(),
+    advisors: advisors(),
     close: f.ref('closes', { required: true, onDelete: 'restrict', label: 'Close' }),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     month: f.string({ required: true, maxLength: 7, label: 'Closed month' }),
@@ -210,7 +225,7 @@ const figures = defineCollection({
     corrections: f.json({ sensitive: 'personal', label: 'Corrections', description: 'Changes to earlier closed months found at this close: [{ month, part, field, before, after }].' }),
     superseded: f.boolean({ label: 'Superseded', description: 'The month was reopened; a later close holds the figures that count.' }),
   },
-  guarantees: { reads: 'logged' },
+  guarantees: { reads: 'logged', retention: { years: 5 } },
 })
 
 /** What HR noted about a person in a month before the close: warnings passed with a reason, and a note (section 9). */
@@ -218,9 +233,10 @@ const reviews = defineCollection({
   label: 'Reviews',
   classification: 'personal',
   writes: 'actions',
-  access: { read: [...PAYROLL], write: [...PAYROLL] },
+  access: { read: [...PAYROLL, TEAM], write: [...PAYROLL, TEAM] },
   unique: [['legalEntity', 'month', 'employment']],
   fields: {
+    team: team(),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     month: f.string({ required: true, maxLength: 7, label: 'Month' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
@@ -242,9 +258,10 @@ const answers = defineCollection({
   label: 'Absence answers',
   classification: 'sensitive',
   writes: 'actions',
-  access: { read: [...PAYROLL], write: [...PAYROLL], sensitive: [...PAYROLL] },
+  access: { read: [...PAYROLL, TEAM], write: [...PAYROLL, TEAM], sensitive: [...PAYROLL, TEAM] },
   unique: [['legalEntity', 'absence']],
   fields: {
+    team: team(),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
     absence: f.string({ required: true, maxLength: 200, label: 'Absence', description: 'Leave’s absence id.' }),
@@ -262,8 +279,10 @@ const exports = defineCollection({
   label: 'Exports',
   classification: 'personal',
   writes: 'actions',
-  access: { read: [...PAYROLL], write: [...PAYROLL] },
+  access: { read: [...PAYROLL, TEAM, ADVISORS], write: [...PAYROLL, TEAM, ADVISORS] },
   fields: {
+    team: team(),
+    advisors: advisors(),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     name: f.string({ maxLength: 200, search: true, label: 'Name' }),
     country: f.string({ maxLength: 2, label: 'Country' }),
@@ -277,6 +296,7 @@ const exports = defineCollection({
     report: f.file({ accept: ['text/csv'], label: 'Report' }),
     reportLines: f.json({ label: 'Report lines', description: '[{ personnelNumber, name, level, code, data }]: not sent, dropped, unmapped, to note.' }),
   },
+  guarantees: { retention: { years: 5 } },
 })
 
 /**
@@ -289,8 +309,9 @@ const payslips = defineCollection({
   label: 'Payslips',
   classification: 'personal',
   writes: 'actions',
-  access: { read: ['field:reader', ...PAYROLL], write: [...PAYROLL] },
+  access: { read: ['field:reader', ...PAYROLL, TEAM], write: [...PAYROLL, TEAM] },
   fields: {
+    team: team(),
     person: f.person({ required: true, label: 'Person' }),
     reader: f.person({ label: 'Readable by', description: 'The person, from the release day on; set by Payroll data.' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
@@ -307,9 +328,11 @@ const mappings = defineCollection({
   label: 'Mappings',
   classification: 'internal',
   writes: 'actions',
-  access: { read: [...PAYROLL], write: [...PAYROLL] },
+  access: { read: [...PAYROLL, TEAM, ADVISORS], write: [...PAYROLL, TEAM] },
   unique: [['legalEntity', 'table', 'source']],
   fields: {
+    team: team(),
+    advisors: advisors(),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     table: f.enum(MAPPING_TABLES, { required: true, label: 'Table' }),
     source: f.string({ required: true, maxLength: 200, label: 'Source' }),
@@ -317,6 +340,42 @@ const mappings = defineCollection({
     options: f.json({ label: 'Options', description: 'Polish flags per component: in the contribution base, counts toward the minimum wage, variable, creative work.' }),
   },
   guarantees: { revision: true },
+})
+
+/**
+ * Who works on one legal entity's payroll besides the payroll roles (section
+ * 13): `payroll` people do payroll for it only, `advisor` people are its tax
+ * advisor or accounting office, members or guests (ADR 0021). Payroll data
+ * stamps them on every record of the legal entity, so the platform scopes
+ * them. Kept by payroll admins.
+ */
+const teams = defineCollection({
+  label: 'Payroll teams',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...PAYROLL, 'field:people'], write: [...SETUP] },
+  unique: [['legalEntity', 'kind']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    name: f.string({ maxLength: 200, search: true, label: 'Name' }),
+    country: f.string({ maxLength: 2, label: 'Country' }),
+    kind: f.enum(TEAM_KINDS, { required: true, label: 'Kind' }),
+    people: f.people({ label: 'People' }),
+  },
+  guarantees: { revision: true },
+})
+
+/** A hold on a person's payroll records (a dispute, an audit): nothing of theirs is deleted while it lasts (section 13). */
+const holds = defineCollection({
+  label: 'Retention holds',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...PAYROLL], write: [...SETUP] },
+  fields: {
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
+    note: f.text({ required: true, maxLength: 1000, label: 'Why' }),
+    until: f.date({ label: 'Until', description: 'Empty while it lasts.' }),
+  },
 })
 
 /** The apps a payroll admin lets ask payroll-facts@1 as themselves (`callers`). */
@@ -338,9 +397,9 @@ export default defineApp({
   category: 'hr',
   roles: {
     payrollAdmin: { label: 'Payroll admin', description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
-    payroll: { label: 'Payroll', description: 'Keeps payroll master data, closes months and makes the exports.' },
+    payroll: { label: 'Payroll', description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.' },
   },
-  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips },
+  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'absence-payroll@1', 'time-month@1'],

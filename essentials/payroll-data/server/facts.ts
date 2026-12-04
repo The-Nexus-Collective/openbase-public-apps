@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { valuesOn } from '../shared/master'
 import { addYears, isDay } from '../rules/core'
 import type { Child, Member } from '../rules/fields'
-import { forbidden, hasRole, invalid, requireAdmin, type Ctx } from './model'
+import { canPayroll, forbidden, hasRole, invalid, requireAdmin, type Ctx } from './model'
 import { rowsOf, subjectOf, today } from './master'
 
 /** The categories for which MiLoG § 17 (1) asks for records of working time: § 8 (1) SGB IV, mini and short-term jobs. */
@@ -24,7 +24,7 @@ async function rowsFor(ctx: Ctx, employment: string) {
   } else {
     const s = await subjectOf(ctx, employment).catch(() => null)
     const self = Boolean(s?.employee?.account && s.employee.account === ctx.user.id)
-    if (!s || (!self && !(await hasRole(ctx, 'payroll')))) return null
+    if (!s || (!self && !(await canPayroll(ctx, s.entity.ref)))) return null
   }
   return rowsOf(ctx, employment)
 }

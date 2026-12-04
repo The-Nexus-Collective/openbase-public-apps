@@ -8,7 +8,7 @@ import { AREA_FILES, areaCsv, lodasFile, MAPPING_TABLES, monthHtml, READABLE_PAR
 import type { Values } from '../rules/fields'
 import { closeOf, liveMonth } from './close'
 import { legalEntityByRef } from './master'
-import { conflict, invalid, notFound, requireAdmin, requirePayroll, type Ctx } from './model'
+import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, requireAdmin, requirePayrollFor, scopeOf, type Ctx } from './model'
 
 import { EXPORT_KINDS } from '../shared/settings'
 export type ExportKind = (typeof EXPORT_KINDS)[number]
@@ -56,9 +56,13 @@ export const makeExport = defineAction(
     output: { id: f.string({ required: true }), status: f.string({ required: true }), people: f.number({ required: true }), held: f.number({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw invalid('month: YYYY-MM')
-    const entity = await legalEntityByRef(ctx, input.legalEntity)
+    const payroll = await canPayroll(ctx, input.legalEntity)
+    if (!payroll && !(await isAdvisor(ctx, input.legalEntity))) throw forbidden('Only payroll and the advisors of this legal entity make its files')
+    // The advisor, also a guest who does not read HR Core, works from the frozen figures of a closed month.
+    const c = payroll ? null : await closeOf(ctx, input.legalEntity, input.month)
+    if (!payroll && c?.state !== 'closed') throw forbidden('The advisor makes the files of a closed month')
+    const entity = (await legalEntityByRef(ctx, input.legalEntity)) ?? (c ? { ref: c.legalEntity, name: c.name ?? '', country: c.country ?? null } : null)
     if (!entity) throw notFound('Legal entity')
     if (input.kind === 'datev-lodas' && entity.country !== 'DE') throw invalid('kind: the DATEV LODAS file is for German legal entities')
     const me = await ctx.people.get(ctx.user.id).catch(() => null)
@@ -121,8 +125,30 @@ export const makeExport = defineAction(
       file,
       ...(reportFile ? { report: reportFile } : {}),
       reportLines: report.filter((r) => r.level !== 'info' || r.code !== 'export.sent'),
+      ...(await scopeOf(ctx, entity.ref)),
     })
     return { id: row.id, status: final, people: people.length, held }
+  },
+)
+
+export const listExports = defineAction(
+  app,
+  {
+    title: 'Files of a legal entity',
+    description: 'The files made for a legal entity, newest first, each with month, kind, status (draft, final, updated), people and held back, the file and the report to download: for a payroll provider or the accounting office’s program reading by key. Payroll of the legal entity and its advisors.',
+    api: true,
+    effect: 'read',
+    input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), month: f.string({ maxLength: 7, label: 'Month' }) },
+    output: { items: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    if (!(await canPayroll(ctx, input.legalEntity)) && !(await isAdvisor(ctx, input.legalEntity))) throw forbidden('Only payroll and the advisors of this legal entity read its files')
+    const rows = await ctx.db.collection('exports').list({ where: { legalEntity: input.legalEntity, ...(input.month ? { month: input.month } : {}) }, limit: 500 })
+    return {
+      items: rows
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((x) => ({ id: x.id, month: x.month, kind: x.kind, status: x.status, people: x.people ?? 0, held: x.held ?? 0, file: x.file ?? null, report: x.report ?? null, createdAt: x.createdAt })),
+    }
   },
 )
 
@@ -143,7 +169,7 @@ export const saveMapping = defineAction(
     output: { id: f.string() },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
+    await requirePayrollFor(ctx, input.legalEntity)
     if (!/^(base(:(month|year))?|hours|component:[a-z-]+(:.+)?|time:[a-zA-Z0-9]+|absence:[a-z0-9.-]+|cost:.+|exit:[a-z-]+)$/.test(input.source)) throw invalid('source: base, hours, component:<kind>[:<name>], time:<field>, absence:<category or type>, cost:<cost centre>, exit:<exit type>')
     if (input.target && !/^[A-Za-z0-9 ._/-]{1,20}$/.test(input.target)) throw invalid('target: the advisor’s number, at most 20 letters and digits')
     if (input.options !== undefined && input.options !== null && (typeof input.options !== 'object' || Array.isArray(input.options))) throw invalid('options: an object')
@@ -153,7 +179,7 @@ export const saveMapping = defineAction(
       if (row) await rows.delete(row.id)
       return { id: null }
     }
-    const data = { legalEntity: input.legalEntity, table: input.table, source: input.source, target: input.target, options: (input.options ?? null) as Record<string, unknown> | null }
+    const data = { legalEntity: input.legalEntity, table: input.table, source: input.source, target: input.target, options: (input.options ?? null) as Record<string, unknown> | null, ...(await scopeOf(ctx, input.legalEntity)) }
     const saved = row ? await rows.update(row.id, data, { expectedVersion: row.version }) : await rows.insert(data)
     return { id: saved.id }
   },

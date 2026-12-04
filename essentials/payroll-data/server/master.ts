@@ -8,7 +8,7 @@ import { isDay } from '../rules/core'
 import { AREAS, checkValues, maskIban, merge, missing, type Area, type FieldDef, type Values } from '../rules/fields'
 import type { PayrollPack } from '../rules/payroll'
 import { payrollPackFor } from '../rules/registry'
-import { forbidden, hasRole, invalid, notFound, reader, requireAdmin, requirePayroll, type Ctx, type Rec } from './model'
+import { canPayroll, forbidden, invalid, notFound, reader, requireAdmin, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
 
 export const today = () => new Date().toISOString().slice(0, 10)
 
@@ -35,7 +35,7 @@ export const isSelf = (ctx: Ctx, s: Subject): boolean => Boolean(s.employee?.acc
 /** The person reads their own payroll data; the payroll roles everyone's. */
 export async function requireSelfOrPayroll(ctx: Ctx, s: Subject): Promise<void> {
   if (isSelf(ctx, s)) return
-  if (!(await hasRole(ctx, 'payroll'))) throw forbidden('Only the person and the payroll roles read payroll master data')
+  if (!(await canPayroll(ctx, s.entity.ref))) throw forbidden('Only the person and payroll of the legal entity read payroll master data')
 }
 
 export async function rowsOf(ctx: Ctx, employment: string): Promise<Rec<'records'>[]> {
@@ -77,6 +77,7 @@ export async function writeArea(
     source: extra.source,
     proposal: extra.proposal ?? null,
     note: extra.note?.trim() || null,
+    team: (await scopeOf(ctx, s.entity.ref)).team,
     ...(extra.document ? { document: extra.document as never } : {}),
   }
   const same = rows.find((r) => r.area === area && r.validFrom === validFrom)
@@ -144,6 +145,7 @@ export const masterData = defineAction(
     title: 'Payroll master data of an employment',
     description:
       'The payroll master data of one employment as in force on a day (today when empty): per area (category, tax, insurance, bank, family) the fields of the legal entity’s country, the values, from when and by whom, rows planned for later, and for the payroll roles the history. Also what is still missing before the month can close, and open proposals. The person reads their own; the payroll roles everyone’s. Reads are logged.',
+    api: true,
     effect: 'read',
     input: { employment: f.string({ required: true, maxLength: 200, label: 'Employment' }), on: f.date({ label: 'On' }) },
     output: { data: f.json({ required: true }) },
@@ -151,7 +153,7 @@ export const masterData = defineAction(
   async (input, ctx) => {
     const s = await subjectOf(ctx, input.employment)
     await requireSelfOrPayroll(ctx, s)
-    return { data: await viewOf(ctx, s, input.on ?? today(), await hasRole(ctx, 'payroll')) }
+    return { data: await viewOf(ctx, s, input.on ?? today(), await canPayroll(ctx, s.entity.ref)) }
   },
 )
 
@@ -173,8 +175,8 @@ export const saveMasterData = defineAction(
     output: { id: f.string({ required: true }), missing: f.json({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
     const s = await subjectOf(ctx, input.employment)
+    await requirePayrollFor(ctx, s.entity.ref)
     const change = checkChange(s, input.area, input.validFrom, input.values, false)
     const row = await writeArea(ctx, s, input.area, input.validFrom, change, { source: 'hr', note: input.note ?? null, document: input.document })
     return { id: row.id, missing: missingOf(s.pack, await rowsOf(ctx, s.employment.ref), today()) }
@@ -187,12 +189,13 @@ export const payrollPeople = defineAction(
     title: 'People on a legal entity’s payroll',
     description:
       'The employments of a legal entity that run on a day (today when empty) or ended within the three months before it, each with name, personnel number, relationship, start and exit, whether the legal entity pays it through payroll, the payroll category, a masked IBAN and the master data still missing. Payroll roles only.',
+    api: true,
     effect: 'read',
     input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), on: f.date({ label: 'On' }) },
     output: { items: f.json({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
+    await requirePayrollFor(ctx, input.legalEntity)
     const on = input.on ?? today()
     const entity = await legalEntityByRef(ctx, input.legalEntity)
     if (!entity) throw notFound('Legal entity')
@@ -284,6 +287,7 @@ export const saveEmployer = defineAction(
       validFrom: input.validFrom,
       values: merge(pack.employer, (before?.values ?? {}) as Values, checked.values),
       note: input.note?.trim() || null,
+      ...(await scopeOf(ctx, entity.ref)),
     }
     const same = rows.find((r) => r.validFrom === input.validFrom)
     const saved = same ? await ctx.db.collection('employers').update(same.id, data, { expectedVersion: same.version }) : await ctx.db.collection('employers').insert(data)

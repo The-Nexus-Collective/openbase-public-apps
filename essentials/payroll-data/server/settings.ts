@@ -5,7 +5,7 @@ import { legalEntities, quietly, text } from '../shared/hr'
 import { PRORATION, RELATIONSHIPS, VARIABLE_ITEMS } from '../shared/settings'
 import { isDay, rulesState, unverified } from '../rules/core'
 import { payrollPackFor } from '../rules/registry'
-import { invalid, reader, requireAdmin, requirePayroll } from './model'
+import { invalid, reader, requireAdmin, requireAnyPayroll, hasRole, scopeOf, teamsOf } from './model'
 
 export const saveSettings = defineAction(
   app,
@@ -49,6 +49,7 @@ export const saveSettings = defineAction(
       proration: input.proration ?? null,
       fourEyes: input.fourEyes ?? null,
       note: input.note?.trim() || null,
+      team: (await scopeOf(ctx, entity.ref)).team,
     }
     const rows = ctx.db.collection('settings')
     const [existing] = await rows.list({ where: { legalEntity: entity.ref, validFrom: input.validFrom }, limit: 1 })
@@ -62,15 +63,18 @@ export const legalEntityList = defineAction(
   {
     description:
       'The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) the payroll categories of its country and the employer numbers it keeps.',
+    api: true,
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
   },
   async (_input, ctx) => {
-    await requirePayroll(ctx)
+    await requireAnyPayroll(ctx)
+    const all = await hasRole(ctx, 'payroll')
+    const mine = all ? [] : (await teamsOf(ctx)).payroll
     return {
       items: await Promise.all(
-        (await legalEntities(reader(ctx))).map(async (e) => {
+        (await legalEntities(reader(ctx))).filter((e) => all || mine.includes(e.ref)).map(async (e) => {
           const pack = payrollPackFor(e.country)
           // Locations with a company number of their own (DE establishments) are chosen from HR Core's locations of the legal entity.
           const found = await quietly(() => reader(ctx).list('location@1', { where: { legalEntity: e.ref }, limit: 100 }), { items: [] })
@@ -87,6 +91,7 @@ export const lawValues = defineAction(
   {
     description:
       'The values of a country’s payroll rules in force on a day (today when `on` is empty), each with its unit, the day it applies from and until, its source and whether the source was checked: the minimum wage, the mini-job limit, deadlines and retention periods. Never stored per company; a change in the law is a new row of the pack.',
+    api: true,
     effect: 'read',
     input: {
       country: f.string({ required: true, maxLength: 2, label: 'Country', description: 'ISO 3166-1 alpha-2, e.g. DE or PL.' }),
@@ -95,7 +100,7 @@ export const lawValues = defineAction(
     output: { items: f.json({ required: true }), reviewed: f.boolean({ required: true }), unverified: f.number({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
+    await requireAnyPayroll(ctx)
     const on = input.on ?? new Date().toISOString().slice(0, 10)
     if (!isDay(on)) throw invalid('on: a day as YYYY-MM-DD')
     const pack = payrollPackFor(input.country)

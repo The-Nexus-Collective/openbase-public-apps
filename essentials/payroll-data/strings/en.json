@@ -497,5 +497,14 @@
   "report_export_duplicate_number": "Not sent: the personnel number is used twice",
   "table_exit_code": "Exit code (ZUS)",
   "uploadPayslip": "File a payslip",
-  "releaseOn": "Released on"
+  "releaseOn": "Released on",
+  "monthClosedForAdvisor": "{month} of {name} is closed: its files are ready to make",
+  "teams": "Payroll and advisors",
+  "payrollTeam": "Payroll for this legal entity only",
+  "payrollTeamHint": "They keep master data, close months and make files of this legal entity, nothing else.",
+  "advisors": "Tax advisor or accounting office",
+  "advisorsHint": "They read the closed months and their files and are told when a month closes.",
+  "inviteAdvisor": "Invite by address",
+  "inviteAdvisorHint": "Someone outside the workspace becomes a guest who sees only this legal entity’s closed months and files.",
+  "invite": "Invite"
 }

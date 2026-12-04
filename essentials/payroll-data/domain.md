@@ -52,6 +52,12 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: saveMapping, exportColumns, mappings.access
 - **R23** HR files the payslip the advisor's software made per employment and month with a release day; the person reads it from that day and is told; nobody else but the payroll roles reads it.
   - Enforced by: uploadPayslip, payslips.access
+- **R24** Payroll admins name people who do payroll for one legal entity only, and its tax advisor or accounting office (members, or guests invited by address); Payroll data stamps them on every record of that legal entity, so the platform lets them reach only it. Advisors read closed months, their figures and files, make files of closed months and are told when a month closes.
+  - Enforced by: saveTeam, inviteAdvisor, myAccess, teams.access, records.access, closes.access, figures.access, exports.access
+- **R25** Each record class is kept as long as the country pack says from the day it concerns (master data and statements after the exit, a month's figures, exports as tax vouchers) and deleted nightly after; never under a hold; never without country rules. Figures and exports are kept five years at least by the platform.
+  - Enforced by: holdRecords, holds.access, figures.access
+- **R26** The reads a payroll provider or the accounting office's program needs are offered by API key, running as the key's person: legal entities, law values, master data, the people on payroll, the months, a month and a person's month, the files.
+  - Enforced by: listExports, monthOverview, personMonth, closeList, masterData, payrollPeople, legalEntityList, lawValues
 
 ## Scenarios
 
@@ -460,6 +466,45 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When the employee files a payslip, and HR files one for a wrong month
 - Then both are refused
 - Covers: uploadPayslip
+
+### S61 (R24) - refused
+
+- Given the manager without a payroll role
+- When a payroll person names them, then a payroll admin names them for the German legal entity
+- Then the first is refused; then they see only the German legal entity, its records, and work on it, while Poland is refused
+- Covers: saveTeam, myAccess, legalEntityList, saveMasterData, monthOverview
+
+### S62 (R24) - refused
+
+- Given the accounting office invited as a guest for the German legal entity
+- When it reads an open month, makes a file of it, then of the closed month, lists files, reads Poland and master data
+- Then the open month and its file are refused; the closed month and its file work; Poland and master data are refused
+- Covers: inviteAdvisor, monthOverview, makeExport, listExports, closeMonth
+
+### S63 (R25) - refused
+
+- Given an employment's records
+- When a payroll person and an empty reason hold them, a payroll admin holds them, the purge runs
+- Then the first two are refused; the records stay
+- Covers: holdRecords
+
+### S64 (R26)
+
+- Given the app's actions
+- When their API flags are read
+- Then the reads carry api, the writes do not
+
+### S65 (R25)
+
+- Given German records of 2015 to 2026
+- When the retention is checked without and with an exit, and under a hold
+- Then the 2019 month and the 2015 export go; the bank data six years after the exit; nothing under a hold
+
+### S66 (R25)
+
+- Given Polish records and the neutral pack
+- When the retention is checked
+- Then exports after five years from the payment deadline's year, documentation ten years after the exit; nothing without country rules
 
 ### S72 (R18)
 

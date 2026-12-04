@@ -1,0 +1,14 @@
+{
+  "id": "de-26",
+  "obligations": [
+    "PD47"
+  ],
+  "title": "A month of May 2026 that no audit covered yet: kept until the end of 2032 (Lohnkonto)",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "close",
+    "date": "2026-05-31"
+  },
+  "expect": "2032-12-31"
+}

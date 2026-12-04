@@ -497,5 +497,14 @@
   "report_export_duplicate_number": "Nicht übertragen: die Personalnummer ist doppelt vergeben",
   "table_exit_code": "Austrittsschlüssel (ZUS)",
   "uploadPayslip": "Lohnabrechnung ablegen",
-  "releaseOn": "Freigegeben am"
+  "releaseOn": "Freigegeben am",
+  "monthClosedForAdvisor": "{month} von {name} ist abgeschlossen: die Dateien können erstellt werden",
+  "teams": "Lohnabrechnung und Beratung",
+  "payrollTeam": "Lohnabrechnung nur für diese Gesellschaft",
+  "payrollTeamHint": "Sie pflegen Stammdaten, schließen Monate ab und erstellen Dateien dieser Gesellschaft, sonst nichts.",
+  "advisors": "Steuerberatung oder Lohnbüro",
+  "advisorsHint": "Sie lesen abgeschlossene Monate und ihre Dateien und werden beim Abschluss benachrichtigt.",
+  "inviteAdvisor": "Per Adresse einladen",
+  "inviteAdvisorHint": "Jemand außerhalb des Arbeitsbereichs wird Gast und sieht nur abgeschlossene Monate und Dateien dieser Gesellschaft.",
+  "invite": "Einladen"
 }

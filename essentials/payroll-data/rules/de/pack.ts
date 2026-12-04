@@ -12,6 +12,12 @@ import table from './values.json'
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
 
+/** A period that applies to a record older than the table: its earliest row, which the law had before too (checked: the rows say "in force earlier"). */
+const yearsFor = (key: string, date: Day): number => {
+  const first = VALUES.filter((v) => v.key === key).map((v) => v.validFrom).sort()[0] ?? date
+  return values.get<number>(key, date < first ? first : date)
+}
+
 const RULES = ['de.PD16.limit-exceeded', 'de.PD16.below-limit', 'de.PD17.minimum-wage', 'de.PD21.outside-zone', 'de.PD21.in-zone', 'de.PD20.short-term-limit', 'de.PD43.above-threshold', 'de.PD11.minijob-sick', 'de.PD37.letter-u', 'de.PD4.hourly-sick'] as const
 
 const CATEGORIES: Category[] = [
@@ -210,10 +216,17 @@ const endOfYear = (year: number) => `${year}-12-31`
  */
 function retention({ record, facts, date }: { record: string; facts: Facts; date: Day }): Day | null {
   const kind = record as RecordClass
-  if (kind === 'export') return endOfYear(yearOf(date) + values.get<number>('de.records.taxVouchersYears', date))
-  if (kind === 'close') return endOfYear(yearOf(date) + values.get<number>('de.records.lohnkontoYears', date))
+  if (kind === 'export') return endOfYear(yearOf(date) + yearsFor('de.records.taxVouchersYears', date))
+  if (kind === 'close') {
+    const lohnkonto = endOfYear(yearOf(date) + yearsFor('de.records.lohnkontoYears', date))
+    // § 28f SGB IV: payroll records stay until the end of the year after the audit that covered them; an audit comes every
+    // four years (§ 28p SGB IV), so a month no audit covered yet stays at least five years past its year.
+    const audit = facts.settings.get<string>('de.lastAuditOn', date)
+    const afterAudit = audit && audit >= date ? endOfYear(yearOf(audit) + yearsFor('de.records.payrollAfterAuditYears', audit)) : endOfYear(yearOf(date) + 5)
+    return lohnkonto > afterAudit ? lohnkonto : afterAudit
+  }
   if (!facts.exit) return null
-  return endOfYear(yearOf(facts.exit) + values.get<number>('de.records.lohnkontoYears', facts.exit))
+  return endOfYear(yearOf(facts.exit) + yearsFor('de.records.lohnkontoYears', facts.exit))
 }
 
 export const dePack: PayrollPack = {

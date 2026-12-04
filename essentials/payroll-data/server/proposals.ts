@@ -5,7 +5,7 @@ import { quietly } from '../shared/hr'
 import { strings, type Key } from '../shared/strings'
 import { AREAS, type Values } from '../rules/fields'
 import { checkChange, isSelf, subjectOf, today, writeArea } from './master'
-import { conflict, forbidden, hasRole, notFound, type Ctx, type Rec } from './model'
+import { canPayroll, conflict, forbidden, hasRole, notFound, requireAnyPayroll, scopeOf, teamsOf, type Ctx, type Rec } from './model'
 
 type Line = { label: string; value: string; confidential?: boolean }
 type Step = { mode: 'all' | 'any'; sources: { type: 'person'; person: string }[] }
@@ -27,9 +27,10 @@ const fieldKey = (key: string) => `field_${key}` as Key
 const areaKey = (area: string) => `area_${area}` as Key
 
 /** Who confirms a person's change: the payroll roles and workspace admins, never the person themself. */
-export async function payrollPeople(ctx: Ctx, except: readonly (string | null | undefined)[] = []): Promise<string[]> {
+export async function payrollPeople(ctx: Ctx, except: readonly (string | null | undefined)[] = [], legalEntity?: string): Promise<string[]> {
   const [admins, payroll, everyone] = await Promise.all([ctx.access.members('payrollAdmin'), ctx.access.members('payroll'), ctx.people.list()])
-  const ids = [...admins.map((m) => m.userId), ...payroll.map((m) => m.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)]
+  const team = legalEntity ? (await scopeOf(ctx, legalEntity)).team : []
+  const ids = [...admins.map((m) => m.userId), ...payroll.map((m) => m.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id), ...team]
   return [...new Set(ids)].filter((id) => !except.includes(id))
 }
 
@@ -98,7 +99,7 @@ async function tell(ctx: Ctx, p: Rec<'proposals'>, key: 'proposalApplied' | 'pro
 export async function askAbout(ctx: Ctx, p: Rec<'proposals'>): Promise<void> {
   if (p.state !== 'open' || p.approval) return
   const t = strings.for(p.language)
-  const confirmers = await payrollPeople(ctx, [p.person])
+  const confirmers = await payrollPeople(ctx, [p.person], p.legalEntity)
   const fallback: Step[] | undefined = confirmers.length ? [{ mode: 'any', sources: confirmers.slice(0, MAX_SOURCES).map((person) => ({ type: 'person', person })) }] : undefined
   const asked = await quietly(
     () =>
@@ -155,6 +156,7 @@ export const proposeChange = defineAction(
       changes,
       language: strings.for(input.language ?? null).language,
       state: 'open',
+      team: (await scopeOf(ctx, s.entity.ref)).team,
       ...(input.document ? { document: input.document } : {}),
     })
     return { id: p.id, state: p.state }
@@ -176,9 +178,9 @@ export const decideProposal = defineAction(
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    if (!(await hasRole(ctx, 'payroll'))) throw forbidden('Only the payroll roles confirm changes')
     const p = await ctx.db.collection('proposals').get(input.proposal)
     if (!p) throw notFound('Proposed change')
+    if (!(await canPayroll(ctx, p.legalEntity))) throw forbidden('Only payroll of the legal entity confirms changes')
     if (p.person === ctx.user.id) throw forbidden('Nobody confirms their own change')
     if (p.state !== 'open') throw conflict('This change was decided already')
     if (p.approval) throw conflict('This change waits in the Approvals app; decide it there')
@@ -200,7 +202,7 @@ export const withdrawProposal = defineAction(
   async (input, ctx) => {
     const p = await ctx.db.collection('proposals').get(input.proposal)
     if (!p) throw notFound('Proposed change')
-    if (p.person !== ctx.user.id && !(await hasRole(ctx, 'payroll'))) throw forbidden('Only the person and the payroll roles withdraw a change')
+    if (p.person !== ctx.user.id && !(await canPayroll(ctx, p.legalEntity))) throw forbidden('Only the person and payroll of the legal entity withdraw a change')
     if (p.state !== 'open') return { id: p.id, state: p.state }
     const done = await ctx.db.collection('proposals').transition(p.id, 'withdraw', { data: { decidedAt: new Date().toISOString(), decidedBy: ctx.user.id, note: input.note ?? null } })
     return { id: done.id, state: done.state }
@@ -217,8 +219,10 @@ export const openProposals = defineAction(
     output: { items: f.json({ required: true }) },
   },
   async (_input, ctx) => {
-    if (!(await hasRole(ctx, 'payroll'))) throw forbidden('Only the payroll roles read proposed changes of others')
-    const open = await ctx.db.collection('proposals').list({ where: { state: 'open' }, limit: 500 })
+    await requireAnyPayroll(ctx)
+    const all = await hasRole(ctx, 'payroll')
+    const mine = all ? [] : (await teamsOf(ctx)).payroll
+    const open = (await ctx.db.collection('proposals').list({ where: { state: 'open' }, limit: 500 })).filter((p) => all || mine.includes(p.legalEntity))
     return {
       items: open
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))

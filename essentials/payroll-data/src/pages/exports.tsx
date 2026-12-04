@@ -81,8 +81,10 @@ function Parts({ entity }: { entity: Entity }) {
 /** The files of a legal entity's month for the tax advisor or the accounting office (P9). */
 export function ExportsPage() {
   const { t, locale } = useT()
-  const { payroll, admin } = useRoles()
-  const entities = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
+  const { payroll, admin, advisorOf } = useRoles()
+  const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
+  // An advisor, also a guest, does not read HR Core: their legal entities come from the teams naming them.
+  const entities = { data: { items: payroll ? (listed.data?.items ?? []) : advisorOf.map((a) => ({ ref: a.legalEntity, name: a.name, country: a.country, rules: 'no-rules', categories: [], employerFields: [], locations: [] }) as Entity) } }
   const [chosen, setChosen] = useState<string | null>(null)
   const [month, setMonth] = useState(lastMonth())
   const entity = (entities.data?.items ?? []).find((e) => e.ref === chosen) ?? entities.data?.items[0]
@@ -122,7 +124,7 @@ export function ExportsPage() {
         ) : (
           <EmptyState icon="download" title={t('noExports')} />
         )}
-        {entity && <Mappings entity={entity} />}
+        {entity && payroll && <Mappings entity={entity} />}
         {entity && admin && <Parts entity={entity} />}
       </Stack>
     </Page>

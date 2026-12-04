@@ -6,7 +6,7 @@ import { strings } from '../shared/strings'
 import { isMonth } from '../shared/close'
 import { isDay } from '../rules/core'
 import { subjectOf, today } from './master'
-import { invalid, requirePayroll, type Ctx, type Rec } from './model'
+import { invalid, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
 
 /** Makes a payslip readable to its person and tells them, in their language. */
 async function release(ctx: Ctx, p: Rec<'payslips'>): Promise<void> {
@@ -32,13 +32,13 @@ export const uploadPayslip = defineAction(
     output: { id: f.string({ required: true }), released: f.boolean({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
     if (!isMonth(input.month)) throw invalid('month: YYYY-MM')
     const releaseOn = input.releaseOn ?? today()
     if (!isDay(releaseOn)) throw invalid('releaseOn: a day as YYYY-MM-DD')
     const s = await subjectOf(ctx, input.employment)
+    await requirePayrollFor(ctx, s.entity.ref)
     if (!s.employee?.account) throw invalid('The person has no account to read the payslip with')
-    const made = await ctx.db.collection('payslips').insert({ person: s.employee.account, employment: s.employment.ref, legalEntity: s.entity.ref, month: input.month, file: input.file as never, releaseOn })
+    const made = await ctx.db.collection('payslips').insert({ person: s.employee.account, employment: s.employment.ref, legalEntity: s.entity.ref, month: input.month, file: input.file as never, releaseOn, team: (await scopeOf(ctx, s.entity.ref)).team })
     if (releaseOn <= today()) await release(ctx, made)
     return { id: made.id, released: releaseOn <= today() }
   },

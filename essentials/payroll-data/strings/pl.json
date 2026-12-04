@@ -497,5 +497,14 @@
   "report_export_duplicate_number": "Nie wysłano: numer ewidencyjny użyty dwukrotnie",
   "table_exit_code": "Kod wyrejestrowania (ZUS)",
   "uploadPayslip": "Dodaj pasek wynagrodzenia",
-  "releaseOn": "Udostępniony w dniu"
+  "releaseOn": "Udostępniony w dniu",
+  "monthClosedForAdvisor": "{month} dla {name} jest zamknięty: można przygotować pliki",
+  "teams": "Płace i doradcy",
+  "payrollTeam": "Płace tylko dla tego podmiotu",
+  "payrollTeamHint": "Prowadzą dane, zamykają miesiące i tworzą pliki tylko tego podmiotu.",
+  "advisors": "Doradca podatkowy lub biuro rachunkowe",
+  "advisorsHint": "Czytają zamknięte miesiące i ich pliki oraz dostają powiadomienie o zamknięciu.",
+  "inviteAdvisor": "Zaproś przez adres",
+  "inviteAdvisorHint": "Osoba spoza obszaru roboczego zostaje gościem i widzi tylko zamknięte miesiące i pliki tego podmiotu.",
+  "invite": "Zaproś"
 }

@@ -9,7 +9,7 @@ import { addDays } from '../rules/core'
 import { checkValues, type Values } from '../rules/fields'
 import { payrollPackFor } from '../rules/registry'
 import { legalEntityByRef, today } from './master'
-import { conflict, forbidden, hasRole, invalid, notFound, requirePayroll, type Ctx, type Rec } from './model'
+import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
 import { payrollPeople } from './proposals'
 import { collect, type Collected } from './sources'
 
@@ -169,13 +169,19 @@ export const monthOverview = defineAction(
     title: 'A legal entity’s month for payroll',
     description:
       'The month close of one legal entity (P8, section 9): its state, and per person on payroll the checklist (errors keep a person out of the export, warnings may be passed with a reason), base pay, the pro rata hint, absences, Time’s month and corrections to earlier closed months; key figures (people, starters, leavers, base pay per currency). Open months are computed from HR Core, Leave and Time now; closed ones show what was frozen. Payroll roles only.',
+    api: true,
     effect: 'read',
     input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), month: f.string({ required: true, maxLength: 7, label: 'Month' }) },
     output: { data: f.json({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
     const month = checkMonth(input.month)
+    // The advisor reads a closed month as it was frozen; open months are payroll's.
+    if (!(await canPayroll(ctx, input.legalEntity))) {
+      const c = (await isAdvisor(ctx, input.legalEntity)) ? await closeOf(ctx, input.legalEntity, month) : null
+      if (!c || c.state !== 'closed') throw forbidden('Only payroll of this legal entity reads an open month')
+      return { data: { state: c.state, close: c, people: await frozen(ctx, c), keyFigures: { people: c.people ?? 0, blocked: c.blocked ?? 0, starters: c.starters ?? 0, leavers: c.leavers ?? 0, totals: c.totals ?? {} }, canReopen: false } }
+    }
     const entity = await entityOf(ctx, input.legalEntity)
     const c = await closeOf(ctx, entity.ref, month)
     if (c && c.state !== 'open') {
@@ -193,6 +199,7 @@ export const personMonth = defineAction(
     title: 'One person’s month for payroll',
     description:
       'Everything payroll gets about one person in a month: master data in force, base pay and components, the pro rata hint, Leave’s absences, Time’s month, the checklist and corrections; frozen once the month is closed. The payroll roles; the person reads what was handed over about them once closed (PL82).',
+    api: true,
     effect: 'read',
     input: {
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
@@ -203,7 +210,7 @@ export const personMonth = defineAction(
   },
   async (input, ctx) => {
     const month = checkMonth(input.month)
-    const payroll = await hasRole(ctx, 'payroll')
+    const payroll = await canPayroll(ctx, input.legalEntity)
     if (!payroll) {
       // The person reads only what a close froze about them: the figures are their own records.
       const [row] = (await ctx.db.collection('figures').list({ where: { legalEntity: input.legalEntity, month, kind: 'month', employment: input.employment }, limit: 5 })).filter((r) => !r.superseded)
@@ -227,6 +234,14 @@ export const personMonth = defineAction(
   },
 )
 
+/** Tells the legal entity's tax advisor or accounting office that a month is closed and its files can be made (section 10). */
+async function tellAdvisors(ctx: Ctx, c: Rec<'closes'>): Promise<void> {
+  const to = [...(c.advisors ?? [])]
+  if (!to.length) return
+  const { [strings.source]: en, ...others } = strings.byLanguage('monthClosedForAdvisor', { name: c.name ?? '', month: c.month })
+  await quietly(() => ctx.notify({ to, title: en ?? '', translations: Object.fromEntries(Object.entries(others).map(([l, title]) => [l, { title }])), path: '/exports', key: `closed:${c.id}:${c.closedAt ?? ''}`, record: { collection: 'closes', id: c.id } }), null)
+}
+
 export const answerAbsence = defineAction(
   app,
   {
@@ -244,7 +259,7 @@ export const answerAbsence = defineAction(
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
+    await requirePayrollFor(ctx, input.legalEntity)
     const month = checkMonth(input.month)
     const view = await live(ctx, await entityOf(ctx, input.legalEntity), month, false)
     const a = view.people.find((p) => p.employment === input.employment)?.absences.find((x) => x.absence === input.absence)
@@ -256,7 +271,7 @@ export const answerAbsence = defineAction(
     if (checked.issues.length) throw invalid('Some answers are not valid', checked.issues)
     const answers = ctx.db.collection('answers')
     const [row] = await answers.list({ where: { legalEntity: input.legalEntity, absence: input.absence }, limit: 1 })
-    const data = { legalEntity: input.legalEntity, employment: input.employment, absence: input.absence, category: a.category, values: { ...((row?.values ?? {}) as Values), ...checked.values } }
+    const data = { legalEntity: input.legalEntity, employment: input.employment, absence: input.absence, category: a.category, values: { ...((row?.values ?? {}) as Values), ...checked.values }, team: (await scopeOf(ctx, input.legalEntity)).team }
     const saved = row ? await answers.update(row.id, data, { expectedVersion: row.version }) : await answers.insert(data)
     return { id: saved.id }
   },
@@ -282,7 +297,7 @@ export const reviewPerson = defineAction(
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
+    await requirePayrollFor(ctx, input.legalEntity)
     const month = checkMonth(input.month)
     const c = await closeOf(ctx, input.legalEntity, month)
     if (c && c.state !== 'open') throw conflict('The month is closed; reopen it first')
@@ -299,7 +314,7 @@ export const reviewPerson = defineAction(
     let passed = ((row?.passed ?? []) as Passed[]).filter((p) => p.rule !== input.pass && p.rule !== input.unpass)
     if (input.pass) passed = [...passed, { rule: input.pass, reason: input.reason!.trim(), by: ctx.user.id, at: new Date().toISOString() }]
     const hours = input.hours === undefined ? { hours: row?.hours ?? null, hoursReason: row?.hoursReason ?? null } : input.hours === null ? { hours: null, hoursReason: null } : { hours: input.hours, hoursReason: input.reason!.trim() }
-    const data = { legalEntity: input.legalEntity, month, employment: input.employment, passed, note: input.note === undefined ? (row?.note ?? null) : input.note?.trim() || null, ...hours }
+    const data = { legalEntity: input.legalEntity, month, employment: input.employment, passed, note: input.note === undefined ? (row?.note ?? null) : input.note?.trim() || null, ...hours, team: (await scopeOf(ctx, input.legalEntity)).team }
     const saved = row ? await reviews.update(row.id, data, { expectedVersion: row.version }) : await reviews.insert(data)
     return { id: saved.id }
   },
@@ -308,8 +323,9 @@ export const reviewPerson = defineAction(
 /** Writes the frozen figures of a close: one row per person, and a correction row per earlier month a change was reported for. */
 async function freeze(ctx: Ctx, c: Rec<'closes'>, view: MonthView): Promise<void> {
   const rows = ctx.db.collection('figures')
+  const scope = await scopeOf(ctx, view.entity.ref)
   for (const p of view.people) {
-    const base = { close: c.id, legalEntity: view.entity.ref, month: view.month, employment: p.employment, person: p.person, employee: p.employee, name: p.name.slice(0, 200), personnelNumber: p.personnelNumber }
+    const base = { close: c.id, legalEntity: view.entity.ref, month: view.month, employment: p.employment, person: p.person, employee: p.employee, name: p.name.slice(0, 200), personnelNumber: p.personnelNumber, team: scope.team, advisors: scope.advisors }
     if (!p.checks.some((x) => x.rule === 'core.correction-only')) {
       await rows.insert({ ...base, forMonth: view.month, kind: 'month', values: p.figures as unknown as Record<string, unknown>, checks: p.checks, blocked: p.blocked, corrections: p.corrections })
     }
@@ -336,7 +352,7 @@ export const closeMonth = defineAction(
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
+    await requirePayrollFor(ctx, input.legalEntity)
     const month = checkMonth(input.month)
     const entity = await entityOf(ctx, input.legalEntity)
     if (lastOf(month) > addDays(today(), 31)) throw invalid('month: at most the coming month can be closed')
@@ -344,7 +360,7 @@ export const closeMonth = defineAction(
     if (c && c.state !== 'open') throw conflict('This month is closed or waits for approval')
     const view = await live(ctx, entity, month)
     const figures = keyFigures(view)
-    if (!c) c = await ctx.db.collection('closes').insert({ legalEntity: entity.ref, name: entity.name.slice(0, 200), country: entity.country, month, state: 'open' })
+    if (!c) c = await ctx.db.collection('closes').insert({ legalEntity: entity.ref, name: entity.name.slice(0, 200), country: entity.country, month, state: 'open', ...(await scopeOf(ctx, entity.ref)) })
     // A reopened month keeps what it froze before, marked as superseded.
     for (const old of await ctx.db.collection('figures').list({ where: { close: c.id }, limit: 5000 })) if (!old.superseded) await ctx.db.collection('figures').update(old.id, { superseded: true })
     await freeze(ctx, c, view)
@@ -358,6 +374,7 @@ export const closeMonth = defineAction(
       }
     }
     const done = await ctx.db.collection('closes').transition(c.id, 'close', { data: { ...data, closedAt: new Date().toISOString(), closedBy: ctx.user.id } })
+    await tellAdvisors(ctx, done)
     return { id: done.id, state: done.state }
   },
 )
@@ -407,7 +424,7 @@ export const reopenMonth = defineAction(
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
+    await requirePayrollFor(ctx, input.legalEntity)
     const month = checkMonth(input.month)
     if (!input.reason.trim()) throw invalid('reason: why the month is reopened')
     const c = await closeOf(ctx, input.legalEntity, month)
@@ -423,12 +440,13 @@ export const closeList = defineAction(
   {
     title: 'Months of a legal entity',
     description: 'The last thirteen months of a legal entity with their state (open, waiting for approval, closed), people held back and when they closed: the start page of the month close. Payroll roles only.',
+    api: true,
     effect: 'read',
     input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }) },
     output: { items: f.json({ required: true }) },
   },
   async (input, ctx) => {
-    await requirePayroll(ctx)
+    if (!(await canPayroll(ctx, input.legalEntity)) && !(await isAdvisor(ctx, input.legalEntity))) throw forbidden('Only payroll and the advisors of this legal entity read its months')
     const rows = await ctx.db.collection('closes').list({ where: { legalEntity: input.legalEntity }, limit: 500 })
     const now = today().slice(0, 7)
     const items = []
@@ -457,7 +475,7 @@ export const closeApproved = defineTrigger(
   async (event, ctx) => {
     if (event.kind !== 'contract') return
     const found = await closeOfApproval(ctx, event.ref)
-    if (found) await ctx.db.collection('closes').transition(found.c.id, 'approve', { data: { closedAt: new Date().toISOString(), closedBy: found.by } })
+    if (found) await tellAdvisors(ctx, await ctx.db.collection('closes').transition(found.c.id, 'approve', { data: { closedAt: new Date().toISOString(), closedBy: found.by } }))
   },
 )
 
@@ -488,7 +506,7 @@ export const remindClose = defineTrigger(
       if ((await closeOf(ctx, le, month))?.state === 'closed') continue
       const name = rows.find((r) => r.legalEntity === le && r.name)?.name ?? ''
       const { [strings.source]: en, ...others } = strings.byLanguage('remindClose', { name, month })
-      const record = (await closeOf(ctx, le, month)) ?? (await ctx.db.collection('closes').insert({ legalEntity: le, name, month, state: 'open' }))
+      const record = (await closeOf(ctx, le, month)) ?? (await ctx.db.collection('closes').insert({ legalEntity: le, name, month, state: 'open', ...(await scopeOf(ctx, le)) }))
       await quietly(() => ctx.notify({ to, title: en ?? '', translations: Object.fromEntries(Object.entries(others).map(([l, title]) => [l, { title }])), path: '/months', key: `remind:${le}:${month}`, record: { collection: 'closes', id: record.id } }), null)
     }
   },

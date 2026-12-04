@@ -300,8 +300,10 @@
   {
     "id": "PD47",
     "title": "Payroll records until after the last audit (§ 28f SGB IV)",
-    "carriedBy": "payroll-data",
-    "reason": "The date of the last audit per legal entity"
+    "carriedBy": "pack",
+    "functions": [
+      "retention"
+    ]
   },
   {
     "id": "PD48",

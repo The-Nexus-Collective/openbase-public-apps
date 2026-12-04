@@ -297,7 +297,7 @@
     "id": "PL92",
     "title": "PPK declarations kept",
     "carriedBy": "payroll-data",
-    "reason": "With the employee documentation until the lawyer says otherwise"
+    "reason": "With the employee documentation until the lawyer says otherwise. Built (OPEN-197 step 6): PPK statements are the `statement` class, kept with the employee documentation"
   },
   {
     "id": "PL32",

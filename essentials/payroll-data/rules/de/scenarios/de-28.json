@@ -1,0 +1,22 @@
+{
+  "id": "de-28",
+  "obligations": [
+    "PD47"
+  ],
+  "title": "An audit in 2033 that covered the month: kept until the end of 2034",
+  "fn": "retention",
+  "facts": {
+    "settings": [
+      {
+        "key": "de.lastAuditOn",
+        "value": "2033-06-01",
+        "validFrom": "2026-01-01"
+      }
+    ]
+  },
+  "input": {
+    "record": "close",
+    "date": "2026-05-31"
+  },
+  "expect": "2034-12-31"
+}

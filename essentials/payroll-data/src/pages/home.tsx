@@ -6,6 +6,7 @@ import { categoryKey } from '../../shared/strings'
 import { RULES_TEXT, useRoles, useT, type RulesState } from '../i18n'
 import type { FieldDef } from '../../rules/fields'
 import { MePage } from './me'
+import { ExportsPage } from './exports'
 
 export type Entity = LegalEntity & { rules: RulesState; categories: string[]; employerFields: FieldDef[]; locations: { ref: string; name: string }[] }
 
@@ -23,10 +24,11 @@ export function ReviewBanner({ entities }: { entities: Entity[] }) {
 
 export function HomePage() {
   const { t } = useT()
-  const { payroll, loading } = useRoles()
+  const { payroll, advisorOf, loading } = useRoles()
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   const entities = listed.data?.items ?? []
-  // Everyone else sees their own payroll data here (P10).
+  // The tax advisor or accounting office works on the files; everyone else sees their own payroll data here (P10).
+  if (!loading && !payroll && advisorOf.length) return <ExportsPage />
   if (!loading && !payroll) return <MePage />
   return (
     <Page title={t('appName')} subtitle={t('homeHint')} icon="banknote">

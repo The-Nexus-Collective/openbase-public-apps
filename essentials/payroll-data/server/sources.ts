@@ -148,6 +148,8 @@ export async function holidayHoursOf(ctx: Ctx, employment: string, from: string,
 /** The facts the pack reads of an employment: its dates, relationship and working time from HR Core. */
 export async function factsOf(ctx: Ctx, e: Employment, entity: LegalEntity, records: readonly { area: string; validFrom: string; values?: Values | null }[]): Promise<Facts> {
   const wt = await listAll(ctx, 'working-time@1', { employment: e.ref }, 100)
+  // The legal entity's last social security audit (PD47) is a setting the German retention reads.
+  const audits = (await ctx.db.collection('employers').list({ where: { legalEntity: entity.ref }, limit: 200 })).filter((r) => typeof (r.values as Values | null)?.lastAuditOn === 'string').map((r) => ({ key: 'de.lastAuditOn', value: (r.values as Values).lastAuditOn as string, validFrom: r.validFrom }))
   return {
     employment: e.ref,
     legalEntity: entity.ref,
@@ -170,7 +172,7 @@ export async function factsOf(ctx: Ctx, e: Employment, entity: LegalEntity, reco
     // A Polish employment first started before 2019 without ZUS OSW and RIA keeps its file 50 years (PL32): HR marks it in the category area.
     flags: valuesOn(records, 'category', e.startDate ?? '2000-01-01')?.values?.records50Years === true ? [{ kind: 'records-50-years', from: e.startDate ?? '2000-01-01', to: null }] : [],
     previous: {},
-    settings: createSettings([]),
+    settings: createSettings(audits),
   }
 }
 

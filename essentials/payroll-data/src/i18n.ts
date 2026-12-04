@@ -1,4 +1,4 @@
-import { useMe } from '@openbase/app-sdk/react'
+import { useMe, useReadAction } from '@openbase/app-sdk/react'
 import { notify, useStrings } from '@openbase/app-sdk/ui'
 import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
@@ -25,11 +25,25 @@ export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolea
   }
 }
 
-/** The signed-in person's payroll roles: workspace admins have both. */
-export function useRoles(): { admin: boolean; payroll: boolean; me: string | null; loading: boolean } {
-  const { user, access } = useMe(app)
-  const admin = Boolean(access?.isAdmin || access?.roles.includes('payrollAdmin'))
-  return { admin, payroll: admin || Boolean(access?.roles.includes('payroll')), me: user?.id ?? null, loading: access === null }
+export type TeamOf = { legalEntity: string; name: string; country: string | null; kind: 'payroll' | 'advisor' }
+
+/**
+ * What the signed-in person does here: payroll admin, payroll for every
+ * legal entity, payroll for some (their teams), or advisor of some.
+ */
+export function useRoles(): { admin: boolean; payroll: boolean; allEntities: boolean; advisorOf: TeamOf[]; me: string | null; loading: boolean } {
+  const { user } = useMe(app)
+  const res = useReadAction<{ admin: boolean; payroll: boolean; teams: TeamOf[] }>(app, 'myAccess', {}, { collections: ['teams'] })
+  const d = res.data
+  const teams = d?.teams ?? []
+  return {
+    admin: Boolean(d?.admin),
+    allEntities: Boolean(d?.payroll),
+    payroll: Boolean(d?.payroll) || teams.some((x) => x.kind === 'payroll'),
+    advisorOf: teams.filter((x) => x.kind === 'advisor'),
+    me: user?.id ?? null,
+    loading: !d,
+  }
 }
 
 export function formatDate(iso: string | null | undefined, locale: string): string {

@@ -12,6 +12,12 @@ import table from './values.json'
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
 
+/** A period that applies to a record older than the table: its earliest row, which the law had before too (checked: the rows say "in force earlier"). */
+const yearsFor = (key: string, date: Day): number => {
+  const first = VALUES.filter((v) => v.key === key).map((v) => v.validFrom).sort()[0] ?? date
+  return values.get<number>(key, date < first ? first : date)
+}
+
 const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly', 'pl.PL74.re-enrolment'] as const
 
 const CATEGORIES: Category[] = [{ key: 'pl.employment' }, { key: 'pl.mandate' }, { key: 'pl.specific-task' }]
@@ -111,7 +117,7 @@ const flagOn = (flags: readonly Flag[], kind: string, day: Day) => flags.some((f
  * deadline, which falls in the next month (PL91).
  */
 function retention({ record, facts, date }: { record: string; facts: Facts; date: Day }): Day | null {
-  if ((record as RecordClass) === 'export') return `${yearOf(addMonths(date, 1)) + values.get<number>('pl.records.taxYears', date)}-12-31`
+  if ((record as RecordClass) === 'export') return `${yearOf(addMonths(date, 1)) + yearsFor('pl.records.taxYears', date)}-12-31`
   if (!facts.exit) return null
   const key = flagOn(facts.flags, 'records-50-years', facts.start) ? 'pl.records.retentionYearsLong' : 'pl.records.retentionYears'
   return `${yearOf(facts.exit) + values.get<number>(key, facts.exit < '2019-01-01' ? '2019-01-01' : facts.exit)}-12-31`

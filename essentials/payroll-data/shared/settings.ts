@@ -48,3 +48,7 @@ export const FIGURE_KINDS = ['month', 'correction'] as const
 
 export const EXPORT_KINDS = ['readable', 'month-file', 'people', 'absences', 'hours', 'pay', 'datev-lodas'] as const
 export const EXPORT_STATUSES = ['draft', 'final', 'updated'] as const
+
+/** Payroll for one legal entity only, and its tax advisor or accounting office (section 13). */
+export const TEAM_KINDS = ['payroll', 'advisor'] as const
+export type TeamKind = (typeof TEAM_KINDS)[number]

@@ -7,7 +7,8 @@
         "read": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "write": [
           "role:payrollAdmin",
@@ -17,6 +18,11 @@
       "writes": "actions",
       "classification": "internal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
         "legalEntity": {
           "type": "string",
           "required": true,
@@ -110,23 +116,31 @@
           "owner",
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "write": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "sensitive": [
           "owner",
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ]
       },
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
         "person": {
           "type": "person",
           "label": "Person",
@@ -233,24 +247,32 @@
           "owner",
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "write": [
           "owner",
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "sensitive": [
           "owner",
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ]
       },
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
         "person": {
           "type": "person",
           "required": true,
@@ -367,7 +389,8 @@
             "by": [
               "role:payrollAdmin",
               "role:payroll",
-              "app"
+              "app",
+              "field:team"
             ],
             "sets": [
               "decidedBy",
@@ -385,7 +408,8 @@
             "by": [
               "role:payrollAdmin",
               "role:payroll",
-              "app"
+              "app",
+              "field:team"
             ],
             "sets": [
               "decidedBy",
@@ -403,7 +427,8 @@
               "owner",
               "role:payrollAdmin",
               "role:payroll",
-              "app"
+              "app",
+              "field:team"
             ],
             "sets": [
               "decidedBy",
@@ -420,7 +445,8 @@
             "by": [
               "role:payrollAdmin",
               "role:payroll",
-              "app"
+              "app",
+              "field:team"
             ],
             "sets": [
               "decidedAt",
@@ -439,7 +465,9 @@
         "read": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team",
+          "field:advisors"
         ],
         "write": [
           "role:payrollAdmin",
@@ -449,6 +477,16 @@
       "writes": "actions",
       "classification": "internal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
+        "advisors": {
+          "type": "people",
+          "label": "Advisors of this legal entity",
+          "description": "The tax advisor or accounting office of the record’s legal entity; kept by Payroll data."
+        },
         "legalEntity": {
           "type": "string",
           "required": true,
@@ -521,17 +559,30 @@
         "read": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team",
+          "field:advisors"
         ],
         "write": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ]
       },
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
+        "advisors": {
+          "type": "people",
+          "label": "Advisors of this legal entity",
+          "description": "The tax advisor or accounting office of the record’s legal entity; kept by Payroll data."
+        },
         "legalEntity": {
           "type": "string",
           "required": true,
@@ -648,7 +699,8 @@
             "by": [
               "role:payrollAdmin",
               "role:payroll",
-              "app"
+              "app",
+              "field:team"
             ],
             "sets": [
               "closedAt",
@@ -671,7 +723,8 @@
             "by": [
               "role:payrollAdmin",
               "role:payroll",
-              "app"
+              "app",
+              "field:team"
             ],
             "sets": [
               "approval",
@@ -720,7 +773,8 @@
             "by": [
               "role:payrollAdmin",
               "role:payroll",
-              "app"
+              "app",
+              "field:team"
             ],
             "sets": [
               "reopenReason",
@@ -748,23 +802,39 @@
           "owner",
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team",
+          "field:advisors"
         ],
         "write": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team",
+          "field:advisors"
         ],
         "sensitive": [
           "owner",
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team",
+          "field:advisors"
         ]
       },
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
+        "advisors": {
+          "type": "people",
+          "label": "Advisors of this legal entity",
+          "description": "The tax advisor or accounting office of the record’s legal entity; kept by Payroll data."
+        },
         "close": {
           "type": "ref",
           "collection": "closes",
@@ -854,7 +924,10 @@
         }
       },
       "guarantees": {
-        "reads": "logged"
+        "reads": "logged",
+        "retention": {
+          "years": 5
+        }
       }
     },
     "reviews": {
@@ -863,17 +936,24 @@
         "read": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "write": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ]
       },
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
         "legalEntity": {
           "type": "string",
           "required": true,
@@ -932,22 +1012,30 @@
         "read": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "write": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "sensitive": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ]
       },
       "writes": "actions",
       "classification": "sensitive",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
         "legalEntity": {
           "type": "string",
           "required": true,
@@ -991,17 +1079,31 @@
         "read": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team",
+          "field:advisors"
         ],
         "write": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team",
+          "field:advisors"
         ]
       },
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
+        "advisors": {
+          "type": "people",
+          "label": "Advisors of this legal entity",
+          "description": "The tax advisor or accounting office of the record’s legal entity; kept by Payroll data."
+        },
         "legalEntity": {
           "type": "string",
           "required": true,
@@ -1088,6 +1190,11 @@
           "label": "Report lines",
           "description": "[{ personnelNumber, name, level, code, data }]: not sent, dropped, unmapped, to note."
         }
+      },
+      "guarantees": {
+        "retention": {
+          "years": 5
+        }
       }
     },
     "mappings": {
@@ -1096,17 +1203,30 @@
         "read": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team",
+          "field:advisors"
         ],
         "write": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ]
       },
       "writes": "actions",
       "classification": "internal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
+        "advisors": {
+          "type": "people",
+          "label": "Advisors of this legal entity",
+          "description": "The tax advisor or accounting office of the record’s legal entity; kept by Payroll data."
+        },
         "legalEntity": {
           "type": "string",
           "required": true,
@@ -1160,17 +1280,24 @@
           "field:reader",
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ],
         "write": [
           "role:payrollAdmin",
           "role:payroll",
-          "app"
+          "app",
+          "field:team"
         ]
       },
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "team": {
+          "type": "people",
+          "label": "Payroll for this legal entity",
+          "description": "People named for payroll of the record’s legal entity only; kept by Payroll data."
+        },
         "person": {
           "type": "person",
           "required": true,
@@ -1215,6 +1342,99 @@
       "guarantees": {
         "reads": "logged"
       }
+    },
+    "teams": {
+      "label": "Payroll teams",
+      "access": {
+        "read": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app",
+          "field:people"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "payroll",
+            "advisor"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "people": {
+          "type": "people",
+          "label": "People"
+        }
+      },
+      "unique": [
+        [
+          "legalEntity",
+          "kind"
+        ]
+      ],
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "holds": {
+      "label": "Retention holds",
+      "access": {
+        "read": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "note": {
+          "type": "text",
+          "required": true,
+          "maxLength": 1000,
+          "label": "Why"
+        },
+        "until": {
+          "type": "date",
+          "label": "Until",
+          "description": "Empty while it lasts."
+        }
+      }
     }
   },
   "roles": {
@@ -1225,7 +1445,7 @@
     },
     "payroll": {
       "label": "Payroll",
-      "description": "Keeps payroll master data, closes months and makes the exports."
+      "description": "Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office."
     }
   },
   "actions": {
@@ -1261,9 +1481,17 @@
       "effect": "write",
       "description": "Sets which parts the readable export of a legal entity carries and in which order (job, master, personal, pay, absences, time, exit, corrections, checks), from a day on. Payroll admins only."
     },
+    "holdRecords": {
+      "effect": "write",
+      "description": "Puts a hold on an employment’s payroll records (a dispute, an audit): nothing of it is deleted while the hold lasts, whatever the retention says (section 13). Payroll admins only."
+    },
     "insuranceFact": {
       "effect": "read",
       "description": "payroll-facts@1 insurance: how the person of an employment is health insured on a day (statutory, private, other or unknown), never the insurer or a number (P6). For Leave, which asks for paper sick notes only where no eAU comes."
+    },
+    "inviteAdvisor": {
+      "effect": "write",
+      "description": "Invites someone by their address as the advisor of one legal entity (P9, ADR 0021): a guest outside the workspace gets one invitation mail and reads only that legal entity’s closed months, figures and files; a member with that address is named without a mail. Payroll admins only."
     },
     "lawValues": {
       "effect": "read",
@@ -1272,6 +1500,10 @@
     "legalEntityList": {
       "effect": "read",
       "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) the payroll categories of its country and the employer numbers it keeps."
+    },
+    "listExports": {
+      "effect": "read",
+      "description": "The files made for a legal entity, newest first, each with month, kind, status (draft, final, updated), people and held back, the file and the report to download: for a payroll provider or the accounting office’s program reading by key. Payroll of the legal entity and its advisors."
     },
     "makeExport": {
       "effect": "write",
@@ -1288,6 +1520,10 @@
     "monthOverview": {
       "effect": "read",
       "description": "The month close of one legal entity (P8, section 9): its state, and per person on payroll the checklist (errors keep a person out of the export, warnings may be passed with a reason), base pay, the pro rata hint, absences, Time’s month and corrections to earlier closed months; key figures (people, starters, leavers, base pay per currency). Open months are computed from HR Core, Leave and Time now; closed ones show what was frozen. Payroll roles only."
+    },
+    "myAccess": {
+      "effect": "read",
+      "description": "Whether the caller is a payroll admin or has the payroll role, and the legal entities they do payroll for or advise, by name; the screens show what fits."
     },
     "myPayrollData": {
       "effect": "read",
@@ -1332,6 +1568,10 @@
     "saveSettings": {
       "effect": "write",
       "description": "Saves a legal entity’s payroll settings from a day on: relationships not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder, four eyes for the close through the Approvals app, and how the pro rata hint divides pay (P7). The same day again replaces that row. Payroll admins only."
+    },
+    "saveTeam": {
+      "effect": "write",
+      "description": "Names who does payroll for one legal entity only (`payroll`), or who is its tax advisor or accounting office (`advisor`: reads its closed months and their figures, makes their files, is told when a month closes). Replaces the list. The platform scopes them by the records of that legal entity. Payroll admins only."
     },
     "uploadPayslip": {
       "effect": "write",
@@ -1571,6 +1811,43 @@
       "enforcedBy": [
         "uploadPayslip",
         "payslips.access"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "Payroll admins name people who do payroll for one legal entity only, and its tax advisor or accounting office (members, or guests invited by address); Payroll data stamps them on every record of that legal entity, so the platform lets them reach only it. Advisors read closed months, their figures and files, make files of closed months and are told when a month closes.",
+      "enforcedBy": [
+        "saveTeam",
+        "inviteAdvisor",
+        "myAccess",
+        "teams.access",
+        "records.access",
+        "closes.access",
+        "figures.access",
+        "exports.access"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "Each record class is kept as long as the country pack says from the day it concerns (master data and statements after the exit, a month's figures, exports as tax vouchers) and deleted nightly after; never under a hold; never without country rules. Figures and exports are kept five years at least by the platform.",
+      "enforcedBy": [
+        "holdRecords",
+        "holds.access",
+        "figures.access"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "The reads a payroll provider or the accounting office's program needs are offered by API key, running as the key's person: legal entities, law values, master data, the people on payroll, the months, a month and a person's month, the files.",
+      "enforcedBy": [
+        "listExports",
+        "monthOverview",
+        "personMonth",
+        "closeList",
+        "masterData",
+        "payrollPeople",
+        "legalEntityList",
+        "lawValues"
       ]
     }
   ],
@@ -2239,6 +2516,74 @@
       "given": "the employee's employment",
       "when": "the employee files a payslip, and HR files one for a wrong month",
       "then": "both are refused"
+    },
+    {
+      "id": "S61",
+      "rule": "R24",
+      "covers": [
+        "saveTeam",
+        "myAccess",
+        "legalEntityList",
+        "saveMasterData",
+        "monthOverview"
+      ],
+      "expect": "refused",
+      "given": "the manager without a payroll role",
+      "when": "a payroll person names them, then a payroll admin names them for the German legal entity",
+      "then": "the first is refused; then they see only the German legal entity, its records, and work on it, while Poland is refused"
+    },
+    {
+      "id": "S62",
+      "rule": "R24",
+      "covers": [
+        "inviteAdvisor",
+        "monthOverview",
+        "makeExport",
+        "listExports",
+        "closeMonth"
+      ],
+      "expect": "refused",
+      "given": "the accounting office invited as a guest for the German legal entity",
+      "when": "it reads an open month, makes a file of it, then of the closed month, lists files, reads Poland and master data",
+      "then": "the open month and its file are refused; the closed month and its file work; Poland and master data are refused"
+    },
+    {
+      "id": "S63",
+      "rule": "R25",
+      "covers": [
+        "holdRecords"
+      ],
+      "expect": "refused",
+      "given": "an employment's records",
+      "when": "a payroll person and an empty reason hold them, a payroll admin holds them, the purge runs",
+      "then": "the first two are refused; the records stay"
+    },
+    {
+      "id": "S64",
+      "rule": "R26",
+      "covers": [],
+      "expect": "allowed",
+      "given": "the app's actions",
+      "when": "their API flags are read",
+      "then": "the reads carry api, the writes do not"
+    },
+    {
+      "id": "S65",
+      "rule": "R25",
+      "covers": [],
+      "expect": "allowed",
+      "given": "German records of 2015 to 2026",
+      "when": "the retention is checked without and with an exit, and under a hold",
+      "then": "the 2019 month and the 2015 export go; the bank data six years after the exit; nothing under a hold"
+    },
+    {
+      "id": "S66",
+      "rule": "R25",
+      "covers": [],
+      "expect": "allowed",
+      "given": "Polish records and the neutral pack",
+      "when": "the retention is checked",
+      "then": "exports after five years from the payment deadline's year, documentation ten years after the exit; nothing without country rules"
     },
     {
       "id": "S72",

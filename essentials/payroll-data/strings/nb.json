@@ -497,5 +497,14 @@
   "report_export_duplicate_number": "Ikke sendt: ansattnummeret er brukt to ganger",
   "table_exit_code": "Utmeldingskode (ZUS)",
   "uploadPayslip": "Arkiver lønnsslipp",
-  "releaseOn": "Frigitt den"
+  "releaseOn": "Frigitt den",
+  "monthClosedForAdvisor": "{month} for {name} er avsluttet: filene kan lages",
+  "teams": "Lønn og rådgivere",
+  "payrollTeam": "Lønn bare for dette selskapet",
+  "payrollTeamHint": "De holder stamdata, avslutter måneder og lager filer for dette selskapet, ikke noe annet.",
+  "advisors": "Regnskapsfører",
+  "advisorsHint": "De leser avsluttede måneder og filene deres og får beskjed når en måned avsluttes.",
+  "inviteAdvisor": "Inviter med adresse",
+  "inviteAdvisorHint": "Noen utenfor arbeidsområdet blir gjest og ser bare dette selskapets avsluttede måneder og filer.",
+  "invite": "Inviter"
 }
