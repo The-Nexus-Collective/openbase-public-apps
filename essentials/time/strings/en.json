@@ -206,6 +206,8 @@
   "monthsHint": "Each month closes by itself on the close day; then only HR reopens it, with a reason. The export goes to payroll.",
   "noMonths": "No months yet",
   "noMonthsHint": "A month appears as soon as time is recorded in it.",
+  "monthReaders": "Apps that read months for payroll",
+  "monthReadersHint": "A payroll app reads each person's month with its hours once it is closed. No app reads them unless you tick it here.",
   "closeMonth": "Close month",
   "reopenMonth": "Reopen month",
   "exportMonth": "Export for payroll",

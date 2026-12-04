@@ -206,6 +206,8 @@
   "monthsHint": "Hver måned lukkes av seg selv på avslutningsdagen; deretter åpner bare HR den, med begrunnelse. Eksporten går til lønn.",
   "noMonths": "Ingen måneder ennå",
   "noMonthsHint": "En måned vises så snart det er registrert tid i den.",
+  "monthReaders": "Apper som leser måneder for lønn",
+  "monthReadersHint": "En lønnsapp leser hver persons måned med timene når den er lukket. Ingen app leser dem før du krysser den av her.",
   "closeMonth": "Lukk måneden",
   "reopenMonth": "Åpne måneden igjen",
   "exportMonth": "Eksporter til lønn",

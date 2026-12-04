@@ -6,7 +6,8 @@ import { legalEntities, quietly, text } from '../shared/hr'
 import { settingsOn } from '../shared/settings'
 import { strings, type Key } from '../shared/strings'
 import { localDay } from '../shared/time'
-import { balanceOf, bySupplement, openOvertime, type ShownFinding } from './account'
+import { balanceOf, bySupplement, normsOf, openOvertime, type Norms, type ShownFinding } from './account'
+import { owedOf } from './days'
 import { settingsFor, settingsRows } from './entries'
 import { absentOf, contextOf, planOf } from './facts'
 import { conflict, hrTeamFor, invalid, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
@@ -37,6 +38,10 @@ export type Totals = {
   windows: Record<string, number>
   trustBased: boolean
   rules: string
+  /** Hours worked on Sundays and holidays whose day off was not given in a span that ended in the month (PL38). */
+  noDayOff?: number
+  /** The working-time norms where the country counts in settlement periods (Poland, art. 130 KP). */
+  norms?: Norms | null
 }
 
 /** The month record of a workday, made when time is first recorded in it. */
@@ -60,6 +65,20 @@ export async function requireOpen(ctx: Ctx, person: string, employment: string |
 const standing = (rows: readonly Rec<'account'>[]) => {
   const reversed = new Set(rows.map((r) => (r as { reverses?: string | null }).reverses).filter(Boolean))
   return rows.filter((r) => !reversed.has(r.id) && !(r as { reverses?: string | null }).reverses)
+}
+
+/**
+ * Hours worked on Sundays and holidays whose day off the law owes with a
+ * supplement otherwise (Poland, PL38), when its span ended in the month
+ * without one: payroll pays them. The nightly review settles what was given.
+ */
+async function noDayOffHours(ctx: Ctx, person: string, employment: string, from: string, to: string): Promise<number> {
+  const days = await ctx.db.collection('days').list({ where: { person, date: { gte: addDays(to, -400), lte: to }, owedOpen: { gte: 1 } }, limit: 500 })
+  const minutes = days
+    .filter((d) => (d.employment ?? null) === employment)
+    .filter((d) => owedOf(d.owed).some((o) => o.supplement && o.state !== 'given' && o.to >= from && o.to <= to))
+    .reduce((s, d) => s + (d.workedMinutes ?? 0), 0)
+  return round(minutes / 60)
 }
 
 /**
@@ -117,6 +136,8 @@ async function close(ctx: Ctx, m: Month, by: string | null, reason: string | nul
     windows,
     trustBased: trust,
     rules: c.pack.country ?? '',
+    noDayOff: employment ? await noDayOffHours(ctx, m.person, employment, from, to) : 0,
+    norms: employment && !trust ? await normsOf(ctx, c, m.person, employment, { from, to }) : null,
   }
   if (employment && !trust && hasAccount) {
     const b = await balanceOf(ctx, m.person, employment, to)

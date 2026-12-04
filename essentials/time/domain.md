@@ -102,6 +102,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: saveHrScope, entries.access, entries.hrTeam
 - **R48** The timesheet shows each day with its target from HR Core, the hours worked, time off from Leave and the hours per premium window, on the web and the phone; a timesheet exports as CSV and as PDF, collected once drawn (§12, §15, §19); for the person, their manager and HR. On a phone, where a table row is one card, people show by name and figures with their label, and side-by-side fields and buttons fall below each other.
   - Enforced by: timesheetDays, exportTimesheet, collectPdf
+- **R49** Each employment's month is held for payroll as time-month@1 (T15): open while people change it, closed with its hours on the close day (target, worked, absent, overtime change and balance, paid out with factor, time off in lieu, hours per premium window, Polish overtime by 50 and 100 %, Sunday and holiday hours without a day off, the settlement norm), emptied when HR reopens it. Only HR reads it: Time admins, Time payroll, HR for the legal entity, and the apps HR names, never the person or their manager there and no app by default. HR and a named app ask which month of a legal entity closed last (P8).
+  - Enforced by: payrollMonths.access, payrollMonths.lifecycle, allowMonthReader, closedThrough
 
 ## Scenarios
 
@@ -817,9 +819,85 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then 2 hours cost 2 in Germany; in Poland 3 hours cost 2 set by the employer and 3 at the person's request; without hours no cost comes back
 - Covers: accountBalance
 
+### S105 (R49)
+
+- Given time recorded for an employment in a month
+- When the month record is made
+- Then its payroll record exists, open, without hours
+- Covers: saveEntry
+
+### S106 (R49)
+
+- Given a Polish month with four hours on a Sunday without a day off and ten hours on a Tuesday
+- When HR closes the month
+- Then the payroll record is closed with target and worked hours, two hours of overtime at 50 %, four Sunday hours without a day off and the month's and settlement period's norm
+- Covers: closeMonth, payrollMonths.close
+
+### S107 (R49) - refused
+
+- Given a closed payroll record
+- When the person, their manager or a colleague read it
+- Then they see nothing, while the person still reads their month in Time
+
+### S108 (R49)
+
+- Given someone made HR for the Polish company only
+- When they read its payroll records, and the scope ends
+- Then they read them while the scope lasts, and not after
+- Covers: saveHrScope
+
+### S109 (R49)
+
+- Given a payroll app HR has not named
+- When HR names it, then takes it back
+- Then it reads nothing before, the months as itself while named, and nothing after
+- Covers: allowMonthReader, monthReaderApps, closedThrough
+
+### S110 (R49)
+
+- Given a closed month
+- When HR reopens it, adds an hour and closes it again
+- Then the payroll record opens without hours, then closes with the new ones
+- Covers: reopenMonth, closeMonth, payrollMonths.reopen
+
+### S111 (R49)
+
+- Given time recorded for someone HR Core has no employment for
+- When the month is made
+- Then no payroll record exists: nothing to pay
+- Covers: saveEntry
+
+### S112 (R49)
+
+- Given a close day on the 10th
+- When it is the 9th or the 10th of December
+- Then the last closed month is October, then November
+- Covers: closedThrough
+
+### S113 (R49)
+
+- Given a legal entity's months
+- When HR, the person and a named payroll app ask which month closed
+- Then HR and the named app get the month, its closed and open counts and the next close day; the person is refused
+- Covers: closedThrough
+
+### S114 (R49)
+
+- Given an open month, and a closed one of trust-based time
+- When its hours for payroll are read
+- Then the open one has none; the trust-based one has no overtime or balance
+
+### S115 (R49) - refused
+
+- Given a payroll record
+- When HR closes or reopens it directly instead of the month
+- Then it is refused: only Time moves it, following the month
+- Covers: payrollMonths.close, payrollMonths.reopen
+
 ## Shared data
 
 - Holds **overtime-account@1** in account, for Leave: its hour-based time off in lieu draws on Time's overtime account and is refused when it would overdraw (T13, L27)
+- Holds **time-month@1** in payrollMonths, for Payroll data: closes a legal entity's month with Time's last closed month and maps the hours to wage types (T15, P3, P8); HR Analytics later
 - Asks for **employee@1**: finding a person's employee record by their Openbase account
 - Asks for **employment@1**: the employments a person records time for, with legal entity, location, manager and personnel number
 - Asks for **legal-entity@1**: the legal entities settings belong to, and the country that picks the country rule pack

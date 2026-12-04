@@ -106,6 +106,22 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   what, how long it is kept, and per legal entity its rules, live presence,
   automatic breaks and the agreement it follows.
 
+## What Time shares
+
+- `overtime-account@1` (T13) on `account`: Leave's hour-based time off in
+  lieu draws on it (`balance`, `draw`, `release`), once HR lets Leave draw
+  (Overtime account page).
+- `time-month@1` (T15) on `payrollMonths`: one record per employment and
+  month for payroll, open until the month closes, then with its hours
+  (target, worked, absent, overtime change and balance, paid out with
+  factor, time off in lieu, overtime by 50 and 100 %, hours per premium
+  window, Sunday and holiday hours without a day off, the month's and the
+  settlement period's norm). HR-only: Time admins, Time payroll, HR for the
+  legal entity, and the apps HR ticks under Months; `months` itself stays
+  readable by the person and their manager, so the contract has a
+  collection of its own that triggers keep in step. `closedThrough` names a
+  legal entity's last closed month (P8). Events `closed` and `reopened`.
+
 ## What Time reads
 
 Approvals: `approval@1`. Leave: `absence@1` (`days`, absent hours; HR allows Time under Leave's connected apps, else Leave refuses). From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country

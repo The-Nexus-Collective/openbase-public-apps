@@ -857,6 +857,11 @@
           "type": "apps",
           "label": "Apps",
           "description": "Apps that may draw time off in lieu."
+        },
+        "monthReaders": {
+          "type": "apps",
+          "label": "Apps reading months",
+          "description": "Apps that read the months for payroll as themselves (time-month@1), e.g. Payroll data; none by default (T15)."
         }
       }
     },
@@ -984,6 +989,207 @@
             "sets": [
               "reason",
               "drift"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ]
+    },
+    "payrollMonths": {
+      "label": "Months for payroll",
+      "access": {
+        "read": [
+          "field:hrTeam",
+          "role:timeAdmin",
+          "role:timePayroll",
+          "app",
+          "field:readers"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "hrTeam": {
+          "type": "people",
+          "label": "HR for this legal entity",
+          "description": "People HR named as HR for the record’s legal entity only; Time keeps it (§17)."
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Apps reading it",
+          "description": "The apps HR lets read months for payroll; kept by Time."
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Key",
+          "description": "Person, employment and month, as on the month."
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref."
+        },
+        "month": {
+          "type": "string",
+          "required": true,
+          "maxLength": 7,
+          "label": "Month",
+          "description": "YYYY-MM."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "closed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "closedAt": {
+          "type": "datetime",
+          "label": "Closed at"
+        },
+        "targetHours": {
+          "type": "number",
+          "label": "Target hours"
+        },
+        "workedHours": {
+          "type": "number",
+          "label": "Worked hours"
+        },
+        "absentHours": {
+          "type": "number",
+          "label": "Absent hours"
+        },
+        "overtimeHours": {
+          "type": "number",
+          "label": "Overtime change"
+        },
+        "balanceHours": {
+          "type": "number",
+          "label": "Balance"
+        },
+        "paidOutHours": {
+          "type": "number",
+          "label": "Paid out hours"
+        },
+        "payoutFactor": {
+          "type": "number",
+          "label": "Payout factor"
+        },
+        "timeOffHours": {
+          "type": "number",
+          "label": "Time off in lieu"
+        },
+        "overtime50Hours": {
+          "type": "number",
+          "label": "Overtime at 50 %"
+        },
+        "overtime100Hours": {
+          "type": "number",
+          "label": "Overtime at 100 %"
+        },
+        "nightHours": {
+          "type": "number",
+          "label": "Night hours"
+        },
+        "nightHighHours": {
+          "type": "number",
+          "label": "Night hours 0–4"
+        },
+        "sundayHours": {
+          "type": "number",
+          "label": "Sunday hours"
+        },
+        "holidayHours": {
+          "type": "number",
+          "label": "Holiday hours"
+        },
+        "holidayHighHours": {
+          "type": "number",
+          "label": "Holiday hours, high rate"
+        },
+        "noDayOffHours": {
+          "type": "number",
+          "label": "Sunday and holiday hours without a day off"
+        },
+        "normHours": {
+          "type": "number",
+          "label": "Norm of the month"
+        },
+        "periodNormHours": {
+          "type": "number",
+          "label": "Norm of the settlement period"
+        },
+        "periodWorkedHours": {
+          "type": "number",
+          "label": "Worked in the settlement period"
+        },
+        "periodFrom": {
+          "type": "date",
+          "label": "Settlement period from"
+        },
+        "periodTo": {
+          "type": "date",
+          "label": "Settlement period until"
+        },
+        "warnings": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Warnings"
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "close": {
+            "from": [
+              "open"
+            ],
+            "to": "closed",
+            "label": "Close",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "closedAt"
+            ]
+          },
+          "reopen": {
+            "from": [
+              "closed"
+            ],
+            "to": "open",
+            "label": "Reopen",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "closedAt"
             ]
           }
         }
@@ -1333,6 +1539,10 @@
       "effect": "write",
       "description": "HR lets an app of the workspace draw time off in lieu from overtime accounts (allowed: true), e.g. Leave, or stops it (false)."
     },
+    "allowMonthReader": {
+      "effect": "write",
+      "description": "HR lets an app of the workspace read the months for payroll as itself (time-month@1), e.g. Payroll data (allowed: true), or stops it (false). No app reads them unless HR names it (T15)."
+    },
     "assignPolicy": {
       "effect": "write",
       "description": "HR assigns a policy to one or many people from a day, until a day or for good (§1). After `to` they fall back to their legal entity’s settings; a later assignment takes over from its own day. Time admins only."
@@ -1352,6 +1562,10 @@
     "closeMonth": {
       "effect": "write",
       "description": "HR closes a person’s month by hand before the close day, e.g. at an exit: the overtime of a period ending with it is booked and the totals are kept (T3). Time admins only."
+    },
+    "closedThrough": {
+      "effect": "read",
+      "description": "For a legal entity: the last month whose close day has passed, how many of its employments’ months are closed and still open, and when the next month closes (time-month@1 closedThrough, P8). Time admins, Time payroll, HR for the legal entity, and apps HR lets read months for payroll."
     },
     "collectPdf": {
       "effect": "write",
@@ -1400,6 +1614,10 @@
     "monthHistory": {
       "effect": "read",
       "description": "A person’s last twelve months with time recorded, newest first: target, worked and the overtime change per month, and whether the month is closed (§11). Closed months show what was kept at closing, open months what counts now. For the person, their manager and HR."
+    },
+    "monthReaderApps": {
+      "effect": "read",
+      "description": "The apps of the workspace, those asking for time-month@1 first, with whether HR lets them read the months for payroll."
     },
     "myBalances": {
       "effect": "read",
@@ -1482,6 +1700,10 @@
       "overtime-account@1": {
         "collection": "account",
         "consumer": "Leave: its hour-based time off in lieu draws on Time's overtime account and is refused when it would overdraw (T13, L27)"
+      },
+      "time-month@1": {
+        "collection": "payrollMonths",
+        "consumer": "Payroll data: closes a legal entity's month with Time's last closed month and maps the hours to wage types (T15, P3, P8); HR Analytics later"
       }
     }
   },
@@ -1891,6 +2113,16 @@
         "timesheetDays",
         "exportTimesheet",
         "collectPdf"
+      ]
+    },
+    {
+      "id": "R49",
+      "text": "Each employment's month is held for payroll as time-month@1 (T15): open while people change it, closed with its hours on the close day (target, worked, absent, overtime change and balance, paid out with factor, time off in lieu, hours per premium window, Polish overtime by 50 and 100 %, Sunday and holiday hours without a day off, the settlement norm), emptied when HR reopens it. Only HR reads it: Time admins, Time payroll, HR for the legal entity, and the apps HR names, never the person or their manager there and no app by default. HR and a named app ask which month of a legal entity closed last (P8).",
+      "enforcedBy": [
+        "payrollMonths.access",
+        "payrollMonths.lifecycle",
+        "allowMonthReader",
+        "closedThrough"
       ]
     }
   ],
@@ -3031,6 +3263,129 @@
       "given": "Leave may draw; a German account at factor 1 and a Polish one where the employer's time off counts 1.5 per hour",
       "when": "Leave asks the balance what 2 and 3 hours off would cost",
       "then": "2 hours cost 2 in Germany; in Poland 3 hours cost 2 set by the employer and 3 at the person's request; without hours no cost comes back"
+    },
+    {
+      "id": "S105",
+      "rule": "R49",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "time recorded for an employment in a month",
+      "when": "the month record is made",
+      "then": "its payroll record exists, open, without hours"
+    },
+    {
+      "id": "S106",
+      "rule": "R49",
+      "covers": [
+        "closeMonth",
+        "payrollMonths.close"
+      ],
+      "expect": "allowed",
+      "given": "a Polish month with four hours on a Sunday without a day off and ten hours on a Tuesday",
+      "when": "HR closes the month",
+      "then": "the payroll record is closed with target and worked hours, two hours of overtime at 50 %, four Sunday hours without a day off and the month's and settlement period's norm"
+    },
+    {
+      "id": "S107",
+      "rule": "R49",
+      "covers": [],
+      "expect": "refused",
+      "given": "a closed payroll record",
+      "when": "the person, their manager or a colleague read it",
+      "then": "they see nothing, while the person still reads their month in Time"
+    },
+    {
+      "id": "S108",
+      "rule": "R49",
+      "covers": [
+        "saveHrScope"
+      ],
+      "expect": "allowed",
+      "given": "someone made HR for the Polish company only",
+      "when": "they read its payroll records, and the scope ends",
+      "then": "they read them while the scope lasts, and not after"
+    },
+    {
+      "id": "S109",
+      "rule": "R49",
+      "covers": [
+        "allowMonthReader",
+        "monthReaderApps",
+        "closedThrough"
+      ],
+      "expect": "allowed",
+      "given": "a payroll app HR has not named",
+      "when": "HR names it, then takes it back",
+      "then": "it reads nothing before, the months as itself while named, and nothing after"
+    },
+    {
+      "id": "S110",
+      "rule": "R49",
+      "covers": [
+        "reopenMonth",
+        "closeMonth",
+        "payrollMonths.reopen"
+      ],
+      "expect": "allowed",
+      "given": "a closed month",
+      "when": "HR reopens it, adds an hour and closes it again",
+      "then": "the payroll record opens without hours, then closes with the new ones"
+    },
+    {
+      "id": "S111",
+      "rule": "R49",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "time recorded for someone HR Core has no employment for",
+      "when": "the month is made",
+      "then": "no payroll record exists: nothing to pay"
+    },
+    {
+      "id": "S112",
+      "rule": "R49",
+      "covers": [
+        "closedThrough"
+      ],
+      "expect": "allowed",
+      "given": "a close day on the 10th",
+      "when": "it is the 9th or the 10th of December",
+      "then": "the last closed month is October, then November"
+    },
+    {
+      "id": "S113",
+      "rule": "R49",
+      "covers": [
+        "closedThrough"
+      ],
+      "expect": "allowed",
+      "given": "a legal entity's months",
+      "when": "HR, the person and a named payroll app ask which month closed",
+      "then": "HR and the named app get the month, its closed and open counts and the next close day; the person is refused"
+    },
+    {
+      "id": "S114",
+      "rule": "R49",
+      "covers": [],
+      "expect": "allowed",
+      "given": "an open month, and a closed one of trust-based time",
+      "when": "its hours for payroll are read",
+      "then": "the open one has none; the trust-based one has no overtime or balance"
+    },
+    {
+      "id": "S115",
+      "rule": "R49",
+      "covers": [
+        "payrollMonths.close",
+        "payrollMonths.reopen"
+      ],
+      "expect": "refused",
+      "given": "a payroll record",
+      "when": "HR closes or reopens it directly instead of the month",
+      "then": "it is refused: only Time moves it, following the month"
     }
   ],
   "answers": {},

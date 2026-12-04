@@ -66,6 +66,29 @@ export async function openOvertime(ctx: Ctx, c: Context, person: string, employm
 
 export type Open = { hours: number; lines: OvertimeLine[]; findings: Finding[] }
 
+export type Norms = { month: number; period: { from: string; to: string; norm: number; worked: number } }
+
+/**
+ * The working-time norms for payroll where the country rules count in
+ * settlement periods (Poland, art. 130 KP; T15): the norm of the month, and
+ * of the settlement period the month ends in with the hours worked in it up
+ * to the month's end. Null without periods (Germany) or target hours.
+ */
+export async function normsOf(ctx: Ctx, c: Context, person: string, employment: string, month: { from: string; to: string }): Promise<Norms | null> {
+  const period = c.pack.period({ facts: c.facts, on: month.to })
+  if (!period) return null
+  const plan = await planOf(ctx, employment, period.from, period.to)
+  if (!plan) return null
+  const absent = await absentOf(ctx, employment, period.from, period.to)
+  const rows = (await ctx.db.collection('entries').list({ where: { person, workday: { gte: period.from, lte: month.to }, state: 'confirmed' }, orderBy: { field: 'start', direction: 'asc' }, limit: 500 })).filter((e) => e.employment === employment)
+  const entries: Entry[] = rows.map((e) => ({ id: e.id, start: localTime(e.start, e.timeZone), end: localTime(e.end, e.timeZone), breakMinutes: e.breakMinutes ?? 0 }))
+  const days = c.pack.workdays({ facts: c.facts, entries, plan }).filter((d) => d.date >= period.from && d.date <= month.to)
+  const whole = c.pack.overtime({ facts: c.facts, period, days, plan, absent, usedThisYear: 0 })
+  const inMonth = (d: { date: string }) => d.date >= month.from && d.date <= month.to
+  const own = c.pack.overtime({ facts: c.facts, period: month, days: days.filter(inMonth), plan: plan.filter(inMonth), absent: absent.filter(inMonth), usedThisYear: 0 })
+  return { month: round(own.norm), period: { from: period.from, to: period.to, norm: round(whole.norm), worked: round(whole.worked) } }
+}
+
 /** Positive overtime hours by supplement percent, e.g. { "50": 3, "100": 2 }: what payroll pays at which rate (PL36). */
 export function bySupplement(lines: readonly OvertimeLine[]): Record<string, number> {
   const out: Record<string, number> = {}

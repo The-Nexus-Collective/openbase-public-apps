@@ -50,4 +50,106 @@ export const overtimeAccountContract: ContractDefinition = {
   },
 }
 
-export const CONTRACTS = { 'overtime-account@1': overtimeAccountContract }
+const num = { type: 'number' } as const
+
+/** The month fields of `time-month@1`: hours of a closed month, empty while it is open (T15). */
+export const MONTH_FIGURES = [
+  'targetHours',
+  'workedHours',
+  'absentHours',
+  'overtimeHours',
+  'balanceHours',
+  'paidOutHours',
+  'payoutFactor',
+  'timeOffHours',
+  'overtime50Hours',
+  'overtime100Hours',
+  'nightHours',
+  'nightHighHours',
+  'sundayHours',
+  'holidayHours',
+  'holidayHighHours',
+  'noDayOffHours',
+  'normHours',
+  'periodNormHours',
+  'periodWorkedHours',
+  'warnings',
+] as const
+
+/**
+ * `time-month@1`, which Time defines and holds (T15, P3): one employment's
+ * month for payroll, open while people still change it, closed on the legal
+ * entity's close day (T3). The hours are the snapshot at the close; an open
+ * month has none. HR-only: Time admins, Time payroll, HR for the legal
+ * entity, and apps HR names in Time (Payroll data); no app reads it by
+ * default. Hours only: money is payroll's (T13, T16). A global name: Time is
+ * published in the App Store.
+ *
+ * - `targetHours` HR Core's target less absent hours; `workedHours` recorded;
+ *   `absentHours` absences from Leave on planned days.
+ * - `overtimeHours` the change the month brought; `balanceHours` the account
+ *   at its end. Both empty for trust-based time or without an account.
+ * - `paidOutHours` with `payoutFactor` (T13); `timeOffHours` time off in lieu.
+ * - `overtime50Hours`, `overtime100Hours`: overtime by supplement (Poland,
+ *   art. 151¹ KP, PL36).
+ * - Premium windows (T16): `nightHours` (Germany 20–6, Poland the legal
+ *   entity's window), `nightHighHours` (Germany 0–4, begun before),
+ *   `sundayHours`, `holidayHours`, `holidayHighHours` (Germany 24 and 31
+ *   December from 14:00, 25 and 26 December, 1 May): § 3b EStG.
+ * - `noDayOffHours`: hours worked on a Sunday or holiday whose day off was
+ *   not given within its span, which ended in the month (Poland, PL38).
+ * - `normHours`: the month's working-time norm (Poland, art. 130 KP);
+ *   `periodFrom`, `periodTo`, `periodNormHours`, `periodWorkedHours`: the
+ *   settlement period, its norm and hours worked in it up to the month's end.
+ * - `warnings`: what the country rules and the account found in the month.
+ */
+export const timeMonthContract: ContractDefinition = {
+  label: { en: 'months of working time', de: 'Arbeitszeitmonate', nb: 'arbeidstidsmåneder', pl: 'miesiące czasu pracy' },
+  fields: {
+    person: { type: 'person', required: true },
+    employment: { type: 'ref', ref: 'employment@1', required: true },
+    legalEntity: { type: 'ref', ref: 'legal-entity@1' },
+    month: { type: 'string', required: true },
+    state: { type: 'enum', values: ['open', 'closed'], required: true },
+    closedAt: { type: 'datetime' },
+    targetHours: num,
+    workedHours: num,
+    absentHours: num,
+    overtimeHours: num,
+    balanceHours: num,
+    paidOutHours: num,
+    payoutFactor: num,
+    timeOffHours: num,
+    overtime50Hours: num,
+    overtime100Hours: num,
+    nightHours: num,
+    nightHighHours: num,
+    sundayHours: num,
+    holidayHours: num,
+    holidayHighHours: num,
+    noDayOffHours: num,
+    normHours: num,
+    periodFrom: { type: 'date' },
+    periodTo: { type: 'date' },
+    periodNormHours: num,
+    periodWorkedHours: num,
+    warnings: num,
+  },
+  actions: {
+    closedThrough: {
+      description:
+        'For a legal entity: `month` (YYYY-MM), the last month whose close day in Time has passed, so its months closed by themselves (T3); `closed` and `open` count the employments of that month by state (open: reopened by HR, or not closed yet this morning); `nextClosesOn` the day the month after it closes. For a payroll app that closes month M with Time’s last closed month (M−1 by default) and lists the months still open.',
+      apps: true,
+      input: { type: 'object', properties: { legalEntity: { type: 'string', ref: 'legal-entity@1' } }, required: ['legalEntity'] },
+      output: {
+        type: 'object',
+        properties: { month: { type: 'string' }, closed: { type: 'number', integer: true, minimum: 0 }, open: { type: 'number', integer: true, minimum: 0 }, nextClosesOn: date },
+        required: ['month', 'closed', 'open', 'nextClosesOn'],
+      },
+    },
+  },
+  states: { open: {}, closed: {} },
+  events: { closed: { when: 'enters closed' }, reopened: { when: 'enters open' } },
+}
+
+export const CONTRACTS = { 'overtime-account@1': overtimeAccountContract, 'time-month@1': timeMonthContract }

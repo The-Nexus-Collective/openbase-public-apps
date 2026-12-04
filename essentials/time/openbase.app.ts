@@ -3,7 +3,7 @@ import { ASKED_CONTRACTS } from './shared/hr'
 import { LIMITS } from './shared/settings'
 import { SETTING_BASES } from './rules/core'
 import { ACCOUNT_KINDS, ENTRY_SOURCES, ENTRY_STATES, WEEK_STATES } from './shared/states'
-import { CONTRACTS } from './contract'
+import { CONTRACTS, MONTH_FIGURES } from './contract'
 import { MAX_BREAK_MINUTES } from './shared/time'
 
 /** HR runs Time: settings per legal entity, flags, corrections in closed months, the exports. */
@@ -237,13 +237,16 @@ const account = defineCollection({
   guarantees: { revision: true, retention: { years: 2 } },
 })
 
-/** The apps HR lets draw time off in lieu from the account (`callers` of overtime-account@1). */
+/** The apps HR connects: those drawing time off in lieu from the account (`callers` of overtime-account@1) and those reading the months for payroll (time-month@1). */
 const connections = defineCollection({
   label: 'Connected apps',
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: [...HR] },
-  fields: { apps: f.apps({ label: 'Apps', description: 'Apps that may draw time off in lieu.' }) },
+  fields: {
+    apps: f.apps({ label: 'Apps', description: 'Apps that may draw time off in lieu.' }),
+    monthReaders: f.apps({ label: 'Apps reading months', description: 'Apps that read the months for payroll as themselves (time-month@1), e.g. Payroll data; none by default (T15).' }),
+  },
 })
 
 /**
@@ -277,6 +280,63 @@ const months = defineCollection({
     transitions: {
       close: { from: ['open'], to: 'closed', label: 'Close', by: [...PAYROLL], sets: ['totals', 'closedAt', 'closedBy', 'reason'] },
       reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: [...PAYROLL], sets: ['reason', 'drift'] },
+    },
+  },
+})
+
+/**
+ * One employment's month for payroll, held as `time-month@1` (T15, P3): Time
+ * keeps it in step with `months` and fills the hours when the month closes.
+ * HR-only, unlike `months`, which the person and their manager read: Time
+ * admins, Time payroll, HR for the legal entity, and the apps HR names
+ * (`connections.monthReaders`, stamped as `readers`). Written only by Time:
+ * the hours first, then the transition, so a reader hearing `closed` finds them.
+ */
+const payrollMonths = defineCollection({
+  label: 'Months for payroll',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [SCOPED, ...PAYROLL, 'field:readers'], write: ['app'] },
+  unique: [['key']],
+  fields: {
+    hrTeam: hrTeam(),
+    readers: f.apps({ label: 'Apps reading it', description: 'The apps HR lets read months for payroll; kept by Time.' }),
+    key: f.string({ required: true, maxLength: 300, label: 'Key', description: 'Person, employment and month, as on the month.' }),
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment', description: 'The employment@1 ref.' }),
+    legalEntity: f.string({ maxLength: 200, label: 'Legal entity', description: 'The legal-entity@1 ref.' }),
+    month: f.string({ required: true, maxLength: 7, label: 'Month', description: 'YYYY-MM.' }),
+    state: f.enum(['open', 'closed'] as const, { required: true, label: 'State' }),
+    closedAt: f.datetime({ label: 'Closed at' }),
+    targetHours: f.number({ label: 'Target hours' }),
+    workedHours: f.number({ label: 'Worked hours' }),
+    absentHours: f.number({ label: 'Absent hours' }),
+    overtimeHours: f.number({ label: 'Overtime change' }),
+    balanceHours: f.number({ label: 'Balance' }),
+    paidOutHours: f.number({ label: 'Paid out hours' }),
+    payoutFactor: f.number({ label: 'Payout factor' }),
+    timeOffHours: f.number({ label: 'Time off in lieu' }),
+    overtime50Hours: f.number({ label: 'Overtime at 50 %' }),
+    overtime100Hours: f.number({ label: 'Overtime at 100 %' }),
+    nightHours: f.number({ label: 'Night hours' }),
+    nightHighHours: f.number({ label: 'Night hours 0–4' }),
+    sundayHours: f.number({ label: 'Sunday hours' }),
+    holidayHours: f.number({ label: 'Holiday hours' }),
+    holidayHighHours: f.number({ label: 'Holiday hours, high rate' }),
+    noDayOffHours: f.number({ label: 'Sunday and holiday hours without a day off' }),
+    normHours: f.number({ label: 'Norm of the month' }),
+    periodNormHours: f.number({ label: 'Norm of the settlement period' }),
+    periodWorkedHours: f.number({ label: 'Worked in the settlement period' }),
+    periodFrom: f.date({ label: 'Settlement period from' }),
+    periodTo: f.date({ label: 'Settlement period until' }),
+    warnings: f.number({ min: 0, integer: true, label: 'Warnings' }),
+  },
+  lifecycle: {
+    field: 'state',
+    initial: 'open',
+    transitions: {
+      close: { from: ['open'], to: 'closed', label: 'Close', by: ['app'], sets: ['closedAt'] },
+      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: ['app'], sets: ['closedAt'] },
     },
   },
 })
@@ -397,7 +457,7 @@ export default defineApp({
     timeSetup: { label: 'Time setup', description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
     timePayroll: { label: 'Time payroll', description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
   },
-  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, exports, holds, policies, assignments, hrScopes },
+  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, payrollMonths, exports, holds, policies, assignments, hrScopes },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1'],
@@ -407,6 +467,14 @@ export default defineApp({
         fields: { person: 'person', employment: 'employment', hours: 'hours', kind: 'kind', date: 'date', note: 'note' },
         actions: { balance: 'accountBalance', draw: 'drawTimeOff', release: 'releaseTimeOff' },
         callers: 'connections.apps',
+      },
+      'time-month@1': {
+        collection: 'payrollMonths',
+        fields: Object.fromEntries(['person', 'employment', 'legalEntity', 'month', 'state', 'closedAt', 'periodFrom', 'periodTo', ...MONTH_FIGURES].map((k) => [k, k])),
+        actions: { closedThrough: 'closedThrough' },
+        states: { open: ['open'], closed: ['closed'] },
+        // Payroll data asks which months closed from its own schedule, as itself, once HR names it.
+        callers: 'connections.monthReaders',
       },
     },
   },
