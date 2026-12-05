@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addMonths, coverageProblems, matches, rulesState, tableProblems, type Obligation, type Scenario } from '../rules/core'
 import { legalKey, type HireFacts, type OnboardingPack } from '../rules/onboarding'
 import { neutralPack } from '../rules/neutral'
-import { LEGAL_STEPS, onboardingPackFor, PACKS } from '../rules/registry'
+import { HANDOVERS, LEGAL_STEPS, onboardingPackFor, PACKS } from '../rules/registry'
 import { LOCALES } from '../shared/onboarding'
 import { strings } from '../shared/strings'
 import deObligations from '../rules/de/obligations.json'
@@ -48,7 +48,7 @@ describe('country packs (O10)', () => {
 
       it('every step reads a value valid on every day from the first day to two years ahead', () => {
         for (let day = pack.firstDay; day <= addMonths('2026-12-04', 24); day = addMonths(day, 1)) {
-          for (const step of pack.steps) expect(() => pack.deadlineOf(step, day)).not.toThrow()
+          for (const step of [...pack.steps, ...pack.handovers]) expect(() => pack.deadlineOf(step, day)).not.toThrow()
         }
       })
 
@@ -67,7 +67,7 @@ describe('country packs (O10)', () => {
   it('every legal step and its items are named in every language', () => {
     for (const lang of LOCALES) {
       const table = strings.table(lang) ?? {}
-      for (const step of LEGAL_STEPS) {
+      for (const step of [...LEGAL_STEPS, ...HANDOVERS]) {
         expect(table[legalKey(step.code)], `${lang} ${step.code}`).toBeTruthy()
         for (const item of step.items) expect(table[legalKey(step.code, item.key)], `${lang} ${step.code} ${item.key}`).toBeTruthy()
       }

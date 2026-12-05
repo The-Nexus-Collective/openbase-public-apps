@@ -5,10 +5,10 @@ import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { Item } from '../../engine'
 import type { Key } from '../../shared/strings'
-import { attempt, useT } from '../i18n'
+import { attempt, useAccess, useT } from '../i18n'
 import { STATUS_TONE, type StepView } from '../views'
 
-type Upload = { id: string; item: string; file: FileRef | null; by: string | null }
+type Upload = { id: string; item: string; file: FileRef | null; by: string | null; filed: boolean }
 
 /** One item of a step as a field; text and documents are shown, everything else answered (§2.1). */
 function ItemField({ item, value, locked, uploads, onChange, onUpload }: { item: Item; value: string | boolean | null | undefined; locked: boolean; uploads: Upload[]; onChange: (v: string | boolean | null) => void; onUpload: (file: FileRef) => void }) {
@@ -52,6 +52,8 @@ export function StepPage({ params }: { params: Record<string, string> }) {
   const complete = useAction(app, 'completeStep')
   const send = useAction(app, 'sendMail')
   const upload = useAction(app, 'attachUpload')
+  const file = useAction(app, 'fileUploads')
+  const { hr } = useAccess()
   const [draft, setDraft] = useState<Record<string, string | boolean | null>>({})
   const step = res.data?.step
   if (!step) return <Page title={t('step')} icon="check-circle">{!res.loading && <EmptyState icon="lock" title={t('stepNotFound')} />}</Page>
@@ -83,6 +85,9 @@ export function StepPage({ params }: { params: Record<string, string> }) {
             onUpload={(file) => void attempt(t, () => upload.run({ step: step.id, item: item.key, file }))}
           />
         ))}
+        {hr && (res.data?.uploads ?? []).some((u) => u.file && !u.filed) && (
+          <Button variant="secondary" icon="archive" onPress={() => void attempt(t, () => file.run({ step: step.id }))}>{t('fileUploads')}</Button>
+        )}
         {!locked && (
           <Stack direction="horizontal" gap="sm">
             {step.mailMode === 'manual' ? (

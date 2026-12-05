@@ -1,5 +1,5 @@
 {
-  "summary": "Onboarding takes a company's new hires from the hire in HR Core to their first weeks. It shares one step engine with Offboarding (O1): a library of steps (general steps with items, mails, documents to sign, legal steps from a country pack, the welcome and the guest invite), groups of people, and templates that list steps with their responsible people (the person, their manager, HR, a team, a group, a named person, the buddy and the mentor) and deadlines counted from the start, the first working day or the hire. A template's rules choose it for a new run, the first match winning (O7). Every saved change raises a template's revision; runs keep their own copy of the steps and change only when HR applies a revision (O9). A setup check names what is missing: texts in every language, items, recipients, members of groups, known placeholders, and legal steps left out without a reason (O10). HR (onboarding) keeps the setup; workspace admins have the role by default. A run starts on HR Core's hired event with the first template whose rules match, or by hand; it copies the template's steps with their due days and the people their roles stand for, and copies of the values the steps need (name, start, job title, location, work email), so responsible people see only their steps. A moved start moves open deadlines, a new manager takes over the manager's steps, an ended employment cancels the run. Responsible people answer and complete their steps; HR skips with a reason, changes a step for one person, adds steps, applies a newer template version to open runs, and closes runs (open legal steps need a reason). Mails go to the new hire's work email and to everyone else as notifications in their language. Every morning people are reminded of steps due within a week or overdue, every Monday they get a digest. The new hire, their manager, buddy and mentor see the run; a tab on HR Core's person page and HR's list show runs with progress. The German and Polish country packs (O10) add legal steps with deadlines from dated values: HR adds a country's steps to the library with a template for the country; a template for that country leaves out a legal step that applies to everyone only with a reason; at a run's start a legal step whose fact rules it out (no fixed term, an adult) is kept as skipped with the reason, one without a known fact stays for HR; steps the law requires before the first work block Ready to start; a run with open legal steps closes only with a reason. The packs are not reviewed by a lawyer yet and HR sees that. A later step adds the time before the start as a guest.",
+  "summary": "Onboarding takes a company's new hires from the hire in HR Core to their first weeks. It shares one step engine with Offboarding (O1): a library of steps (general steps with items, mails, legal steps from a country pack, the welcome and the guest invite), groups, and templates listing steps with responsible people (the person, manager, HR, a team, a group, a named person, buddy, mentor) and deadlines from the start, the first working day or the hire. A template's rules choose it for a new run, the first match winning (O7); runs keep their own copy of the steps and change only when HR applies a newer template (O9). A setup check names texts missing in a language, empty groups, unknown placeholders and legal steps left out without a reason (O10). A run starts on HR Core's hired event or by hand; steps carry copies of the values they need, so responsible people see only their steps (O5). The new hire, manager, buddy and mentor see the run; HR (onboarding) sees and changes everything and alone closes runs. HR Core's changes move open deadlines and the manager's steps; an ended employment cancels the run. Mails reach the new hire by mail and everyone else as notifications in their language; morning reminders and a Monday digest follow the template (O14). German and Polish packs add legal steps with deadlines from dated values: a template for the country keeps those that apply to everyone or names a reason; at the start a step a fact rules out is skipped with the reason, unknown facts stay for HR; steps required before the first work block Ready to start; HR sees the packs are not reviewed by a lawyer. Hand-offs: HR's completed steps file their uploads into HR Core's personnel file; the previous employer's leave goes to Leave; payroll hand-over steps send the new hire to Payroll data. A later step adds the time before the start as a guest.",
   "collections": {
     "library": {
       "label": "Step library",
@@ -56,6 +56,12 @@
           "maxLength": 2,
           "label": "Country",
           "description": "The pack a legal step comes from."
+        },
+        "seed": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Seeded as",
+          "description": "The key of a step the app adds itself (a hand-over step of a pack), so adding it again updates it."
         },
         "archived": {
           "type": "boolean",
@@ -558,6 +564,12 @@
         "by": {
           "type": "person",
           "label": "Uploaded by"
+        },
+        "filed": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Filed as",
+          "description": "The document id the app holding the personnel file answered, once filed."
         }
       }
     }
@@ -697,12 +709,20 @@
     "countryRules": {
       "effect": "read",
       "description": "The countries with legal steps, whether a lawyer reviewed them, and whether they are in the library."
+    },
+    "fileUploads": {
+      "effect": "write",
+      "description": "Files a step's uploads into the person's personnel file in HR Core, each in its category. HR (onboarding) only."
+    },
+    "recordPreviousLeave": {
+      "effect": "write",
+      "description": "Records the previous employer's leave figures in Leave for the employment. HR (onboarding) with Leave's HR right."
     }
   },
   "contracts": {
     "asks": {
       "employee@1": {
-        "for": "the new hire's name, account and work email, and the manager's account"
+        "for": "the new hire's name, account and work email, the manager's account, and filing uploads into the personnel file (file)"
       },
       "employment@1": {
         "for": "the hire that starts a run, its start, legal entity, relationship, location, team and managers, and its changes and end"
@@ -712,6 +732,9 @@
       },
       "location@1": {
         "for": "the workplace's name shown in steps and mails"
+      },
+      "absence-payroll@1": {
+        "for": "recording the previous employer's leave figures in Leave at hire (previousEmployer, OD16)"
       }
     }
   },
@@ -895,6 +918,31 @@
         "getRun",
         "countryRules",
         "closeRun"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Uploads are filed into the personnel file only by HR, in the category their item names, once each; a filed upload remembers HR Core's id.",
+      "enforcedBy": [
+        "fileUploads",
+        "completeStep",
+        "uploads.filed"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "Only HR sends the previous employer's leave to Leave, with at least one figure; when Leave does not take it, nothing is pretended.",
+      "enforcedBy": [
+        "recordPreviousLeave",
+        "completeStep"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "The packs' payroll hand-over steps are the new hire's own (entered in Payroll data, O4) and HR's (registrations confirmed); they are not legal steps.",
+      "enforcedBy": [
+        "seedCountryPack",
+        "completeStep"
       ]
     }
   ],
@@ -1255,6 +1303,43 @@
       "given": "a German hire without a fixed term whom HR Core's age bands show as an adult",
       "when": "HR starts the onboarding with the German template and reads the country rules",
       "then": "the fixed-term and minor steps are skipped with their reason, the check-ups stay open for HR, and Germany shows as added and not reviewed"
+    },
+    {
+      "id": "S31",
+      "rule": "R22",
+      "covers": [
+        "attachUpload",
+        "completeStep",
+        "fileUploads"
+      ],
+      "expect": "refused",
+      "given": "a German fixed-term run and HR Core filing documents",
+      "when": "HR uploads the signed contract and completes the step, then files again, and the manager tries to file",
+      "then": "the scan is filed once as a contract and the upload keeps HR Core's id; filing again files nothing; the manager is refused"
+    },
+    {
+      "id": "S32",
+      "rule": "R23",
+      "covers": [
+        "completeStep",
+        "recordPreviousLeave"
+      ],
+      "expect": "refused",
+      "given": "a German run and Leave taking the previous employer's figures",
+      "when": "HR completes the leave-certificate step with 12 days, sends on-demand days by hand, sends nothing, the employee tries, and Leave refuses",
+      "then": "Leave gets 12 days and the on-demand days; no figure is refused, so is the employee; Leave's refusal is reported"
+    },
+    {
+      "id": "S33",
+      "rule": "R24",
+      "covers": [
+        "seedCountryPack",
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "the German pack and a run",
+      "when": "the new hire completes the payroll data step and HR the registrations",
+      "then": "the payroll step is the new hire's, a general step whose item points to Payroll data, and both steps are done"
     }
   ],
   "answers": {},

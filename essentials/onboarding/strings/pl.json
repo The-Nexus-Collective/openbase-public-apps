@@ -294,5 +294,19 @@
   "fact_relationship": "inny rodzaj zatrudnienia",
   "packTemplate_DE": "Niemcy: kroki wymagane prawem na początku",
   "packTemplate_PL": "Polska: kroki wymagane prawem na początku",
-  "problem_onb_pack_missing": "Kroków wymaganych prawem dla {country} nie ma jeszcze w bibliotece: dodaj je w Konfiguracji."
+  "problem_onb_pack_missing": "Kroków wymaganych prawem dla {country} nie ma jeszcze w bibliotece: dodaj je w Konfiguracji.",
+  "legal_de_payroll_details": "Dane płacowe do pierwszej listy płac",
+  "legal_de_payroll_details_entered": "Dane podatkowe, ubezpieczeniowe i bankowe wpisane w Dane płacowe",
+  "legal_de_payroll_registrations": "Zgłoszenia przekazane do płac (Sofortmeldung, DEÜV)",
+  "legal_de_payroll_registrations_confirmed": "Płace potwierdziły zgłoszenia",
+  "legal_pl_payroll_details": "Dane płacowe do pierwszej listy płac",
+  "legal_pl_payroll_details_entered": "Dane podatkowe, ZUS i bankowe wpisane w Dane płacowe",
+  "legal_pl_payroll_registrations": "Zgłoszenia przekazane do płac (ZUS, PPK, PIT-2)",
+  "legal_pl_payroll_registrations_confirmed": "Płace potwierdziły zgłoszenia",
+  "fileUploads": "Dołącz do akt osobowych",
+  "filedCount": "Dołączono: {n}",
+  "sendToLeave": "Przekaż do Urlopów",
+  "previousLeave": "Urlop udzielony w tym roku przez poprzedniego pracodawcę (dni)",
+  "onDemandUsed": "Wykorzystany urlop na żądanie (Polska)",
+  "childcareUsed": "Wykorzystane dni z art. 188 (Polska)"
 }

@@ -139,7 +139,7 @@ export const getStep = defineAction(
     const step = await ctx.db.collection('steps').get(input.step)
     if (!step) throw notFound('Step')
     const uploads = await ctx.db.collection('uploads').list({ where: { step: step.id }, limit: 100 })
-    return { step: stepView(step, await stepsOf(ctx, step.run), today()), uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null })) }
+    return { step: stepView(step, await stepsOf(ctx, step.run), today()), uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null, filed: Boolean(u.filed) })) }
   },
 )
 

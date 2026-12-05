@@ -186,6 +186,28 @@
       "country": "DE",
       "basis": "default",
       "checked": "secondary"
+    },
+    {
+      "key": "de.onboarding.handover-details-days",
+      "value": 7,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Our default: a week before the start, so the first payroll has the tax, insurance and bank details",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.onboarding.handover-registrations-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 28a (4) SGB IV: the immediate registration at the latest when work starts (§ 2a sectors); § 6 DEÜV: the start registration with the first payroll, at the latest six weeks after the start",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary"
     }
   ]
 }

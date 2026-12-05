@@ -192,6 +192,28 @@
       "country": "PL",
       "basis": "law",
       "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.handover-details-days",
+      "value": 7,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Our default: a week before the start, so the first payroll has the data",
+      "country": "PL",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "pl.onboarding.handover-registrations-days",
+      "value": 7,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 36 ust. 4 ustawy o systemie ubezpieczeń społecznych: the ZUS registration within 7 days of the start",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
     }
   ]
 }

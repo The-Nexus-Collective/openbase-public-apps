@@ -34,13 +34,12 @@ export async function hrCore(hires: HireInput[]) {
   const [de, pl, nl] = entities.refs as [string, string, string]
   const byCountry = { DE: de, PL: pl, NL: nl }
   await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })
-  const employees = await fakeHolder('employee@1', {
-    records: [
-      { firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
-      { firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
-      ...hires.map((h, i) => ({ firstName: `New${i}`, lastName: 'Hire', account: h.account === undefined ? people.employee.id : h.account, workEmail: h.workEmail === undefined ? `new${i}@acme.test` : h.workEmail })),
-    ],
-  })
+  const employeeRecords = [
+    { id: crypto.randomUUID(), firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
+    { id: crypto.randomUUID(), firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
+    ...hires.map((h, i) => ({ id: crypto.randomUUID(), firstName: `New${i}`, lastName: 'Hire', account: h.account === undefined ? people.employee.id : h.account, workEmail: h.workEmail === undefined ? `new${i}@acme.test` : h.workEmail })),
+  ]
+  const employees = await fakeHolder('employee@1', { records: employeeRecords })
   const [manager, colleague, ...newHires] = employees.refs as [string, string, ...string[]]
   const records = hires.map((h, i) => ({
     id: crypto.randomUUID(),
@@ -52,7 +51,7 @@ export async function hrCore(hires: HireInput[]) {
     jobTitle: 'Engineer',
   }))
   const employments = await fakeHolder('employment@1', { records }).catch((e: { issues?: string[] }) => { throw new Error(JSON.stringify(e.issues)) })
-  return { de, pl, nl, employees, employments, newHires, refs: employments.refs as string[], records }
+  return { de, pl, nl, employees, employeeRecords, employments, newHires, refs: employments.refs as string[], records }
 }
 
 /** A template for a country with three steps: the laptop by HR, the safety instruction by the manager, a mail to the new hire. */

@@ -40,6 +40,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: { kinds
       mail: f.json({ label: 'Mail', description: 'For a mail step: mode (manual, onDue, afterSteps), subject and body per language, recipients.' }),
       legal: f.string({ maxLength: 40, label: 'Legal step', description: 'The country pack’s code, e.g. OD8; set only by the app when it seeds a pack (O10).' }),
       country: f.string({ maxLength: 2, label: 'Country', description: 'The pack a legal step comes from.' }),
+      seed: f.string({ maxLength: 80, label: 'Seeded as', description: 'The key of a step the app adds itself (a hand-over step of a pack), so adding it again updates it.' }),
       archived: f.boolean({ label: 'Archived', description: 'Archived instead of deleted once a run used it; runs keep their copy.' }),
     },
     guarantees: { revision: true },
@@ -158,6 +159,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: { kinds
       item: f.string({ required: true, maxLength: 80, label: 'Item' }),
       file: f.file({ accept: ['application/pdf', 'image/png', 'image/jpeg'], maxSizeMb: 20, label: 'File' }),
       by: f.person({ label: 'Uploaded by' }),
+      filed: f.string({ maxLength: 200, label: 'Filed as', description: 'The document id the app holding the personnel file answered, once filed.' }),
     },
   })
 

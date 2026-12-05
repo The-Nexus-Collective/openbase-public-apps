@@ -290,5 +290,19 @@
   "fact_relationship": "en annen ansettelsesform",
   "packTemplate_DE": "Tyskland: lovpålagte steg ved oppstart",
   "packTemplate_PL": "Polen: lovpålagte steg ved oppstart",
-  "problem_onb_pack_missing": "De lovpålagte stegene for {country} er ikke i biblioteket ennå: legg dem til under Oppsett."
+  "problem_onb_pack_missing": "De lovpålagte stegene for {country} er ikke i biblioteket ennå: legg dem til under Oppsett.",
+  "legal_de_payroll_details": "Lønnsdata til første lønnskjøring",
+  "legal_de_payroll_details_entered": "Skatt, trygd og bankdetaljer lagt inn i Lønnsdata",
+  "legal_de_payroll_registrations": "Meldinger overlevert til lønn (Sofortmeldung, DEÜV)",
+  "legal_de_payroll_registrations_confirmed": "Lønn har bekreftet meldingene",
+  "legal_pl_payroll_details": "Lønnsdata til første lønnskjøring",
+  "legal_pl_payroll_details_entered": "Skatt, ZUS og bankdetaljer lagt inn i Lønnsdata",
+  "legal_pl_payroll_registrations": "Meldinger overlevert til lønn (ZUS, PPK, PIT-2)",
+  "legal_pl_payroll_registrations_confirmed": "Lønn har bekreftet meldingene",
+  "fileUploads": "Legg i personalmappen",
+  "filedCount": "Lagt i mappen: {n}",
+  "sendToLeave": "Send til Fravær",
+  "previousLeave": "Ferie forrige arbeidsgiver ga i år (dager)",
+  "onDemandUsed": "Brukte dager etter krav (Polen)",
+  "childcareUsed": "Brukte dager etter art. 188 (Polen)"
 }

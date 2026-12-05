@@ -107,6 +107,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
         <Section title={t('steps', { count: d.steps.length })}>
           <StepsTable steps={d.steps} />
         </Section>
+        {hr && run.state === 'open' && <PreviousEmployer run={run.id} />}
         {hr && run.state === 'open' && (
           <Stack direction="horizontal" gap="sm">
             <Button variant="secondary" onPress={() => setClosing(true)}>{t('closeRun')}</Button>
@@ -125,6 +126,24 @@ export function RunPage({ params }: { params: Record<string, string> }) {
         </Dialog>
       </Stack>
     </Page>
+  )
+}
+
+/** The previous employer's leave for Leave (OD16, PL6, PL13): HR types the certificate's figures. */
+function PreviousEmployer({ run }: { run: string }) {
+  const { t } = useT()
+  const send = useAction(app, 'recordPreviousLeave')
+  const [v, setV] = useState({ leaveGranted: '', onDemandUsed: '', childcare188Used: '' })
+  const num = (x: string) => (x.trim() ? Number(x.replace(',', '.')) : undefined)
+  return (
+    <Section title={t('sendToLeave')}>
+      <Stack direction="horizontal" gap="sm" align="end" wrap>
+        <TextField label={t('previousLeave')} type="number" value={v.leaveGranted} onChange={(leaveGranted) => setV({ ...v, leaveGranted })} />
+        <TextField label={t('onDemandUsed')} type="number" value={v.onDemandUsed} onChange={(onDemandUsed) => setV({ ...v, onDemandUsed })} />
+        <TextField label={t('childcareUsed')} type="number" value={v.childcare188Used} onChange={(childcare188Used) => setV({ ...v, childcare188Used })} />
+        <Button variant="secondary" onPress={() => void attempt(t, () => send.run({ run, leaveGranted: num(v.leaveGranted), onDemandUsed: num(v.onDemandUsed), childcare188Used: num(v.childcare188Used) }))}>{t('sendToLeave')}</Button>
+      </Stack>
+    </Section>
   )
 }
 

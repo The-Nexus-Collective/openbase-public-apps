@@ -5,6 +5,7 @@ import type { OnboardingPack } from './onboarding'
 export const neutralPack: OnboardingPack = {
   ...NEUTRAL_BASE,
   steps: [],
+  handovers: [],
   deadlineOf: () => ({ anchor: 'start', offset: 0, unit: 'days' }),
   applies: () => false,
 }

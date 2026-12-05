@@ -1,5 +1,5 @@
 import { createValues, type DatedValue } from '../core'
-import { packFunctions, type LegalStep, type OnboardingPack } from '../onboarding'
+import { packFunctions, type Handover, type LegalStep, type OnboardingPack } from '../onboarding'
 import table from './values.json'
 
 /**
@@ -16,22 +16,28 @@ const always = { always: true as const }
 const ask = { ask: true as const }
 
 const STEPS: LegalStep[] = [
-  { code: 'de.OD1.first', obligation: 'OD1', items: [{ key: 'handedOver', type: 'checkbox', required: true }, { key: 'on', type: 'date', required: true }, { key: 'receipt', type: 'upload' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD1-first-days', unit: 'days' }, blocks: true, when: always, form: 'text' },
+  { code: 'de.OD1.first', obligation: 'OD1', items: [{ key: 'handedOver', type: 'checkbox', required: true }, { key: 'on', type: 'date', required: true }, { key: 'receipt', type: 'upload', file: 'contract' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD1-first-days', unit: 'days' }, blocks: true, when: always, form: 'text' },
   { code: 'de.OD1.second', obligation: 'OD1', items: [{ key: 'handedOver', type: 'checkbox', required: true }, { key: 'on', type: 'date', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD1-second-days', unit: 'days' }, when: always, form: 'text' },
   { code: 'de.OD1.rest', obligation: 'OD1', items: [{ key: 'handedOver', type: 'checkbox', required: true }, { key: 'on', type: 'date', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD1-rest-months', unit: 'months' }, when: always, form: 'text' },
-  { code: 'de.OD4.fixedTerm', obligation: 'OD4', items: [{ key: 'signedOnPaper', type: 'checkbox', required: true }, { key: 'scan', type: 'upload', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD4-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'fixedTerm', is: true }, form: 'paper' },
-  { code: 'de.OD5.permit', obligation: 'OD5', items: [{ key: 'checked', type: 'checkbox', required: true }, { key: 'validUntil', type: 'date' }, { key: 'copy', type: 'upload', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD5-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'foreigner', is: true } },
-  { code: 'de.OD7.idNotice', obligation: 'OD7', items: [{ key: 'notified', type: 'checkbox', required: true }, { key: 'confirmation', type: 'upload' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD7-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'sector', is: true }, form: 'paper' },
+  { code: 'de.OD4.fixedTerm', obligation: 'OD4', items: [{ key: 'signedOnPaper', type: 'checkbox', required: true }, { key: 'scan', type: 'upload', required: true, file: 'contract' }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD4-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'fixedTerm', is: true }, form: 'paper' },
+  { code: 'de.OD5.permit', obligation: 'OD5', items: [{ key: 'checked', type: 'checkbox', required: true }, { key: 'validUntil', type: 'date' }, { key: 'copy', type: 'upload', required: true, file: 'identity' }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD5-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'foreigner', is: true } },
+  { code: 'de.OD7.idNotice', obligation: 'OD7', items: [{ key: 'notified', type: 'checkbox', required: true }, { key: 'confirmation', type: 'upload', file: 'correspondence' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD7-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'sector', is: true }, form: 'paper' },
   { code: 'de.OD8.instruction', obligation: 'OD8', items: [{ key: 'on', type: 'date', required: true }, { key: 'topics', type: 'textField', required: true }], responsible: MANAGER, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD8-before-days', unit: 'days', sign: -1 }, blocks: true, when: always },
   { code: 'de.OD9.checkups', obligation: 'OD9', items: [{ key: 'on', type: 'date', required: true }, { key: 'reason', type: 'textField', required: true }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD9-before-days', unit: 'days', sign: -1 }, blocks: true, when: ask },
-  { code: 'de.OD10.minorExam', obligation: 'OD10', items: [{ key: 'certificateOn', type: 'date', required: true }, { key: 'certificate', type: 'upload' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD10-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'minor', is: true } },
+  { code: 'de.OD10.minorExam', obligation: 'OD10', items: [{ key: 'certificateOn', type: 'date', required: true }, { key: 'certificate', type: 'upload', file: 'health' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD10-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'minor', is: true } },
   { code: 'de.OD10.followUp', obligation: 'OD10', items: [{ key: 'certificateOn', type: 'date', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD10-followUp-months', unit: 'months' }, when: { fact: 'minor', is: true } },
   { code: 'de.OD11.foodWork', obligation: 'OD11', items: [{ key: 'certificateOn', type: 'date', required: true }, { key: 'instructedOn', type: 'date' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD11-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'foodWork', is: true } },
-  { code: 'de.OD12.confidentiality', obligation: 'OD12', items: [{ key: 'committed', type: 'checkbox', required: true }, { key: 'copy', type: 'upload' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD12-days', unit: 'days' }, when: ask, form: 'confirm' },
+  { code: 'de.OD12.confidentiality', obligation: 'OD12', items: [{ key: 'committed', type: 'checkbox', required: true }, { key: 'copy', type: 'upload', file: 'contract' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD12-days', unit: 'days' }, when: ask, form: 'confirm' },
   { code: 'de.OD13.privacy', obligation: 'OD13', items: [{ key: 'handedOver', type: 'checkbox', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD13-days', unit: 'days' }, when: always, form: 'confirm' },
   { code: 'de.OD14.postings', obligation: 'OD14', items: [{ key: 'available', type: 'checkbox', required: true }, { key: 'where', type: 'url' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'de.onboarding.OD14-days', unit: 'days' }, when: always },
-  { code: 'de.OD16.leaveCertificate', obligation: 'OD16', items: [{ key: 'received', type: 'checkbox', required: true }, { key: 'certificate', type: 'upload' }, { key: 'days', type: 'textField' }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD16-days', unit: 'days' }, when: ask },
+  { code: 'de.OD16.leaveCertificate', obligation: 'OD16', items: [{ key: 'received', type: 'checkbox', required: true }, { key: 'certificate', type: 'upload', file: 'other' }, { key: 'days', type: 'textField' }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD16-days', unit: 'days' }, when: ask },
   { code: 'de.OD17.review', obligation: 'OD17', items: [{ key: 'talkedOn', type: 'date', required: true }, { key: 'note', type: 'textField' }], responsible: MANAGER, deadline: { anchor: 'start', offsetKey: 'de.onboarding.OD17-review-months', unit: 'months' }, when: always },
+]
+
+/** Hand-overs to Payroll data (OD6, OD15): the person enters their payroll data there (O4); HR confirms the registrations. */
+const HANDOVERS: Handover[] = [
+  { code: 'de.payroll.details', obligations: ['OD15'], items: [{ key: 'entered', type: 'detail', required: true }], responsible: [{ role: 'person' }], deadline: { anchor: 'start', offsetKey: 'de.onboarding.handover-details-days', unit: 'days', sign: -1 } },
+  { code: 'de.payroll.registrations', obligations: ['OD6', 'OD15'], items: [{ key: 'confirmed', type: 'checkbox', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.handover-registrations-days', unit: 'days' } },
 ]
 
 export const dePack: OnboardingPack = {
@@ -44,5 +50,6 @@ export const dePack: OnboardingPack = {
   // Onboarding's runs follow HR Core's retention of the person (O20); evidence is filed in HR Core.
   retention: () => null,
   steps: STEPS,
+  handovers: HANDOVERS,
   ...packFunctions(values),
 }

@@ -13,3 +13,6 @@ export function onboardingPackFor(country: string | null | undefined): Onboardin
 
 /** Every legal step of every pack: each has its name and item labels in every language. */
 export const LEGAL_STEPS = Object.values(PACKS).flatMap((p) => p.steps)
+
+/** Every hand-over step of every pack, named in every language too. */
+export const HANDOVERS = Object.values(PACKS).flatMap((p) => p.handovers)

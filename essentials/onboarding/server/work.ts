@@ -3,6 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { invalidAnswers, missingAnswers, waitingFor, type Answers, type Item, type Mail } from '../engine'
 import { conflict, invalid, isHr, requireHr } from './model'
+import { handOver } from './handoffs'
 import { sendStepMail } from './notices'
 import { requireStep, requireWork, stepsOf, toRunStep } from './runs'
 
@@ -55,6 +56,7 @@ export const completeStep = defineAction(
     if (missing.length) throw invalid('Required items are not answered yet', missing)
     if ((step.mail as Mail | null)?.mode && !(await isHr(ctx))) throw conflict('A mail step is done when its mail is sent')
     const saved = await ctx.db.collection('steps').update(step.id, { answers, state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString() }, { expectedVersion: step.version })
+    await handOver(ctx, saved)
     return { id: saved.id }
   },
 )

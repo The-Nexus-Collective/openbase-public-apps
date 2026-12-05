@@ -132,7 +132,7 @@
     "id": "OP16",
     "title": "ZUS, PPK, PIT-2 at the start",
     "carriedBy": "payroll-data",
-    "reason": "Payroll data's registrations; the hand-over step is Onboarding's step 5"
+    "reason": "Payroll data registers; the hand-over steps `pl.payroll.details` (the person, in Payroll data) and `pl.payroll.registrations` (HR, ZUS within 7 days) (OPEN-203 step 5)"
   },
   {
     "id": "OP17",

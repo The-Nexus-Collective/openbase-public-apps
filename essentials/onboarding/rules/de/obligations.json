@@ -42,7 +42,7 @@
     "id": "OD6",
     "title": "Sofortmeldung in § 2a sectors",
     "carriedBy": "payroll-data",
-    "reason": "Payroll data's registration; the hand-over step is Onboarding's step 5"
+    "reason": "Payroll data registers; the hand-over step `de.payroll.registrations` lets HR confirm it (OPEN-203 step 5)"
   },
   {
     "id": "OD7",
@@ -120,7 +120,7 @@
     "id": "OD15",
     "title": "DEÜV registration and payroll account",
     "carriedBy": "payroll-data",
-    "reason": "Payroll data's registration"
+    "reason": "Payroll data registers; the hand-over steps `de.payroll.details` (the person, in Payroll data) and `de.payroll.registrations` (HR) (OPEN-203 step 5)"
   },
   {
     "id": "OD16",

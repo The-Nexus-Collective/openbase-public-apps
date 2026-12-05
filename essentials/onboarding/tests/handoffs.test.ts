@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import { fakeHolder } from '@openbase/app-sdk/testing'
+import { as, day, hr, hrCore, people } from './helpers'
+
+type StepView = { id: string; key: string; state: string; legal: string | null; people: string[] }
+type Detail = { run: { id: string }; steps: StepView[] }
+
+async function germanRun(opts: { fixedTerm?: boolean } = {}) {
+  const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+  const core = await hrCore([{ start: day(30) }])
+  const records = opts.fixedTerm ? [{ ...core.records[0]!, contractEndDate: day(400) }] : core.records
+  await fakeHolder('employment@1', { records })
+  const hrFile = await fakeHolder('employee@1', { records: core.employeeRecords, answers: { file: { result: { id: 'hr-core-doc-1' } } } })
+  await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
+  const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+  const d = await hr.action<Detail>('getRun', { run: run!.id })
+  return { core, run: run!, d, hrFile, step: (code: string) => d.steps.find((s) => s.legal === code || s.key === code.replace(/\./g, '-'))! }
+}
+
+const pdf = () => new Blob(['%PDF-1.4 signed'], { type: 'application/pdf' })
+
+describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
+  it('[S31] when HR completes a step its uploads land in the personnel file in their category; uploads of others wait until HR files them', async () => {
+    const { step, hrFile } = await germanRun({ fixedTerm: true })
+    const contract = step('de.OD4.fixedTerm')
+    const file = await hr.files.upload(pdf(), { collection: 'uploads', field: 'file', name: 'contract.pdf' })
+    await hr.action('attachUpload', { step: contract.id, item: 'scan', file })
+    await hr.action('completeStep', { step: contract.id, answers: { signedOnPaper: true } })
+    const calls = (await hrFile.calls()) as { action: string; input: Record<string, unknown> }[]
+    expect(calls.filter((c) => c.action === 'file').map((c) => c.input.category)).toEqual(['contract'])
+    const [upload] = await hr.collection('uploads').list({ where: { step: contract.id }, limit: 1 })
+    expect(upload).toMatchObject({ filed: 'hr-core-doc-1' })
+    expect(await hr.action('fileUploads', { step: contract.id })).toEqual({ filed: 0, waiting: 0 })
+    await expect(as('manager').action('fileUploads', { step: contract.id })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('[S32] the previous employer’s leave goes to Leave: by itself when HR completes the German certificate step, or by hand; only HR', async () => {
+    const { step, run } = await germanRun()
+    const leave = await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { result: { year: 2027, leaveGranted: 12 } } } })
+    const certificate = step('de.OD16.leaveCertificate')
+    await hr.action('completeStep', { step: certificate.id, answers: { received: true, days: '12' } })
+    const calls = (await leave.calls()) as { action: string; input: Record<string, unknown> }[]
+    expect(calls.map((c) => [c.action, c.input.leaveGranted])).toEqual([['previousEmployer', 12]])
+    expect(await hr.action('recordPreviousLeave', { run: run.id, onDemandUsed: 2 })).toEqual({ recorded: { year: 2027, leaveGranted: 12 } })
+    await expect(hr.action('recordPreviousLeave', { run: run.id })).rejects.toMatchObject({ status: 400 })
+    await expect(as('employee').action('recordPreviousLeave', { run: run.id, leaveGranted: 1 })).rejects.toMatchObject({ status: 403 })
+    await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { error: { status: 403, message: 'no' } } } })
+    await expect(hr.action('recordPreviousLeave', { run: run.id, leaveGranted: 3 })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('[S33] the payroll hand-over: the new hire enters their payroll data in Payroll data and confirms it; HR confirms the registrations', async () => {
+    const { step } = await germanRun()
+    const details = step('de.payroll.details')
+    expect(details.people).toEqual([people.employee.id])
+    const lib = await hr.collection('library').list({ where: { seed: 'de.payroll.details' }, limit: 1 })
+    expect(lib[0]).toMatchObject({ kind: 'general', items: [{ key: 'entered', type: 'detail', required: true, target: 'payroll-data' }] })
+    await as('employee').action('completeStep', { step: details.id, answers: { entered: true } })
+    await hr.action('completeStep', { step: step('de.payroll.registrations').id, answers: { confirmed: true } })
+    expect(await hr.collection('steps').get(details.id)).toMatchObject({ state: 'done', doneBy: people.employee.id })
+  })
+})

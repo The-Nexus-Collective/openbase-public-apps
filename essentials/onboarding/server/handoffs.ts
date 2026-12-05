@@ -1,0 +1,109 @@
+import { defineAction } from '@openbase/app-sdk/server'
+import { f } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { textFor, type Item, type Texts } from '../engine'
+import { FILE_CATEGORIES, type FileCategory } from '../rules/onboarding'
+import { formats, quietly } from './hr'
+import { conflict, invalid, isHr, notFound, requireHr, type Ctx } from './model'
+import type { StepRec } from './runs'
+
+const today = () => new Date().toISOString().slice(0, 10)
+const categoryOf = (item: Item | undefined): FileCategory => (FILE_CATEGORIES as readonly string[]).includes(item?.target ?? '') ? (item?.target as FileCategory) : 'other'
+
+/**
+ * Files a step's uploads into the person's personnel file through HR Core's
+ * `employee@1` `file` (ADR 0007 §7, O11), each in the category its item names,
+ * titled in the person's language; the upload remembers HR Core's id. Only in
+ * an action HR runs: an app calling as itself sends no documents. Answers how
+ * many were filed and how many still wait (HR Core refused, or files nothing yet).
+ */
+export async function fileStepUploads(ctx: Ctx, step: StepRec): Promise<{ filed: number; waiting: number }> {
+  const run = await ctx.db.collection('runs').get(step.run)
+  if (!run) return { filed: 0, waiting: 0 }
+  const uploads = (await ctx.db.collection('uploads').list({ where: { step: step.id }, limit: 100 })).filter((u) => u.file && !u.filed)
+  if (!uploads.length) return { filed: 0, waiting: 0 }
+  const who = run.person ? await quietly(() => ctx.people.get(run.person as string), null) : null
+  const lang = who?.locale ?? 'en'
+  const items = (step.items ?? []) as Item[]
+  let filed = 0
+  for (const u of uploads) {
+    const item = items.find((i) => i.key === u.item)
+    const document = await quietly(() => ctx.files.grant({ collection: 'uploads', id: u.id, field: 'file' }), null)
+    if (!document) continue
+    const title = `${textFor(step.name as Texts, lang)}: ${textFor(item?.label, lang)}`.slice(0, 200)
+    const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document, category: categoryOf(item), title, date: today(), notify: false }), null)
+    const id = res?.status === 'ok' && typeof res.result.id === 'string' ? res.result.id : null
+    if (!id) continue
+    await ctx.db.collection('uploads').update(u.id, { filed: id }, { expectedVersion: u.version })
+    filed++
+  }
+  return { filed, waiting: uploads.length - filed }
+}
+
+export const fileUploads = defineAction(
+  app,
+  {
+    title: 'File uploads in the personnel file',
+    description: 'Files the uploads of a step (a signed contract, a certificate, a training card) into the person’s personnel file in HR Core, each in its category, and remembers that it is filed. Done by itself when HR completes a step; this files what the people responsible uploaded. HR (onboarding) only, as HR of the person in HR Core.',
+    effect: 'write',
+    input: { step: f.string({ required: true, maxLength: 80 }) },
+    output: { filed: f.number({ required: true }), waiting: f.number({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const step = await ctx.db.collection('steps').get(input.step)
+    if (!step) throw notFound('Step')
+    return fileStepUploads(ctx, step)
+  },
+)
+
+type Previous = { leaveGranted?: number | null; onDemandUsed?: number | null; childcare188Used?: number | null }
+
+/** Records the previous employer's figures in Leave (OD16, PL6, PL13) through `absence-payroll@1` `previousEmployer`, as the HR person. */
+export async function sendPreviousLeave(ctx: Ctx, employment: string, figures: Previous): Promise<Record<string, unknown> | null> {
+  const input = Object.fromEntries(Object.entries(figures).filter(([, v]) => typeof v === 'number')) as Record<string, number>
+  if (!Object.keys(input).length) return null
+  const res = await quietly(() => formats(ctx).call('absence-payroll@1', 'previousEmployer', { employment, ...input }), null)
+  return res?.status === 'ok' ? res.result : null
+}
+
+export const recordPreviousLeave = defineAction(
+  app,
+  {
+    title: 'Send the previous employer’s leave to Leave',
+    description: 'Records in Leave what the previous employer’s leave or work certificate says for the year the employment starts in (OD16; in Poland also on-demand and art. 188 days), so Leave does not grant again what was granted there. Done by itself when HR completes the German leave-certificate step with its days. HR (onboarding) with Leave’s HR right.',
+    effect: 'write',
+    input: {
+      run: f.string({ required: true, maxLength: 80 }),
+      leaveGranted: f.number({ min: 0, max: 100 }),
+      onDemandUsed: f.number({ min: 0, max: 10 }),
+      childcare188Used: f.number({ min: 0, max: 10 }),
+    },
+    output: { recorded: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const run = await ctx.db.collection('runs').get(input.run)
+    if (!run) throw notFound('Run')
+    const figures = { leaveGranted: input.leaveGranted, onDemandUsed: input.onDemandUsed, childcare188Used: input.childcare188Used }
+    if (!Object.values(figures).some((v) => typeof v === 'number')) throw invalid('Name at least one figure: leaveGranted, onDemandUsed or childcare188Used')
+    const recorded = await sendPreviousLeave(ctx, run.employment, figures)
+    if (!recorded) throw conflict('Leave did not record it: Leave is not installed, does not take it yet, or you lack Leave’s HR right')
+    return { recorded }
+  },
+)
+
+/**
+ * What a completed step hands over when HR completes it (O11, OD16): its uploads into the personnel file,
+ * and the German leave certificate's days into Leave. Best effort: a refusal leaves the step done, and HR
+ * files or sends again by hand.
+ */
+export async function handOver(ctx: Ctx, step: StepRec): Promise<void> {
+  if (!(await isHr(ctx))) return
+  await fileStepUploads(ctx, step)
+  if (step.legal === 'de.OD16.leaveCertificate') {
+    const days = Number(String((step.answers as Record<string, unknown> | null)?.days ?? '').replace(',', '.'))
+    const run = await ctx.db.collection('runs').get(step.run)
+    if (run && Number.isFinite(days) && days >= 0 && days <= 100 && String((step.answers as Record<string, unknown> | null)?.days ?? '').trim()) await sendPreviousLeave(ctx, run.employment, { leaveGranted: days })
+  }
+}

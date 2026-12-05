@@ -104,8 +104,22 @@ Core does not give yet (a work permit, a § 2a sector, food work, monitoring,
 leading others) stays open and HR decides. Not reviewed by a lawyer yet: HR
 sees that (CP1).
 
-Coming in the next steps of OPEN-203: the time before the start as a guest
-(O3) and the hand-offs to Payroll data, HR Core's personnel file and Leave.
+## Hand-offs
+
+- **Personnel file** (O11): when HR completes a step, its uploads go into the
+  person's personnel file through HR Core's `employee@1` `file`, in the
+  category the item names (contract, identity, health, qualification…), titled
+  in the person's language; the upload keeps HR Core's id. Uploads of others
+  wait until HR files them (`fileUploads`): only an HR person may file.
+- **Leave** (OD16): completing the German leave-certificate step with its days,
+  or `recordPreviousLeave` (also Polish on-demand and art. 188 days), records
+  the previous employer's figures through Leave's `absence-payroll@1`
+  `previousEmployer`, as the HR person.
+- **Payroll data** (O4, OD6, OD15, OP16): each pack adds two hand-over steps:
+  the new hire enters their payroll data in Payroll data itself, as its own
+  proposals, and confirms it here; HR confirms the registrations.
+
+Coming in the next step of OPEN-203: the time before the start as a guest (O3).
 
 ## Roles
 

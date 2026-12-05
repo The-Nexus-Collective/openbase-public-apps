@@ -290,5 +290,19 @@
   "fact_relationship": "andere Beschäftigungsart",
   "packTemplate_DE": "Deutschland: gesetzliche Schritte zum Eintritt",
   "packTemplate_PL": "Polen: gesetzliche Schritte zum Eintritt",
-  "problem_onb_pack_missing": "Die gesetzlichen Schritte für {country} sind noch nicht in der Bibliothek: füge sie unter Einrichtung hinzu."
+  "problem_onb_pack_missing": "Die gesetzlichen Schritte für {country} sind noch nicht in der Bibliothek: füge sie unter Einrichtung hinzu.",
+  "legal_de_payroll_details": "Lohndaten für die erste Abrechnung",
+  "legal_de_payroll_details_entered": "Steuer-, Versicherungs- und Bankdaten in Lohndaten eingetragen",
+  "legal_de_payroll_registrations": "Meldungen an die Lohnabrechnung übergeben (Sofortmeldung, DEÜV)",
+  "legal_de_payroll_registrations_confirmed": "Die Lohnabrechnung hat die Meldungen bestätigt",
+  "legal_pl_payroll_details": "Lohndaten für die erste Abrechnung",
+  "legal_pl_payroll_details_entered": "Steuer-, ZUS- und Bankdaten in Lohndaten eingetragen",
+  "legal_pl_payroll_registrations": "Meldungen an die Lohnabrechnung übergeben (ZUS, PPK, PIT-2)",
+  "legal_pl_payroll_registrations_confirmed": "Die Lohnabrechnung hat die Meldungen bestätigt",
+  "fileUploads": "In der Personalakte ablegen",
+  "filedCount": "Abgelegt: {n}",
+  "sendToLeave": "An Urlaub übergeben",
+  "previousLeave": "Vom vorigen Arbeitgeber in diesem Jahr gewährter Urlaub (Tage)",
+  "onDemandUsed": "Genutzte Urlaubstage auf Verlangen (Polen)",
+  "childcareUsed": "Genutzte Tage nach Art. 188 (Polen)"
 }

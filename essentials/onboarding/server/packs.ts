@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import type { Item, LibraryStep, Required, Texts } from '../engine'
 import { countryCode, rulesState } from '../rules/core'
-import { legalKey, type HireFacts, type LegalStep, type OnboardingPack } from '../rules/onboarding'
+import { legalKey, type Handover, type HireFacts, type LegalStep, type OnboardingPack } from '../rules/onboarding'
 import { LEGAL_STEPS, onboardingPackFor, PACKS } from '../rules/registry'
 import { strings, type Key } from '../shared/strings'
 import { formats, quietly } from './hr'
@@ -12,10 +12,19 @@ import { invalid, isHr, listAll, requireHr, type Ctx } from './model'
 const today = () => new Date().toISOString().slice(0, 10)
 const texts = (key: string): Texts => strings.byLanguage(key as Key)
 
-/** A pack's legal step as a library step: names and labels in every language from the app's strings. */
-export function libraryStepOf(step: LegalStep): Omit<LibraryStep, 'id'> & { country: string } {
-  const items: Item[] = step.items.map((i) => ({ key: i.key, type: i.type, label: texts(legalKey(step.code, i.key)), ...(i.required ? { required: true } : {}), ...(i.type === 'detail' ? { target: 'personal-details' } : {}) }))
-  return { kind: 'legal', name: texts(legalKey(step.code)), items, legal: step.code, country: step.code.slice(0, 2).toUpperCase() }
+/** A pack's legal or hand-over step as a library step: names and labels in every language from the app's strings. */
+export function libraryStepOf(step: LegalStep | Handover): Omit<LibraryStep, 'id'> & { country: string; seed: string | null } {
+  const legal = 'when' in step
+  const items: Item[] = step.items.map((i) => ({
+    key: i.key,
+    type: i.type,
+    label: texts(legalKey(step.code, i.key)),
+    ...(i.required ? { required: true } : {}),
+    // A detail item opens HR Core's own form or Payroll data's own page (O4); an upload names its personnel file category.
+    ...(i.type === 'detail' ? { target: legal ? 'personal-details' : 'payroll-data' } : {}),
+    ...(i.file ? { target: i.file } : {}),
+  }))
+  return { kind: legal ? 'legal' : 'general', name: texts(legalKey(step.code)), items, ...(legal ? { legal: step.code } : {}), country: step.code.slice(0, 2).toUpperCase(), seed: legal ? null : step.code }
 }
 
 export const stepByCode = new Map(LEGAL_STEPS.map((s) => [s.code, s]))
@@ -56,22 +65,23 @@ export const seedCountryPack = defineAction(
     const pack: OnboardingPack | undefined = code ? PACKS[code] : undefined
     if (!code || !pack) throw invalid(`country: one of ${Object.keys(PACKS).join(', ')}`)
     const rows = ctx.db.collection('library')
-    const existing = new Map((await listAll(ctx, 'library', { country: code })).filter((r) => r.legal).map((r) => [r.legal as string, r]))
+    const mine = await listAll(ctx, 'library', { country: code })
+    const byKey = new Map(mine.map((r) => [r.legal ?? r.seed ?? r.id, r]))
     const ids = new Map<string, string>()
-    for (const step of pack.steps) {
+    for (const step of [...pack.steps, ...pack.handovers]) {
       const data = libraryStepOf(step)
-      const had = existing.get(step.code)
+      const had = byKey.get(step.code)
       const saved = had ? await rows.update(had.id, { ...data, archived: false }, { expectedVersion: had.version }) : await rows.insert({ ...data, archived: false })
       ids.set(step.code, saved.id)
     }
     const on = today()
-    const steps = pack.steps.map((s) => ({ key: s.code.replace(/\./g, '-'), step: ids.get(s.code) as string, responsible: [...s.responsible], deadline: pack.deadlineOf(s, on), ...(s.blocks ? { blocks: true } : {}) }))
+    const steps = [...pack.steps, ...pack.handovers].map((s) => ({ key: s.code.replace(/\./g, '-'), step: ids.get(s.code) as string, responsible: [...s.responsible], deadline: pack.deadlineOf(s, on), ...(s.blocks ? { blocks: true } : {}) }))
     const templates = ctx.db.collection('templates')
     const name = strings.byLanguage(`packTemplate_${code}` as Key)
     const all = await listAll(ctx, 'templates')
-    const mine = all.find((t) => (t.steps as { step: string }[] | null)?.some((s) => s.step === ids.get(pack.steps[0]?.code ?? '')) && ((t.rules ?? []) as { country?: string }[]).some((r) => r.country === code))
-    const saved = mine
-      ? await templates.update(mine.id, { steps }, { expectedVersion: mine.version })
+    const ours = all.find((t) => (t.steps as { step: string }[] | null)?.some((s) => s.step === ids.get(pack.steps[0]?.code ?? '')) && ((t.rules ?? []) as { country?: string }[]).some((r) => r.country === code))
+    const saved = ours
+      ? await templates.update(ours.id, { steps }, { expectedVersion: ours.version })
       : await templates.insert({ name, position: Math.max(-1, ...all.map((t) => t.position)) + 1, rules: [{ country: code }], steps, reminders: { lead: 7, every: 7 }, dropped: {}, archived: false })
     return { steps: pack.steps.length, template: saved.id }
   },

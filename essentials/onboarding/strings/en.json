@@ -290,5 +290,19 @@
   "fact_relationship": "another kind of employment",
   "packTemplate_DE": "Germany: legal steps at the start",
   "packTemplate_PL": "Poland: legal steps at the start",
-  "problem_onb_pack_missing": "The legal steps of {country} are not in the library yet: add them under Setup."
+  "problem_onb_pack_missing": "The legal steps of {country} are not in the library yet: add them under Setup.",
+  "legal_de_payroll_details": "Payroll data for the first payroll",
+  "legal_de_payroll_details_entered": "Tax, insurance and bank details entered in Payroll data",
+  "legal_de_payroll_registrations": "Registrations handed to payroll (Sofortmeldung, DEÜV)",
+  "legal_de_payroll_registrations_confirmed": "Payroll confirmed the registrations",
+  "legal_pl_payroll_details": "Payroll data for the first payroll",
+  "legal_pl_payroll_details_entered": "Tax, ZUS and bank details entered in Payroll data",
+  "legal_pl_payroll_registrations": "Registrations handed to payroll (ZUS, PPK, PIT-2)",
+  "legal_pl_payroll_registrations_confirmed": "Payroll confirmed the registrations",
+  "fileUploads": "File in the personnel file",
+  "filedCount": "Filed: {n}",
+  "sendToLeave": "Send to Leave",
+  "previousLeave": "Leave the previous employer granted this year (days)",
+  "onDemandUsed": "On-demand days used (Poland)",
+  "childcareUsed": "Art. 188 days used (Poland)"
 }
