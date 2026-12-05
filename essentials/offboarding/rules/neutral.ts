@@ -6,4 +6,6 @@ export const neutralPack: OffboardingPack = {
   ...NEUTRAL_BASE,
   stopChecks: () => [],
   claimEnd: () => null,
+  documents: [],
+  computed: () => ({}),
 }

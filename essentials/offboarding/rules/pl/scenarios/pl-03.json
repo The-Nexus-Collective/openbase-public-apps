@@ -1,0 +1,18 @@
+{
+  "id": "pl-03",
+  "obligations": [
+    "OP26"
+  ],
+  "title": "Hired 1999–2018 with the ZUS OSW statement and RIA reports filed: 10 years",
+  "fn": "computed",
+  "facts": {},
+  "input": {
+    "start": "2010-05-01",
+    "exit": "2027-03-31",
+    "filedReported": true
+  },
+  "expect": {
+    "years": 10,
+    "retainUntil": "2037-12-31"
+  }
+}

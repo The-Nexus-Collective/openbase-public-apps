@@ -20,7 +20,7 @@ export async function settle(): Promise<void> {
   if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
 }
 
-type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?: 'DE' | 'PL' | 'NL'; account?: string | null; manager?: 'manager' | 'colleague'; workEmail?: string | null; exitType?: string; worksCouncil?: boolean }
+type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?: 'DE' | 'PL' | 'NL'; account?: string | null; manager?: 'manager' | 'colleague'; workEmail?: string | null; exitType?: string; worksCouncil?: boolean; more?: Record<string, unknown> }
 
 /**
  * HR Core as fake holders for leavers: a German, a Polish and a Dutch legal
@@ -53,6 +53,7 @@ export async function hrCore(exits: ExitInput[]) {
     relationship: 'employee',
     manager: e.manager === 'colleague' ? colleague : manager,
     jobTitle: 'Engineer',
+    ...e.more,
   }))
   const employments = await fakeHolder('employment@1', { records }).catch((e: { issues?: string[] }) => {
     throw new Error(JSON.stringify(e.issues))

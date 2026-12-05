@@ -1,6 +1,6 @@
-import { defineApp, f } from '@openbase/app-sdk'
+import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { engineCollections } from './engine/collections'
-import { KINDS } from './shared/offboarding'
+import { DOCUMENT_DELIVERY, DOCUMENT_STATES, KINDS, LOCALES } from './shared/offboarding'
 
 /** HR for offboarding (O19): templates, every run, legal steps. Workspace admins by default; a role can go to a group HR Core keeps per legal entity (ADR 0062). */
 const HR = ['role:hr', 'app'] as const
@@ -31,6 +31,33 @@ const engine = engineCollections({
   },
 })
 
+/**
+ * The exit documents Offboarding draws (O12): the German leave certificate, the Polish work certificate and the
+ * retention notice. HR only: they carry leave and, for HR with Leave's sick details, sickness figures.
+ */
+const documents = defineCollection({
+  label: 'Exit documents',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    run: f.ref('runs', { required: true, label: 'Run' }),
+    step: f.string({ maxLength: 80, label: 'Step', description: 'The document step of the run it belongs to.' }),
+    kind: f.string({ required: true, maxLength: 80, label: 'Document', description: 'de.leaveCertificate, pl.workCertificate or pl.retentionNotice.' }),
+    language: f.enum(LOCALES, { required: true, label: 'Language', description: 'The language the document is drawn in; by default the country’s.' }),
+    fields: f.json({ label: 'Content', sensitive: 'health', description: '{ auto, edits, unit, sickDetails }: what the apps gave, what HR filled or corrected, the leave unit, whether sickness figures were shared.' }),
+    state: f.enum(DOCUMENT_STATES, { required: true, label: 'State' }),
+    pdf: f.file({ accept: ['application/pdf'], maxSizeMb: 20, label: 'PDF' }),
+    job: f.string({ maxLength: 200, label: 'Drawing job' }),
+    error: f.string({ maxLength: 500, label: 'Why drawing failed' }),
+    issuedOn: f.date({ label: 'Issued on' }),
+    issuedBy: f.person({ label: 'Issued by' }),
+    filed: f.string({ maxLength: 200, label: 'Filed as', description: 'The personnel file’s document id, once filed in HR Core.' }),
+    deliveredOn: f.date({ label: 'Handed over on' }),
+    delivery: f.enum(DOCUMENT_DELIVERY, { label: 'Handed over', description: 'In person, by post, to a person the leaver authorised, or electronically with proof of delivery (OP23, OP26).' }),
+  },
+})
+
 export default defineApp({
   name: 'Offboarding',
   description:
@@ -43,9 +70,9 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (offboarding)', description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', default: 'admin' },
   },
-  collections: engine,
+  collections: { ...engine, documents },
   contracts: {
-    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'absence-payroll@1'],
+    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1'],
   },
   // A tab on HR Core's person page (ADR 0010) and a section of its navigation (ADR 0040).
   surfaces: { 'record:employee@1': { title: 'Offboarding' }, 'nav:employee@1': { title: 'Offboarding' } },

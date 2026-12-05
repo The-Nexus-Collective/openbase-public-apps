@@ -5,7 +5,8 @@ import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { Item } from '../../engine'
 import type { Key } from '../../shared/strings'
-import { attempt, useT } from '../i18n'
+import { attempt, useAccess, useT } from '../i18n'
+import { DocumentPanel } from './document'
 import { STATUS_TONE, type StepView } from '../views'
 
 type Upload = { id: string; item: string; file: FileRef | null; by: string | null; filed: boolean }
@@ -52,6 +53,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
   const complete = useAction(app, 'completeStep')
   const send = useAction(app, 'sendMail')
   const upload = useAction(app, 'attachUpload')
+  const { hr } = useAccess()
   const [draft, setDraft] = useState<Record<string, string | boolean | null>>({})
   const step = res.data?.step
   if (!step) return <Page title={t('step')} icon="check-circle">{!res.loading && <EmptyState icon="lock" title={t('stepNotFound')} />}</Page>
@@ -73,6 +75,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         </Properties>
         {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason}</Banner>}
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
+        {step.kind === 'document' && hr && <DocumentPanel step={step.id} />}
         {step.items.map((item) => (
           <ItemField
             key={item.key}
@@ -84,7 +87,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
             onUpload={(file) => void attempt(t, () => upload.run({ step: step.id, item: item.key, file }))}
           />
         ))}
-        {!locked && (
+        {!locked && step.kind !== 'document' && (
           <Stack direction="horizontal" gap="sm">
             {step.mailMode === 'manual' ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => send.run({ step: step.id }))}>{t('sendMail')}</Button>

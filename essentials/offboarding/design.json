@@ -1,5 +1,5 @@
 {
-  "summary": "Offboarding takes a company's exits from the moment HR Core records one to the last papers. It shares one step engine with Onboarding (O1): a library of steps (general steps with items, mails, documents to sign; legal steps, exit documents and the reference step come from the app), groups, and templates listing steps with responsible people (the leaver, the manager, the dotted-line manager, HR, a team, a group, a named person) and deadlines from the exit, the last working day or the day of the notice. A template's rules choose it for a new run, the first match winning (O7); runs keep their own copy of the steps and change only when HR applies a newer template (O9). A setup check names texts missing in a language, empty groups and unknown placeholders. A run starts on HR Core's leaving event or by hand. Exits are confidential (O19): only HR (offboarding) sees runs; the leaver sees their run only once HR shows it to them, after the exit was told; managers and others see only the steps that name them, with copies of the values they need (O5). Until then the leaver's steps sit with HR and mails to them wait whole, and HR is told. HR records the day of the notice; deadlines counting from it follow. HR Core's changes move open deadlines and the manager's steps; a withdrawn exit marks the run and tells HR, who cancels it with a reason; after the exit the leaver's steps return to HR and the run goes on. Mails reach the leaver by mail and everyone else as notifications in their language; morning reminders and a Monday digest follow the template (O14). Before a dismissal is sent (OD18–OD20): HR records the works council's hearing and the authorities' consents; stop checks read the works council from HR Core's legal entity, severe disability from HR Core and maternity and parental leave protection from Leave in HR's own call, never storing them; the notice is recorded only on paper, once no blocking step or stop check is open and HR gave a reason for every fact nobody could tell; its receipt sets the notice day and the three weeks to sue. Consents and the dismissal record are HR's only. Later steps add the exit documents, the German and Polish packs and the reference step.",
+  "summary": "Offboarding takes a company's exits from the moment HR Core records one to the last papers. It shares one step engine with Onboarding (O1): a library of steps (general steps with items, mails, documents to sign; legal steps, exit documents and the reference step come from the app), groups, and templates listing steps with responsible people (the leaver, the manager, the dotted-line manager, HR, a team, a group, a named person) and deadlines from the exit, the last working day or the day of the notice. A template's rules choose it for a new run, the first match winning (O7); runs keep their own copy of the steps and change only when HR applies a newer template (O9). A setup check names texts missing in a language, empty groups and unknown placeholders. A run starts on HR Core's leaving event or by hand. Exits are confidential (O19): only HR (offboarding) sees runs; the leaver sees their run only once HR shows it to them, after the exit was told; managers and others see only the steps that name them, with copies of the values they need (O5). Until then the leaver's steps sit with HR and mails to them wait whole, and HR is told. HR records the day of the notice; deadlines counting from it follow. HR Core's changes move open deadlines and the manager's steps; a withdrawn exit marks the run and tells HR, who cancels it with a reason; after the exit the leaver's steps return to HR and the run goes on. Mails reach the leaver by mail and everyone else as notifications in their language; morning reminders and a Monday digest follow the template (O14). Before a dismissal is sent (OD18–OD20): HR records the works council's hearing and the authorities' consents; stop checks read the works council from HR Core's legal entity, severe disability from HR Core and maternity and parental leave protection from Leave in HR's own call, never storing them; the notice is recorded only on paper, once no blocking step or stop check is open and HR gave a reason for every fact nobody could tell; its receipt sets the notice day and the three weeks to sue. Consents and the dismissal record are HR's only. Exit documents (O12): HR adds a country's document steps, drafts each document from HR Core, Leave's exit figures and the working time in their own call (sickness figures only with Leave's sick details), fills what no app holds (in Poland the date of birth, children, garnishments), and issues it; the PDF is drawn in the document's language, filed in the personnel file (Poland: part C) by the HR person, and the step is done. The Polish retention notice states 10 or 50 years from the start and the collection deadline. A document step is done only by its document and nothing holds it back. Documents are HR's only. Later steps add the German and Polish legal steps and the reference step.",
   "collections": {
     "library": {
       "label": "Step library",
@@ -616,6 +616,118 @@
           "description": "The document id the app holding the personnel file answered, once filed."
         }
       }
+    },
+    "documents": {
+      "label": "Exit documents",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "runs",
+          "required": true,
+          "label": "Run"
+        },
+        "step": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Step",
+          "description": "The document step of the run it belongs to."
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Document",
+          "description": "de.leaveCertificate, pl.workCertificate or pl.retentionNotice."
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "en",
+            "de",
+            "pl",
+            "nb"
+          ],
+          "required": true,
+          "label": "Language",
+          "description": "The language the document is drawn in; by default the country’s."
+        },
+        "fields": {
+          "type": "json",
+          "label": "Content",
+          "sensitive": "health",
+          "description": "{ auto, edits, unit, sickDetails }: what the apps gave, what HR filled or corrected, the leave unit, whether sickness figures were shared."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "rendering",
+            "issued",
+            "failed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "pdf": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 20,
+          "label": "PDF"
+        },
+        "job": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Drawing job"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Why drawing failed"
+        },
+        "issuedOn": {
+          "type": "date",
+          "label": "Issued on"
+        },
+        "issuedBy": {
+          "type": "person",
+          "label": "Issued by"
+        },
+        "filed": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Filed as",
+          "description": "The personnel file’s document id, once filed in HR Core."
+        },
+        "deliveredOn": {
+          "type": "date",
+          "label": "Handed over on"
+        },
+        "delivery": {
+          "type": "enum",
+          "values": [
+            "handedOver",
+            "post",
+            "authorised",
+            "electronic"
+          ],
+          "label": "Handed over",
+          "description": "In person, by post, to a person the leaver authorised, or electronically with proof of delivery (OP23, OP26)."
+        }
+      }
     }
   },
   "roles": {
@@ -769,12 +881,40 @@
     "recordDismissal": {
       "effect": "write",
       "description": "Records the written notice signed on paper as sent, how and when it was received; refused while a blocking step or stop check is open or an unknown fact has no reason; sets the notice day and the three weeks to sue. HR (offboarding) only."
+    },
+    "seedDocuments": {
+      "effect": "write",
+      "description": "Adds the steps that draw a country’s exit documents to the library: DE leave certificate, PL work certificate and retention notice. HR (offboarding) only."
+    },
+    "draftDocument": {
+      "effect": "write",
+      "description": "Drafts or refreshes the exit document of a document step from HR Core, Leave’s exit figures and the working time, keeping what HR filled. HR (offboarding) only."
+    },
+    "saveDocument": {
+      "effect": "write",
+      "description": "Saves what HR fills or corrects in a drafted exit document, and its language. HR (offboarding) only."
+    },
+    "issueDocument": {
+      "effect": "write",
+      "description": "Draws a complete exit document as a PDF; when ready it is filed in the personnel file and its step is done. HR (offboarding) only."
+    },
+    "fileExitDocument": {
+      "effect": "write",
+      "description": "Files an issued exit document in the personnel file again when that did not work. HR (offboarding) only."
+    },
+    "recordDelivery": {
+      "effect": "write",
+      "description": "Records how and when an issued exit document reached the person. HR (offboarding) only."
+    },
+    "documentsOf": {
+      "effect": "read",
+      "description": "The exit documents of a run or a step. HR (offboarding) only."
     }
   },
   "contracts": {
     "asks": {
       "employee@1": {
-        "for": "the leaver's name, account and work email, and the manager's account"
+        "for": "the leaver's name, account and work email, and the manager's account; filing the issued exit documents into the personnel file (file), as the HR person who issued them"
       },
       "employment@1": {
         "for": "the exit that starts a run, its exit date, last working day, legal entity, relationship, location, team and managers, and its changes, its withdrawal and its end; the exit type and Polish exit mode that say whether the employer gives notice, and HR Core's severeDisability yes or no, asked in HR's own call"
@@ -786,7 +926,16 @@
         "for": "the workplace's name shown in steps and mails"
       },
       "absence-payroll@1": {
-        "for": "whether maternity or parental leave protection applies on the day a dismissal is checked (OD20), asked in HR's own call"
+        "for": "whether maternity or parental leave protection applies on the day a dismissal is checked (OD20), asked in HR's own call; the figures at the exit for the leave certificate and the Polish work certificate (exit), asked in HR's own call"
+      },
+      "working-time@1": {
+        "for": "the share of full time on the last day for the Polish work certificate"
+      },
+      "compensation@1": {
+        "for": "the base pay on the last day for the Polish work certificate when the person asks for it (OP24), read as the HR person with HR Core's pay right"
+      },
+      "pay-component@1": {
+        "for": "the pay components on the last day, with the base pay, for the Polish work certificate on request (OP24)"
       }
     }
   },
@@ -976,6 +1125,36 @@
       "enforcedBy": [
         "runs.consents",
         "runs.dismissal"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "An exit document is drafted from HR Core, Leave's exit figures and the working time in HR's own call; sickness figures only when Leave shares its sick details; what no app holds HR fills (garnishments and acknowledged dues stay with the accounting office), marked as entered by HR; pay comes from HR Core only when HR takes it over because the person asked; and a document is issued only with every required field filled. Once drawn it is filed in the personnel file in the category its pack names (in Poland part C) and its step is done; an issued document never changes.",
+      "enforcedBy": [
+        "seedDocuments",
+        "draftDocument",
+        "saveDocument",
+        "issueDocument",
+        "fileExitDocument",
+        "documents.state",
+        "documents.filed"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "Exit documents carry leave and sickness figures: only HR (offboarding) reads and changes them.",
+      "enforcedBy": [
+        "documents.access",
+        "documentsOf"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "A document step is done only by issuing its document (or skipped by HR with a reason); nothing else holds it back, so a Polish work certificate is issued on the last day whatever else is open. Delivery is recorded only for an issued document. The retention notice states the period from the employment's start (10 years, 50 for older hires) and the day the file can be collected until.",
+      "enforcedBy": [
+        "completeStep",
+        "recordDelivery",
+        "documents.deliveredOn"
       ]
     }
   ],
@@ -1366,6 +1545,62 @@
       "given": "a German dismissal at a legal entity without a works council, of a person HR Core says is not severely disabled",
       "when": "HR checks it",
       "then": "only maternity and parental leave remain, as unknown"
+    },
+    {
+      "id": "S33",
+      "rule": "R22",
+      "covers": [
+        "seedDocuments",
+        "draftDocument",
+        "issueDocument",
+        "documentsOf"
+      ],
+      "expect": "refused",
+      "given": "a German exit whose template has the leave certificate step, Leave giving 30 days granted, 20 taken and 10 paid in lieu for 2027",
+      "when": "an employee adds the German documents, the manager drafts the certificate, HR drafts and issues it",
+      "then": "the employee and the manager are refused; the draft is in German with the employer, the person and the figures and nothing missing; once drawn it is issued today, filed under other in the personnel file and its step is done"
+    },
+    {
+      "id": "S34",
+      "rule": "R22",
+      "covers": [
+        "draftDocument",
+        "saveDocument",
+        "issueDocument"
+      ],
+      "expect": "refused",
+      "given": "a Polish exit by the employee's notice, half time, Leave giving leave due and used, remote work and art. 92 days but not its sick details, and HR Core giving a monthly base pay",
+      "when": "HR drafts the work certificate, issues it, saves a wrong date, saves the date of birth, a garnishment and the sick pay days, and issues it",
+      "then": "the draft is in Polish with the share of full time, the mode and the figures, the sick pay days left out, the base pay only offered because pay goes on the certificate on request, and the date of birth missing; the first issue and the wrong date are refused; after saving nothing is missing, the sick pay days and the pay HR took over are on it; the certificate is filed in part C and its step is done"
+    },
+    {
+      "id": "S35",
+      "rule": "R24",
+      "covers": [
+        "completeStep",
+        "draftDocument",
+        "recordDelivery",
+        "issueDocument",
+        "saveDocument"
+      ],
+      "expect": "refused",
+      "given": "a Polish exit of a person hired in 2020 with the retention notice step",
+      "when": "HR completes the step by hand, drafts the notice, records its delivery, issues it, changes and issues it again, then records its delivery to an authorised person",
+      "then": "completing by hand and the early delivery are refused; the notice states 10 years, kept until the end of the tenth year after the exit year and collectable until the end of the next January; the issued notice cannot be changed or issued again; the delivery is kept"
+    },
+    {
+      "id": "S36",
+      "rule": "R23",
+      "covers": [
+        "documentsOf",
+        "saveDocument",
+        "issueDocument",
+        "fileExitDocument"
+      ],
+      "expect": "refused",
+      "given": "a drafted German leave certificate",
+      "when": "HR lists it, the manager, the leaver and a colleague read, change, issue and file it and list documents, and HR files the draft",
+      "then": "HR reads it; everyone else is refused and lists none; filing a draft is refused"
     }
   ],
   "answers": {},

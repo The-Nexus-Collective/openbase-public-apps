@@ -1,0 +1,21 @@
+{
+  "id": "de-13",
+  "obligations": [
+    "OD22"
+  ],
+  "title": "The leave certificate states the year, the leave granted, taken and paid in lieu",
+  "fn": "documents",
+  "facts": {},
+  "input": {
+    "kind": "de.leaveCertificate"
+  },
+  "expect": {
+    "category": "other",
+    "fields": {
+      "year": "leave:year",
+      "granted": "leave:de.LD3.granted",
+      "taken": "leave:de.LD3.taken",
+      "inLieu": "leave:inLieu"
+    }
+  }
+}

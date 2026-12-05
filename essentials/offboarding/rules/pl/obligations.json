@@ -1,0 +1,27 @@
+[
+  {
+    "id": "OP23",
+    "title": "Work certificate on the last day, never held back",
+    "carriedBy": "pack",
+    "functions": [
+      "documents"
+    ]
+  },
+  {
+    "id": "OP24",
+    "title": "Work certificate contents",
+    "carriedBy": "pack",
+    "functions": [
+      "documents"
+    ]
+  },
+  {
+    "id": "OP26",
+    "title": "Retention notice with the certificate",
+    "carriedBy": "pack",
+    "functions": [
+      "computed",
+      "documents"
+    ]
+  }
+]

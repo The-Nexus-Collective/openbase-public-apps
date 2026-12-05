@@ -33,3 +33,12 @@ export const HEARING_ANSWERS = ['none', 'agreed', 'concerns', 'objection'] as co
 
 /** The authorities' consents a dismissal of a protected person needs first (OD20). */
 export const CONSENT_KINDS = ['severeDisability', 'maternity', 'parentalLeave'] as const
+
+/** An exit document: drafted, being drawn as a PDF, issued (filed in the personnel file), or the drawing failed. */
+export const DOCUMENT_STATES = ['draft', 'rendering', 'issued', 'failed'] as const
+
+/** How an exit document reached the person (OP23, OP26). */
+export const DOCUMENT_DELIVERY = ['handedOver', 'post', 'authorised', 'electronic'] as const
+
+/** The language an exit document is drawn in unless HR picks another: the country's, else English. */
+export const DOCUMENT_LANGUAGE: Readonly<Record<string, (typeof LOCALES)[number]>> = { DE: 'de', PL: 'pl' }

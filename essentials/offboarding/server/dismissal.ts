@@ -31,14 +31,14 @@ export async function dismissalFacts(ctx: Ctx, run: RunRec, on: string): Promise
   const entity = await nameOf(ctx, employment?.legalEntity ?? run.legalEntity ?? null)
   const disability = await quietly(() => formats(ctx).call('employment@1', 'severeDisability', { employment: run.employment, on }), { status: 'none' as const })
   const protection = await quietly(() => formats(ctx).call('absence-payroll@1', 'protection', { employment: run.employment, on }), { status: 'none' as const })
-  const p = protection.status === 'ok' ? (protection.result as { protected?: unknown; reason?: unknown }) : null
-  const known = p !== null && typeof p.protected === 'boolean'
+  const p = protection.status === 'ok' ? (protection.result as { maternity?: unknown; parental?: unknown }) : null
+  const yesNo = (v: unknown) => (typeof v === 'boolean' ? v : null)
   return {
     byEmployer: BY_EMPLOYER.has(employment?.exitType ?? '') || BY_EMPLOYER.has(employment?.exitMode ?? ''),
     worksCouncil: entity.worksCouncil,
     severeDisability: disability.status === 'ok' && typeof disability.result.severe === 'boolean' ? disability.result.severe : null,
-    maternity: known ? p.protected === true && p.reason === 'maternity' : null,
-    parentalLeave: known ? p.protected === true && p.reason === 'parental' : null,
+    maternity: yesNo(p?.maternity),
+    parentalLeave: yesNo(p?.parental),
   }
 }
 

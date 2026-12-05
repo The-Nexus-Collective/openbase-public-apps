@@ -1,0 +1,19 @@
+{
+  "id": "pl-02",
+  "obligations": [
+    "OP26"
+  ],
+  "title": "Hired before 1999: 50 years",
+  "fn": "computed",
+  "facts": {},
+  "input": {
+    "start": "1995-09-01",
+    "exit": "2027-03-31",
+    "filedReported": null
+  },
+  "expect": {
+    "years": 50,
+    "retainUntil": "2077-12-31",
+    "collectBy": "2078-01-31"
+  }
+}

@@ -113,13 +113,44 @@ leaver.
 The law comes from `rules/` as in Leave, Time, Payroll data and Onboarding:
 `rules/core/` is the shared core (identical in all five, checked by
 `scripts/essentials/rules-core.mjs`), `rules/offboarding.ts` what
-Offboarding asks a pack, `rules/de/` Germany (values, obligations,
-scenarios), `rules/neutral.ts` any other country. Not reviewed by a lawyer
+Offboarding asks a pack, `rules/de/` Germany and `rules/pl/` Poland (values,
+obligations, scenarios), `rules/neutral.ts` any other country. Not reviewed by a lawyer
 yet (CP1).
 
-Coming in the next steps of OPEN-204: the exit documents (DE leave
-certificate, PL work certificate and retention notice), the German and
-Polish legal steps, and the reference step.
+## Exit documents (O12)
+
+HR adds a country's document steps under Setup (`seedDocuments`) and puts
+them into templates: Germany the leave certificate (OD22, § 6 (2) BUrlG),
+Poland the work certificate (OP23, OP24) and the notice of the retention
+period (OP26). Each document is a record of its own (`documents`, HR only):
+
+- **Draft** (`draftDocument`): filled from HR Core (person, employment,
+  legal entity), the working time (share of full time on the last day) and
+  Leave's `absence-payroll@1` `exit` figures, asked in HR's own call; the
+  sickness figures (carer's leave, art. 92 days) only when Leave shares its
+  sick details. The pack computes what it must (the Polish retention period:
+  10 years from the end of the exit year for hires from 2019, 50 before
+  1999; HR decides for 1999–2018). In the country's language unless HR picks
+  another; every label and text exists in every language.
+- **Complete** (`saveDocument`): HR fills what no app holds yet (in Poland
+  the date of birth, children's names, a shortened notice, garnishments,
+  unpaid dues, pay on request) and may correct a figure; the draft shows
+  what the apps gave.
+- **Issue** (`issueDocument`): refused while a required field is empty. The
+  PDF is drawn (`ctx.files.renderPdf`); its trigger runs as the HR person
+  who issued it, files the PDF in the personnel file through HR Core's
+  `employee@1` `file` (the pack's category; Poland part C) and marks the
+  step done. An issued document never changes; `fileExitDocument` files it
+  again when HR Core refused.
+- **Delivery** (`recordDelivery`): in person, by post, to someone the person
+  authorised, or electronically with proof.
+
+A document step is done only by its document (or skipped by HR with a
+reason), and nothing else holds it back: the Polish certificate is issued on
+the last day whatever is still open (art. 97 § 1³ KP).
+
+Coming in the next steps of OPEN-204: the German and Polish legal steps and
+the reference step.
 
 ## Roles
 

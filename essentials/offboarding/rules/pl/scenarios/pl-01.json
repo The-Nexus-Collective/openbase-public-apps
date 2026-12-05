@@ -1,0 +1,19 @@
+{
+  "id": "pl-01",
+  "obligations": [
+    "OP26"
+  ],
+  "title": "Hired from 2019: the file is kept 10 years from the end of the exit year and can be collected until the end of the next January",
+  "fn": "computed",
+  "facts": {},
+  "input": {
+    "start": "2020-03-01",
+    "exit": "2027-03-31",
+    "filedReported": null
+  },
+  "expect": {
+    "years": 10,
+    "retainUntil": "2037-12-31",
+    "collectBy": "2038-01-31"
+  }
+}

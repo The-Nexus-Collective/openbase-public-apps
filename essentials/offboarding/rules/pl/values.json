@@ -1,0 +1,52 @@
+{
+  "values": [
+    {
+      "key": "pl.offboarding.PL32-file-years",
+      "value": 50,
+      "unit": "years",
+      "validFrom": "1900-01-01",
+      "validUntil": "2018-12-31",
+      "source": "Art. 94 pkt 9b KP with art. 2, 3 of the act of 10 January 2018: employment that began before 2019 keeps its file 50 years (1999–2018: unless the ZUS OSW statement and RIA reports were filed). Keyed by the employment's start",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "Read from obligations-pl.md PL32; the act's text not read here."
+    },
+    {
+      "key": "pl.offboarding.PL32-file-years",
+      "value": 10,
+      "unit": "years",
+      "validFrom": "2019-01-01",
+      "validUntil": null,
+      "source": "Art. 94 pkt 9b KP: the employee documentation is kept 10 years from the end of the calendar year the employment ended. Keyed by the employment's start",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "Read from obligations-pl.md PL32."
+    },
+    {
+      "key": "pl.offboarding.PL32-file-years-reported",
+      "value": 10,
+      "unit": "years",
+      "validFrom": "1999-01-01",
+      "validUntil": null,
+      "source": "Art. 2, 3 of the act of 10 January 2018: employment that began 1999–2018 keeps its file 10 years once the employer filed the ZUS OSW statement and RIA reports. Keyed by the employment's start",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "Read from obligations-pl.md PL32; the act's text not read here."
+    },
+    {
+      "key": "pl.offboarding.OP26-collect-months",
+      "value": 1,
+      "unit": "months",
+      "validFrom": "2019-01-01",
+      "validUntil": null,
+      "source": "Art. 94⁶ KP: the person may collect the documentation until the end of the calendar month after the retention period ends",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "Read from obligations-pl.md OP26."
+    }
+  ]
+}

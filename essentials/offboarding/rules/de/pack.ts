@@ -1,5 +1,5 @@
 import { createValues, type DatedValue } from '../core'
-import { periodEnd, type OffboardingPack, type StopCheck } from '../offboarding'
+import { periodEnd, type ExitDocument, type OffboardingPack, type StopCheck } from '../offboarding'
 import table from './values.json'
 
 /**
@@ -10,6 +10,28 @@ import table from './values.json'
  */
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
+
+/**
+ * OD22, § 6 (2) BUrlG: at the end the employer certifies the leave granted or paid in lieu in the current year, so
+ * the next employer does not grant it again. Leave computes the figures (`de.LD3.granted`, `de.LD3.taken`).
+ */
+const LEAVE_CERTIFICATE: ExitDocument = {
+  kind: 'de.leaveCertificate',
+  obligation: 'OD22',
+  category: 'other',
+  fields: [
+    { key: 'employer', type: 'text', source: { from: 'entity', key: 'name' } },
+    { key: 'person', type: 'text', source: { from: 'employee', key: 'name' } },
+    { key: 'birthDate', type: 'date', source: { from: 'hr' } },
+    { key: 'from', type: 'date', source: { from: 'employment', key: 'startDate' } },
+    { key: 'to', type: 'date', source: { from: 'employment', key: 'exitDate' } },
+    { key: 'year', type: 'number', source: { from: 'leave', key: 'year' }, required: true },
+    { key: 'granted', type: 'number', source: { from: 'leave', key: 'de.LD3.granted', unit: true }, required: true },
+    { key: 'taken', type: 'number', source: { from: 'leave', key: 'de.LD3.taken', unit: true }, required: true },
+    { key: 'inLieu', type: 'number', source: { from: 'leave', key: 'inLieu', unit: true } },
+  ],
+  texts: ['intro'],
+}
 
 export const dePack: OffboardingPack = {
   country: 'DE',
@@ -49,4 +71,6 @@ export const dePack: OffboardingPack = {
     return out
   },
   claimEnd: (deliveredOn) => periodEnd(values, 'de.offboarding.OD18-claim-weeks', deliveredOn),
+  documents: [LEAVE_CERTIFICATE],
+  computed: () => ({}),
 }

@@ -4,6 +4,7 @@ import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onLeaving, on
 import { addRunStep, applyTemplate, cancelRun, changeTemplate, closeRun, closeRuns, editRunStep, releaseRun, setNotice, startOffboarding, startOffboardings } from './manage'
 import { daily, digest, mailTimer } from './notices'
 import { recordConsent, recordDismissal, recordHearing, stopChecks } from './dismissal'
+import { documentDrawn, documentsOf, draftDocument, fileExitDocument, issueDocument, recordDelivery, saveDocument, seedDocuments } from './documents'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
 import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
@@ -27,6 +28,13 @@ export default createWorker(app, {
     recordHearing,
     recordConsent,
     recordDismissal,
+    seedDocuments,
+    draftDocument,
+    saveDocument,
+    issueDocument,
+    fileExitDocument,
+    recordDelivery,
+    documentsOf,
     closeRun,
     editRunStep,
     addRunStep,
@@ -47,5 +55,5 @@ export default createWorker(app, {
     myTasks,
     exportRuns,
   },
-  triggers: { onLeaving, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest },
+  triggers: { onLeaving, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn },
 })

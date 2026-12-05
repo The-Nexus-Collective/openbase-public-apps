@@ -1,0 +1,19 @@
+{
+  "id": "pl-04",
+  "obligations": [
+    "OP26"
+  ],
+  "title": "Hired 1999–2018 and not known whether the reports were filed: HR decides",
+  "fn": "computed",
+  "facts": {},
+  "input": {
+    "start": "2010-05-01",
+    "exit": "2027-03-31",
+    "filedReported": null
+  },
+  "expect": {
+    "years": null,
+    "retainUntil": null,
+    "collectBy": null
+  }
+}

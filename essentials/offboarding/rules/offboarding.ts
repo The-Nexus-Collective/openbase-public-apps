@@ -31,7 +31,51 @@ export type Consents = Partial<Record<'severeDisability' | 'maternity' | 'parent
  */
 export type StopCheck = { code: string; obligation: string; state: 'ok' | 'open' | 'unknown'; until?: Day; needs?: string }
 
+/** HR Core's system categories of the personnel file (`employee@1` `file`). */
+export const FILE_CATEGORIES = ['contract', 'reference', 'payroll', 'identity', 'qualification', 'health', 'correspondence', 'other'] as const
+export type FileCategory = (typeof FILE_CATEGORIES)[number]
+
+/**
+ * Where a field of an exit document takes its value from: HR Core's person, employment or legal entity, the
+ * working time, Leave's exit figures (a figure key of `absence-payroll@1` `exit`), a value the pack computes, or
+ * HR, who fills what no app holds (garnishments, children's names, a shortened notice) before it is issued.
+ */
+export type FieldSource =
+  | { from: 'employee'; key: 'name' | 'firstName' | 'lastName' }
+  | { from: 'employment'; key: 'startDate' | 'exitDate' | 'jobTitle' | 'exitMode' | 'exitLegalBasis' | 'exitType' }
+  | { from: 'entity'; key: 'name' }
+  | { from: 'workingTime'; key: 'fte' }
+  | { from: 'leave'; key: string; unit?: boolean }
+  | { from: 'computed'; key: string }
+  /** HR Core's base pay and pay components on the last day, read as the HR person (compensation@1, pay-component@1). */
+  | { from: 'pay' }
+  | { from: 'hr' }
+
+export type DocumentField = {
+  key: string
+  type: 'text' | 'number' | 'date'
+  source: FieldSource
+  /** HR must fill it before the document is issued. */
+  required?: boolean
+  /** Only for a reader with Leave's sick details; left out otherwise (sickness figures, OP24). */
+  health?: boolean
+  /** Multi-line text (a list of children, a garnishment). */
+  multiline?: boolean
+  /** Shown only when the person asked for it (OP24: pay on request): the apps' value is a suggestion HR takes over. */
+  onRequest?: boolean
+}
+
+/**
+ * An exit document the app draws (O12): its fields in order, where it is filed in the personnel file and, in
+ * Poland, the part. Titles, labels and fixed texts are strings of the app (`doc_<kind>…`), in every language.
+ */
+export type ExitDocument = { kind: string; obligation: string; category: FileCategory; part?: 'a' | 'b' | 'c' | 'd' | 'e'; fields: readonly DocumentField[]; texts: readonly string[] }
+
 export type OffboardingPack = PackBase & {
+  /** The exit documents of the country (DE leave certificate; PL work certificate and retention notice). */
+  documents: readonly ExitDocument[]
+  /** Values a document computes on the day it is drawn, e.g. the end of the retention period (OP26); empty where none. */
+  computed(input: { start: Day; exit: Day; filedReported: boolean | null }): Record<string, Day | number | null>
   /** The stop checks of a dismissal on `on` (OD19, OD20): empty when the employer gives no notice. */
   stopChecks(input: { facts: DismissalFacts; hearing: Hearing | null; consents: Consents; on: Day }): StopCheck[]
   /** The last day the person may sue after receiving the written notice (OD18, § 4 KSchG); null where the pack sets none. */

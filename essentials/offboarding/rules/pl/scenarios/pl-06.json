@@ -1,0 +1,21 @@
+{
+  "id": "pl-06",
+  "obligations": [
+    "OP26"
+  ],
+  "title": "The retention notice goes into part C with the computed dates",
+  "fn": "documents",
+  "facts": {},
+  "input": {
+    "kind": "pl.retentionNotice"
+  },
+  "expect": {
+    "category": "correspondence",
+    "part": "c",
+    "fields": {
+      "years": "computed:years",
+      "retainUntil": "computed:retainUntil",
+      "collectBy": "computed:collectBy"
+    }
+  }
+}

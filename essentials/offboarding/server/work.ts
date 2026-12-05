@@ -54,6 +54,7 @@ export const completeStep = defineAction(
     const missing = missingAnswers(items, answers)
     if (missing.length) throw invalid('Required items are not answered yet', missing)
     if ((step.mail as Mail | null)?.mode && !(await isHr(ctx))) throw conflict('A mail step is done when its mail is sent')
+    if (step.kind === 'document') throw conflict('An exit document step is done when its document is issued; HR skips it with a reason otherwise')
     const saved = await ctx.db.collection('steps').update(step.id, { answers, state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString() }, { expectedVersion: step.version })
     return { id: saved.id }
   },

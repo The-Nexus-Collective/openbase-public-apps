@@ -1,0 +1,26 @@
+{
+  "id": "pl-05",
+  "obligations": [
+    "OP23",
+    "OP24"
+  ],
+  "title": "The work certificate goes into part C with the leave figures, the remote work days and the art. 92 days, and the mode and legal basis of the end; pay only on request, from HR Core",
+  "fn": "documents",
+  "facts": {},
+  "input": {
+    "kind": "pl.workCertificate"
+  },
+  "expect": {
+    "category": "contract",
+    "part": "c",
+    "fields": {
+      "exitMode": "employment:exitMode",
+      "exitLegalBasis": "employment:exitLegalBasis",
+      "leaveDueDays": "leave:pl.leaveDueDays",
+      "remoteWork": "leave:pl.remoteWorkDays",
+      "sickPay": "leave:pl.sickPayDays",
+      "garnishment": "hr",
+      "payOnRequest": "pay"
+    }
+  }
+}

@@ -179,6 +179,21 @@ function GroupDialog({ draft, onClose }: { draft: { id?: string; name: Texts; me
 }
 
 
+/** Adds the steps that draw a country's exit documents (O12): DE leave certificate, PL work certificate and retention notice. */
+function ExitDocuments() {
+  const { t } = useT()
+  const seed = useAction(app, 'seedDocuments')
+  return (
+    <Section title={t('seedDocuments')} description={t('seedDocumentsHint')}>
+      <Stack direction="horizontal" gap="sm">
+        {(['DE', 'PL'] as const).map((c) => (
+          <Button key={c} variant="secondary" onPress={() => void attempt(t, () => seed.run({ country: c }))}>{c}</Button>
+        ))}
+      </Stack>
+    </Section>
+  )
+}
+
 export function SetupPage() {
   const { t, tx } = useT()
   const { hr, loading } = useAccess()
@@ -198,6 +213,7 @@ export function SetupPage() {
     <Page title={t('setup')} subtitle={t('setupHint')} icon="settings">
       <Stack gap="md">
         <Problems names={names} />
+        <ExitDocuments />
         <Section title={t('templates')} actions={<Button variant="secondary" icon="plus" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>}>
           {sorted.length ? (
             <Table
