@@ -252,6 +252,9 @@ fn start_workspace(desktop: Arc<Desktop>, tenant: &str) -> Result<Arc<Workspace>
     let root = workspace_root(&desktop, tenant)?;
     let state = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("openbuild").join(openbase_desktop::safe_file_name(tenant));
     std::fs::create_dir_all(&root).and_then(|_| std::fs::create_dir_all(&state)).map_err(|e| e.to_string())?;
+    // The CLI's own logins and remembered platform moves: OpenBuild hands it the key through
+    // its environment, and a move remembered for a loopback address would bypass the proxy.
+    let _ = std::fs::remove_file(state.join("openbase").join("credentials.json"));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let resources = sidecar::resources();

@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use openbase_desktop::Desktop;
-use openbase_desktop::i18n::t;
+use openbase_desktop::i18n::{fill, t};
 use serde_json::json;
 
 use crate::apps::{self, read_project};
@@ -362,13 +362,15 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
         finish(ws, false, Some("clone_failed"));
         return Err((
             502,
-            t(
-                "The app could not be fetched to this computer. Try again in a moment.",
-                "Nie udało się pobrać aplikacji na ten komputer. Spróbuj ponownie za chwilę.",
-                "Die App ließ sich nicht auf diesen Computer holen. Versuch es gleich noch einmal.",
-                "Appen kunne ikke hentes til denne datamaskinen. Prøv igjen om litt.",
-            )
-            .into(),
+            fill(
+                t(
+                    "The app could not be fetched to this computer ({}). Try again in a moment.",
+                    "Nie udało się pobrać aplikacji na ten komputer ({}). Spróbuj ponownie za chwilę.",
+                    "Die App ließ sich nicht auf diesen Computer holen ({}). Versuch es gleich noch einmal.",
+                    "Appen kunne ikke hentes til denne datamaskinen ({}). Prøv igjen om litt.",
+                ),
+                &[&e],
+            ),
         ));
     }
     Ok(())
@@ -396,18 +398,21 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> std::io::Result<()> {
     let _ = std::fs::remove_dir_all(&staging);
     let env = ws.env.lock().unwrap().clone();
     let (program, args) = ws.cli.split_first().ok_or_else(|| std::io::Error::other("no CLI"))?;
-    let status = std::process::Command::new(program)
+    // stdout is the bridge's line protocol with the plugin: the CLI's output goes to the log.
+    let out = std::process::Command::new(program)
         .args(args)
         .args(["clone", &turn.app.slug, "--dir"])
         .arg(&staging)
         .current_dir(&ws.root)
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .stdin(std::process::Stdio::null())
-        // stdout is the bridge's line protocol with the plugin; the CLI's output goes to the log.
-        .stdout(std::process::Stdio::from(std::io::stderr()))
-        .status()?;
-    if !status.success() {
-        return Err(std::io::Error::other(format!("openbase clone: {status}")));
+        .output()?;
+    let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    for line in stdout.lines().chain(stderr.lines()).filter(|l| !l.trim().is_empty()) {
+        log::info!("clone: {line}");
+    }
+    if !out.status.success() {
+        return Err(std::io::Error::other(clone_failure(&stderr).unwrap_or_else(|| format!("openbase clone: {}", out.status))));
     }
     for entry in std::fs::read_dir(&staging)? {
         let entry = entry?;
@@ -419,6 +424,14 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> std::io::Result<()> {
         fix_platform(dir, &ws.proxy_url(), platform)?;
     }
     Ok(())
+}
+
+/// What the CLI said last before it gave up, which is its reason.
+fn clone_failure(stderr: &str) -> Option<String> {
+    let lines: Vec<&str> = stderr.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let start = lines.len().saturating_sub(3);
+    let reason = lines[start..].join(" ");
+    (!reason.is_empty()).then(|| reason.chars().take(400).collect())
 }
 
 /// openbase.json names the platform the app lives on, not this run's proxy.
@@ -604,7 +617,9 @@ fn response_of(sent: Result<ureq::Response, ureq::Error>) -> Result<ureq::Respon
 fn response_headers(res: &ureq::Response, platform: Option<&str>) -> Vec<(String, String)> {
     let mut headers = Vec::new();
     for name in res.headers_names() {
-        if HOP_BY_HOP.contains(&name.as_str()) {
+        // The platform names its own address; the CLI would take that as a move away from this
+        // proxy and from then on call the platform directly, without the session key.
+        if HOP_BY_HOP.contains(&name.as_str()) || (platform.is_some() && name == "x-openbase-platform") {
             continue;
         }
         for value in res.all(&name) {
@@ -656,6 +671,27 @@ mod tests {
         assert_eq!(execution_end(r#"{"type":"session.execution.failed","data":{"sessionID":"ses_1","error":{}}}"#), Some(("ses_1".into(), false)));
         assert_eq!(execution_end(r#"{"type":"session.execution.started","data":{"sessionID":"ses_1"}}"#), None);
         assert_eq!(execution_end("not json"), None);
+    }
+
+    #[test]
+    fn the_platform_keeps_its_address_to_itself() {
+        let raw = "HTTP/1.1 200 OK\r\nx-openbase-platform: https://build.openbase.one\r\ncontent-type: application/json\r\nlocation: /sdk/cli-1.tgz\r\n\r\n{}";
+        let res: ureq::Response = raw.parse().unwrap();
+        let through = response_headers(&res, Some("https://build.openbase.one"));
+        assert!(!through.iter().any(|(k, _)| k == "x-openbase-platform"));
+        assert!(through.contains(&("location".into(), "https://build.openbase.one/sdk/cli-1.tgz".into())));
+        assert!(through.contains(&("content-type".into(), "application/json".into())));
+    }
+
+    #[test]
+    fn a_failed_clone_names_its_reason() {
+        let stderr = "Cloning into 'x'...\nfatal: unable to access 'http://127.0.0.1:4100/git/acme/a.git/': Failed to connect\n\n";
+        assert_eq!(
+            clone_failure(stderr).as_deref(),
+            Some("Cloning into 'x'... fatal: unable to access 'http://127.0.0.1:4100/git/acme/a.git/': Failed to connect")
+        );
+        assert_eq!(clone_failure("  \n"), None);
+        assert_eq!(clone_failure(&"x".repeat(1000)).map(|r| r.len()), Some(400));
     }
 
     #[test]
