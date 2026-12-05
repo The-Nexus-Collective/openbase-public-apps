@@ -6,6 +6,7 @@ import { fileUploads, recordPreviousLeave } from './handoffs'
 import { inviteAsGuest } from './guest'
 import { onEmployeeErased, onEmployeeReduced } from './retention'
 import { repeatTimer } from './added'
+import { previewWelcome, sendWelcome, welcomeTimer } from './welcome'
 import { daily, digest, mailTimer } from './notices'
 import { countryRules, seedCountryPack } from './packs'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
@@ -49,6 +50,8 @@ export default createWorker(app, {
     recordPreviousLeave,
     countryRules,
     inviteAsGuest,
+    previewWelcome,
+    sendWelcome,
   },
-  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer },
+  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer },
 })

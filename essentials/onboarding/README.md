@@ -151,6 +151,28 @@ due (`added` in the pack, `server/added.ts`):
   the new hire enters their payroll data in Payroll data itself, as its own
   proposals, and confirms it here; HR confirms the registrations.
 
+## The welcome (§12.2, O2)
+
+A welcome is a library step of kind `welcome`: a mail with sections.
+
+- **Sections**: "Create your account" is always first and cannot be switched
+  off. HR switches the workplace (`location@1` with a map link, no outbound
+  call), "Meet your team" (the manager, `team@1` and up to ten peers of the
+  same team) and the buddy on or off, and adds own sections with a heading,
+  a text and a contact person (manager, buddy or mentor). Every text is kept
+  per language; the setup check names a missing one.
+- **Preview**: in the editor with example values, on a run's step with what
+  HR Core and the run give, in any platform language (`previewWelcome`).
+- **Sending** (`sendWelcome`): HR sends it now or on a day and time they
+  pick. A scheduled welcome is a timer that runs as that HR person, because
+  the account invitation is HR Core's `employee@1` `invite`, which the OS
+  runs only for a person. HR picks the invitation's language; until the
+  person has an account the mail uses it too. A guest gets no invitation
+  (Turn into employee gives the account), someone with an account neither.
+  The mail goes to the work email, or a guest's private email (O22), from
+  HR's mailbox; the step is done once it went out, with what the invite
+  answered.
+
 ## Before the start: the guest (O3)
 
 - **The invite** (`inviteAsGuest`): HR presses "Invite as a guest" on the

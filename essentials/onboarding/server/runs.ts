@@ -151,7 +151,10 @@ export async function endAccess(ctx: Ctx, run: RunRec): Promise<RunRec> {
  * when another trigger closed it in the meantime. Answers the run as it is now.
  */
 export async function endRun(ctx: Ctx, run: RunRec, transition: 'close' | 'cancel', data: { closedBy: string | null; reason: string | null }): Promise<RunRec> {
-  for (const s of await stepsOf(ctx, run.id)) await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${s.id}` })
+  for (const s of await stepsOf(ctx, run.id)) {
+    await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${s.id}` })
+    if (s.kind === 'welcome') await ctx.timers.cancel({ trigger: 'welcomeTimer', key: `welcome:${s.id}` })
+  }
   return again(async () => {
     const fresh = await ctx.db.collection('runs').get(run.id)
     if (!fresh || fresh.state !== 'open') return fresh ?? run

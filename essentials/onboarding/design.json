@@ -791,15 +791,23 @@
     "inviteAsGuest": {
       "effect": "write",
       "description": "Invites the new hire as a guest of their run before the start at the private email HR Core gives, keeps an HR-only copy while they are a guest, names the guest on the run and tells HR Core. HR (onboarding), in an action they run."
+    },
+    "previewWelcome": {
+      "effect": "read",
+      "description": "Shows a welcome mail as the new hire will get it: a run's welcome step with what HR Core and the run give, or a draft with example values. HR (onboarding), and the people responsible for the step for their run's step."
+    },
+    "sendWelcome": {
+      "effect": "write",
+      "description": "Sends a run's welcome step now or on a day and time HR picks: the account invitation through HR Core's employee@1 invite, then the welcome mail with its sections. HR (onboarding) only."
     }
   },
   "contracts": {
     "asks": {
       "employee@1": {
-        "for": "the new hire's name, account and work email, the manager's account, and filing uploads into the personnel file (file)"
+        "for": "the new hire's name, account and work email, the manager's account, and filing uploads into the personnel file (file); the account invitation with a welcome (invite)"
       },
       "employment@1": {
-        "for": "the hire that starts a run, its start, legal entity, relationship, location, team and managers, and its changes and end"
+        "for": "the hire that starts a run, its start, legal entity, relationship, location, team and managers, and its changes and end; the peers of a team in a welcome"
       },
       "legal-entity@1": {
         "for": "the legal entity's name and the country that picks the template rules and the country pack"
@@ -809,6 +817,9 @@
       },
       "absence-payroll@1": {
         "for": "recording the previous employer's leave figures in Leave at hire (previousEmployer, OD16)"
+      },
+      "team@1": {
+        "for": "the team's name in a welcome's \"Meet your team\" section"
       }
     }
   },
@@ -1088,6 +1099,15 @@
       "text": "A legal step the law repeats (the safety instruction yearly, OD8; the IfSG instruction every two years, OD11) falls due again the interval after the day it was given: in the open run, or in a run of its own once the onboarding closed. It stops when the employment ends or the person's records go (O20).",
       "enforcedBy": [
         "completeStep"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "A welcome (§12.2) is a mail built from sections: the account section is always there; the workplace, the team with its manager and peers, the buddy and HR's own sections with a contact person are filled from HR Core and the run. HR sends it, now or on a day and time they pick, and it carries the account invitation through HR Core's invite as that HR person; a guest gets none (Turn into employee gives the account). HR previews it in every language before.",
+      "enforcedBy": [
+        "saveStep",
+        "sendWelcome",
+        "previewWelcome"
       ]
     }
   ],
@@ -1687,6 +1707,61 @@
       "given": "Polish fixed-term hires with four contracts, with 1100 days, and with two contracts of 700 days",
       "when": "HR starts their onboardings from the Polish pack",
       "then": "the first two get the labour inspector notice; the third has it skipped with the reason"
+    },
+    {
+      "id": "S52",
+      "rule": "R34",
+      "covers": [
+        "saveStep"
+      ],
+      "expect": "allowed",
+      "given": "HR builds a welcome with the workplace, team, buddy and an own section",
+      "when": "HR saves it",
+      "then": "the account section comes first and is always there, the welcome is sent by hand; a section twice or an unknown contact is refused"
+    },
+    {
+      "id": "S53",
+      "rule": "R34",
+      "covers": [
+        "previewWelcome"
+      ],
+      "expect": "allowed",
+      "given": "a run's welcome and a draft in the editor",
+      "when": "HR previews them in German and English",
+      "then": "the run's preview shows the workplace with a map link, the manager, team and peers, the buddy and the own section with its contact; the draft shows example values"
+    },
+    {
+      "id": "S54",
+      "rule": "R34",
+      "covers": [
+        "sendWelcome"
+      ],
+      "expect": "refused",
+      "given": "a run's welcome",
+      "when": "the manager sends it, or anyone sends it as a plain mail",
+      "then": "both are refused; HR's send invites the account through HR Core in the language HR picked, mails the welcome and marks the step done with the answer"
+    },
+    {
+      "id": "S55",
+      "rule": "R34",
+      "covers": [
+        "sendWelcome"
+      ],
+      "expect": "allowed",
+      "given": "a run's welcome",
+      "when": "HR schedules it for a day and time",
+      "then": "it goes out then as that HR person; a skipped step is not sent"
+    },
+    {
+      "id": "S56",
+      "rule": "R34",
+      "covers": [
+        "sendWelcome"
+      ],
+      "expect": "allowed",
+      "given": "a run whose new hire HR invited as a guest",
+      "when": "HR sends the welcome",
+      "then": "it goes to the private email without an account invitation"
     }
   ],
   "answers": {},

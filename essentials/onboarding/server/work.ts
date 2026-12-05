@@ -5,6 +5,7 @@ import { invalidAnswers, missingAnswers, waitingFor, type Answers, type Item, ty
 import { conflict, invalid, isHr, requireHr } from './model'
 import { handOver } from './handoffs'
 import { sendStepMail } from './notices'
+import { cancelWelcome } from './welcome'
 import { requireStep, requireWork, stepsOf, toRunStep } from './runs'
 
 const merge = (had: unknown, add: Answers) => {
@@ -76,6 +77,7 @@ export const sendMail = defineAction(
     if (step.state !== 'open') throw conflict('The step is already done or skipped')
     const mail = step.mail as Mail | null
     if (!mail) throw invalid('The step has no mail')
+    if (step.kind === 'welcome') throw conflict('A welcome is sent with its invitation through sendWelcome')
     const waiting = waitingFor(toRunStep(step), (await stepsOf(ctx, step.run)).map(toRunStep))
     if (waiting.length) throw conflict('The mail waits for other steps first', waiting)
     const found = await ctx.db.collection('runs').get(step.run)
@@ -128,6 +130,7 @@ export const skipStep = defineAction(
     if (step.state !== 'open') throw conflict('The step is already done or skipped')
     if (!input.reason.trim()) throw invalid('reason: why the step is skipped')
     await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${step.id}` })
+    await cancelWelcome(ctx, step)
     return { id: (await ctx.db.collection('steps').update(step.id, { state: 'skipped', reason: input.reason.trim(), doneBy: ctx.user.id, doneAt: new Date().toISOString() }, { expectedVersion: step.version })).id }
   },
 )

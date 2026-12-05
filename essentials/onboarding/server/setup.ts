@@ -3,6 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import {
   checkTemplate,
+  missingLocales,
   parseItems,
   parseMail,
   parseReminders,
@@ -24,6 +25,7 @@ import { ANCHORS, EXTRA_ROLES, KINDS, LOCALES, PLACEHOLDERS, type Kind } from '.
 import { strings } from '../shared/strings'
 import { conflict, invalid, isHr, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
 import { packsMissing, requiredFor } from './packs'
+import { parseWelcome, type WelcomeMail } from './welcome'
 
 /** Kinds HR may create; legal steps come only from a country pack (O10). */
 const OWN_KINDS = KINDS.filter((k) => k !== 'legal') as [Kind, ...Kind[]]
@@ -75,7 +77,22 @@ export function problemsOf(template: Template, setup: Awaited<ReturnType<typeof 
       dropped: setup.dropped.get(template.id),
     }),
     ...packsMissing(countries, setup.library).map((country) => ({ code: 'onb.pack.missing', template: template.id, data: { country } })),
+    ...welcomeProblems(template, setup.library),
   ]
+}
+
+/** A welcome's texts in every language (§12.2), as the engine checks a mail step's: the subject, the body, its own sections. */
+function welcomeProblems(template: Template, library: Map<string, LibraryStep>): Problem[] {
+  const out: Problem[] = []
+  for (const ts of template.steps) {
+    const step = library.get(ts.step)
+    if (step?.kind !== 'welcome' || !step.mail) continue
+    const mail = step.mail as WelcomeMail
+    for (const locale of missingLocales(mail.subject, LOCALES)) out.push({ code: 'engine.mail.subject', template: template.id, step: ts.key, locale })
+    const bodies = [mail.body, ...(mail.sections ?? []).flatMap((x) => (x.kind === 'custom' ? [x.heading ?? {}, x.body ?? {}] : []))]
+    for (const locale of new Set(bodies.flatMap((b) => missingLocales(b, LOCALES)))) out.push({ code: 'engine.mail.body', template: template.id, step: ts.key, locale })
+  }
+  return out
 }
 
 /** Problems that make a template unusable: they refuse the save. The rest (missing languages, empty groups) HR sees in the setup check. */
@@ -93,7 +110,7 @@ export const saveStep = defineAction(
       kind: f.enum(OWN_KINDS, { required: true, label: 'Kind' }),
       name: f.json({ required: true, label: 'Name', description: '{ en, de, pl, nb }' }),
       items: f.json({ label: 'Items' }),
-      mail: f.json({ label: 'Mail', description: '{ mode, subject, body, to } for a mail or welcome step.' }),
+      mail: f.json({ label: 'Mail', description: '{ mode, subject, body, to } for a mail step; a welcome adds its sections: [{ kind: account, location, team, buddy or custom, heading, body, contact }].' }),
     },
     output: { id: f.string({ required: true }) },
   },
@@ -101,7 +118,8 @@ export const saveStep = defineAction(
     await requireHr(ctx)
     const name = parseTexts(input.name, 'name')
     const items = parseItems(input.items)
-    const mail = parseMail(input.mail, 'mail', EXTRA_ROLES)
+    // A welcome carries its sections with the mail (§12.2); other mail steps the engine's mail alone.
+    const mail = input.kind === 'welcome' ? parseWelcome(input.mail) : parseMail(input.mail, 'mail', EXTRA_ROLES)
     const issues = [...name.issues, ...items.issues, ...mail.issues]
     if ((input.kind === 'mail' || input.kind === 'welcome') && !mail.value && !mail.issues.length) issues.push('mail: a mail step needs its mode, subject, body and recipients')
     if (issues.length) throw invalid('The step is incomplete', issues)

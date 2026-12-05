@@ -3,9 +3,10 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Banner, Button, Checkbox, Dialog, EmptyState, Page, PeopleField, Section, SegmentedControl, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { DEADLINE_UNITS, ITEM_TYPES, MAIL_MODES, type Deadline, type Item, type Mail, type Problem, type Responsible, type TemplateRule, type TemplateStep, type Texts } from '../../engine'
-import { ANCHORS, EXTRA_ROLES, KINDS, LOCALES } from '../../shared/onboarding'
+import { ANCHORS, EXTRA_ROLES, KINDS, LOCALES, WELCOME_CONTACTS, type WelcomeSection } from '../../shared/onboarding'
 import { problemKey, type Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
+import { PreviewDialog } from './step'
 
 type Lang = (typeof LOCALES)[number]
 
@@ -37,15 +38,49 @@ function Problems({ names }: { names: Map<string, string> }) {
   )
 }
 
-type StepDraft = { id?: string; kind: string; name: Texts; items: Item[]; mail: Mail | null }
+type WelcomeMail = Mail & { sections?: WelcomeSection[] }
+type StepDraft = { id?: string; kind: string; name: Texts; items: Item[]; mail: WelcomeMail | null }
+
+/** A welcome's sections (§12.2): the account always, the location, team and buddy switched on or off, own sections with a contact. */
+function WelcomeSections({ mail, lang, onChange }: { mail: WelcomeMail; lang: Lang; onChange: (m: WelcomeMail) => void }) {
+  const { t } = useT()
+  const sections = mail.sections ?? [{ kind: 'account' }]
+  const has = (kind: WelcomeSection['kind']) => sections.some((s) => s.kind === kind)
+  const toggle = (kind: WelcomeSection['kind'], on: boolean) => onChange({ ...mail, sections: on ? [...sections, { kind }] : sections.filter((s) => s.kind !== kind) })
+  const setSection = (i: number, s: WelcomeSection) => onChange({ ...mail, sections: sections.map((x, j) => (j === i ? s : x)) })
+  return (
+    <Section title={t('welcomeSections')}>
+      <Stack gap="sm">
+        <Checkbox label={`${t('section_account')} · ${t('sectionLocked')}`} checked disabled onChange={() => undefined} />
+        {(['location', 'team', 'buddy'] as const).map((k) => (
+          <Checkbox key={k} label={t(`section_${k}` as Key)} checked={has(k)} onChange={(on) => toggle(k, on)} />
+        ))}
+        {sections.map((s, i) =>
+          s.kind !== 'custom' ? null : (
+            <Stack key={i} direction="horizontal" gap="sm" align="end" wrap>
+              <TextField label={t('sectionHeading')} value={s.heading?.[lang] ?? ''} onChange={(v) => setSection(i, { ...s, heading: setText(s.heading, lang, v) })} />
+              <TextField label={t('sectionText')} multiline value={s.body?.[lang] ?? ''} onChange={(v) => setSection(i, { ...s, body: setText(s.body, lang, v) })} />
+              <Select label={t('sectionContact')} value={s.contact ?? ''} options={[{ value: '', label: t('contactNone') }, ...WELCOME_CONTACTS.map((c) => ({ value: c, label: t(c === 'manager' ? 'role_manager' : c) }))]} onChange={(v) => setSection(i, { ...s, contact: (v || null) as WelcomeSection['contact'] })} />
+              <Button variant="ghost" icon="trash" label={t('remove')} onPress={() => onChange({ ...mail, sections: sections.filter((_, j) => j !== i) })} />
+            </Stack>
+          ),
+        )}
+        <Button variant="secondary" icon="plus" onPress={() => onChange({ ...mail, sections: [...sections, { kind: 'custom', heading: {}, body: {}, contact: null }] })}>{t('addSection')}</Button>
+      </Stack>
+    </Section>
+  )
+}
 
 function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveStep')
+  const show = useAction<{ subject: string; text: string; html: string }>(app, 'previewWelcome')
   const [lang, setLang] = useState<Lang>('en')
   const [d, setD] = useState<StepDraft>(draft)
+  const [preview, setPreview] = useState<{ subject: string; text: string; html: string } | null>(null)
   const isMail = d.kind === 'mail' || d.kind === 'welcome'
-  const mail: Mail = d.mail ?? { mode: 'onDue', subject: {}, body: {}, to: [{ role: 'person' }] }
+  const welcome = d.kind === 'welcome'
+  const mail: WelcomeMail = d.mail ?? { mode: welcome ? 'manual' : 'onDue', subject: {}, body: {}, to: [{ role: 'person' }] }
   const setItem = (i: number, item: Item) => setD({ ...d, items: d.items.map((x, j) => (j === i ? item : x)) })
   return (
     <Dialog
@@ -53,7 +88,7 @@ function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void 
       size="lg"
       title={d.id ? t('editStep') : t('newStep')}
       onClose={onClose}
-      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), kind: d.kind, name: d.name, items: d.items, mail: isMail ? mail : null }); onClose() })}>{t('save')}</Button>}
+      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), kind: d.kind, name: d.name, items: d.items, mail: isMail ? (welcome ? { ...mail, mode: 'manual', to: [{ role: 'person' }] } : mail) : null }); onClose() })}>{t('save')}</Button>}
     >
       <Stack gap="sm">
         <LanguageSwitch value={lang} onChange={setLang} />
@@ -61,10 +96,13 @@ function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void 
         <TextField label={t('name')} value={d.name[lang] ?? ''} onChange={(v) => setD({ ...d, name: setText(d.name, lang, v) })} />
         {isMail && (
           <>
-            <Select label={t('mailMode')} value={mail.mode} options={MAIL_MODES.map((m) => ({ value: m, label: t(`mailMode_${m}` as Key) }))} onChange={(m) => setD({ ...d, mail: { ...mail, mode: m as Mail['mode'] } })} />
+            {!welcome && <Select label={t('mailMode')} value={mail.mode} options={MAIL_MODES.map((m) => ({ value: m, label: t(`mailMode_${m}` as Key) }))} onChange={(m) => setD({ ...d, mail: { ...mail, mode: m as Mail['mode'] } })} />}
             <TextField label={t('subject')} value={mail.subject[lang] ?? ''} onChange={(v) => setD({ ...d, mail: { ...mail, subject: setText(mail.subject, lang, v) } })} />
             <TextField label={t('body')} multiline description={t('placeholdersHint')} value={mail.body[lang] ?? ''} onChange={(v) => setD({ ...d, mail: { ...mail, body: setText(mail.body, lang, v) } })} />
-            <ResponsibleSelect label={t('recipients')} value={mail.to} onChange={(to) => setD({ ...d, mail: { ...mail, to } })} />
+            {!welcome && <ResponsibleSelect label={t('recipients')} value={mail.to} onChange={(to) => setD({ ...d, mail: { ...mail, to } })} />}
+            {welcome && <WelcomeSections mail={mail} lang={lang} onChange={(m) => setD({ ...d, mail: m })} />}
+            {welcome && <Button variant="secondary" icon="eye" onPress={() => void attempt(t, async () => setPreview(await show.run({ mail: { ...mail, mode: 'manual', to: [{ role: 'person' }] }, language: lang })))}>{t('preview')}</Button>}
+            {preview && <PreviewDialog preview={preview} onClose={() => setPreview(null)} />}
           </>
         )}
         <Section title={t('items')}>

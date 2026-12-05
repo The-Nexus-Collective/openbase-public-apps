@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, EmptyState, FileField, FileLink, Page, Property, Properties, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page, Property, Properties, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { Item } from '../../engine'
+import { LOCALES } from '../../shared/onboarding'
 import type { Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
 import { STATUS_TONE, type StepView } from '../views'
@@ -45,6 +46,58 @@ function ItemField({ item, value, locked, uploads, onChange, onUpload }: { item:
   }
 }
 
+type Preview = { subject: string; text: string; html: string }
+
+/** The welcome mail as the new hire gets it, in one language (§12.2). */
+export function PreviewDialog({ preview, onClose }: { preview: Preview; onClose: () => void }) {
+  const { t } = useT()
+  return (
+    <Dialog open size="lg" title={t('preview')} onClose={onClose}>
+      <Stack gap="sm">
+        <Text weight="medium">{preview.subject}</Text>
+        {preview.text.split('\n\n').map((p, i) => (
+          <Text key={i}>{p}</Text>
+        ))}
+      </Stack>
+    </Dialog>
+  )
+}
+
+/** HR sends a welcome with the account invitation now, or on a day and time they pick (§12.2). */
+function WelcomePanel({ step }: { step: StepView }) {
+  const { t, language, locale } = useT()
+  const { hr } = useAccess()
+  const send = useAction<{ scheduled: string | null; invite: string }>(app, 'sendWelcome')
+  const show = useAction<Preview>(app, 'previewWelcome')
+  const [lang, setLang] = useState<string>((LOCALES as readonly string[]).includes(locale) ? locale : 'en')
+  const [day, setDay] = useState(step.due ?? '')
+  const [time, setTime] = useState('08:00')
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const scheduled = typeof step.answers.scheduledAt === 'string' ? step.answers.scheduledAt : null
+  const invite = typeof step.answers.invite === 'string' ? step.answers.invite : null
+  const when = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  return (
+    <Stack gap="sm">
+      {invite && <Banner tone={invite === 'invited' || invite === 'none' || invite === 'guest' ? 'info' : 'warning'} title={t(`invite_${invite}` as Key)} />}
+      {scheduled && step.state === 'open' && <Banner tone="info" title={t('welcomeScheduled', { date: when(scheduled) })} />}
+      <Stack direction="horizontal" gap="sm" align="end" wrap>
+        <Select label={t('welcomeLanguage')} value={lang} options={LOCALES.map((l) => ({ value: l, label: language(l) }))} onChange={setLang} />
+        <Button variant="secondary" icon="eye" onPress={() => void attempt(t, async () => setPreview(await show.run({ step: step.id, language: lang })))}>{t('preview')}</Button>
+      </Stack>
+      {step.state === 'open' && !hr && <Text tone="muted">{t('welcomeOnlyHr')}</Text>}
+      {step.state === 'open' && hr && (
+        <Stack direction="horizontal" gap="sm" align="end" wrap>
+          <Button variant="primary" icon="send" onPress={() => void attempt(t, () => send.run({ step: step.id, language: lang }))}>{t('sendWelcomeNow')}</Button>
+          <TextField label={t('sendWelcomeAt')} type="date" value={day} onChange={setDay} />
+          <TextField label=" " type="time" value={time} onChange={setTime} />
+          <Button variant="secondary" icon="clock" onPress={() => void attempt(t, () => send.run({ step: step.id, language: lang, at: new Date(`${day}T${time}`).toISOString() }))}>{t('scheduleWelcome')}</Button>
+        </Stack>
+      )}
+      {preview && <PreviewDialog preview={preview} onClose={() => setPreview(null)} />}
+    </Stack>
+  )
+}
+
 export function StepPage({ params }: { params: Record<string, string> }) {
   const { t, tx, date } = useT()
   const res = useReadAction<{ step: StepView; uploads: Upload[] }>(app, 'getStep', { step: params.id }, { collections: ['steps', 'uploads'] })
@@ -76,6 +129,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason}</Banner>}
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
         {step.kind === 'guest' && !locked && <Text>{t('inviteGuestHint')}</Text>}
+        {step.kind === 'welcome' && <WelcomePanel step={step} />}
         {step.items.map((item) => (
           <ItemField
             key={item.key}
@@ -92,7 +146,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         )}
         {!locked && (
           <Stack direction="horizontal" gap="sm">
-            {step.kind === 'guest' && hr ? (
+            {step.kind === 'welcome' ? null : step.kind === 'guest' && hr ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => invite.run({ run: step.run }))}>{t('inviteGuest')}</Button>
             ) : step.mailMode === 'manual' ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => send.run({ step: step.id }))}>{t('sendMail')}</Button>
