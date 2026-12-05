@@ -98,10 +98,14 @@ HR adds a country's legal steps under Setup (`seedCountryPack`): they join
 the library, named in every language, with a template for the country. Once
 they are in the library, a template for that country keeps every legal step
 that applies to everyone, or names a reason for leaving it out. When a run
-starts, a step whose fact rules it out (no fixed term; an adult, from HR
-Core's `ageBands`) is kept as skipped with the reason; a step whose fact HR
-Core does not give yet (a work permit, a § 2a sector, food work, monitoring,
-leading others) stays open and HR decides. Not reviewed by a lawyer yet: HR
+starts, a step whose fact rules it out is kept as skipped with the reason.
+The facts are HR Core's yes-or-no answers, never the values behind them: a
+fixed term (a contract end or `contractKind`), under 18 on the start
+(`ageBands`), a work or residence permit needed (`workPermit`), the legal
+entity in a § 2a sector (`undeclaredWorkSector`). A step whose fact HR Core
+does not give (food work, monitoring, leading others, or no answer) stays
+open and HR decides. Uploads into a Polish file name their part where it is
+not the category's default (BHP certificates in part B). Not reviewed by a lawyer yet: HR
 sees that (CP1).
 
 ## Hand-offs

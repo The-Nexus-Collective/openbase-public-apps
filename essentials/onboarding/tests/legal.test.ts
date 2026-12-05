@@ -72,4 +72,20 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
     expect(rules.items).toEqual(expect.arrayContaining([expect.objectContaining({ country: 'DE', state: 'not-reviewed', added: true })]))
     await settle()
   })
+
+  it('[S39] HR Core’s facts decide the steps: a fixed-term contract kind, no work permit needed, no § 2a sector', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+    const core = await hrCore([{ start: day(25) }], { entity: { undeclaredWorkSector: false } })
+    const employment = core.refs[0]!
+    const holder = await fakeHolder('employment@1', { records: [{ ...core.records[0]!, contractKind: 'fixed-term' }], answers: { workPermit: { result: { employment, on: day(25), needed: false, valid: null } } } })
+    await hr.action('startOnboarding', { employment, template: seeded.template })
+    const [run] = await hr.collection('runs').list({ where: { employment }, limit: 1 })
+    const d = await hr.action<Detail>('getRun', { run: run!.id })
+    expect(legalOf(d, 'de.OD4.fixedTerm')).toMatchObject({ state: 'open' })
+    expect(legalOf(d, 'de.OD5.permit')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:foreigner' })
+    expect(legalOf(d, 'de.OD7.idNotice')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:sector' })
+    const calls = (await holder.calls()) as { action: string; input: Record<string, unknown> }[]
+    expect(calls.find((c) => c.action === 'workPermit')?.input).toEqual({ employment, on: day(25) })
+    await settle()
+  })
 })

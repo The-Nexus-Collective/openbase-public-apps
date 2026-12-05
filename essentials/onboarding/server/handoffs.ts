@@ -2,13 +2,15 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { textFor, type Item, type Texts } from '../engine'
-import { FILE_CATEGORIES, type FileCategory } from '../rules/onboarding'
+import { FILE_CATEGORIES, FILE_PARTS, type FileCategory, type FilePart } from '../rules/onboarding'
 import { formats, quietly } from './hr'
 import { conflict, invalid, isHr, notFound, requireHr, type Ctx } from './model'
 import type { StepRec } from './runs'
 
 const today = () => new Date().toISOString().slice(0, 10)
-const categoryOf = (item: Item | undefined): FileCategory => (FILE_CATEGORIES as readonly string[]).includes(item?.target ?? '') ? (item?.target as FileCategory) : 'other'
+const targetOf = (item: Item | undefined) => (item?.target ?? '').split('/')
+const categoryOf = (item: Item | undefined): FileCategory => ((FILE_CATEGORIES as readonly string[]).includes(targetOf(item)[0] ?? '') ? (targetOf(item)[0] as FileCategory) : 'other')
+const partOf = (item: Item | undefined): FilePart | null => ((FILE_PARTS as readonly string[]).includes(targetOf(item)[1] ?? '') ? (targetOf(item)[1] as FilePart) : null)
 
 /**
  * Files a step's uploads into the person's personnel file through HR Core's
@@ -31,7 +33,8 @@ export async function fileStepUploads(ctx: Ctx, step: StepRec): Promise<{ filed:
     const document = await quietly(() => ctx.files.grant({ collection: 'uploads', id: u.id, field: 'file' }), null)
     if (!document) continue
     const title = `${textFor(step.name as Texts, lang)}: ${textFor(item?.label, lang)}`.slice(0, 200)
-    const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document, category: categoryOf(item), title, date: today(), notify: false }), null)
+    const part = partOf(item)
+    const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document, category: categoryOf(item), title, date: today(), notify: false, ...(part ? { part } : {}) }), null)
     const id = res?.status === 'ok' && typeof res.result.id === 'string' ? res.result.id : null
     if (!id) continue
     await ctx.db.collection('uploads').update(u.id, { filed: id }, { expectedVersion: u.version })

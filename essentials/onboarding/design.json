@@ -1486,6 +1486,28 @@
       "then": "the guest and the buddy no longer find it, the manager does, steps keep only the manager as reader, and the invite is refused"
     },
     {
+      "id": "S39",
+      "rule": "R21",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "the German pack, a fixed-term contract kind without an end date, HR Core saying no work permit is needed and the legal entity in no § 2a sector",
+      "when": "HR starts the run",
+      "then": "the fixed-term step is open, the work-permit and ID-notice steps are skipped with their reasons"
+    },
+    {
+      "id": "S40",
+      "rule": "R22",
+      "covers": [
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a Polish run with uploads on the BHP step and the contract step",
+      "when": "HR completes both",
+      "then": "the BHP card is filed as a qualification in part B; the contract goes in its category without a part, so HR Core takes its default"
+    },
+    {
       "id": "S41",
       "rule": "R28",
       "covers": [

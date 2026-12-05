@@ -45,6 +45,8 @@ export type Employment = {
   dottedLineManager: string | null
   startDate: string | null
   contractEndDate: string | null
+  /** indefinite, fixed-term or trial (Poland), when HR Core gives it. */
+  contractKind: string | null
   jobTitle: string | null
   state: string | null
 }
@@ -66,6 +68,7 @@ export async function employmentOf(ctx: Ctx, ref: string): Promise<Employment | 
     dottedLineManager: text(r.dottedLineManager),
     startDate: text(r.startDate),
     contractEndDate: text(r.contractEndDate),
+    contractKind: text(r.contractKind),
     jobTitle: text(r.jobTitle),
     state: text(item.state ?? null),
   }

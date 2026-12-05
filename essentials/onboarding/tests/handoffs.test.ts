@@ -34,6 +34,25 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
     await expect(as('manager').action('fileUploads', { step: contract.id })).rejects.toMatchObject({ status: 403 })
   })
 
+  it('[S40] a Polish BHP card goes into part B of the personnel file; other uploads take their category’s default part', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'PL' })
+    const core = await hrCore([{ start: day(20), country: 'PL' }])
+    const hrFile = await fakeHolder('employee@1', { records: core.employeeRecords, answers: { file: { result: { id: 'hr-core-doc-pl' } } } })
+    await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
+    const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+    const d = await hr.action<Detail & { steps: (StepView & { legal: string | null })[] }>('getRun', { run: run!.id })
+    const bhp = d.steps.find((s) => s.legal === 'pl.OP5.bhp')!
+    const contract = d.steps.find((s) => s.legal === 'pl.OP1.contract')!
+    for (const [step, item] of [[bhp, 'card'], [contract, 'scan']] as const) {
+      const file = await hr.files.upload(pdf(), { collection: 'uploads', field: 'file', name: `${item}.pdf` })
+      await hr.action('attachUpload', { step: step.id, item, file })
+    }
+    await hr.action('completeStep', { step: bhp.id, answers: { generalOn: day(18) } })
+    await hr.action('completeStep', { step: contract.id, answers: { signed: true } })
+    const calls = (await hrFile.calls()) as { action: string; input: Record<string, unknown> }[]
+    expect(calls.filter((c) => c.action === 'file').map((c) => [c.input.category, c.input.part])).toEqual([['qualification', 'b'], ['contract', undefined]])
+  })
+
   it('[S32] the previous employer’s leave goes to Leave: by itself when HR completes the German certificate step, or by hand; only HR', async () => {
     const { step, run } = await germanRun()
     const leave = await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { result: { year: 2027, leaveGranted: 12 } } } })

@@ -6,7 +6,7 @@ import { countryCode, rulesState } from '../rules/core'
 import { legalKey, type Handover, type HireFacts, type LegalStep, type OnboardingPack } from '../rules/onboarding'
 import { LEGAL_STEPS, onboardingPackFor, PACKS } from '../rules/registry'
 import { strings, type Key } from '../shared/strings'
-import { formats, quietly } from './hr'
+import { formats, quietly, type Employment } from './hr'
 import { invalid, isHr, listAll, requireHr, type Ctx } from './model'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -22,7 +22,8 @@ export function libraryStepOf(step: LegalStep | Handover): Omit<LibraryStep, 'id
     ...(i.required ? { required: true } : {}),
     // A detail item opens HR Core's own form or Payroll data's own page (O4); an upload names its personnel file category.
     ...(i.type === 'detail' ? { target: legal ? 'personal-details' : 'payroll-data' } : {}),
-    ...(i.file ? { target: i.file } : {}),
+    // A Polish file's part rides on the category, e.g. `qualification/b` (HR Core's default part otherwise).
+    ...(i.file ? { target: i.part ? `${i.file}/${i.part}` : i.file } : {}),
   }))
   return { kind: legal ? 'legal' : 'general', name: texts(legalKey(step.code)), items, ...(legal ? { legal: step.code } : {}), country: step.code.slice(0, 2).toUpperCase(), seed: legal ? null : step.code }
 }
@@ -103,19 +104,26 @@ export const countryRules = defineAction(
 )
 
 /**
- * The narrow facts the legal steps' conditions read when a run starts (O18):
- * the fixed term from employment@1, whether the person is under 18 on the start
- * from HR Core's `ageBands` (never the birth date). Facts HR Core does not give
- * yet stay unknown, and HR decides those steps.
+ * The narrow facts the legal steps' conditions read when a run starts (O18), each a yes or no from HR Core:
+ * a fixed term (a contract end, or the contract kind), whether the person is under 18 on the start (`ageBands`,
+ * never the birth date), whether they need a work or residence permit (`workPermit`, never its kind), whether the
+ * legal entity is in a § 2a SchwarzArbG sector. A fact HR Core does not give stays unknown, and HR decides the step.
  */
-export async function hireFacts(ctx: Ctx, employment: string, start: string | null, relationship: string | null, fixedTerm: boolean): Promise<HireFacts> {
+export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | 'startDate' | 'relationship' | 'contractEndDate' | 'contractKind' | 'legalEntity'>): Promise<HireFacts> {
+  const start = employment.startDate
+  const call = (action: string, input: Record<string, unknown>) => quietly(() => formats(ctx).call('employment@1', action, input), { status: 'none' as const })
   let minor: boolean | null = null
+  let foreigner: boolean | null = null
   if (start) {
-    const res = await quietly(() => formats(ctx).call('employment@1', 'ageBands', { employment, from: start, to: start }), { status: 'none' as const })
-    const bands = res.status === 'ok' ? (res.result.bands as { under: number | null }[] | undefined) : undefined
+    const [ages, permit] = await Promise.all([call('ageBands', { employment: employment.ref, from: start, to: start }), call('workPermit', { employment: employment.ref, on: start })])
+    const bands = ages.status === 'ok' ? (ages.result.bands as { under: number | null }[] | undefined) : undefined
     if (bands?.length) minor = bands[0]?.under !== null && bands[0]?.under !== undefined
+    if (permit.status === 'ok' && typeof permit.result.needed === 'boolean') foreigner = permit.result.needed
   }
-  return { start: start ?? today(), relationship, fixedTerm, minor, foreigner: null, sector: null, foodWork: null, monitoring: null, leads: null }
+  const entity = employment.legalEntity ? await quietly(() => formats(ctx).get(employment.legalEntity as string), null) : null
+  const sector = typeof entity?.undeclaredWorkSector === 'boolean' ? entity.undeclaredWorkSector : null
+  const fixedTerm = !!employment.contractEndDate || employment.contractKind === 'fixed-term'
+  return { start: start ?? today(), relationship: employment.relationship, fixedTerm, minor, foreigner, sector, foodWork: null, monitoring: null, leads: null }
 }
 
 /** Why a legal step does not apply, as a reason code a screen shows in the reader's language. */

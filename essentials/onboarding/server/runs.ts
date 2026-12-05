@@ -237,7 +237,7 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
   const people = await peopleOf(ctx, { ...run, dottedLineManager: hire.dottedLineManager })
   // A legal step whose condition the hire's facts rule out is kept as skipped with the reason (O10).
   const pack = onboardingPackFor(hire.facts.country)
-  const facts = await hireFacts(ctx, hire.employment.ref, hire.employment.startDate, hire.employment.relationship, !!hire.employment.contractEndDate)
+  const facts = await hireFacts(ctx, hire.employment)
   const steps = copyTemplate(template, setup.library, hire.anchors).map((step): RunStep => {
     const def = step.legal ? stepByCode.get(step.legal) : undefined
     const reason = def ? notApplying(def, facts, pack) : null

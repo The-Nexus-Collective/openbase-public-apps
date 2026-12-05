@@ -28,9 +28,9 @@ type HireInput = { start: string; country?: 'DE' | 'PL' | 'NL'; account?: string
  * the employment. Each call replaces the holders, so a test sets every hire it
  * needs at once.
  */
-export async function hrCore(hires: HireInput[]) {
+export async function hrCore(hires: HireInput[], opts: { entity?: Record<string, unknown> } = {}) {
   const { fakeHolder } = await import('@openbase/app-sdk/testing')
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE' }, { name: 'Acme sp. z o.o.', country: 'PL' }, { name: 'Acme B.V.', country: 'NL' }] })
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', ...opts.entity }, { name: 'Acme sp. z o.o.', country: 'PL' }, { name: 'Acme B.V.', country: 'NL' }] })
   const [de, pl, nl] = entities.refs as [string, string, string]
   const byCountry = { DE: de, PL: pl, NL: nl }
   await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })

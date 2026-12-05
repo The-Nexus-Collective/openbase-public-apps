@@ -45,8 +45,8 @@ export type LegalStep = {
   /** `<country>.<obligation>.<name>`, e.g. `de.OD8.instruction`. */
   code: string
   obligation: string
-  /** `file`: the personnel file category an upload goes into (HR Core's system categories). */
-  items: readonly { key: string; type: ItemType; required?: boolean; file?: FileCategory }[]
+  /** `file`: the personnel file category an upload goes into (HR Core's system categories); `part`: the part of a Polish file when not the category's default. */
+  items: readonly { key: string; type: ItemType; required?: boolean; file?: FileCategory; part?: FilePart }[]
   responsible: readonly Responsible[]
   /** The offset is the dated value `offsetKey` on the run's start, in `unit`. */
   deadline: { anchor: 'start' | 'firstWork' | 'hired'; offsetKey: string; unit: 'days' | 'weeks' | 'months' | 'workingDays'; sign?: 1 | -1 }
@@ -59,6 +59,10 @@ export type LegalStep = {
 /** HR Core's system categories of the personnel file (`employee@1` `file`). */
 export const FILE_CATEGORIES = ['contract', 'reference', 'payroll', 'identity', 'qualification', 'health', 'correspondence', 'other'] as const
 export type FileCategory = (typeof FILE_CATEGORIES)[number]
+
+/** The parts of a Polish personnel file (art. 94 pkt 9a KP): A recruitment, B the employment, C its end, D penalties, E sobriety checks. */
+export const FILE_PARTS = ['a', 'b', 'c', 'd', 'e'] as const
+export type FilePart = (typeof FILE_PARTS)[number]
 
 /** A step a pack adds that is no legal duty of Onboarding itself: hand-overs to Payroll data. Not required in templates. */
 export type Handover = Omit<LegalStep, 'obligation' | 'when' | 'form'> & { obligations: readonly string[] }
