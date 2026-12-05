@@ -301,7 +301,7 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
     private func jumpToNewest() {
         Haptics.tap()
         guard let conv else { return }
-        if conv.hasNewer { model.engine.open(channel: conv.channel) }
+        if conv.hasNewer { model.engine.showNewest(thread: thread) }
         stick = true
         unseen = 0
         scrollToBottom(animated: true)
@@ -311,7 +311,6 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
     private func followAfterSending() {
         stick = true
         unseen = 0
-        if conv?.hasNewer == true, let conv { model.engine.open(channel: conv.channel) }
         scrollToBottom(animated: true)
         updateJump()
     }

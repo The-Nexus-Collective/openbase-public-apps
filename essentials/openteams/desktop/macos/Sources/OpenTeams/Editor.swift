@@ -445,7 +445,10 @@ struct ComposerEditor: NSViewRepresentable {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? ComposerTextView else { return }
         handle.view = view
-        view.placeholder = placeholder
+        if view.placeholder != placeholder {
+            view.placeholder = placeholder
+            view.needsDisplay = true
+        }
         view.onKey = key
         view.onFormat = { [weak handle] in handle?.apply($0) }
         view.onUpload = upload

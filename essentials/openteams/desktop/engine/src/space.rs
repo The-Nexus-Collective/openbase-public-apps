@@ -105,6 +105,8 @@ pub enum Reply {
     Page {
         conv: ConvKey,
         load: Load,
+        /// The conversation's window count when the page was asked for.
+        window: u64,
         page: Answer<WindowPage>,
     },
     Root(String, Answer<Message>),
@@ -706,8 +708,18 @@ impl Space {
         let Some(c) = self.conv_mut(key) else { return };
         let mut query = WindowQuery { filter: c.filter(), limit: Some(PAGE), ..Default::default() };
         match &load {
-            Load::Newest => query.from_end = true,
-            Load::Around(id) => query.around = Some(id.clone()),
+            Load::Newest => {
+                query.from_end = true;
+                // Past the kept window the newest page replaces it, so pages still on their way
+                // for the window shown would patch old messages into it.
+                if c.has_after {
+                    c.replace();
+                }
+            }
+            Load::Around(id) => {
+                query.around = Some(id.clone());
+                c.replace();
+            }
             Load::Older => {
                 if c.loading_older || !c.has_before {
                     return;
@@ -737,9 +749,10 @@ impl Space {
                 c.loading_newer = true;
             }
         }
+        let window = c.window;
         self.dirty |= Space::flag_of(key);
         let conv = key.clone();
-        self.run(move |b| Reply::Page { conv, load, page: answer(b.window("messages", &query)) });
+        self.run(move |b| Reply::Page { conv, load, window, page: answer(b.window("messages", &query)) });
     }
 
     pub fn page_older(&mut self, thread: bool) {
@@ -751,6 +764,21 @@ impl Space {
     pub fn page_newer(&mut self, thread: bool) {
         if let Some(key) = self.conv_of(thread).map(|c| c.key.clone()) {
             self.load(&key, Load::Newer);
+        }
+    }
+
+    /// Back to the newest messages: paged in again when the person paged back past them, else
+    /// only scrolled to.
+    pub fn show_newest(&mut self, thread: bool) {
+        let Some(c) = self.conv_of(thread) else {
+            return;
+        };
+        let key = c.key.clone();
+        if c.has_after {
+            self.load(&key, Load::Newest);
+        } else {
+            c.scroll_to(None);
+            self.dirty |= Space::flag_of(&key);
         }
     }
 
@@ -1383,7 +1411,7 @@ impl Space {
             }
             Reply::Sidebar(result) => self.sidebar_came(result),
             Reply::Detail(id, result) => self.detail_came(&id, result),
-            Reply::Page { conv, load, page } => self.paged(&conv, &load, page, now),
+            Reply::Page { conv, load, window, page } => self.paged(&conv, &load, window, page, now),
             Reply::EchoRoot(Ok(root), reply) => self.open_thread(&root, Some(&reply)),
             Reply::Root(id, result) => {
                 if let Some(t) = &mut self.thread
@@ -1653,14 +1681,17 @@ impl Space {
         }
     }
 
-    fn paged(&mut self, conv: &ConvKey, load: &Load, page: Answer<WindowPage>, now: f64) {
+    fn paged(&mut self, conv: &ConvKey, load: &Load, window: u64, page: Answer<WindowPage>, now: f64) {
         let tenant = self.tenant.clone();
         let store = Arc::clone(&self.store);
         let Some(c) = self.conv_mut(conv) else { return };
+        if window != c.window {
+            return;
+        }
         match load {
             Load::Older => c.loading_older = false,
             Load::Newer => c.loading_newer = false,
-            Load::Newest | Load::Around(_) => {}
+            Load::Newest | Load::Around(_) => c.replaced(),
         }
         match page {
             Ok(page) => {
@@ -2484,6 +2515,65 @@ mod tests {
         assert!(space.main.is_some(), "the conversation is there before the server answers");
         assert_eq!(space.ctx().me, crate::demo::ME);
         assert!(space.me.is_none());
+    }
+
+    fn window_page(range: std::ops::Range<usize>, has_before: bool, has_after: bool) -> WindowPage {
+        let record = |i: usize| json!({ "id": format!("m{i:04}"), "createdAt": format!("2026-01-01T{:02}:{:02}:{:02}Z", i / 3600, i / 60 % 60, i % 60), "channel": "c", "author": "p", "kind": "message" });
+        WindowPage {
+            before: has_before.then(|| format!("m{:04}", range.start)),
+            after: has_after.then(|| format!("m{:04}", range.end - 1)),
+            items: range.map(record).collect(),
+            has_before,
+            has_after,
+        }
+    }
+
+    #[test]
+    fn pages_of_a_window_the_newest_replaced_are_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut space, _rx) = sample(Store::memory(), dir.path().into());
+        let key = ConvKey { channel: "c".into(), thread: None };
+        let mut c = Conv::new(key.clone(), Vec::new());
+        c.page(&Load::Around("m0100".into()), window_page(75..126, true, true));
+        space.open = Some("c".into());
+        space.main = Some(c);
+        let old = space.main.as_ref().unwrap().window;
+
+        space.page_newer(false);
+        space.page_older(false);
+        space.show_newest(false);
+        let c = space.main.as_ref().unwrap();
+        assert!(c.replacing && c.window > old);
+        space.page_newer(false);
+        assert!(space.main.as_ref().unwrap().loading_newer, "no newer page of the old window while the newest is on its way");
+
+        let newest = space.main.as_ref().unwrap().window;
+        space.receive(Reply::Page { conv: key.clone(), load: Load::Newest, window: newest, page: Ok(window_page(3000..3050, true, false)) }, 0.0);
+        space.receive(Reply::Page { conv: key.clone(), load: Load::Newer, window: old, page: Ok(window_page(126..176, true, true)) }, 0.0);
+        space.receive(Reply::Page { conv: key.clone(), load: Load::Older, window: old, page: Ok(window_page(25..75, true, false)) }, 0.0);
+
+        let c = space.main.as_ref().unwrap();
+        assert_eq!(c.messages.first().map(|m| m.id.as_str()), Some("m3000"));
+        assert_eq!(c.messages.last().map(|m| m.id.as_str()), Some("m3049"));
+        assert_eq!(c.messages.len(), 50, "nothing of the old window patched in");
+        assert!(!c.has_after && c.has_before);
+        assert!(!c.replacing && !c.loading_older && !c.loading_newer, "paging goes on from the newest");
+    }
+
+    #[test]
+    fn a_failed_replacing_page_lets_paging_go_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut space, _rx) = sample(Store::memory(), dir.path().into());
+        let key = ConvKey { channel: "c".into(), thread: None };
+        let mut c = Conv::new(key.clone(), Vec::new());
+        c.page(&Load::Around("m0100".into()), window_page(75..126, true, true));
+        space.open = Some("c".into());
+        space.main = Some(c);
+        space.show_newest(false);
+        let window = space.main.as_ref().unwrap().window;
+        space.receive(Reply::Page { conv: key, load: Load::Newest, window, page: Err(lang::t().error_network.into()) }, 0.0);
+        let c = space.main.as_ref().unwrap();
+        assert!(c.has_after && !c.replacing && !c.loading_older && !c.loading_newer);
     }
 
     #[test]

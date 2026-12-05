@@ -82,6 +82,7 @@ pub enum Command {
     Forward,
     Older(bool),
     Newer(bool),
+    Newest(bool),
     AtBottom(bool, bool),
     Typed(bool, String),
     Send {
@@ -1250,6 +1251,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::Forward => space.go(false),
         Command::Older(thread) => space.page_older(thread),
         Command::Newer(thread) => space.page_newer(thread),
+        Command::Newest(thread) => space.show_newest(thread),
         Command::AtBottom(thread, at) => space.at_bottom(thread, at),
         Command::Typed(thread, text) => space.typed(now, thread, &text),
         Command::Send { thread, text, also_in_channel } => space.send(now, thread, &text, also_in_channel),

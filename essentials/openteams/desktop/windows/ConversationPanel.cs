@@ -75,7 +75,7 @@ internal sealed class ConversationPanel : UserControl
         ToolTipService.SetToolTip(bottom, L("Jump to the newest messages"));
         bottom.Click += (_, _) =>
         {
-            if (conv is { HasNewer: true } c && !thread) Model.Current.Engine.Open(c.Channel);
+            if (conv is { HasNewer: true }) Model.Current.Engine.ShowNewest(thread);
             stick = true;
             scroll.ChangeView(null, scroll.ScrollableHeight, null, false);
         };

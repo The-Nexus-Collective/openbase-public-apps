@@ -548,6 +548,7 @@ struct MessageList: View {
     /// A thread opens at its top, so the jumps to the newest that come with opening it (the first
     /// look, the first page from the server) leave it there; later ones (after sending) move it.
     @State private var opening = true
+    @State private var rebuilt = 0
 
     init(conv: ConversationView, thread: Bool) {
         self.conv = conv
@@ -564,6 +565,9 @@ struct MessageList: View {
     private var loading: Bool { !conv.fresh && conv.messages.isEmpty && conv.root == nil }
 
     var body: some View {
+        // The list a marker belongs to: the one a rebuild replaced may say it left after the new
+        // one said it arrived, and must not take the bottom away from it.
+        let generation = rebuilt
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -600,16 +604,17 @@ struct MessageList: View {
                         .frame(height: 8)
                         .id("bottom")
                         .onAppear { setBottom(true) }
-                        .onDisappear { setBottom(false) }
+                        .onDisappear { if generation == rebuilt { setBottom(false) } }
                 }
                 .scrollTargetLayout()
                 .padding(.bottom, 4)
             }
+            .id(rebuilt)
             // While it follows the newest message the list holds its bottom, so a row that grows or
             // a narrower column (a thread opens) moves what is above; while the person reads
             // further up it holds the top, so older messages paged in above move nothing in view.
             .scrollPosition(id: $position, anchor: stick ? .bottom : .top)
-            .defaultScrollAnchor(thread ? .top : .bottom)
+            .defaultScrollAnchor(thread && rebuilt == 0 ? .top : .bottom)
             .modifier(FollowsPerson(stick: $stick))
             .modifier(KeepsBottom(on: stick && !conv.hasNewer))
             .animation(.snappy(duration: 0.22), value: conv.messages.last?.key)
@@ -641,9 +646,12 @@ struct MessageList: View {
             .overlay(alignment: .bottom) {
                 if !atBottom || conv.hasNewer {
                     Button {
-                        if conv.hasNewer { model.engine.open(channel: conv.channel) }
+                        model.engine.showNewest(thread: thread)
                         stick = true
-                        withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) }
+                        position = "bottom"
+                        // A lazy list scrolled into an empty region after its rows were replaced
+                        // does not come back with scrollTo; a fresh one opens at its bottom.
+                        rebuilt += 1
                     } label: {
                         NewerPill(unseen: unseen)
                     }

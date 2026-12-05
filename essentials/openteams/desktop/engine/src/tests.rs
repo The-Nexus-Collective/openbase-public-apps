@@ -91,6 +91,42 @@ fn a_busy_channel_pages_and_a_sent_message_comes_back() {
 }
 
 #[test]
+fn show_newest_pages_back_to_the_newest_messages_and_scrolls_there() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.open(demo::BUSY.into());
+    let mut conv = until(&engine, &rx, "the busy channel", |e| e.conversation().filter(|c| c.channel == demo::BUSY && c.fresh));
+    let newest = conv.messages.last().unwrap().id.clone();
+
+    while !conv.has_newer {
+        let oldest = conv.messages[0].id.clone();
+        engine.load_older(false);
+        conv = until(&engine, &rx, "an older page", |e| {
+            e.conversation().filter(|c| !c.loading_older && c.messages.first().map(|m| m.id.as_str()) != Some(oldest.as_str()))
+        });
+    }
+    assert!(conv.has_newer);
+    assert!(!conv.messages.iter().any(|m| m.id == newest), "the newest fell out of the window");
+
+    let serial = conv.scroll.serial;
+    engine.show_newest(false);
+    let conv = until(&engine, &rx, "the newest page back", |e| {
+        e.conversation().filter(|c| !c.has_newer && c.messages.iter().any(|m| m.id == newest))
+    });
+    assert!(!conv.has_newer);
+    assert!(conv.scroll.serial > serial);
+    assert_eq!(conv.scroll.message, None);
+
+    // Already on the newest page: only bumps the scroll target to the bottom.
+    let serial = conv.scroll.serial;
+    engine.show_newest(false);
+    let conv = until(&engine, &rx, "a scroll to bottom", |e| e.conversation().filter(|c| c.scroll.serial > serial));
+    assert_eq!(conv.scroll.serial, serial + 1);
+    assert_eq!(conv.scroll.message, None);
+    assert!(!conv.has_newer);
+}
+
+#[test]
 fn threads_open_beside_the_conversation() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

@@ -33,6 +33,11 @@ pub struct Conv {
     pub loaded: bool,
     pub loading_older: bool,
     pub loading_newer: bool,
+    /// Counts the pages asked for that replace the window; a page asked for under an older count
+    /// belongs to a window that is gone and is dropped when it lands.
+    pub window: u64,
+    /// Such a page is on its way: no older or newer page is asked for until it is here.
+    pub replacing: bool,
     pub error: Option<String>,
     pub extras: Extras,
     pub extras_due: Option<f64>,
@@ -64,6 +69,8 @@ impl Conv {
             loaded: false,
             loading_older: false,
             loading_newer: false,
+            window: 0,
+            replacing: false,
             error: None,
             extras: Extras::default(),
             extras_due: None,
@@ -90,6 +97,23 @@ impl Conv {
 
     pub fn takes(&self, m: &Message) -> bool {
         m.channel == self.key.channel && m.parent == self.key.thread
+    }
+
+    /// A page that replaces the window was asked for.
+    pub fn replace(&mut self) {
+        self.window += 1;
+        self.replacing = true;
+        self.loading_older = true;
+        self.loading_newer = true;
+    }
+
+    /// The replacing page landed or failed: paging at both ends goes on from what is shown.
+    pub fn replaced(&mut self) {
+        if self.replacing {
+            self.replacing = false;
+            self.loading_older = false;
+            self.loading_newer = false;
+        }
     }
 
     pub fn scroll_to(&mut self, message: Option<String>) {

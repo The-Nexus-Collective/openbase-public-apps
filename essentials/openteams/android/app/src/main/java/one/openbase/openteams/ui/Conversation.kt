@@ -282,7 +282,7 @@ private fun Messages(model: AppModel, conv: ConversationView, thread: Boolean) {
         if (!atBottom || conv.hasNewer) {
             SmallFloatingActionButton(
                 onClick = {
-                    if (conv.hasNewer) model.engine.open(conv.channel) else scope.launch { state.animateScrollToItem(0) }
+                    if (conv.hasNewer) model.engine.showNewest(thread) else scope.launch { state.animateScrollToItem(0) }
                 },
                 shape = CircleShape,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),

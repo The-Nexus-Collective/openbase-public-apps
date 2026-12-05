@@ -434,6 +434,12 @@ impl Engine {
         self.send(Command::Newer(thread));
     }
 
+    /// The person asked for the newest messages: pages them in when the conversation was paged
+    /// back past them, and scrolls there.
+    pub fn show_newest(&self, thread: bool) {
+        self.send(Command::Newest(thread));
+    }
+
     /// Whether the newest message is in view, for the read mark.
     pub fn set_at_bottom(&self, thread: bool, at_bottom: bool) {
         self.send(Command::AtBottom(thread, at_bottom));
