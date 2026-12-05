@@ -468,6 +468,30 @@
       "country": "DE",
       "basis": "default",
       "checked": "secondary"
+    },
+    {
+      "key": "de.parental.protectionWeeksBefore",
+      "value": 8,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 18 (1) S. 2 Nr. 1 BEEG: protection from the request, at the earliest 8 weeks before parental leave that begins before the child turns 3",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/beeg/__18.html"
+    },
+    {
+      "key": "de.parental.protectionWeeksBeforeOlder",
+      "value": 14,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 18 (1) S. 2 Nr. 2 BEEG: at the earliest 14 weeks before parental leave between the child’s 3rd and 8th birthday",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/beeg/__18.html"
     }
   ],
   "rooms": [

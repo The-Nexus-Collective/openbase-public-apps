@@ -206,6 +206,22 @@ export const absencePayrollContract: ContractDefinition = {
       },
       rules: [{ rule: 'atLeastOne', fields: ['leaveGranted', 'onDemandUsed', 'childcare188Used'] }],
     },
+    // Added for Offboarding's stop checks (OD20, OPEN-204): yes or no per protection, never the birth or the leave.
+    protection: {
+      description:
+        'Whether the person of an employment is protected against dismissal on `on` because of maternity (pregnancy, birth, the period after it; DE § 17 MuSchG, PL art. 177 KP) or parental leave (from the request until its end; DE § 18 BEEG, PL art. 186⁸ KP), and until when. `maternity` is null for a reader without the sick details (health data); `parental` is null where the window before the leave depends on the child’s age. Never the birth, the child or the leave itself. For a stop check before a dismissal. People with Leave’s HR right.',
+      input: { type: 'object', properties: { employment: employmentRef, on: date }, required: ['employment', 'on'] },
+      output: {
+        type: 'object',
+        properties: {
+          maternity: { type: ['boolean', 'null'] },
+          maternityUntil: { type: ['string', 'null'], format: 'date' },
+          parental: { type: ['boolean', 'null'] },
+          parentalUntil: { type: ['string', 'null'], format: 'date' },
+        },
+        required: ['maternity', 'parental'],
+      },
+    },
     exit: {
       description:
         'The figures at the end of an employment (LD3, LD11, PL15, PL42, OD22, OP24): the leave year, the days or hours left at the last day (`left`, in `unit`), what payroll pays in lieu (`inLieu`) and the figures the leave or work certificate carries, by the country rules. Germany: `de.LD3.granted`, `de.LD3.taken`. Poland: leave due, used and paid in lieu also as whole days and the hours beyond them, on-demand days, releases, carer’s and unpaid leave, paternity, parental and childcare leave in days and parts, also per child (`…Parts.childN`), occasional remote work days and the art. 92 sick-pay days. Sickness figures only for a reader with the sick details (`sickDetails`). For Offboarding’s leave and work certificates and for payroll. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',

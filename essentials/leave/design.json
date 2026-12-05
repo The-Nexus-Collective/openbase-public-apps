@@ -1963,6 +1963,10 @@
     "savePreviousEmployer": {
       "effect": "write",
       "description": "absence-payroll@1 previousEmployer (OD16): what the previous employer’s leave or work certificate says for the calendar year the employment starts in: leave granted or taken there, and in Poland on-demand and art. 188 days used, in days. Leave grants no leave twice and counts those days against the yearly limits. A figure given replaces the one recorded; 0 removes it. HR for leave."
+    },
+    "payrollProtection": {
+      "effect": "read",
+      "description": "absence-payroll@1 protection (OD20): whether the person is protected against dismissal on a day because of maternity or parental leave, and until when; maternity only with the sick details; null where the child’s age decides. HR for leave."
     }
   },
   "contracts": {
@@ -1973,7 +1977,7 @@
       },
       "absence-payroll@1": {
         "collection": "payrollReaders",
-        "consumer": "Payroll data (M3): its month close reads a legal entity's absences of a month, and its nightly checks read them as the app once HR named it; HR-only, never readable by default"
+        "consumer": "Payroll data (M3): its month close reads a legal entity's absences of a month, and its nightly checks read them as the app once HR named it; HR-only, never readable by default; Offboarding's stop checks ask protection (yes or no, never the birth or the leave) in HR's own call"
       }
     },
     "asks": {
@@ -2374,6 +2378,13 @@
       "enforcedBy": [
         "savePreviousEmployer",
         "saveFact"
+      ]
+    },
+    {
+      "id": "R45",
+      "text": "Leave tells whether a person is protected against dismissal on a day by maternity (a recorded pregnancy, then until the protection after the birth ends) or by parental leave (a requested or approved parental absence running, or starting within the dated window before it), and until when; never the birth, the child or the leave. Only HR for leave asks; maternity only with the sick details; where the law's window depends on the child's age the answer is null.",
+      "enforcedBy": [
+        "payrollProtection"
       ]
     }
   ],
@@ -3306,6 +3317,30 @@
       "given": "a German employment that started on 1 January with 20 statutory days",
       "when": "HR records 5 days the previous employer granted, then 3, then 0; the employee and an empty call try too",
       "then": "the statutory days left fall by 5, then by 3, then are whole again, with one figure kept at a time; the employee and the empty call are refused"
+    },
+    {
+      "id": "S79",
+      "rule": "R45",
+      "covers": [
+        "payrollProtection",
+        "saveBirth",
+        "requestAbsence"
+      ],
+      "expect": "refused",
+      "given": "a German employment without births or parental leave",
+      "when": "the employee asks, HR asks, HR records an expected birth and asks, HR books parental leave starting in seven weeks and asks",
+      "then": "the employee is refused; first nothing protects; after the expected birth maternity protects; with the parental leave it protects until the leave ends"
+    },
+    {
+      "id": "S80",
+      "rule": "R45",
+      "covers": [
+        "payrollProtection"
+      ],
+      "expect": "allowed",
+      "given": "parental leave booked for a colleague",
+      "when": "HR asks eleven weeks and six weeks before it starts, and an HR person without the sick details asks",
+      "then": "eleven weeks before the answer is null, six weeks before it protects until the leave ends; without the sick details maternity is null"
     }
   ],
   "confirmed": true

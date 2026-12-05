@@ -411,7 +411,7 @@ export default defineApp({
       'absence-payroll@1': {
         collection: 'payrollReaders',
         fields: { legalEntity: 'legalEntity', sickDetails: 'sickDetails' },
-        actions: { month: 'payrollMonth', exit: 'payrollExit', balance: 'payrollBalance', previousEmployer: 'savePreviousEmployer' },
+        actions: { month: 'payrollMonth', exit: 'payrollExit', balance: 'payrollBalance', previousEmployer: 'savePreviousEmployer', protection: 'payrollProtection' },
         callers: 'payrollReaders.apps',
       },
     },

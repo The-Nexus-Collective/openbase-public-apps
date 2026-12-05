@@ -2,7 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { SICK_DETAILS } from '../contract'
-import { addDays, intersect, lastOfMonth, round, yearOf, type Day } from '../rules/core'
+import { addDays, createValues, intersect, isDay, lastOfMonth, round, yearOf, type Day } from '../rules/core'
 import { typeOfAbsence } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { accountLines, balanceOn, ownSickness, stateOf, type AccountState } from './account'
@@ -330,5 +330,63 @@ export const allowPayrollApp = defineAction(
     }
     const made = await col.insert({ apps: [input.app], legalEntity, sickDetails })
     return { id: made.id }
+  },
+)
+
+/**
+ * Whether an employment's person is protected against dismissal on a day (OD20): maternity from the births HR
+ * recorded (`protectedUntil`, from the record on), parental leave from a requested or approved parental absence
+ * that runs on the day or starts within the window before it. The window is a dated value; where the law sets two
+ * by the child's age (DE 8 or 14 weeks) the band between them answers null, so the caller asks HR.
+ */
+export async function protectionOn(ctx: Ctx, employment: Employment, on: Day, health: boolean) {
+  const state = await stateOf(ctx, employment)
+  let maternity: boolean | null = null
+  let maternityUntil: Day | null = null
+  if (health) {
+    // A pregnancy HR recorded (expected birth only) protects from the record on; after the birth until `protectedUntil`.
+    const births = (await listAll(ctx, 'births', { employment: employment.ref })).filter((b) => b.createdAt.slice(0, 10) <= on)
+    const ends = births.map((b) => b.protectedUntil ?? (b.actualBirth ? null : (b.periodTo ?? b.expectedBirth))).filter((d): d is string => !!d && d >= on)
+    const pregnant = births.some((b) => !b.actualBirth && !b.protectedUntil)
+    maternity = pregnant || ends.length > 0
+    maternityUntil = ends.sort().pop() ?? null
+  }
+  const parentalTypes = new Set(state.types.filter((t) => t.category === 'parental').map((t) => t.key))
+  const leave = state.absences.filter((a) => (a.state === 'approved' || a.state === 'requested') && parentalTypes.has(typeOfAbsence(a)) && a.endDate >= on)
+  const values = createValues(state.pack.values)
+  const window = (key: string): number | null => {
+    try {
+      const n = values.get<number>(key, on)
+      return values.over(key, { from: on, to: on })[0]?.unit === 'weeks' ? n * 7 : n
+    } catch {
+      return null
+    }
+  }
+  const cc = (state.facts.country ?? '').toLowerCase()
+  const sure = window(`${cc}.parental.protectionWeeksBefore`) ?? window(`${cc}.parental.protectionDaysBefore`)
+  const maybe = window(`${cc}.parental.protectionWeeksBeforeOlder`)
+  const covered = sure === null ? [] : leave.filter((a) => addDays(a.startDate, -sure) <= on)
+  const unsure = maybe !== null && leave.some((a) => addDays(a.startDate, -maybe) <= on)
+  const parental: boolean | null = sure === null ? null : covered.length ? true : unsure ? null : false
+  const parentalUntil = covered.map((a) => a.endDate).sort().pop() ?? null
+  return { maternity, maternityUntil, parental, parentalUntil }
+}
+
+export const payrollProtection = defineAction(
+  app,
+  {
+    description:
+      'absence-payroll@1 protection (OD20): whether the person is protected against dismissal on a day because of maternity or parental leave, and until when; maternity only for HR with the sick details, never the birth or the leave itself. For Offboarding’s stop checks. HR for leave.',
+    effect: 'read',
+    api: true,
+    input: { employment: f.string({ required: true, maxLength: 300, label: 'Employment' }), on: f.date({ required: true, label: 'On' }) },
+    output: { maternity: f.boolean(), maternityUntil: f.date(), parental: f.boolean(), parentalUntil: f.date() },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    if (!isDay(input.on)) throw invalid('on: a day as YYYY-MM-DD')
+    const employment = await getEmployment(ctx, input.employment)
+    if (!employment) throw notFound('Employment')
+    return protectionOn(ctx, employment, input.on, await isHealth(ctx))
   },
 )

@@ -516,6 +516,19 @@
       "basis": "law",
       "checked": "secondary",
       "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "pl.parental.protectionDaysBefore",
+      "value": 21,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 186⁸ § 1 pkt 2 with art. 182¹ᵃ, 182³ KP: protection from the request, made at the latest 21 days before paternity, parental or childcare leave",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141",
+      "note": "The request day itself is not recorded; the window before the start is taken as 21 days."
     }
   ],
   "rooms": [

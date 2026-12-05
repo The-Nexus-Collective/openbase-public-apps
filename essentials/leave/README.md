@@ -113,7 +113,13 @@ Till releases it. What it does and why is in
   `previousEmployer` (`savePreviousEmployer`) records, from Onboarding's step
   at hire, what the previous employer's certificate says for the start year
   (`leaveGranted`, `onDemandUsed`, `childcare188Used`, in days; OD16, LD3,
-  PL6, PL13): HR people only, never an app as itself. People with "HR (leave)" read them; an app only once HR
+  PL6, PL13): HR people only, never an app as itself; `protection`
+  (`payrollProtection`) answers Offboarding's stop check before a dismissal
+  (OD20): whether maternity (a recorded pregnancy, then until the protection
+  after the birth ends; only with the sick details) or parental leave (a
+  requested or approved parental absence running or starting within the dated
+  window: DE 8 weeks, 8–14 weeks answered null by the child's age; PL 21 days)
+  protects on a day, and until when, never the birth or the leave; HR only. People with "HR (leave)" read them; an app only once HR
   names it for a legal entity (or every one) under Setup → Payroll apps
   (`allowPayrollApp`, kept in `payrollReaders`, the contract's records). The
   sick details (the certificate's kind and state, the follow-up illness, the
