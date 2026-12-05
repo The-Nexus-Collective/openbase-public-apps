@@ -1,0 +1,286 @@
+import { APP_ACTOR_ID, OpenBaseError } from '@openbase/app-sdk'
+import {
+  DEFAULT_REMINDERS,
+  copyTemplate,
+  moveDeadlines,
+  pickTemplate,
+  progress,
+  resolveOne,
+  resolveResponsible,
+  type Anchors,
+  type Answers,
+  type Deadline,
+  type Item,
+  type Mail,
+  type Reminders,
+  type Responsible,
+  type RunFacts,
+  type RunPeople,
+  type RunStep,
+  type Texts,
+} from '../engine'
+import { employmentOf, exitOf, type Exit } from './hr'
+import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
+import { notifyHr } from './notices'
+import { loadSetup } from './setup'
+
+export type RunRec = Rec<'runs'>
+export type StepRec = Rec<'steps'>
+
+/** The day schedules and deadlines count in. */
+export const today = () => new Date().toISOString().slice(0, 10)
+
+export const toRunStep = (r: StepRec): RunStep => ({
+  key: r.key,
+  step: r.step ?? '',
+  kind: r.kind,
+  name: (r.name ?? {}) as Texts,
+  items: (r.items ?? []) as Item[],
+  ...(r.mail ? { mail: r.mail as Mail } : {}),
+  ...(r.legal ? { legal: r.legal } : {}),
+  responsible: (r.responsible ?? []) as Responsible[],
+  deadline: (r.deadline ?? { anchor: 'exit', offset: 0, unit: 'days' }) as Deadline,
+  ...(Array.isArray(r.after) && r.after.length ? { after: r.after as string[] } : {}),
+  ...(r.blocks ? { blocks: true } : {}),
+  due: r.due ?? null,
+  state: r.state,
+  ...(r.answers ? { answers: r.answers as Answers } : {}),
+  reason: r.reason ?? null,
+})
+
+/** HR for offboarding: the holders of the role and the workspace admins, who hold it by default. */
+export async function hrPeople(ctx: Ctx): Promise<string[]> {
+  const [holders, everyone] = await Promise.all([ctx.access.members('hr'), ctx.people.list({ limit: 500 })])
+  return [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
+}
+
+type RunRoles = { person?: string | null; supervisor?: string | null; released?: boolean | null; anchors?: unknown }
+
+/**
+ * The leaver as their run sees them (O19): nobody until HR released the run,
+ * and nobody after the exit, when their access ends and notices to them stop
+ * (§15.3). Their steps fall to HR meanwhile, so none is left without someone.
+ */
+export function leaverOf(run: RunRoles, day = today()): string | null {
+  if (!run.released || !run.person) return null
+  const exit = (run.anchors as Anchors | null)?.exit
+  return typeof exit === 'string' && exit < day ? null : run.person
+}
+
+/** Who the run's relative roles stand for now. */
+export async function peopleOf(ctx: Ctx, run: RunRoles & { dottedLineManager?: string | null }, hr?: string[]): Promise<RunPeople> {
+  const groups = await listAll(ctx, 'groups')
+  return {
+    person: leaverOf(run),
+    manager: run.supervisor ?? null,
+    dottedLineManager: run.dottedLineManager ?? null,
+    hr: hr ?? (await hrPeople(ctx)),
+    groups: Object.fromEntries(groups.map((g) => [g.id, g.members ?? []])),
+  }
+}
+
+/** Who sees a whole run besides HR: only the leaver, once HR released it (O19). Managers see the steps that name them. */
+export const readersOf = (run: RunRoles) => (run.released && run.person ? [run.person] : [])
+
+/** Who reads a step without being responsible for it: the people its mail goes to, so their notification may name the step. */
+export function stepReadersOf(mail: Mail | null | undefined, people: RunPeople): string[] {
+  return [...new Set((mail?.to ?? []).filter((r) => r.role !== 'team').flatMap((r) => resolveOne(r, people)))]
+}
+
+/**
+ * What a step shows of the person (O5), plus `account`: the leaver's account while they take part (released, before
+ * the exit), else null. A responsible person who may not read the run learns from it whether a mail to the leaver may go.
+ */
+export const stepValuesOf = (run: RunRoles & { values?: unknown }, values?: Record<string, string | null>): Record<string, string | null> => ({ ...(values ?? ((run.values ?? {}) as Record<string, string | null>)), account: leaverOf(run) })
+
+/** The anchors of a run: HR Core's exit and last working day, and the notice day HR recorded on the run. */
+export const anchorsOf = (exit: Pick<Exit, 'anchors'>, run: { noticeOn?: string | null }): Anchors => ({ ...exit.anchors, notice: run.noticeOn ?? null })
+
+export async function stepsOf(ctx: Ctx, run: string): Promise<StepRec[]> {
+  return (await listAll(ctx, 'steps', { run })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+}
+
+/**
+ * Changes a run from its latest version: triggers of one run (a step done, HR
+ * Core's change, the night) may meet, and the version check refuses the later
+ * write; it reads the run again and tries once more, up to three times.
+ */
+export async function updateRun(ctx: Ctx, id: string, change: (run: RunRec) => Record<string, unknown> | null): Promise<RunRec | null> {
+  for (let attempt = 0; ; attempt++) {
+    const run = await ctx.db.collection('runs').get(id)
+    if (!run) return null
+    const data = change(run)
+    if (!data) return run
+    try {
+      return await ctx.db.collection('runs').update(run.id, data as never, { expectedVersion: run.version })
+    } catch (err) {
+      if (!(err instanceof OpenBaseError && err.status === 409) || attempt >= 2) throw err
+    }
+  }
+}
+
+/** Counts on the run for lists (§8); closes it once every step is done or skipped. */
+export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null> {
+  const steps = await stepsOf(ctx, runId)
+  const p = progress(steps.map(toRunStep), today())
+  const updated = await updateRun(ctx, runId, (run) => (run.total === p.total && run.finished === p.done + p.skipped && run.late === p.late ? null : { total: p.total, finished: p.done + p.skipped, late: p.late }))
+  if (!updated) return null
+  if (updated.state === 'open' && p.total > 0 && p.open === 0) {
+    return ctx.db.collection('runs').transition(updated.id, 'close', { expectedVersion: updated.version, data: { closedAt: new Date().toISOString(), closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null } })
+  }
+  return updated
+}
+
+/** Writes one copied step of a run with the people its roles stand for. */
+export async function writeStep(ctx: Ctx, run: RunRec, step: RunStep, position: number, people: RunPeople, own = false): Promise<StepRec> {
+  const who = resolveResponsible(step.responsible, people)
+  const made = await ctx.db.collection('steps').insert({
+    run: run.id,
+    key: step.key,
+    step: step.step,
+    position,
+    kind: step.kind as StepRec['kind'],
+    name: step.name,
+    items: step.items,
+    mail: step.mail ?? null,
+    legal: step.legal ?? null,
+    responsible: step.responsible,
+    people: who.people,
+    teams: who.teams,
+    readers: stepReadersOf(step.mail, people),
+    deadline: step.deadline,
+    due: step.due,
+    after: step.after ?? [],
+    blocks: step.blocks ?? false,
+    state: step.state,
+    answers: step.answers ?? {},
+    values: stepValuesOf(run),
+    reason: step.reason ?? null,
+    own,
+  })
+  await scheduleMail(ctx, made)
+  return made
+}
+
+/** A mail sent "on due date" waits for a timer on that day (§3); a day in the past sends at once. */
+export async function scheduleMail(ctx: Ctx, step: StepRec): Promise<void> {
+  const mail = step.mail as Mail | null
+  const key = `mail:${step.id}`
+  if (!mail || mail.mode !== 'onDue' || step.state !== 'open' || !step.due) {
+    await ctx.timers.cancel({ trigger: 'mailTimer', key })
+    return
+  }
+  await ctx.timers.set({ trigger: 'mailTimer', key, at: `${step.due}T07:00:00.000Z`, data: { step: step.id } })
+}
+
+/**
+ * Starts a run for an employment whose exit HR Core records (O8): the template
+ * HR names or the first whose rules match (O7), its steps copied (O9). The run
+ * is not released to the leaver (O19). Nothing when the employment already has
+ * an open run, HR Core records no exit, or no template fits.
+ */
+export async function startRun(ctx: Ctx, employment: string, templateId: string | null): Promise<RunRec | null> {
+  const [open] = await ctx.db.collection('runs').list({ where: { employment, state: 'open' }, limit: 1 })
+  if (open) return open
+  const exit = await exitOf(ctx, employment)
+  if (!exit) return null
+  const setup = await loadSetup(ctx)
+  const template = templateId ? setup.templates.find((t) => t.id === templateId && !t.archived) : pickTemplate(setup.templates, exit.facts)
+  if (!template) return null
+  const reminders: Reminders = template.reminders ?? DEFAULT_REMINDERS
+  const anchors = anchorsOf(exit, {})
+  const run = await ctx.db.collection('runs').insert({
+    person: exit.employee.account,
+    employee: exit.employee.ref,
+    employment: exit.employment.ref,
+    legalEntity: exit.employment.legalEntity,
+    country: exit.facts.country ?? null,
+    name: exit.employee.name.slice(0, 300),
+    template: template.id,
+    templateRevision: template.revision,
+    anchors,
+    reminders,
+    facts: exit.facts,
+    values: exit.values,
+    supervisor: exit.manager,
+    released: false,
+    withdrawn: false,
+    readers: [],
+    state: 'open',
+    total: 0,
+    finished: 0,
+    late: 0,
+  })
+  const people = await peopleOf(ctx, { ...run, dottedLineManager: exit.dottedLineManager })
+  for (const [i, step] of copyTemplate(template, setup.library, anchors).entries()) await writeStep(ctx, run, step, i, people)
+  return refreshRun(ctx, run.id)
+}
+
+/**
+ * Brings an open run in line after HR Core changed the employment or the person
+ * (O8): a moved exit moves open deadlines, a new manager takes over the steps
+ * the manager role gives, the released leaver takes their own steps. Done and
+ * skipped steps never change. An exit HR Core no longer records marks the run
+ * withdrawn and tells HR, who confirms the cancel (O8).
+ */
+export async function syncRun(ctx: Ctx, run: RunRec): Promise<void> {
+  if (run.state !== 'open') return
+  const exit = await exitOf(ctx, run.employment)
+  if (!exit) {
+    // A refused read is no withdrawn exit: only an employment HR Core still shares without an exit date is one.
+    if (!run.withdrawn && (await employmentOf(ctx, run.employment))) {
+      await updateRun(ctx, run.id, () => ({ withdrawn: true }))
+      await notifyHr(ctx, run, 'withdrawnTitle', 'withdrawnBody', `withdrawn:${run.id}`)
+    }
+    return
+  }
+  const next = { person: exit.employee.account ?? run.person ?? null, supervisor: exit.manager, facts: exit.facts as RunFacts, values: exit.values, name: exit.employee.name.slice(0, 300), withdrawn: false }
+  const updated = await updateRun(ctx, run.id, (fresh) => ({ ...next, anchors: anchorsOf(exit, fresh), readers: readersOf({ ...fresh, ...next }) }))
+  if (!updated) return
+  await resyncSteps(ctx, updated, exit)
+}
+
+/** The open steps of a run after its anchors, people or release changed: due days, responsible people and copied values follow. */
+export async function resyncSteps(ctx: Ctx, run: RunRec, exit?: Pick<Exit, 'dottedLineManager' | 'values'>): Promise<void> {
+  const people = await peopleOf(ctx, { ...run, dottedLineManager: exit?.dottedLineManager ?? null })
+  const anchors = (run.anchors ?? {}) as Anchors
+  const values = stepValuesOf(run, exit?.values)
+  const steps = await stepsOf(ctx, run.id)
+  const moved = new Map(moveDeadlines(steps.map(toRunStep), anchors).map((m) => [m.key, m.to]))
+  for (const s of steps) {
+    if (s.state !== 'open') continue
+    const who = resolveResponsible((s.responsible ?? []) as Responsible[], people)
+    const due = moved.has(s.key) ? (moved.get(s.key) ?? null) : s.due
+    const change = { due, people: who.people, teams: who.teams, readers: stepReadersOf(s.mail as Mail | null, people), values }
+    const same = due === s.due && JSON.stringify([s.people, s.teams, s.readers, s.values]) === JSON.stringify([change.people, change.teams, change.readers, change.values])
+    if (same) continue
+    const saved = await ctx.db.collection('steps').update(s.id, change, { expectedVersion: s.version })
+    if (due !== s.due) await scheduleMail(ctx, saved)
+  }
+  await refreshRun(ctx, run.id)
+}
+
+/** Who may change a step: HR, and the people it names, directly or through a team. */
+export async function mayWork(ctx: Ctx, step: StepRec): Promise<boolean> {
+  if (await isHr(ctx)) return true
+  if (!isPerson(ctx)) return false
+  if ((step.people ?? []).includes(ctx.user.id)) return true
+  const me = await ctx.access.me()
+  return (step.teams ?? []).some((t) => (me.teams ?? []).includes(t))
+}
+
+/** The step and, when the caller may read it, its run: a responsible person works on a step without seeing the run (O5, O19). */
+export async function requireStep(ctx: Ctx, id: string): Promise<{ step: StepRec; run: RunRec | null }> {
+  const step = await ctx.db.collection('steps').get(id)
+  if (!step) throw notFound('Step')
+  return { step, run: await ctx.db.collection('runs').get(step.run) }
+}
+
+export async function requireWork(ctx: Ctx, step: StepRec): Promise<void> {
+  if (!(await mayWork(ctx, step))) throw forbidden('Only the people responsible for this step and HR (offboarding) change it')
+}
+
+/** Whether the app itself acts (a trigger or schedule). */
+export const asApp = (ctx: Ctx) => ctx.user.id === APP_ACTOR_ID
+
+export type { Exit }

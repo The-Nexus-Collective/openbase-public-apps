@@ -1,0 +1,55 @@
+import type { Item, StepStatus, Texts } from '../engine'
+
+/** A step as `getRun`, `getStep` and `myTasks` answer it. */
+export type StepView = {
+  id: string
+  run: string
+  key: string
+  kind: string
+  name: Texts
+  items: Item[]
+  answers: Record<string, string | boolean | null>
+  mailMode: 'manual' | 'onDue' | 'afterSteps' | null
+  legal: string | null
+  blocks: boolean
+  due: string | null
+  state: 'open' | 'done' | 'skipped'
+  status: StepStatus
+  people: string[]
+  teams: string[]
+  doneBy: string | null
+  doneAt: string | null
+  reason: string | null
+  waitingFor: string[]
+  values: Record<string, string | null>
+  own: boolean
+}
+
+/** A run as `listRuns` and `getRun` answer it. */
+export type RunView = {
+  id: string
+  name: string
+  person: string | null
+  employee: string
+  employment: string
+  legalEntity: string | null
+  country: string | null
+  template: string | null
+  exit: string | null
+  lastWorkingDay: string | null
+  noticeOn: string | null
+  state: 'open' | 'closed' | 'cancelled'
+  total: number
+  finished: number
+  late: number
+  supervisor: string | null
+  released: boolean
+  withdrawn: boolean
+  values: Record<string, string | null>
+  reason: string | null
+  closedAt: string | null
+}
+
+export type RunDetail = { run: RunView; steps: StepView[]; blocking: string[]; legal: string[]; dismissalReady: boolean }
+
+export const STATUS_TONE = { late: 'danger', onTime: 'neutral', skipped: 'neutral', done: 'success' } as const

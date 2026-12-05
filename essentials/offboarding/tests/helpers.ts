@@ -1,0 +1,83 @@
+import { createTestClient, TEST_PEOPLE, type TestPersona } from '@openbase/app-sdk/testing'
+import app from '../openbase.app'
+
+/** Every test file shares one environment: names carry a run-unique part where it matters. */
+export const hr = createTestClient(app)
+export const as = (persona: TestPersona) => createTestClient(app, { as: persona })
+export const people = TEST_PEOPLE
+
+/** A text in every platform language. */
+export const all = (s: string) => ({ en: s, de: `${s} (de)`, pl: `${s} (pl)`, nb: `${s} (nb)` })
+
+let n = 0
+/** A name no other test uses. */
+export const unique = (s: string) => `${s} ${++n}-${Math.random().toString(36).slice(2, 7)}`
+
+export const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+
+export async function settle(): Promise<void> {
+  const res = await hr.triggers.settle()
+  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+}
+
+type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?: 'DE' | 'PL' | 'NL'; account?: string | null; manager?: 'manager' | 'colleague'; workEmail?: string | null }
+
+/**
+ * HR Core as fake holders for leavers: a German, a Polish and a Dutch legal
+ * entity, the person leaving (with an account or without), two possible
+ * managers and the employment with its exit. Each call replaces the holders,
+ * so a test sets every exit it needs at once.
+ */
+export async function hrCore(exits: ExitInput[]) {
+  const { fakeHolder } = await import('@openbase/app-sdk/testing')
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE' }, { name: 'Acme sp. z o.o.', country: 'PL' }, { name: 'Acme B.V.', country: 'NL' }] })
+  const [de, pl, nl] = entities.refs as [string, string, string]
+  const byCountry = { DE: de, PL: pl, NL: nl }
+  await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })
+  const employeeRecords = [
+    { id: crypto.randomUUID(), firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
+    { id: crypto.randomUUID(), firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
+    ...exits.map((e, i) => ({ id: crypto.randomUUID(), firstName: `Leaver${i}`, lastName: 'Person', account: e.account === undefined ? people.employee.id : e.account, workEmail: e.workEmail === undefined ? `leaver${i}@acme.test` : e.workEmail })),
+  ]
+  const employees = await fakeHolder('employee@1', { records: employeeRecords })
+  const [manager, colleague, ...leavers] = employees.refs as [string, string, ...string[]]
+  const records = exits.map((e, i) => ({
+    id: crypto.randomUUID(),
+    employee: leavers[i],
+    legalEntity: byCountry[e.country ?? 'DE'],
+    startDate: '2020-01-01',
+    exitDate: e.exit,
+    lastWorkingDay: e.lastWorkingDay === undefined ? e.exit : e.lastWorkingDay,
+    exitType: e.exit ? 'resignation' : null,
+    relationship: 'employee',
+    manager: e.manager === 'colleague' ? colleague : manager,
+    jobTitle: 'Engineer',
+  }))
+  const employments = await fakeHolder('employment@1', { records }).catch((e: { issues?: string[] }) => {
+    throw new Error(JSON.stringify(e.issues))
+  })
+  return { de, pl, nl, employees, employeeRecords, employments, leavers, refs: employments.refs as string[], records }
+}
+
+/** A template with three steps: the laptop back by HR, a hand-over by the manager that blocks "Dismissal sent", a farewell mail to the leaver. */
+export async function exitTemplate(rule: Record<string, string>, extra: Record<string, unknown> = {}) {
+  const laptop = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Laptop back')), items: [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }] })).id
+  const handover = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all('Hand-over'), items: [{ key: 'on', type: 'date', label: all('Handed over on'), required: true }] })).id
+  const farewell = (await hr.action<{ id: string }>('saveStep', {
+    kind: 'mail',
+    name: all('Farewell'),
+    mail: { mode: 'onDue', subject: all('Goodbye {{firstName}}'), body: all('Your last working day is {{lastWorkingDay}}.'), to: [{ role: 'person' }, { role: 'manager' }] },
+  })).id
+  const t = await hr.action<{ id: string }>('saveTemplate', {
+    name: all(unique('Exit')),
+    position: 0,
+    rules: [rule],
+    steps: [
+      { key: 'laptop', step: laptop, responsible: [{ role: 'hr' }], deadline: { anchor: 'lastWorkingDay', offset: 0, unit: 'days' } },
+      { key: 'handover', step: handover, responsible: [{ role: 'manager' }], deadline: { anchor: 'exit', offset: -3, unit: 'days' }, blocks: true },
+      { key: 'farewell', step: farewell, responsible: [], deadline: { anchor: 'exit', offset: -7, unit: 'days' } },
+    ],
+    ...extra,
+  })
+  return { template: t.id, laptop, handover, farewell }
+}

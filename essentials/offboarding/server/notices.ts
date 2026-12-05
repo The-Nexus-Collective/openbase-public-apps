@@ -1,0 +1,184 @@
+import { defineTrigger } from '@openbase/app-sdk/server'
+import app from '../openbase.app'
+import { digestFor, fillPlaceholders, reminderDue, resolveOne, textFor, type Mail, type Reminders, type Texts } from '../engine'
+import { LOCALES } from '../shared/offboarding'
+import { strings, type Key } from '../shared/strings'
+import { listAll, type Ctx } from './model'
+import { hrPeople, leaverOf, peopleOf, refreshRun, toRunStep, today, type RunRec, type StepRec } from './runs'
+
+type Lang = (typeof LOCALES)[number]
+
+/** A day as the reader's language writes it. */
+export const dayIn = (day: string, lang: string) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+
+/** Title and body of a notification in every platform language; each person gets theirs (notifications.md). */
+function texts(key: Key, vars: (lang: Lang) => Record<string, string | number>, bodyKey?: Key, bodyVars?: (lang: Lang) => Record<string, string | number>) {
+  const one = (lang: Lang) => ({ title: strings.for(lang)(key, vars(lang)).slice(0, 200), ...(bodyKey ? { body: strings.for(lang)(bodyKey, (bodyVars ?? vars)(lang)).slice(0, 4000) } : {}) })
+  const en = one('en')
+  return { ...en, translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, one(l)])) }
+}
+
+/** The step's mail in one language, placeholders filled from the run's copied values (§3). */
+export function mailIn(mail: Mail, values: Record<string, unknown>, lang: string) {
+  const v = Object.fromEntries(Object.entries(values).map(([k, x]) => [k, typeof x === 'string' ? ((k === 'exitDate' || k === 'lastWorkingDay') && x ? dayIn(x, lang) : x) : null]))
+  return { subject: fillPlaceholders(textFor(mail.subject, lang), v).slice(0, 300), text: fillPlaceholders(textFor(mail.body, lang), v) }
+}
+
+/**
+ * Sends a mail step (§3). The leaver gets a mail at the work email HR Core
+ * holds, in their language, only once HR released the run to them and until
+ * the exit (O19, §15.3); before that the mail waits. Everyone else named gets
+ * it as a notification in their language: the app never learns members'
+ * addresses, and notifications reach people without mail (ADR 0063). A
+ * person's code sends from their mailbox, the app from a shared mailbox an
+ * admin gave it. Answers what went out and what could not.
+ */
+export async function sendStepMail(ctx: Ctx, step: StepRec, run: { person?: string | null; supervisor?: string | null; released?: boolean | null; anchors?: unknown; values?: unknown }): Promise<{ mailed: number; notified: number; problem: string | null }> {
+  const mail = step.mail as Mail | null
+  if (!mail) return { mailed: 0, notified: 0, problem: 'no-mail' }
+  const values = (step.values ?? run.values ?? {}) as Record<string, unknown>
+  // HR and triggers read the run; a responsible person who may not see it learns from the step's copied values (stepValuesOf).
+  const fromStep = typeof values.account === 'string' && !(typeof values.exitDate === 'string' && values.exitDate < today()) ? values.account : null
+  const leaver = run.anchors ? leaverOf(run) : fromStep
+  // A mail that names the leaver waits whole until HR released the run, so nobody hears of the exit before the person does (O19).
+  if (mail.to.some((r) => r.role === 'person') && !leaver) return { mailed: 0, notified: 0, problem: run.released ? 'person-left' : 'not-released' }
+  const people = await peopleOf(ctx, run)
+  let mailed = 0
+  let problem: string | null = null
+  if (mail.to.some((r) => r.role === 'person')) {
+    const address = typeof values.workEmail === 'string' ? values.workEmail : null
+    const lang = leaver ? ((await ctx.people.get(leaver))?.locale ?? 'en') : 'en'
+    if (!address) problem = 'no-address'
+    else {
+      const m = mailIn(mail, values, lang)
+      try {
+        await ctx.mail.send({ to: [address], subject: m.subject, text: m.text, idempotencyKey: `step:${step.id}` })
+        mailed++
+      } catch (err) {
+        problem = err instanceof Error && /no_sender|off/.test(String((err as { issues?: unknown }).issues ?? err.message)) ? 'no-sender' : 'failed'
+      }
+    }
+  }
+  const others = [...new Set(mail.to.filter((r) => r.role !== 'person').flatMap((r) => resolveOne(r, people)))]
+  const teams = [...new Set(mail.to.flatMap((r) => (r.role === 'team' ? [r.ref] : [])))]
+  let notified = 0
+  if (others.length || teams.length) {
+    const one = (lang: string) => mailIn(mail, values, lang)
+    const en = one('en')
+    const res = await ctx.notify({
+      ...(others.length ? { to: others } : {}),
+      ...(teams.length ? { teams } : {}),
+      title: en.subject.slice(0, 200),
+      body: en.text.slice(0, 4000),
+      translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, { title: one(l).subject.slice(0, 200), body: one(l).text.slice(0, 4000) }])),
+      key: `mail:${step.id}`,
+      path: `/steps/${step.id}`,
+      record: { collection: 'steps', id: step.id },
+    })
+    notified = res.results.filter((r) => r.outcome === 'queued').length
+  }
+  return { mailed, notified, problem }
+}
+
+/** A notice to HR for offboarding about one run, in each person's language. */
+export async function notifyHr(ctx: Ctx, run: RunRec, title: Key, body: Key, key: string): Promise<void> {
+  await ctx.notify({ to: await hrPeople(ctx), ...texts(title, () => ({ name: run.name ?? '' }), body), key, path: `/runs/${run.id}`, record: { collection: 'runs', id: run.id } })
+}
+
+/** Marks a mail step sent and done, or tells HR why it could not go out. */
+export async function finishMail(ctx: Ctx, step: StepRec, run: RunRec): Promise<void> {
+  const sent = await sendStepMail(ctx, step, run)
+  if (sent.problem && !sent.notified) {
+    await ctx.notify({
+      to: await hrPeople(ctx),
+      ...texts('mailFailedTitle', (l) => ({ step: textFor(step.name as Texts, l), name: run.name ?? '' }), (`mailFailed_${sent.problem.replace(/-/g, '_')}` as Key)),
+      key: `mail-failed:${step.id}:${today()}`,
+      path: `/runs/${run.id}`,
+      record: { collection: 'runs', id: run.id },
+    })
+    return
+  }
+  const fresh = await ctx.db.collection('steps').get(step.id)
+  if (fresh?.state === 'open') await ctx.db.collection('steps').update(fresh.id, { state: 'done', doneAt: new Date().toISOString(), sentAt: new Date().toISOString(), doneBy: null }, { expectedVersion: fresh.version })
+}
+
+/** A mail step "on due date": its timer fired (§3). */
+export const mailTimer = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Sends a mail step on its due date' }, async (event, ctx) => {
+  if (event.kind !== 'timer') return
+  const { step: id } = (event.data ?? {}) as { step?: string }
+  const step = id ? await ctx.db.collection('steps').get(id) : null
+  if (!step || step.state !== 'open') return
+  const run = await ctx.db.collection('runs').get(step.run)
+  if (!run || run.state !== 'open') return
+  await finishMail(ctx, step, run)
+})
+
+/**
+ * Every morning (O14): a reminder per open step that is due soon or overdue,
+ * to the people responsible and their teams, in their language; the late
+ * counts of open runs. Legal steps are reminded until they are done.
+ */
+export async function remindAll(ctx: Ctx, day = today()): Promise<number> {
+  const runs = await listAll(ctx, 'runs', { state: 'open' })
+  let sent = 0
+  for (const run of runs) {
+    const reminders = (run.reminders ?? undefined) as Reminders | undefined
+    for (const step of await listAll(ctx, 'steps', { run: run.id, state: 'open' })) {
+      const s = toRunStep(step)
+      const kind = reminderDue(s, day, step.remindedOn ?? null, reminders)
+      if (!kind || !step.due) continue
+      const due = step.due
+      await ctx.notify({
+        ...((step.people ?? []).length ? { to: step.people ?? [] } : {}),
+        ...((step.teams ?? []).length ? { teams: step.teams ?? [] } : {}),
+        ...texts(kind === 'before' ? 'reminderBefore' : 'reminderOverdue', (l) => ({ step: textFor(step.name as Texts, l), name: run.name ?? '', date: dayIn(due, l) })),
+        key: `remind:${step.id}:${day}`,
+        group: `run:${run.id}`,
+        path: `/steps/${step.id}`,
+        record: { collection: 'steps', id: step.id },
+      })
+      await ctx.db.collection('steps').update(step.id, { remindedOn: day }, { expectedVersion: step.version })
+      sent++
+    }
+    await refreshRun(ctx, run.id)
+  }
+  return sent
+}
+
+export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'Reminds people of steps due soon or overdue' }, async (_event, ctx) => {
+  await remindAll(ctx)
+})
+
+/**
+ * The Monday digest (§6, O14): each responsible person's open steps due this
+ * week and those overdue, overdue alone too, as one notification in their
+ * language. Overdue steps leave it after three months, legal steps never.
+ */
+export async function sendDigests(ctx: Ctx, day = today()): Promise<number> {
+  const runs = new Map((await listAll(ctx, 'runs', { state: 'open' })).map((r) => [r.id, r]))
+  const byPerson = new Map<string, StepRec[]>()
+  for (const step of await listAll(ctx, 'steps', { state: 'open' })) {
+    if (!runs.has(step.run)) continue
+    for (const p of step.people ?? []) byPerson.set(p, [...(byPerson.get(p) ?? []), step])
+  }
+  let sent = 0
+  for (const [person, steps] of byPerson) {
+    const d = digestFor(steps.map((s) => ({ ...toRunStep(s), id: s.id, run: s.run, name: s.name })), day)
+    if (!d.upcoming.length && !d.overdue.length) continue
+    const line = (l: Lang, s: (typeof d.upcoming)[number]) => `${textFor(s.name as Texts, l)} · ${runs.get(s.run)?.name ?? ''} · ${s.due ? dayIn(s.due, l) : ''}`
+    const body = (l: Lang) => ({
+      lines: [
+        ...(d.overdue.length ? [strings.for(l)('digestOverdue'), ...d.overdue.map((s) => `- ${line(l, s)}`)] : []),
+        ...(d.upcoming.length ? [strings.for(l)('digestUpcoming'), ...d.upcoming.map((s) => `- ${line(l, s)}`)] : []),
+      ].join('\n'),
+    })
+    await ctx.notify({ to: [person], ...texts('digestTitle', () => ({ due: d.upcoming.length, overdue: d.overdue.length }), 'digestBody', body), key: `digest:${person}:${day}`, path: '/tasks', record: { collection: 'steps', id: (d.overdue[0] ?? d.upcoming[0])!.id } })
+    sent++
+  }
+  return sent
+}
+
+export const digest = defineTrigger(app, { on: { schedule: 'weekly', weekday: 1, at: '07:00' }, as: 'app', description: 'Sends each responsible person their steps of the week' }, async (_event, ctx) => {
+  await sendDigests(ctx)
+})
+

@@ -1,0 +1,6 @@
+{
+  "name": "Offboarding",
+  "subtitle": "Każde odejście załatwione na czas i poufnie",
+  "description": "Offboarding osób, których odejście zapisano w HR Core: biblioteka kroków, grupy i szablony z osobami odpowiedzialnymi i terminami liczonymi od końca zatrudnienia, ostatniego dnia pracy lub wypowiedzenia. Każde odejście ma własny proces, który widzi tylko HR, dopóki nie pokaże go osobie odchodzącej; przełożeni widzą tylko kroki, które ich wskazują. Przypomnienia, cotygodniowe podsumowanie i każdy tekst w każdym języku.",
+  "releaseNotes": "Offboarding jako aplikacja eksperymentalna: poufne procesy dla odejść z HR Core, szablony, osoby odpowiedzialne, terminy i przypomnienia."
+}

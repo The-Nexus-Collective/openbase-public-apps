@@ -1,0 +1,1247 @@
+{
+  "summary": "Offboarding takes a company's exits from the moment HR Core records one to the last papers. It shares one step engine with Onboarding (O1): a library of steps (general steps with items, mails, documents to sign; legal steps, exit documents and the reference step come from the app), groups, and templates listing steps with responsible people (the leaver, the manager, the dotted-line manager, HR, a team, a group, a named person) and deadlines from the exit, the last working day or the day of the notice. A template's rules choose it for a new run, the first match winning (O7); runs keep their own copy of the steps and change only when HR applies a newer template (O9). A setup check names texts missing in a language, empty groups and unknown placeholders. A run starts on HR Core's leaving event or by hand. Exits are confidential (O19): only HR (offboarding) sees runs; the leaver sees their run only once HR shows it to them, after the exit was told; managers and others see only the steps that name them, with copies of the values they need (O5). Until then the leaver's steps sit with HR and mails to them wait whole, and HR is told. HR records the day of the notice; deadlines counting from it follow. HR Core's changes move open deadlines and the manager's steps; a withdrawn exit marks the run and tells HR, who cancels it with a reason; after the exit the leaver's steps return to HR and the run goes on. Mails reach the leaver by mail and everyone else as notifications in their language; morning reminders and a Monday digest follow the template (O14). Later steps add the stop checks before Dismissal sent, the exit documents, the German and Polish packs and the reference step.",
+  "collections": {
+    "library": {
+      "label": "Step library",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "general",
+            "mail",
+            "sign",
+            "legal",
+            "document",
+            "reference"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "name": {
+          "type": "json",
+          "required": true,
+          "label": "Name",
+          "description": "The step’s name in every platform language: { en, de, pl, nb }."
+        },
+        "items": {
+          "type": "json",
+          "label": "Items",
+          "description": "What the step asks for: text, document, checkbox, text field, URL, upload, date, choice or an HR Core detail (O4)."
+        },
+        "mail": {
+          "type": "json",
+          "label": "Mail",
+          "description": "For a mail step: mode (manual, onDue, afterSteps), subject and body per language, recipients."
+        },
+        "legal": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Legal step",
+          "description": "The country pack’s code, e.g. OD8; set only by the app when it seeds a pack (O10)."
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country",
+          "description": "The pack a legal step comes from."
+        },
+        "seed": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Seeded as",
+          "description": "The key of a step the app adds itself (a hand-over step of a pack), so adding it again updates it."
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived",
+          "description": "Archived instead of deleted once a run used it; runs keep their copy."
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "templates": {
+      "label": "Templates",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "name": {
+          "type": "json",
+          "required": true,
+          "label": "Name",
+          "description": "In every platform language."
+        },
+        "position": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "max": 100000,
+          "label": "Order",
+          "description": "Lower first; the first template whose rule matches a new run is chosen (O7)."
+        },
+        "rules": {
+          "type": "json",
+          "label": "Rules",
+          "description": "[{ legalEntity, country, relationship, location, team }]: a rule matches when every fact it names matches."
+        },
+        "steps": {
+          "type": "json",
+          "label": "Steps",
+          "description": "[{ key, step, responsible, deadline, after, blocks }]."
+        },
+        "reminders": {
+          "type": "json",
+          "label": "Reminders",
+          "description": "{ lead, every }: days before the deadline, then every n days while overdue (O14)."
+        },
+        "dropped": {
+          "type": "json",
+          "label": "Legal steps left out",
+          "description": "{ [libraryStep]: reason }: legal steps of a pack HR left out on purpose, with the reason (O10)."
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "groups": {
+      "label": "Groups",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "name": {
+          "type": "json",
+          "required": true,
+          "label": "Name",
+          "description": "In every platform language."
+        },
+        "members": {
+          "type": "people",
+          "label": "Members",
+          "description": "Members only; a person who left drops out when their membership ends."
+        }
+      }
+    },
+    "runs": {
+      "label": "Runs",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "close": {
+            "from": [
+              "open"
+            ],
+            "to": "closed",
+            "label": "Close",
+            "by": [
+              "role:hr",
+              "app"
+            ],
+            "sets": [
+              "closedAt",
+              "closedBy",
+              "reason"
+            ]
+          },
+          "cancel": {
+            "from": [
+              "open"
+            ],
+            "to": "cancelled",
+            "label": "Cancel",
+            "by": [
+              "role:hr",
+              "app"
+            ],
+            "sets": [
+              "closedAt",
+              "closedBy",
+              "reason"
+            ]
+          }
+        },
+        "final": [
+          "closed",
+          "cancelled"
+        ]
+      },
+      "fields": {
+        "person": {
+          "type": "person",
+          "label": "Person",
+          "description": "The person’s account, or their guest account before it (O3)."
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employee",
+          "description": "The employee@1 ref."
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref; one open run per employment."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country",
+          "description": "Of the legal entity; picks the country pack."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300,
+          "search": true,
+          "label": "Name",
+          "description": "The person’s name as HR Core gave it, copied for the people the run names (O5)."
+        },
+        "template": {
+          "type": "ref",
+          "collection": "templates",
+          "onDelete": "restrict",
+          "label": "Template"
+        },
+        "templateRevision": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "label": "Template revision",
+          "description": "The template’s record version the steps were copied from (O9)."
+        },
+        "anchors": {
+          "type": "json",
+          "label": "Anchors",
+          "description": "The days deadlines count from, by name."
+        },
+        "reminders": {
+          "type": "json",
+          "label": "Reminders",
+          "description": "The template’s { lead, every } when the run started (O14)."
+        },
+        "facts": {
+          "type": "json",
+          "label": "Facts",
+          "description": "The facts templates match on (legal entity, country, relationship, location, team)."
+        },
+        "values": {
+          "type": "json",
+          "label": "Copied values",
+          "description": "What steps show of the person: name, start, job title, location, work email (O5). Gone with the run."
+        },
+        "readers": {
+          "type": "people",
+          "label": "Can see",
+          "description": "People who see the whole run besides HR: the manager, in Onboarding the person and buddy."
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR",
+          "description": "HR for this run’s legal entity (O19)."
+        },
+        "total": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps"
+        },
+        "finished": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps done or skipped"
+        },
+        "late": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps late",
+          "description": "As of the last change or the night."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "closed",
+            "cancelled"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "closedAt": {
+          "type": "datetime",
+          "label": "Closed at"
+        },
+        "closedBy": {
+          "type": "person",
+          "label": "Closed by"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Reason",
+          "description": "Why it was cancelled, or closed with legal steps open (O10)."
+        },
+        "supervisor": {
+          "type": "person",
+          "label": "Manager",
+          "description": "The manager’s account, from employment@1.manager; sees only the steps that name the manager."
+        },
+        "released": {
+          "type": "boolean",
+          "label": "Released to the person",
+          "description": "HR showed the run to the leaver after the exit was told to them (O19); until then the person sees nothing and gets no step."
+        },
+        "releasedAt": {
+          "type": "datetime",
+          "label": "Released at"
+        },
+        "noticeOn": {
+          "type": "date",
+          "label": "Notice given on",
+          "description": "The day the notice or agreement was handed over, as HR records it: deadlines counting from the notice start here."
+        },
+        "withdrawn": {
+          "type": "boolean",
+          "label": "Exit withdrawn",
+          "description": "HR Core no longer records the exit; HR confirms before the run is cancelled (O8)."
+        }
+      }
+    },
+    "steps": {
+      "label": "Steps of runs",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:people",
+          "field:teams",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:people",
+          "field:teams"
+        ]
+      },
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "runs",
+          "required": true,
+          "label": "Run"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Key",
+          "description": "The template step it was copied from (O9)."
+        },
+        "step": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Library step"
+        },
+        "position": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Order"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "general",
+            "mail",
+            "sign",
+            "legal",
+            "document",
+            "reference"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "name": {
+          "type": "json",
+          "required": true,
+          "label": "Name"
+        },
+        "items": {
+          "type": "json",
+          "label": "Items"
+        },
+        "mail": {
+          "type": "json",
+          "label": "Mail"
+        },
+        "legal": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Legal step"
+        },
+        "responsible": {
+          "type": "json",
+          "label": "Responsible",
+          "description": "As the template named them: roles, teams, groups, people."
+        },
+        "people": {
+          "type": "people",
+          "label": "Responsible people",
+          "description": "Who the roles stand for now; they read and complete the step (O5)."
+        },
+        "teams": {
+          "type": "teams",
+          "label": "Responsible teams",
+          "description": "Workspace teams named as responsible; their members read and complete the step."
+        },
+        "readers": {
+          "type": "people",
+          "label": "Can see",
+          "description": "People who see the step without being responsible: the run’s readers, as the app decides (O19)."
+        },
+        "deadline": {
+          "type": "json",
+          "label": "Deadline",
+          "description": "{ anchor, offset, unit } or { fixed }."
+        },
+        "due": {
+          "type": "date",
+          "label": "Due"
+        },
+        "after": {
+          "type": "json",
+          "label": "After",
+          "description": "Keys of steps this one waits for."
+        },
+        "blocks": {
+          "type": "boolean",
+          "label": "Blocks",
+          "description": "\"Ready to start\" or \"Dismissal sent\" waits for it."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "done",
+            "skipped"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "answers": {
+          "type": "json",
+          "label": "Answers",
+          "description": "By item key."
+        },
+        "values": {
+          "type": "json",
+          "label": "Copied values",
+          "description": "What the responsible people need to know of the person (O5)."
+        },
+        "own": {
+          "type": "boolean",
+          "label": "Changed for this run",
+          "description": "HR changed it for this person alone; template changes pass it by (O9)."
+        },
+        "doneBy": {
+          "type": "person",
+          "label": "Done by"
+        },
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Reason",
+          "description": "Why it was skipped."
+        },
+        "remindedOn": {
+          "type": "date",
+          "label": "Last reminder"
+        },
+        "sentAt": {
+          "type": "datetime",
+          "label": "Mail sent at"
+        }
+      }
+    },
+    "uploads": {
+      "label": "Uploads",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "step"
+        ]
+      },
+      "fields": {
+        "step": {
+          "type": "ref",
+          "collection": "steps",
+          "required": true,
+          "label": "Step"
+        },
+        "item": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Item"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg"
+          ],
+          "maxSizeMb": 20,
+          "label": "File"
+        },
+        "by": {
+          "type": "person",
+          "label": "Uploaded by"
+        },
+        "filed": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Filed as",
+          "description": "The document id the app holding the personnel file answered, once filed."
+        }
+      }
+    }
+  },
+  "roles": {
+    "hr": {
+      "label": "HR (offboarding)",
+      "description": "Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "saveStep": {
+      "effect": "write",
+      "description": "Saves a step of the library: kind (general, mail, sign), name in every language, items, and for a mail step its mode, subject, body and recipients. Legal steps come only from a country pack, exit documents and the reference step from the app. HR (offboarding) only."
+    },
+    "archiveStep": {
+      "effect": "write",
+      "description": "Archives a library step or brings it back; runs keep their copies. HR (offboarding) only."
+    },
+    "saveGroup": {
+      "effect": "write",
+      "description": "Saves a group by name in every language with its members. HR (offboarding) only."
+    },
+    "deleteGroup": {
+      "effect": "write",
+      "description": "Deletes a group no template names. HR (offboarding) only."
+    },
+    "saveTemplate": {
+      "effect": "write",
+      "description": "Saves a template: name, order, rules, steps with responsible people, deadlines from the exit, the last working day or the notice, the steps each waits for and whether it blocks \"Dismissal sent\", reminders, and legal steps left out with a reason. Refuses unusable templates; answers the setup check. HR (offboarding) only."
+    },
+    "copyTemplate": {
+      "effect": "write",
+      "description": "Copies a template without its rules, named \"(copy)\" in every language. HR (offboarding) only."
+    },
+    "archiveTemplate": {
+      "effect": "write",
+      "description": "Archives a template or brings it back; open runs keep their steps. HR (offboarding) only."
+    },
+    "setupCheck": {
+      "effect": "read",
+      "description": "The setup check of every template that is not archived. HR (offboarding) only."
+    },
+    "myAccess": {
+      "effect": "read",
+      "description": "Whether the caller is HR for offboarding."
+    },
+    "startOffboarding": {
+      "effect": "write",
+      "description": "Starts the offboarding of one employment with a recorded exit, with a named template or the first whose rules match; one open run per employment; hidden from the leaver until released. HR (offboarding) only."
+    },
+    "releaseRun": {
+      "effect": "write",
+      "description": "Shows a run to the leaver once the exit was told to them: they then see the run, their steps become theirs and waiting mails to them go out. HR (offboarding) only."
+    },
+    "setNotice": {
+      "effect": "write",
+      "description": "Records or removes the day the notice was handed over; steps counted from the notice follow. HR (offboarding) only."
+    },
+    "cancelRun": {
+      "effect": "write",
+      "description": "Cancels an open run with a reason, e.g. after a withdrawn exit; done steps stay. HR (offboarding) only."
+    },
+    "closeRun": {
+      "effect": "write",
+      "description": "Closes an open run by hand; open legal steps need a reason. HR (offboarding) only."
+    },
+    "editRunStep": {
+      "effect": "write",
+      "description": "Changes one open step of one run: responsible people, deadline, blocking. HR (offboarding) only."
+    },
+    "addRunStep": {
+      "effect": "write",
+      "description": "Adds a library step to one open run. HR (offboarding) only."
+    },
+    "applyTemplate": {
+      "effect": "write",
+      "description": "Brings the open runs of a template to its current version; done steps and steps changed for one person stay. HR (offboarding) only."
+    },
+    "changeTemplate": {
+      "effect": "write",
+      "description": "Gives one open run another template; finished steps stay. HR (offboarding) only."
+    },
+    "startOffboardings": {
+      "effect": "write",
+      "description": "Starts up to 200 offboardings at once. HR (offboarding) only."
+    },
+    "closeRuns": {
+      "effect": "write",
+      "description": "Closes up to 200 runs with one reason. HR (offboarding) only."
+    },
+    "saveAnswers": {
+      "effect": "write",
+      "description": "Saves answers to a step without completing it. The step’s responsible people and HR."
+    },
+    "completeStep": {
+      "effect": "write",
+      "description": "Completes a step once every required item is answered. The step’s responsible people and HR."
+    },
+    "sendMail": {
+      "effect": "write",
+      "description": "Sends a manual mail step: to the leaver only once the run is released, to the others as notifications. The step’s responsible people and HR."
+    },
+    "attachUpload": {
+      "effect": "write",
+      "description": "Adds a PDF or image to an upload item of an open step. The step’s responsible people and HR."
+    },
+    "skipStep": {
+      "effect": "write",
+      "description": "Skips an open step with a reason. HR (offboarding) only."
+    },
+    "reopenStep": {
+      "effect": "write",
+      "description": "Opens a done or skipped step of an open run again. HR (offboarding) only."
+    },
+    "listRuns": {
+      "effect": "read",
+      "description": "The offboardings the caller may see: HR all, the leaver their own once released, nobody else."
+    },
+    "getRun": {
+      "effect": "read",
+      "description": "One run with the steps the caller may see and whether the dismissal may be sent."
+    },
+    "runsOf": {
+      "effect": "read",
+      "description": "The runs of one person for HR Core’s person-page tab, and for HR the employments with an exit and no run."
+    },
+    "getStep": {
+      "effect": "read",
+      "description": "One step the caller may see, with its copied values and uploads."
+    },
+    "myTasks": {
+      "effect": "read",
+      "description": "The caller’s open steps and their own offboarding once released."
+    },
+    "exportRuns": {
+      "effect": "read",
+      "description": "The offboardings the caller may see as CSV."
+    }
+  },
+  "contracts": {
+    "asks": {
+      "employee@1": {
+        "for": "the leaver's name, account and work email, and the manager's account"
+      },
+      "employment@1": {
+        "for": "the exit that starts a run, its exit date, last working day, legal entity, relationship, location, team and managers, and its changes, its withdrawal and its end"
+      },
+      "legal-entity@1": {
+        "for": "the legal entity's name and the country that picks the template rules"
+      },
+      "location@1": {
+        "for": "the workplace's name shown in steps and mails"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only HR (offboarding) and workspace admins read and change the step library, the groups and the templates; nobody else reads them.",
+      "enforcedBy": [
+        "saveStep",
+        "saveGroup",
+        "saveTemplate",
+        "setupCheck",
+        "library.access",
+        "templates.access",
+        "groups.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A template is kept only when every step it names is in the library, every key is used once, every step it waits for is in it, every group it names exists, and its deadlines count from the exit, the last working day or the notice.",
+      "enforcedBy": [
+        "saveTemplate"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Every saved change raises a template's record version; runs keep the steps they copied and change only when HR applies a newer version.",
+      "enforcedBy": [
+        "saveTemplate"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The setup check names texts missing in a platform language, steps without items, mails without recipients, subject or text, unknown placeholders, empty groups and archived steps still used.",
+      "enforcedBy": [
+        "saveTemplate",
+        "setupCheck"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A copy of a template has no rules, so it is chosen by hand until HR gives it some, and its name ends in (copy) in every language. Archiving keeps a template.",
+      "enforcedBy": [
+        "copyTemplate",
+        "archiveTemplate"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A group a template names cannot be deleted.",
+      "enforcedBy": [
+        "deleteGroup"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "A step is kept only with items whose keys are letters, digits, - or _, and a mail step only with its mode, subject, body and recipients; HR cannot create legal steps, exit documents or reference steps, which come from the app.",
+      "enforcedBy": [
+        "saveStep",
+        "archiveStep"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A run starts when HR Core records an exit, with the first template in order whose rules match; without a match no run starts and HR starts one by hand; an employment without an exit gets none. An employment has at most one open run.",
+      "enforcedBy": [
+        "startOffboarding",
+        "runs.employment"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Only the people a step names, directly or through a team or group, and HR complete or answer it; a step is done only with every required item answered; done and skipped steps are locked.",
+      "enforcedBy": [
+        "completeStep",
+        "saveAnswers",
+        "attachUpload",
+        "steps.access"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Exits are confidential: HR sees every run; the leaver sees their run only once HR released it; managers and others see only the steps that name them, as responsible people or mail recipients, with copies of the values they need; nobody else sees a run, a step or an upload.",
+      "enforcedBy": [
+        "runs.access",
+        "steps.access",
+        "uploads.access",
+        "getRun",
+        "getStep"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A moved exit or last working day moves the deadlines of open steps only; a new manager takes over the steps the manager role gives; an exit HR Core no longer records marks the run withdrawn and tells HR; after the exit the leaver's open steps fall back to HR and the run goes on.",
+      "enforcedBy": [
+        "steps.due",
+        "runs.withdrawn"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Only HR skips a step, with a reason; a run with open legal steps closes only with a reason; a run closes by itself once every step is done or skipped; closed runs never reopen. Only HR closes or cancels a run, with a reason for a cancel, also through the data API.",
+      "enforcedBy": [
+        "skipStep",
+        "reopenStep",
+        "closeRun",
+        "cancelRun",
+        "runs.close",
+        "runs.cancel"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Applying a newer template version adds, changes and removes open steps only; done and skipped steps and steps changed for one person stay; removing a legal step needs a reason.",
+      "enforcedBy": [
+        "applyTemplate",
+        "editRunStep",
+        "addRunStep"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A mail step that names the leaver waits, whole, until HR released the run, and HR is told; then it goes to the leaver's work email and to everyone else named as a notification, each in their language, and is done. A manual mail is sent by a responsible person.",
+      "enforcedBy": [
+        "sendMail",
+        "releaseRun",
+        "steps.sentAt"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "People are reminded once from the template's lead days before a step's deadline and every few days while it is overdue; overdue steps leave reminders and the Monday digest after three months, legal steps never.",
+      "enforcedBy": [
+        "steps.remindedOn"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "Only HR shows a run to the leaver; from then on the leaver sees it and the steps given to them; a run is never hidden again.",
+      "enforcedBy": [
+        "releaseRun",
+        "runs.released"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "The list, the person-page tab, my tasks and the export show only what the caller may see.",
+      "enforcedBy": [
+        "listRuns",
+        "runsOf",
+        "myTasks",
+        "exportRuns"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Only HR gives a run another template, starts offboardings in bulk or from the person tab, and closes them in bulk; finished steps stay.",
+      "enforcedBy": [
+        "changeTemplate",
+        "startOffboardings",
+        "closeRuns",
+        "runsOf"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "Only HR records the day of the notice; steps counted from the notice are due from it and have no due day without it.",
+      "enforcedBy": [
+        "setNotice",
+        "runs.noticeOn"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R3",
+      "covers": [
+        "saveStep",
+        "saveGroup",
+        "saveTemplate"
+      ],
+      "given": "a step in the library and a group with one member",
+      "when": "HR saves a template for Dutch legal entities with that step and the group responsible, then saves it again",
+      "then": "the template keeps its rule with the country in capitals, default reminders, the step and the deadline, has no findings, and its revision is 2 after the second save"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "saveStep",
+        "saveTemplate",
+        "saveGroup",
+        "setupCheck",
+        "myAccess"
+      ],
+      "expect": "refused",
+      "given": "an employee without HR (offboarding)",
+      "when": "they save a step, a template or a group, run the setup check or list templates",
+      "then": "every change and the check are refused, they read no templates and no groups, and myAccess says they are not HR while HR is"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "saveTemplate"
+      ],
+      "expect": "refused",
+      "given": "a step in the library",
+      "when": "HR saves a template with a deadline counted from the start, a key used twice, an unknown role, or a step that does not exist",
+      "then": "each save is refused with every problem named"
+    },
+    {
+      "id": "S4",
+      "rule": "R4",
+      "covers": [
+        "saveTemplate",
+        "setupCheck"
+      ],
+      "given": "an empty group, a step without items and a mail with an unknown placeholder and no recipients",
+      "when": "HR saves a template named in English only with both steps",
+      "then": "the template is kept and its findings name the missing languages, the empty group, the step without items, the mail without recipients and subject in three languages and the placeholder; the setup check names the same"
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "covers": [
+        "copyTemplate",
+        "archiveTemplate"
+      ],
+      "given": "a template with a rule",
+      "when": "HR copies it and archives the original",
+      "then": "the copy has no rules and its name ends in (copy) in every language; the original is kept archived"
+    },
+    {
+      "id": "S6",
+      "rule": "R6",
+      "covers": [
+        "deleteGroup"
+      ],
+      "expect": "refused",
+      "given": "a group a template names and one no template names",
+      "when": "HR deletes both",
+      "then": "the named group is refused, the other deleted"
+    },
+    {
+      "id": "S7",
+      "rule": "R7",
+      "covers": [
+        "archiveStep",
+        "saveStep"
+      ],
+      "expect": "refused",
+      "given": "a template using a step",
+      "when": "HR archives the step, then brings it back, then saves a step with a key containing a space and a mail step without a mail",
+      "then": "the setup check names the archived step; both saves are refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R1",
+      "covers": [
+        "myAccess"
+      ],
+      "expect": "allowed",
+      "given": "a colleague given the role HR (offboarding)",
+      "when": "the colleague lists the groups, then loses the role and lists them again",
+      "then": "with the role they read the group and are HR; without it they read nothing"
+    },
+    {
+      "id": "S9",
+      "rule": "R8",
+      "covers": [
+        "getRun"
+      ],
+      "expect": "allowed",
+      "given": "HR Core's German legal entity, a template whose rule names it with three steps, and an exit in 30 days with the last working day in 20",
+      "when": "HR Core records the exit",
+      "then": "a run starts hidden from the leaver with the three steps: the laptop due on the last working day, the manager responsible for the blocking hand-over 3 days before the exit, and the dismissal not ready to send"
+    },
+    {
+      "id": "S10",
+      "rule": "R8",
+      "covers": [
+        "startOffboarding"
+      ],
+      "expect": "refused",
+      "given": "an exit at a Dutch legal entity no rule names, and an employment without an exit",
+      "when": "HR Core records the exit, then HR starts the offboarding by hand twice, for the employment without an exit, and an employee tries",
+      "then": "no run starts by itself; HR’s first start makes one run, the second answers the same run, the employment without an exit and the employee are refused"
+    },
+    {
+      "id": "S11",
+      "rule": "R9",
+      "covers": [
+        "completeStep",
+        "saveAnswers",
+        "getRun"
+      ],
+      "expect": "refused",
+      "given": "a hidden run whose hand-over the manager is responsible for",
+      "when": "the manager completes it without the date, a colleague tries, the manager completes it with the date and changes the answer; the leaver and the manager read the run",
+      "then": "the first is refused naming the date, the colleague does not find the step, the step is done and the dismissal may be sent; neither the leaver nor the manager sees the run, and the later change is refused"
+    },
+    {
+      "id": "S12",
+      "rule": "R11",
+      "covers": [
+        "listRuns"
+      ],
+      "expect": "allowed",
+      "given": "a run with the laptop step done",
+      "when": "HR Core moves the exit a week later and names another manager",
+      "then": "the done step keeps its due day, the hand-over is due from the new exit and given to the new manager"
+    },
+    {
+      "id": "S13",
+      "rule": "R12",
+      "covers": [
+        "skipStep",
+        "reopenStep",
+        "completeStep",
+        "runs.close"
+      ],
+      "expect": "allowed",
+      "given": "a run with a blocking hand-over",
+      "when": "the manager tries to skip it, HR skips it without and with a reason, skips, reopens and skips the mail, then completes the laptop",
+      "then": "the manager and the empty reason are refused; once every step is finished the run is closed and a step of it cannot be reopened"
+    },
+    {
+      "id": "S14",
+      "rule": "R13",
+      "covers": [
+        "applyTemplate",
+        "editRunStep",
+        "saveTemplate"
+      ],
+      "expect": "allowed",
+      "given": "a run with the laptop done and the hand-over changed for this person",
+      "when": "HR moves every deadline of the template, adds a step and applies it, first as a dry run",
+      "then": "the dry run counts one run, one added and one changed step and changes nothing; then the new step is added, the mail moves, the done laptop and the person’s own step stay"
+    },
+    {
+      "id": "S15",
+      "rule": "R14",
+      "covers": [
+        "releaseRun"
+      ],
+      "expect": "allowed",
+      "given": "a hidden run whose farewell mail to the leaver and the manager is due",
+      "when": "its timer fires, then HR shows the run to the leaver",
+      "then": "the mail waits, HR is told and the manager hears nothing; after the release the mail goes out, the manager gets it as a notification in German and the step is done"
+    },
+    {
+      "id": "S16",
+      "rule": "R15",
+      "expect": "allowed",
+      "given": "a run with the exit in 5 days",
+      "when": "the morning reminder and the Monday digest run",
+      "then": "the manager is reminded of the step for the leaver and gets the digest; the step remembers the day it was reminded"
+    },
+    {
+      "id": "S17",
+      "rule": "R11",
+      "covers": [
+        "cancelRun",
+        "runs.cancel"
+      ],
+      "expect": "refused",
+      "given": "an open run with the laptop step done",
+      "when": "HR Core no longer records the exit; the manager tries to cancel, HR cancels without and with a reason",
+      "then": "the run is marked withdrawn and HR is told; the manager and the empty reason are refused; the run is cancelled with the reason and the done step stays"
+    },
+    {
+      "id": "S18",
+      "rule": "R16",
+      "covers": [
+        "releaseRun",
+        "addRunStep",
+        "completeStep"
+      ],
+      "expect": "refused",
+      "given": "a hidden run",
+      "when": "the manager and then HR add a step for the leaver; the manager and the leaver try to show the run, HR shows it, the leaver completes their step and opens an HR step, HR shows it again",
+      "then": "the manager is refused and the added step is this run’s own and sits with HR; showing is refused to the manager and the leaver; after the release the leaver reads the run, completes their own step, finds no HR step, and the run stays shown"
+    },
+    {
+      "id": "S19",
+      "rule": "R17",
+      "covers": [
+        "listRuns",
+        "runsOf",
+        "myTasks",
+        "exportRuns"
+      ],
+      "expect": "refused",
+      "given": "an open hidden run",
+      "when": "HR, the manager, a colleague and the leaver list runs and open the person tab, the manager opens their tasks, HR releases the run, HR and the manager export",
+      "then": "only HR lists the run; the tab is empty for the others; the manager’s tasks show the hand-over; after the release the leaver sees their run in their tasks and the tab; HR’s export has its header and the person, the manager’s does not"
+    },
+    {
+      "id": "S20",
+      "rule": "R9",
+      "covers": [
+        "saveAnswers",
+        "getStep",
+        "attachUpload",
+        "completeStep"
+      ],
+      "expect": "refused",
+      "given": "an open run",
+      "when": "HR saves an answer, then an answer to an unknown item, the manager opens their step, HR uploads into a text field and completes the step",
+      "then": "the first answer is kept, the unknown item and the upload into a text field are refused, the manager reads the step, and the step is done with the saved answer"
+    },
+    {
+      "id": "S21",
+      "rule": "R10",
+      "covers": [
+        "getStep",
+        "attachUpload",
+        "getRun"
+      ],
+      "expect": "allowed",
+      "given": "an open run with an upload item the manager is responsible for",
+      "when": "the manager uploads a PDF into it, reads the step and the upload, and opens the run",
+      "then": "the manager sees the step and the file but not the run"
+    },
+    {
+      "id": "S22",
+      "rule": "R10",
+      "covers": [
+        "getRun",
+        "getStep"
+      ],
+      "expect": "refused",
+      "given": "an open run",
+      "when": "a colleague who is not involved reads the run, the step, the steps and the uploads",
+      "then": "nothing is found"
+    },
+    {
+      "id": "S23",
+      "rule": "R14",
+      "covers": [
+        "sendMail",
+        "closeRun",
+        "runs.close",
+        "runs.cancel"
+      ],
+      "expect": "refused",
+      "given": "a hidden run with a manual mail to the leaver for the manager",
+      "when": "the manager tries to close and cancel the run directly, sends the mail, HR shows the run, the manager sends it again, HR closes the run with a reason",
+      "then": "the transitions are refused; the first send mails nobody and leaves the step open; after the release the mail goes to the work email and the step is done; the run closes with the reason and HR kept"
+    },
+    {
+      "id": "S24",
+      "rule": "R18",
+      "covers": [
+        "changeTemplate"
+      ],
+      "expect": "refused",
+      "given": "an open run with the laptop step done",
+      "when": "the manager and then HR give it another template with a party step and the laptop step",
+      "then": "the manager is refused; the run keeps the done laptop step, gets the party step and names the new template"
+    },
+    {
+      "id": "S25",
+      "rule": "R18",
+      "covers": [
+        "startOffboardings",
+        "closeRuns"
+      ],
+      "expect": "refused",
+      "given": "two exits, one of a person without an account",
+      "when": "the manager and then HR start both and an unknown employment in bulk, then HR closes both with a reason",
+      "then": "the manager is refused; both start, the unknown one is skipped, both close"
+    },
+    {
+      "id": "S26",
+      "rule": "R18",
+      "covers": [
+        "runsOf",
+        "startOffboarding"
+      ],
+      "expect": "allowed",
+      "given": "an exit no template’s rules pick",
+      "when": "HR and the manager open the person’s tab, and HR starts the offboarding there",
+      "then": "HR sees the employment with its exit date as startable, the manager does not; after the start the tab shows the run and nothing left to start"
+    },
+    {
+      "id": "S27",
+      "rule": "R19",
+      "covers": [
+        "setNotice"
+      ],
+      "expect": "refused",
+      "given": "a run with a step due three weeks after the notice",
+      "when": "the step has no due day; the manager tries to record the notice, HR records yesterday, then removes it",
+      "then": "the manager is refused; the step is due 20 days from now, and has no due day again once the notice is removed"
+    },
+    {
+      "id": "S28",
+      "rule": "R11",
+      "covers": [
+        "releaseRun",
+        "startOffboarding"
+      ],
+      "expect": "allowed",
+      "given": "a released run with a step for the leaver after the exit",
+      "when": "HR Core ends the employment",
+      "then": "the step goes to HR and the run stays open"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

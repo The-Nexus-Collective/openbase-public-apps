@@ -1,0 +1,270 @@
+import { useState } from 'react'
+import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Checkbox, Dialog, EmptyState, Page, PeopleField, Section, SegmentedControl, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import { DEADLINE_UNITS, ITEM_TYPES, MAIL_MODES, type Deadline, type Item, type Mail, type Problem, type Responsible, type TemplateRule, type TemplateStep, type Texts } from '../../engine'
+import { ANCHORS, KINDS, LOCALES } from '../../shared/offboarding'
+import { problemKey, type Key } from '../../shared/strings'
+import { attempt, useAccess, useT } from '../i18n'
+
+type Lang = (typeof LOCALES)[number]
+
+/** Which language the dialog's text fields edit; every text is kept per language (AGENTS.md, "Every language"). */
+function LanguageSwitch({ value, onChange }: { value: Lang; onChange: (l: Lang) => void }) {
+  const { t, language } = useT()
+  return <SegmentedControl label={t('editLanguage')} value={value} onChange={(v) => onChange(v as Lang)} options={LOCALES.map((l) => ({ value: l, label: language(l) }))} />
+}
+
+const setText = (texts: Texts | undefined, lang: Lang, value: string): Texts => ({ ...(texts ?? {}), [lang]: value })
+
+/** The setup check (§1.1): each finding in the reader's language, with the template it concerns. */
+function Problems({ names }: { names: Map<string, string> }) {
+  const { t, language } = useT()
+  const res = useReadAction<{ problems: Problem[] }>(app, 'setupCheck', {}, { collections: ['templates', 'library', 'groups'] })
+  const problems = res.data?.problems ?? []
+  if (res.loading) return null
+  if (!problems.length) return <Text tone="muted">{t('setupOk')}</Text>
+  return (
+    <Banner tone="warning" title={t('problems')}>
+      <Stack gap="xs">
+        {problems.map((p, i) => (
+          <Text key={i}>
+            {names.get(p.template ?? '') ?? ''}: {t(problemKey(p.code), { ...(p.data ?? {}), locale: p.locale ? language(p.locale) : '' })}
+          </Text>
+        ))}
+      </Stack>
+    </Banner>
+  )
+}
+
+type StepDraft = { id?: string; kind: string; name: Texts; items: Item[]; mail: Mail | null }
+
+function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveStep')
+  const [lang, setLang] = useState<Lang>('en')
+  const [d, setD] = useState<StepDraft>(draft)
+  const isMail = d.kind === 'mail'
+  const mail: Mail = d.mail ?? { mode: 'onDue', subject: {}, body: {}, to: [{ role: 'person' }] }
+  const setItem = (i: number, item: Item) => setD({ ...d, items: d.items.map((x, j) => (j === i ? item : x)) })
+  return (
+    <Dialog
+      open
+      size="lg"
+      title={d.id ? t('editStep') : t('newStep')}
+      onClose={onClose}
+      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), kind: d.kind, name: d.name, items: d.items, mail: isMail ? mail : null }); onClose() })}>{t('save')}</Button>}
+    >
+      <Stack gap="sm">
+        <LanguageSwitch value={lang} onChange={setLang} />
+        <Select label={t('kind')} value={d.kind} options={KINDS.filter((k) => k !== 'legal' && k !== 'document' && k !== 'reference').map((k) => ({ value: k, label: t(`kind_${k}` as Key) }))} onChange={(kind) => setD({ ...d, kind })} />
+        <TextField label={t('name')} value={d.name[lang] ?? ''} onChange={(v) => setD({ ...d, name: setText(d.name, lang, v) })} />
+        {isMail && (
+          <>
+            <Select label={t('mailMode')} value={mail.mode} options={MAIL_MODES.map((m) => ({ value: m, label: t(`mailMode_${m}` as Key) }))} onChange={(m) => setD({ ...d, mail: { ...mail, mode: m as Mail['mode'] } })} />
+            <TextField label={t('subject')} value={mail.subject[lang] ?? ''} onChange={(v) => setD({ ...d, mail: { ...mail, subject: setText(mail.subject, lang, v) } })} />
+            <TextField label={t('body')} multiline description={t('placeholdersHint')} value={mail.body[lang] ?? ''} onChange={(v) => setD({ ...d, mail: { ...mail, body: setText(mail.body, lang, v) } })} />
+            <ResponsibleSelect label={t('recipients')} value={mail.to} onChange={(to) => setD({ ...d, mail: { ...mail, to } })} />
+          </>
+        )}
+        <Section title={t('items')}>
+          <Stack gap="sm">
+            {d.items.map((item, i) => (
+              <Stack key={i} direction="horizontal" gap="sm" align="end" wrap>
+                <Select label={t('itemType')} value={item.type} options={ITEM_TYPES.map((x) => ({ value: x, label: t(`item_${x}` as Key) }))} onChange={(type) => setItem(i, { ...item, type: type as Item['type'] })} />
+                <TextField label={t('label')} value={item.label[lang] ?? ''} onChange={(v) => setItem(i, { ...item, label: setText(item.label, lang, v) })} />
+                {item.type === 'choice' && <TextField label={t('options')} description={t('optionsHint')} value={(item.options ?? []).map((o) => o.label[lang] ?? '').join(', ')} onChange={(v) => setItem(i, { ...item, options: v.split(',').map((x, j) => ({ key: item.options?.[j]?.key ?? `o${j + 1}`, label: setText(item.options?.[j]?.label, lang, x.trim()) })) })} />}
+                {item.type === 'text' && <TextField label={t('body')} multiline value={item.body?.[lang] ?? ''} onChange={(v) => setItem(i, { ...item, body: setText(item.body, lang, v) })} />}
+                <Checkbox label={t('required')} checked={Boolean(item.required)} onChange={(required) => setItem(i, { ...item, required })} />
+                <Button variant="ghost" icon="trash" label={t('remove')} onPress={() => setD({ ...d, items: d.items.filter((_, j) => j !== i) })} />
+              </Stack>
+            ))}
+            <Button variant="secondary" icon="plus" onPress={() => setD({ ...d, items: [...d.items, { key: `i${Date.now().toString(36)}`, type: 'checkbox', label: {} }] })}>{t('addItem')}</Button>
+          </Stack>
+        </Section>
+      </Stack>
+    </Dialog>
+  )
+}
+
+/** Who a step is given to, as one choice: a role, a group, or HR. */
+function ResponsibleSelect({ label, value, onChange }: { label: string; value: Responsible[]; onChange: (r: Responsible[]) => void }) {
+  const { t, tx } = useT()
+  const groups = useCollection(app, 'groups', { limit: 200 })
+  const encode = (r: Responsible) => (r.role === 'extra' ? `extra:${r.name}` : r.role === 'group' || r.role === 'team' || r.role === 'named' ? `${r.role}:${r.ref}` : r.role)
+  const decode = (v: string): Responsible => {
+    const [role, rest] = v.split(':') as [string, string | undefined]
+    if (role === 'extra') return { role: 'extra', name: rest ?? '' }
+    if (role === 'group') return { role: 'group', ref: rest ?? '' }
+    return { role: role as 'person' | 'manager' | 'dottedLineManager' | 'hr' }
+  }
+  const options = [
+    ...(['person', 'manager', 'dottedLineManager', 'hr'] as const).map((r) => ({ value: r, label: t(`role_${r}` as Key) })),
+    ...groups.items.map((g) => ({ value: `group:${g.id}`, label: tx(g.name) })),
+  ]
+  return <Select label={label} value={value[0] ? encode(value[0]) : ''} options={options} onChange={(v) => onChange([decode(v)])} />
+}
+
+type TemplateDraft = { id?: string; name: Texts; rules: TemplateRule[]; steps: TemplateStep[] }
+
+function TemplateDialog({ draft, onClose }: { draft: TemplateDraft; onClose: () => void }) {
+  const { t, tx } = useT()
+  const save = useAction<{ problems: Problem[] }>(app, 'saveTemplate')
+  const library = useCollection(app, 'library', { limit: 500 })
+  const [lang, setLang] = useState<Lang>('en')
+  const [d, setD] = useState<TemplateDraft>(draft)
+  const setStep = (i: number, s: TemplateStep) => setD({ ...d, steps: d.steps.map((x, j) => (j === i ? s : x)) })
+  const move = (i: number, by: number) => {
+    const steps = [...d.steps]
+    const [s] = steps.splice(i, 1)
+    if (s) steps.splice(Math.max(0, Math.min(steps.length, i + by)), 0, s)
+    setD({ ...d, steps })
+  }
+  const rule = d.rules[0] ?? {}
+  return (
+    <Dialog
+      open
+      size="xl"
+      title={d.id ? t('editTemplate') : t('newTemplate')}
+      onClose={onClose}
+      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), name: d.name, rules: d.rules, steps: d.steps }); onClose() })}>{t('save')}</Button>}
+    >
+      <Stack gap="sm">
+        <LanguageSwitch value={lang} onChange={setLang} />
+        <TextField label={t('name')} value={d.name[lang] ?? ''} onChange={(v) => setD({ ...d, name: setText(d.name, lang, v) })} />
+        <Stack direction="horizontal" gap="sm" wrap>
+          <TextField label={t('ruleCountry')} description={t('ruleCountryHint')} value={rule.country ?? ''} onChange={(v) => setD({ ...d, rules: v.trim() || rule.relationship ? [{ ...rule, country: v.trim().toUpperCase() || null }] : [] })} />
+          <Select label={t('ruleRelationship')} value={rule.relationship ?? ''} options={[{ value: '', label: t('any') }, ...['employee', 'managing-director', 'apprentice', 'intern', 'working-student', 'contractor'].map((r) => ({ value: r, label: t(`rel_${r.replace('-', '_')}` as Key) }))]} onChange={(v) => setD({ ...d, rules: v || rule.country ? [{ ...rule, relationship: v || null }] : [] })} />
+        </Stack>
+        <Section title={t('library')}>
+          <Stack gap="sm">
+            {d.steps.map((s, i) => {
+              const dl = s.deadline as Extract<Deadline, { anchor: string }>
+              return (
+                <Stack key={s.key} direction="horizontal" gap="sm" align="end" wrap>
+                  <Select label={t('step')} value={s.step} searchable options={library.items.filter((x) => !x.archived || x.id === s.step).map((x) => ({ value: x.id, label: tx(x.name) }))} onChange={(step) => setStep(i, { ...s, step })} />
+                  <ResponsibleSelect label={t('responsible')} value={s.responsible} onChange={(responsible) => setStep(i, { ...s, responsible })} />
+                  <TextField label={t('offset')} type="number" value={String(dl.offset ?? 0)} onChange={(v) => setStep(i, { ...s, deadline: { anchor: dl.anchor ?? 'exit', unit: dl.unit ?? 'days', offset: Number.parseInt(v, 10) || 0 } })} />
+                  <Select label={t('unit')} value={dl.unit ?? 'days'} options={DEADLINE_UNITS.map((u) => ({ value: u, label: t(`unit_${u}` as Key) }))} onChange={(unit) => setStep(i, { ...s, deadline: { ...dl, unit: unit as typeof dl.unit } })} />
+                  <Select label={t('anchor')} value={dl.anchor ?? 'exit'} options={ANCHORS.map((a) => ({ value: a, label: t(`anchor_${a}` as Key) }))} onChange={(anchor) => setStep(i, { ...s, deadline: { ...dl, anchor } })} />
+                  <Checkbox label={t('blocksDismissal')} checked={Boolean(s.blocks)} onChange={(blocks) => setStep(i, { ...s, blocks })} />
+                  <Button variant="ghost" icon="arrow-up" label={t('moveUp')} onPress={() => move(i, -1)} />
+                  <Button variant="ghost" icon="arrow-down" label={t('moveDown')} onPress={() => move(i, 1)} />
+                  <Button variant="ghost" icon="trash" label={t('remove')} onPress={() => setD({ ...d, steps: d.steps.filter((_, j) => j !== i) })} />
+                </Stack>
+              )
+            })}
+            <Button variant="secondary" icon="plus" disabled={!library.items.length} onPress={() => setD({ ...d, steps: [...d.steps, { key: `s${Date.now().toString(36)}`, step: library.items[0]?.id ?? '', responsible: [{ role: 'hr' }], deadline: { anchor: 'exit', offset: 0, unit: 'days' } }] })}>{t('addStep')}</Button>
+          </Stack>
+        </Section>
+      </Stack>
+    </Dialog>
+  )
+}
+
+function GroupDialog({ draft, onClose }: { draft: { id?: string; name: Texts; members: string[] }; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveGroup')
+  const [lang, setLang] = useState<Lang>('en')
+  const [d, setD] = useState(draft)
+  return (
+    <Dialog open title={d.id ? t('editGroup') : t('newGroup')} onClose={onClose} actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run(d); onClose() })}>{t('save')}</Button>}>
+      <Stack gap="sm">
+        <LanguageSwitch value={lang} onChange={setLang} />
+        <TextField label={t('name')} value={d.name[lang] ?? ''} onChange={(v) => setD({ ...d, name: setText(d.name, lang, v) })} />
+        <PeopleField label={t('members')} value={d.members} onChange={(members) => setD({ ...d, members })} />
+      </Stack>
+    </Dialog>
+  )
+}
+
+
+export function SetupPage() {
+  const { t, tx } = useT()
+  const { hr, loading } = useAccess()
+  const templates = useCollection(app, 'templates', { limit: 200 })
+  const library = useCollection(app, 'library', { limit: 500 })
+  const groups = useCollection(app, 'groups', { limit: 200 })
+  const copy = useAction(app, 'copyTemplate')
+  const archive = useAction(app, 'archiveTemplate')
+  const apply = useAction<{ runs: number }>(app, 'applyTemplate')
+  const [step, setStep] = useState<StepDraft | null>(null)
+  const [template, setTemplate] = useState<TemplateDraft | null>(null)
+  const [group, setGroup] = useState<{ id?: string; name: Texts; members: string[] } | null>(null)
+  if (!loading && !hr) return <Page title={t('setup')} icon="settings"><EmptyState icon="lock" title={t('notAllowed')} /></Page>
+  const sorted = [...templates.items].sort((a, b) => a.position - b.position)
+  const names = new Map(sorted.map((x) => [x.id, tx(x.name)]))
+  return (
+    <Page title={t('setup')} subtitle={t('setupHint')} icon="settings">
+      <Stack gap="md">
+        <Problems names={names} />
+        <Section title={t('templates')} actions={<Button variant="secondary" icon="plus" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>}>
+          {sorted.length ? (
+            <Table
+              columns={[
+                { key: 'name', label: t('templates') },
+                { key: 'steps', label: t('library') },
+                { key: 'rules', label: t('rules') },
+                { key: 'version', label: '', width: 'sm' },
+              ]}
+              rows={sorted.map((x) => ({
+                id: x.id,
+                name: `${tx(x.name)}${x.archived ? ` · ${t('archived')}` : ''}`,
+                steps: t('steps', { count: ((x.steps ?? []) as TemplateStep[]).length }),
+                rules: ((x.rules ?? []) as TemplateRule[]).length ? ((x.rules ?? []) as TemplateRule[]).map((r) => Object.values(r).filter(Boolean).join(' · ')).join('; ') : t('noRules'),
+                version: t('version', { n: x.version }),
+              }))}
+              rowActions={[
+                { id: 'edit', label: t('edit'), icon: 'pencil' },
+                { id: 'copy', label: t('copy'), icon: 'copy' },
+                { id: 'apply', label: t('applyToRuns'), icon: 'refresh' },
+                { id: 'archive', label: t('archive'), icon: 'archive' },
+              ]}
+              onRowAction={({ rowId, actionId }) => {
+                const x = templates.items.find((y) => y.id === rowId)
+                if (!x) return
+                if (actionId === 'edit') setTemplate({ id: x.id, name: (x.name ?? {}) as Texts, rules: (x.rules ?? []) as TemplateRule[], steps: (x.steps ?? []) as TemplateStep[] })
+                if (actionId === 'copy') void attempt(t, () => copy.run({ id: x.id }))
+                if (actionId === 'apply') void attempt(t, () => apply.run({ template: x.id }))
+                if (actionId === 'archive') void attempt(t, () => archive.run({ id: x.id, archived: !x.archived }))
+              }}
+            />
+          ) : (
+            <EmptyState icon="list" title={t('noTemplates')} description={t('noTemplatesHint')} />
+          )}
+        </Section>
+        <Section title={t('library')} actions={<Button variant="secondary" icon="plus" onPress={() => setStep({ kind: 'general', name: {}, items: [], mail: null })}>{t('newStep')}</Button>}>
+          {library.items.length ? (
+            <Table
+              columns={[{ key: 'name', label: t('library') }, { key: 'kind', label: t('kind') }]}
+              rows={library.items.map((x) => ({ id: x.id, name: `${tx(x.name)}${x.legal ? ` · ${x.legal}` : ''}${x.archived ? ` · ${t('archived')}` : ''}`, kind: t(`kind_${x.kind}` as Key) }))}
+              onRowPress={(id) => {
+                const x = library.items.find((y) => y.id === id)
+                if (x && !x.legal) setStep({ id: x.id, kind: x.kind, name: (x.name ?? {}) as Texts, items: (x.items ?? []) as Item[], mail: (x.mail ?? null) as Mail | null })
+              }}
+            />
+          ) : (
+            <EmptyState icon="list" title={t('noSteps')} />
+          )}
+        </Section>
+        <Section title={t('groups')} actions={<Button variant="secondary" icon="plus" onPress={() => setGroup({ name: {}, members: [] })}>{t('newGroup')}</Button>}>
+          {groups.items.length ? (
+            <Table
+              columns={[{ key: 'name', label: t('groups') }, { key: 'members', label: '' }]}
+              rows={groups.items.map((x) => ({ id: x.id, name: tx(x.name), members: t('members', { count: (x.members ?? []).length }) }))}
+              onRowPress={(id) => {
+                const x = groups.items.find((y) => y.id === id)
+                if (x) setGroup({ id: x.id, name: (x.name ?? {}) as Texts, members: x.members ?? [] })
+              }}
+            />
+          ) : (
+            <EmptyState icon="users" title={t('noGroups')} />
+          )}
+        </Section>
+      </Stack>
+      {step && <StepDialog draft={step} onClose={() => setStep(null)} />}
+      {template && <TemplateDialog draft={template} onClose={() => setTemplate(null)} />}
+      {group && <GroupDialog draft={group} onClose={() => setGroup(null)} />}
+    </Page>
+  )
+}

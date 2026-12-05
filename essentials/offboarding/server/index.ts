@@ -1,0 +1,46 @@
+import { createWorker } from '@openbase/app-sdk/server'
+import app from '../openbase.app'
+import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onLeaving, onStepChanged } from './events'
+import { addRunStep, applyTemplate, cancelRun, changeTemplate, closeRun, closeRuns, editRunStep, releaseRun, setNotice, startOffboarding, startOffboardings } from './manage'
+import { daily, digest, mailTimer } from './notices'
+import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
+import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
+import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
+
+export default createWorker(app, {
+  actions: {
+    saveStep,
+    archiveStep,
+    saveGroup,
+    deleteGroup,
+    saveTemplate,
+    copyTemplate,
+    archiveTemplate,
+    setupCheck,
+    myAccess,
+    startOffboarding,
+    releaseRun,
+    setNotice,
+    cancelRun,
+    closeRun,
+    editRunStep,
+    addRunStep,
+    applyTemplate,
+    changeTemplate,
+    startOffboardings,
+    closeRuns,
+    saveAnswers,
+    completeStep,
+    sendMail,
+    attachUpload,
+    skipStep,
+    reopenStep,
+    listRuns,
+    getRun,
+    runsOf,
+    getStep,
+    myTasks,
+    exportRuns,
+  },
+  triggers: { onLeaving, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest },
+})
