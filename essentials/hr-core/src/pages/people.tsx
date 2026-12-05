@@ -15,7 +15,7 @@ import { useT } from '../i18n'
 import { ACCOUNT_STATUSES, type AccountStatus } from '../../shared/accounts'
 
 const STATE_COLORS: Record<EmployeeState, string> = { joining: '#2563eb', active: '#16a34a', departing: '#d97706', former: '#6b7280' }
-const ACCOUNT_COLORS: Record<AccountStatus, string> = { none: '#6b7280', invited: '#d97706', joined: '#16a34a' }
+const ACCOUNT_COLORS: Record<AccountStatus, string> = { none: '#6b7280', guest: '#7c3aed', invited: '#d97706', joined: '#16a34a' }
 
 /** How someone looks at the list: what a saved view keeps. */
 type ViewState = {

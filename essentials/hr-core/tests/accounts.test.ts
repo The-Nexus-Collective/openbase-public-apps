@@ -61,4 +61,18 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
     const noMail = await hire({ firstName: 'Ole', lastName: unique('Ohne'), startDate: day(10) })
     expect(await hr.action('inviteFromApp', { employee: noMail.employee, language: 'nb' })).toEqual({ employee: noMail.employee, status: 'no_email' })
   })
+
+  it('[S265] another app tells HR Core the guest it invited before the start; the list shows guest, and only HR of the person may say so', async () => {
+    const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
+    const made = await hire({ firstName: 'Gabi', lastName: unique('Gastweise'), workEmail: `gabi.${Date.now()}@example.org`, startDate: day(14) })
+    expect(await status(hr.action('guestInvitedFor', { employee: made.employee, guest: people.member.id }))).toBe(400)
+    expect(await status(createTestClient(app, { app: 'caller' }).action('guestInvitedFor', { employee: made.employee, guest: people.guest.id }))).toBe(403)
+    // A member does not even find the person.
+    expect(await status(as('member').action('guestInvitedFor', { employee: made.employee, guest: people.guest.id }))).toBe(404)
+    expect(await hr.action('guestInvitedFor', { employee: made.employee, guest: people.guest.id })).toEqual({ employee: made.employee, status: 'guest' })
+    const listed = await hr.action<{ people: { id: string; accountStatus: string }[] }>('listPeople', { query: 'Gastweise' })
+    expect(listed.people.find((p) => p.id === made.employee)?.accountStatus).toBe('guest')
+    const linked = (await hr.collection('employees').list({ where: { account: people.admin.id }, limit: 1 }))[0]
+    if (linked) expect(await status(hr.action('guestInvitedFor', { employee: linked.id, guest: people.guest.id }))).toBe(409)
+  })
 })

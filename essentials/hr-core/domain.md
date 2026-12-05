@@ -88,7 +88,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hrTeams.people, employments.teamHr, employees.teamHr, hire, updateEmployment, saveHrTeam
 - **R42** A move to another legal entity or relationship without a day in between keeps the seniority date, unless HR gives another one; after a gap seniority starts again.
   - Enforced by: hire
-- **R43** HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, invited or joined.
+- **R43** HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, a guest before the start, invited or joined.
   - Enforced by: listPeople
 - **R44** HR notes about a person are read and written only by HR of that person, never by the person or their managers, and go when the record is reduced or deleted.
   - Enforced by: addNote, removeNote, notes.access, reducePerson
@@ -200,8 +200,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: personalDetails.access, personalDetails.nationalId, personalDetails.disabilityEqualStatus, employees.title, savePersonalDetails, missingPersonalDetails, reachesAge, workPermitOn, severeDisabilityOn
 - **R103** Other apps file documents into a person’s file through employee@1 (a signed contract, a payslip, a certificate, a reference), always as the person who runs them, under a system category, with the same rights as filing in HR Core: HR of the person (health data only with the personal-details right), or the person themself where the category lets them upload, and then HR is asked to review it. HR Core keeps a copy of the bytes with their SHA-256, so the file stays whatever the other app does later. An app acting as itself files nothing.
   - Enforced by: fileFromApp, personnelDocuments.source, personnelDocuments.sha256
-- **R104** Onboarding and other apps reach a new person through employee@1 without holding their data: HR of the person invites the person’s account from the app, in an action they run (the OS manages members only for a signed-in person, so never an app acting as itself), and HR with the personal-details right hands the app the private email for a guest invite before the start, which the app keeps no copy of; never the person, managers or an app acting as itself.
-  - Enforced by: inviteFromApp, privateEmailOf
+- **R104** Onboarding and other apps reach a new person through employee@1 without holding their data: HR of the person invites the person’s account from the app, in an action they run (the OS manages members only for a signed-in person, so never an app acting as itself), and HR with the personal-details right hands the app the private email for a guest invite before the start, which the app keeps no copy of; never the person, managers or an app acting as itself. The app that invited the person as a guest before the start tells HR Core which guest it is, as HR of the person; the people list then shows guest.
+  - Enforced by: inviteFromApp, privateEmailOf, guestInvitedFor
 
 ## Scenarios
 
@@ -1865,6 +1865,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR looks at the retention and tries to reduce and delete the first
 - Then The first is kept until 50 years after the exit year and is neither reduced nor deleted; the second is due ten years after
 - Covers: retentionOverview, reducePerson, deletePerson, updateEmployment
+
+### S265 (R104)
+
+- Given A future employee whom Onboarding invited as a guest at the private email
+- When HR notes the guest through the app, names a member instead, and an app and a member try
+- Then The list shows guest; a member is no guest, and the app and the member are refused
+- Covers: guestInvitedFor, listPeople
 
 ## Shared data
 

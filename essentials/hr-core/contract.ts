@@ -73,6 +73,19 @@ export const employeeContract: ContractDefinition = {
       target: 'employee',
       optional: true,
     },
+    // Added for Onboarding's guest invite (O3, OPEN-200): the app that invited the guest tells the holder who they are.
+    guestInvited: {
+      description:
+        'Tells the holder which guest another app invited at the person’s private email before the start (e.g. Onboarding’s pre-boarding run), so the person’s account status reads guest and Turn into employee later makes that guest the account. `guest` is the person id `ctx.people.inviteGuest` answered, a guest of the workspace. Only HR of the person, in an action they run; never an app acting as itself. Answers the account status.',
+      input: { type: 'object', properties: { employee: { type: 'string', ref: 'employee@1' }, guest: { type: 'string', format: 'uuid' } }, required: ['employee', 'guest'] },
+      output: {
+        type: 'object',
+        properties: { employee: { type: 'string', ref: 'employee@1' }, status: { type: 'string', enum: ['none', 'guest', 'invited', 'joined'] } },
+        required: ['employee', 'status'],
+      },
+      target: 'employee',
+      optional: true,
+    },
     // Added for Onboarding's guest invite (O22, OPEN-200): optional for holders; never for apps as themselves.
     privateEmail: {
       description:

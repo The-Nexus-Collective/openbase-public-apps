@@ -117,6 +117,11 @@
           "maxLength": 16,
           "label": "Followed up",
           "description": "Kept by HR Core."
+        },
+        "accountGuest": {
+          "type": "person",
+          "label": "Guest before the start",
+          "description": "The guest another app (Onboarding) invited at the private email before the start (guestInvited), whom Turn into employee makes the account; cleared once linked. Kept by HR Core."
         }
       },
       "lifecycle": {
@@ -4355,6 +4360,10 @@
       "effect": "write",
       "description": "Invites one person’s Openbase account for another app such as Onboarding’s welcome step: only HR of the person, in an action they run; an app acting as itself is refused, since the OS manages members only for a signed-in person."
     },
+    "guestInvitedFor": {
+      "effect": "write",
+      "description": "Records which guest another app invited at the person’s private email before the start, so the account status reads guest until Turn into employee. Only HR of the person in an action they run; the person has no account yet and the guest is a guest of the workspace."
+    },
     "privateEmailOf": {
       "effect": "read",
       "description": "The private email of one person for another app’s guest invite before the start: only HR of the person with the personal-details right, in an action they run; never an app as itself."
@@ -4819,7 +4828,7 @@
     },
     {
       "id": "R43",
-      "text": "HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, invited or joined.",
+      "text": "HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, a guest before the start, invited or joined.",
       "enforcedBy": [
         "listPeople"
       ]
@@ -5386,10 +5395,11 @@
     },
     {
       "id": "R104",
-      "text": "Onboarding and other apps reach a new person through employee@1 without holding their data: HR of the person invites the person’s account from the app, in an action they run (the OS manages members only for a signed-in person, so never an app acting as itself), and HR with the personal-details right hands the app the private email for a guest invite before the start, which the app keeps no copy of; never the person, managers or an app acting as itself.",
+      "text": "Onboarding and other apps reach a new person through employee@1 without holding their data: HR of the person invites the person’s account from the app, in an action they run (the OS manages members only for a signed-in person, so never an app acting as itself), and HR with the personal-details right hands the app the private email for a guest invite before the start, which the app keeps no copy of; never the person, managers or an app acting as itself. The app that invited the person as a guest before the start tells HR Core which guest it is, as HR of the person; the people list then shows guest.",
       "enforcedBy": [
         "inviteFromApp",
-        "privateEmailOf"
+        "privateEmailOf",
+        "guestInvitedFor"
       ]
     }
   ],
@@ -8059,6 +8069,17 @@
         "reducePerson",
         "deletePerson",
         "updateEmployment"
+      ]
+    },
+    {
+      "id": "S265",
+      "rule": "R104",
+      "given": "A future employee whom Onboarding invited as a guest at the private email",
+      "when": "HR notes the guest through the app, names a member instead, and an app and a member try",
+      "then": "The list shows guest; a member is no guest, and the app and the member are refused",
+      "covers": [
+        "guestInvitedFor",
+        "listPeople"
       ]
     }
   ],

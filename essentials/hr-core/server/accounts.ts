@@ -1,7 +1,8 @@
 import { OpenBaseError, f, type MemberInviteResult } from '@openbase/app-sdk'
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, type Ctx, type Rec } from './model'
+import { accountStatusOf } from '../shared/accounts'
 import { sendWorkspaceGroups } from './workspace-groups'
 import { sendWorkspaceTeams } from './workspace-teams'
 
@@ -124,6 +125,38 @@ export const inviteFromApp = defineAction(
     if (ctx.user.app) throw forbidden('An invitation is sent by HR in an action they run; an app acting as itself cannot manage members')
     const outcome = await invitePeople(ctx, [person], input.language)
     return { employee: person.id, status: outcome.notChosen ? 'not_chosen' : (outcome.results[0]?.status ?? 'failed') }
+  },
+)
+
+/**
+ * Another app invited the person as a guest at their private email before
+ * the start (Onboarding's pre-boarding run, O3) and tells HR Core who that
+ * guest is: the account status reads guest, and Turn into employee makes
+ * that guest the account. HR of the person, in an action they run.
+ */
+export const guestInvitedFor = defineAction(
+  app,
+  {
+    title: 'Note the guest invited before the start',
+    description:
+      'Records which guest another app invited at the person’s private email before the start (the person id ctx.people.inviteGuest answered), so the account status reads guest until Turn into employee. Only HR of the person, in an action they run; the person must have no account yet, and the guest must be a guest of the workspace. Answers the account status.',
+    effect: 'write',
+    input: {
+      employee: f.ref('employees', { required: true, label: 'Person' }),
+      guest: f.person({ required: true, label: 'Guest', description: 'The person id the guest invitation answered.' }),
+    },
+  },
+  async (input, ctx) => {
+    if (ctx.user.app) throw forbidden('HR notes the guest in an action they run')
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    const scope = await hrScope(ctx)
+    if (!isAnyHr(scope) || !(await hrOfPerson(ctx, scope, person.id))) throw forbidden('Only HR of this person notes their guest')
+    if (person.account) throw conflict('This person already has an Openbase account')
+    const guest = await ctx.people.get(input.guest)
+    if (!guest || guest.role !== 'guest') throw invalid('That is no guest of this workspace', ['guest: the person id the guest invitation answered'])
+    const saved = await ctx.db.collection('employees').update(person.id, { accountGuest: guest.id })
+    return { employee: person.id, status: accountStatusOf(saved) }
   },
 )
 
