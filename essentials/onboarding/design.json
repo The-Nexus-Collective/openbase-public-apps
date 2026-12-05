@@ -211,6 +211,17 @@
               "closedBy",
               "reason"
             ]
+          },
+          "expire": {
+            "from": [
+              "closed",
+              "cancelled"
+            ],
+            "to": "expired",
+            "label": "Expire",
+            "by": [
+              "app"
+            ]
           }
         },
         "final": [
@@ -323,7 +334,8 @@
           "values": [
             "open",
             "closed",
-            "cancelled"
+            "cancelled",
+            "expired"
           ],
           "required": true,
           "label": "State"
@@ -1030,6 +1042,13 @@
         "sendMail",
         "closeRun"
       ]
+    },
+    {
+      "id": "R29",
+      "text": "Onboarding keeps nothing about a person past HR Core's retention (O20): when HR Core reduces or erases the person, their runs, steps, uploads, copied values and guest address go for good; a closed run first expires, which only the app can do.",
+      "enforcedBy": [
+        "runs.expire"
+      ]
     }
   ],
   "scenarios": [
@@ -1540,6 +1559,28 @@
       "given": "two guest runs with copies",
       "when": "HR closes one and HR Core ends the other's employment",
       "then": "both copies are erased"
+    },
+    {
+      "id": "S44",
+      "rule": "R29",
+      "covers": [
+        "runs.expire"
+      ],
+      "expect": "allowed",
+      "given": "two hires with runs, the first closed with an upload",
+      "when": "HR Core reduces the first person",
+      "then": "their run expires and is purged with its steps and upload; the second run stays"
+    },
+    {
+      "id": "S45",
+      "rule": "R29",
+      "covers": [
+        "runs.expire"
+      ],
+      "expect": "refused",
+      "given": "two hires with runs",
+      "when": "HR or the manager try to expire a run, and HR Core erases the second hire",
+      "then": "expiring is refused to people; the second run is purged, the first stays closed"
     }
   ],
   "answers": {},

@@ -16,11 +16,12 @@ export async function keepGuestAddress(ctx: Ctx, run: string, email: string): Pr
   else await rows.insert({ run, email })
 }
 
-/** Erases the copy, then removes the row: the value is gone, not only hidden in the trash. */
+/** Erases the copy, then deletes and purges the row: the value is gone, not only hidden in the trash. */
 export async function eraseGuestAddress(ctx: Ctx, run: string): Promise<void> {
   const rows = ctx.db.collection('guestAddresses')
   for (const row of await rows.list({ where: { run }, limit: 10 })) {
     await rows.erase(row.id)
     await rows.delete(row.id)
+    await rows.purge(row.id)
   }
 }

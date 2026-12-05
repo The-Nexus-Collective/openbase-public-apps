@@ -30,7 +30,7 @@ roles on a run.
 | `notices.ts` | Reminders before and after the deadline per template, overdue steps leaving after three months except legal ones, the Monday digest (O14) |
 | `texts.ts` | Texts per language, placeholders |
 | `parse.ts` | Checks of what HR sends for steps, groups and templates |
-| `collections.ts` | The engine's collections: step library, templates, groups, runs, their steps and uploads, with access the app decides (O19) |
+| `collections.ts` | The engine's collections: step library, templates, groups, runs, their steps and uploads, with access the app decides (O19); a closed run expires only for the app, to be purged when the person's retention ends (O20) |
 
 `tests/engine.test.ts` tests the engine with plain data; Offboarding carries
 the same file.
@@ -54,6 +54,16 @@ the same file.
 - **Setup** (`/setup`, HR (onboarding)): templates with rules, steps in order
   with responsible people, deadline and blocking; the step library; groups;
   every text per language; copy, archive, apply to open runs; the setup check.
+
+## Setup in a workspace
+
+HR names Onboarding among HR Core's apps that read people (HR Core's
+settings). Onboarding's triggers run as the app, and the platform passes
+them HR Core's events only for people the app may read. Without that, no
+run starts on a hire, HR Core's changes do not reach open runs, and a
+person's onboardings are not removed when HR Core reduces or erases them
+(O20). An admin also gives Onboarding a shared mailbox (Admin, Mail) for
+its mails.
 
 ## How it works
 
@@ -152,8 +162,18 @@ sees that (CP1).
 - **When a run closes or is cancelled** (O5), the access it gave ends first
   (runs are final once closed): the guest, buddy, mentor and the people and
   teams of its steps lose it; the member new hire and the manager keep the
-  run, HR everything. The retention of runs (O20) waits for an HR Core event
-  when a person's record is reduced.
+  run, HR everything.
+
+## Retention (O20)
+
+Onboarding keeps no second personnel file. When HR Core reduces a former
+person after the retention period (`employee@1` `reduced`) or erases a person
+(`erased`, also a hire entered by mistake), Onboarding purges everything it
+keeps for them: runs, steps with their uploads and copied values, and the
+guest's address. A closed or cancelled run is final, so the app first moves
+it to `expired` (a transition only the app may run), then deletes and purges
+it. Documents the law asks to keep were filed in HR Core with their own
+period (O11).
 
 ## Roles
 

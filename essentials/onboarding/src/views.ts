@@ -36,7 +36,7 @@ export type RunView = {
   country: string | null
   template: string | null
   start: string | null
-  state: 'open' | 'closed' | 'cancelled'
+  state: 'open' | 'closed' | 'cancelled' | 'expired'
   total: number
   finished: number
   late: number

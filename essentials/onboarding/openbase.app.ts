@@ -7,6 +7,8 @@ const HR = ['role:hr', 'app'] as const
 
 const engine = engineCollections({
   kinds: KINDS,
+  // A person's runs go when HR Core reduces or erases them (O20).
+  expire: true,
   access: {
     setup: { read: [...HR], write: [...HR] },
     // The new hire, the manager, buddy and mentor see the run through `readers` (O6, O19). No `owner`: a run HR

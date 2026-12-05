@@ -311,5 +311,6 @@
   "guestInvited": "Als Gast eingeladen",
   "inviteAgain": "Erneut einladen",
   "guestTag": "Gast",
-  "reminderMailBody": "Melde dich mit dieser Adresse bei Openbase an, um den Schritt in deinem Onboarding zu öffnen."
+  "reminderMailBody": "Melde dich mit dieser Adresse bei Openbase an, um den Schritt in deinem Onboarding zu öffnen.",
+  "run_expired": "Entfernt"
 }

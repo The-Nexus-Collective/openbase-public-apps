@@ -4,6 +4,8 @@ import { STEP_STATES } from './types'
 
 /** Run states: open while steps are worked on, closed when HR or the last step closes it, cancelled when its reason went away (a withdrawn hire or exit). */
 export const RUN_STATES = ['open', 'closed', 'cancelled'] as const
+/** With `expire`: a closed or cancelled run whose person's retention ended (O20); the app deletes and purges it at once. */
+export const EXPIRING_RUN_STATES = [...RUN_STATES, 'expired'] as const
 
 /**
  * Who reads and writes the engine's collections. Each app decides (O19):
@@ -27,7 +29,17 @@ export type EngineAccess = {
  * fields of its own to runs (Onboarding's buddy and mentor, O6) and its own
  * step kinds.
  */
-export function engineCollections<R extends Record<string, AnyField>>(o: { kinds: readonly [string, ...string[]]; access: EngineAccess; runFields: R }) {
+export function engineCollections<R extends Record<string, AnyField>>(o: {
+  kinds: readonly [string, ...string[]]
+  access: EngineAccess
+  runFields: R
+  /**
+   * A final run can be neither deleted nor purged. With `expire`, runs get the state `expired` and a transition into
+   * it from closed or cancelled that only the app may run, so the app can purge a run when the person's retention
+   * ends (O20).
+   */
+  expire?: boolean
+}) {
   const library = defineCollection({
     label: 'Step library',
     classification: 'internal',
@@ -85,6 +97,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: { kinds
       transitions: {
         close: { from: ['open'], to: 'closed', label: 'Close', by: [...o.access.close], sets: ['closedAt', 'closedBy', 'reason'] },
         cancel: { from: ['open'], to: 'cancelled', label: 'Cancel', by: [...o.access.close], sets: ['closedAt', 'closedBy', 'reason'] },
+        ...(o.expire ? { expire: { from: ['closed', 'cancelled'], to: 'expired', label: 'Expire', by: ['app' as const] } } : {}),
       },
       final: ['closed', 'cancelled'],
     },
@@ -106,7 +119,7 @@ export function engineCollections<R extends Record<string, AnyField>>(o: { kinds
       total: f.number({ integer: true, min: 0, label: 'Steps' }),
       finished: f.number({ integer: true, min: 0, label: 'Steps done or skipped' }),
       late: f.number({ integer: true, min: 0, label: 'Steps late', description: 'As of the last change or the night.' }),
-      state: f.enum(RUN_STATES, { required: true, label: 'State' }),
+      state: f.enum(o.expire ? EXPIRING_RUN_STATES : RUN_STATES, { required: true, label: 'State' }),
       closedAt: f.datetime({ label: 'Closed at' }),
       closedBy: f.person({ label: 'Closed by' }),
       reason: f.text({ maxLength: 2000, label: 'Reason', description: 'Why it was cancelled, or closed with legal steps open (O10).' }),

@@ -311,5 +311,6 @@
   "guestInvited": "Invitert som gjest",
   "inviteAgain": "Inviter igjen",
   "guestTag": "gjest",
-  "reminderMailBody": "Logg inn i Openbase med denne adressen for å åpne steget i onboardingen din."
+  "reminderMailBody": "Logg inn i Openbase med denne adressen for å åpne steget i onboardingen din.",
+  "run_expired": "Fjernet"
 }
