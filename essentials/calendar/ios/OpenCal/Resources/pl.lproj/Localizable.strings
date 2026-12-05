@@ -6,7 +6,6 @@
 "%@ invited you. Are you going?" = "%@ zaprasza Cię. Weźmiesz udział?";
 "+%@ more" = "+%@ więcej";
 "Accept" = "Akceptuj";
-"Account" = "Konto";
 "Add" = "Dodaj";
 "Add guest" = "Dodaj gościa";
 "Add guests by email" = "Zaproś gości przez e-mail";
@@ -160,8 +159,10 @@
 "Weekly" = "Co tydzień";
 "Weekly on %@" = "Co tydzień: %@";
 "Welcome to OpenCal" = "Witaj w OpenCal";
+"Workspaces" = "Obszary robocze";
 "Yearly" = "Co roku";
 "Yes" = "Tak";
+"You and your workspaces" = "Ty i twoje obszary robocze";
 "You are invited. Are you going?" = "Masz zaproszenie. Weźmiesz udział?";
 "You might go" = "Może weźmiesz udział";
 "You will not attend; the organizer is told." = "Nie weźmiesz udziału; organizator zostanie powiadomiony.";

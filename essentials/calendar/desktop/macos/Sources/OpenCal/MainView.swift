@@ -33,12 +33,12 @@ struct MainView: View {
     var body: some View {
         @Bindable var board = board
         NavigationSplitView {
-            HStack(spacing: 0) {
-                Rail()
-                Divider()
+            VStack(spacing: 0) {
                 Sidebar()
+                AccountButton()
+                    .padding([.horizontal, .bottom], 8)
             }
-            .navigationSplitViewColumnWidth(min: 300, ideal: 330, max: 410)
+            .navigationSplitViewColumnWidth(min: 270, ideal: 290, max: 380)
         } detail: {
             Group {
                 switch board.span {
@@ -192,10 +192,6 @@ struct Sidebar: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(model.shownWorkspace.map(model.workspaceName) ?? (model.multipleWorkspaces ? L("All workspaces") : model.workspaces.first?.name ?? ""))
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                    .padding(.horizontal, 6)
                 MiniMonth()
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(sections, id: \.workspace) { section in

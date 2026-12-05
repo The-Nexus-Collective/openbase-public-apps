@@ -78,6 +78,26 @@ struct OpenCalApp: App {
                     .keyboardShortcut("r")
                     .disabled(!ready)
                 Divider()
+                // The workspaces of the menu at the sidebar's foot, so the menu bar has every command.
+                // ⌘1 to ⌘3 are the views, so these take ⌃⌘.
+                let spaces = model.workspaces
+                if spaces.count > 1 {
+                    Toggle(L("All workspaces"), isOn: Binding(
+                        get: { model.shownWorkspace == nil },
+                        set: { _ in model.onlyWorkspace = nil }
+                    ))
+                    .keyboardShortcut("0", modifiers: [.control, .command])
+                    .disabled(!ready)
+                    ForEach(Array(spaces.prefix(9).enumerated()), id: \.element.id) { index, space in
+                        Toggle(space.name, isOn: Binding(
+                            get: { model.shownWorkspace == space.id },
+                            set: { _ in model.onlyWorkspace = space.id }
+                        ))
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.control, .command])
+                        .disabled(!ready)
+                    }
+                    Divider()
+                }
             }
         }
         Settings {

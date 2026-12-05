@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// `OPENCAL_TOUR=DIR` (with `--demo`): walks through the week, the month, the day, an open event,
-/// the editor, the account, one workspace alone, a new event in its popover and an event dragged an
+/// the editor, one workspace alone, a new event in its popover and an event dragged an
 /// hour later, keeps a picture of each in DIR, lists them in `tour.txt` and quits.
 @MainActor
 enum Tour {
@@ -47,9 +47,6 @@ enum Tour {
             }
             model.selected = nil
         }
-        board.accountShown = true
-        await shoot("06-account", popover: true)
-        board.accountShown = false
         if let first = model.workspaces.first, model.workspaces.count > 1 {
             model.onlyWorkspace = first.id
             await shoot("07-workspace")

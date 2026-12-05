@@ -8,9 +8,9 @@ only draws what it computed.
 - **One code for both apps.** `macos/Sources/OpenCal/Shared` is a link to `../ios/OpenCal/Shared`:
   the model, the event, the editor, the calendar rows and the settings are the iPhone app's own
   files, with the few differences in `Platform.swift`. What only the Mac draws is in
-  `macos/Sources/OpenCal`: the window with the workspace rail as in OpenTeams (all workspaces or one
-  alone, the account at its foot, `Rail.swift`), the month and the calendars in the sidebar, the day and
-  week as columns of hours (`TimeGrid.swift`), the month (`MonthGrid.swift`), the open event in the
+  `macos/Sources/OpenCal`: the window in Finder's style, the sidebar a floating panel with the
+  month, the calendars and, at its foot as in OpenTeams, you and the shown workspaces, whose menu
+  picks all workspaces or one alone (`Account.swift`), the day and week as columns of hours (`TimeGrid.swift`), the month (`MonthGrid.swift`), the open event in the
   inspector (`Inspector.swift`) and the new-event popover (`QuickEditor.swift`).
 - **Mouse and keys.** Drag down a free column, or double-click it, to make an event in the
   popover; in the month a day's + adds one at nine and a double click one for the whole day, and

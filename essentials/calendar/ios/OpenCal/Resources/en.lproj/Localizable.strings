@@ -6,7 +6,6 @@
 "%@ invited you. Are you going?" = "%@ invited you. Are you going?";
 "+%@ more" = "+%@ more";
 "Accept" = "Accept";
-"Account" = "Account";
 "Add" = "Add";
 "Add guest" = "Add guest";
 "Add guests by email" = "Add guests by email";
@@ -160,8 +159,10 @@
 "Weekly" = "Weekly";
 "Weekly on %@" = "Weekly on %@";
 "Welcome to OpenCal" = "Welcome to OpenCal";
+"Workspaces" = "Workspaces";
 "Yearly" = "Yearly";
 "Yes" = "Yes";
+"You and your workspaces" = "You and your workspaces";
 "You are invited. Are you going?" = "You are invited. Are you going?";
 "You might go" = "You might go";
 "You will not attend; the organizer is told." = "You will not attend; the organizer is told.";

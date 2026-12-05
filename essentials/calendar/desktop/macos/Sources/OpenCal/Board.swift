@@ -39,7 +39,6 @@ final class Board {
     var span: Span = Span(rawValue: UserDefaults.standard.string(forKey: "span") ?? "") ?? .week {
         didSet { UserDefaults.standard.set(span.rawValue, forKey: "span") }
     }
-    var accountShown = false
     var query = ""
     var searching = false
     /// The new event in the popover.

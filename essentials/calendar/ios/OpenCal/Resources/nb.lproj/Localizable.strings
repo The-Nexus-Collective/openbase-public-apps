@@ -6,7 +6,6 @@
 "%@ invited you. Are you going?" = "%@ har invitert deg. Blir du med?";
 "+%@ more" = "+%@ til";
 "Accept" = "Godta";
-"Account" = "Konto";
 "Add" = "Legg til";
 "Add guest" = "Legg til gjest";
 "Add guests by email" = "Inviter gjester med e-post";
@@ -160,8 +159,10 @@
 "Weekly" = "Ukentlig";
 "Weekly on %@" = "Ukentlig på %@";
 "Welcome to OpenCal" = "Velkommen til OpenCal";
+"Workspaces" = "Arbeidsområder";
 "Yearly" = "Årlig";
 "Yes" = "Ja";
+"You and your workspaces" = "Du og arbeidsområdene dine";
 "You are invited. Are you going?" = "Du er invitert. Blir du med?";
 "You might go" = "Du blir kanskje med";
 "You will not attend; the organizer is told." = "Du deltar ikke; arrangøren får beskjed.";
