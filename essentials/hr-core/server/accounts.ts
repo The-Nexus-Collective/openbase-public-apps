@@ -28,6 +28,12 @@ export type InviteOutcome = { results: AccountInvite[]; notChosen: boolean }
 
 const CHUNK = 50
 
+/** The first 16 bytes of the SHA-256 of the values, hex: a part of an idempotency key that shows no address. */
+async function keyPart(values: readonly string[]): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(values.join(','))))
+  return Array.from(bytes.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 /** A key per language and set of people, so a repeated call sends no second mail. */
 async function keyOf(language: string, ids: readonly string[]): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode([...ids].sort().join(','))))
@@ -99,6 +105,67 @@ export const inviteAccounts = defineAction(
     const found = new Set(people.map((p) => p.id))
     if (ids.some((id) => !found.has(id))) throw invalid('Some people are unknown', ids.filter((id) => !found.has(id)).map((id) => `${id}: no such person`))
     return invitePeople(ctx, people, input.language)
+  },
+)
+
+/** How the code for the first sign-in reaches the person: shown once to HR, or mailed to the private email. */
+export const CODE_DELIVERY = ['return', 'mail'] as const
+
+/**
+ * "Turn into employee" (O3, ADR 0079): the guest a future employee was before
+ * the start, at their private email, becomes a member under the same id,
+ * signing in with the work email from now on. HR of the person with the
+ * personal-details right (it reads the private email). The OS changes it at
+ * once on the workspace's own domain, else after the person confirms a code
+ * mailed to the work email; then `members: joined` links the account.
+ */
+export const turnIntoEmployee = defineAction(
+  app,
+  {
+    title: 'Turn into employee',
+    description:
+      'Makes the guest a future employee was before the start (named by the app that invited them, else found by their private email) a member who signs in with their work email, under the same account, so everything shared with the guest stays theirs; the private email no longer signs in. With `code` return the one-time code for the first sign-in is shown once; with mail it goes to the private email. On the workspace’s own domain it changes at once (`changed`), else the OS mails a code to the work email first (`confirming`). HR of the person with the personal-details right.',
+    effect: 'write',
+    input: {
+      employee: f.ref('employees', { required: true, label: 'Person' }),
+      code: f.enum(CODE_DELIVERY, { required: true, label: 'Code for the first sign-in', description: 'return: shown once to you; mail: sent to the private email.' }),
+    },
+  },
+  async (input, ctx) => {
+    if (ctx.user.app) throw forbidden('HR turns a guest into an employee in an action they run')
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    const scope = await hrScope(ctx)
+    if (!isAnyHr(scope) || !(await hrOfPerson(ctx, scope, person.id, 'personalDetails'))) throw forbidden('Only HR of this person with the personal-details right turns a guest into an employee')
+    if (person.account) throw conflict('This person already has an Openbase account')
+    if (!person.workEmail) throw invalid('The person needs a work email first', ['workEmail: required'])
+    // The guest another app named (guestInvited) goes by their person id; otherwise HR Core finds the guest by the private email.
+    const [details] = person.accountGuest ? [] : await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
+    const from = person.accountGuest ? { person: person.accountGuest } : details?.privateEmail ? { from: details.privateEmail } : null
+    if (!from) throw invalid('HR Core needs the private email the guest was invited at', ['privateEmail: required'])
+    let result: Awaited<ReturnType<Ctx['members']['changeSignInEmail']>>
+    try {
+      result = await ctx.members.changeSignInEmail(
+        { ...from, email: person.workEmail, member: true, code: { deliver: input.code } },
+        // The key names the person, the work email and the delivery, never an address: a new work email is a new change.
+        { idempotencyKey: `hr-core:turn:${input.code}:${await keyPart([person.id, person.workEmail])}` },
+      )
+    } catch (err) {
+      if (notChosen(err)) throw conflict('A workspace admin first lets HR Core manage members (Admin → Team)')
+      if (err instanceof OpenBaseError && err.status === 409) throw conflict('Nobody is a guest at this private email; invite the person as a guest first, or invite their work email')
+      throw err
+    }
+    if (result.status === 'changed' || result.status === 'confirming') {
+      const [holder] = await ctx.db.collection('employees').list({ where: { account: result.person }, limit: 1 })
+      if (holder && holder.id !== person.id) throw conflict('The guest is a member now, but their account already belongs to another person in HR Core: unlink it there and link it on this person by hand')
+    }
+    if (result.status === 'changed') await ctx.db.collection('employees').update(person.id, { account: result.person, accountInvite: null, accountGuest: null })
+    else if (result.status === 'confirming') await ctx.db.collection('employees').update(person.id, { accountGuest: result.person })
+    if (result.status === 'changed') {
+      await sendWorkspaceTeams(ctx)
+      await sendWorkspaceGroups(ctx)
+    }
+    return result
   },
 )
 
@@ -194,15 +261,18 @@ export const accountJoined = defineTrigger(
   app,
   { on: { members: 'joined' }, as: 'app', description: 'Links the account of a person HR invited once they sign in, and sends the teams' },
   async (event, ctx) => {
-    if (event.kind !== 'members' || event.event !== 'joined' || !event.invite) return
-    const [person] = await ctx.db.collection('employees').list({ where: { accountInvite: event.invite }, limit: 1 })
+    if (event.kind !== 'members' || event.event !== 'joined') return
+    // A guest HR turned into this person (O3) joins without an invite id, once they confirmed the work email.
+    const [person] = event.invite
+      ? await ctx.db.collection('employees').list({ where: { accountInvite: event.invite }, limit: 1 })
+      : await ctx.db.collection('employees').list({ where: { accountGuest: event.member }, limit: 1 })
     if (!person) return
     const [holder] = await ctx.db.collection('employees').list({ where: { account: event.member }, limit: 1 })
     if (holder && holder.id !== person.id) {
       await ctx.db.collection('employees').update(person.id, { accountInvite: null })
       return
     }
-    await ctx.db.collection('employees').update(person.id, { account: event.member, accountInvite: null })
+    await ctx.db.collection('employees').update(person.id, { account: event.member, accountInvite: null, accountGuest: null })
     await sendWorkspaceTeams(ctx)
     await sendWorkspaceGroups(ctx)
   },

@@ -22,7 +22,8 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
     const plain = await hire({ firstName: 'Ola', lastName: unique('Nord'), workEmail: `ola.${Date.now()}@example.org`, startDate: day(-5) })
     const noMail = await hire({ firstName: 'Per', lastName: unique('Sand'), startDate: day(-5) })
     const left = await hire({ firstName: 'Rut', lastName: unique('Berg'), workEmail: `rut.${Date.now()}@example.org`, startDate: day(-300), exitDate: day(-30) })
-    const linked = await hire({ firstName: 'Sam', lastName: unique('Lund'), workEmail: `sam.${Date.now()}@example.org`, account: people.guest.id, startDate: day(-5) }).catch(() => null)
+    // Starts ahead, so it can be removed at the end and the shared test guest's account is free again (S259).
+    const linked = await hire({ firstName: 'Sam', lastName: unique('Lund'), workEmail: `sam.${Date.now()}@example.org`, account: people.guest.id, startDate: day(5) }).catch(() => null)
     const ids = [plain.employee, noMail.employee, left.employee, ...(linked ? [linked.employee] : [])]
     const first = await hr.action<Invited>('inviteAccounts', { employees: ids, language: 'nb' })
     expect(first.notChosen).toBe(false)
@@ -36,6 +37,8 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
     const again = await hr.action<Invited>('inviteAccounts', { employees: [plain.employee], language: 'nb' })
     expect(again.results).toEqual([{ employee: plain.employee, status: 'invited' }])
     expect((await hr.collection('employees').get(plain.employee))!.accountInvite).toBe(invite)
+    if (linked) await hr.action('removeHire', { employee: linked.employee })
+    await settle()
   })
 
   it('[S209] only HR of the person invites', async () => {
@@ -74,5 +77,28 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
     expect(listed.people.find((p) => p.id === made.employee)?.accountStatus).toBe('guest')
     const linked = (await hr.collection('employees').list({ where: { account: people.admin.id }, limit: 1 }))[0]
     if (linked) expect(await status(hr.action('guestInvitedFor', { employee: linked.id, guest: people.guest.id }))).toBe(409)
+  })
+
+  it('[S259][S260] HR turns the guest a future employee was into a member at the work email and gets the first code once; nobody else can', async () => {
+    const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
+    const made = await hire({ firstName: 'Gina', lastName: unique('Gast'), workEmail: `gina.${Date.now()}@example.org`, startDate: day(3) })
+    expect(await status(hr.action('turnIntoEmployee', { employee: made.employee, code: 'return' }))).toBe(400)
+    // A guest the inviting app named (guestInvited) goes by their person id, with no private email in HR Core; removed after, so the guest is free again.
+    const named = await hire({ firstName: 'Nele', lastName: unique('Genannt'), workEmail: `nele.${Date.now()}@example.org`, startDate: day(4) })
+    await hr.action('guestInvitedFor', { employee: named.employee, guest: people.guest.id })
+    expect(await hr.action('turnIntoEmployee', { employee: named.employee, code: 'return' })).toMatchObject({ status: 'changed', person: people.guest.id })
+    await settle()
+    expect(await hr.collection('employees').get(named.employee)).toMatchObject({ account: people.guest.id })
+    expect((await hr.collection('employees').get(named.employee))?.accountGuest ?? null).toBeNull()
+    await hr.action('removeHire', { employee: named.employee })
+    await settle()
+    await hr.action('savePersonalDetails', { employee: made.employee, privateEmail: TEST_EMAILS.guest })
+    expect(await status(createTestClient(app, { app: 'caller' }).action('turnIntoEmployee', { employee: made.employee, code: 'return' }))).toBe(403)
+    expect(await status(as('member').action('turnIntoEmployee', { employee: made.employee, code: 'return' }))).toBe(404)
+    const turned = await hr.action<{ status: string; code?: string; person: string }>('turnIntoEmployee', { employee: made.employee, code: 'return' })
+    expect(turned).toMatchObject({ status: 'changed', code: 'TEST-0000-0001', person: people.guest.id })
+    await settle()
+    expect(await hr.collection('employees').get(made.employee)).toMatchObject({ account: people.guest.id })
+    expect(await status(hr.action('turnIntoEmployee', { employee: made.employee, code: 'mail' }))).toBe(409)
   })
 })

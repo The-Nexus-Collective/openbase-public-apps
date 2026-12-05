@@ -11,7 +11,7 @@ import { deletePerson, dropErased, reducePerson, retentionOverview } from './ret
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
 import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './reminders'
 import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
-import { accountJoined, inviteAccounts, inviteFromApp, privateEmailOf, guestInvitedFor } from './accounts'
+import { accountJoined, inviteAccounts, inviteFromApp, privateEmailOf, guestInvitedFor, turnIntoEmployee } from './accounts'
 import { accountEnded, accountRestored, confirmAccessEnds, saveAccessSettings } from './access'
 import { addMailAddress, createAccountWithoutMail, issueActivationCode, signOutPhones } from './phone-access'
 import { acknowledgeDocument, addDocument, fileFromApp, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
@@ -221,6 +221,7 @@ export default createWorker(app, {
     inviteFromApp,
     guestInvitedFor,
     privateEmailOf,
+    turnIntoEmployee,
     confirmAccessEnds,
     saveAccessSettings,
     createAccountWithoutMail,

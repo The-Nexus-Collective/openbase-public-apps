@@ -76,7 +76,7 @@ export const employees = defineCollection({
     displayName: f.string({ maxLength: 200, search: true, label: 'Called', description: 'How the person is called at work, when it differs from first and last name.' }),
     account: f.person({ label: 'Openbase account', description: 'The person’s own account in the workspace; one person record per account.' }),
     accountInvite: f.string({ maxLength: 36, label: 'Invited to Openbase', description: 'The open invitation of the person’s account (inviteAccounts); cleared when they sign in and their account is linked.' }),
-    accountGuest: f.person({ label: 'Guest before the start', description: 'The guest another app (Onboarding) invited at the private email before the start (guestInvited), whom Turn into employee makes the account; cleared once linked. Kept by HR Core.' }),
+    accountGuest: f.person({ label: 'Guest before the start', description: 'The guest the person is before the start: named by the app that invited them (guestInvited), or by Turn into employee (O3) while the person confirms the work email; cleared once the account is linked. Kept by HR Core.' }),
     accessEndsAt: f.datetime({ label: 'Access ends', description: 'When the person’s Openbase access ends, as handed to the workspace: the start of the day after their last employment, plus HR’s delay (ADR 0063).' }),
     accessEndStatus: f.enum(['ending', 'held', 'ended'], { label: 'End of access', description: 'ending: the workspace ends it at accessEndsAt; held: it waits for a second HR person (confirmAccessEnds); ended: the access has ended.' }),
     workEmail: f.string({ maxLength: 320, search: true, label: 'Work email', description: 'Unique, in lower case.' }),

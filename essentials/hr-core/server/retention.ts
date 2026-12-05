@@ -145,7 +145,7 @@ export async function removeEverything(ctx: Ctx, employee: string): Promise<void
   // whom it named: the platform passes a contract event only for a record the app may read, and a deleted one it may not.
   const person = await ctx.db.collection('employees').get(employee)
   if (!person || person.state === 'erased') return
-  await ctx.db.collection('employees').update(employee, { title: null, displayName: null, workEmail: null, workPhone: null, account: null, accountInvite: null, managers: [], erasedOn: today() } as unknown as Partial<Rec<'employees'>>)
+  await ctx.db.collection('employees').update(employee, { title: null, displayName: null, workEmail: null, workPhone: null, account: null, accountInvite: null, accountGuest: null, managers: [], erasedOn: today() } as unknown as Partial<Rec<'employees'>>)
   await ctx.db.collection('employees').transition(employee, 'erase')
 }
 

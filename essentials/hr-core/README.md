@@ -215,6 +215,18 @@ collection, counted from when each record was made, and can never be
 shortened, so it would keep German and Norwegian files 50 years too and could
 not give one person 10 years and another 50.
 
+## Turn into employee
+
+Before the start a future employee may be a guest at their private email
+(Onboarding's run, ADR 0021). On or before day one HR of the person with the
+personal-details right presses "Turn into employee" (`turnIntoEmployee`, O3,
+ADR 0079): the guest becomes a member who signs in with the work email, under
+the same account, and the private email no longer signs in. The code for the
+first sign-in is shown once to HR or mailed to the private email. On the
+workspace's own domain it happens at once; otherwise the OS mails a code to
+the work email first, HR Core keeps the guest in `accountGuest`, and
+`members: joined` links the account once the person confirms.
+
 ## Pay
 
 Base pay is a dated entry per employment (`payEntries`, shared as

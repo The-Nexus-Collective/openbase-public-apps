@@ -202,6 +202,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: fileFromApp, personnelDocuments.source, personnelDocuments.sha256
 - **R104** Onboarding and other apps reach a new person through employee@1 without holding their data: HR of the person invites the person’s account from the app, in an action they run (the OS manages members only for a signed-in person, so never an app acting as itself), and HR with the personal-details right hands the app the private email for a guest invite before the start, which the app keeps no copy of; never the person, managers or an app acting as itself. The app that invited the person as a guest before the start tells HR Core which guest it is, as HR of the person; the people list then shows guest.
   - Enforced by: inviteFromApp, privateEmailOf, guestInvitedFor
+- **R105** Before the start a future employee is a guest at their private email (O3); on or before day one HR of the person with the personal-details right turns them into an employee, finding the guest the inviting app named or else by the private email: the guest becomes a member who signs in with the work email under the same account, so everything shared with the guest stays theirs, and the private email no longer signs in. HR gets the code for the first sign-in once or has it mailed to the private email. On the workspace’s own domain it happens at once; otherwise once the person confirms a code sent to the work email, and then HR Core links the account.
+  - Enforced by: turnIntoEmployee, employees.accountGuest
 
 ## Scenarios
 
@@ -1893,6 +1895,19 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When Someone who is not HR with the deletion right tries to reduce or delete them
 - Then Both are refused and the person stays former
 - Covers: reducePerson, deletePerson, employees.reduce, employees.erase
+
+### S259 (R105)
+
+- Given A future employee with a work email who is a guest, named by the app that invited them or found by their private email
+- When HR turns them into an employee and asks for the code
+- Then The guest becomes a member under the same account, HR sees the code once, and HR Core links the account
+- Covers: turnIntoEmployee
+
+### S260 (R105) - refused
+
+- Given The same person before and after, a member and an app
+- When HR tries without a private email and again once the account is linked, the member and the app try
+- Then All are refused
 
 ## Shared data
 

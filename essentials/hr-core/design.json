@@ -123,7 +123,7 @@
         "accountGuest": {
           "type": "person",
           "label": "Guest before the start",
-          "description": "The guest another app (Onboarding) invited at the private email before the start (guestInvited), whom Turn into employee makes the account; cleared once linked. Kept by HR Core."
+          "description": "The guest the person is before the start: named by the app that invited them (guestInvited), or by Turn into employee (O3) while the person confirms the work email; cleared once the account is linked. Kept by HR Core."
         },
         "erasedOn": {
           "type": "date",
@@ -4196,10 +4196,6 @@
       "effect": "write",
       "description": "Files an uploaded file into a person’s file under a category and keeps the SHA-256 of its bytes. HR of the person, or the person in categories that let them upload; tells the person about a document they see."
     },
-    "fileFromApp": {
-      "effect": "write",
-      "description": "Files a document another app hands over (employee@1 file) into a person’s file under a system category, as the person who runs that app: HR of the person, or the person where the category lets them upload. HR Core keeps a copy of the bytes and their SHA-256."
-    },
     "updateDocument": {
       "effect": "write",
       "description": "Changes title, date, comment, valid-until date or category, asks the person to confirm reading, or keeps a document beyond its retention period. The file never changes."
@@ -4316,6 +4312,10 @@
       "effect": "write",
       "description": "Invites the Openbase accounts of up to 200 people by their work email, in a language, with the role member; skips people with an account, without a work email, who have left or whom the caller is not HR of."
     },
+    "turnIntoEmployee": {
+      "effect": "write",
+      "description": "Makes the guest a future employee was before the start (named by the app that invited them, else found by their private email) a member who signs in with their work email, under the same account; the first code is shown once or mailed to the private email. HR of the person with the personal-details right."
+    },
     "saveAccessSettings": {
       "effect": "write",
       "description": "Sets how many days after the last working day a person’s Openbase access ends, 0 to 30; moves the ends already handed over. HR of the whole company."
@@ -4383,6 +4383,10 @@
     "reachesAge": {
       "effect": "read",
       "description": "Whether an employment’s person has reached an age at the start of a range of whole calendar months, or reaches it within it; never the date of birth, at most the month and year. For rules that end or start at an age, e.g. Poland’s relief under 26; among people only the person and HR with the personal-details right."
+    },
+    "fileFromApp": {
+      "effect": "write",
+      "description": "Files a document another app hands over (employee@1 file) into a person’s file under a system category, as the person who runs that app: HR of the person, or the person where the category lets them upload. HR Core keeps a copy of the bytes and their SHA-256."
     },
     "workPermitOn": {
       "effect": "read",
@@ -5439,6 +5443,14 @@
         "inviteFromApp",
         "privateEmailOf",
         "guestInvitedFor"
+      ]
+    },
+    {
+      "id": "R105",
+      "text": "Before the start a future employee is a guest at their private email (O3); on or before day one HR of the person with the personal-details right turns them into an employee, finding the guest the inviting app named or else by the private email: the guest becomes a member who signs in with the work email under the same account, so everything shared with the guest stays theirs, and the private email no longer signs in. HR gets the code for the first sign-in once or has it mailed to the private email. On the workspace’s own domain it happens at once; otherwise once the person confirms a code sent to the work email, and then HR Core links the account.",
+      "enforcedBy": [
+        "turnIntoEmployee",
+        "employees.accountGuest"
       ]
     }
   ],
@@ -8158,6 +8170,25 @@
         "employees.reduce",
         "employees.erase"
       ]
+    },
+    {
+      "id": "S259",
+      "rule": "R105",
+      "given": "A future employee with a work email who is a guest, named by the app that invited them or found by their private email",
+      "when": "HR turns them into an employee and asks for the code",
+      "then": "The guest becomes a member under the same account, HR sees the code once, and HR Core links the account",
+      "covers": [
+        "turnIntoEmployee"
+      ]
+    },
+    {
+      "id": "S260",
+      "rule": "R105",
+      "expect": "refused",
+      "given": "The same person before and after, a member and an app",
+      "when": "HR tries without a private email and again once the account is linked, the member and the app try",
+      "then": "All are refused",
+      "covers": []
     }
   ],
   "answers": {},
