@@ -60,11 +60,14 @@ describe('flags', () => {
 
   it('[S28][S29] a warning that follows from a flag reaches the person and HR, never the manager', async () => {
     // A weekday: on a weekend the minors' rules add their Sunday or Saturday warning to the daily one.
-    let back = 12
+    // HR records it with a reason, which counts at once wherever the edit window is: the person's own
+    // entry would depend on the clock (the window counts Berlin days, daysAgo UTC days). Days 24–28 are
+    // used by no other test of the employee.
+    let back = 24
     while ([0, 6].includes(new Date(`${daysAgo(back)}T12:00:00Z`).getUTCDay())) back += 1
     const day = daysAgo(back)
     await hr.action('setFlag', { person: people.employee.id, kind: 'under-18', from: day, to: day })
-    await as('employee').action('saveEntry', { start: berlin(day, '07:00'), end: berlin(day, '16:30'), breakMinutes: 60 })
+    await hr.action('saveEntry', { person: people.employee.id, start: berlin(day, '07:00'), end: berlin(day, '16:30'), breakMinutes: 60, reason: 'From the paper sheet' })
     await settle()
     const own = await dayOf('employee', people.employee.id, day)
     expect(own?.hrFindings?.map((f) => f.rule)).toEqual(['de.G13.minor-daily'])
