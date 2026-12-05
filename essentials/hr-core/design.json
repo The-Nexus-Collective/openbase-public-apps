@@ -4545,7 +4545,8 @@
         "createAccountWithoutMail",
         "issueActivationCode",
         "signOutPhones",
-        "addMailAddress"
+        "addMailAddress",
+        "updatePerson"
       ]
     },
     {
@@ -8080,6 +8081,16 @@
       "covers": [
         "guestInvitedFor",
         "listPeople"
+      ]
+    },
+    {
+      "id": "S266",
+      "rule": "R12",
+      "given": "A person in a legal entity an HR team covers",
+      "when": "A member of that HR team links an Openbase account on the person’s page and later clears it",
+      "then": "The account is saved and cleared; the directory and who reads the employment follow each time",
+      "covers": [
+        "updatePerson"
       ]
     }
   ],

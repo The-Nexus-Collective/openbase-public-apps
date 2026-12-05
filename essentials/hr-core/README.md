@@ -209,6 +209,11 @@ statement and RIA reports were filed (`zusReported`, PL32): until then the
 person is neither reduced nor deleted and the file loses no document. Exits
 carry the Polish mode and legal basis, employments the kind of contract, and
 `employment@1` `fixedTerms` counts fixed-term contracts as art. 25¹ KP does.
+HR Core decides these periods per person itself, not with the platform's
+`guarantees.retention`: that guarantee holds one period for a whole
+collection, counted from when each record was made, and can never be
+shortened, so it would keep German and Norwegian files 50 years too and could
+not give one person 10 years and another 50.
 
 ## Pay
 

@@ -80,6 +80,20 @@ export async function applyAssignments(ctx: Ctx, employments: readonly Rec<'empl
  * reports, and who may read each employment: the person always, their
  * managers only while it runs. Returns how many people changed.
  */
+/**
+ * After a person's account changed: who reads their employments, the directory
+ * and the workspace's departments follow. Runs in the app's trigger, because
+ * only the app writes the directory and the HR person who changed the account
+ * may not.
+ */
+export async function followAccount(ctx: Ctx, employee: string): Promise<void> {
+  const person = await ctx.db.collection('employees').get(employee)
+  if (!person) return
+  const expected = [...new Set([...(person.account ? [person.account] : []), ...(person.managers ?? [])])].sort().slice(0, 200)
+  const running = (await listAll(ctx, 'employments', { employee })).filter((e) => e.state !== 'left')
+  if (running.some((e) => !same(expected, [...(e.viewers ?? [])].sort()))) await refreshManagers(ctx)
+}
+
 export async function refreshManagers(ctx: Ctx): Promise<number> {
   const people = await listAll(ctx, 'employees')
   const all = await listAll(ctx, 'employments')

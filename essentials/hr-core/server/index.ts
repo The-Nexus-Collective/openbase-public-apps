@@ -6,7 +6,7 @@ import { defaultLegalEntity, today, type Ctx } from './model'
 import { hrImport } from './import'
 import { readerApps, saveReaderApps, savePayApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
-import { afterEmploymentChange, applyPersonalChanges, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
+import { afterEmploymentChange, applyPersonalChanges, followAccount, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
 import { deletePerson, reducePerson, retentionOverview } from './retention'
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
 import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './reminders'
@@ -65,11 +65,12 @@ const employmentUpdated = defineTrigger(
 
 const personChanged = defineTrigger(
   app,
-  { on: { collection: 'employees', event: 'updated' }, as: 'app', description: 'Keeps the company directory in step with names and accounts, and who reads the person’s documents with their account and managers' },
+  { on: { collection: 'employees', event: 'updated' }, as: 'app', description: 'Keeps the company directory, who reads the person’s employments and documents, and the workspace’s departments in step with names and accounts' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
     await followUp(ctx, 'employees', event.recordId, async () => {
       await refreshDirectory(ctx)
+      await followAccount(ctx, event.recordId)
       await refreshDocumentAccess(ctx, { employee: event.recordId })
       await followPerson(ctx, event.recordId)
     })

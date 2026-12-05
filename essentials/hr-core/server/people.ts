@@ -11,7 +11,7 @@ import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange }
 import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
 import { INVITE_LANGUAGES, invitePeople } from './accounts'
 import { managerAccountOf, syncAccessEnd } from './access'
-import { applyAssignments, applyPersonalChange, refreshManagers } from './sync'
+import { applyAssignments, applyPersonalChange } from './sync'
 import { storedWeeks } from './time'
 import { tellPerson } from './tell'
 import { createProposal, orgChangesNeedApproval, selfModeOf } from './proposals'
@@ -367,7 +367,6 @@ export const updatePerson = defineAction(
     if (input.account !== undefined && input.account !== person.account) {
       const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
       if (details) await ctx.db.collection('personalDetails').update(details.id, { person: input.account ?? null })
-      await refreshManagers(ctx)
     }
     await tellPerson(ctx, person.id, 'person', `person:${person.id}:${updated.version}`)
     return updated

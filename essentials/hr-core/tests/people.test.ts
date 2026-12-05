@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { day, hire, hr, people, settle, stateOf, today, unique } from './helpers'
+import { as, day, hire, hr, people, settle, stateOf, today, unique } from './helpers'
 import { accountStatusOf } from '../shared/accounts'
 
 type Overview = { person: { id: string; state: string }; employments: { id: string; state: string; previous: string | null; legalEntity: string; assignments: { id: string; validFrom: string; validTo: string | null; jobTitle: string | null; team: string | null }[] }[] }
@@ -171,6 +171,36 @@ describe('dated org assignments', () => {
     const made = await hire({ firstName: 'Ida', lastName: unique('Rhodes'), startDate: day(-20) })
     const [entry] = await hr.collection('orgAssignments').list({ where: { employment: made.id } })
     await expect(hr.action('removeAssignment', { entry: entry!.id })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('[S266] HR of a person links an Openbase account on their page and clears it again; the directory and who reads the employment follow', async () => {
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Konto GmbH') })
+    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Konto'), people: [people.member.id], legalEntities: [entity.id] })
+    // The environment outlives a run and other tests link the test accounts; the guest's holder lends it for this test and gets it back.
+    const [holder] = await hr.collection('employees').list({ where: { account: people.guest.id }, limit: 1 })
+    try {
+      if (holder) await hr.action('updatePerson', { employee: holder.id, account: null })
+      const made = await hire({ firstName: 'Konrad', lastName: unique('Konto'), legalEntity: entity.id, startDate: day(-10) })
+      await settle()
+      const member = as('member')
+      await member.action('updatePerson', { employee: made.employee, account: people.guest.id })
+      await settle()
+      expect((await hr.collection('employees').get(made.employee))?.account).toBe(people.guest.id)
+      expect((await hr.collection('employments').get(made.id))?.viewers).toContain(people.guest.id)
+      const [linked] = await hr.collection('directory').list({ where: { employee: made.employee }, limit: 1 })
+      expect(linked?.account).toBe(people.guest.id)
+
+      await member.action('updatePerson', { employee: made.employee, account: null })
+      await settle()
+      expect((await hr.collection('employees').get(made.employee))?.account ?? null).toBeNull()
+      expect((await hr.collection('employments').get(made.id))?.viewers ?? []).not.toContain(people.guest.id)
+      const [cleared] = await hr.collection('directory').list({ where: { employee: made.employee }, limit: 1 })
+      expect(cleared?.account ?? null).toBeNull()
+    } finally {
+      if (holder) await hr.action('updatePerson', { employee: holder.id, account: people.guest.id })
+      await hr.action('deleteHrTeam', { team: team.id })
+      await settle()
+    }
   })
 })
 

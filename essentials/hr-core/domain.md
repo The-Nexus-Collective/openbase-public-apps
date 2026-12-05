@@ -29,7 +29,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
 - **R11** Personal details (date of birth, private address, email and phone, emergency contact, national identifier) are visible only to the person and HR, also when another app reads what payroll needs of them through personal-details@1 (R102). The national identifier is a type and a value: the type follows the country of the person's legal entities (PESEL for Poland), a country without one shows none, and each type checks its value (PESEL: eleven digits, a real date of birth, the check digit). Apart from personal-details@1 it never reaches a contract, a count or an approval request, which only says it changed. Tax, social security, bank and pension numbers are Payroll data.
   - Enforced by: personalDetails.access, personalChanges.access, savePersonalDetails, personalDetails.nationalId
 - **R12** An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out. HR can later give such an account a mail address, which the person confirms with a mailed code on their phone; it becomes the work email.
-  - Enforced by: employees.unique(account), hire, inviteAccounts, createAccountWithoutMail, issueActivationCode, signOutPhones, addMailAddress
+  - Enforced by: employees.unique(account), hire, inviteAccounts, createAccountWithoutMail, issueActivationCode, signOutPhones, addMailAddress, updatePerson
 - **R13** A personnel number is unique within its legal entity. A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.
   - Enforced by: employments.unique(legalEntity,personnelNumber), hire, legalEntities.nextPersonnelNumber
 - **R14** Every employment belongs to a legal entity. When none is named, it belongs to the one running its location, otherwise to the default one, which HR Core creates when the workspace has none.
@@ -1872,6 +1872,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR notes the guest through the app, names a member instead, and an app and a member try
 - Then The list shows guest; a member is no guest, and the app and the member are refused
 - Covers: guestInvitedFor, listPeople
+
+### S266 (R12)
+
+- Given A person in a legal entity an HR team covers
+- When A member of that HR team links an Openbase account on the person’s page and later clears it
+- Then The account is saved and cleared; the directory and who reads the employment follow each time
+- Covers: updatePerson
 
 ## Shared data
 
