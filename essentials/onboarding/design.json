@@ -1049,6 +1049,14 @@
       "enforcedBy": [
         "runs.expire"
       ]
+    },
+    {
+      "id": "R30",
+      "text": "Steps finished at the same moment change their run and the mails waiting for them exactly once: every write a trigger makes reads the record again on a version conflict.",
+      "enforcedBy": [
+        "completeStep",
+        "closeRun"
+      ]
     }
   ],
   "scenarios": [
@@ -1581,6 +1589,28 @@
       "given": "two hires with runs",
       "when": "HR or the manager try to expire a run, and HR Core erases the second hire",
       "then": "expiring is refused to people; the second run is purged, the first stays closed"
+    },
+    {
+      "id": "S46",
+      "rule": "R30",
+      "covers": [
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a run of four steps and a mail waiting for all of them",
+      "when": "HR completes the four steps at the same moment",
+      "then": "the mail is sent and marked done once, the run closes exactly once, and no trigger run fails"
+    },
+    {
+      "id": "S47",
+      "rule": "R30",
+      "covers": [
+        "closeRun"
+      ],
+      "expect": "allowed",
+      "given": "a run of twelve open steps",
+      "when": "HR Core moves the start and HR closes the run, each changing every step at once",
+      "then": "the run is closed and no trigger run fails"
     }
   ],
   "answers": {},

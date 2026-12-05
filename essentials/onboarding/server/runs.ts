@@ -113,7 +113,7 @@ export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null
 }
 
 /** Does `work` again on a version conflict, up to three times: triggers of one run (steps done at once) may meet. */
-async function again<T>(work: () => Promise<T>): Promise<T> {
+export async function again<T>(work: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await work()
