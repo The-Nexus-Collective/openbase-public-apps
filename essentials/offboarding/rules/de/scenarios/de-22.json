@@ -1,0 +1,21 @@
+{
+  "id": "de-22",
+  "obligations": [
+    "OD29"
+  ],
+  "title": "Property comes back for every exit",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD29.property",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": false,
+      "byNotice": true,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": false
+    }
+  },
+  "expect": true
+}

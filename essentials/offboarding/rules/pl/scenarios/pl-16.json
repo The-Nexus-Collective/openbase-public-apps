@@ -1,0 +1,20 @@
+{
+  "id": "pl-16",
+  "obligations": [
+    "OP20"
+  ],
+  "title": "A trial contract of up to 2 weeks: 3 working days",
+  "fn": "noticePeriod",
+  "facts": {},
+  "input": {
+    "contractKind": "trial",
+    "served": "2027-01-04",
+    "trialEnd": "2027-01-13",
+    "on": "2027-01-08"
+  },
+  "expect": {
+    "n": 3,
+    "unit": "workingDays",
+    "end": "2027-01-13"
+  }
+}

@@ -6,11 +6,10 @@ import type { Consents, DismissalFacts, Hearing, StopCheck } from '../rules/offb
 import { offboardingPackFor } from '../rules/registry'
 import { DELIVERY, HEARING_ANSWERS, HEARING_KINDS, CONSENT_KINDS } from '../shared/offboarding'
 import { employmentOf, formats, nameOf, quietly } from './hr'
+import { BY_EMPLOYER } from './packs'
 import { conflict, invalid, notFound, requireHr, type Ctx } from './model'
 import { resyncSteps, stepsOf, toRunStep, today, updateRun, type RunRec } from './runs'
 
-/** Exit types and Polish modes in which the employer gives notice: only these need the stop checks. */
-const BY_EMPLOYER = new Set(['dismissal', 'notice-by-employer', 'without-notice-fault', 'without-notice-employer'])
 
 async function requireRun(ctx: Ctx, id: string): Promise<RunRec> {
   const run = await ctx.db.collection('runs').get(id)
@@ -35,6 +34,7 @@ export async function dismissalFacts(ctx: Ctx, run: RunRec, on: string): Promise
   const yesNo = (v: unknown) => (typeof v === 'boolean' ? v : null)
   return {
     byEmployer: BY_EMPLOYER.has(employment?.exitType ?? '') || BY_EMPLOYER.has(employment?.exitMode ?? ''),
+    contractKind: employment?.contractKind ?? null,
     worksCouncil: entity.worksCouncil,
     severeDisability: disability.status === 'ok' && typeof disability.result.severe === 'boolean' ? disability.result.severe : null,
     maternity: yesNo(p?.maternity),
@@ -54,17 +54,21 @@ export const stopChecks = defineAction(
   {
     title: 'Check a dismissal before it is sent',
     description:
-      'The stop checks of an offboarding before the dismissal is sent (OD19, OD20): the works council heard and its period passed, the authority’s consent where the person is severely disabled or protected by maternity or parental leave; and the blocking steps still open. Each check is ok, open (HR records what the law asks) or unknown (nobody could tell; HR states why the dismissal may go). Only when the employer gives notice. HR (offboarding) only; severe disability is asked of HR Core as the caller and needs HR Core’s personal-details right.',
+      'The stop checks of an offboarding before the dismissal is sent (OD19, OD20): the works council heard and its period passed, the authority’s consent where the person is severely disabled or protected by maternity or parental leave; in Poland the union consulted before a notice of an indefinite contract (OP19) and the notice period and its end (OP20); and the blocking steps still open. Each check is ok, open (HR records what the law asks) or unknown (nobody could tell; HR states why the dismissal may go). Only when the employer gives notice. HR (offboarding) only; severe disability is asked of HR Core as the caller and needs HR Core’s personal-details right.',
     effect: 'read',
     input: { run: f.string({ required: true, maxLength: 80 }), on: f.date({ description: 'The day the dismissal is to be sent; today when empty.' }) },
-    output: { checks: f.json({ required: true }), blocking: f.json({ required: true }), claimEnd: f.date() },
+    output: { checks: f.json({ required: true }), blocking: f.json({ required: true }), claimEnd: f.date(), noticePeriod: f.json({ description: 'Poland (OP20): { n, unit, end } of a notice received on the day; null elsewhere or when the contract kind is not known.' }) },
   },
   async (input, ctx) => {
     await requireHr(ctx)
     const run = await requireRun(ctx, input.run)
     const on = input.on ?? today()
     const { checks, blocking } = await checksOf(ctx, run, on)
-    return { checks, blocking, claimEnd: offboardingPackFor(run.country).claimEnd(on) }
+    const pack = offboardingPackFor(run.country)
+    const e = await employmentOf(ctx, run.employment)
+    const served = e?.seniorityDate ?? e?.startDate ?? null
+    const noticePeriod = served ? pack.noticePeriod({ contractKind: e?.contractKind ?? null, served, trialEnd: e?.contractEndDate ?? null, on }) : null
+    return { checks, blocking, claimEnd: pack.claimEnd(on), noticePeriod }
   },
 )
 

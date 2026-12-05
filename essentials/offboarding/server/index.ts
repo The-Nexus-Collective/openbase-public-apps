@@ -4,6 +4,7 @@ import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onLeaving, on
 import { addRunStep, applyTemplate, cancelRun, changeTemplate, closeRun, closeRuns, editRunStep, releaseRun, setNotice, startOffboarding, startOffboardings } from './manage'
 import { daily, digest, mailTimer } from './notices'
 import { recordConsent, recordDismissal, recordHearing, stopChecks } from './dismissal'
+import { countryRules, seedCountryPack } from './packs'
 import { documentDrawn, documentsOf, draftDocument, fileExitDocument, issueDocument, recordDelivery, saveDocument, seedDocuments } from './documents'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
@@ -35,6 +36,8 @@ export default createWorker(app, {
     fileExitDocument,
     recordDelivery,
     documentsOf,
+    seedCountryPack,
+    countryRules,
     closeRun,
     editRunStep,
     addRunStep,

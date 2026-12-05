@@ -12,7 +12,7 @@ const TONE = { ok: 'success', open: 'warning', unknown: 'danger' } as const
 /** The stop checks before "Dismissal sent" (OD19, OD20) and the record of the notice on paper (OD18). HR (offboarding) only. */
 export function DismissalSection({ run }: { run: RunView }) {
   const { t, date } = useT()
-  const res = useReadAction<{ checks: StopCheckView[]; blocking: string[]; claimEnd: string | null }>(app, 'stopChecks', { run: run.id }, { collections: ['runs', 'steps'] })
+  const res = useReadAction<{ checks: StopCheckView[]; blocking: string[]; claimEnd: string | null; noticePeriod: { n: number; unit: 'workingDays' | 'weeks' | 'months'; end: string } | null }>(app, 'stopChecks', { run: run.id }, { collections: ['runs', 'steps'] })
   const hearing = useAction(app, 'recordHearing')
   const consent = useAction(app, 'recordConsent')
   const send = useAction(app, 'recordDismissal')
@@ -22,12 +22,13 @@ export function DismissalSection({ run }: { run: RunView }) {
   const [d, setD] = useState({ signedOnPaper: Boolean(sent), sentOn: sent?.sentOn ?? '', how: sent?.how ?? 'handedOver', deliveredOn: sent?.deliveredOn ?? '' })
   const [reasons, setReasons] = useState<Record<string, string>>(sent?.reasons ?? {})
   const checks = res.data?.checks ?? []
-  const worksCouncil = checks.some((c) => c.code.endsWith('.worksCouncil'))
+  const worksCouncil = checks.some((c) => c.code.endsWith('.worksCouncil') || c.code.endsWith('.union'))
   return (
     <Section title={t('dismissal')} description={t('dismissalIntro')}>
       <Stack gap="md">
         {(res.data?.blocking.length ?? 0) > 0 && <Banner tone="warning" title={t('dismissalNotReady')}>{t('dismissalHint', { n: res.data?.blocking.length ?? 0 })}</Banner>}
         {checks.length === 0 && !res.loading && <Text tone="muted">{t('noStopChecks')}</Text>}
+        {res.data?.noticePeriod && <Text>{t('noticePeriodValue', { n: res.data.noticePeriod.n, unit: t(`noticeUnit_${res.data.noticePeriod.unit}` as Key), date: date(res.data.noticePeriod.end) })}</Text>}
         {checks.map((c) => (
           <Stack key={c.code} gap="xs">
             <Stack direction="horizontal" gap="sm" align="center">

@@ -1,0 +1,18 @@
+{
+  "id": "pl-22",
+  "obligations": [
+    "OP28"
+  ],
+  "title": "Shown on the last working day",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP28.nonCompete",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "lastWorkingDay",
+    "offset": 0,
+    "unit": "days"
+  }
+}

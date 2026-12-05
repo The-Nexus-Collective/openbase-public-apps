@@ -1,0 +1,21 @@
+{
+  "id": "pl-19",
+  "obligations": [
+    "OP25"
+  ],
+  "title": "A correction only when the person asks: HR decides",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP25.correction",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": true,
+      "byNotice": true,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": false
+    }
+  },
+  "expect": null
+}

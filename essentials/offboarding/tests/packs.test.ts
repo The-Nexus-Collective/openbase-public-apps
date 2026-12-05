@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { coverageProblems, matches, rulesState, tableProblems, type Obligation, type Scenario } from '../rules/core'
-import type { OffboardingPack } from '../rules/offboarding'
+import { addMonths, coverageProblems, matches, rulesState, tableProblems, type Obligation, type Scenario } from '../rules/core'
+import { legalKey, type ExitFacts, type OffboardingPack } from '../rules/offboarding'
 import { neutralPack } from '../rules/neutral'
 import { offboardingPackFor, PACKS } from '../rules/registry'
 import deObligations from '../rules/de/obligations.json'
 import plObligations from '../rules/pl/obligations.json'
-import { DOCUMENTS } from '../rules/registry'
+import { DOCUMENTS, HANDOVERS, LEGAL_STEPS } from '../rules/registry'
 import { LOCALES } from '../shared/offboarding'
 import { strings } from '../shared/strings'
 
@@ -16,12 +16,19 @@ const scenariosOf = (cc: string): Scenario[] =>
     .map(([, s]) => s)
 
 const OBLIGATIONS: Record<string, Obligation[]> = { de: deObligations as Obligation[], pl: plObligations as Obligation[] }
-const FUNCTIONS = ['stopChecks', 'claimEnd', 'documents', 'computed']
+const FUNCTIONS = ['stopChecks', 'claimEnd', 'documents', 'computed', 'applies', 'deadlineOf', 'noticePeriod']
 
 /** Calls the scenario's function with its input, as the app does when HR checks or records a dismissal. */
 function run(pack: OffboardingPack, s: Scenario): unknown {
   if (s.fn === 'stopChecks') return pack.stopChecks(s.input as Parameters<OffboardingPack['stopChecks']>[0])
   if (s.fn === 'claimEnd') return pack.claimEnd((s.input as { deliveredOn: string }).deliveredOn)
+  if (s.fn === 'noticePeriod') return pack.noticePeriod(s.input as Parameters<OffboardingPack['noticePeriod']>[0])
+  if (s.fn === 'applies' || s.fn === 'deadlineOf') {
+    const input = s.input as { step: string; on?: string; facts?: ExitFacts }
+    const step = pack.steps.find((x) => x.code === input.step)
+    if (!step) throw new Error(`no step ${input.step}`)
+    return s.fn === 'applies' ? pack.applies(step, input.facts as ExitFacts) : pack.deadlineOf(step, input.on ?? '2027-01-04')
+  }
   if (s.fn === 'computed') return pack.computed(s.input as Parameters<OffboardingPack['computed']>[0])
   if (s.fn === 'documents') {
     const doc = pack.documents.find((d) => d.kind === (s.input as { kind: string }).kind)
@@ -51,11 +58,33 @@ describe('country packs (O10)', () => {
         expect(tableProblems(pack)).toEqual([])
       })
 
+      it('every step reads a value valid on every day from the first day to two years ahead', () => {
+        for (let day = pack.firstDay; day <= addMonths('2026-12-05', 24); day = addMonths(day, 1)) {
+          for (const step of [...pack.steps, ...pack.handovers]) expect(() => pack.deadlineOf(step, day)).not.toThrow()
+        }
+      })
+
+      it('every legal step names an obligation of its list and has a unique code', () => {
+        const ids = new Set((OBLIGATIONS[cc] ?? []).map((o) => o.id))
+        for (const step of pack.steps) expect(ids.has(step.obligation), step.code).toBe(true)
+        expect(new Set(pack.steps.map((x) => x.code)).size).toBe(pack.steps.length)
+      })
+
       it('is shown as not reviewed until a lawyer reviewed it (CP1)', () => {
         expect(rulesState(pack, code)).toBe('not-reviewed')
       })
     })
   }
+
+  it('every legal step and its items are named in every language', () => {
+    for (const lang of LOCALES) {
+      const table = strings.table(lang) ?? {}
+      for (const step of [...LEGAL_STEPS, ...HANDOVERS]) {
+        expect(table[legalKey(step.code)], `${lang} ${step.code}`).toBeTruthy()
+        for (const item of step.items) expect(table[legalKey(step.code, item.key)], `${lang} ${step.code} ${item.key}`).toBeTruthy()
+      }
+    }
+  })
 
   it('every exit document has its title, field labels and texts in every language', () => {
     for (const lang of LOCALES) {

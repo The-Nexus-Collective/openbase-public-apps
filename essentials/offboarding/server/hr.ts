@@ -37,6 +37,8 @@ export type Employment = {
   manager: string | null
   dottedLineManager: string | null
   startDate: string | null
+  seniorityDate: string | null
+  contractEndDate: string | null
   exitDate: string | null
   lastWorkingDay: string | null
   exitType: string | null
@@ -64,6 +66,8 @@ export async function employmentOf(ctx: Ctx, ref: string): Promise<Employment | 
     manager: text(r.manager),
     dottedLineManager: text(r.dottedLineManager),
     startDate: text(r.startDate),
+    seniorityDate: text(r.seniorityDate),
+    contractEndDate: text(r.contractEndDate),
     exitDate: text(r.exitDate),
     lastWorkingDay: text(r.lastWorkingDay),
     exitType: text(r.exitType),

@@ -1,0 +1,21 @@
+{
+  "id": "de-16",
+  "obligations": [
+    "OD21"
+  ],
+  "title": "A termination agreement needs no job-seeking notice step",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD21.jobSeeking",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": false,
+      "byNotice": false,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": false
+    }
+  },
+  "expect": false
+}

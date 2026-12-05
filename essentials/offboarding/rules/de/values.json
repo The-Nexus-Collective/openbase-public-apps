@@ -35,6 +35,66 @@
       "basis": "law",
       "checked": "primary",
       "url": "https://www.gesetze-im-internet.de/betrvg/__102.html"
+    },
+    {
+      "key": "de.offboarding.OD21-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2 (2) S. 2 Nr. 3 SGB III: the employer should tell the person early that they must register as job-seeking; taken as the day of the notice",
+      "country": "DE",
+      "basis": "default",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_3/__2.html",
+      "note": "\"Early\" has no number of days; the notice day is our default."
+    },
+    {
+      "key": "de.offboarding.OD27-weeks",
+      "value": 4,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4a (5) S. 3 Nr. 3 AufenthG: tell the immigration authority within four weeks of learning that the employment ends early",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/aufenthg_2004/__4a.html"
+    },
+    {
+      "key": "de.offboarding.OD28-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (4) ArbMedVV: at the end of the employment the person gets a copy of their entries in the check-up register",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/arbmedvv/__3.html"
+    },
+    {
+      "key": "de.offboarding.OD29-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "No statute: papers and company property are handed back by the last working day (contract, §§ 667, 985 BGB)",
+      "country": "DE",
+      "basis": "default",
+      "checked": "not-verified"
+    },
+    {
+      "key": "de.offboarding.handover-deregistration-weeks",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 8 (1) DEÜV, § 28a (1) Nr. 2 SGB IV: the deregistration with the next payroll, at the latest six weeks after the end",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/de_v/__8.html"
     }
   ]
 }

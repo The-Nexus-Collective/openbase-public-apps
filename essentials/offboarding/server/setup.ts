@@ -23,6 +23,7 @@ import {
 import { ANCHORS, EXTRA_ROLES, KINDS, LOCALES, PLACEHOLDERS, type Kind } from '../shared/offboarding'
 import { strings } from '../shared/strings'
 import { conflict, invalid, isHr, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
+import { packsMissing, requiredFor } from './packs'
 
 /** Kinds HR may create; legal steps come only from a country pack (O10), exit documents and the reference step from the app (O12, O27). */
 const OWN_KINDS = KINDS.filter((k) => k !== 'legal' && k !== 'document' && k !== 'reference') as [Kind, ...Kind[]]
@@ -62,14 +63,19 @@ export async function loadSetup(ctx: Ctx) {
 
 /** The setup check of one template (§1.1), with the app's languages and placeholders. */
 export function problemsOf(template: Template, setup: Awaited<ReturnType<typeof loadSetup>>): Problem[] {
-  return checkTemplate({
-    template,
-    library: setup.library,
-    groups: setup.groups,
-    locales: LOCALES,
-    placeholders: new Set(PLACEHOLDERS),
-    dropped: setup.dropped.get(template.id),
-  })
+  const countries = [...new Set(template.rules.map((r) => r.country).filter((c): c is string => !!c))]
+  return [
+    ...checkTemplate({
+      template,
+      library: setup.library,
+      groups: setup.groups,
+      locales: LOCALES,
+      placeholders: new Set(PLACEHOLDERS),
+      required: requiredFor(countries, setup.library),
+      dropped: setup.dropped.get(template.id),
+    }),
+    ...packsMissing(countries, setup.library).map((country) => ({ code: 'ofb.pack.missing', template: template.id, data: { country } })),
+  ]
 }
 
 /** Problems that make a template unusable: they refuse the save. The rest (missing languages, empty groups) HR sees in the setup check. */

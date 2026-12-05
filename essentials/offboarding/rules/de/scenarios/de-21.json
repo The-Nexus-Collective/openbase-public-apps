@@ -1,0 +1,18 @@
+{
+  "id": "de-21",
+  "obligations": [
+    "OD28"
+  ],
+  "title": "The copy on the last working day",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD28.checkups",
+    "on": "2027-03-31"
+  },
+  "expect": {
+    "anchor": "lastWorkingDay",
+    "offset": 0,
+    "unit": "days"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "pl-17",
+  "obligations": [
+    "OP15"
+  ],
+  "title": "A foreigner’s early end is told to the authority",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP15.foreigner",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": true,
+      "byNotice": true,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": true
+    }
+  },
+  "expect": true
+}

@@ -4,7 +4,9 @@
     "title": "Dismissal and termination agreement in written form; three weeks to sue",
     "carriedBy": "pack",
     "functions": [
-      "claimEnd"
+      "claimEnd",
+      "applies",
+      "deadlineOf"
     ]
   },
   {
@@ -29,6 +31,60 @@
     "carriedBy": "pack",
     "functions": [
       "documents"
+    ]
+  },
+  {
+    "id": "OD21",
+    "title": "Told to register as job-seeking",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD24",
+    "title": "Arbeitsbescheinigung (BEA)",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data sends it; the hand-over step de.payroll.deregistration lets HR confirm it"
+  },
+  {
+    "id": "OD25",
+    "title": "Social insurance deregistration",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data deregisters; the hand-over step de.payroll.deregistration lets HR confirm it within six weeks"
+  },
+  {
+    "id": "OD26",
+    "title": "Tax at the end",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data closes the payroll account and sends the certificate; HR confirms it in the hand-over step"
+  },
+  {
+    "id": "OD27",
+    "title": "Immigration authority told within four weeks",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD28",
+    "title": "Copy of the check-up register, then deletion",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD29",
+    "title": "Papers and company property returned",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
     ]
   }
 ]

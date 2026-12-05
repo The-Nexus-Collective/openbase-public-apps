@@ -179,16 +179,22 @@ function GroupDialog({ draft, onClose }: { draft: { id?: string; name: Texts; me
 }
 
 
-/** Adds the steps that draw a country's exit documents (O12): DE leave certificate, PL work certificate and retention notice. */
-function ExitDocuments() {
+/** The countries' legal steps (O10), with the hand-overs and the exit documents, and whether a lawyer reviewed them (CP1). */
+function CountryPacks() {
   const { t } = useT()
-  const seed = useAction(app, 'seedDocuments')
+  const res = useReadAction<{ items: { country: string; state: string; steps: number; added: boolean }[] }>(app, 'countryRules', {}, { collections: ['library'] })
+  const seed = useAction(app, 'seedCountryPack')
+  const items = res.data?.items ?? []
+  const open = items.filter((i) => i.state === 'not-reviewed').map((i) => i.country)
   return (
-    <Section title={t('seedDocuments')} description={t('seedDocumentsHint')}>
-      <Stack direction="horizontal" gap="sm">
-        {(['DE', 'PL'] as const).map((c) => (
-          <Button key={c} variant="secondary" onPress={() => void attempt(t, () => seed.run({ country: c }))}>{c}</Button>
-        ))}
+    <Section title={t('seedPack')} description={t('seedPackHint')}>
+      <Stack gap="sm">
+        {open.length > 0 && <Banner tone="warning">{t('rulesNotReviewed', { countries: open.join(', ') })}</Banner>}
+        <Stack direction="horizontal" gap="sm">
+          {items.map((i) => (
+            <Button key={i.country} variant={i.added ? 'secondary' : 'primary'} onPress={() => void attempt(t, () => seed.run({ country: i.country }))}>{`${i.country} · ${t('steps', { count: i.steps })}`}</Button>
+          ))}
+        </Stack>
       </Stack>
     </Section>
   )
@@ -213,7 +219,7 @@ export function SetupPage() {
     <Page title={t('setup')} subtitle={t('setupHint')} icon="settings">
       <Stack gap="md">
         <Problems names={names} />
-        <ExitDocuments />
+        <CountryPacks />
         <Section title={t('templates')} actions={<Button variant="secondary" icon="plus" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>}>
           {sorted.length ? (
             <Table

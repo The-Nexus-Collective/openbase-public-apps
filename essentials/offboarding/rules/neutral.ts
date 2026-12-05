@@ -8,4 +8,9 @@ export const neutralPack: OffboardingPack = {
   claimEnd: () => null,
   documents: [],
   computed: () => ({}),
+  steps: [],
+  handovers: [],
+  noticePeriod: () => null,
+  deadlineOf: () => ({ anchor: 'exit', offset: 0, unit: 'days' }),
+  applies: () => false,
 }

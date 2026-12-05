@@ -1,0 +1,18 @@
+{
+  "id": "pl-11",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "Recorded on the day the notice is handed over",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP19.notice",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "notice",
+    "offset": 0,
+    "unit": "days"
+  }
+}

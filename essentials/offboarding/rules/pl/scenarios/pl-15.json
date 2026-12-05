@@ -1,0 +1,20 @@
+{
+  "id": "pl-15",
+  "obligations": [
+    "OP20"
+  ],
+  "title": "A 3-month trial contract: 2 weeks",
+  "fn": "noticePeriod",
+  "facts": {},
+  "input": {
+    "contractKind": "trial",
+    "served": "2027-01-04",
+    "trialEnd": "2027-04-03",
+    "on": "2027-02-10"
+  },
+  "expect": {
+    "n": 2,
+    "unit": "weeks",
+    "end": "2027-02-27"
+  }
+}

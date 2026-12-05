@@ -73,7 +73,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
           {values.workEmail && <Property label={t('workEmail')} value={values.workEmail} />}
           {step.legal && <Property label={t('legalStep')} value={step.legal} />}
         </Properties>
-        {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason}</Banner>}
+        {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason}</Banner>}
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
         {step.kind === 'document' && hr && <DocumentPanel step={step.id} />}
         {step.items.map((item) => (

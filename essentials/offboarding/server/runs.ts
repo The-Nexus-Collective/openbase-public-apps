@@ -23,6 +23,8 @@ import { employmentOf, exitOf, type Exit } from './hr'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { notifyHr } from './notices'
 import { loadSetup } from './setup'
+import { offboardingPackFor } from '../rules/registry'
+import { exitFacts, notApplying, stepByCode } from './packs'
 
 export type RunRec = Rec<'runs'>
 export type StepRec = Rec<'steps'>
@@ -212,7 +214,15 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
     late: 0,
   })
   const people = await peopleOf(ctx, { ...run, dottedLineManager: exit.dottedLineManager })
-  for (const [i, step] of copyTemplate(template, setup.library, anchors).entries()) await writeStep(ctx, run, step, i, people)
+  // A legal step whose condition the exit's facts rule out is kept as skipped with the reason (O10).
+  const pack = offboardingPackFor(exit.facts.country)
+  const facts = await exitFacts(ctx, exit.employment)
+  const steps = copyTemplate(template, setup.library, anchors).map((step): RunStep => {
+    const def = step.legal ? stepByCode.get(step.legal) : undefined
+    const reason = def ? notApplying(def, facts, pack) : null
+    return reason ? { ...step, state: 'skipped', reason } : step
+  })
+  for (const [i, step] of steps.entries()) await writeStep(ctx, run, step, i, people)
   return refreshRun(ctx, run.id)
 }
 

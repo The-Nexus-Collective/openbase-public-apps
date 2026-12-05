@@ -1,0 +1,21 @@
+{
+  "id": "pl-10",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "The employer’s notice is in writing, with the reason and the right to appeal",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP19.notice",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": true,
+      "byNotice": true,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": false
+    }
+  },
+  "expect": true
+}

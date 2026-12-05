@@ -2,7 +2,7 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { isDay, type Item, type Texts } from '../engine'
-import type { DocumentField, ExitDocument } from '../rules/offboarding'
+import type { DocumentField, ExitDocument, OffboardingPack } from '../rules/offboarding'
 import { DOCUMENTS, offboardingPackFor } from '../rules/registry'
 import { DOCUMENT_DELIVERY, DOCUMENT_LANGUAGE, LOCALES } from '../shared/offboarding'
 import { strings, type Key } from '../shared/strings'
@@ -146,19 +146,24 @@ export const seedDocuments = defineAction(
     await requireHr(ctx)
     const pack = offboardingPackFor(input.country)
     if (!pack.country || !pack.documents.length) throw invalid('country: one with exit documents (DE, PL)')
-    const rows = ctx.db.collection('library')
-    const mine = new Map((await listAll(ctx, 'library', { country: pack.country })).filter((r) => r.seed).map((r) => [r.seed as string, r]))
-    const out: Record<string, string> = {}
-    for (const doc of pack.documents) {
-      const name = strings.byLanguage(docText(doc.kind, 'title')) as Texts
-      const data = { kind: 'document' as const, name, items: [{ key: 'document', type: 'document', label: name, target: doc.kind }], country: pack.country, seed: `doc:${doc.kind}`, archived: false }
-      const had = mine.get(`doc:${doc.kind}`)
-      const saved = had ? await rows.update(had.id, data, { expectedVersion: had.version }) : await rows.insert(data)
-      out[doc.kind] = saved.id
-    }
-    return { steps: out }
+    return { steps: await seedDocumentSteps(ctx, pack) }
   },
 )
+
+/** The library steps that draw a pack's exit documents, added or brought up to date; answers their ids by document. */
+export async function seedDocumentSteps(ctx: Ctx, pack: OffboardingPack): Promise<Record<string, string>> {
+  const rows = ctx.db.collection('library')
+  const mine = new Map((await listAll(ctx, 'library', { country: pack.country ?? '' })).filter((r) => r.seed).map((r) => [r.seed as string, r]))
+  const out: Record<string, string> = {}
+  for (const doc of pack.documents) {
+    const name = strings.byLanguage(docText(doc.kind, 'title')) as Texts
+    const data = { kind: 'document' as const, name, items: [{ key: 'document', type: 'document', label: name, target: doc.kind }], country: pack.country, seed: `doc:${doc.kind}`, archived: false }
+    const had = mine.get(`doc:${doc.kind}`)
+    const saved = had ? await rows.update(had.id, data, { expectedVersion: had.version }) : await rows.insert(data)
+    out[doc.kind] = saved.id
+  }
+  return out
+}
 
 export const draftDocument = defineAction(
   app,

@@ -1,0 +1,21 @@
+{
+  "id": "pl-21",
+  "obligations": [
+    "OP28"
+  ],
+  "title": "Only where a non-compete was agreed: HR decides",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP28.nonCompete",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": true,
+      "byNotice": true,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": false
+    }
+  },
+  "expect": null
+}

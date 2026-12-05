@@ -1,0 +1,21 @@
+{
+  "id": "de-20",
+  "obligations": [
+    "OD28"
+  ],
+  "title": "Only some jobs have a check-up register: HR decides",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD28.checkups",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": true,
+      "byNotice": true,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": false
+    }
+  },
+  "expect": null
+}

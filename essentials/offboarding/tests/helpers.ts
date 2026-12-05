@@ -30,8 +30,8 @@ type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?
  */
 export async function hrCore(exits: ExitInput[]) {
   const { fakeHolder } = await import('@openbase/app-sdk/testing')
-  const worksCouncil = exits.some((e) => e.worksCouncil)
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', worksCouncil }, { name: 'Acme sp. z o.o.', country: 'PL' }, { name: 'Acme B.V.', country: 'NL' }] })
+  const council = (c: string) => exits.some((e) => e.worksCouncil && (e.country ?? 'DE') === c)
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', worksCouncil: council('DE') }, { name: 'Acme sp. z o.o.', country: 'PL', worksCouncil: council('PL') }, { name: 'Acme B.V.', country: 'NL' }] })
   const [de, pl, nl] = entities.refs as [string, string, string]
   const byCountry = { DE: de, PL: pl, NL: nl }
   await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })

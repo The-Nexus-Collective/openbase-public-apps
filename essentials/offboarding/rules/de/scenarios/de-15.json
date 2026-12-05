@@ -1,0 +1,18 @@
+{
+  "id": "de-15",
+  "obligations": [
+    "OD18"
+  ],
+  "title": "The three weeks count from the day the notice was received",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD18.claim",
+    "on": "2027-03-31"
+  },
+  "expect": {
+    "anchor": "notice",
+    "offset": 3,
+    "unit": "weeks"
+  }
+}

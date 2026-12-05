@@ -1,5 +1,5 @@
 import { createValues, type DatedValue } from '../core'
-import { periodEnd, type ExitDocument, type OffboardingPack, type StopCheck } from '../offboarding'
+import { packFunctions, periodEnd, type ExitDocument, type Handover, type LegalStep, type OffboardingPack, type StopCheck } from '../offboarding'
 import table from './values.json'
 
 /**
@@ -10,6 +10,23 @@ import table from './values.json'
  */
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
+
+const HR = [{ role: 'hr' as const }]
+const MANAGER = [{ role: 'manager' as const }]
+
+/** The legal steps of a German exit (OD18–OD29); OD19 and OD20 are stop checks, OD22 an exit document. */
+const STEPS: LegalStep[] = [
+  { code: 'de.OD18.claim', obligation: 'OD18', items: [{ key: 'noClaim', type: 'checkbox', required: true }, { key: 'claim', type: 'upload', file: 'correspondence' }], responsible: HR, deadline: { anchor: 'notice', offsetKey: 'de.offboarding.OD18-claim-weeks', unit: 'weeks' }, when: { fact: 'byEmployer', is: true } },
+  { code: 'de.OD21.jobSeeking', obligation: 'OD21', items: [{ key: 'toldOn', type: 'date', required: true }], responsible: HR, deadline: { anchor: 'notice', offsetKey: 'de.offboarding.OD21-days', unit: 'days' }, when: { fact: 'byNotice', is: true } },
+  { code: 'de.OD27.immigration', obligation: 'OD27', items: [{ key: 'toldOn', type: 'date', required: true }, { key: 'answer', type: 'upload', file: 'correspondence' }], responsible: HR, deadline: { anchor: 'notice', offsetKey: 'de.offboarding.OD27-weeks', unit: 'weeks' }, when: { fact: 'permit', is: true } },
+  { code: 'de.OD28.checkups', obligation: 'OD28', items: [{ key: 'copyHandedOver', type: 'checkbox', required: true }, { key: 'entriesDeleted', type: 'checkbox', required: true }], responsible: HR, deadline: { anchor: 'lastWorkingDay', offsetKey: 'de.offboarding.OD28-days', unit: 'days' }, when: { ask: true } },
+  { code: 'de.OD29.property', obligation: 'OD29', items: [{ key: 'returned', type: 'checkbox', required: true }, { key: 'items', type: 'textField' }, { key: 'damage', type: 'textField' }, { key: 'papersReturned', type: 'checkbox', required: true }], responsible: MANAGER, deadline: { anchor: 'lastWorkingDay', offsetKey: 'de.offboarding.OD29-days', unit: 'days' }, when: { always: true } },
+]
+
+/** Hand-over to Payroll data (OD24–OD26): the deregistration, the BEA and the tax certificate are payroll's; HR confirms them. */
+const HANDOVERS: Handover[] = [
+  { code: 'de.payroll.deregistration', obligations: ['OD24', 'OD25', 'OD26'], items: [{ key: 'confirmed', type: 'checkbox', required: true }], responsible: HR, deadline: { anchor: 'exit', offsetKey: 'de.offboarding.handover-deregistration-weeks', unit: 'weeks' } },
+]
 
 /**
  * OD22, § 6 (2) BUrlG: at the end the employer certifies the leave granted or paid in lieu in the current year, so
@@ -73,4 +90,9 @@ export const dePack: OffboardingPack = {
   claimEnd: (deliveredOn) => periodEnd(values, 'de.offboarding.OD18-claim-weeks', deliveredOn),
   documents: [LEAVE_CERTIFICATE],
   computed: () => ({}),
+  steps: STEPS,
+  handovers: HANDOVERS,
+  // § 622 BGB: HR Core's exit dialog shows the earliest end for German employments.
+  noticePeriod: () => null,
+  ...packFunctions(values),
 }

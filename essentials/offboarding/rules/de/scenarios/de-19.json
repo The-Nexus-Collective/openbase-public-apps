@@ -1,0 +1,18 @@
+{
+  "id": "de-19",
+  "obligations": [
+    "OD27"
+  ],
+  "title": "The immigration authority within four weeks",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD27.immigration",
+    "on": "2027-03-31"
+  },
+  "expect": {
+    "anchor": "notice",
+    "offset": 4,
+    "unit": "weeks"
+  }
+}

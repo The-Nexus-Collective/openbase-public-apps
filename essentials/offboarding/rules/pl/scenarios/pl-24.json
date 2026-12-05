@@ -1,0 +1,18 @@
+{
+  "id": "pl-24",
+  "obligations": [
+    "OP29"
+  ],
+  "title": "By the last working day",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP29.property",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "lastWorkingDay",
+    "offset": 0,
+    "unit": "days"
+  }
+}

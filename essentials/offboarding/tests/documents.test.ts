@@ -18,8 +18,8 @@ async function withDocuments(country: 'DE' | 'PL', leave: Record<string, unknown
     rules: [{ legalEntity: country === 'DE' ? core.de : core.pl }],
     steps: Object.entries(steps).map(([kind, step], i) => ({ key: kind.replace('.', '-'), step, responsible: [{ role: 'hr' }], deadline: { anchor: 'exit', offset: i, unit: 'days' } })),
   })
-  await core.employments.raise('leaving', core.refs[0]!)
-  await settle()
+  // Tests share one environment: the run gets this template by name, not by rule order.
+  await hr.action('startOffboarding', { employment: core.refs[0]!, template: t.id })
   const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
   const d = await hr.action<{ steps: { id: string; key: string; state: string }[] }>('getRun', { run: run!.id })
   return { core, run: run!, steps: d.steps, template: t.id, filing }

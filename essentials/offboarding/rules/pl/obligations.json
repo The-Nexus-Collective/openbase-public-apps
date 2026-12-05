@@ -23,5 +23,71 @@
       "computed",
       "documents"
     ]
+  },
+  {
+    "id": "OP15",
+    "title": "Foreigner: the authority told within 7 days",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP19",
+    "title": "Notice in writing with reason and appeal; the union consulted",
+    "carriedBy": "pack",
+    "functions": [
+      "stopChecks",
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP20",
+    "title": "Notice periods",
+    "carriedBy": "pack",
+    "functions": [
+      "noticePeriod"
+    ]
+  },
+  {
+    "id": "OP25",
+    "title": "Correction of the work certificate",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP27",
+    "title": "Leave in lieu at the end",
+    "carriedBy": "payroll-data",
+    "reason": "Leave gives the figure (exit), Payroll data pays it; HR confirms in the hand-over step"
+  },
+  {
+    "id": "OP28",
+    "title": "Non-compete after the employment",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP29",
+    "title": "Return of company property, never a condition of the certificate",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP32",
+    "title": "ZUS deregistration, final pay, PIT-11",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data does them; the hand-over step pl.payroll.deregistration lets HR confirm the ZUS deregistration within 7 days"
   }
 ]

@@ -1,0 +1,21 @@
+{
+  "id": "de-14",
+  "obligations": [
+    "OD18"
+  ],
+  "title": "After a dismissal HR watches the three weeks to sue",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD18.claim",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": true,
+      "byNotice": true,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": false
+    }
+  },
+  "expect": true
+}

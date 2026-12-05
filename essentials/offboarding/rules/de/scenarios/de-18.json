@@ -1,0 +1,21 @@
+{
+  "id": "de-18",
+  "obligations": [
+    "OD27"
+  ],
+  "title": "Whether a permit is needed is not known: HR decides",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD27.immigration",
+    "facts": {
+      "exit": "2027-03-31",
+      "byEmployer": true,
+      "byNotice": true,
+      "contractKind": "indefinite",
+      "relationship": "employee",
+      "permit": null
+    }
+  },
+  "expect": null
+}

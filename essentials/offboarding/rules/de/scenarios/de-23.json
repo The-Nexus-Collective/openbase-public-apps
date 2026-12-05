@@ -1,0 +1,18 @@
+{
+  "id": "de-23",
+  "obligations": [
+    "OD29"
+  ],
+  "title": "By the last working day",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD29.property",
+    "on": "2027-03-31"
+  },
+  "expect": {
+    "anchor": "lastWorkingDay",
+    "offset": 0,
+    "unit": "days"
+  }
+}

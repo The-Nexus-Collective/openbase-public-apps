@@ -1,0 +1,34 @@
+{
+  "id": "pl-09",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "The union has 5 days to object",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "contractKind": "indefinite",
+      "worksCouncil": true,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": {
+      "heardOn": "2027-01-04",
+      "kind": "ordinary",
+      "answer": "none",
+      "answerOn": null
+    },
+    "consents": {},
+    "on": "2027-01-09"
+  },
+  "expect": [
+    {
+      "code": "pl.OP19.union",
+      "state": "open",
+      "until": "2027-01-09"
+    }
+  ]
+}

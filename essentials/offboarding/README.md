@@ -149,8 +149,38 @@ A document step is done only by its document (or skipped by HR with a
 reason), and nothing else holds it back: the Polish certificate is issued on
 the last day whatever is still open (art. 97 § 1³ KP).
 
-Coming in the next steps of OPEN-204: the German and Polish legal steps and
-the reference step.
+## Legal steps of the country packs (O10, §16, §17)
+
+HR adds a country's pack under Setup (`seedCountryPack`): its legal steps,
+the hand-over to Payroll data, the steps every exit has and the exit
+documents join the library, named in every language, with a template for the
+country. Once they are in the library, a template for that country keeps
+every legal step that applies to every exit, or names a reason for leaving it
+out (the setup check).
+
+- **Germany**: the three weeks to sue after the notice (OD18, § 4 KSchG), the
+  job-seeking notice (OD21, § 2 SGB III), the immigration authority within
+  four weeks where a permit is needed (OD27), the check-up register (OD28),
+  papers and property back with any damage (OD29), the hand-over of
+  deregistration, BEA and tax certificate (OD24–OD26).
+- **Poland**: the employer's notice on paper with reason and appeal
+  instruction (OP19), the foreigner notice within 7 days (OP15), the
+  correction of the work certificate (OP25), the non-compete (OP28),
+  property back, never a condition of the certificate (OP29), the hand-over
+  of ZUS deregistration and final pay (OP27, OP32). Before an employer's
+  notice of an indefinite contract the union is consulted (5 days, a stop
+  check), and HR sees the notice period and its end (OP20: art. 34, 36 KP,
+  from HR Core's contract kind and seniority date; weeks end on a Saturday,
+  months on the month's last day).
+- **Every country**: the final meeting (manager), accounts in other systems
+  (HR, or an IT group HR names), the exit interview with a note only HR reads.
+
+When a run starts, a legal step whose fact rules it out (the employer gives
+no notice, no notice at all, no permit needed per HR Core's `workPermit`) is
+kept as skipped with the reason; a step whose fact is not known stays open
+for HR. Deadlines come from the dated values of the pack's `values.json`.
+
+Coming in the next step of OPEN-204: the reference step and the References app.
 
 ## Roles
 

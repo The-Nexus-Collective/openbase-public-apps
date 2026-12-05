@@ -1,3 +1,4 @@
+import type { Deadline, ItemType, Responsible } from '../engine/types'
 import type { Day, PackBase, Values } from './core'
 import { addDays, addMonths } from './core'
 
@@ -9,6 +10,8 @@ import { addDays, addMonths } from './core'
 export type DismissalFacts = {
   /** The employer gives notice (DE `exitType` dismissal). Other exits (resignation, agreement, end of term) need no stop check. */
   byEmployer: boolean
+  /** employment@1.contractKind: indefinite, fixed-term or trial (Poland's union consultation applies to indefinite contracts). */
+  contractKind?: string | null
   /** The legal entity has a works council (legal-entity@1, O18). */
   worksCouncil: boolean | null
   /** The person counts as severely disabled on the day (HR Core's `severeDisability`, never the degree). */
@@ -71,7 +74,65 @@ export type DocumentField = {
  */
 export type ExitDocument = { kind: string; obligation: string; category: FileCategory; part?: 'a' | 'b' | 'c' | 'd' | 'e'; fields: readonly DocumentField[]; texts: readonly string[] }
 
+/**
+ * What Offboarding knows about an exit when its run starts, for the conditions of legal steps. `null` means not
+ * known: the step is kept and HR decides (skips it with a reason, O10). Narrow yes/no facts only (O18).
+ */
+export type ExitFacts = {
+  exit: Day
+  /** The employer gives notice. */
+  byEmployer: boolean
+  /** The employment ends by a notice of either side (not an agreement, the end of a term or death). */
+  byNotice: boolean
+  contractKind: string | null
+  relationship: string | null
+  /** Needs a work or residence permit (HR Core's `workPermit`, never its kind). */
+  permit: boolean | null
+}
+
+export const FACT_KEYS = ['byEmployer', 'byNotice', 'permit'] as const
+export type FactKey = (typeof FACT_KEYS)[number]
+
+/** When a legal step applies: always, when a fact is true (or false), or `ask`: no fact tells it; HR decides per person. */
+export type Condition = { always: true } | { ask: true } | { fact: FactKey; is: boolean }
+
+/**
+ * One legal step of a pack (O10): a library step with its code, items, who is responsible, a deadline whose
+ * offset is a dated value, and the condition that turns it on. Names and item labels are strings of the app
+ * (`legal_<code>`, `legal_<code>_<item>`), in every language.
+ */
+export type LegalStep = {
+  /** `<country>.<obligation>.<name>`, e.g. `de.OD21.jobSeeking`. */
+  code: string
+  obligation: string
+  items: readonly { key: string; type: ItemType; required?: boolean; file?: FileCategory }[]
+  responsible: readonly Responsible[]
+  /** The offset is the dated value `offsetKey` on the run's exit; a step no law sets (a common step) names its `offset` itself. */
+  deadline: { anchor: 'exit' | 'lastWorkingDay' | 'notice'; offsetKey?: string; offset?: number; unit: 'days' | 'weeks' | 'months' | 'workingDays'; sign?: 1 | -1 }
+  blocks?: boolean
+  when: Condition
+  /** Written form needs paper and a wet signature (O11). */
+  form?: 'paper' | 'text'
+}
+
+/** A step a pack adds that is no legal duty of Offboarding itself: hand-overs to Payroll data. Not required in templates. */
+export type Handover = Omit<LegalStep, 'obligation' | 'when' | 'form'> & { obligations: readonly string[] }
+
+/** A notice period and the day it ends (Poland, OP20). */
+export type NoticePeriod = { n: number; unit: 'workingDays' | 'weeks' | 'months'; end: Day }
+
 export type OffboardingPack = PackBase & {
+  steps: readonly LegalStep[]
+  handovers: readonly Handover[]
+  /** The step's deadline with the offset valid on `on`. */
+  deadlineOf(step: Pick<LegalStep, 'deadline'>, on: Day): Deadline
+  /** Whether a step applies to an exit: true, false, or null when a fact is not known. */
+  applies(step: LegalStep, facts: ExitFacts): boolean | null
+  /**
+   * The notice period and its end for a notice received on `on` (OP20): null where the pack sets none (Germany's
+   * § 622 BGB is HR Core's exit dialog) or a fact is missing. `served` is the start of the counted service.
+   */
+  noticePeriod(input: { contractKind: string | null; served: Day; trialEnd: Day | null; on: Day }): NoticePeriod | null
   /** The exit documents of the country (DE leave certificate; PL work certificate and retention notice). */
   documents: readonly ExitDocument[]
   /** Values a document computes on the day it is drawn, e.g. the end of the retention period (OP26); empty where none. */
@@ -90,3 +151,34 @@ export function periodEnd(values: Values, key: string, from: Day): Day {
   if (unit === 'months') return addMonths(from, n)
   return addDays(from, n)
 }
+
+/** Deadlines and conditions read the same way in every pack. */
+export function packFunctions(values: Values): Pick<OffboardingPack, 'deadlineOf' | 'applies'> {
+  return {
+    deadlineOf(step, on) {
+      const n = step.deadline.offsetKey ? values.get<number>(step.deadline.offsetKey, on) : (step.deadline.offset ?? 0)
+      return { anchor: step.deadline.anchor, offset: (step.deadline.sign ?? 1) * n, unit: step.deadline.unit }
+    },
+    applies(step, facts) {
+      const w = step.when
+      if ('always' in w) return true
+      if ('ask' in w) return null
+      const v = facts[w.fact]
+      return v === null ? null : v === w.is
+    },
+  }
+}
+
+/** The string keys of a step's name and items. */
+export const legalKey = (code: string, item?: string) => `legal_${code.replace(/[.-]/g, '_')}${item ? `_${item}` : ''}`
+
+/**
+ * Steps every exit has whatever the country (§15.3): the final meeting, closing accounts in other systems (O17,
+ * IT through a group HR names), the exit interview with a note only HR reads (O16). No law sets their days, so they
+ * name a suggested offset HR changes in the template. Added to every country's template, never required.
+ */
+export const COMMON_STEPS: readonly Handover[] = [
+  { code: 'common.finalMeeting', obligations: [], items: [{ key: 'heldOn', type: 'date', required: true }, { key: 'notes', type: 'textField' }], responsible: [{ role: 'manager' }], deadline: { anchor: 'lastWorkingDay', offset: -3, unit: 'workingDays' } },
+  { code: 'common.accounts', obligations: [], items: [{ key: 'closed', type: 'checkbox', required: true }, { key: 'systems', type: 'textField' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'lastWorkingDay', offset: 0, unit: 'days' } },
+  { code: 'common.exitInterview', obligations: [], items: [{ key: 'heldOn', type: 'date', required: true }, { key: 'note', type: 'textField' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'lastWorkingDay', offset: -5, unit: 'workingDays' } },
+]

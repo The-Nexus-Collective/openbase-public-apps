@@ -1,0 +1,20 @@
+{
+  "id": "pl-12",
+  "obligations": [
+    "OP20"
+  ],
+  "title": "Employed 4 months: 2 weeks, ending on a Saturday",
+  "fn": "noticePeriod",
+  "facts": {},
+  "input": {
+    "contractKind": "indefinite",
+    "served": "2026-09-01",
+    "trialEnd": null,
+    "on": "2027-01-06"
+  },
+  "expect": {
+    "n": 2,
+    "unit": "weeks",
+    "end": "2027-01-23"
+  }
+}
