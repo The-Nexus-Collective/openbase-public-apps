@@ -1,5 +1,6 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
+import { cancelRepeats } from './added'
 import { eraseGuestAddress } from './guest-address'
 import { listAll, type Ctx } from './model'
 import { stepsOf, type RunRec } from './runs'
@@ -30,6 +31,7 @@ async function forgetRun(ctx: Ctx, run: RunRec): Promise<void> {
  */
 export async function forgetEmployee(ctx: Ctx, employee: string): Promise<number> {
   const runs = await listAll(ctx, 'runs', { employee })
+  for (const employment of new Set(runs.map((r) => r.employment))) await cancelRepeats(ctx, employment)
   for (const run of runs) await forgetRun(ctx, run)
   return runs.length
 }

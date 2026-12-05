@@ -44,6 +44,7 @@ export type RunView = {
   buddy: string | null
   mentor: string | null
   guest: boolean
+  repeat: boolean
   invitedAt: string | null
   values: Record<string, string | null>
   reason: string | null

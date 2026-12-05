@@ -1,6 +1,7 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { waitingFor, type Mail } from '../engine'
+import { cancelRepeats, followTerms, scheduleRepeat } from './added'
 import { listAll, type Ctx } from './model'
 import { finishMail } from './notices'
 import { endRun, refreshRun, startRun, stepsOf, syncRun, toRunStep, today } from './runs'
@@ -14,7 +15,10 @@ export const onHired = defineTrigger(app, { on: { contract: 'employment@1', even
 /** A moved start, a new manager or another job title reaches the open run (O8). */
 export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employment@1', event: 'changed' }, as: 'app', description: 'Moves deadlines and responsible people with the employment' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
-  for (const run of await listAll(ctx, 'runs', { employment: event.ref, state: 'open' })) await syncRun(ctx, run)
+  for (const run of await listAll(ctx, 'runs', { employment: event.ref, state: 'open' })) {
+    await syncRun(ctx, run)
+    await followTerms(ctx, run.id, run.terms)
+  }
 })
 
 /** The person got an account or another work email: their own steps and mails follow. */
@@ -26,6 +30,7 @@ export const onEmployeeChanged = defineTrigger(app, { on: { contract: 'employee@
 /** A hire withdrawn or an employment ended while its onboarding was open: the run is cancelled; done steps stay as evidence. */
 export const onEmploymentLeft = defineTrigger(app, { on: { contract: 'employment@1', event: 'left' }, as: 'app', description: 'Cancels the onboarding of an employment that ended' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
+  await cancelRepeats(ctx, event.ref)
   for (const run of await listAll(ctx, 'runs', { employment: event.ref, state: 'open' })) {
     await endRun(ctx, run, 'cancel', { closedBy: null, reason: 'employment-ended' })
   }
@@ -54,5 +59,7 @@ export async function afterStep(ctx: Ctx, runId: string): Promise<void> {
 export const onStepChanged = defineTrigger(app, { on: { collection: 'steps', event: 'updated' }, as: 'app', description: 'Keeps the onboarding’s progress and sends mails that wait for other steps' }, async (event, ctx) => {
   if (event.kind !== 'record') return
   const step = await ctx.db.collection('steps').get(event.recordId)
-  if (step) await afterStep(ctx, step.run)
+  if (!step) return
+  await afterStep(ctx, step.run)
+  await scheduleRepeat(ctx, step)
 })

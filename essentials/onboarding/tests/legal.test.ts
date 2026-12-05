@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { all, as, day, hr, hrCore, settle, unique } from './helpers'
+import { all, as, day, hr, hrCore, people, settle, unique } from './helpers'
 
 type StepView = { id: string; key: string; state: string; reason: string | null; legal: string | null; blocks: boolean; due: string | null }
 type Detail = { run: { id: string; state: string }; steps: StepView[]; blocking: string[]; legal: string[]; readyToStart: boolean }
@@ -86,6 +86,85 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
     expect(legalOf(d, 'de.OD7.idNotice')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:sector' })
     const calls = (await holder.calls()) as { action: string; input: Record<string, unknown> }[]
     expect(calls.find((c) => c.action === 'workPermit')?.input).toEqual({ employment, on: day(25) })
+    await settle()
+  })
+})
+
+describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD11, OP2)', () => {
+  const runOf = async (employment: string) => (await hr.collection('runs').list({ where: { employment }, limit: 5 }))[0]!
+
+  it('[S48] in a § 2a sector the statement of terms is signed on paper before the first work; elsewhere that step does not apply', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+    const inSector = await hrCore([{ start: day(25) }], { entity: { undeclaredWorkSector: true } })
+    await hr.action('startOnboarding', { employment: inSector.refs[0]!, template: seeded.template })
+    const d = await hr.action<Detail>('getRun', { run: (await runOf(inSector.refs[0]!)).id })
+    expect(legalOf(d, 'de.OD2.paper')).toMatchObject({ state: 'open', blocks: true })
+    expect(d.steps.some((s) => s.legal === 'de.OD3.change' || s.legal === 'de.OD8.repeat')).toBe(false)
+    const elsewhere = await hrCore([{ start: day(25) }], { entity: { undeclaredWorkSector: false } })
+    await hr.action('startOnboarding', { employment: elsewhere.refs[0]!, template: seeded.template })
+    const e = await hr.action<Detail>('getRun', { run: (await runOf(elsewhere.refs[0]!)).id })
+    expect(legalOf(e, 'de.OD2.paper')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:sector' })
+    await settle()
+  })
+
+  it('[S49] a term HR Core changes after the statement was handed over adds a step to hand over the change, due that day', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+    const core = await hrCore([{ start: day(25) }])
+    const employment = core.refs[0]!
+    await hr.action('startOnboarding', { employment, template: seeded.template })
+    const run = await runOf(employment)
+    const change = async (jobTitle: string) => {
+      const holder = await fakeHolder('employment@1', { records: [{ ...core.records[0]!, jobTitle }] })
+      await holder.raise('changed', employment)
+      await settle()
+      return hr.action<Detail>('getRun', { run: run.id })
+    }
+    expect((await change('Senior Engineer')).steps.some((s) => s.legal === 'de.OD3.change')).toBe(false)
+    await hr.action('completeStep', { step: legalOf(await hr.action<Detail>('getRun', { run: run.id }), 'de.OD1.first').id, answers: { handedOver: true, on: day(0) } })
+    await settle()
+    const d = await change('Lead Engineer')
+    expect(legalOf(d, 'de.OD3.change')).toMatchObject({ state: 'open', due: day(0) })
+    expect(d.steps.filter((s) => s.legal === 'de.OD3.change')).toHaveLength(1)
+  })
+
+  it('[S50] the yearly safety instruction falls due again a year after it was given: in the open run, or in a run of its own once the onboarding closed', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+    const core = await hrCore([{ start: day(-340) }])
+    const employment = core.refs[0]!
+    await hr.action('startOnboarding', { employment, template: seeded.template })
+    const run = await runOf(employment)
+    const detail = () => hr.action<Detail>('getRun', { run: run.id })
+    const yearAfter = (d: string) => {
+      const at = new Date(`${d}T00:00:00Z`)
+      at.setUTCMonth(at.getUTCMonth() + 12)
+      return at.toISOString().slice(0, 10)
+    }
+    await hr.action('completeStep', { step: legalOf(await detail(), 'de.OD8.instruction').id, answers: { on: day(-350), topics: 'Workplace, fire exits' } })
+    await settle()
+    expect(legalOf(await detail(), 'de.OD8.repeat')).toMatchObject({ state: 'open', due: yearAfter(day(-350)) })
+    // Given again and the onboarding closed before the repeat falls due: the next one comes in a run of its own.
+    await hr.action('completeStep', { step: legalOf(await detail(), 'de.OD8.repeat').id, answers: { on: day(-345), topics: 'Workplace, fire exits' } })
+    await hr.action('closeRun', { run: run.id, reason: 'Onboarding finished' })
+    await settle()
+    const again = (await hr.collection('runs').list({ where: { employment }, limit: 5 })).find((r) => r.repeat)!
+    expect(again).toMatchObject({ state: 'open', repeat: true, person: people.employee.id })
+    const d = await hr.action<Detail>('getRun', { run: again.id })
+    expect(d.steps.map((s) => [s.legal, s.state, s.due])).toEqual([['de.OD8.repeat', 'open', yearAfter(day(-345))]])
+    expect((await as('manager').action<Detail>('getRun', { run: again.id })).steps).toHaveLength(1)
+  })
+
+  it('[S51] a Polish fixed term beyond 33 months or three contracts needs the labour inspector notice; one within the limits does not', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'PL' })
+    const start = async (contracts: number, days: number) => {
+      const core = await hrCore([{ start: day(10), country: 'PL' }])
+      const employment = core.refs[0]!
+      await fakeHolder('employment@1', { records: [{ ...core.records[0]!, contractKind: 'fixed-term' }], answers: { fixedTerms: { result: { employment, contractKind: 'fixed-term', contracts, days } } } })
+      await hr.action('startOnboarding', { employment, template: seeded.template })
+      return legalOf(await hr.action<Detail>('getRun', { run: (await runOf(employment)).id }), 'pl.OP2.oip')
+    }
+    expect(await start(4, 700)).toMatchObject({ state: 'open' })
+    expect(await start(2, 1100)).toMatchObject({ state: 'open' })
+    expect(await start(2, 700)).toMatchObject({ state: 'skipped', reason: 'does-not-apply:beyondFixedTermLimits' })
     await settle()
   })
 })

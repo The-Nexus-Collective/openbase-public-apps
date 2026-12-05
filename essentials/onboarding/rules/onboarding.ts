@@ -24,9 +24,11 @@ export type HireFacts = {
   monitoring: boolean | null
   /** The person manages others (PL first periodic BHP training within 6 months). */
   leads: boolean | null
+  /** A fixed term beyond the pack's limits on fixed-term contracts with the same employer (PL art. 25¹ KP), from HR Core's `fixedTerms`. */
+  beyondFixedTermLimits: boolean | null
 }
 
-export const FACT_KEYS = ['fixedTerm', 'minor', 'foreigner', 'sector', 'foodWork', 'monitoring', 'leads'] as const
+export const FACT_KEYS = ['fixedTerm', 'minor', 'foreigner', 'sector', 'foodWork', 'monitoring', 'leads', 'beyondFixedTermLimits'] as const
 export type FactKey = (typeof FACT_KEYS)[number]
 
 /**
@@ -54,6 +56,16 @@ export type LegalStep = {
   when: Condition
   /** Written form needs paper and a wet signature, text form a receipt, `confirm` a read confirmation (O11). */
   form?: 'paper' | 'text' | 'confirm'
+  /**
+   * Not in templates: the app adds the step to the person's runs when it is due. `termsChanged`: HR Core changed an
+   * item of the statement of terms after it was handed over (OD3), due the day the change is recorded plus the
+   * offset. `repeat`: the step named by another step's `repeat` falls due again; its offset is the interval.
+   */
+  added?: 'termsChanged' | 'repeat'
+  /** For `termsChanged`: added only once one of these steps is done, the statement it changes handed over. */
+  onceDone?: readonly string[]
+  /** The `repeat` step that falls due again once this one is done, counted from the date item `from` (else the day it was done). */
+  repeat?: { step: string; from?: string }
 }
 
 /** HR Core's system categories of the personnel file (`employee@1` `file`). */
@@ -74,6 +86,8 @@ export type OnboardingPack = PackBase & {
   deadlineOf(step: Pick<LegalStep, 'deadline'>, on: Day): Deadline
   /** Whether a step applies to a hire: true, false, or null when a fact is not known. */
   applies(step: LegalStep, facts: HireFacts): boolean | null
+  /** The limits on fixed-term contracts with the same employer valid on `on`, when the country has them. */
+  fixedTermLimits?(on: Day): { contracts: number; months: number }
 }
 
 /** Deadlines and conditions read the same way in every pack. */

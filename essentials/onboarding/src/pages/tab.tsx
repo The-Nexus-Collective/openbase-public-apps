@@ -42,7 +42,7 @@ export function PersonTab({ object }: { object: SurfaceObject }) {
       {items.map(({ run, steps, readyToStart }) => (
         <Section key={run.id} title={run.start ? t('startsOn', { date: date(run.start) }) : t('onboarding')} actions={<Button variant="ghost" onPress={() => navigate(`/runs/${run.id}`)}>{t('open')}</Button>}>
           <Stack gap="sm">
-            {run.state === 'open' ? (!readyToStart && <Banner tone="warning" title={t('notReadyToStart')} />) : <Banner tone="info" title={t(`run_${run.state}` as Key)} />}
+            {run.state === 'open' ? (!readyToStart && !run.repeat && <Banner tone="warning" title={t('notReadyToStart')} />) : <Banner tone="info" title={t(`run_${run.state}` as Key)} />}
             <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />
             {hr && <GuestInvite run={run} />}
             <StepsTable steps={steps} />

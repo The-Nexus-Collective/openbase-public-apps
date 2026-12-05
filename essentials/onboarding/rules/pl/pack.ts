@@ -14,12 +14,11 @@ const values = createValues(VALUES)
 const HR = [{ role: 'hr' as const }]
 const MANAGER = [{ role: 'manager' as const }]
 const always = { always: true as const }
-const ask = { ask: true as const }
 const foreigner = { fact: 'foreigner' as const, is: true }
 
 const STEPS: LegalStep[] = [
   { code: 'pl.OP1.contract', obligation: 'OP1', items: [{ key: 'signed', type: 'checkbox', required: true }, { key: 'scan', type: 'upload', required: true, file: 'contract' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'pl.onboarding.OP1-before-days', unit: 'days', sign: -1 }, blocks: true, when: always, form: 'paper' },
-  { code: 'pl.OP2.oip', obligation: 'OP2', items: [{ key: 'notified', type: 'checkbox', required: true }, { key: 'on', type: 'date', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'pl.onboarding.OP2-oip-workdays', unit: 'workingDays' }, when: ask },
+  { code: 'pl.OP2.oip', obligation: 'OP2', items: [{ key: 'notified', type: 'checkbox', required: true }, { key: 'on', type: 'date', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'pl.onboarding.OP2-oip-workdays', unit: 'workingDays' }, when: { fact: 'beyondFixedTermLimits', is: true } },
   { code: 'pl.OP3.medical', obligation: 'OP3', items: [{ key: 'referral', type: 'checkbox', required: true }, { key: 'certificateOn', type: 'date', required: true }, { key: 'validUntil', type: 'date' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'pl.onboarding.OP3-before-days', unit: 'days', sign: -1 }, blocks: true, when: always },
   { code: 'pl.OP4.sanitary', obligation: 'OP4', items: [{ key: 'certificateOn', type: 'date', required: true }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'pl.onboarding.OP4-before-days', unit: 'days', sign: -1 }, blocks: true, when: { fact: 'foodWork', is: true } },
   { code: 'pl.OP5.bhp', obligation: 'OP5', items: [{ key: 'generalOn', type: 'date', required: true }, { key: 'jobOn', type: 'date' }, { key: 'card', type: 'upload', required: true, file: 'qualification', part: 'b' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'pl.onboarding.OP5-before-days', unit: 'days', sign: -1 }, blocks: true, when: always },
@@ -54,4 +53,5 @@ export const plPack: OnboardingPack = {
   steps: STEPS,
   handovers: HANDOVERS,
   ...packFunctions(values),
+  fixedTermLimits: (on) => ({ contracts: values.get<number>('pl.onboarding.OP2-max-contracts', on), months: values.get<number>('pl.onboarding.OP2-max-months', on) }),
 }

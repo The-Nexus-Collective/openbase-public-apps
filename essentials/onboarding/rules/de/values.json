@@ -37,6 +37,30 @@
       "url": "https://www.gesetze-im-internet.de/nachwg/__2.html"
     },
     {
+      "key": "de.onboarding.OD2-paper-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "country": "DE",
+      "source": "§ 2 (1) S. 2–4 NachwG with § 2a SchwarzArbG: in these sectors the statement is signed on paper; electronic form is excluded. The first items are due on the first working day",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/nachwg/__2.html"
+    },
+    {
+      "key": "de.onboarding.OD3-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "country": "DE",
+      "source": "§ 3 NachwG: a change of an essential term is stated in the same form at the latest on the day it takes effect; Onboarding counts from the day HR Core records it",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/nachwg/__3.html"
+    },
+    {
       "key": "de.onboarding.OD4-before-days",
       "value": 0,
       "unit": "days",
@@ -85,6 +109,18 @@
       "url": "https://www.gesetze-im-internet.de/arbschg/__12.html"
     },
     {
+      "key": "de.onboarding.OD8-repeat-months",
+      "value": 12,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "country": "DE",
+      "source": "§ 4 (1) DGUV Vorschrift 1: the instruction is repeated as needed, at least once a year, and documented",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://publikationen.dguv.de/regelwerk/dguv-vorschriften/1"
+    },
+    {
       "key": "de.onboarding.OD9-before-days",
       "value": 0,
       "unit": "days",
@@ -128,6 +164,18 @@
       "validUntil": null,
       "source": "§ 43 (1) IfSG: a health office certificate not older than three months at the first food work",
       "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/ifsg/__43.html"
+    },
+    {
+      "key": "de.onboarding.OD11-repeat-months",
+      "value": 24,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "country": "DE",
+      "source": "§ 43 (4) IfSG: the employer instructs after the start of the work and every two years, and documents it",
       "basis": "law",
       "checked": "primary",
       "url": "https://www.gesetze-im-internet.de/ifsg/__43.html"

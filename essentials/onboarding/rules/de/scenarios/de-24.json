@@ -1,0 +1,18 @@
+{
+  "id": "de-24",
+  "obligations": [
+    "OD8"
+  ],
+  "title": "The safety instruction is repeated every 12 months",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD8.repeat",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 12,
+    "unit": "months"
+  }
+}

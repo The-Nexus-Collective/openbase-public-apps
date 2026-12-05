@@ -1,0 +1,18 @@
+{
+  "id": "de-25",
+  "obligations": [
+    "OD11"
+  ],
+  "title": "The IfSG instruction is repeated every 24 months",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD11.repeat",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 24,
+    "unit": "months"
+  }
+}

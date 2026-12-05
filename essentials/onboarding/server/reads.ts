@@ -54,6 +54,7 @@ function runView(r: RunRec) {
     buddy: r.buddy ?? null,
     mentor: r.mentor ?? null,
     guest: Boolean(r.guest),
+    repeat: Boolean(r.repeat),
     invitedAt: r.invitedAt ?? null,
     values: r.values ?? {},
     reason: r.reason ?? null,
@@ -166,6 +167,9 @@ export const myTasks = defineAction(
   },
 )
 
+/** The longest text an action answers. */
+const CSV_LIMIT = 100_000
+
 const csvCell = (v: unknown) => {
   const raw = v === null || v === undefined ? '' : String(v)
   // A cell a spreadsheet would run as a formula is kept as text.
@@ -181,11 +185,17 @@ export const exportRuns = defineAction(
     api: true,
     effect: 'read',
     input: { state: f.enum(['open', 'closed', 'cancelled'] as const) },
-    output: { csv: f.string({ required: true }) },
+    output: { csv: f.text({ required: true, maxLength: CSV_LIMIT, description: 'The rows as CSV text with a header row, up to 100 000 characters; filter by state for more.' }) },
   },
   async (input, ctx) => {
     const runs = await listAll(ctx, 'runs', input.state ? { state: input.state } : {})
     const rows = [['name', 'start', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r); return [v.name, v.start, v.state, v.total, v.finished, v.late] })]
-    return { csv: rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n' }
+    let csv = ''
+    for (const r of rows) {
+      const line = r.map(csvCell).join(',') + '\n'
+      if (csv.length + line.length > CSV_LIMIT) break
+      csv += line
+    }
+    return { csv }
   },
 )

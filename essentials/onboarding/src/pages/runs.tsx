@@ -45,7 +45,7 @@ export function RunsPage() {
               { key: 'progress', label: t('progress'), width: 'sm' },
               { key: 'late', label: t('late'), width: 'sm' },
             ]}
-            rows={runs.map((r) => ({ id: r.id, name: r.guest && r.state === 'open' ? `${r.name} · ${t('guestTag')}` : r.name, start: r.start ? date(r.start) : '', progress: `${r.finished}/${r.total}`, late: r.late || '' }))}
+            rows={runs.map((r) => ({ id: r.id, name: [r.name, r.guest && r.state === 'open' ? t('guestTag') : null, r.repeat ? t('repeatTag') : null].filter(Boolean).join(' · '), start: r.start ? date(r.start) : '', progress: `${r.finished}/${r.total}`, late: r.late || '' }))}
             rowPath="/runs/{id}"
             onRowPress={(id) => navigate(`/runs/${id}`)}
           />
@@ -109,9 +109,9 @@ export function RunPage({ params }: { params: Record<string, string> }) {
   const { run } = d
   const mayName = hr || false
   return (
-    <Page title={run.name} subtitle={run.start ? t('startsOn', { date: date(run.start) }) : undefined} icon="clipboard-check">
+    <Page title={run.repeat ? `${run.name} · ${t('repeatTag')}` : run.name} subtitle={run.start ? t('startsOn', { date: date(run.start) }) : undefined} icon="clipboard-check">
       <Stack gap="md">
-        {run.state === 'open' && (d.readyToStart ? <Banner tone="success" title={t('readyToStart')} /> : <Banner tone="warning" title={t('notReadyToStart')}>{t('notReadyHint', { n: d.blocking.length })}</Banner>)}
+        {run.state === 'open' && !run.repeat && (d.readyToStart ? <Banner tone="success" title={t('readyToStart')} /> : <Banner tone="warning" title={t('notReadyToStart')}>{t('notReadyHint', { n: d.blocking.length })}</Banner>)}
         {run.state !== 'open' && <Banner tone="info" title={t(`run_${run.state}` as Key)}>{run.reason === 'employment-ended' ? t('endedReason') : (run.reason ?? '')}</Banner>}
         <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />
         {hr && <GuestInvite run={run} />}

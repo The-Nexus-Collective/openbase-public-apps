@@ -1,0 +1,25 @@
+{
+  "id": "de-20",
+  "obligations": [
+    "OD2"
+  ],
+  "title": "In a § 2a sector the statement is signed on paper",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD2.paper",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": true,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false,
+      "beyondFixedTermLimits": false
+    }
+  },
+  "expect": true
+}

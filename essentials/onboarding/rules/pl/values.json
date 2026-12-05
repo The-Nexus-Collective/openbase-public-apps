@@ -24,6 +24,28 @@
       "checked": "primary"
     },
     {
+      "key": "pl.onboarding.OP2-max-contracts",
+      "value": 3,
+      "unit": "count",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "country": "PL",
+      "source": "Art. 25¹ § 1 KP: at most three fixed-term contracts with the same employer; the fourth counts as indefinite from its start (§ 3)",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP2-max-months",
+      "value": 33,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "country": "PL",
+      "source": "Art. 25¹ § 1 KP: fixed-term employment with the same employer for at most 33 months in total; beyond it the employment counts as indefinite (§ 3), unless objective reasons apply and the labour inspector is told (§ 4–5)",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
       "key": "pl.onboarding.OP3-before-days",
       "value": 0,
       "unit": "days",

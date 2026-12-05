@@ -378,6 +378,17 @@
           "type": "datetime",
           "label": "Invited as a guest",
           "description": "When HR last invited the person as a guest (O3)."
+        },
+        "terms": {
+          "type": "string",
+          "maxLength": 16,
+          "label": "Terms seen",
+          "description": "A fingerprint of the statement items HR Core gave last, to see a change (OD3); never the items themselves."
+        },
+        "repeat": {
+          "type": "boolean",
+          "label": "Repeat",
+          "description": "A run the app started for a legal step that falls due again after the onboarding closed (OD8, OD11)."
         }
       }
     },
@@ -1057,6 +1068,27 @@
         "completeStep",
         "closeRun"
       ]
+    },
+    {
+      "id": "R31",
+      "text": "A legal step follows the facts HR Core gives at the start (O10, O18): a § 2a sector asks for the statement of terms on paper (OD2); a Polish fixed term beyond 33 months or three contracts with the same employer, counted from HR Core's fixedTerms, asks for the labour inspector notice (OP2). Without the fact, HR decides.",
+      "enforcedBy": [
+        "startOnboarding"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "Once the statement of terms is handed over, a term HR Core changes while the onboarding is open adds one step to hand over the change in the same form, due the day it is recorded (OD3). Onboarding keeps only a fingerprint of the terms, never the terms.",
+      "enforcedBy": [
+        "completeStep"
+      ]
+    },
+    {
+      "id": "R33",
+      "text": "A legal step the law repeats (the safety instruction yearly, OD8; the IfSG instruction every two years, OD11) falls due again the interval after the day it was given: in the open run, or in a run of its own once the onboarding closed. It stops when the employment ends or the person's records go (O20).",
+      "enforcedBy": [
+        "completeStep"
+      ]
     }
   ],
   "scenarios": [
@@ -1611,6 +1643,50 @@
       "given": "a run of twelve open steps",
       "when": "HR Core moves the start and HR closes the run, each changing every step at once",
       "then": "the run is closed and no trigger run fails"
+    },
+    {
+      "id": "S48",
+      "rule": "R31",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a German hire in a legal entity of a § 2a sector, and one outside such a sector",
+      "when": "HR starts their onboardings from the German pack",
+      "then": "the first gets the blocking paper statement step; for the second it is skipped with the reason"
+    },
+    {
+      "id": "S49",
+      "rule": "R32",
+      "covers": [
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a German run whose statement of terms was handed over",
+      "when": "HR Core changes the job title",
+      "then": "one step to hand over the change is added, due today; a change before the statement was handed over adds none"
+    },
+    {
+      "id": "S50",
+      "rule": "R33",
+      "covers": [
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a German run whose safety instruction was given almost a year ago",
+      "when": "the manager's instruction is recorded, then given again and the onboarding closed",
+      "then": "the yearly repeat joins the open run, and the next one comes in a run of its own, due a year after it was given"
+    },
+    {
+      "id": "S51",
+      "rule": "R31",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "Polish fixed-term hires with four contracts, with 1100 days, and with two contracts of 700 days",
+      "when": "HR starts their onboardings from the Polish pack",
+      "then": "the first two get the labour inspector notice; the third has it skipped with the reason"
     }
   ],
   "answers": {},

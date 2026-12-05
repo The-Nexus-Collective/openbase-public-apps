@@ -27,6 +27,8 @@ const engine = engineCollections({
     supervisor: f.person({ label: 'Manager', description: 'The manager’s account, from employment@1.manager.' }),
     guest: f.boolean({ label: 'Guest', description: 'The person is a guest of the workspace before the start (O3): HR invited them at their private email; HR Core’s Turn into employee makes them a member.' }),
     invitedAt: f.datetime({ label: 'Invited as a guest', description: 'When HR last invited the person as a guest (O3).' }),
+    terms: f.string({ maxLength: 16, label: 'Terms seen', description: 'A fingerprint of the statement items HR Core gave last, to see a change (OD3); never the items themselves.' }),
+    repeat: f.boolean({ label: 'Repeat', description: 'A run the app started for a legal step that falls due again after the onboarding closed (OD8, OD11).' }),
   },
 })
 

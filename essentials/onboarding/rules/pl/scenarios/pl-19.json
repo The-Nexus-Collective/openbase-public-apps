@@ -1,0 +1,25 @@
+{
+  "id": "pl-19",
+  "obligations": [
+    "OP2"
+  ],
+  "title": "A fixed term within the limits needs no report",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP2.oip",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": true,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false,
+      "beyondFixedTermLimits": false
+    }
+  },
+  "expect": false
+}

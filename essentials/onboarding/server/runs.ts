@@ -232,6 +232,7 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
     supervisor: hire.manager,
     buddy: null,
     mentor: null,
+    terms: hire.employment.terms,
   }
   const run = await ctx.db.collection('runs').insert({ ...base, readers: readersOf(base), state: 'open', total: 0, finished: 0, late: 0 })
   const people = await peopleOf(ctx, { ...run, dottedLineManager: hire.dottedLineManager })
@@ -261,7 +262,7 @@ export async function syncRun(ctx: Ctx, run: RunRec): Promise<void> {
   // A guest invited before the start stays the person until HR Core names their account (O3); then the account,
   // which Turn into employee makes of the same guest.
   const person = hire.employee.account ?? run.person ?? null
-  const next = { person, guest: await isGuest(ctx, person), supervisor: hire.manager, anchors, facts: hire.facts as RunFacts, values: hire.values, name: hire.employee.name.slice(0, 300) }
+  const next = { person, guest: await isGuest(ctx, person), supervisor: hire.manager, anchors, facts: hire.facts as RunFacts, values: hire.values, name: hire.employee.name.slice(0, 300), terms: hire.employment.terms }
   const updated = await updateRun(ctx, run.id, (fresh) => ({ ...next, readers: readersOf({ ...fresh, ...next }) }))
   if (!updated) return
   // The copy of the private email lives only while the person is a guest (Till, 2026-12-05).

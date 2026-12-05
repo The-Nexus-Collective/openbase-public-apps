@@ -1,0 +1,18 @@
+{
+  "id": "de-21",
+  "obligations": [
+    "OD2"
+  ],
+  "title": "The paper statement is due on the first working day",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD2.paper",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "firstWork",
+    "offset": 0,
+    "unit": "days"
+  }
+}

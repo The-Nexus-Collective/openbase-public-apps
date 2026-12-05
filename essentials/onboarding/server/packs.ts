@@ -39,7 +39,7 @@ export function requiredFor(countries: readonly string[], library: ReadonlyMap<s
   const byCode = new Map([...library.values()].filter((s) => s.legal && !s.archived).map((s) => [s.legal as string, s.id]))
   return countries.flatMap((c) =>
     onboardingPackFor(c)
-      .steps.filter((s) => 'always' in s.when)
+      .steps.filter((s) => 'always' in s.when && !s.added)
       .flatMap((s) => (byCode.has(s.code) ? [{ step: byCode.get(s.code) as string, code: s.code }] : [])),
   )
 }
@@ -76,7 +76,8 @@ export const seedCountryPack = defineAction(
       ids.set(step.code, saved.id)
     }
     const on = today()
-    const steps = [...pack.steps, ...pack.handovers].map((s) => ({ key: s.code.replace(/\./g, '-'), step: ids.get(s.code) as string, responsible: [...s.responsible], deadline: pack.deadlineOf(s, on), ...(s.blocks ? { blocks: true } : {}) }))
+    // Steps the app adds itself when they fall due (OD3, repeats) are in the library only, never in the template.
+    const steps = [...pack.steps.filter((s) => !s.added), ...pack.handovers].map((s) => ({ key: s.code.replace(/\./g, '-'), step: ids.get(s.code) as string, responsible: [...s.responsible], deadline: pack.deadlineOf(s, on), ...(s.blocks ? { blocks: true } : {}) }))
     const templates = ctx.db.collection('templates')
     const name = strings.byLanguage(`packTemplate_${code}` as Key)
     const all = await listAll(ctx, 'templates')
@@ -107,7 +108,8 @@ export const countryRules = defineAction(
  * The narrow facts the legal steps' conditions read when a run starts (O18), each a yes or no from HR Core:
  * a fixed term (a contract end, or the contract kind), whether the person is under 18 on the start (`ageBands`,
  * never the birth date), whether they need a work or residence permit (`workPermit`, never its kind), whether the
- * legal entity is in a § 2a SchwarzArbG sector. A fact HR Core does not give stays unknown, and HR decides the step.
+ * legal entity is in a § 2a SchwarzArbG sector, and whether a fixed term goes beyond the pack's limits on fixed-term
+contracts (`fixedTerms`, counts only). A fact HR Core does not give stays unknown, and HR decides the step.
  */
 export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | 'startDate' | 'relationship' | 'contractEndDate' | 'contractKind' | 'legalEntity'>): Promise<HireFacts> {
   const start = employment.startDate
@@ -123,7 +125,16 @@ export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | '
   const entity = employment.legalEntity ? await quietly(() => formats(ctx).get(employment.legalEntity as string), null) : null
   const sector = typeof entity?.undeclaredWorkSector === 'boolean' ? entity.undeclaredWorkSector : null
   const fixedTerm = !!employment.contractEndDate || employment.contractKind === 'fixed-term'
-  return { start: start ?? today(), relationship: employment.relationship, fixedTerm, minor, foreigner, sector, foodWork: null, monitoring: null, leads: null }
+  const limits = onboardingPackFor(typeof entity?.country === 'string' ? entity.country : null).fixedTermLimits?.(start ?? today())
+  let beyondFixedTermLimits: boolean | null = fixedTerm ? null : false
+  if (fixedTerm && limits) {
+    const terms = await call('fixedTerms', { employment: employment.ref })
+    const contracts = terms.status === 'ok' ? terms.result.contracts : undefined
+    const days = terms.status === 'ok' ? terms.result.days : undefined
+    // HR Core gives the total length in days only, so the months limit is counted in average days (365.25 / 12).
+    if (typeof contracts === 'number' && typeof days === 'number') beyondFixedTermLimits = contracts > limits.contracts || days > Math.floor((limits.months * 365.25) / 12)
+  }
+  return { start: start ?? today(), relationship: employment.relationship, fixedTerm, minor, foreigner, sector, foodWork: null, monitoring: null, leads: null, beyondFixedTermLimits }
 }
 
 /** Why a legal step does not apply, as a reason code a screen shows in the reader's language. */

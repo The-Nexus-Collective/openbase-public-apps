@@ -11,14 +11,20 @@
   {
     "id": "OD2",
     "title": "Form of the statement: text form with receipt, paper in § 2a sectors",
-    "carriedBy": "hr-core",
-    "reason": "HR Core writes and files the statement with a receipt request (R80); the sector flag is HR Core's O18 fact. Onboarding's OD1 steps keep the receipt"
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
   },
   {
     "id": "OD3",
-    "title": "Changes to the terms in the same form",
-    "carriedBy": "hr-core",
-    "reason": "HR Core records changes; a task on a change notice is a later step"
+    "title": "Changes to the terms in the same form, at the latest when they take effect",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
   },
   {
     "id": "OD4",

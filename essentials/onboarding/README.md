@@ -112,11 +112,29 @@ starts, a step whose fact rules it out is kept as skipped with the reason.
 The facts are HR Core's yes-or-no answers, never the values behind them: a
 fixed term (a contract end or `contractKind`), under 18 on the start
 (`ageBands`), a work or residence permit needed (`workPermit`), the legal
-entity in a § 2a sector (`undeclaredWorkSector`). A step whose fact HR Core
-does not give (food work, monitoring, leading others, or no answer) stays
-open and HR decides. Uploads into a Polish file name their part where it is
-not the category's default (BHP certificates in part B). Not reviewed by a lawyer yet: HR
-sees that (CP1).
+entity in a § 2a sector (`undeclaredWorkSector`, which also asks for the
+statement on paper, OD2), and for Poland a fixed term beyond 33 months or
+three contracts with the same employer (`fixedTerms`, counted against the
+pack's dated limits; then the labour inspector notice applies, OP2). A step
+whose fact HR Core does not give (food work, monitoring, leading others, or
+no answer) stays open and HR decides. Uploads into a Polish file name their
+part where it is not the category's default (BHP certificates in part B).
+Not reviewed by a lawyer yet: HR sees that (CP1).
+
+Some legal steps are never in a template; the app adds them when they fall
+due (`added` in the pack, `server/added.ts`):
+
+- **A changed term** (OD3): the run keeps a fingerprint of the statement
+  items `employment@1` carries (never the items). Once one of the statement
+  steps (OD1) is done, a change HR Core reports adds one step to hand over
+  the change in the same form, due that day. Pay and working time are not on
+  `employment@1`; HR Core's statement covers their changes.
+- **Repeats** (OD8 yearly, OD11 every two years): when the step is done, a
+  timer counts the interval from the day it was given. Thirty days before
+  the repeat is due, it joins the employment's open run, or a run of its own
+  (`repeat`, shown as "repeat") that closes once its step is done; doing it
+  sets the next one. Repeats stop when the employment ends or the person's
+  records go.
 
 ## Hand-offs
 

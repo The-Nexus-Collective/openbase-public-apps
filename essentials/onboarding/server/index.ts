@@ -5,6 +5,7 @@ import { addRunStep, applyTemplate, changeTemplate, closeRun, closeRuns, editRun
 import { fileUploads, recordPreviousLeave } from './handoffs'
 import { inviteAsGuest } from './guest'
 import { onEmployeeErased, onEmployeeReduced } from './retention'
+import { repeatTimer } from './added'
 import { daily, digest, mailTimer } from './notices'
 import { countryRules, seedCountryPack } from './packs'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
@@ -49,5 +50,5 @@ export default createWorker(app, {
     countryRules,
     inviteAsGuest,
   },
-  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased },
+  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer },
 })
