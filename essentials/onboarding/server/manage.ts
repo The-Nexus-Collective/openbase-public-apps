@@ -5,7 +5,7 @@ import { copyStep, dueDate, legalOpen, parseDeadline, parseResponsible, resolveR
 import { ANCHORS, EXTRA_ROLES } from '../shared/onboarding'
 import { conflict, forbidden, invalid, isHr, isPerson, notFound, requireHr, type Ctx } from './model'
 import { loadSetup } from './setup'
-import { peopleOf, readersOf, refreshRun, scheduleMail, startRun, stepsOf, syncRun, toRunStep, updateRun, writeStep, type RunRec } from './runs'
+import { endRun, peopleOf, readersOf, refreshRun, scheduleMail, startRun, stepsOf, syncRun, toRunStep, updateRun, writeStep, type RunRec } from './runs'
 
 async function requireRun(ctx: Ctx, id: string): Promise<RunRec> {
   const run = await ctx.db.collection('runs').get(id)
@@ -46,8 +46,7 @@ export const closeRun = defineAction(
     const legal = legalOpen((await stepsOf(ctx, run.id)).map(toRunStep))
     const reason = input.reason?.trim() || null
     if (legal.length && !reason) throw invalid('Legal steps are still open: say why the run closes without them', legal)
-    for (const s of await stepsOf(ctx, run.id)) await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${s.id}` })
-    return { id: (await ctx.db.collection('runs').transition(run.id, 'close', { expectedVersion: run.version, data: { closedAt: new Date().toISOString(), closedBy: ctx.user.id, reason } })).id }
+    return { id: (await endRun(ctx, run, 'close', { closedBy: ctx.user.id, reason })).id }
   },
 )
 
@@ -277,8 +276,7 @@ export const closeRuns = defineAction(
         refused.push(id)
         continue
       }
-      for (const s of await stepsOf(ctx, run.id)) await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${s.id}` })
-      await ctx.db.collection('runs').transition(run.id, 'close', { expectedVersion: run.version, data: { closedAt: new Date().toISOString(), closedBy: ctx.user.id, reason } })
+      await endRun(ctx, run, 'close', { closedBy: ctx.user.id, reason })
       closed.push(id)
     }
     return { closed, refused }

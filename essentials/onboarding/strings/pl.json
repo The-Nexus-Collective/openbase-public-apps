@@ -308,5 +308,11 @@
   "sendToLeave": "Przekaż do Urlopów",
   "previousLeave": "Urlop udzielony w tym roku przez poprzedniego pracodawcę (dni)",
   "onDemandUsed": "Wykorzystany urlop na żądanie (Polska)",
-  "childcareUsed": "Wykorzystane dni z art. 188 (Polska)"
+  "childcareUsed": "Wykorzystane dni z art. 188 (Polska)",
+  "inviteGuest": "Zaproś jako gościa",
+  "inviteGuestHint": "Przed rozpoczęciem pracy nowa osoba widzi swój onboarding i wykonuje własne kroki jako gość, zaproszona na prywatny adres e-mail zapisany w HR Core. Gdy HR Core uczyni ją pracownikiem, stanie się członkiem.",
+  "guestSince": "Gość przed rozpoczęciem pracy, zaproszony {date}",
+  "guestInvited": "Zaproszono jako gościa",
+  "inviteAgain": "Zaproś ponownie",
+  "guestTag": "gość"
 }

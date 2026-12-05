@@ -23,6 +23,8 @@ const engine = engineCollections({
     buddy: f.person({ label: 'Buddy', description: 'Shown to the new hire and in the welcome; may be responsible for steps; no HR Core rights, never an approver (O6).' }),
     mentor: f.person({ label: 'Mentor', description: 'As the buddy (O6).' }),
     supervisor: f.person({ label: 'Manager', description: 'The manager’s account, from employment@1.manager.' }),
+    guest: f.boolean({ label: 'Guest', description: 'The person is a guest of the workspace before the start (O3): HR invited them at their private email; HR Core’s Turn into employee makes them a member.' }),
+    invitedAt: f.datetime({ label: 'Invited as a guest', description: 'When HR last invited the person as a guest (O3).' }),
   },
 })
 

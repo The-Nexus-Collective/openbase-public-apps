@@ -304,5 +304,11 @@
   "sendToLeave": "Send til Fravær",
   "previousLeave": "Ferie forrige arbeidsgiver ga i år (dager)",
   "onDemandUsed": "Brukte dager etter krav (Polen)",
-  "childcareUsed": "Brukte dager etter art. 188 (Polen)"
+  "childcareUsed": "Brukte dager etter art. 188 (Polen)",
+  "inviteGuest": "Inviter som gjest",
+  "inviteGuestHint": "Før oppstart ser den nyansatte onboardingen sin og gjør sine egne steg som gjest, invitert til den private e-postadressen i HR Core. Når HR Core gjør personen til ansatt, blir hen medlem.",
+  "guestSince": "Gjest før oppstart, invitert {date}",
+  "guestInvited": "Invitert som gjest",
+  "inviteAgain": "Inviter igjen",
+  "guestTag": "gjest"
 }

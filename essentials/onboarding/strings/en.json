@@ -304,5 +304,11 @@
   "sendToLeave": "Send to Leave",
   "previousLeave": "Leave the previous employer granted this year (days)",
   "onDemandUsed": "On-demand days used (Poland)",
-  "childcareUsed": "Art. 188 days used (Poland)"
+  "childcareUsed": "Art. 188 days used (Poland)",
+  "inviteGuest": "Invite as a guest",
+  "inviteGuestHint": "Before the start, the new hire sees their onboarding and does their own steps as a guest, invited at the private email HR Core holds. Once HR Core turns them into an employee, they are a member.",
+  "guestSince": "Guest before the start, invited on {date}",
+  "guestInvited": "Invited as a guest",
+  "inviteAgain": "Invite again",
+  "guestTag": "guest"
 }

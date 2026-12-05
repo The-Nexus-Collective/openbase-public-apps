@@ -3,9 +3,9 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Banner, Button, EmptyState, Progress, Section, Select, Stack, useNavigate, type SurfaceObject } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
-import { attempt, useT } from '../i18n'
+import { attempt, useAccess, useT } from '../i18n'
 import type { RunDetail } from '../views'
-import { StepsTable } from './runs'
+import { GuestInvite, StepsTable } from './runs'
 
 /** The Onboarding tab on HR Core's person page (ADR 0010): the person's runs the reader may see. */
 /** HR starts an onboarding for an employment without one, with a template or the one its rules pick (§7.2). */
@@ -30,6 +30,7 @@ function Start({ employment, startDate }: { employment: string; startDate: strin
 /** The Onboarding tab on HR Core's person page (ADR 0010): the person's runs the reader may see. */
 export function PersonTab({ object }: { object: SurfaceObject }) {
   const { t, date } = useT()
+  const { hr } = useAccess()
   const navigate = useNavigate()
   const res = useReadAction<{ items: RunDetail[]; startable: { ref: string; startDate: string | null }[] }>(app, 'runsOf', object.ref ? { employee: object.ref } : null, { collections: ['runs', 'steps'] })
   const items = res.data?.items ?? []
@@ -43,6 +44,7 @@ export function PersonTab({ object }: { object: SurfaceObject }) {
           <Stack gap="sm">
             {run.state === 'open' ? (!readyToStart && <Banner tone="warning" title={t('notReadyToStart')} />) : <Banner tone="info" title={t(`run_${run.state}` as Key)} />}
             <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />
+            {hr && <GuestInvite run={run} />}
             <StepsTable steps={steps} />
           </Stack>
         </Section>

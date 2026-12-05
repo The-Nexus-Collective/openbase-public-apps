@@ -53,6 +53,8 @@ function runView(r: RunRec) {
     supervisor: r.supervisor ?? null,
     buddy: r.buddy ?? null,
     mentor: r.mentor ?? null,
+    guest: Boolean(r.guest),
+    invitedAt: r.invitedAt ?? null,
     values: r.values ?? {},
     reason: r.reason ?? null,
     closedAt: r.closedAt ?? null,

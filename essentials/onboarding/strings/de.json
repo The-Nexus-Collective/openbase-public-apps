@@ -304,5 +304,11 @@
   "sendToLeave": "An Urlaub übergeben",
   "previousLeave": "Vom vorigen Arbeitgeber in diesem Jahr gewährter Urlaub (Tage)",
   "onDemandUsed": "Genutzte Urlaubstage auf Verlangen (Polen)",
-  "childcareUsed": "Genutzte Tage nach Art. 188 (Polen)"
+  "childcareUsed": "Genutzte Tage nach Art. 188 (Polen)",
+  "inviteGuest": "Als Gast einladen",
+  "inviteGuestHint": "Vor dem Start sieht die neue Person ihr Onboarding und erledigt ihre eigenen Schritte als Gast, eingeladen an die private E-Mail-Adresse aus HR Core. Sobald HR Core sie zur Mitarbeiterin oder zum Mitarbeiter macht, ist sie Mitglied.",
+  "guestSince": "Gast vor dem Start, eingeladen am {date}",
+  "guestInvited": "Als Gast eingeladen",
+  "inviteAgain": "Erneut einladen",
+  "guestTag": "Gast"
 }

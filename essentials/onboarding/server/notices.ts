@@ -25,6 +25,16 @@ export function mailIn(mail: Mail, values: Record<string, unknown>, lang: string
 }
 
 /**
+ * Where a mail to the new hire goes, and in which language: the work email HR Core holds, in their language once they
+ * have an account or a guest account, before that in English. The one place Onboarding reaches the address: a guest
+ * before the start gets the same, since Onboarding keeps no copy of the private email (O22).
+ */
+export async function personAddress(ctx: Ctx, run: { person?: string | null }, values: Record<string, unknown>): Promise<{ address: string | null; lang: string }> {
+  const who = run.person ? await ctx.people.get(run.person) : null
+  return { address: typeof values.workEmail === 'string' && values.workEmail ? values.workEmail : null, lang: who?.locale ?? 'en' }
+}
+
+/**
  * Sends a mail step (§3). The new hire gets a mail at the work email HR Core
  * holds, in their language once they have an account, before that in English.
  * Everyone else named gets it as a notification in their language: the app
@@ -40,8 +50,7 @@ export async function sendStepMail(ctx: Ctx, step: StepRec, run: { person?: stri
   let mailed = 0
   let problem: string | null = null
   if (mail.to.some((r) => r.role === 'person')) {
-    const address = typeof values.workEmail === 'string' ? values.workEmail : null
-    const lang = run.person ? ((await ctx.people.get(run.person))?.locale ?? 'en') : 'en'
+    const { address, lang } = await personAddress(ctx, run, values)
     if (!address) problem = 'no-address'
     else {
       const m = mailIn(mail, values, lang)

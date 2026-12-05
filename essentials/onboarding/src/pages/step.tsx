@@ -53,6 +53,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
   const send = useAction(app, 'sendMail')
   const upload = useAction(app, 'attachUpload')
   const file = useAction(app, 'fileUploads')
+  const invite = useAction(app, 'inviteAsGuest')
   const { hr } = useAccess()
   const [draft, setDraft] = useState<Record<string, string | boolean | null>>({})
   const step = res.data?.step
@@ -74,6 +75,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         </Properties>
         {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason}</Banner>}
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
+        {step.kind === 'guest' && !locked && <Text>{t('inviteGuestHint')}</Text>}
         {step.items.map((item) => (
           <ItemField
             key={item.key}
@@ -90,7 +92,9 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         )}
         {!locked && (
           <Stack direction="horizontal" gap="sm">
-            {step.mailMode === 'manual' ? (
+            {step.kind === 'guest' && hr ? (
+              <Button variant="primary" icon="send" onPress={() => void attempt(t, () => invite.run({ run: step.run }))}>{t('inviteGuest')}</Button>
+            ) : step.mailMode === 'manual' ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => send.run({ step: step.id }))}>{t('sendMail')}</Button>
             ) : (
               <Button variant="primary" onPress={() => void attempt(t, async () => { await complete.run({ step: step.id, answers: draft }); setDraft({}) })}>{t('complete')}</Button>

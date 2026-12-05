@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, Dialog, EmptyState, Page, PersonSelect, Progress, Section, SegmentedControl, Stack, Table, Text, TextField, saveFileDialog, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Dialog, EmptyState, Page, PersonSelect, Progress, Section, SegmentedControl, Stack, Table, Text, TextField, notify, saveFileDialog, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
@@ -45,7 +45,7 @@ export function RunsPage() {
               { key: 'progress', label: t('progress'), width: 'sm' },
               { key: 'late', label: t('late'), width: 'sm' },
             ]}
-            rows={runs.map((r) => ({ id: r.id, name: r.name, start: r.start ? date(r.start) : '', progress: `${r.finished}/${r.total}`, late: r.late || '' }))}
+            rows={runs.map((r) => ({ id: r.id, name: r.guest && r.state === 'open' ? `${r.name} · ${t('guestTag')}` : r.name, start: r.start ? date(r.start) : '', progress: `${r.finished}/${r.total}`, late: r.late || '' }))}
             rowPath="/runs/{id}"
             onRowPress={(id) => navigate(`/runs/${id}`)}
           />
@@ -76,6 +76,26 @@ export function StepsTable({ steps }: { steps: StepView[] }) {
   )
 }
 
+/** HR invites the new hire as a guest of their run before the start (O3); a guest run says since when. */
+export function GuestInvite({ run }: { run: Pick<RunView, 'id' | 'state' | 'person' | 'guest' | 'invitedAt'> }) {
+  const { t, date } = useT()
+  const invite = useAction(app, 'inviteAsGuest')
+  if (run.state !== 'open' || (run.person && !run.guest)) return null
+  const press = () => void attempt(t, async () => { await invite.run({ run: run.id }); void notify({ message: t('guestInvited'), tone: 'success' }) })
+  return run.guest ? (
+    <Banner tone="info" title={run.invitedAt ? t('guestSince', { date: date(run.invitedAt.slice(0, 10)) }) : t('guestInvited')}>
+      <Button variant="ghost" icon="send" onPress={press}>{t('inviteAgain')}</Button>
+    </Banner>
+  ) : (
+    <Banner tone="neutral" title={t('inviteGuest')}>
+      <Stack gap="sm">
+        <Text>{t('inviteGuestHint')}</Text>
+        <Button variant="secondary" icon="send" onPress={press}>{t('inviteGuest')}</Button>
+      </Stack>
+    </Banner>
+  )
+}
+
 export function RunPage({ params }: { params: Record<string, string> }) {
   const { t, date } = useT()
   const { hr } = useAccess()
@@ -94,6 +114,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
         {run.state === 'open' && (d.readyToStart ? <Banner tone="success" title={t('readyToStart')} /> : <Banner tone="warning" title={t('notReadyToStart')}>{t('notReadyHint', { n: d.blocking.length })}</Banner>)}
         {run.state !== 'open' && <Banner tone="info" title={t(`run_${run.state}` as Key)}>{run.reason === 'employment-ended' ? t('endedReason') : (run.reason ?? '')}</Banner>}
         <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />
+        {hr && <GuestInvite run={run} />}
         <Section title={t('people')}>
           <Stack gap="sm">
             {(mayName || run.supervisor) && (

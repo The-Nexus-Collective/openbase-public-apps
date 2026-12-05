@@ -63,8 +63,8 @@ the same file.
   with their due days from the start, the first working day (weekends
   skipped) or the hire, and the people their roles stand for. One open run
   per employment; a rehire is a new employment and a new run.
-- **Who sees what** (O5, O19): HR (onboarding) everything; the new hire,
-  their manager, buddy and mentor the run (`readers`); responsible people
+- **Who sees what** (O5, O19): HR (onboarding) everything; the new hire (as
+  a guest before the start), their manager, buddy and mentor the run (`readers`); responsible people
   their steps with the copied values they need; the new hire never HR's own
   steps; nobody else anything. Only HR closes or cancels a run.
 - **Changes** (O8): HR Core's `changed` moves open deadlines and gives the
@@ -119,7 +119,30 @@ sees that (CP1).
   the new hire enters their payroll data in Payroll data itself, as its own
   proposals, and confirms it here; HR confirms the registrations.
 
-Coming in the next step of OPEN-203: the time before the start as a guest (O3).
+## Before the start: the guest (O3)
+
+- **The invite** (`inviteAsGuest`): HR presses "Invite as a guest" on the
+  run, the tab or a guest-invitation step. Onboarding reads the private email
+  from HR Core's `employee@1` `privateEmail` as that HR person (O22), uses it
+  once for `ctx.people.inviteGuest` on the run and keeps no copy; the OS's
+  guest record holds it as the sign-in email. The guest becomes the run's
+  person (`guest` on the run), HR Core hears who it is (`guestInvited`), and
+  open guest-invitation steps are done. Only for someone without an account.
+- **What the guest sees**: their run and the steps they are responsible for,
+  with their uploads; nothing else of the workspace. Data for HR Core waits
+  until they join (O4).
+- **Joining**: when HR Core names the person's account (its Turn into
+  employee), `employee@1` `changed` makes that account the run's person and
+  the guest loses access.
+- **Mails to the guest**: not yet. Mails to the new hire go to the work email
+  HR Core holds, guest or not; `personAddress` in `server/notices.ts` is the
+  one place the address is read, so a decision on mails to the private email
+  changes only that.
+- **When a run closes or is cancelled** (O5), the access it gave ends first
+  (runs are final once closed): the guest, buddy, mentor and the people and
+  teams of its steps lose it; the member new hire and the manager keep the
+  run, HR everything. The retention of runs (O20) waits for an HR Core event
+  when a person's record is reduced.
 
 ## Roles
 

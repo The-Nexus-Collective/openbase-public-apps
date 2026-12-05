@@ -27,6 +27,13 @@ export async function quietly<T>(work: () => Promise<T>, empty: T): Promise<T> {
   }
 }
 
+/** Whether a person named on a run is a guest of the workspace (O3), not a member. */
+export async function isGuest(ctx: Ctx, person: string | null | undefined): Promise<boolean> {
+  if (!person) return false
+  const who = await quietly(() => ctx.people.get(person), null)
+  return who?.role === 'guest'
+}
+
 export type Employment = {
   ref: string
   employee: string | null

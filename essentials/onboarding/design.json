@@ -356,6 +356,16 @@
           "type": "person",
           "label": "Manager",
           "description": "The manager’s account, from employment@1.manager."
+        },
+        "guest": {
+          "type": "boolean",
+          "label": "Guest",
+          "description": "The person is a guest of the workspace before the start (O3): HR invited them at their private email; HR Core’s Turn into employee makes them a member."
+        },
+        "invitedAt": {
+          "type": "datetime",
+          "label": "Invited as a guest",
+          "description": "When HR last invited the person as a guest (O3)."
         }
       }
     },
@@ -717,6 +727,10 @@
     "recordPreviousLeave": {
       "effect": "write",
       "description": "Records the previous employer's leave figures in Leave for the employment. HR (onboarding) with Leave's HR right."
+    },
+    "inviteAsGuest": {
+      "effect": "write",
+      "description": "Invites the new hire as a guest of their run before the start at the private email HR Core gives (read once, kept nowhere), names the guest on the run and tells HR Core. HR (onboarding), in an action they run."
     }
   },
   "contracts": {
@@ -942,6 +956,32 @@
       "text": "The packs' payroll hand-over steps are the new hire's own (entered in Payroll data, O4) and HR's (registrations confirmed); they are not legal steps.",
       "enforcedBy": [
         "seedCountryPack",
+        "completeStep"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "Before the start the new hire may be a guest of their own run (O3): only HR invites, only someone without an account, at the private email HR Core gives (O22), which Onboarding keeps nowhere; HR Core is told who the guest is.",
+      "enforcedBy": [
+        "inviteAsGuest"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "A guest sees their own run and does the steps they are responsible for, never other steps; once HR Core names the person's account, that account is the person and the guest sees nothing.",
+      "enforcedBy": [
+        "inviteAsGuest",
+        "getRun",
+        "getStep",
+        "completeStep"
+      ]
+    },
+    {
+      "id": "R27",
+      "text": "When a run closes or is cancelled the access it gave ends (O5): the guest, buddy, mentor and the people of its steps lose it; the member new hire and the manager keep the run.",
+      "enforcedBy": [
+        "closeRun",
+        "closeRuns",
         "completeStep"
       ]
     }
@@ -1340,6 +1380,64 @@
       "given": "the German pack and a run",
       "when": "the new hire completes the payroll data step and HR the registrations",
       "then": "the payroll step is the new hire's, a general step whose item points to Payroll data, and both steps are done"
+    },
+    {
+      "id": "S34",
+      "rule": "R25",
+      "covers": [
+        "inviteAsGuest"
+      ],
+      "expect": "allowed",
+      "given": "a hire without an account and HR Core holding a private email",
+      "when": "HR invites the new hire as a guest",
+      "then": "the guest is the run's person, HR Core hears who the guest is, the invitation step is done and no copy of the address is stored"
+    },
+    {
+      "id": "S35",
+      "rule": "R25",
+      "covers": [
+        "inviteAsGuest"
+      ],
+      "expect": "refused",
+      "given": "a run, a hire with an account and a hire without a private email",
+      "when": "the manager or a guest invites, or HR invites the member or the hire without a private email",
+      "then": "each is refused and the run stays without a guest"
+    },
+    {
+      "id": "S36",
+      "rule": "R26",
+      "covers": [
+        "getRun",
+        "getStep",
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a run with the new hire invited as a guest",
+      "when": "the guest opens the run, their tasks and HR's step, and completes their step and the manager's",
+      "then": "they see the run and complete their own step; HR's and the manager's steps are not found"
+    },
+    {
+      "id": "S37",
+      "rule": "R26",
+      "covers": [
+        "getRun"
+      ],
+      "expect": "allowed",
+      "given": "a guest run",
+      "when": "HR Core names the person's account",
+      "then": "the account is the run's person, no longer a guest, and the guest no longer finds the run"
+    },
+    {
+      "id": "S38",
+      "rule": "R27",
+      "covers": [
+        "closeRun",
+        "inviteAsGuest"
+      ],
+      "expect": "refused",
+      "given": "a guest run with a buddy",
+      "when": "HR closes it and invites again",
+      "then": "the guest and the buddy no longer find it, the manager does, steps keep only the manager as reader, and the invite is refused"
     }
   ],
   "answers": {},

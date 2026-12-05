@@ -20,7 +20,7 @@ import {
   type Texts,
 } from '../engine'
 import { onboardingPackFor } from '../rules/registry'
-import { hireOf, type Hire } from './hr'
+import { hireOf, isGuest, type Hire } from './hr'
 import { hireFacts, notApplying, stepByCode } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { loadSetup } from './setup'
@@ -106,9 +106,56 @@ export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null
   const updated = await updateRun(ctx, runId, (run) => (run.total === p.total && run.finished === p.done + p.skipped && run.late === p.late ? null : { total: p.total, finished: p.done + p.skipped, late: p.late }))
   if (!updated) return null
   if (updated.state === 'open' && p.total > 0 && p.open === 0) {
-    return ctx.db.collection('runs').transition(updated.id, 'close', { expectedVersion: updated.version, data: { closedAt: new Date().toISOString(), closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null } })
+    return endRun(ctx, updated, 'close', { closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null })
   }
   return updated
+}
+
+/** Does `work` again on a version conflict, up to three times: triggers of one run (steps done at once) may meet. */
+async function again<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await work()
+    } catch (err) {
+      if (!(err instanceof OpenBaseError && err.status === 409) || attempt >= 2) throw err
+    }
+  }
+}
+
+/**
+ * Ends the access a run gave before it closes (O5): the guest, the buddy and mentor no longer see it, the people and
+ * teams responsible for its steps no longer see those steps. The new hire as a member keeps their run and the steps
+ * they did; the manager keeps their report's run. HR sees everything as before. Answers the run as it is now.
+ */
+export async function endAccess(ctx: Ctx, run: RunRec): Promise<RunRec> {
+  const guest = Boolean(run.guest) || (await isGuest(ctx, run.person))
+  const keep = { person: guest ? null : (run.person ?? null), supervisor: run.supervisor ?? null }
+  const readers = readersOf(keep)
+  const stepReaders = stepReadersOf({ ...keep, readers })
+  for (const { id } of await stepsOf(ctx, run.id)) {
+    await again(async () => {
+      const s = await ctx.db.collection('steps').get(id)
+      if (!s) return
+      const people = (s.people ?? []).filter((p) => p === keep.person)
+      if (JSON.stringify([s.people ?? [], s.teams ?? [], s.readers ?? []]) === JSON.stringify([people, [], stepReaders])) return
+      await ctx.db.collection('steps').update(s.id, { people, teams: [], readers: stepReaders }, { expectedVersion: s.version })
+    })
+  }
+  return (await updateRun(ctx, run.id, (fresh) => (JSON.stringify(fresh.readers ?? []) === JSON.stringify(readers) ? null : { readers }))) ?? run
+}
+
+/**
+ * Closes or cancels a run: final, so it never changes again; its mail timers stop and its access ends first. Nothing
+ * when another trigger closed it in the meantime. Answers the run as it is now.
+ */
+export async function endRun(ctx: Ctx, run: RunRec, transition: 'close' | 'cancel', data: { closedBy: string | null; reason: string | null }): Promise<RunRec> {
+  for (const s of await stepsOf(ctx, run.id)) await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${s.id}` })
+  return again(async () => {
+    const fresh = await ctx.db.collection('runs').get(run.id)
+    if (!fresh || fresh.state !== 'open') return fresh ?? run
+    const ready = await endAccess(ctx, fresh)
+    return ctx.db.collection('runs').transition(ready.id, transition, { expectedVersion: ready.version, data: { closedAt: new Date().toISOString(), ...data } })
+  })
 }
 
 /** Writes one copied step of a run with the people its roles stand for. */
@@ -209,7 +256,10 @@ export async function syncRun(ctx: Ctx, run: RunRec): Promise<void> {
   const hire = await hireOf(ctx, run.employment, String((run.anchors as Anchors | null)?.hired ?? today()))
   if (!hire) return
   const anchors = hire.anchors
-  const next = { person: hire.employee.account ?? run.person ?? null, supervisor: hire.manager, anchors, facts: hire.facts as RunFacts, values: hire.values, name: hire.employee.name.slice(0, 300) }
+  // A guest invited before the start stays the person until HR Core names their account (O3); then the account,
+  // which Turn into employee makes of the same guest.
+  const person = hire.employee.account ?? run.person ?? null
+  const next = { person, guest: await isGuest(ctx, person), supervisor: hire.manager, anchors, facts: hire.facts as RunFacts, values: hire.values, name: hire.employee.name.slice(0, 300) }
   const updated = await updateRun(ctx, run.id, (fresh) => ({ ...next, readers: readersOf({ ...fresh, ...next }) }))
   if (!updated) return
   const people = await peopleOf(ctx, { ...updated, dottedLineManager: hire.dottedLineManager })
