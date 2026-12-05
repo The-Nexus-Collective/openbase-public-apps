@@ -1,0 +1,825 @@
+{
+  "summary": "References drafts German job references (O12, §18 of docs/designs/hr-bundle/onboarding/checklist.md): final at an exit and interim without one, simple or qualified, for employees, trainees and interns. HR, the person for their own interim one, or Offboarding through reference@1 asks for one; a new manager makes the app suggest an interim one. The manager grades six categories 1–5 with a reason below satisfactory (Z2); the draft comes from dated text modules of the German pack in German or English, HR's own modules winning; a final reference names what changed since the last interim one (Z5). HR checks every wording, makes it final with a signer senior to the person (Z4), prints it for a handwritten signature (never e-signing), and records it issued with the scan, which is filed in HR Core's personnel file; the person then reads the text, and the draft and assessment are deleted (O20). A correction keeps the original date (Z7). Assessment and draft are HR's and the manager's only; nobody else sees a reference before it is issued. When HR Core reduces or erases a person their references go.",
+  "collections": {
+    "modules": {
+      "label": "Text modules",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "category": {
+          "type": "enum",
+          "values": [
+            "expertise",
+            "wayOfWorking",
+            "results",
+            "conduct",
+            "leadership",
+            "closing"
+          ],
+          "required": true,
+          "label": "Category"
+        },
+        "grade": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "max": 5,
+          "label": "Grade",
+          "description": "1 very good to 5 poor; 3 is satisfactory."
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "de",
+            "en"
+          ],
+          "required": true,
+          "label": "Language"
+        },
+        "text": {
+          "type": "text",
+          "required": true,
+          "maxLength": 2000,
+          "label": "Text",
+          "description": "May use {{name}}, {{firstName}}, {{lastName}}, {{start}}, {{end}}, {{jobTitle}}, {{legalEntity}}."
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "Empty for every legal entity; HR’s own module for one legal entity wins over the pack’s."
+        },
+        "pack": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Pack module",
+          "description": "The pack’s key and version, e.g. de.expertise.2@2026-12-05; empty for HR’s own."
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "references": {
+      "label": "References",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:manager",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:manager",
+          "field:person"
+        ]
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "requested",
+        "transitions": {
+          "start": {
+            "from": [
+              "requested"
+            ],
+            "to": "drafting",
+            "label": "Start drafting",
+            "by": [
+              "role:hr",
+              "app",
+              "field:manager"
+            ]
+          },
+          "finalize": {
+            "from": [
+              "drafting"
+            ],
+            "to": "final",
+            "label": "Final text",
+            "by": [
+              "role:hr",
+              "app"
+            ],
+            "sets": [
+              "finalText",
+              "reviewed"
+            ]
+          },
+          "reopen": {
+            "from": [
+              "final"
+            ],
+            "to": "drafting",
+            "label": "Back to drafting",
+            "by": [
+              "role:hr",
+              "app"
+            ]
+          },
+          "issue": {
+            "from": [
+              "final"
+            ],
+            "to": "issued",
+            "label": "Issued",
+            "by": [
+              "role:hr",
+              "app"
+            ],
+            "sets": [
+              "issuedOn",
+              "deliveredOn",
+              "delivery",
+              "filed",
+              "readers",
+              "assessment",
+              "draft"
+            ]
+          },
+          "cancel": {
+            "from": [
+              "requested",
+              "drafting",
+              "final"
+            ],
+            "to": "cancelled",
+            "label": "Cancel",
+            "by": [
+              "role:hr",
+              "app"
+            ],
+            "sets": [
+              "reason"
+            ]
+          },
+          "expire": {
+            "from": [
+              "issued",
+              "cancelled"
+            ],
+            "to": "expired",
+            "label": "Expire",
+            "by": [
+              "app"
+            ]
+          }
+        },
+        "final": [
+          "issued",
+          "cancelled"
+        ]
+      },
+      "fields": {
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employee",
+          "description": "The employee@1 ref."
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "person": {
+          "type": "person",
+          "label": "Person",
+          "description": "The person’s account; reads the final text once issued."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300,
+          "search": true,
+          "label": "Name"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "final",
+            "interim"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "type": {
+          "type": "enum",
+          "values": [
+            "simple",
+            "qualified"
+          ],
+          "label": "Type",
+          "description": "Qualified unless the person asks for a simple one."
+        },
+        "template": {
+          "type": "enum",
+          "values": [
+            "employee",
+            "trainee",
+            "internship"
+          ],
+          "label": "Template"
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "de",
+            "en"
+          ],
+          "label": "Language of the text"
+        },
+        "due": {
+          "type": "date",
+          "label": "Due"
+        },
+        "why": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Reason for an interim reference",
+          "description": "A new manager, a transfer, a long leave, a restructuring, or the person’s own wish (Z5)."
+        },
+        "requestedBy": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Requested by",
+          "description": "The app or the person that asked; for the events."
+        },
+        "callerReference": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Caller’s reference"
+        },
+        "manager": {
+          "type": "person",
+          "label": "Manager",
+          "description": "The manager who assesses and drafts with HR (O19)."
+        },
+        "signer": {
+          "type": "person",
+          "label": "Signs",
+          "description": "A person senior to the employee, or HR (Z4)."
+        },
+        "signerTitle": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Signer’s position"
+        },
+        "values": {
+          "type": "json",
+          "label": "Copied values",
+          "description": "Name, start, end, job title, job description and legal entity, as HR Core gave them."
+        },
+        "leads": {
+          "type": "boolean",
+          "label": "Leads others",
+          "description": "Whether leadership is assessed."
+        },
+        "duties": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Tasks",
+          "description": "The tasks and, for a trainee, the aim and the skills learned (Z6)."
+        },
+        "assessment": {
+          "type": "json",
+          "label": "Assessment",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:manager"
+            ],
+            "write": [
+              "role:hr",
+              "app",
+              "field:manager"
+            ]
+          },
+          "description": "{ grades: { category: 1–5 }, notes: { category: text } }: the manager’s; never shown to the person (O24); deleted at issue."
+        },
+        "draft": {
+          "type": "text",
+          "maxLength": 20000,
+          "label": "Draft",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:manager"
+            ],
+            "write": [
+              "role:hr",
+              "app",
+              "field:manager"
+            ]
+          },
+          "description": "The text while HR and the manager work on it; deleted at issue."
+        },
+        "draftBy": {
+          "type": "person",
+          "label": "Last changed by"
+        },
+        "reviewed": {
+          "type": "boolean",
+          "label": "Checked by HR",
+          "description": "HR checked the latest change of the draft (Z1)."
+        },
+        "used": {
+          "type": "json",
+          "label": "Modules used",
+          "description": "The pack modules and versions the text was drafted from, so it can be traced."
+        },
+        "basedOn": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Based on",
+          "description": "The last interim reference a final one starts from (Z5)."
+        },
+        "finalText": {
+          "type": "text",
+          "maxLength": 20000,
+          "label": "Text"
+        },
+        "pdf": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 20,
+          "label": "To print"
+        },
+        "scan": {
+          "type": "file",
+          "accept": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg"
+          ],
+          "maxSizeMb": 20,
+          "label": "Signed scan"
+        },
+        "issuedOn": {
+          "type": "date",
+          "label": "Dated",
+          "description": "The day of issue printed on it; a correction keeps the original day (Z7)."
+        },
+        "deliveredOn": {
+          "type": "date",
+          "label": "Handed over on"
+        },
+        "delivery": {
+          "type": "enum",
+          "values": [
+            "handedOver",
+            "post"
+          ],
+          "label": "Handed over"
+        },
+        "filed": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Filed as"
+        },
+        "correctionOf": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Corrects",
+          "description": "The reference a corrected one replaces (Z7)."
+        },
+        "readers": {
+          "type": "people",
+          "label": "Reads the text",
+          "description": "The person once it is issued."
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Why cancelled"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "requested",
+            "drafting",
+            "final",
+            "issued",
+            "cancelled",
+            "expired"
+          ],
+          "required": true,
+          "label": "State"
+        }
+      }
+    },
+    "managers": {
+      "label": "Managers seen",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "manager": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Manager",
+          "description": "The employee@1 ref of the manager."
+        }
+      }
+    }
+  },
+  "roles": {
+    "hr": {
+      "label": "HR (references)",
+      "description": "Keeps the text modules, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "requestReference": {
+      "effect": "write",
+      "description": "Asks for a final or interim reference for an employment; one open per kind; a final one starts from the last interim one. HR (references), the person for their own interim one; reference@1 request."
+    },
+    "updateReference": {
+      "effect": "write",
+      "description": "Sets type, template, language, manager, signer and position, due day, interim reason, leadership and tasks before the reference is final. HR (references) only."
+    },
+    "saveAssessment": {
+      "effect": "write",
+      "description": "The manager’s grades 1–5 per category with notes; a grade below satisfactory needs its reason. The manager drafting it and HR."
+    },
+    "draftReference": {
+      "effect": "write",
+      "description": "Drafts the text from the modules for the grades in the reference’s language; names missing grades and, for a final one, changes since the last interim one. The manager drafting it and HR."
+    },
+    "saveDraft": {
+      "effect": "write",
+      "description": "Saves HR’s or the manager’s wording; the manager’s waits for HR’s check. The manager drafting it and HR."
+    },
+    "finalizeReference": {
+      "effect": "write",
+      "description": "Makes the checked draft the final text; needs a signer. HR (references) only."
+    },
+    "reopenReference": {
+      "effect": "write",
+      "description": "Opens a final reference again for drafting. HR (references) only."
+    },
+    "printReference": {
+      "effect": "write",
+      "description": "Draws a final reference as a PDF to print and sign by hand. HR (references) only."
+    },
+    "issueReference": {
+      "effect": "write",
+      "description": "Records a final reference issued with the signed scan, its date and delivery; files the scan in HR Core under reference; the person reads the text; draft and assessment are deleted. HR (references) only."
+    },
+    "cancelReference": {
+      "effect": "write",
+      "description": "Cancels a reference not issued, with a reason. HR (references) only."
+    },
+    "correctReference": {
+      "effect": "write",
+      "description": "Starts a corrected reference from an issued one, keeping its date. HR and the person."
+    },
+    "listReferences": {
+      "effect": "read",
+      "description": "The references the caller may see."
+    },
+    "getReference": {
+      "effect": "read",
+      "description": "One reference the caller may see; the assessment and draft only for HR and the manager drafting it."
+    },
+    "referencesOf": {
+      "effect": "read",
+      "description": "A person’s references and, for HR and the person, their employments to ask for one."
+    },
+    "myAccess": {
+      "effect": "read",
+      "description": "Whether the caller is HR for references."
+    },
+    "listModules": {
+      "effect": "read",
+      "description": "The pack’s and HR’s own text modules and whether the pack is reviewed. HR (references) only."
+    },
+    "saveModule": {
+      "effect": "write",
+      "description": "HR’s own text module for a category, grade and language; it wins over the pack’s. HR (references) only."
+    },
+    "archiveModule": {
+      "effect": "write",
+      "description": "Archives HR’s own module; the pack’s is used again. HR (references) only."
+    }
+  },
+  "contracts": {
+    "holds": {
+      "reference@1": {
+        "collection": "references",
+        "consumer": "Offboarding: its reference step asks for a final reference at an exit when References is installed (O27), and hears issued and cancelled"
+      }
+    },
+    "asks": {
+      "employee@1": {
+        "for": "the person's name and account, the manager's account, and filing the signed scan into the personnel file under reference (file)"
+      },
+      "employment@1": {
+        "for": "type and length of the work: start, end, job title, job description, relationship, legal entity and manager; a manager change suggests an interim reference"
+      },
+      "legal-entity@1": {
+        "for": "the legal entity's name for the letterhead and the text"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only HR (references) reads and keeps the text modules; HR’s own module for a category, grade and language wins over the pack’s, an archived one gives way to the pack’s again, and a module uses only the known placeholders.",
+      "enforcedBy": [
+        "listModules",
+        "saveModule",
+        "archiveModule",
+        "modules.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A reference is asked for by HR (references), or by the person for their own interim reference; an employment has one open reference of each kind; HR is told.",
+      "enforcedBy": [
+        "requestReference",
+        "references.employment"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Only the manager drafting it and HR assess; a grade is 1 to 5, and a grade below satisfactory needs its reason (Z2); the assessment is never shown to the person, nor to anyone else.",
+      "enforcedBy": [
+        "saveAssessment",
+        "references.assessment"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The draft comes from the modules for the manager’s grades in the reference’s language: type and length of the work, the tasks, the graded categories in order and the closing; a simple reference states type and length only; a final one names what is graded differently from the last interim one (Z5).",
+      "enforcedBy": [
+        "draftReference"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A change of wording by the manager waits for HR’s check (Z1); only HR makes a reference final, and only with a signer (Z4); a final reference is no longer changed unless HR opens it again.",
+      "enforcedBy": [
+        "saveDraft",
+        "finalizeReference",
+        "reopenReference",
+        "references.finalize",
+        "references.reopen"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A reference is printed for a handwritten signature and never sent for e-signing (O25); it is issued only with the signed scan, filed in the personnel file under reference; the person then reads the text; the draft and the assessment are deleted (O20). Before that only HR and the manager drafting it see the reference.",
+      "enforcedBy": [
+        "printReference",
+        "issueReference",
+        "references.issue",
+        "references.access",
+        "references.draft"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "A correction starts from the issued text and keeps its date (Z7), asked for by the person or HR; only HR cancels a reference, with a reason.",
+      "enforcedBy": [
+        "correctReference",
+        "cancelReference",
+        "references.cancel"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A new manager for an employment makes References open a suggested interim reference for HR (O26); what References remembers of managers only the app reads.",
+      "enforcedBy": [
+        "managers.access"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "When HR Core reduces or erases the person, their references go for good, issued ones expiring first (O20).",
+      "enforcedBy": [
+        "references.expire"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "The person-page tab shows the person’s references the caller may see and, to HR and the person, the employments to ask a reference for.",
+      "enforcedBy": [
+        "referencesOf",
+        "listReferences",
+        "getReference",
+        "myAccess"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "The lifecycle of a reference moves only for those allowed, also through the data API: the manager drafting it and HR start it, only HR makes it final, opens it again, issues and cancels it, and only the app expires it.",
+      "enforcedBy": [
+        "references.start",
+        "references.finalize",
+        "references.reopen",
+        "references.issue",
+        "references.cancel",
+        "references.expire",
+        "references.access"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R2",
+      "covers": [
+        "requestReference"
+      ],
+      "expect": "refused",
+      "given": "a German employment that ends",
+      "when": "HR asks for a final reference twice, the person asks for a final one and for their own interim one, a colleague asks",
+      "then": "HR gets one final reference for both asks; the person’s final and the colleague’s asks are refused; the person’s interim one is opened with their manager; HR is told"
+    },
+    {
+      "id": "S2",
+      "rule": "R3",
+      "covers": [
+        "saveAssessment",
+        "getReference"
+      ],
+      "expect": "refused",
+      "given": "a final reference asked for",
+      "when": "a colleague assesses, the manager grades results 4 without and with a reason and a grade 7, the manager, the colleague and the person read it",
+      "then": "the colleague, the grade 4 without reason and the grade 7 are refused; the manager reads the assessment; the colleague and the person find nothing"
+    },
+    {
+      "id": "S3",
+      "rule": "R4",
+      "covers": [
+        "updateReference",
+        "saveAssessment",
+        "draftReference"
+      ],
+      "expect": "allowed",
+      "given": "a final reference with a signer and good grades",
+      "when": "the manager drafts it, HR switches to English and drafts, then to simple and drafts",
+      "then": "the German text has the employment from 1 February 2020 to 31 March 2027 at Acme GmbH as Software Engineer, the tasks, the modules for the grades and the closing; it waits for HR’s check; the English one says the same; the simple one has no grades and the plain closing"
+    },
+    {
+      "id": "S4",
+      "rule": "R5",
+      "covers": [
+        "saveDraft",
+        "finalizeReference",
+        "reopenReference",
+        "references.finalize",
+        "references.reopen"
+      ],
+      "expect": "refused",
+      "given": "a drafted reference",
+      "when": "the manager changes the wording and tries to make it final, HR makes it final without and with a signer, the manager changes it again, HR opens it again",
+      "then": "the manager’s wording waits for HR; the manager and the missing signer are refused; the final text is the manager’s wording, checked; the later change is refused; it is being drafted again"
+    },
+    {
+      "id": "S5",
+      "rule": "R6",
+      "covers": [
+        "printReference",
+        "issueReference",
+        "references.issue",
+        "getReference"
+      ],
+      "expect": "allowed",
+      "given": "a final reference",
+      "when": "the manager prints it, HR prints it, records it issued with a delivery before its date and then correctly, and the person reads it",
+      "then": "the manager is refused; the PDF is kept; the early delivery is refused; it is issued, filed under reference, without draft and assessment; the person reads the text, not the assessment"
+    },
+    {
+      "id": "S6",
+      "rule": "R7",
+      "covers": [
+        "correctReference",
+        "cancelReference",
+        "references.cancel"
+      ],
+      "expect": "refused",
+      "given": "an issued reference",
+      "when": "a colleague and then the person ask for a correction, the manager and HR cancel the correction",
+      "then": "the colleague is refused; the correction keeps the original date and starts from the issued text; the manager is refused; HR cancels it"
+    },
+    {
+      "id": "S7",
+      "rule": "R1",
+      "covers": [
+        "listModules",
+        "saveModule",
+        "archiveModule",
+        "draftReference"
+      ],
+      "expect": "refused",
+      "given": "the German pack",
+      "when": "the manager lists and saves a module, HR saves one with an unknown placeholder, then its own module for conduct 1, drafts, archives it and drafts again",
+      "then": "the manager and the unknown placeholder are refused; HR sees 60 pack modules, not reviewed; the draft uses HR’s module, after archiving the pack’s again"
+    },
+    {
+      "id": "S8",
+      "rule": "R8",
+      "covers": [
+        "listReferences"
+      ],
+      "expect": "refused",
+      "given": "an employment References has seen with its manager",
+      "when": "HR Core names another manager, and HR lists what References remembers of managers",
+      "then": "an interim reference is suggested with the new manager; HR reads nothing of the managers"
+    },
+    {
+      "id": "S9",
+      "rule": "R9",
+      "covers": [
+        "issueReference",
+        "requestReference",
+        "references.expire"
+      ],
+      "expect": "allowed",
+      "given": "an issued final and an open interim reference of a person",
+      "when": "HR Core erases the person",
+      "then": "both references are gone"
+    },
+    {
+      "id": "S10",
+      "rule": "R10",
+      "covers": [
+        "referencesOf",
+        "myAccess"
+      ],
+      "expect": "refused",
+      "given": "a person with two employments and a reference",
+      "when": "HR and a colleague open the tab, HR and the manager ask whether they are HR",
+      "then": "HR sees the reference and both employments, the colleague no employments; HR is HR, the manager is not"
+    },
+    {
+      "id": "S11",
+      "rule": "R11",
+      "covers": [
+        "references.start",
+        "references.finalize",
+        "references.reopen",
+        "references.issue",
+        "references.cancel",
+        "references.expire",
+        "getReference"
+      ],
+      "expect": "refused",
+      "given": "a reference asked for",
+      "when": "a colleague and the person look for it and start it, the manager starts it, HR sets a signer and a draft, the manager makes it final and cancels it, HR makes it final, the manager opens it again and issues it, HR expires it",
+      "then": "the colleague and the person find nothing; the manager starts it; the manager’s other transitions and HR’s expire are refused; it is final"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

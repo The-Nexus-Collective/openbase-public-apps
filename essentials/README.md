@@ -34,6 +34,7 @@ them against the SDK of the same commit.
 | [`time`](time/README.md) | Time: working time per employment by the law of the legal entity's country (country packs for Germany and Poland, dated values and scenarios): clock and timesheet with start and end, warnings that never block, approvals of exceptions through Approvals, the overtime account with time off in lieu for Leave (holds `overtime-account@1`), the month close and the payroll export, retention by country; held back; experimental |
 | [`offboarding`](offboarding/README.md) | Offboarding: the people HR Core records an exit for, confidential until HR shows the run to the person; shares Onboarding's step engine (identical `engine/`, checked by `scripts/essentials/engine-copies.mjs`); being built (OPEN-204); held back; experimental |
 | [`onboarding`](onboarding/README.md) | Onboarding: the people HR Core hires, from the hire to their first weeks; a step engine shared with Offboarding (`engine/`, identical copies checked by `scripts/essentials/engine-copies.mjs`); being built (OPEN-203); held back; experimental |
+| [`references`](references/README.md) | References: German job references, final and interim, drafted from text modules by the manager's assessment, printed for a handwritten signature and filed in the personnel file; holds `reference@1` for Offboarding; being built (OPEN-204); held back; experimental |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in

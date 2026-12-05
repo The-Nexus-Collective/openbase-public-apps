@@ -1,0 +1,520 @@
+{
+  "country": "DE",
+  "version": "2026-12-05",
+  "reviewed": null,
+  "source": "Drafted for OPEN-204 from the BAG case law on references (Z1–Z8 of docs/designs/hr-bundle/onboarding/checklist.md §18.2); benevolent and true, no coded wording (§ 109 (2) GewO). Not reviewed by a lawyer yet (CP1).",
+  "modules": [
+    {
+      "category": "expertise",
+      "grade": 1,
+      "language": "de",
+      "text": "{{name}} verfügt über ein umfassendes und besonders tiefes Fachwissen und setzte es stets sicher und mit ausgezeichnetem Erfolg ein."
+    },
+    {
+      "category": "expertise",
+      "grade": 1,
+      "language": "en",
+      "text": "{{name}} has comprehensive and exceptionally deep expertise and always applied it with confidence and outstanding success."
+    },
+    {
+      "category": "expertise",
+      "grade": 2,
+      "language": "de",
+      "text": "{{name}} verfügt über ein umfassendes und fundiertes Fachwissen und setzte es sicher und erfolgreich ein."
+    },
+    {
+      "category": "expertise",
+      "grade": 2,
+      "language": "en",
+      "text": "{{name}} has broad and well-founded expertise and applied it with confidence and success."
+    },
+    {
+      "category": "expertise",
+      "grade": 3,
+      "language": "de",
+      "text": "{{name}} verfügt über ein solides Fachwissen und setzte es erfolgreich ein."
+    },
+    {
+      "category": "expertise",
+      "grade": 3,
+      "language": "en",
+      "text": "{{name}} has solid expertise and applied it successfully."
+    },
+    {
+      "category": "expertise",
+      "grade": 4,
+      "language": "de",
+      "text": "{{name}} verfügt über das Fachwissen, das die Aufgaben erfordern, und setzte es ein."
+    },
+    {
+      "category": "expertise",
+      "grade": 4,
+      "language": "en",
+      "text": "{{name}} has the expertise the tasks require and applied it."
+    },
+    {
+      "category": "expertise",
+      "grade": 5,
+      "language": "de",
+      "text": "{{name}} verfügt über Grundkenntnisse in den Aufgabengebieten; für einzelne Aufgaben fehlte das nötige Fachwissen."
+    },
+    {
+      "category": "expertise",
+      "grade": 5,
+      "language": "en",
+      "text": "{{name}} has basic knowledge of the areas of work; for some tasks the expertise needed was missing."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 1,
+      "language": "de",
+      "text": "{{name}} arbeitete stets äußerst selbstständig, sorgfältig und zuverlässig und behielt auch unter hoher Belastung jederzeit den Überblick."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 1,
+      "language": "en",
+      "text": "{{name}} always worked with great independence, care and reliability and kept a clear overview at all times, even under heavy workload."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 2,
+      "language": "de",
+      "text": "{{name}} arbeitete stets selbstständig, sorgfältig und zuverlässig und behielt auch unter Belastung den Überblick."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 2,
+      "language": "en",
+      "text": "{{name}} always worked independently, carefully and reliably and kept an overview even under pressure."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 3,
+      "language": "de",
+      "text": "{{name}} arbeitete selbstständig, sorgfältig und zuverlässig."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 3,
+      "language": "en",
+      "text": "{{name}} worked independently, carefully and reliably."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 4,
+      "language": "de",
+      "text": "{{name}} erledigte die übertragenen Aufgaben im Wesentlichen selbstständig und sorgfältig."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 4,
+      "language": "en",
+      "text": "{{name}} carried out the tasks assigned largely independently and carefully."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 5,
+      "language": "de",
+      "text": "{{name}} erledigte die übertragenen Aufgaben überwiegend nur mit Anleitung."
+    },
+    {
+      "category": "wayOfWorking",
+      "grade": 5,
+      "language": "en",
+      "text": "{{name}} carried out the tasks assigned mostly only with guidance."
+    },
+    {
+      "category": "results",
+      "grade": 1,
+      "language": "de",
+      "text": "{{name}} erzielte stets Ergebnisse von herausragender Qualität. Wir waren mit den Leistungen stets außerordentlich zufrieden."
+    },
+    {
+      "category": "results",
+      "grade": 1,
+      "language": "en",
+      "text": "{{name}} always achieved results of outstanding quality. We were always extremely satisfied with the work."
+    },
+    {
+      "category": "results",
+      "grade": 2,
+      "language": "de",
+      "text": "{{name}} erzielte stets Ergebnisse von guter Qualität. Wir waren mit den Leistungen stets voll zufrieden."
+    },
+    {
+      "category": "results",
+      "grade": 2,
+      "language": "en",
+      "text": "{{name}} always achieved results of good quality. We were always fully satisfied with the work."
+    },
+    {
+      "category": "results",
+      "grade": 3,
+      "language": "de",
+      "text": "{{name}} erzielte Ergebnisse von guter Qualität. Wir waren mit den Leistungen voll zufrieden."
+    },
+    {
+      "category": "results",
+      "grade": 3,
+      "language": "en",
+      "text": "{{name}} achieved results of good quality. We were fully satisfied with the work."
+    },
+    {
+      "category": "results",
+      "grade": 4,
+      "language": "de",
+      "text": "{{name}} erzielte Ergebnisse, die den Anforderungen entsprachen. Wir waren mit den Leistungen zufrieden."
+    },
+    {
+      "category": "results",
+      "grade": 4,
+      "language": "en",
+      "text": "{{name}} achieved results that met the requirements. We were satisfied with the work."
+    },
+    {
+      "category": "results",
+      "grade": 5,
+      "language": "de",
+      "text": "Die Leistungen von {{name}} entsprachen nicht in allen Bereichen den Anforderungen."
+    },
+    {
+      "category": "results",
+      "grade": 5,
+      "language": "en",
+      "text": "The work of {{name}} did not meet the requirements in every area."
+    },
+    {
+      "category": "conduct",
+      "grade": 1,
+      "language": "de",
+      "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden war stets vorbildlich."
+    },
+    {
+      "category": "conduct",
+      "grade": 1,
+      "language": "en",
+      "text": "The conduct of {{name}} towards managers, colleagues and customers was always exemplary."
+    },
+    {
+      "category": "conduct",
+      "grade": 2,
+      "language": "de",
+      "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden war stets einwandfrei."
+    },
+    {
+      "category": "conduct",
+      "grade": 2,
+      "language": "en",
+      "text": "The conduct of {{name}} towards managers, colleagues and customers was always impeccable."
+    },
+    {
+      "category": "conduct",
+      "grade": 3,
+      "language": "de",
+      "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden war einwandfrei."
+    },
+    {
+      "category": "conduct",
+      "grade": 3,
+      "language": "en",
+      "text": "The conduct of {{name}} towards managers, colleagues and customers was impeccable."
+    },
+    {
+      "category": "conduct",
+      "grade": 4,
+      "language": "de",
+      "text": "Das Verhalten von {{name}} gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kundinnen und Kunden gab nur vereinzelt Anlass zu Beanstandungen."
+    },
+    {
+      "category": "conduct",
+      "grade": 4,
+      "language": "en",
+      "text": "The conduct of {{name}} towards managers, colleagues and customers gave cause for complaint only occasionally."
+    },
+    {
+      "category": "conduct",
+      "grade": 5,
+      "language": "de",
+      "text": "Das Verhalten von {{name}} gab mehrfach Anlass zu Beanstandungen."
+    },
+    {
+      "category": "conduct",
+      "grade": 5,
+      "language": "en",
+      "text": "The conduct of {{name}} gave cause for complaint on several occasions."
+    },
+    {
+      "category": "leadership",
+      "grade": 1,
+      "language": "de",
+      "text": "{{name}} führte das Team stets mit großem Erfolg, motivierte es zu herausragenden Leistungen und genoss hohes Ansehen."
+    },
+    {
+      "category": "leadership",
+      "grade": 1,
+      "language": "en",
+      "text": "{{name}} always led the team with great success, motivated it to outstanding results and was highly respected."
+    },
+    {
+      "category": "leadership",
+      "grade": 2,
+      "language": "de",
+      "text": "{{name}} führte das Team stets erfolgreich, motivierte es zu guten Leistungen und war anerkannt."
+    },
+    {
+      "category": "leadership",
+      "grade": 2,
+      "language": "en",
+      "text": "{{name}} always led the team successfully, motivated it to good results and was respected."
+    },
+    {
+      "category": "leadership",
+      "grade": 3,
+      "language": "de",
+      "text": "{{name}} führte das Team erfolgreich und war anerkannt."
+    },
+    {
+      "category": "leadership",
+      "grade": 3,
+      "language": "en",
+      "text": "{{name}} led the team successfully and was respected."
+    },
+    {
+      "category": "leadership",
+      "grade": 4,
+      "language": "de",
+      "text": "{{name}} führte das Team im Wesentlichen erfolgreich."
+    },
+    {
+      "category": "leadership",
+      "grade": 4,
+      "language": "en",
+      "text": "{{name}} led the team successfully in most respects."
+    },
+    {
+      "category": "leadership",
+      "grade": 5,
+      "language": "de",
+      "text": "Die Führung des Teams gelang {{name}} nicht in allen Bereichen."
+    },
+    {
+      "category": "leadership",
+      "grade": 5,
+      "language": "en",
+      "text": "{{name}} did not succeed in leading the team in every respect."
+    },
+    {
+      "category": "closing",
+      "grade": 1,
+      "language": "de",
+      "text": "Wir bedauern das Ausscheiden von {{name}} sehr, danken für die stets hervorragende Zusammenarbeit und wünschen für die Zukunft beruflich wie privat alles Gute und weiterhin viel Erfolg."
+    },
+    {
+      "category": "closing",
+      "grade": 1,
+      "language": "en",
+      "text": "We very much regret the departure of {{name}}, are grateful for the always excellent cooperation and wish {{name}} all the best and continued success, professionally and personally."
+    },
+    {
+      "category": "closing",
+      "grade": 2,
+      "language": "de",
+      "text": "Wir bedauern das Ausscheiden von {{name}}, danken für die gute Zusammenarbeit und wünschen für die Zukunft alles Gute und viel Erfolg."
+    },
+    {
+      "category": "closing",
+      "grade": 2,
+      "language": "en",
+      "text": "We regret the departure of {{name}}, are grateful for the good cooperation and wish {{name}} all the best and every success."
+    },
+    {
+      "category": "closing",
+      "grade": 3,
+      "language": "de",
+      "text": "Wir danken {{name}} für die Zusammenarbeit und wünschen für die Zukunft alles Gute und viel Erfolg."
+    },
+    {
+      "category": "closing",
+      "grade": 3,
+      "language": "en",
+      "text": "We thank {{name}} for the cooperation and wish {{name}} all the best and every success."
+    },
+    {
+      "category": "closing",
+      "grade": 4,
+      "language": "de",
+      "text": "Wir danken {{name}} für die Mitarbeit und wünschen für die Zukunft alles Gute."
+    },
+    {
+      "category": "closing",
+      "grade": 4,
+      "language": "en",
+      "text": "We thank {{name}} for the work and wish {{name}} all the best for the future."
+    },
+    {
+      "category": "closing",
+      "grade": 5,
+      "language": "de",
+      "text": "Wir wünschen {{name}} für die Zukunft alles Gute."
+    },
+    {
+      "category": "closing",
+      "grade": 5,
+      "language": "en",
+      "text": "We wish {{name}} all the best for the future."
+    }
+  ],
+  "phrases": [
+    {
+      "key": "introFinal",
+      "language": "de",
+      "text": "{{name}} war vom {{start}} bis zum {{end}} bei {{legalEntity}} als {{jobTitle}} beschäftigt."
+    },
+    {
+      "key": "introInterim",
+      "language": "de",
+      "text": "{{name}} ist seit dem {{start}} bei {{legalEntity}} als {{jobTitle}} beschäftigt."
+    },
+    {
+      "key": "introTraineeFinal",
+      "language": "de",
+      "text": "{{name}} wurde vom {{start}} bis zum {{end}} bei {{legalEntity}} zum Beruf {{jobTitle}} ausgebildet."
+    },
+    {
+      "key": "introTraineeInterim",
+      "language": "de",
+      "text": "{{name}} wird seit dem {{start}} bei {{legalEntity}} zum Beruf {{jobTitle}} ausgebildet."
+    },
+    {
+      "key": "introInternshipFinal",
+      "language": "de",
+      "text": "{{name}} absolvierte vom {{start}} bis zum {{end}} ein Praktikum bei {{legalEntity}} im Bereich {{jobTitle}}."
+    },
+    {
+      "key": "introInternshipInterim",
+      "language": "de",
+      "text": "{{name}} absolviert seit dem {{start}} ein Praktikum bei {{legalEntity}} im Bereich {{jobTitle}}."
+    },
+    {
+      "key": "dutiesFinal",
+      "language": "de",
+      "text": "Zu den Aufgaben gehörten:"
+    },
+    {
+      "key": "dutiesInterim",
+      "language": "de",
+      "text": "Zu den Aufgaben gehören:"
+    },
+    {
+      "key": "trainingAim",
+      "language": "de",
+      "text": "Ziel, Inhalt und erworbene Fertigkeiten der Ausbildung:"
+    },
+    {
+      "key": "interimWhy",
+      "language": "de",
+      "text": "Dieses Zwischenzeugnis wird aus folgendem Anlass ausgestellt: {{why}}."
+    },
+    {
+      "key": "interimClosing",
+      "language": "de",
+      "text": "Wir freuen uns auf die weitere Zusammenarbeit mit {{name}}."
+    },
+    {
+      "key": "simpleClosing",
+      "language": "de",
+      "text": "Wir wünschen {{name}} für die Zukunft alles Gute."
+    },
+    {
+      "key": "introFinal",
+      "language": "en",
+      "text": "{{name}} was employed by {{legalEntity}} as {{jobTitle}} from {{start}} to {{end}}."
+    },
+    {
+      "key": "introInterim",
+      "language": "en",
+      "text": "{{name}} has been employed by {{legalEntity}} as {{jobTitle}} since {{start}}."
+    },
+    {
+      "key": "introTraineeFinal",
+      "language": "en",
+      "text": "{{name}} was trained by {{legalEntity}} as {{jobTitle}} from {{start}} to {{end}}."
+    },
+    {
+      "key": "introTraineeInterim",
+      "language": "en",
+      "text": "{{name}} has been trained by {{legalEntity}} as {{jobTitle}} since {{start}}."
+    },
+    {
+      "key": "introInternshipFinal",
+      "language": "en",
+      "text": "{{name}} completed an internship with {{legalEntity}} in {{jobTitle}} from {{start}} to {{end}}."
+    },
+    {
+      "key": "introInternshipInterim",
+      "language": "en",
+      "text": "{{name}} has been an intern with {{legalEntity}} in {{jobTitle}} since {{start}}."
+    },
+    {
+      "key": "dutiesFinal",
+      "language": "en",
+      "text": "The tasks included:"
+    },
+    {
+      "key": "dutiesInterim",
+      "language": "en",
+      "text": "The tasks include:"
+    },
+    {
+      "key": "trainingAim",
+      "language": "en",
+      "text": "Aim and content of the training and the skills acquired:"
+    },
+    {
+      "key": "interimWhy",
+      "language": "en",
+      "text": "This interim reference is issued for the following reason: {{why}}."
+    },
+    {
+      "key": "interimClosing",
+      "language": "en",
+      "text": "We look forward to continuing to work with {{name}}."
+    },
+    {
+      "key": "simpleClosing",
+      "language": "en",
+      "text": "We wish {{name}} all the best for the future."
+    },
+    {
+      "key": "titleFinal",
+      "language": "de",
+      "text": "Arbeitszeugnis"
+    },
+    {
+      "key": "titleFinal",
+      "language": "en",
+      "text": "Reference"
+    },
+    {
+      "key": "titleInterim",
+      "language": "de",
+      "text": "Zwischenzeugnis"
+    },
+    {
+      "key": "titleInterim",
+      "language": "en",
+      "text": "Interim reference"
+    },
+    {
+      "key": "titleTrainee",
+      "language": "de",
+      "text": "Ausbildungszeugnis"
+    },
+    {
+      "key": "titleTrainee",
+      "language": "en",
+      "text": "Training reference"
+    }
+  ]
+}

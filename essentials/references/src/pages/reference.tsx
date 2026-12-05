@@ -1,0 +1,162 @@
+import { useEffect, useState } from 'react'
+import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { Badge, Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page, PersonSelect, Properties, Property, Section, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import type { FileRef } from '@openbase/app-sdk'
+import app from '../../openbase.app'
+import { CATEGORIES, DELIVERY, GRADES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category } from '../../shared/references'
+import type { Key } from '../../shared/strings'
+import { attempt, useT } from '../i18n'
+import { STATE_TONE, type ReferenceView } from '../views'
+
+/** The manager's grades and notes (O24): a grade below satisfactory asks for its reason (Z2). */
+function Assessment({ r }: { r: ReferenceView }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveAssessment')
+  const [grades, setGrades] = useState<Partial<Record<Category, number | null>>>(r.assessment?.grades ?? {})
+  const [notes, setNotes] = useState<Partial<Record<Category, string>>>(r.assessment?.notes ?? {})
+  const shown = CATEGORIES.filter((c) => c !== 'leadership' || r.leads)
+  return (
+    <Section title={t('assessment')} description={t('assessmentHint')}>
+      <Stack gap="sm">
+        {shown.map((c) => (
+          <Stack key={c} direction="horizontal" gap="sm" align="end" wrap>
+            <Select label={t(`category_${c}` as Key)} value={grades[c] ? String(grades[c]) : ''} options={[{ value: '', label: t('noGrade') }, ...GRADES.map((g) => ({ value: String(g), label: t(`grade_${g}` as Key) }))]} onChange={(v) => setGrades({ ...grades, [c]: v ? Number(v) : null })} />
+            <TextField label={(grades[c] ?? 0) > SATISFACTORY ? `${t('note')} *` : t('note')} value={notes[c] ?? ''} onChange={(v) => setNotes({ ...notes, [c]: v })} />
+          </Stack>
+        ))}
+        <Button variant="secondary" onPress={() => void attempt(t, () => save.run({ id: r.id, grades, notes }))}>{t('save')}</Button>
+      </Stack>
+    </Section>
+  )
+}
+
+/** HR sets what the reference is (Z4, Z6, O23). */
+function Setup({ r }: { r: ReferenceView }) {
+  const { t, language } = useT()
+  const update = useAction(app, 'updateReference')
+  const run = (data: Record<string, unknown>) => void attempt(t, () => update.run({ id: r.id, ...data }))
+  return (
+    <Section title={t('setupReference')}>
+      <Stack gap="sm">
+        <Stack direction="horizontal" gap="sm" wrap>
+          <Select label={t('type')} value={r.type} options={REFERENCE_TYPES.map((x) => ({ value: x, label: t(`type_${x}` as Key) }))} onChange={(type) => run({ type })} />
+          <Select label={t('template')} value={r.template} options={TEMPLATES.map((x) => ({ value: x, label: t(`template_${x}` as Key) }))} onChange={(template) => run({ template })} />
+          <Select label={t('textLanguage')} value={r.language} options={TEXT_LANGUAGES.map((x) => ({ value: x, label: language(x) }))} onChange={(l) => run({ language: l })} />
+        </Stack>
+        <PersonSelect app={app} label={t('manager')} value={r.manager} onChange={(manager) => run({ manager: manager || null })} />
+        <Stack direction="horizontal" gap="sm" align="end" wrap>
+          <PersonSelect app={app} label={t('signer')} value={r.signer} onChange={(signer) => run({ signer: signer || null })} />
+          <TextField label={t('signerTitle')} value={r.signerTitle ?? ''} onChange={(signerTitle) => run({ signerTitle })} />
+          <TextField label={t('due')} type="date" value={r.due ?? ''} onChange={(due) => run({ due: due || null })} />
+        </Stack>
+        {r.kind === 'interim' && <TextField label={t('why')} value={r.why ?? ''} onChange={(why) => run({ why })} />}
+        <Checkbox label={t('leads')} checked={r.leads} onChange={(leads) => run({ leads })} />
+        <TextField label={r.template === 'trainee' ? t('trainingDuties') : t('duties')} multiline value={r.duties ?? ''} onChange={(duties) => run({ duties })} />
+      </Stack>
+    </Section>
+  )
+}
+
+export function ReferencePage({ params }: { params: Record<string, string> }) {
+  const { t, date } = useT()
+  const res = useReadAction<{ reference: ReferenceView; hr: boolean }>(app, 'getReference', { id: params.id }, { collections: ['references'] })
+  const draft = useAction<{ text: string; missing: string[]; changes: string[]; interim: string | null }>(app, 'draftReference')
+  const saveDraft = useAction<{ reviewed: boolean }>(app, 'saveDraft')
+  const finalize = useAction(app, 'finalizeReference')
+  const reopen = useAction(app, 'reopenReference')
+  const print = useAction(app, 'printReference')
+  const issue = useAction(app, 'issueReference')
+  const cancel = useAction(app, 'cancelReference')
+  const correct = useAction(app, 'correctReference')
+  const r = res.data?.reference
+  const hr = Boolean(res.data?.hr)
+  const [text, setText] = useState('')
+  const [hints, setHints] = useState<{ missing: string[]; changes: string[] } | null>(null)
+  const [issuing, setIssuing] = useState<{ scan: FileRef | null; issuedOn: string; deliveredOn: string; delivery: string } | null>(null)
+  const [cancelling, setCancelling] = useState('')
+  useEffect(() => setText(r?.draft ?? ''), [r?.draft])
+  if (!r) return <Page title={t('reference')} icon="file-text">{!res.loading && <EmptyState icon="lock" title={t('notFound')} />}</Page>
+  const drafting = r.state === 'requested' || r.state === 'drafting'
+  const drafter = r.draft !== null || r.assessment !== null || drafting
+  return (
+    <Page title={r.name} subtitle={t(`kind_${r.kind}` as Key)} icon="file-text">
+      <Stack gap="md">
+        <Stack direction="horizontal" gap="sm" align="center">
+          <Badge tone={STATE_TONE[r.state]}>{t(`state_${r.state}` as Key)}</Badge>
+          {r.correctionOf && <Text tone="muted">{t('isCorrection')}</Text>}
+          {r.suggested && <Text tone="muted">{t('suggestedHint')}</Text>}
+        </Stack>
+        <Properties>
+          {r.values.start && <Property label={t('start')} value={date(r.values.start)} />}
+          {r.values.end && <Property label={t('end')} value={date(r.values.end)} />}
+          {r.values.jobTitle && <Property label={t('jobTitle')} value={r.values.jobTitle} />}
+          {r.due && <Property label={t('due')} value={date(r.due)} />}
+          {r.issuedOn && <Property label={t('issuedOn')} value={date(r.issuedOn)} />}
+          {r.deliveredOn && <Property label={t('deliveredOn')} value={`${date(r.deliveredOn)} · ${t(`delivery_${r.delivery ?? 'handedOver'}` as Key)}`} />}
+        </Properties>
+        {r.state === 'cancelled' && r.reason && <Banner tone="info" title={t('state_cancelled')}>{r.reason}</Banner>}
+        {hr && drafting && <Setup r={r} />}
+        {drafting && drafter && r.type === 'qualified' && <Assessment r={r} />}
+        {drafting && drafter && (
+          <Section title={t('draft')} description={t('draftHint')}>
+            <Stack gap="sm">
+              {hints && hints.missing.length > 0 && <Banner tone="warning">{t('missingGrades', { n: hints.missing.map((c) => t(`category_${c}` as Key)).join(', ') })}</Banner>}
+              {hints && hints.changes.length > 0 && <Banner tone="info">{t('changedSinceInterim', { n: hints.changes.map((c) => t(`category_${c}` as Key)).join(', ') })}</Banner>}
+              {r.draft && !r.reviewed && <Banner tone="warning">{t('notReviewed')}</Banner>}
+              <TextField label={t('text')} multiline value={text} onChange={setText} />
+              <Stack direction="horizontal" gap="sm" wrap>
+                <Button variant="secondary" onPress={() => void attempt(t, async () => { const out = await draft.run({ id: r.id }); if (out) { setText(out.text); setHints(out) } })}>{t('draftFromModules')}</Button>
+                {text !== (r.draft ?? '') && <Button variant="secondary" onPress={() => void attempt(t, () => saveDraft.run({ id: r.id, text }))}>{t('save')}</Button>}
+                {hr && r.state === 'drafting' && <Button variant="primary" disabled={text !== (r.draft ?? '')} onPress={() => void attempt(t, () => finalize.run({ id: r.id }))}>{t('finalize')}</Button>}
+              </Stack>
+            </Stack>
+          </Section>
+        )}
+        {r.finalText && (
+          <Section title={t('finalText')}>
+            <Text>{r.finalText}</Text>
+          </Section>
+        )}
+        {hr && r.state === 'final' && (
+          <Stack gap="sm">
+            <Text tone="muted">{t('paperOnly')}</Text>
+            <Stack direction="horizontal" gap="sm" wrap>
+              <Button variant="secondary" onPress={() => void attempt(t, () => print.run({ id: r.id }))}>{t('print')}</Button>
+              {r.pdf && <FileLink file={r.pdf} collection="references" record={r.id} field="pdf" />}
+              <Button variant="primary" onPress={() => setIssuing({ scan: null, issuedOn: r.issuedOn ?? '', deliveredOn: '', delivery: 'handedOver' })}>{t('issue')}</Button>
+              <Button variant="ghost" onPress={() => void attempt(t, () => reopen.run({ id: r.id }))}>{t('reopen')}</Button>
+            </Stack>
+          </Stack>
+        )}
+        {r.state === 'issued' && (
+          <Stack gap="sm">
+            {hr && <Text>{r.filed ? t('filed') : t('notFiled')}</Text>}
+            {r.scan && hr && <FileLink file={r.scan} collection="references" record={r.id} field="scan" />}
+            <Button variant="ghost" onPress={() => void attempt(t, () => correct.run({ id: r.id }))}>{t('askCorrection')}</Button>
+          </Stack>
+        )}
+        {hr && drafting && (
+          <Stack direction="horizontal" gap="sm" align="end">
+            <TextField label={t('cancelReason')} value={cancelling} onChange={setCancelling} />
+            <Button variant="ghost" disabled={!cancelling.trim()} onPress={() => void attempt(t, () => cancel.run({ id: r.id, reason: cancelling }))}>{t('cancel')}</Button>
+          </Stack>
+        )}
+        <Dialog
+          open={issuing !== null}
+          title={t('issue')}
+          onClose={() => setIssuing(null)}
+          actions={<Button variant="primary" disabled={!issuing?.scan} onPress={() => void attempt(t, async () => { if (issuing?.scan) await issue.run({ id: r.id, scan: issuing.scan, issuedOn: issuing.issuedOn, deliveredOn: issuing.deliveredOn, delivery: issuing.delivery }); setIssuing(null) })}>{t('issue')}</Button>}
+        >
+          {issuing && (
+            <Stack gap="sm">
+              <FileField label={t('scan')} collection="references" field="scan" accept={['application/pdf', 'image/png', 'image/jpeg']} onChange={(scan) => setIssuing({ ...issuing, scan: scan ?? null })} />
+              <TextField label={t('issuedOn')} type="date" value={issuing.issuedOn} onChange={(issuedOn) => setIssuing({ ...issuing, issuedOn })} />
+              <TextField label={t('deliveredOn')} type="date" value={issuing.deliveredOn} onChange={(deliveredOn) => setIssuing({ ...issuing, deliveredOn })} />
+              <Select label={t('deliveryHow')} value={issuing.delivery} options={DELIVERY.map((x) => ({ value: x, label: t(`delivery_${x}` as Key) }))} onChange={(delivery) => setIssuing({ ...issuing, delivery })} />
+            </Stack>
+          )}
+        </Dialog>
+      </Stack>
+    </Page>
+  )
+}

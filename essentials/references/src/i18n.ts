@@ -1,0 +1,35 @@
+import { useReadAction } from '@openbase/app-sdk/react'
+import { notify, useStrings } from '@openbase/app-sdk/ui'
+import { OpenBaseError } from '@openbase/app-sdk'
+import app from '../openbase.app'
+
+import { strings, type Key } from '../shared/strings'
+
+export function useT() {
+  const { t, locale } = useStrings(strings)
+  /** A language's name in the reader's language, e.g. `pl` → "Polish". */
+  const language = (code: string) => new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? code
+  /** A day `YYYY-MM-DD` as the reader's language writes it. */
+  const date = (day: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  return { t, language, date, locale }
+}
+
+export type T = ReturnType<typeof useT>['t']
+
+/** Runs an action and tells the person in their language when it fails. */
+export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await run()
+    return true
+  } catch (err) {
+    const status = err instanceof OpenBaseError ? err.status : 0
+    const key: Key = status === 403 ? 'errorForbidden' : status === 409 ? 'errorConflict' : status === 400 ? 'errorInvalid' : 'errorFailed'
+    void notify({ message: t(key), tone: 'danger' })
+    return false
+  }
+}
+
+export function useAccess(): { hr: boolean; loading: boolean } {
+  const res = useReadAction<{ hr: boolean }>(app, 'myAccess', {}, { collections: [] })
+  return { hr: Boolean(res.data?.hr), loading: res.loading }
+}
