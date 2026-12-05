@@ -46,3 +46,54 @@ describe('facts for the country packs (O18)', () => {
     }
   }, UPKEEP_MS)
 })
+
+describe('facts of the job and the employer for the legal packs (OD9, OD11, OD14, OP4, OP9)', () => {
+  it('[S269] job titles say whether they are food work and which check-ups they have; legal entities say monitoring and postings; open values stay open', async () => {
+    expect(CONTRACTS['legal-entity@1'].fields.postings).toEqual({ type: 'list' })
+    expect(CONTRACTS['legal-entity@1'].fields.postingsUrl).toEqual({ type: 'url' })
+    expect(CONTRACTS['employment@1'].actions.jobFacts).toMatchObject({ optional: true, apps: true, target: 'employment' })
+    const caller = createTestClient(app, { app: 'caller' })
+    const cook = unique('Koch')
+    const clerk = unique('Sachbearbeitung')
+    await hr.action('saveJobTitle', { name: cook, foodWork: true, checkups: [' Feuchtarbeit ', 'Lärm', 'lärm', ''] })
+    await hr.action('saveJobTitle', { name: clerk, foodWork: false })
+    const kitchen = await hire({ firstName: 'Kai', lastName: unique('Küche'), jobTitle: cook.toUpperCase(), startDate: '2026-03-01' })
+    const office = await hire({ firstName: 'Olga', lastName: unique('Büro'), jobTitle: clerk, startDate: '2026-03-01' })
+    const other = await hire({ firstName: 'Uwe', lastName: unique('Frei'), jobTitle: unique('Nicht gelistet'), startDate: '2026-03-01' })
+    expect(await hr.action('jobFactsFor', { employment: kitchen.id })).toEqual({ employment: kitchen.id, foodWork: true, checkupsSet: true, checkups: ['Feuchtarbeit', 'Lärm'] })
+    expect(await hr.action('jobFactsFor', { employment: office.id })).toEqual({ employment: office.id, foodWork: false, checkupsSet: false, checkups: [] })
+    expect(await hr.action('jobFactsFor', { employment: other.id })).toEqual({ employment: other.id, foodWork: null, checkupsSet: false, checkups: [] })
+    const [listed] = await hr.collection('jobTitles').list({ where: { name: clerk }, limit: 1 })
+    await hr.action('saveJobTitle', { jobTitle: listed!.id, name: clerk, checkups: [] })
+    expect(await hr.action('jobFactsFor', { employment: office.id })).toMatchObject({ foodWork: false, checkupsSet: true, checkups: [] })
+    await hr.action('saveJobTitle', { jobTitle: listed!.id, name: clerk, foodWork: null })
+    expect(await hr.action('jobFactsFor', { employment: office.id })).toMatchObject({ foodWork: null, checkupsSet: true })
+
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Sp. z o.o.'), country: 'PL', monitoring: true, monitoringTerms: 'Kamery w magazynie, cel: bezpieczeństwo.', postings: ['muschg', 'agg'], postingsUrl: 'https://intranet.example.com/aushang' })
+    expect(await hr.collection('legalEntities').get(entity.id)).toMatchObject({ monitoring: true, monitoringTerms: 'Kamery w magazynie, cel: bezpieczeństwo.', postings: ['agg', 'muschg'], postingsUrl: 'https://intranet.example.com/aushang' })
+    await hr.action('saveLegalEntity', { legalEntity: entity.id, monitoring: null, postings: null })
+    const cleared = await hr.collection('legalEntities').get(entity.id)
+    expect([cleared?.monitoring ?? null, cleared?.postings ?? null, cleared?.postingsUrl]).toEqual([null, null, 'https://intranet.example.com/aushang'])
+
+    try {
+      await hr.action('saveReaderApps', { apps: [TEST_APPS.caller.id] })
+      await settle()
+      expect(await caller.action('jobFactsFor', { employment: kitchen.id })).toMatchObject({ foodWork: true, checkups: ['Feuchtarbeit', 'Lärm'] })
+    } finally {
+      await hr.action('saveReaderApps', { apps: [] })
+      await settle()
+    }
+  }, UPKEEP_MS)
+
+  it('[S270] too many check-ups, a link that is not https, a member saving a job title and an app HR does not let read people are refused', async () => {
+    const caller = createTestClient(app, { app: 'caller' })
+    const name = unique('Lager')
+    await expect(hr.action('saveJobTitle', { name, checkups: Array.from({ length: 21 }, (_, i) => `Anlass ${i}`) })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('saveJobTitle', { name, checkups: ['x'.repeat(201)] })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('saveLegalEntity', { name: unique('GmbH'), postingsUrl: 'http://intranet.example.com' })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('saveLegalEntity', { name: unique('GmbH'), postingsUrl: 'javascript:alert(1)' })).rejects.toMatchObject({ status: 400 })
+    await expect(as('member').action('saveJobTitle', { name, foodWork: true })).rejects.toMatchObject({ status: 403 })
+    const made = await hire({ firstName: 'Lea', lastName: unique('Lager'), jobTitle: name, startDate: '2026-03-01' })
+    expect([403, 404]).toContain(await status(caller.action('jobFactsFor', { employment: made.id })))
+  })
+})

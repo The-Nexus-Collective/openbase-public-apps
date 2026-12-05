@@ -12,6 +12,7 @@ import { PROPOSAL_AREAS, PROPOSAL_REASONS, PROPOSAL_STATES, SELF_MODES } from '.
 import { SIGNING_STATES } from './shared/signing'
 import { DEFAULT_MIN_GROUP, GENDER_DIMENSIONS, GENDER_MEASURES, MIN_GROUP_CEILING, MIN_GROUP_FLOOR } from './shared/gender-figures'
 import { NATIONAL_ID_TYPES } from './shared/national-ids'
+import { MAX_CHECKUPS, POSTINGS } from './shared/legal-facts'
 import { DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 
 /** HR (workspace admins and the `hr` role) and the app's own schedule change master data; nobody else does. */
@@ -135,6 +136,10 @@ export const legalEntities = defineCollection({
       label: 'Further terms of the written statement',
       description: 'What the statement of essential terms (§ 2 NachwG) adds for everyone employed here: pay date and manner, breaks, shifts, overtime, training, pension provider, notice procedure, works agreements.',
     }),
+    monitoring: f.boolean({ label: 'Monitoring or sobriety checks', description: 'Poland: it uses video, e-mail or other monitoring or sobriety checks (art. 22² ff. KP), which new hires are told about before they start.' }),
+    monitoringTerms: f.text({ maxLength: 10000, label: 'Information on monitoring', description: 'What new hires are told about the monitoring or sobriety checks: purpose, scope, how and when.' }),
+    postings: f.json<string[]>({ label: 'Statutory postings', description: `Germany: the laws it makes available where people work, of ${POSTINGS.join(', ')} (AGG, ArbZG, MuSchG, JArbSchG). Empty: HR decides.` }),
+    postingsUrl: f.string({ maxLength: 500, format: 'url', label: 'Where the postings are', description: 'A link where its people find the statutory postings, e.g. on the intranet.' }),
   },
 })
 
@@ -159,6 +164,8 @@ export const jobTitles = defineCollection({
   unique: [['name']],
   fields: {
     name: f.string({ required: true, maxLength: 200, search: true, label: 'Job title' }),
+    foodWork: f.boolean({ label: 'Works with food', description: 'Germany: food work under § 42 IfSG (instruction and certificate); Poland: the sanitary-epidemiological certificate. Empty: HR decides at each hire.' }),
+    checkups: f.json<string[]>({ label: 'Occupational check-ups', description: `The occasions of occupational check-ups this job has (ArbMedVV), at most ${MAX_CHECKUPS} short texts, e.g. screen work; never anything about a person. Empty list: none; not set: HR decides at each hire.` }),
   },
 })
 
@@ -1112,12 +1119,12 @@ export default defineApp({
           jobDescription: 'jobDescription',
           collectiveAgreement: 'collectiveAgreement',
         },
-        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor' },
+        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor', jobFacts: 'jobFactsFor' },
         // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
       },
-      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn', undeclaredWorkSector: 'undeclaredWorkSector', worksCouncil: 'worksCouncil' }, actions: {} },
+      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn', undeclaredWorkSector: 'undeclaredWorkSector', worksCouncil: 'worksCouncil', monitoring: 'monitoring', monitoringTerms: 'monitoringTerms', postings: 'postings', postingsUrl: 'postingsUrl' }, actions: {} },
       'team@1': { collection: 'teams', fields: { name: 'name', kind: 'kind', parent: 'parent', lead: 'lead', coLead: 'coLead', deputyLead: 'deputyLead', code: 'code', costCenter: 'costCenter' }, actions: {} },
       'location@1': {
         collection: 'locations',

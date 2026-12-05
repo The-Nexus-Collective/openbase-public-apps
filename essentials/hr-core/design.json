@@ -360,6 +360,29 @@
           "maxLength": 10000,
           "label": "Further terms of the written statement",
           "description": "What the statement of essential terms (§ 2 NachwG) adds for everyone employed here: pay date and manner, breaks, shifts, overtime, training, pension provider, notice procedure, works agreements."
+        },
+        "monitoring": {
+          "type": "boolean",
+          "label": "Monitoring or sobriety checks",
+          "description": "Poland: it uses video, e-mail or other monitoring or sobriety checks (art. 22² ff. KP), which new hires are told about before they start."
+        },
+        "monitoringTerms": {
+          "type": "text",
+          "maxLength": 10000,
+          "label": "Information on monitoring",
+          "description": "What new hires are told about the monitoring or sobriety checks: purpose, scope, how and when."
+        },
+        "postings": {
+          "type": "json",
+          "label": "Statutory postings",
+          "description": "Germany: the laws it makes available where people work, of agg, arbzg, muschg, jarbschg (AGG, ArbZG, MuSchG, JArbSchG). Empty: HR decides."
+        },
+        "postingsUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "format": "url",
+          "label": "Where the postings are",
+          "description": "A link where its people find the statutory postings, e.g. on the intranet."
         }
       }
     },
@@ -592,6 +615,16 @@
           "maxLength": 200,
           "search": true,
           "label": "Job title"
+        },
+        "foodWork": {
+          "type": "boolean",
+          "label": "Works with food",
+          "description": "Germany: food work under § 42 IfSG (instruction and certificate); Poland: the sanitary-epidemiological certificate. Empty: HR decides at each hire."
+        },
+        "checkups": {
+          "type": "json",
+          "label": "Occupational check-ups",
+          "description": "The occasions of occupational check-ups this job has (ArbMedVV), at most 20 short texts, e.g. screen work; never anything about a person. Empty list: none; not set: HR decides at each hire."
         }
       }
     },
@@ -4042,7 +4075,7 @@
     },
     "saveJobTitle": {
       "effect": "write",
-      "description": "Adds a job title to the list HR picks from when hiring or planning a change, or renames one. People keep the title they have. Returns the job title."
+      "description": "Adds a job title to the list HR picks from when hiring or planning a change, or changes one: its name, whether it is food work and its occupational check-ups, each of which HR may leave open. People keep the title they have. Returns the job title."
     },
     "deleteJobTitle": {
       "effect": "write",
@@ -4411,6 +4444,10 @@
     "fixedTermsFor": {
       "effect": "read",
       "description": "The kind of contract of an employment and the fixed-term contracts with the same legal entity as art. 25¹ KP counts them (each extension another, trial contracts not) with their total days; for apps HR lets read people, the person and HR of the person."
+    },
+    "jobFactsFor": {
+      "effect": "read",
+      "description": "Whether the job of an employment is food work and which occupational check-ups it has, from the job title list, never anything about the person; open values leave the decision to HR. For apps HR lets read people and whoever may read the employment."
     }
   },
   "contracts": {
@@ -5451,6 +5488,19 @@
       "enforcedBy": [
         "turnIntoEmployee",
         "employees.accountGuest"
+      ]
+    },
+    {
+      "id": "R106",
+      "text": "Onboarding’s legal packs read facts of the job and the employer, never of the person: per job title whether it is food work (§ 42 IfSG, the Polish sanitary-epidemiological certificate) and its occupational check-ups (ArbMedVV), through employment@1 for an employment whose title is in the list; per legal entity Polish monitoring or sobriety checks with what new hires are told, and which German statutory postings apply with a https link to them, through legal-entity@1. A value HR left open stays open, so the pack leaves that step to HR instead of skipping it.",
+      "enforcedBy": [
+        "jobFactsFor",
+        "saveJobTitle",
+        "saveLegalEntity",
+        "jobTitles.foodWork",
+        "jobTitles.checkups",
+        "legalEntities.monitoring",
+        "legalEntities.postings"
       ]
     }
   ],
@@ -8170,6 +8220,27 @@
         "employees.reduce",
         "employees.erase"
       ]
+    },
+    {
+      "id": "S269",
+      "rule": "R106",
+      "given": "A job title with food work and two check-ups, one left open, and a legal entity with monitoring and two postings",
+      "when": "HR saves them, and an app HR lets read people asks the job facts of employments with each title, a title in other case and a title not in the list",
+      "then": "The app gets the flag and the check-ups for the listed titles in any case, open values for the open and the unlisted one; the entity's facts are kept and shared through legal-entity@1",
+      "covers": [
+        "jobFactsFor",
+        "saveJobTitle",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S270",
+      "rule": "R106",
+      "expect": "refused",
+      "given": "The same job title and legal entity, a member and an app HR does not let read people",
+      "when": "HR saves 21 check-ups and a link that is not https, the member saves a job title, and the app asks the job facts",
+      "then": "All are refused",
+      "covers": []
     },
     {
       "id": "S259",

@@ -204,6 +204,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: inviteFromApp, privateEmailOf, guestInvitedFor
 - **R105** Before the start a future employee is a guest at their private email (O3); on or before day one HR of the person with the personal-details right turns them into an employee, finding the guest the inviting app named or else by the private email: the guest becomes a member who signs in with the work email under the same account, so everything shared with the guest stays theirs, and the private email no longer signs in. HR gets the code for the first sign-in once or has it mailed to the private email. On the workspace’s own domain it happens at once; otherwise once the person confirms a code sent to the work email, and then HR Core links the account.
   - Enforced by: turnIntoEmployee, employees.accountGuest
+- **R106** Onboarding’s legal packs read facts of the job and the employer, never of the person: per job title whether it is food work (§ 42 IfSG, the Polish sanitary-epidemiological certificate) and its occupational check-ups (ArbMedVV), through employment@1 for an employment whose title is in the list; per legal entity Polish monitoring or sobriety checks with what new hires are told, and which German statutory postings apply with a https link to them, through legal-entity@1. A value HR left open stays open, so the pack leaves that step to HR instead of skipping it.
+  - Enforced by: jobFactsFor, saveJobTitle, saveLegalEntity, jobTitles.foodWork, jobTitles.checkups, legalEntities.monitoring, legalEntities.postings
 
 ## Scenarios
 
@@ -1895,6 +1897,19 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When Someone who is not HR with the deletion right tries to reduce or delete them
 - Then Both are refused and the person stays former
 - Covers: reducePerson, deletePerson, employees.reduce, employees.erase
+
+### S269 (R106)
+
+- Given A job title with food work and two check-ups, one left open, and a legal entity with monitoring and two postings
+- When HR saves them, and an app HR lets read people asks the job facts of employments with each title, a title in other case and a title not in the list
+- Then The app gets the flag and the check-ups for the listed titles in any case, open values for the open and the unlisted one; the entity's facts are kept and shared through legal-entity@1
+- Covers: jobFactsFor, saveJobTitle, saveLegalEntity
+
+### S270 (R106) - refused
+
+- Given The same job title and legal entity, a member and an app HR does not let read people
+- When HR saves 21 check-ups and a link that is not https, the member saves a job title, and the app asks the job facts
+- Then All are refused
 
 ### S259 (R105)
 

@@ -6,6 +6,7 @@ import { GENDER_DIMENSIONS, GENDER_MEASURES } from './shared/gender-figures'
 import { GENDERS, PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 import { NATIONAL_ID_TYPES } from './shared/national-ids'
 import { ASKABLE_DETAILS } from './shared/payroll-details'
+import { MAX_CHECKUP_LENGTH, MAX_CHECKUPS } from './shared/legal-facts'
 
 /**
  * The contracts HR Core defines and holds (ADR 0007). Global names: HR Core is
@@ -311,6 +312,25 @@ export const employmentContract: ContractDefinition = {
       optional: true,
       apps: true,
     },
+    // Added for Onboarding's legal packs (OD9, OD11, OP4, OPEN-200): optional for holders; facts of the job, nothing about the person.
+    jobFacts: {
+      description:
+        'What HR Core knows about the job of the employment, from the job title list: whether it is food work (`foodWork`; Germany § 42 IfSG, Poland the sanitary-epidemiological certificate) and the occasions of its occupational check-ups (`checkups`, ArbMedVV), never anything about the person. `foodWork` is null and `checkupsSet` false (with `checkups` empty) when the job title is not in the list or HR left the value open there, so the reader leaves the decision to HR; `checkupsSet` true with no `checkups` means the job has none. Apps acting as themselves call it for employments HR lets them read; among people whoever may read the employment.',
+      input: { type: 'object', properties: { employment: { type: 'string', ref: 'employment@1' } }, required: ['employment'] },
+      output: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          foodWork: { type: ['boolean', 'null'] },
+          checkupsSet: { type: 'boolean' },
+          checkups: { type: 'array', maxItems: MAX_CHECKUPS, items: { type: 'string', maxLength: MAX_CHECKUP_LENGTH } },
+        },
+        required: ['employment', 'foodWork', 'checkupsSet', 'checkups'],
+      },
+      target: 'employment',
+      optional: true,
+      apps: true,
+    },
   },
   states: { hired: {}, active: {}, leaving: {}, left: { final: true } },
   events: {
@@ -335,6 +355,15 @@ export const legalEntityContract: ContractDefinition = {
     undeclaredWorkSector: { type: 'boolean' },
     /** A works council (or employee representation) is heard before dismissals. */
     worksCouncil: { type: 'boolean' },
+    // Added for Onboarding's legal packs (OD14, OP9, OPEN-200). Not set: HR decides.
+    /** Poland: it uses monitoring or sobriety checks (art. 22² ff. KP). */
+    monitoring: { type: 'boolean' },
+    /** What new hires are told about that monitoring. */
+    monitoringTerms: { type: 'text' },
+    /** Germany: the statutory postings that apply, of agg, arbzg, muschg and jarbschg. */
+    postings: { type: 'list' },
+    /** Where its people find the postings. */
+    postingsUrl: { type: 'url' },
   },
   actions: {},
 }

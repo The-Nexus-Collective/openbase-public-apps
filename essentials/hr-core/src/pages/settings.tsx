@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, Form, List, ListItem, Page, PeopleField, Section, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { cleanCheckups, POSTINGS, type Posting } from '../../shared/legal-facts'
 import { PAY_FOR_MANAGERS, type PayForManagers } from '../../shared/pay'
 import { DEFAULT_MODES, MODE_FIELDS, SELF_AREAS, SELF_MODES, type SelfArea, type SelfMode } from '../../shared/proposals'
 import { MAX_WEEKS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, rotationOf, weekFigures, weeksOf, type WeekHours } from '../../shared/hr'
@@ -16,6 +17,13 @@ import { Reminders } from '../components/reminders'
 
 const DAY_KEYS = { hoursMon: 'mon', hoursTue: 'tue', hoursWed: 'wed', hoursThu: 'thu', hoursFri: 'fri', hoursSat: 'sat', hoursSun: 'sun' } as const
 const SHARES = ['0', '0.5', '1'] as const
+/** A yes-or-no fact HR may leave open, so the apps reading it leave the decision to HR. */
+const OPEN_FACTS = ['open', 'yes', 'no'] as const
+type OpenFact = (typeof OPEN_FACTS)[number]
+const factOf = (v: boolean | null | undefined): OpenFact => (v == null ? 'open' : v ? 'yes' : 'no')
+const boolOf = (v: OpenFact) => (v === 'open' ? null : v === 'yes')
+const CHECKUP_MODES = ['open', 'none', 'these'] as const
+type CheckupMode = (typeof CHECKUP_MODES)[number]
 
 export function SettingsPage() {
   const { t, locale, lang } = useT()
@@ -131,6 +139,7 @@ export function SettingsPage() {
                   key={j.id}
                   icon="briefcase"
                   title={j.name}
+                  subtitle={[j.foodWork ? t('foodWork') : null, j.checkups?.length ? t(pluralKey(lang, 'checkupsCount', j.checkups.length), { n: j.checkups.length }) : null].filter(Boolean).join(' · ') || undefined}
                   onPress={hr ? () => setJobTitle(j) : undefined}
                   menu={hr ? del : undefined}
                   onMenuSelect={() => void attempt(() => removeJobTitle.run({ jobTitle: j.id }))}
@@ -234,7 +243,15 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
   const [approveOrg, setApproveOrg] = useState(false)
   const [sector, setSector] = useState(false)
   const [council, setCouncil] = useState(false)
+  const [monitoring, setMonitoring] = useState<OpenFact>('open')
+  const [monitoringTerms, setMonitoringTerms] = useState('')
+  const [postings, setPostings] = useState<Posting[]>([])
+  const [postingsUrl, setPostingsUrl] = useState('')
   useEffect(() => {
+    setMonitoring(factOf(existing?.monitoring))
+    setMonitoringTerms(existing?.monitoringTerms ?? '')
+    setPostings(POSTINGS.filter((p) => (existing?.postings ?? []).includes(p)))
+    setPostingsUrl(existing?.postingsUrl ?? '')
     setName(existing?.name ?? '')
     setPayForManagers(existing?.payForManagers ?? 'none')
     setModes({ contact: existing?.selfContact ?? DEFAULT_MODES.contact, personalDetails: existing?.selfDetails ?? DEFAULT_MODES.personalDetails, workingTime: existing?.selfWorkingTime ?? DEFAULT_MODES.workingTime })
@@ -253,7 +270,7 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
   async function submit() {
     const number = (v: string) => (v.trim() ? Number(v.replace(',', '.')) : null)
     const ok = await attempt(() =>
-      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country.trim().toUpperCase() || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...Object.fromEntries(SELF_AREAS.map((a) => [MODE_FIELDS[a], modes[a]])), approveOrgChanges: approveOrg, undeclaredWorkSector: sector, worksCouncil: council, ...office }),
+      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country.trim().toUpperCase() || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...Object.fromEntries(SELF_AREAS.map((a) => [MODE_FIELDS[a], modes[a]])), approveOrgChanges: approveOrg, undeclaredWorkSector: sector, worksCouncil: council, monitoring: boolOf(monitoring), monitoringTerms: monitoringTerms.trim() || null, postings: postings.length ? postings : null, postingsUrl: postingsUrl.trim() || null, ...office }),
     )
     if (ok) onClose()
   }
@@ -280,6 +297,14 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
           <Switch label={t('approveOrgChanges')} description={t('approveOrgChangesHint')} checked={approveOrg} onChange={setApproveOrg} />
           {country.trim().toUpperCase() === 'DE' ? <Switch label={t('undeclaredWorkSector')} description={t('undeclaredWorkSectorHint')} checked={sector} onChange={setSector} /> : null}
           <Switch label={t('worksCouncil')} description={t('worksCouncilHint')} checked={council} onChange={setCouncil} />
+          <Text tone="muted">{t('monitoringHint')}</Text>
+          <Select label={t('monitoring')} value={monitoring} options={OPEN_FACTS.map((v) => ({ value: v, label: t(`fact_${v}`) }))} onChange={(v) => setMonitoring(v as OpenFact)} />
+          {monitoring === 'yes' ? <TextField label={t('monitoringTerms')} multiline value={monitoringTerms} description={t('monitoringTermsHint')} onChange={setMonitoringTerms} /> : null}
+          <Text tone="muted">{t('postingsHint')}</Text>
+          {POSTINGS.map((p) => (
+            <Switch key={p} label={t(`posting_${p}`)} checked={postings.includes(p)} onChange={(on) => setPostings((all) => POSTINGS.filter((x) => (x === p ? on : all.includes(x))))} />
+          ))}
+          <TextField label={t('postingsUrl')} type="url" value={postingsUrl} placeholder="https://" description={t('postingsUrlHint')} onChange={setPostingsUrl} />
           <TextField label={t('statementTerms')} multiline value={office.statementTerms} description={t('statementTermsHint')} onChange={(v) => setOffice((o) => ({ ...o, statementTerms: v }))} />
           {existing ? <TextField label={t('dissolvedOn')} type="date" value={dissolvedOn} description={t('dissolvedOnHint')} onChange={setDissolvedOn} /> : null}
         </Stack>
@@ -609,17 +634,31 @@ function JobTitleDialog({ jobTitle, onClose }: { jobTitle: Rec<'jobTitles'> | 'n
   const save = useAction(app, 'saveJobTitle')
   const existing = jobTitle && jobTitle !== 'new' ? jobTitle : null
   const [name, setName] = useState('')
+  const [food, setFood] = useState<OpenFact>('open')
+  const [mode, setMode] = useState<CheckupMode>('open')
+  const [checkups, setCheckups] = useState('')
   useEffect(() => {
     setName(existing?.name ?? '')
+    setFood(factOf(existing?.foodWork))
+    setMode(existing?.checkups == null ? 'open' : existing.checkups.length ? 'these' : 'none')
+    setCheckups((existing?.checkups ?? []).join('\n'))
     // Filled when another title is opened, not on every live update of the open one.
   }, [jobTitle === null ? null : (existing?.id ?? 'new')])
   async function submit() {
-    if (await attempt(() => save.run({ ...(existing ? { jobTitle: existing.id } : {}), name: name.trim() }))) onClose()
+    const list = mode === 'open' ? null : mode === 'none' ? [] : cleanCheckups(checkups.split(/\r?\n/))
+    if (await attempt(() => save.run({ ...(existing ? { jobTitle: existing.id } : {}), name: name.trim(), foodWork: boolOf(food), checkups: list }))) onClose()
   }
   return (
     <Dialog open={jobTitle !== null} size="sm" title={existing ? existing.name : t('newJobTitle')} onClose={onClose} actions={<DialogActions onClose={onClose} ready={Boolean(name.trim())} loading={save.loading} />}>
       <Form onSubmit={() => void submit()}>
-        <TextField label={t('jobTitle')} value={name} onChange={setName} required autoFocus />
+        <Stack gap="md">
+          <TextField label={t('jobTitle')} value={name} onChange={setName} required autoFocus />
+          <Text tone="muted">{t('foodWorkHint')}</Text>
+          <Select label={t('foodWork')} value={food} options={OPEN_FACTS.map((v) => ({ value: v, label: t(`fact_${v}`) }))} onChange={(v) => setFood(v as OpenFact)} />
+          <Text tone="muted">{t('checkupsHint')}</Text>
+          <Select label={t('checkups')} value={mode} options={CHECKUP_MODES.map((v) => ({ value: v, label: t(`checkups_${v}`) }))} onChange={(v) => setMode(v as CheckupMode)} />
+          {mode === 'these' ? <TextField label={t('checkupsList')} multiline value={checkups} placeholder={t('checkupsExample')} description={t('checkupsListHint')} onChange={setCheckups} /> : null}
+        </Stack>
       </Form>
     </Dialog>
   )

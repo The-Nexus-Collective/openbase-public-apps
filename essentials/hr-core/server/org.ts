@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { isTimeZone } from '../shared/dates'
 import { HOLIDAY_CALENDAR_MAX, placeOf } from '../shared/holiday-calendar'
 import { COUNTRY, CURRENCY, RELATIONSHIPS, TEAM_KINDS } from '../shared/hr'
+import { cleanCheckups, MAX_CHECKUP_LENGTH, MAX_CHECKUPS, POSTINGS } from '../shared/legal-facts'
 import { PAY_FOR_MANAGERS } from '../shared/pay'
 import { SELF_MODES } from '../shared/proposals'
 import { listOf, VIEW_LISTS } from '../shared/views'
@@ -223,12 +224,29 @@ export const deleteLocation = defineAction(
   },
 )
 
+function parsedUrl(text: string): URL | null {
+  try {
+    return new URL(text)
+  } catch {
+    return null
+  }
+}
+
+/** A link people open from the welcome: https only, so it never runs script or leaves the browser. */
+function checkUrl(value: string | null): string | null {
+  const text = trimmed(value)
+  if (!text) return null
+  const url = parsedUrl(text)
+  if (!url || url.protocol !== 'https:') throw invalid('The link must start with https://', ['postingsUrl: e.g. https://intranet.example.com/postings'])
+  return url.toString()
+}
+
 export const saveLegalEntity = defineAction(
   app,
   {
     title: 'Save legal entity',
     description:
-      'Creates a legal entity of the group (a company people are employed by), or changes one when `legalEntity` is given: name, country, the full-time week (hours a week, the base of FTE; default 40), the next personnel number when hires should be numbered automatically, legal form, commercial register, the address of the registered office, the further terms of the written statement of the essential terms (`statementTerms`), the currency, `dissolvedOn`, from when nobody is hired into it, `payForManagers`, which managers read the pay of its people (none, line or chain), how its people change their own contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval or hr) whether HR’s org changes need approval (`approveOrgChanges`), whether it is in a German § 2a SchwarzArbG sector (`undeclaredWorkSector`) and has a works council (`worksCouncil`). Fields left out keep their value; null clears one. Returns the legal entity.',
+      'Creates a legal entity of the group, or changes one when `legalEntity` is given: name, country, the full-time week (default 40 hours), the next personnel number for automatic numbering, legal form, register, registered office, the further terms of the statement of essential terms (`statementTerms`), currency, `dissolvedOn` (nobody hired from then), which managers read pay (`payForManagers`: none, line, chain), how its people change their contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval, hr), whether org changes need approval (`approveOrgChanges`), a German § 2a SchwarzArbG sector (`undeclaredWorkSector`), a works council (`worksCouncil`), Polish monitoring or sobriety checks (`monitoring`, `monitoringTerms`) and the German statutory postings (`postings`, `postingsUrl`). Left out keeps a value; null clears it. Returns the legal entity.',
     effect: 'write',
     input: {
       legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'Leave out to create one.' }),
@@ -251,6 +269,10 @@ export const saveLegalEntity = defineAction(
       approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'true: HR’s changes of team, manager, location, job title or cost centre wait for the Approvals app; default false.' }),
       undeclaredWorkSector: f.boolean({ label: 'Sector of § 2a SchwarzArbG', description: 'Germany: the statement of terms goes out on paper and people carry their ID at work.' }),
       worksCouncil: f.boolean({ label: 'Has a works council' }),
+      monitoring: f.boolean({ label: 'Monitoring or sobriety checks', description: 'Poland: video, e-mail or other monitoring or sobriety checks (art. 22² ff. KP); null: HR decides.' }),
+      monitoringTerms: f.text({ maxLength: 10000, label: 'Information on monitoring', description: 'What new hires are told about it.' }),
+      postings: f.enums(POSTINGS, { label: 'Statutory postings', description: 'Germany: agg, arbzg, muschg and/or jarbschg; null: HR decides.' }),
+      postingsUrl: f.string({ maxLength: 500, label: 'Where the postings are', description: 'An https link, e.g. on the intranet.' }),
       statementTerms: f.text({ maxLength: 10000, label: 'Further terms of the written statement', description: 'The text the statement of the essential terms (essentialTerms) adds for everyone employed here: when and how pay is paid, breaks and rest periods, overtime, training, pension provider, notice procedure, works agreements.' }),
     },
   },
@@ -258,10 +280,12 @@ export const saveLegalEntity = defineAction(
     await requireHr(ctx)
     if (input.name !== undefined && !trimmed(input.name)) throw invalid('A legal entity needs a name', ['name: required'])
     const country = input.country === undefined ? undefined : checkCountry(input.country)
-    const texts = Object.fromEntries((['legalForm', 'registerNumber', 'street', 'postalCode', 'city', 'statementTerms'] as const).filter((k) => input[k] !== undefined).map((k) => [k, trimmed(input[k])]))
+    const texts = Object.fromEntries((['legalForm', 'registerNumber', 'street', 'postalCode', 'city', 'statementTerms', 'monitoringTerms'] as const).filter((k) => input[k] !== undefined).map((k) => [k, trimmed(input[k])]))
     const numbers = {
-      ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers', 'selfContact', 'selfDetails', 'selfWorkingTime', 'approveOrgChanges', 'undeclaredWorkSector', 'worksCouncil']),
+      ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers', 'selfContact', 'selfDetails', 'selfWorkingTime', 'approveOrgChanges', 'undeclaredWorkSector', 'worksCouncil', 'monitoring']),
       ...texts,
+      ...(input.postings !== undefined ? { postings: input.postings === null ? null : POSTINGS.filter((p) => input.postings!.includes(p)) } : {}),
+      ...(input.postingsUrl !== undefined ? { postingsUrl: checkUrl(input.postingsUrl) } : {}),
       ...(input.currency !== undefined ? { currency: checkCurrency(input.currency) } : {}),
     }
     if (numbers.nextPersonnelNumber != null && !Number.isInteger(numbers.nextPersonnelNumber)) throw invalid('A personnel number is a whole number', ['nextPersonnelNumber: e.g. 1001'])
@@ -507,29 +531,44 @@ export const deleteCostCenter = defineAction(
   },
 )
 
+function checkCheckups(value: unknown): string[] | null {
+  if (value === null) return null
+  if (!Array.isArray(value) || value.some((c) => typeof c !== 'string')) throw invalid('Check-ups are a list of short texts', ['checkups: e.g. ["Screen work"]'])
+  const list = cleanCheckups(value as string[])
+  if (list.length > MAX_CHECKUPS) throw invalid(`A job has at most ${MAX_CHECKUPS} check-ups`, [`checkups: at most ${MAX_CHECKUPS}`])
+  if (list.some((c) => c.length > MAX_CHECKUP_LENGTH)) throw invalid(`A check-up is at most ${MAX_CHECKUP_LENGTH} characters`, [`checkups: at most ${MAX_CHECKUP_LENGTH} characters each`])
+  return list
+}
+
 export const saveJobTitle = defineAction(
   app,
   {
     title: 'Save job title',
-    description: 'Adds a job title to the list HR picks from when hiring or planning a change, or renames one when `jobTitle` is given. People keep the title they have. Returns the job title.',
+    description: `Adds a job title to the list HR picks from when hiring or planning a change, or changes one when \`jobTitle\` is given: its name, whether it is food work (\`foodWork\`) and the occasions of its occupational check-ups (\`checkups\`, at most ${MAX_CHECKUPS}; an empty list: none). Left out keeps a value; null leaves it to HR at each hire. People keep the title they have. Returns the job title.`,
     effect: 'write',
     input: {
       jobTitle: f.ref('jobTitles', { label: 'Job title', description: 'Leave out to add one.' }),
       name: f.string({ required: true, maxLength: 200, label: 'Name' }),
+      foodWork: f.boolean({ label: 'Works with food', description: 'Germany § 42 IfSG, Poland the sanitary-epidemiological certificate; null: HR decides.' }),
+      checkups: f.json<string[]>({ label: 'Occupational check-ups', description: 'Short texts, e.g. screen work; [] for none, null: HR decides.' }),
     },
   },
   async (input, ctx) => {
     await requireHr(ctx)
     const name = trimmed(input.name)
     if (!name) throw invalid('A job title needs a name', ['name: required'])
+    const facts = {
+      ...(input.foodWork !== undefined ? { foodWork: input.foodWork } : {}),
+      ...(input.checkups !== undefined ? { checkups: checkCheckups(input.checkups) } : {}),
+    }
     const [same] = await ctx.db.collection('jobTitles').list({ where: { name }, limit: 1 })
     if (same && same.id !== input.jobTitle) throw conflict(`The job title ${name} exists already`)
     if (input.jobTitle) {
       const j = await ctx.db.collection('jobTitles').get(input.jobTitle)
       if (!j) throw notFound('Job title')
-      return ctx.db.collection('jobTitles').update(j.id, { name })
+      return ctx.db.collection('jobTitles').update(j.id, { name, ...facts })
     }
-    return ctx.db.collection('jobTitles').insert({ name })
+    return ctx.db.collection('jobTitles').insert({ name, ...facts })
   },
 )
 

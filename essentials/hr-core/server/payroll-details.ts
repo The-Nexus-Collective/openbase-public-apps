@@ -3,8 +3,9 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { ageReachedOn } from '../shared/age-bands'
 import { contractKindOf, fixedTermsOf } from '../shared/exits'
+import { cleanCheckups, sameJobTitle } from '../shared/legal-facts'
 import { ASKABLE_DETAILS, missingOf, REACHES_AGE_MONTHS, wholeMonthsIssue, type AskableDetail } from '../shared/payroll-details'
-import { forbidden, hrOfPerson, hrScope, invalid, notFound, type Ctx, type Rec } from './model'
+import { forbidden, hrOfPerson, hrScope, invalid, listAll, notFound, type Ctx, type Rec } from './model'
 import { requireReader } from './time'
 
 /**
@@ -137,5 +138,25 @@ export const fixedTermsFor = defineAction(
     }
     const same = (await ctx.db.collection('employments').list({ where: { employee: e.employee, legalEntity: e.legalEntity }, limit: 200 })) as Rec<'employments'>[]
     return { employment: e.id, contractKind: contractKindOf(e), ...fixedTermsOf(same) }
+  },
+)
+
+export const jobFactsFor = defineAction(
+  app,
+  {
+    description:
+      'What HR Core knows about the job of an employment, from the job title list: whether it is food work (`foodWork`: § 42 IfSG, the Polish sanitary-epidemiological certificate) and the occasions of its occupational check-ups (`checkups`, ArbMedVV). Facts of the job, never of the person. `foodWork` null and `checkupsSet` false when the job title is not in the list or HR left the value open, so the reader leaves it to HR. For the start steps of the packs; apps acting as themselves for employments HR lets them read, among people whoever may read the employment.',
+    effect: 'read',
+    api: true,
+    input: { employment: f.ref('employments', { required: true, label: 'Employment' }) },
+  },
+  async (input, ctx) => {
+    const e = await ctx.db.collection('employments').get(input.employment)
+    if (!e) throw notFound('Employment')
+    if (ctx.user.app) requireReader(ctx, e)
+    const title = e.jobTitle?.trim()
+    const job = title ? (await listAll(ctx, 'jobTitles')).find((j) => sameJobTitle(j.name, title)) : undefined
+    const checkups = Array.isArray(job?.checkups) ? cleanCheckups(job.checkups.filter((c): c is string => typeof c === 'string')) : null
+    return { employment: e.id, foodWork: job?.foodWork ?? null, checkupsSet: checkups !== null, checkups: checkups ?? [] }
   },
 )
