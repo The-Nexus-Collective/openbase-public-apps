@@ -1,4 +1,4 @@
-import { defineApp, f } from '@openbase/app-sdk'
+import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { engineCollections } from './engine/collections'
 import { KINDS } from './shared/onboarding'
 
@@ -28,6 +28,23 @@ const engine = engineCollections({
   },
 })
 
+/**
+ * The private email of a new hire who is a guest before the start (O3, O22; Till, 2026-12-05): a copy only while they
+ * are a guest, so step mails and reminders reach them. Only HR (onboarding) reads it, every read is logged, and it is
+ * erased when HR Core turns the guest into an employee or the run closes or is cancelled, whichever comes first.
+ */
+const guestAddresses = defineCollection({
+  label: 'Guest addresses',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR], sensitive: [...HR] },
+  fields: {
+    run: f.ref('runs', { required: true, label: 'Onboarding' }),
+    email: f.string({ sensitive: 'personal', maxLength: 320, label: 'Private email', description: 'From HR Core’s employee@1 privateEmail, while the person is a guest.' }),
+  },
+  guarantees: { reads: 'logged' },
+})
+
 export default defineApp({
   name: 'Onboarding',
   description:
@@ -40,7 +57,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (onboarding)', description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
   },
-  collections: engine,
+  collections: { ...engine, guestAddresses },
   contracts: {
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'absence-payroll@1'],
   },

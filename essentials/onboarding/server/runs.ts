@@ -20,6 +20,7 @@ import {
   type Texts,
 } from '../engine'
 import { onboardingPackFor } from '../rules/registry'
+import { eraseGuestAddress } from './guest-address'
 import { hireOf, isGuest, type Hire } from './hr'
 import { hireFacts, notApplying, stepByCode } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
@@ -128,6 +129,7 @@ async function again<T>(work: () => Promise<T>): Promise<T> {
  * they did; the manager keeps their report's run. HR sees everything as before. Answers the run as it is now.
  */
 export async function endAccess(ctx: Ctx, run: RunRec): Promise<RunRec> {
+  await eraseGuestAddress(ctx, run.id)
   const guest = Boolean(run.guest) || (await isGuest(ctx, run.person))
   const keep = { person: guest ? null : (run.person ?? null), supervisor: run.supervisor ?? null }
   const readers = readersOf(keep)
@@ -262,6 +264,8 @@ export async function syncRun(ctx: Ctx, run: RunRec): Promise<void> {
   const next = { person, guest: await isGuest(ctx, person), supervisor: hire.manager, anchors, facts: hire.facts as RunFacts, values: hire.values, name: hire.employee.name.slice(0, 300) }
   const updated = await updateRun(ctx, run.id, (fresh) => ({ ...next, readers: readersOf({ ...fresh, ...next }) }))
   if (!updated) return
+  // The copy of the private email lives only while the person is a guest (Till, 2026-12-05).
+  if (run.guest && !updated.guest) await eraseGuestAddress(ctx, run.id)
   const people = await peopleOf(ctx, { ...updated, dottedLineManager: hire.dottedLineManager })
   const steps = await stepsOf(ctx, run.id)
   const moved = new Map(moveDeadlines(steps.map(toRunStep), anchors).map((m) => [m.key, m.to]))

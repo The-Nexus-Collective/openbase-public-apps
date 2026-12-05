@@ -314,5 +314,6 @@
   "guestSince": "Gość przed rozpoczęciem pracy, zaproszony {date}",
   "guestInvited": "Zaproszono jako gościa",
   "inviteAgain": "Zaproś ponownie",
-  "guestTag": "gość"
+  "guestTag": "gość",
+  "reminderMailBody": "Zaloguj się do Openbase tym adresem, aby otworzyć ten krok w swoim onboardingu."
 }

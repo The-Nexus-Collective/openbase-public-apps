@@ -3,6 +3,7 @@ import app from '../openbase.app'
 import { digestFor, fillPlaceholders, reminderDue, resolveOne, textFor, type Mail, type Reminders, type Texts } from '../engine'
 import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
+import { guestAddressOf } from './guest-address'
 import { listAll, type Ctx } from './model'
 import { hrPeople, peopleOf, refreshRun, toRunStep, today, type RunRec, type StepRec } from './runs'
 
@@ -25,13 +26,16 @@ export function mailIn(mail: Mail, values: Record<string, unknown>, lang: string
 }
 
 /**
- * Where a mail to the new hire goes, and in which language: the work email HR Core holds, in their language once they
- * have an account or a guest account, before that in English. The one place Onboarding reaches the address: a guest
- * before the start gets the same, since Onboarding keeps no copy of the private email (O22).
+ * Where a mail to the new hire goes, and in which language, read in this one place: a guest before the start at the
+ * private email kept while they are a guest (Till, 2026-12-05), everyone else at the work email HR Core holds; in the
+ * person's language once they have an account or a guest account, before that in English. Only HR (onboarding) and
+ * the app read the guest's address.
  */
-export async function personAddress(ctx: Ctx, run: { person?: string | null }, values: Record<string, unknown>): Promise<{ address: string | null; lang: string }> {
+export async function personAddress(ctx: Ctx, run: { id?: string; person?: string | null; guest?: boolean | null }, values: Record<string, unknown>): Promise<{ address: string | null; lang: string }> {
   const who = run.person ? await ctx.people.get(run.person) : null
-  return { address: typeof values.workEmail === 'string' && values.workEmail ? values.workEmail : null, lang: who?.locale ?? 'en' }
+  const lang = who?.locale ?? 'en'
+  if (run.guest && run.id) return { address: await guestAddressOf(ctx, run.id), lang }
+  return { address: typeof values.workEmail === 'string' && values.workEmail ? values.workEmail : null, lang }
 }
 
 /**
@@ -42,7 +46,7 @@ export async function personAddress(ctx: Ctx, run: { person?: string | null }, v
  * mail (ADR 0063). A person's code sends from their mailbox, the app from a
  * shared mailbox an admin gave it. Answers what went out and what could not.
  */
-export async function sendStepMail(ctx: Ctx, step: StepRec, run: { person?: string | null; supervisor?: string | null; buddy?: string | null; mentor?: string | null; values?: unknown }): Promise<{ mailed: number; notified: number; problem: string | null }> {
+export async function sendStepMail(ctx: Ctx, step: StepRec, run: { id?: string; person?: string | null; guest?: boolean | null; supervisor?: string | null; buddy?: string | null; mentor?: string | null; values?: unknown }): Promise<{ mailed: number; notified: number; problem: string | null }> {
   const mail = step.mail as Mail | null
   if (!mail) return { mailed: 0, notified: 0, problem: 'no-mail' }
   const values = (step.values ?? run.values ?? {}) as Record<string, unknown>
@@ -135,12 +139,26 @@ export async function remindAll(ctx: Ctx, day = today()): Promise<number> {
         path: `/steps/${step.id}`,
         record: { collection: 'steps', id: step.id },
       })
+      if (run.guest && run.person && (step.people ?? []).includes(run.person)) await mailGuestReminder(ctx, run, step, kind, due)
       await ctx.db.collection('steps').update(step.id, { remindedOn: day }, { expectedVersion: step.version })
       sent++
     }
     await refreshRun(ctx, run.id)
   }
   return sent
+}
+
+/** A guest gets no notifications (ADR 0021): their reminder goes to the private email kept while they are a guest. */
+async function mailGuestReminder(ctx: Ctx, run: RunRec, step: StepRec, kind: 'before' | 'overdue', due: string): Promise<void> {
+  const { address, lang } = await personAddress(ctx, run, {})
+  if (!address) return
+  const t = strings.for(lang as Lang)
+  const subject = t(kind === 'before' ? 'reminderBefore' : 'reminderOverdue', { step: textFor(step.name as Texts, lang), name: run.name ?? '', date: dayIn(due, lang) }).slice(0, 300)
+  try {
+    await ctx.mail.send({ to: [address], subject, text: t('reminderMailBody'), idempotencyKey: `remind:${step.id}:${today()}` })
+  } catch {
+    // No shared mailbox: the guest misses this reminder, as members miss mails then; HR hears of it from the mail steps.
+  }
 }
 
 export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'Reminds people of steps due soon or overdue' }, async (_event, ctx) => {

@@ -78,7 +78,13 @@ export const sendMail = defineAction(
     if (!mail) throw invalid('The step has no mail')
     const waiting = waitingFor(toRunStep(step), (await stepsOf(ctx, step.run)).map(toRunStep))
     if (waiting.length) throw conflict('The mail waits for other steps first', waiting)
-    const run = { person: null, supervisor: null, buddy: null, mentor: null, values: step.values ?? {}, ...((await ctx.db.collection('runs').get(step.run)) ?? {}) }
+    const found = await ctx.db.collection('runs').get(step.run)
+    // A guest's address is HR's and the app's alone: anyone else's mail to the person goes out as the app, at once.
+    if (mail.to.some((r) => r.role === 'person') && !(await isHr(ctx)) && (!found || found.guest)) {
+      await ctx.timers.set({ trigger: 'mailTimer', key: `mail:${step.id}`, at: new Date().toISOString(), data: { step: step.id } })
+      return { mailed: 0, notified: 0, problem: 'queued' }
+    }
+    const run = { person: null, supervisor: null, buddy: null, mentor: null, values: step.values ?? {}, ...(found ?? {}) }
     const sent = await sendStepMail(ctx, step, run)
     if (sent.problem && !sent.notified) return sent
     await ctx.db.collection('steps').update(step.id, { state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString(), sentAt: new Date().toISOString() }, { expectedVersion: step.version })

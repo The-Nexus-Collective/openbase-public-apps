@@ -582,6 +582,43 @@
           "description": "The document id the app holding the personnel file answered, once filed."
         }
       }
+    },
+    "guestAddresses": {
+      "label": "Guest addresses",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ],
+        "sensitive": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "runs",
+          "required": true,
+          "label": "Onboarding"
+        },
+        "email": {
+          "type": "string",
+          "sensitive": "personal",
+          "maxLength": 320,
+          "label": "Private email",
+          "description": "From HR Core’s employee@1 privateEmail, while the person is a guest."
+        }
+      },
+      "guarantees": {
+        "reads": "logged"
+      }
     }
   },
   "roles": {
@@ -730,7 +767,7 @@
     },
     "inviteAsGuest": {
       "effect": "write",
-      "description": "Invites the new hire as a guest of their run before the start at the private email HR Core gives (read once, kept nowhere), names the guest on the run and tells HR Core. HR (onboarding), in an action they run."
+      "description": "Invites the new hire as a guest of their run before the start at the private email HR Core gives, keeps an HR-only copy while they are a guest, names the guest on the run and tells HR Core. HR (onboarding), in an action they run."
     }
   },
   "contracts": {
@@ -961,7 +998,7 @@
     },
     {
       "id": "R25",
-      "text": "Before the start the new hire may be a guest of their own run (O3): only HR invites, only someone without an account, at the private email HR Core gives (O22), which Onboarding keeps nowhere; HR Core is told who the guest is.",
+      "text": "Before the start the new hire may be a guest of their own run (O3): only HR invites, only someone without an account, at the private email HR Core gives (O22); HR Core is told who the guest is.",
       "enforcedBy": [
         "inviteAsGuest"
       ]
@@ -983,6 +1020,15 @@
         "closeRun",
         "closeRuns",
         "completeStep"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "While the person is a guest, a copy of the private email lets step mails and reminders reach them (Till, 2026-12-05): only HR (onboarding) and the app read it, every read is logged, and it is erased when HR Core names the account or the run closes or is cancelled.",
+      "enforcedBy": [
+        "inviteAsGuest",
+        "sendMail",
+        "closeRun"
       ]
     }
   ],
@@ -1390,7 +1436,7 @@
       "expect": "allowed",
       "given": "a hire without an account and HR Core holding a private email",
       "when": "HR invites the new hire as a guest",
-      "then": "the guest is the run's person, HR Core hears who the guest is, the invitation step is done and no copy of the address is stored"
+      "then": "the guest is the run's person, HR Core hears who the guest is, the invitation step is done and the address is kept only in the HR-only guest copy"
     },
     {
       "id": "S35",
@@ -1438,6 +1484,40 @@
       "given": "a guest run with a buddy",
       "when": "HR closes it and invites again",
       "then": "the guest and the buddy no longer find it, the manager does, steps keep only the manager as reader, and the invite is refused"
+    },
+    {
+      "id": "S41",
+      "rule": "R28",
+      "covers": [
+        "inviteAsGuest",
+        "sendMail"
+      ],
+      "expect": "allowed",
+      "given": "a guest run whose person has no work email, with a manual mail step to the person",
+      "when": "HR sends it before and after inviting, the manager and the guest look for the copy, the manager sends, and the morning reminders run",
+      "then": "before the invite it has no address; after it HR alone reads the copy, the manager's send goes out as the app, and the guest's step is reminded"
+    },
+    {
+      "id": "S42",
+      "rule": "R28",
+      "covers": [
+        "inviteAsGuest"
+      ],
+      "expect": "allowed",
+      "given": "a guest run with the copy",
+      "when": "HR Core names the person's account",
+      "then": "the copy is erased"
+    },
+    {
+      "id": "S43",
+      "rule": "R28",
+      "covers": [
+        "closeRun"
+      ],
+      "expect": "allowed",
+      "given": "two guest runs with copies",
+      "when": "HR closes one and HR Core ends the other's employment",
+      "then": "both copies are erased"
     }
   ],
   "answers": {},

@@ -1,14 +1,16 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { keepGuestAddress } from './guest-address'
 import { employeeOf, formats, isGuest, quietly } from './hr'
 import { conflict, forbidden, isPerson, notFound, requireHr, type Ctx } from './model'
 import { readersOf, stepsOf, syncRun, updateRun } from './runs'
 
 /**
- * The private email HR Core holds (O22), read as the HR person who invites. It is used for the one invite and kept
- * nowhere in Onboarding: the OS's guest record holds it as the guest's sign-in email. `undefined` when HR Core gave
- * no answer (not installed, no such action yet, or the caller lacks its personal-details right).
+ * The private email HR Core holds (O22), read as the HR person who invites. It goes into the invite, and a copy is
+ * kept only while the person is a guest, for step mails and reminders (Till, 2026-12-05; `guestAddresses`).
+ * `undefined` when HR Core gave no answer (not installed, no such action yet, or the caller lacks its
+ * personal-details right).
  */
 async function privateEmailOf(ctx: Ctx, employee: string): Promise<string | null | undefined> {
   const res = await quietly(() => formats(ctx).call('employee@1', 'privateEmail', { employee }), null)
@@ -21,7 +23,7 @@ export const inviteAsGuest = defineAction(
   {
     title: 'Invite the new hire as a guest',
     description:
-      'Invites the future employee as a guest of their onboarding before the start (O3), at the private email HR Core holds (O22), which Onboarding reads once and keeps nowhere. The guest sees their run and the steps they are responsible for, nothing else of the workspace, until HR Core’s Turn into employee makes them a member. HR Core is told who the guest is, and the run’s open guest-invitation steps are done. Inviting again sends no second mail. HR (onboarding), as HR of the person in HR Core, in an action they run.',
+      'Invites the future employee as a guest of their onboarding before the start (O3), at the private email HR Core holds (O22). Onboarding keeps a copy only while the person is a guest, readable by HR (onboarding) alone with every read logged, for step mails and reminders before the start. The guest sees their run and the steps they are responsible for, nothing else of the workspace, until HR Core’s Turn into employee makes them a member. HR Core is told who the guest is, and the run’s open guest-invitation steps are done. Inviting again sends no second mail. HR (onboarding), as HR of the person in HR Core, in an action they run.',
     effect: 'write',
     input: { run: f.string({ required: true, maxLength: 80 }) },
     output: { guest: f.string({ required: true }), status: f.string({ description: 'The account status HR Core answered: none, guest, invited or joined; empty when HR Core did not answer.' }) },
@@ -47,6 +49,7 @@ export const inviteAsGuest = defineAction(
     }
     if (!invited.guest) throw conflict('The private email already signs in as a member of the workspace')
     const guest = invited.person.id
+    await keepGuestAddress(ctx, run.id, email)
     const updated = await updateRun(ctx, run.id, (fresh) => ({ person: guest, guest: true, invitedAt: new Date().toISOString(), readers: readersOf({ ...fresh, person: guest }) }))
     if (updated) await syncRun(ctx, updated)
     const told = await quietly(() => formats(ctx).call('employee@1', 'guestInvited', { employee: run.employee, guest }), null)

@@ -310,5 +310,6 @@
   "guestSince": "Gast vor dem Start, eingeladen am {date}",
   "guestInvited": "Als Gast eingeladen",
   "inviteAgain": "Erneut einladen",
-  "guestTag": "Gast"
+  "guestTag": "Gast",
+  "reminderMailBody": "Melde dich mit dieser Adresse bei Openbase an, um den Schritt in deinem Onboarding zu öffnen."
 }

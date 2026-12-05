@@ -123,9 +123,9 @@ sees that (CP1).
 
 - **The invite** (`inviteAsGuest`): HR presses "Invite as a guest" on the
   run, the tab or a guest-invitation step. Onboarding reads the private email
-  from HR Core's `employee@1` `privateEmail` as that HR person (O22), uses it
-  once for `ctx.people.inviteGuest` on the run and keeps no copy; the OS's
-  guest record holds it as the sign-in email. The guest becomes the run's
+  from HR Core's `employee@1` `privateEmail` as that HR person (O22) and
+  invites them with `ctx.people.inviteGuest` on the run; the OS's guest
+  record holds it as the sign-in email. The guest becomes the run's
   person (`guest` on the run), HR Core hears who it is (`guestInvited`), and
   open guest-invitation steps are done. Only for someone without an account.
 - **What the guest sees**: their run and the steps they are responsible for,
@@ -134,10 +134,17 @@ sees that (CP1).
 - **Joining**: when HR Core names the person's account (its Turn into
   employee), `employee@1` `changed` makes that account the run's person and
   the guest loses access.
-- **Mails to the guest**: not yet. Mails to the new hire go to the work email
-  HR Core holds, guest or not; `personAddress` in `server/notices.ts` is the
-  one place the address is read, so a decision on mails to the private email
-  changes only that.
+- **Mails to the guest** (O22, Till, 2026-12-05): while the person is a
+  guest, Onboarding keeps a copy of the private email in `guestAddresses`:
+  a `sensitive: 'personal'` field only HR (onboarding) and the app read,
+  every read logged (`reads: 'logged'`). Step mails, mails on the due day and
+  the morning reminders go there through `ctx.mail.send`, in the person's
+  language; a guest gets no notifications (ADR 0021). A manual mail to the
+  person that someone other than HR sends goes out as the app, since only HR
+  reads the address. The copy is erased when HR Core names the account or
+  the run closes or is cancelled, whichever comes first. `personAddress` in
+  `server/notices.ts` is the one place the address is read. The Monday
+  digest stays a notification.
 - **When a run closes or is cancelled** (O5), the access it gave ends first
   (runs are final once closed): the guest, buddy, mentor and the people and
   teams of its steps lose it; the member new hire and the manager keep the
