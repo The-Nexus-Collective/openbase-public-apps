@@ -1,0 +1,24 @@
+{
+  "id": "pl-05",
+  "obligations": [
+    "OP5"
+  ],
+  "title": "Initial BHP training applies to everyone",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP5.bhp",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}

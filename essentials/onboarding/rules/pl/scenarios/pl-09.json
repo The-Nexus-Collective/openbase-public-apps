@@ -1,0 +1,24 @@
+{
+  "id": "pl-09",
+  "obligations": [
+    "OP9"
+  ],
+  "title": "Without monitoring there is no monitoring information",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP9.monitoring",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": false
+}

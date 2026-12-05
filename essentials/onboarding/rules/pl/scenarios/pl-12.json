@@ -1,0 +1,24 @@
+{
+  "id": "pl-12",
+  "obligations": [
+    "OP14"
+  ],
+  "title": "A Polish national needs no language step",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP14.language",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": false
+}

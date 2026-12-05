@@ -1,0 +1,24 @@
+{
+  "id": "de-08",
+  "obligations": [
+    "OD7"
+  ],
+  "title": "The ID notice applies in a § 2a sector",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD7.idNotice",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": true,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}

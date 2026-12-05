@@ -1,0 +1,85 @@
+import type { Deadline, ItemType, Responsible } from '../engine/types'
+import type { Day, PackBase, Values } from './core'
+
+/**
+ * What Onboarding knows about a hire when its run starts, for the conditions
+ * of legal steps. `null` means not known: the step is kept and HR decides
+ * (skips it with a reason, O10). Narrow yes/no facts only (O18): never a birth
+ * date, a nationality or a health detail.
+ */
+export type HireFacts = {
+  start: Day
+  relationship: string | null
+  /** employment@1.contractEndDate is set. */
+  fixedTerm: boolean
+  /** Under 18 on the agreed start (HR Core's ageBands). */
+  minor: boolean | null
+  /** Needs a work permit or right to work check (a non-EU or non-Polish national). */
+  foreigner: boolean | null
+  /** The legal entity is in a § 2a SchwarzArbG sector (DE). */
+  sector: boolean | null
+  /** The job is food work (§ 42 IfSG) or needs a sanitary-epidemiological certificate (PL). */
+  foodWork: boolean | null
+  /** The legal entity uses monitoring or sobriety checks (PL art. 22² ff. KP). */
+  monitoring: boolean | null
+  /** The person manages others (PL first periodic BHP training within 6 months). */
+  leads: boolean | null
+}
+
+export const FACT_KEYS = ['fixedTerm', 'minor', 'foreigner', 'sector', 'foodWork', 'monitoring', 'leads'] as const
+export type FactKey = (typeof FACT_KEYS)[number]
+
+/**
+ * When a legal step applies: always, for some relationships, or when a fact is true (or false). `ask`: no fact
+ * tells it (a job's check-ups, a confidentiality role); HR decides per person and skips with a reason.
+ */
+export type Condition = { always: true } | { ask: true } | { fact: FactKey; is: boolean } | { relationship: readonly string[] }
+
+/**
+ * One legal step of a pack (O10): a library step with its code, items, who is
+ * responsible, a deadline whose offset is a dated value, whether it blocks
+ * "Ready to start", and the form the law asks for. Names and item labels are
+ * strings of the app (`legal_<code>`, `legal_<code>_<item>`), in every language.
+ */
+export type LegalStep = {
+  /** `<country>.<obligation>.<name>`, e.g. `de.OD8.instruction`. */
+  code: string
+  obligation: string
+  items: readonly { key: string; type: ItemType; required?: boolean }[]
+  responsible: readonly Responsible[]
+  /** The offset is the dated value `offsetKey` on the run's start, in `unit`. */
+  deadline: { anchor: 'start' | 'firstWork' | 'hired'; offsetKey: string; unit: 'days' | 'weeks' | 'months' | 'workingDays'; sign?: 1 | -1 }
+  blocks?: boolean
+  when: Condition
+  /** Written form needs paper and a wet signature, text form a receipt, `confirm` a read confirmation (O11). */
+  form?: 'paper' | 'text' | 'confirm'
+}
+
+export type OnboardingPack = PackBase & {
+  steps: readonly LegalStep[]
+  /** The step's deadline with the offset valid on `on`. */
+  deadlineOf(step: LegalStep, on: Day): Deadline
+  /** Whether a step applies to a hire: true, false, or null when a fact is not known. */
+  applies(step: LegalStep, facts: HireFacts): boolean | null
+}
+
+/** Deadlines and conditions read the same way in every pack. */
+export function packFunctions(values: Values): Pick<OnboardingPack, 'deadlineOf' | 'applies'> {
+  return {
+    deadlineOf(step, on) {
+      const n = values.get<number>(step.deadline.offsetKey, on)
+      return { anchor: step.deadline.anchor, offset: (step.deadline.sign ?? 1) * n, unit: step.deadline.unit }
+    },
+    applies(step, facts) {
+      const w = step.when
+      if ('always' in w) return true
+      if ('ask' in w) return null
+      if ('relationship' in w) return facts.relationship === null ? null : w.relationship.includes(facts.relationship)
+      const v = facts[w.fact]
+      return v === null ? null : v === w.is
+    },
+  }
+}
+
+/** The string keys of a step's name and items. */
+export const legalKey = (code: string, item?: string) => `legal_${code.replace(/[.-]/g, '_')}${item ? `_${item}` : ''}`

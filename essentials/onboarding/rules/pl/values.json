@@ -1,0 +1,197 @@
+{
+  "values": [
+    {
+      "key": "pl.onboarding.OP1-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 29 § 2 KP: if the contract was not made in writing, the employer confirms it in writing before admission to work",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141"
+    },
+    {
+      "key": "pl.onboarding.OP2-oip-workdays",
+      "value": 5,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 25¹ § 5 KP: a fixed term with objective reasons is reported to the labour inspector within 5 working days",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP3-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 229 § 4 KP: no admission to work without a current certificate of no contraindications",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP4-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 6 ust. 1 pkt 5 ustawy o zapobieganiu oraz zwalczaniu zakażeń: a sanitary-epidemiological certificate before such work",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP5-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 237³ § 2 KP, § 8–12 rozporządzenia w sprawie szkolenia BHP: initial training before admission to work",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP6-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 237⁴ § 1–3 KP: the person knows the safety rules and confirms it",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP7-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 104³ § 2 KP: acquainted with the work regulations before admission to work",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP8-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 94 pkt 1, 94¹ KP: duties, the way of work and basic rights; equal-treatment text available",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP9-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 22² § 8, 22³ § 3 KP: monitoring information before admission to work, on paper or electronically since 2026-01-27",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP10-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 22¹ § 1–5 KP: the data the employer may ask for, given as a statement",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP13-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 4 ustawy o warunkach dopuszczalności powierzania pracy cudzoziemcom: documents checked and copied before work starts",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "In force in this wording from 2025-06-01; the earlier law had the same duty and period, read from secondary sources: to check by the lawyer."
+    },
+    {
+      "key": "pl.onboarding.OP14-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 5, 17 ustawy o warunkach dopuszczalności powierzania pracy cudzoziemcom: a version the person understands before signing; the contract copy sent before work starts",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "In force in this wording from 2025-06-01; the earlier law had the same duty and period, read from secondary sources: to check by the lawyer."
+    },
+    {
+      "key": "pl.onboarding.OP15-days",
+      "value": 7,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 18, 70 ustawy o warunkach dopuszczalności powierzania pracy cudzoziemcom: the start reported to the starost within 7 days",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "In force in this wording from 2025-06-01; the earlier law had the same duty and period, read from secondary sources: to check by the lawyer."
+    },
+    {
+      "key": "pl.onboarding.OP17-days",
+      "value": 7,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 29 § 3 KP: information on the conditions within 7 days of admission to work",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "In force in this wording from 2023-04-26; the earlier law had the same duty and period, read from secondary sources: to check by the lawyer."
+    },
+    {
+      "key": "pl.onboarding.OP17-insurers-days",
+      "value": 30,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 29 § 3 pkt 2 KP: the social security institutions and the protection within 30 days",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "In force in this wording from 2023-04-26; the earlier law had the same duty and period, read from secondary sources: to check by the lawyer."
+    },
+    {
+      "key": "pl.onboarding.OP18-leads-months",
+      "value": 6,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 237³ § 2² KP, § 15 rozporządzenia BHP: first periodic training within 6 months for managers",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP18-others-months",
+      "value": 12,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 15 rozporządzenia BHP: first periodic training within 12 months for everyone else",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary"
+    }
+  ]
+}

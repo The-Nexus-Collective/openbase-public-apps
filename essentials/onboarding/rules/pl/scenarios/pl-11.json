@@ -1,0 +1,24 @@
+{
+  "id": "pl-11",
+  "obligations": [
+    "OP13"
+  ],
+  "title": "A foreigner's right to work is checked",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP13.rightToWork",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": true,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}

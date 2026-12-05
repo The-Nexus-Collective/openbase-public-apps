@@ -1,0 +1,24 @@
+{
+  "id": "de-14",
+  "obligations": [
+    "OD11"
+  ],
+  "title": "Food work needs the IfSG certificate",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD11.foodWork",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": true,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}

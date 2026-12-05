@@ -1,0 +1,18 @@
+{
+  "id": "de-13",
+  "obligations": [
+    "OD10"
+  ],
+  "title": "The follow-up exam is due 12 months after the start",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD10.followUp",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 12,
+    "unit": "months"
+  }
+}

@@ -13,12 +13,12 @@ describe('the step library, groups and templates (§1)', () => {
     const it = (await hr.action<{ id: string }>('saveGroup', { name: all('IT'), members: [people.colleague.id] })).id
     const saved = await hr.action<{ id: string; revision: number; problems: Problem[] }>('saveTemplate', {
       name: all(unique('Office')),
-      rules: [{ country: 'de' }],
+      rules: [{ country: 'nl' }],
       steps: [{ key: 'laptop', step: laptop, responsible: [{ role: 'group', ref: it }], deadline }],
     })
     expect(saved).toMatchObject({ revision: 1, problems: [] })
     const [row] = await hr.collection('templates').list({ where: { id: saved.id }, limit: 1 })
-    expect(row).toMatchObject({ rules: [{ country: 'DE' }], steps: [{ key: 'laptop', step: laptop, deadline }], reminders: { lead: 7, every: 7 }, archived: false })
+    expect(row).toMatchObject({ rules: [{ country: 'NL' }], steps: [{ key: 'laptop', step: laptop, deadline }], reminders: { lead: 7, every: 7 }, archived: false })
     const again = await hr.action<{ revision: number }>('saveTemplate', { id: saved.id, name: all('Office'), steps: [] })
     expect(again.revision).toBe(2)
   })
@@ -95,7 +95,7 @@ describe('the step library, groups and templates (§1)', () => {
   it('[S5] a copy is picked by hand only and named "(copy)" in every language; an archived template is kept', async () => {
     const laptop = await step()
     const name = unique('Warehouse')
-    const original = await hr.action<{ id: string }>('saveTemplate', { name: all(name), rules: [{ country: 'PL' }], steps: [{ key: 'laptop', step: laptop, responsible: [{ role: 'manager' }], deadline }] })
+    const original = await hr.action<{ id: string }>('saveTemplate', { name: all(name), rules: [{ country: 'NL' }], steps: [{ key: 'laptop', step: laptop, responsible: [{ role: 'manager' }], deadline }] })
     const copy = await hr.action<{ id: string }>('copyTemplate', { id: original.id })
     const [row] = await hr.collection('templates').list({ where: { id: copy.id }, limit: 1 })
     expect(row).toMatchObject({ rules: [], version: 1, name: { en: `${name} (copy)`, de: `${name} (de) (Kopie)`, pl: `${name} (pl) (kopia)`, nb: `${name} (nb) (kopi)` } })

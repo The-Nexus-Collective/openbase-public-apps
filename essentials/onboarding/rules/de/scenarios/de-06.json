@@ -1,0 +1,24 @@
+{
+  "id": "de-06",
+  "obligations": [
+    "OD5"
+  ],
+  "title": "Unknown nationality keeps the work permit check for HR to decide",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD5.permit",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": null,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": null
+}

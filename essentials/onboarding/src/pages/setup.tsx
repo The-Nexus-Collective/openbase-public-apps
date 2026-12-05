@@ -179,6 +179,27 @@ function GroupDialog({ draft, onClose }: { draft: { id?: string; name: Texts; me
   )
 }
 
+/** The country packs (O10): add their legal steps, and see that a lawyer has not reviewed them yet (CP1). */
+function CountryPacks() {
+  const { t } = useT()
+  const res = useReadAction<{ items: { country: string; state: string; steps: number; added: boolean }[] }>(app, 'countryRules', {}, { collections: ['library'] })
+  const seed = useAction(app, 'seedCountryPack')
+  const items = res.data?.items ?? []
+  const open = items.filter((i) => i.state === 'not-reviewed').map((i) => i.country)
+  return (
+    <Section title={t('seedPack')} description={t('seedPackHint')}>
+      <Stack gap="sm">
+        {open.length > 0 && <Banner tone="warning">{t('rulesNotReviewed', { countries: open.join(', ') })}</Banner>}
+        <Stack direction="horizontal" gap="sm" wrap>
+          {items.map((i) => (
+            <Button key={i.country} variant={i.added ? 'secondary' : 'primary'} onPress={() => void attempt(t, () => seed.run({ country: i.country }))}>{`${i.country} · ${t('steps', { count: i.steps })}`}</Button>
+          ))}
+        </Stack>
+      </Stack>
+    </Section>
+  )
+}
+
 export function SetupPage() {
   const { t, tx } = useT()
   const { hr, loading } = useAccess()
@@ -198,6 +219,7 @@ export function SetupPage() {
     <Page title={t('setup')} subtitle={t('setupHint')} icon="settings">
       <Stack gap="md">
         <Problems names={names} />
+        <CountryPacks />
         <Section title={t('templates')} actions={<Button variant="secondary" icon="plus" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>}>
           {sorted.length ? (
             <Table

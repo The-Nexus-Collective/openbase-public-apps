@@ -1,0 +1,18 @@
+{
+  "id": "pl-14",
+  "obligations": [
+    "OP17"
+  ],
+  "title": "The conditions are due 7 days after admission",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP17.conditions",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "firstWork",
+    "offset": 7,
+    "unit": "days"
+  }
+}

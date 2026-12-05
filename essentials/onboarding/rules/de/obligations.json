@@ -1,0 +1,143 @@
+[
+  {
+    "id": "OD1",
+    "title": "Written statement of the essential terms and its three deadlines (NachwG)",
+    "carriedBy": "pack",
+    "functions": [
+      "deadlineOf",
+      "applies"
+    ]
+  },
+  {
+    "id": "OD2",
+    "title": "Form of the statement: text form with receipt, paper in § 2a sectors",
+    "carriedBy": "hr-core",
+    "reason": "HR Core writes and files the statement with a receipt request (R80); the sector flag is HR Core's O18 fact. Onboarding's OD1 steps keep the receipt"
+  },
+  {
+    "id": "OD3",
+    "title": "Changes to the terms in the same form",
+    "carriedBy": "hr-core",
+    "reason": "HR Core records changes; a task on a change notice is a later step"
+  },
+  {
+    "id": "OD4",
+    "title": "Fixed term only in written form, checked before the start",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD5",
+    "title": "Work permit checked before the start, copy kept",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD6",
+    "title": "Sofortmeldung in § 2a sectors",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data's registration; the hand-over step is Onboarding's step 5"
+  },
+  {
+    "id": "OD7",
+    "title": "Written ID-carrying notice in § 2a sectors",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD8",
+    "title": "Safety instruction before the first work",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD9",
+    "title": "Mandatory occupational check-ups before the activity",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD10",
+    "title": "Minors: initial and first follow-up exam (JArbSchG)",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD11",
+    "title": "Food work: health office certificate and instruction (IfSG)",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD12",
+    "title": "Confidentiality commitment",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD13",
+    "title": "Data protection information at hire",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD14",
+    "title": "Statutory postings available",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD15",
+    "title": "DEÜV registration and payroll account",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data's registration"
+  },
+  {
+    "id": "OD16",
+    "title": "Previous employer's leave certificate",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD17",
+    "title": "Probation review before the six-month waiting period ends",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  }
+]

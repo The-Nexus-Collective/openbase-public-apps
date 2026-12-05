@@ -1,0 +1,18 @@
+{
+  "id": "pl-06",
+  "obligations": [
+    "OP6"
+  ],
+  "title": "Safety rules are confirmed before admission",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP6.safetyRules",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "firstWork",
+    "offset": 0,
+    "unit": "days"
+  }
+}

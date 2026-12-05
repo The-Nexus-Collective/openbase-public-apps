@@ -19,7 +19,9 @@ import {
   type RunStep,
   type Texts,
 } from '../engine'
+import { onboardingPackFor } from '../rules/registry'
 import { hireOf, type Hire } from './hr'
+import { hireFacts, notApplying, stepByCode } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { loadSetup } from './setup'
 
@@ -133,6 +135,7 @@ export async function writeStep(ctx: Ctx, run: RunRec, step: RunStep, position: 
     state: step.state,
     answers: step.answers ?? {},
     values: run.values ?? {},
+    reason: step.reason ?? null,
     own,
   })
   await scheduleMail(ctx, made)
@@ -183,7 +186,14 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
   }
   const run = await ctx.db.collection('runs').insert({ ...base, readers: readersOf(base), state: 'open', total: 0, finished: 0, late: 0 })
   const people = await peopleOf(ctx, { ...run, dottedLineManager: hire.dottedLineManager })
-  const steps = copyTemplate(template, setup.library, hire.anchors)
+  // A legal step whose condition the hire's facts rule out is kept as skipped with the reason (O10).
+  const pack = onboardingPackFor(hire.facts.country)
+  const facts = await hireFacts(ctx, hire.employment.ref, hire.employment.startDate, hire.employment.relationship, !!hire.employment.contractEndDate)
+  const steps = copyTemplate(template, setup.library, hire.anchors).map((step): RunStep => {
+    const def = step.legal ? stepByCode.get(step.legal) : undefined
+    const reason = def ? notApplying(def, facts, pack) : null
+    return reason ? { ...step, state: 'skipped', reason } : step
+  })
   for (const [i, step] of steps.entries()) await writeStep(ctx, run, step, i, people)
   return refreshRun(ctx, run.id)
 }

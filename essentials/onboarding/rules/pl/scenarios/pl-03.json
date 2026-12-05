@@ -1,0 +1,18 @@
+{
+  "id": "pl-03",
+  "obligations": [
+    "OP3"
+  ],
+  "title": "The medical exam applies to everyone before admission",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP3.medical",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "firstWork",
+    "offset": 0,
+    "unit": "days"
+  }
+}

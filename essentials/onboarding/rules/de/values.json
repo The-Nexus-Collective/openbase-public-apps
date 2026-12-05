@@ -1,0 +1,191 @@
+{
+  "values": [
+    {
+      "key": "de.onboarding.OD1-first-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2022-08-01",
+      "validUntil": null,
+      "source": "§ 2 (1) S. 4 NachwG: items 1, 7, 8 at the latest on the first working day",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/nachwg/__2.html"
+    },
+    {
+      "key": "de.onboarding.OD1-second-days",
+      "value": 7,
+      "unit": "calendar-days",
+      "validFrom": "2022-08-01",
+      "validUntil": null,
+      "source": "§ 2 (1) S. 4 NachwG: items 2–6, 9, 10 at the latest on the 7th calendar day after the agreed start",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/nachwg/__2.html"
+    },
+    {
+      "key": "de.onboarding.OD1-rest-months",
+      "value": 1,
+      "unit": "months",
+      "validFrom": "2022-08-01",
+      "validUntil": null,
+      "source": "§ 2 (1) S. 4 NachwG: the other items within one month of the agreed start",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/nachwg/__2.html"
+    },
+    {
+      "key": "de.onboarding.OD4-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 14 (4) TzBfG: the fixed term in written form before work starts, else the contract is open-ended",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/tzbfg/__14.html"
+    },
+    {
+      "key": "de.onboarding.OD5-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4a (5) S. 3 Nr. 1, 2 AufenthG: check the title before employing; keep a copy",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/aufenthg_2004/__4a.html"
+    },
+    {
+      "key": "de.onboarding.OD7-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2a (2) SchwarzArbG: the written notice before work starts",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/schwarzarbg_2004/__2a.html"
+    },
+    {
+      "key": "de.onboarding.OD8-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 12 (1) ArbSchG: at hiring, before work starts; § 4 DGUV Vorschrift 1: at least once a year",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/arbschg/__12.html"
+    },
+    {
+      "key": "de.onboarding.OD9-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 (1), § 3 (4) ArbMedVV: mandatory check-ups before the activity starts",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/arbmedvv/__4.html"
+    },
+    {
+      "key": "de.onboarding.OD10-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 32 (1) JArbSchG: a certificate of an initial exam within the 14 months before the start",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/__32.html"
+    },
+    {
+      "key": "de.onboarding.OD10-followUp-months",
+      "value": 12,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 33 (1) JArbSchG: the first follow-up exam one year after the start; reminder at 9, no further work after 14 months without it",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/__33.html"
+    },
+    {
+      "key": "de.onboarding.OD11-before-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 43 (1) IfSG: a health office certificate not older than three months at the first food work",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/ifsg/__43.html"
+    },
+    {
+      "key": "de.onboarding.OD12-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 29, Art. 32 (4) GDPR: processing only on instruction; a written commitment at the start of work with personal data is practice",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.onboarding.OD13-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 13 GDPR: information at the time the data is collected, at the latest at hire",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary"
+    },
+    {
+      "key": "de.onboarding.OD14-days",
+      "value": 0,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 12 (5) AGG, § 16 (1) ArbZG, § 26 MuSchG, § 47 JArbSchG: postings available, also through the usual IT; on the first day is our default",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.onboarding.OD16-days",
+      "value": 30,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 6 (1) BUrlG: no double leave in one year; asking for the previous employer’s certificate within 30 days of the start is our default",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.onboarding.OD17-review-months",
+      "value": 5,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 622 (3) BGB, § 1 (1) KSchG: a review one month before protection against dismissal applies after six months is our default",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    }
+  ]
+}

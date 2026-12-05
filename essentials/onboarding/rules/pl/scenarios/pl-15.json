@@ -1,0 +1,18 @@
+{
+  "id": "pl-15",
+  "obligations": [
+    "OP17"
+  ],
+  "title": "The insurers are due within 30 days",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP17.insurers",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "firstWork",
+    "offset": 30,
+    "unit": "days"
+  }
+}

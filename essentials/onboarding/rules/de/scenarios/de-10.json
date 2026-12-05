@@ -1,0 +1,18 @@
+{
+  "id": "de-10",
+  "obligations": [
+    "OD8"
+  ],
+  "title": "It is due on the first working day",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD8.instruction",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "firstWork",
+    "offset": 0,
+    "unit": "days"
+  }
+}

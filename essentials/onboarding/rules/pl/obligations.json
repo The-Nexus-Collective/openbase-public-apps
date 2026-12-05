@@ -1,0 +1,155 @@
+[
+  {
+    "id": "OP1",
+    "title": "Employment contract in writing before admission to work",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP2",
+    "title": "Fixed term with objective reasons reported to the labour inspector within 5 working days",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP3",
+    "title": "Preliminary medical examination before admission to work",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP4",
+    "title": "Sanitary-epidemiological certificate",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP5",
+    "title": "Initial BHP training before admission to work",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP6",
+    "title": "Safety rules and risk information confirmed",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP7",
+    "title": "Work regulations read before admission to work",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP8",
+    "title": "First-day information and equal-treatment text",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP9",
+    "title": "Monitoring and sobriety-check information before admission",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP10",
+    "title": "Personal data statement (art. 22¹ KP)",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP11",
+    "title": "Copies; qualified seal for electronic files",
+    "carriedBy": "postponed",
+    "reason": "O11: a qualified seal is an outside trust service; postponed with qualified signatures (Till, 2026-12-01)"
+  },
+  {
+    "id": "OP12",
+    "title": "Filing into parts A–E",
+    "carriedBy": "hr-core",
+    "reason": "HR Core adds the parts (PL41, O18); documents Onboarding files name their part with the hand-over step"
+  },
+  {
+    "id": "OP13",
+    "title": "Foreigners: right to work checked, copies kept",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP14",
+    "title": "Foreigners: contract language, union information, copy to the authority",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP15",
+    "title": "Foreigners: start reported to the authority within 7 days",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP16",
+    "title": "ZUS, PPK, PIT-2 at the start",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data's registrations; the hand-over step is Onboarding's step 5"
+  },
+  {
+    "id": "OP17",
+    "title": "Information on conditions within 7 and 30 days",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  },
+  {
+    "id": "OP18",
+    "title": "First periodic BHP training within 6 or 12 months",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
+  }
+]

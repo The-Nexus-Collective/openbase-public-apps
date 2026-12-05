@@ -1,0 +1,18 @@
+{
+  "id": "de-19",
+  "obligations": [
+    "OD17"
+  ],
+  "title": "The probation review is due five months after the start",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD17.review",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 5,
+    "unit": "months"
+  }
+}

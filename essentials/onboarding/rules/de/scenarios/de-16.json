@@ -1,0 +1,18 @@
+{
+  "id": "de-16",
+  "obligations": [
+    "OD13"
+  ],
+  "title": "Everyone gets the data protection information by the start",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD13.privacy",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 0,
+    "unit": "days"
+  }
+}

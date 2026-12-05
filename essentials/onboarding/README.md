@@ -82,9 +82,30 @@ the same file.
   every Monday a digest per responsible person. Overdue steps leave both
   after three months, legal steps never.
 
+## Country rule packs (O10)
+
+The law comes from packs in `rules/`, as in Leave, Time and Payroll data:
+
+| Folder | What |
+|---|---|
+| `rules/core/` | The shared core, **identical in Leave, Time, Payroll data and Onboarding** (`scripts/essentials/rules-core.mjs`): dated values, pack selection, scenarios. |
+| `rules/onboarding.ts` | What Onboarding asks a pack: its legal steps (code, obligation, items, responsible, deadline from a dated value, whether it blocks "Ready to start", the form the law asks for, the condition), `deadlineOf` and `applies`. |
+| `rules/de/` | Germany, OD1–OD17 of `docs/designs/hr-bundle/onboarding/obligations-de.md`: `values.json`, `pack.ts`, `obligations.json`, `scenarios/`. |
+| `rules/pl/` | Poland, OP1–OP18 of `obligations-pl.md`; the steps before admission to work block "Ready to start". |
+| `rules/neutral.ts` | Any other country: no legal steps. |
+
+HR adds a country's legal steps under Setup (`seedCountryPack`): they join
+the library, named in every language, with a template for the country. Once
+they are in the library, a template for that country keeps every legal step
+that applies to everyone, or names a reason for leaving it out. When a run
+starts, a step whose fact rules it out (no fixed term; an adult, from HR
+Core's `ageBands`) is kept as skipped with the reason; a step whose fact HR
+Core does not give yet (a work permit, a § 2a sector, food work, monitoring,
+leading others) stays open and HR decides. Not reviewed by a lawyer yet: HR
+sees that (CP1).
+
 Coming in the next steps of OPEN-203: the time before the start as a guest
-(O3), the German and Polish packs, the hand-offs to Payroll data, HR Core's
-personnel file and Leave.
+(O3) and the hand-offs to Payroll data, HR Core's personnel file and Leave.
 
 ## Roles
 

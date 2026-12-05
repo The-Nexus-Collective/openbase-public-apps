@@ -1,0 +1,24 @@
+{
+  "id": "de-12",
+  "obligations": [
+    "OD10"
+  ],
+  "title": "A minor gets the initial exam",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD10.minorExam",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": true,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}

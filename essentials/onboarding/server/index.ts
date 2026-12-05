@@ -3,6 +3,7 @@ import app from '../openbase.app'
 import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onHired, onStepChanged } from './events'
 import { addRunStep, applyTemplate, changeTemplate, closeRun, closeRuns, editRunStep, setRunPeople, startOnboarding, startOnboardings } from './manage'
 import { daily, digest, mailTimer } from './notices'
+import { countryRules, seedCountryPack } from './packs'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
 import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
@@ -39,6 +40,8 @@ export default createWorker(app, {
     getStep,
     myTasks,
     exportRuns,
+    seedCountryPack,
+    countryRules,
   },
   triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest },
 })

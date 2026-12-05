@@ -1,0 +1,24 @@
+{
+  "id": "pl-10",
+  "obligations": [
+    "OP10"
+  ],
+  "title": "The data statement applies to everyone",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP10.data",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}

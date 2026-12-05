@@ -1,0 +1,24 @@
+{
+  "id": "de-05",
+  "obligations": [
+    "OD4"
+  ],
+  "title": "An open-ended hire does not",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD4.fixedTerm",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": false
+}

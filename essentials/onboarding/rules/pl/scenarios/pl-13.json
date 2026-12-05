@@ -1,0 +1,18 @@
+{
+  "id": "pl-13",
+  "obligations": [
+    "OP15"
+  ],
+  "title": "The start of a foreigner is reported within 7 days",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP15.notice",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 7,
+    "unit": "days"
+  }
+}

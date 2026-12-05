@@ -1,0 +1,24 @@
+{
+  "id": "pl-04",
+  "obligations": [
+    "OP4"
+  ],
+  "title": "Food work needs the sanitary certificate",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP4.sanitary",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": true,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}

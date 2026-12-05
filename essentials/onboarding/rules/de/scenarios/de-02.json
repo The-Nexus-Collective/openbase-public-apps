@@ -1,0 +1,18 @@
+{
+  "id": "de-02",
+  "obligations": [
+    "OD1"
+  ],
+  "title": "The second group is due 7 days after the agreed start",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD1.second",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 7,
+    "unit": "days"
+  }
+}

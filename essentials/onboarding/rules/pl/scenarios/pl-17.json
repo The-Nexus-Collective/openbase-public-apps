@@ -1,0 +1,24 @@
+{
+  "id": "pl-17",
+  "obligations": [
+    "OP18"
+  ],
+  "title": "Others train within 12 months; not known whether they lead: HR decides",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP18.periodic",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": null
+    }
+  },
+  "expect": null
+}

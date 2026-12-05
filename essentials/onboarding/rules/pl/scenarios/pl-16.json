@@ -1,0 +1,18 @@
+{
+  "id": "pl-16",
+  "obligations": [
+    "OP18"
+  ],
+  "title": "A manager's first periodic training is due within 6 months",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP18.periodicLeads",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 6,
+    "unit": "months"
+  }
+}

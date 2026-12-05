@@ -1,0 +1,18 @@
+{
+  "id": "de-01",
+  "obligations": [
+    "OD1"
+  ],
+  "title": "The first essential terms are due on the first working day and block the start",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "de.OD1.first",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "firstWork",
+    "offset": 0,
+    "unit": "days"
+  }
+}

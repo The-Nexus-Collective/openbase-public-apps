@@ -1,0 +1,24 @@
+{
+  "id": "de-15",
+  "obligations": [
+    "OD12"
+  ],
+  "title": "The confidentiality commitment depends on the role: HR decides",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD12.confidentiality",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": null
+}

@@ -1,5 +1,5 @@
 {
-  "summary": "Onboarding takes a company's new hires from the hire in HR Core to their first weeks. It shares one step engine with Offboarding (O1): a library of steps (general steps with items, mails, documents to sign, legal steps from a country pack, the welcome and the guest invite), groups of people, and templates that list steps with their responsible people (the person, their manager, HR, a team, a group, a named person, the buddy and the mentor) and deadlines counted from the start, the first working day or the hire. A template's rules choose it for a new run, the first match winning (O7). Every saved change raises a template's revision; runs keep their own copy of the steps and change only when HR applies a revision (O9). A setup check names what is missing: texts in every language, items, recipients, members of groups, known placeholders, and legal steps left out without a reason (O10). HR (onboarding) keeps the setup; workspace admins have the role by default. A run starts on HR Core's hired event with the first template whose rules match, or by hand; it copies the template's steps with their due days and the people their roles stand for, and copies of the values the steps need (name, start, job title, location, work email), so responsible people see only their steps. A moved start moves open deadlines, a new manager takes over the manager's steps, an ended employment cancels the run. Responsible people answer and complete their steps; HR skips with a reason, changes a step for one person, adds steps, applies a newer template version to open runs, and closes runs (open legal steps need a reason). Mails go to the new hire's work email and to everyone else as notifications in their language. Every morning people are reminded of steps due within a week or overdue, every Monday they get a digest. The new hire, their manager, buddy and mentor see the run; a tab on HR Core's person page and HR's list show runs with progress. Later steps add the time before the start as a guest and the German and Polish packs.",
+  "summary": "Onboarding takes a company's new hires from the hire in HR Core to their first weeks. It shares one step engine with Offboarding (O1): a library of steps (general steps with items, mails, documents to sign, legal steps from a country pack, the welcome and the guest invite), groups of people, and templates that list steps with their responsible people (the person, their manager, HR, a team, a group, a named person, the buddy and the mentor) and deadlines counted from the start, the first working day or the hire. A template's rules choose it for a new run, the first match winning (O7). Every saved change raises a template's revision; runs keep their own copy of the steps and change only when HR applies a revision (O9). A setup check names what is missing: texts in every language, items, recipients, members of groups, known placeholders, and legal steps left out without a reason (O10). HR (onboarding) keeps the setup; workspace admins have the role by default. A run starts on HR Core's hired event with the first template whose rules match, or by hand; it copies the template's steps with their due days and the people their roles stand for, and copies of the values the steps need (name, start, job title, location, work email), so responsible people see only their steps. A moved start moves open deadlines, a new manager takes over the manager's steps, an ended employment cancels the run. Responsible people answer and complete their steps; HR skips with a reason, changes a step for one person, adds steps, applies a newer template version to open runs, and closes runs (open legal steps need a reason). Mails go to the new hire's work email and to everyone else as notifications in their language. Every morning people are reminded of steps due within a week or overdue, every Monday they get a digest. The new hire, their manager, buddy and mentor see the run; a tab on HR Core's person page and HR's list show runs with progress. The German and Polish country packs (O10) add legal steps with deadlines from dated values: HR adds a country's steps to the library with a template for the country; a template for that country leaves out a legal step that applies to everyone only with a reason; at a run's start a legal step whose fact rules it out (no fixed term, an adult) is kept as skipped with the reason, one without a known fact stays for HR; steps the law requires before the first work block Ready to start; a run with open legal steps closes only with a reason. The packs are not reviewed by a lawyer yet and HR sees that. A later step adds the time before the start as a guest.",
   "collections": {
     "library": {
       "label": "Step library",
@@ -159,11 +159,9 @@
       "classification": "personal",
       "writes": "actions",
       "access": {
-        "owner": "person",
         "read": [
           "role:hr",
           "app",
-          "owner",
           "field:readers"
         ],
         "write": [
@@ -691,6 +689,14 @@
     "closeRuns": {
       "effect": "write",
       "description": "Closes up to 200 open runs with one reason. HR (onboarding) only."
+    },
+    "seedCountryPack": {
+      "effect": "write",
+      "description": "Adds or updates a country pack's legal steps in the library and its template for the country. HR (onboarding) only."
+    },
+    "countryRules": {
+      "effect": "read",
+      "description": "The countries with legal steps, whether a lawyer reviewed them, and whether they are in the library."
     }
   },
   "contracts": {
@@ -866,6 +872,30 @@
         "closeRuns",
         "runsOf"
       ]
+    },
+    {
+      "id": "R19",
+      "text": "Only HR adds a country pack; its legal steps carry names and items in every language, their deadlines come from dated values, and adding it again updates them and the country's template.",
+      "enforcedBy": [
+        "seedCountryPack"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "Once a pack is in the library, a template for its country keeps every legal step that applies to everyone, or names a reason for leaving it out.",
+      "enforcedBy": [
+        "saveTemplate"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "When a run starts, a legal step whose fact rules it out is kept as skipped with the reason; steps whose fact is not known stay open for HR; steps the law requires before the first work block Ready to start; until a lawyer reviewed a pack, HR sees that it is not reviewed.",
+      "enforcedBy": [
+        "startOnboarding",
+        "getRun",
+        "countryRules",
+        "closeRun"
+      ]
     }
   ],
   "scenarios": [
@@ -878,7 +908,7 @@
         "saveTemplate"
       ],
       "given": "a step in the library and a group with one member",
-      "when": "HR saves a template for German legal entities with that step and the group responsible, then saves it again",
+      "when": "HR saves a template for Dutch legal entities with that step and the group responsible, then saves it again",
       "then": "the template keeps its rule with the country in capitals, default reminders, the step and the deadline, has no findings, and its revision is 2 after the second save"
     },
     {
@@ -925,7 +955,7 @@
         "copyTemplate",
         "archiveTemplate"
       ],
-      "given": "a template for Polish legal entities",
+      "given": "a template for Dutch legal entities",
       "when": "HR copies it and archives the original",
       "then": "the copy has no rules, revision 1 and its name ends in (copy), (Kopie), (kopia) and (kopi); the original is kept as archived"
     },
@@ -1174,6 +1204,57 @@
       "given": "a hire no template's rules pick",
       "when": "HR and the manager open the person's tab, and HR starts the onboarding there",
       "then": "HR sees the employment as startable, the manager does not; after the start the tab shows the run and nothing left to start"
+    },
+    {
+      "id": "S27",
+      "rule": "R19",
+      "covers": [
+        "seedCountryPack",
+        "startOnboarding",
+        "getRun"
+      ],
+      "expect": "refused",
+      "given": "an employee and HR, and a German hire with a fixed term",
+      "when": "the employee and then HR add the German pack, HR adds it again and a Dutch one, and starts the hire's onboarding with the pack's template",
+      "then": "the employee and the Dutch pack are refused; the legal steps are in the library once, named in every language; the run has the open, blocking paper contract step, the ID notice open for HR, and is not ready to start"
+    },
+    {
+      "id": "S28",
+      "rule": "R20",
+      "covers": [
+        "seedCountryPack",
+        "saveTemplate"
+      ],
+      "expect": "refused",
+      "given": "the German pack in the library",
+      "when": "HR saves a German template without the steps that apply to everyone, then with a reason for each",
+      "then": "the first save is refused naming the dropped legal steps; the second is kept"
+    },
+    {
+      "id": "S29",
+      "rule": "R21",
+      "covers": [
+        "seedCountryPack",
+        "startOnboarding",
+        "closeRun"
+      ],
+      "expect": "refused",
+      "given": "the Polish pack and a Polish hire",
+      "when": "HR starts the onboarding and closes the run without, then with a reason",
+      "then": "the contract in writing blocks the start with the other steps before admission; closing without a reason is refused, with one the run closes keeping it"
+    },
+    {
+      "id": "S30",
+      "rule": "R21",
+      "covers": [
+        "startOnboarding",
+        "getRun",
+        "countryRules"
+      ],
+      "expect": "allowed",
+      "given": "a German hire without a fixed term whom HR Core's age bands show as an adult",
+      "when": "HR starts the onboarding with the German template and reads the country rules",
+      "then": "the fixed-term and minor steps are skipped with their reason, the check-ups stay open for HR, and Germany shows as added and not reviewed"
     }
   ],
   "answers": {},

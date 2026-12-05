@@ -1,0 +1,24 @@
+{
+  "id": "de-09",
+  "obligations": [
+    "OD8"
+  ],
+  "title": "The safety instruction applies to everyone before the first work",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD8.instruction",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}

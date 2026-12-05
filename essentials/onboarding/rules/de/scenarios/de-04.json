@@ -1,0 +1,24 @@
+{
+  "id": "de-04",
+  "obligations": [
+    "OD4"
+  ],
+  "title": "A fixed-term hire gets the paper contract step",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD4.fixedTerm",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": true,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false
+    }
+  },
+  "expect": true
+}
