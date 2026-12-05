@@ -1,0 +1,20 @@
+[
+  {
+    "id": "OD18",
+    "title": "Dismissal and termination agreement in written form; three weeks to sue",
+    "carriedBy": "pack",
+    "functions": ["claimEnd"]
+  },
+  {
+    "id": "OD19",
+    "title": "Works council heard before every dismissal",
+    "carriedBy": "pack",
+    "functions": ["stopChecks"]
+  },
+  {
+    "id": "OD20",
+    "title": "Special protection against dismissal: the authority's prior consent",
+    "carriedBy": "pack",
+    "functions": ["stopChecks"]
+  }
+]

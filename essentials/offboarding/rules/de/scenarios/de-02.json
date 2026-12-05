@@ -1,0 +1,33 @@
+{
+  "id": "de-02",
+  "obligations": [
+    "OD19"
+  ],
+  "title": "Within the week of an ordinary hearing without an answer the dismissal still waits",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": true,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": {
+      "heardOn": "2027-01-04",
+      "kind": "ordinary",
+      "answer": "none",
+      "answerOn": null
+    },
+    "consents": {},
+    "on": "2027-01-11"
+  },
+  "expect": [
+    {
+      "code": "de.OD19.worksCouncil",
+      "state": "open",
+      "until": "2027-01-11"
+    }
+  ]
+}

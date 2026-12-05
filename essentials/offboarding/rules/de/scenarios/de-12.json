@@ -1,0 +1,13 @@
+{
+  "id": "de-12",
+  "obligations": [
+    "OD18"
+  ],
+  "title": "Three weeks to sue from receiving the written notice",
+  "fn": "claimEnd",
+  "facts": {},
+  "input": {
+    "deliveredOn": "2027-01-04"
+  },
+  "expect": "2027-01-25"
+}

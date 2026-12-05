@@ -1,0 +1,29 @@
+{
+  "id": "de-08",
+  "obligations": [
+    "OD20"
+  ],
+  "title": "With the consent recorded the dismissal may go",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": false,
+      "severeDisability": true,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": null,
+    "consents": {
+      "severeDisability": "2027-01-02"
+    },
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "de.OD20.severeDisability",
+      "state": "ok"
+    }
+  ]
+}

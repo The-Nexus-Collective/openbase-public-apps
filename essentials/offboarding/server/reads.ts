@@ -55,6 +55,10 @@ function runView(r: RunRec) {
     supervisor: r.supervisor ?? null,
     released: Boolean(r.released),
     withdrawn: Boolean(r.withdrawn),
+    hearing: r.hearing ?? null,
+    // HR only (field access): absent for the released leaver.
+    consents: r.consents ?? null,
+    dismissal: r.dismissal ?? null,
     values: r.values ?? {},
     reason: r.reason ?? null,
     closedAt: r.closedAt ?? null,

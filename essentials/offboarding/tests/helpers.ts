@@ -20,7 +20,7 @@ export async function settle(): Promise<void> {
   if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
 }
 
-type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?: 'DE' | 'PL' | 'NL'; account?: string | null; manager?: 'manager' | 'colleague'; workEmail?: string | null }
+type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?: 'DE' | 'PL' | 'NL'; account?: string | null; manager?: 'manager' | 'colleague'; workEmail?: string | null; exitType?: string; worksCouncil?: boolean }
 
 /**
  * HR Core as fake holders for leavers: a German, a Polish and a Dutch legal
@@ -30,7 +30,8 @@ type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?
  */
 export async function hrCore(exits: ExitInput[]) {
   const { fakeHolder } = await import('@openbase/app-sdk/testing')
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE' }, { name: 'Acme sp. z o.o.', country: 'PL' }, { name: 'Acme B.V.', country: 'NL' }] })
+  const worksCouncil = exits.some((e) => e.worksCouncil)
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', worksCouncil }, { name: 'Acme sp. z o.o.', country: 'PL' }, { name: 'Acme B.V.', country: 'NL' }] })
   const [de, pl, nl] = entities.refs as [string, string, string]
   const byCountry = { DE: de, PL: pl, NL: nl }
   await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })
@@ -48,7 +49,7 @@ export async function hrCore(exits: ExitInput[]) {
     startDate: '2020-01-01',
     exitDate: e.exit,
     lastWorkingDay: e.lastWorkingDay === undefined ? e.exit : e.lastWorkingDay,
-    exitType: e.exit ? 'resignation' : null,
+    exitType: e.exit ? (e.exitType ?? 'resignation') : null,
     relationship: 'employee',
     manager: e.manager === 'colleague' ? colleague : manager,
     jobTitle: 'Engineer',

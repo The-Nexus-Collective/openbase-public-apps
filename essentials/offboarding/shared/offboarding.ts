@@ -23,3 +23,13 @@ export const EXTRA_ROLES = [] as const
 
 /** What a mail may fill in from the run's copied values (§3); never a sensitive field. */
 export const PLACEHOLDERS = ['firstName', 'lastName', 'name', 'exitDate', 'lastWorkingDay', 'jobTitle', 'location', 'workEmail', 'legalEntity', 'manager'] as const
+
+/** How the written notice was handed over (OD18): always on paper, so in person or by a delivery with proof. */
+export const DELIVERY = ['handedOver', 'messenger', 'registeredMail', 'courier'] as const
+
+/** The works council's hearing (OD19). */
+export const HEARING_KINDS = ['ordinary', 'extraordinary'] as const
+export const HEARING_ANSWERS = ['none', 'agreed', 'concerns', 'objection'] as const
+
+/** The authorities' consents a dismissal of a protected person needs first (OD20). */
+export const CONSENT_KINDS = ['severeDisability', 'maternity', 'parentalLeave'] as const

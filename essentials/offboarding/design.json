@@ -1,5 +1,5 @@
 {
-  "summary": "Offboarding takes a company's exits from the moment HR Core records one to the last papers. It shares one step engine with Onboarding (O1): a library of steps (general steps with items, mails, documents to sign; legal steps, exit documents and the reference step come from the app), groups, and templates listing steps with responsible people (the leaver, the manager, the dotted-line manager, HR, a team, a group, a named person) and deadlines from the exit, the last working day or the day of the notice. A template's rules choose it for a new run, the first match winning (O7); runs keep their own copy of the steps and change only when HR applies a newer template (O9). A setup check names texts missing in a language, empty groups and unknown placeholders. A run starts on HR Core's leaving event or by hand. Exits are confidential (O19): only HR (offboarding) sees runs; the leaver sees their run only once HR shows it to them, after the exit was told; managers and others see only the steps that name them, with copies of the values they need (O5). Until then the leaver's steps sit with HR and mails to them wait whole, and HR is told. HR records the day of the notice; deadlines counting from it follow. HR Core's changes move open deadlines and the manager's steps; a withdrawn exit marks the run and tells HR, who cancels it with a reason; after the exit the leaver's steps return to HR and the run goes on. Mails reach the leaver by mail and everyone else as notifications in their language; morning reminders and a Monday digest follow the template (O14). Later steps add the stop checks before Dismissal sent, the exit documents, the German and Polish packs and the reference step.",
+  "summary": "Offboarding takes a company's exits from the moment HR Core records one to the last papers. It shares one step engine with Onboarding (O1): a library of steps (general steps with items, mails, documents to sign; legal steps, exit documents and the reference step come from the app), groups, and templates listing steps with responsible people (the leaver, the manager, the dotted-line manager, HR, a team, a group, a named person) and deadlines from the exit, the last working day or the day of the notice. A template's rules choose it for a new run, the first match winning (O7); runs keep their own copy of the steps and change only when HR applies a newer template (O9). A setup check names texts missing in a language, empty groups and unknown placeholders. A run starts on HR Core's leaving event or by hand. Exits are confidential (O19): only HR (offboarding) sees runs; the leaver sees their run only once HR shows it to them, after the exit was told; managers and others see only the steps that name them, with copies of the values they need (O5). Until then the leaver's steps sit with HR and mails to them wait whole, and HR is told. HR records the day of the notice; deadlines counting from it follow. HR Core's changes move open deadlines and the manager's steps; a withdrawn exit marks the run and tells HR, who cancels it with a reason; after the exit the leaver's steps return to HR and the run goes on. Mails reach the leaver by mail and everyone else as notifications in their language; morning reminders and a Monday digest follow the template (O14). Before a dismissal is sent (OD18–OD20): HR records the works council's hearing and the authorities' consents; stop checks read the works council from HR Core's legal entity, severe disability from HR Core and maternity and parental leave protection from Leave in HR's own call, never storing them; the notice is recorded only on paper, once no blocking step or stop check is open and HR gave a reason for every fact nobody could tell; its receipt sets the notice day and the three weeks to sue. Consents and the dismissal record are HR's only. Later steps add the exit documents, the German and Polish packs and the reference step.",
   "collections": {
     "library": {
       "label": "Step library",
@@ -364,6 +364,43 @@
           "type": "boolean",
           "label": "Exit withdrawn",
           "description": "HR Core no longer records the exit; HR confirms before the run is cancelled (O8)."
+        },
+        "hearing": {
+          "type": "json",
+          "label": "Works council heard",
+          "description": "{ heardOn, kind (ordinary, extraordinary), answer (none, agreed, concerns, objection), answerOn }: the hearing before a dismissal (OD19)."
+        },
+        "consents": {
+          "type": "json",
+          "label": "Consents",
+          "sensitive": "health",
+          "access": {
+            "read": [
+              "role:hr",
+              "app"
+            ],
+            "write": [
+              "role:hr",
+              "app"
+            ]
+          },
+          "description": "{ severeDisability, maternity, parentalLeave }: the day the authority consented to the dismissal (OD20)."
+        },
+        "dismissal": {
+          "type": "json",
+          "label": "Dismissal sent",
+          "sensitive": "health",
+          "access": {
+            "read": [
+              "role:hr",
+              "app"
+            ],
+            "write": [
+              "role:hr",
+              "app"
+            ]
+          },
+          "description": "{ sentOn, deliveredOn, how, by, claimEnd, reasons }: the written notice on paper, how and when it was handed over (OD18), and why HR let it go where a fact was not known."
         }
       }
     },
@@ -716,6 +753,22 @@
     "exportRuns": {
       "effect": "read",
       "description": "The offboardings the caller may see as CSV."
+    },
+    "stopChecks": {
+      "effect": "read",
+      "description": "The stop checks before a dismissal is sent: works council heard, authority consents for protected people, blocking steps; each ok, open or unknown. HR (offboarding) only; severe disability is asked of HR Core as the caller."
+    },
+    "recordHearing": {
+      "effect": "write",
+      "description": "Records the works council hearing: day, ordinary or extraordinary, answer and its day. HR (offboarding) only."
+    },
+    "recordConsent": {
+      "effect": "write",
+      "description": "Records or removes the day an authority consented to dismissing a protected person. HR (offboarding) only."
+    },
+    "recordDismissal": {
+      "effect": "write",
+      "description": "Records the written notice signed on paper as sent, how and when it was received; refused while a blocking step or stop check is open or an unknown fact has no reason; sets the notice day and the three weeks to sue. HR (offboarding) only."
     }
   },
   "contracts": {
@@ -724,13 +777,16 @@
         "for": "the leaver's name, account and work email, and the manager's account"
       },
       "employment@1": {
-        "for": "the exit that starts a run, its exit date, last working day, legal entity, relationship, location, team and managers, and its changes, its withdrawal and its end"
+        "for": "the exit that starts a run, its exit date, last working day, legal entity, relationship, location, team and managers, and its changes, its withdrawal and its end; the exit type and Polish exit mode that say whether the employer gives notice, and HR Core's severeDisability yes or no, asked in HR's own call"
       },
       "legal-entity@1": {
-        "for": "the legal entity's name and the country that picks the template rules"
+        "for": "the legal entity's name and the country that picks the template rules, and whether it has a works council (OD19)"
       },
       "location@1": {
         "for": "the workplace's name shown in steps and mails"
+      },
+      "absence-payroll@1": {
+        "for": "whether maternity or parental leave protection applies on the day a dismissal is checked (OD20), asked in HR's own call"
       }
     }
   },
@@ -901,6 +957,25 @@
       "enforcedBy": [
         "setNotice",
         "runs.noticeOn"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "When the employer gives notice, the dismissal is recorded as sent only on paper with a wet signature, once no blocking step is open, the works council was heard and answered or its period passed where the legal entity has one, and an authority consented where the person is severely disabled or protected by maternity or parental leave; a fact nobody can tell holds it until HR states why it may go, and the reason is kept. The day of receipt becomes the notice day and the three weeks to sue count from it. Only HR checks and records.",
+      "enforcedBy": [
+        "stopChecks",
+        "recordHearing",
+        "recordConsent",
+        "recordDismissal",
+        "runs.dismissal"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "The consents and the record of the dismissal say what protection the person has: only HR (offboarding) reads them, never the leaver, even once the run is shown to them.",
+      "enforcedBy": [
+        "runs.consents",
+        "runs.dismissal"
       ]
     }
   ],
@@ -1240,6 +1315,57 @@
       "given": "a released run with a step for the leaver after the exit",
       "when": "HR Core ends the employment",
       "then": "the step goes to HR and the run stays open"
+    },
+    {
+      "id": "S29",
+      "rule": "R20",
+      "covers": [
+        "stopChecks",
+        "recordHearing",
+        "recordConsent",
+        "recordDismissal"
+      ],
+      "expect": "refused",
+      "given": "a German dismissal at a legal entity with a works council, of a person HR Core says is severely disabled, the hand-over done, and a step due three weeks after the notice",
+      "when": "the manager checks it, HR checks it and records it as sent, records a hearing without an answer, then with concerns, the integration office's consent, records the dismissal without reasons, not on paper, then with reasons",
+      "then": "the manager is refused; the works council and the consent are open and maternity and parental leave unknown; the first send is refused naming the open checks; the hearing is open until a week after it; once answered and consented the send asks for reasons for the two unknowns, refuses a notice not on paper, and then records it with the reasons; the notice day is the day of receipt, the claim ends three weeks later, and the step is due then"
+    },
+    {
+      "id": "S30",
+      "rule": "R20",
+      "covers": [
+        "stopChecks",
+        "recordDismissal"
+      ],
+      "expect": "allowed",
+      "given": "a resignation with its blocking hand-over open",
+      "when": "HR checks it, records it as sent, completes the hand-over and records it again",
+      "then": "there are no stop checks; the first record is refused naming the hand-over, the second is kept without a claim period"
+    },
+    {
+      "id": "S31",
+      "rule": "R21",
+      "covers": [
+        "recordHearing",
+        "recordConsent",
+        "releaseRun",
+        "getRun"
+      ],
+      "expect": "refused",
+      "given": "a German dismissal",
+      "when": "the manager records a hearing and a consent, HR records an answer without its day, then a consent, shows the run to the leaver, who reads it, and HR removes the consent",
+      "then": "the manager and the answer without a day are refused; the leaver reads the run without the consents and the dismissal; HR reads the consent, then none"
+    },
+    {
+      "id": "S32",
+      "rule": "R20",
+      "covers": [
+        "stopChecks"
+      ],
+      "expect": "allowed",
+      "given": "a German dismissal at a legal entity without a works council, of a person HR Core says is not severely disabled",
+      "when": "HR checks it",
+      "then": "only maternity and parental leave remain, as unknown"
     }
   ],
   "answers": {},

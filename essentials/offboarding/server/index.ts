@@ -3,6 +3,7 @@ import app from '../openbase.app'
 import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onLeaving, onStepChanged } from './events'
 import { addRunStep, applyTemplate, cancelRun, changeTemplate, closeRun, closeRuns, editRunStep, releaseRun, setNotice, startOffboarding, startOffboardings } from './manage'
 import { daily, digest, mailTimer } from './notices'
+import { recordConsent, recordDismissal, recordHearing, stopChecks } from './dismissal'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
 import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
@@ -22,6 +23,10 @@ export default createWorker(app, {
     releaseRun,
     setNotice,
     cancelRun,
+    stopChecks,
+    recordHearing,
+    recordConsent,
+    recordDismissal,
     closeRun,
     editRunStep,
     addRunStep,

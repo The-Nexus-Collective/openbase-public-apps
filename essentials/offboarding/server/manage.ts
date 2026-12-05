@@ -58,7 +58,7 @@ export const editRunStep = defineAction(
     title: 'Change a step for one person',
     description: 'Changes one open step of one run: who is responsible, the deadline, or whether it blocks "Dismissal sent". The step is then this person’s own and template changes pass it by (O9). HR (offboarding) only.',
     effect: 'write',
-    input: { step: f.string({ required: true, maxLength: 80 }), responsible: f.json(), deadline: f.json(), blocks: f.boolean() },
+    input: { step: f.string({ required: true, maxLength: 80 }), responsible: f.json({ description: '[{ "role": "hr" }]: roles person, manager, dottedLineManager, hr; or { "role": "team" | "group" | "named", "ref": "…" }' }), deadline: f.json({ description: '{ "anchor": "exit" | "lastWorkingDay" | "notice", "offset": -7, "unit": "days" | "weeks" | "months" | "workingDays" } or { "fixed": "2027-03-31" }' }), blocks: f.boolean() },
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
@@ -87,7 +87,7 @@ export const addRunStep = defineAction(
     title: 'Add a step for one person',
     description: 'Adds a step of the library to one open run, with its responsible people and deadline; it is this person’s own and template changes pass it by (O9). HR (offboarding) only.',
     effect: 'write',
-    input: { run: f.string({ required: true, maxLength: 80 }), step: f.string({ required: true, maxLength: 80 }), responsible: f.json({ required: true }), deadline: f.json({ required: true }), blocks: f.boolean() },
+    input: { run: f.string({ required: true, maxLength: 80 }), step: f.string({ required: true, maxLength: 80 }), responsible: f.json({ required: true, description: '[{ "role": "hr" }]: roles person, manager, dottedLineManager, hr; or { "role": "team" | "group" | "named", "ref": "…" }' }), deadline: f.json({ required: true, description: '{ "anchor": "exit" | "lastWorkingDay" | "notice", "offset": -7, "unit": "days" | "weeks" | "months" | "workingDays" } or { "fixed": "2027-03-31" }' }), blocks: f.boolean() },
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
@@ -238,7 +238,7 @@ export const closeRuns = defineAction(
     title: 'Close offboardings in bulk',
     description: 'Closes up to 200 open runs with one reason (§7.3). Runs with open legal steps close only with a reason (O10). Answers which closed. HR (offboarding) only.',
     effect: 'write',
-    input: { runs: f.json({ required: true }), reason: f.text({ maxLength: 2000 }) },
+    input: { runs: f.json({ required: true, description: '["<run id>", …]: at most 200 run ids' }), reason: f.text({ maxLength: 2000 }) },
     output: { closed: f.json({ required: true }), refused: f.json({ required: true }) },
   },
   async (input, ctx) => {

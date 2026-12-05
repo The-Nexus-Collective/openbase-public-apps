@@ -1,0 +1,23 @@
+{
+  "id": "de-06",
+  "obligations": [
+    "OD19",
+    "OD20"
+  ],
+  "title": "A resignation needs no stop check",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": false,
+      "worksCouncil": true,
+      "severeDisability": true,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": null,
+    "consents": {},
+    "on": "2027-01-04"
+  },
+  "expect": []
+}

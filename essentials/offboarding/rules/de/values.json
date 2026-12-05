@@ -1,0 +1,40 @@
+{
+  "values": [
+    {
+      "key": "de.offboarding.OD18-claim-weeks",
+      "value": 3,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 S. 1 KSchG: an action against a dismissal within three weeks of receiving the written notice",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/kschg/__4.html"
+    },
+    {
+      "key": "de.offboarding.OD19-ordinary-weeks",
+      "value": 1,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 102 (2) S. 1, 2 BetrVG: the works council states its concerns about an ordinary dismissal within one week, else its consent counts as given",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/betrvg/__102.html"
+    },
+    {
+      "key": "de.offboarding.OD19-extraordinary-days",
+      "value": 3,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 102 (2) S. 3 BetrVG: concerns about an extraordinary dismissal within three days at the latest",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/betrvg/__102.html"
+    }
+  ]
+}

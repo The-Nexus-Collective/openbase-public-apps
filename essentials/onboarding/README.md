@@ -88,7 +88,7 @@ The law comes from packs in `rules/`, as in Leave, Time and Payroll data:
 
 | Folder | What |
 |---|---|
-| `rules/core/` | The shared core, **identical in Leave, Time, Payroll data and Onboarding** (`scripts/essentials/rules-core.mjs`): dated values, pack selection, scenarios. |
+| `rules/core/` | The shared core, **identical in Leave, Time, Payroll data, Onboarding and Offboarding** (`scripts/essentials/rules-core.mjs`): dated values, pack selection, scenarios. |
 | `rules/onboarding.ts` | What Onboarding asks a pack: its legal steps (code, obligation, items, responsible, deadline from a dated value, whether it blocks "Ready to start", the form the law asks for, the condition), `deadlineOf` and `applies`. |
 | `rules/de/` | Germany, OD1–OD17 of `docs/designs/hr-bundle/onboarding/obligations-de.md`: `values.json`, `pack.ts`, `obligations.json`, `scenarios/`. |
 | `rules/pl/` | Poland, OP1–OP18 of `obligations-pl.md`; the steps before admission to work block "Ready to start". |

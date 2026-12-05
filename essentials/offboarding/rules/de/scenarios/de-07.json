@@ -1,0 +1,28 @@
+{
+  "id": "de-07",
+  "obligations": [
+    "OD20"
+  ],
+  "title": "A severely disabled person is dismissed only after the integration office consented",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": false,
+      "severeDisability": true,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": null,
+    "consents": {},
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "de.OD20.severeDisability",
+      "state": "open",
+      "needs": "severeDisabilityConsent"
+    }
+  ]
+}

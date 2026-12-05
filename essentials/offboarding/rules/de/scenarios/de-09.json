@@ -1,0 +1,28 @@
+{
+  "id": "de-09",
+  "obligations": [
+    "OD20"
+  ],
+  "title": "A protection nobody can tell waits for HR to say why the dismissal may go",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": false,
+      "severeDisability": false,
+      "maternity": null,
+      "parentalLeave": false
+    },
+    "hearing": null,
+    "consents": {},
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "de.OD20.maternity",
+      "state": "unknown",
+      "needs": "maternityUnknown"
+    }
+  ]
+}

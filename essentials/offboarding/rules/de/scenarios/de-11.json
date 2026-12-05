@@ -1,0 +1,30 @@
+{
+  "id": "de-11",
+  "obligations": [
+    "OD20"
+  ],
+  "title": "Parental leave protection needs the authority’s consent before the notice",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": false,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": true
+    },
+    "hearing": null,
+    "consents": {
+      "parentalLeave": "2027-01-05"
+    },
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "de.OD20.parentalLeave",
+      "state": "open",
+      "needs": "parentalLeaveConsent"
+    }
+  ]
+}

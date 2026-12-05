@@ -1,0 +1,27 @@
+{
+  "id": "de-10",
+  "obligations": [
+    "OD19"
+  ],
+  "title": "Whether there is a works council is not known: HR decides",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": null,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": null,
+    "consents": {},
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "de.OD19.worksCouncil",
+      "state": "unknown"
+    }
+  ]
+}

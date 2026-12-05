@@ -45,6 +45,9 @@ export type RunView = {
   supervisor: string | null
   released: boolean
   withdrawn: boolean
+  hearing: { heardOn: string; kind: 'ordinary' | 'extraordinary'; answer: 'none' | 'agreed' | 'concerns' | 'objection'; answerOn: string | null } | null
+  consents: Partial<Record<'severeDisability' | 'maternity' | 'parentalLeave', string>> | null
+  dismissal: { sentOn: string; deliveredOn: string | null; how: string; claimEnd: string | null; reasons: Record<string, string> } | null
   values: Record<string, string | null>
   reason: string | null
   closedAt: string | null
@@ -53,3 +56,6 @@ export type RunView = {
 export type RunDetail = { run: RunView; steps: StepView[]; blocking: string[]; legal: string[]; dismissalReady: boolean }
 
 export const STATUS_TONE = { late: 'danger', onTime: 'neutral', skipped: 'neutral', done: 'success' } as const
+
+/** A stop check as `stopChecks` answers it (OD19, OD20). */
+export type StopCheckView = { code: string; obligation: string; state: 'ok' | 'open' | 'unknown'; until?: string; needs?: string }

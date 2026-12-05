@@ -1,0 +1,33 @@
+{
+  "id": "de-03",
+  "obligations": [
+    "OD19"
+  ],
+  "title": "Once the week has passed without an answer, consent counts as given",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": true,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": {
+      "heardOn": "2027-01-04",
+      "kind": "ordinary",
+      "answer": "none",
+      "answerOn": null
+    },
+    "consents": {},
+    "on": "2027-01-12"
+  },
+  "expect": [
+    {
+      "code": "de.OD19.worksCouncil",
+      "state": "ok",
+      "until": "2027-01-11"
+    }
+  ]
+}

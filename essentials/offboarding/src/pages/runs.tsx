@@ -6,6 +6,7 @@ import type { Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
 import type { RunDetail, RunView, StepView } from '../views'
 import { STATUS_TONE } from '../views'
+import { DismissalSection } from './dismissal'
 
 /** The offboardings the reader may see (§8, O13, O19): HR all, the leaver their own once released. */
 export function RunsPage() {
@@ -114,6 +115,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
             </Stack>
           </Section>
         )}
+        {hr && (open || run.dismissal) && <DismissalSection run={run} />}
         <Section title={t('steps', { count: d.steps.length })}>
           <StepsTable steps={d.steps} />
         </Section>

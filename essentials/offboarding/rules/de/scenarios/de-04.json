@@ -1,0 +1,33 @@
+{
+  "id": "de-04",
+  "obligations": [
+    "OD19"
+  ],
+  "title": "An extraordinary dismissal waits three days for the council",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": true,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": {
+      "heardOn": "2027-01-04",
+      "kind": "extraordinary",
+      "answer": "none",
+      "answerOn": null
+    },
+    "consents": {},
+    "on": "2027-01-08"
+  },
+  "expect": [
+    {
+      "code": "de.OD19.worksCouncil",
+      "state": "ok",
+      "until": "2027-01-07"
+    }
+  ]
+}

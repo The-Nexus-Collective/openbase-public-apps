@@ -1,0 +1,28 @@
+{
+  "id": "de-01",
+  "obligations": [
+    "OD19"
+  ],
+  "title": "A dismissal at a legal entity with a works council waits until the council is heard",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": true,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": null,
+    "consents": {},
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "de.OD19.worksCouncil",
+      "state": "open",
+      "needs": "hearWorksCouncil"
+    }
+  ]
+}

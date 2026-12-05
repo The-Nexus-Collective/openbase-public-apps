@@ -82,14 +82,49 @@ direction words (`shared/offboarding.ts`):
   per responsible person. Overdue steps leave both after three months, legal
   steps never.
 
-Coming in the next steps of OPEN-204: the stop checks before "Dismissal sent"
-(OD19, OD20), the exit documents (DE leave certificate, PL work certificate
-and retention notice), the German and Polish packs, and the reference step.
+## Before a dismissal is sent (OD18–OD20)
+
+When the employer gives notice (HR Core's `exitType` dismissal, or a Polish
+exit mode of notice or termination by the employer), the run's page shows HR
+the stop checks of the legal entity's country pack (`stopChecks`):
+
+- **Works council** (OD19, § 102 BetrVG): where HR Core's legal entity has
+  one, HR records the hearing (`recordHearing`: the day, ordinary or
+  extraordinary, the answer). The dismissal may go once the council answered
+  or its period passed (one week, three days for an extraordinary
+  dismissal, dated values); an objection goes with the notice.
+- **Special protection** (OD20): severe disability from HR Core's
+  `severeDisability`, asked in HR's own call (only HR with HR Core's
+  personal-details right gets an answer); maternity and parental leave
+  protection from Leave's `absence-payroll@1`. Where it applies, HR records
+  the day the authority consented (`recordConsent`).
+- A fact nobody can tell (no answer from HR Core or Leave) is **unknown**:
+  HR states why the dismissal may go, and the reason is kept.
+
+`recordDismissal` records the notice as sent: only signed by hand on paper
+(§ 623 BGB, never e-signing), how it was handed over and when it was
+received. It is refused while a blocking step or a stop check is open. The
+day of receipt becomes the run's notice day, so steps counted from the
+notice follow, and the three weeks to sue (§ 4 KSchG) are shown. The facts
+behind the checks are never stored; the consents and the dismissal record
+are readable by HR (offboarding) only, also once the run is shown to the
+leaver.
+
+The law comes from `rules/` as in Leave, Time, Payroll data and Onboarding:
+`rules/core/` is the shared core (identical in all five, checked by
+`scripts/essentials/rules-core.mjs`), `rules/offboarding.ts` what
+Offboarding asks a pack, `rules/de/` Germany (values, obligations,
+scenarios), `rules/neutral.ts` any other country. Not reviewed by a lawyer
+yet (CP1).
+
+Coming in the next steps of OPEN-204: the exit documents (DE leave
+certificate, PL work certificate and retention notice), the German and
+Polish legal steps, and the reference step.
 
 ## Roles
 
 - **HR (offboarding)** (`hr`, workspace admins by default; assignable to a
   group HR Core keeps per legal entity, ADR 0062): the setup, every run,
-  showing a run to the leaver, legal steps.
+  showing a run to the leaver, the stop checks and the dismissal record, legal steps.
 
 It speaks English, German, Polish and Norwegian.

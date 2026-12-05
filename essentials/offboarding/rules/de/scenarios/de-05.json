@@ -1,0 +1,33 @@
+{
+  "id": "de-05",
+  "obligations": [
+    "OD19"
+  ],
+  "title": "An objection ends the hearing; its statement goes with the notice",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "worksCouncil": true,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": false
+    },
+    "hearing": {
+      "heardOn": "2027-01-04",
+      "kind": "ordinary",
+      "answer": "objection",
+      "answerOn": "2027-01-06"
+    },
+    "consents": {},
+    "on": "2027-01-07"
+  },
+  "expect": [
+    {
+      "code": "de.OD19.worksCouncil",
+      "state": "ok",
+      "needs": "attachObjection"
+    }
+  ]
+}
