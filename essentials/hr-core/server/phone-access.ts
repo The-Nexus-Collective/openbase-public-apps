@@ -1,6 +1,7 @@
 import { OpenBaseError, f } from '@openbase/app-sdk'
 import { defineAction } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
+import { isGone } from '../shared/hr'
 import { INVITE_LANGUAGES } from './accounts'
 import { conflict, invalid, notFound, requireHrOfPerson, type Ctx, type Rec } from './model'
 import { workEmailOf } from './people'
@@ -49,7 +50,7 @@ export const createAccountWithoutMail = defineAction(
     const person = await personOf(ctx, input.employee)
     if (person.account) throw conflict('This person already has an account')
     if (person.workEmail) throw conflict('This person has a work email: invite them instead')
-    if (person.state === 'former') throw conflict('This person has left')
+    if (isGone(person.state)) throw conflict('This person has left')
     try {
       const { member } = await ctx.members.create(
         { name: person.displayName || `${person.firstName} ${person.lastName}`, role: 'member', language: input.language },
@@ -120,7 +121,7 @@ export const addMailAddress = defineAction(
   async (input, ctx) => {
     const person = await personOf(ctx, input.employee)
     if (!person.account) throw conflict('This person has no account yet: create it first')
-    if (person.state === 'former') throw conflict('This person has left')
+    if (isGone(person.state)) throw conflict('This person has left')
     const email = await workEmailOf(ctx, input.email, person.id)
     if (!email) throw invalid('Give the mail address', ['email: e.g. ada@example.com'])
     try {

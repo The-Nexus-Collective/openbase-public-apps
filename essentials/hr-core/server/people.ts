@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { accountStatusOf } from '../shared/accounts'
 import { addDays, addMonths, inEffect } from '../shared/dates'
 import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_BASIS, PL_EXIT_MODES, PL_MODE_OF_EXIT, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type ExitType, type FixedTermWarning, type PlExitMode } from '../shared/exits'
-import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
+import { COUNTRY, EMAIL, LISTED_STATES, isGone, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
 import { NATIONAL_ID_TYPES, nationalIdIssue, nationalIdTypesFor, normalNationalId, type NationalIdType } from '../shared/national-ids'
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
@@ -1068,7 +1068,7 @@ export const listPeople = defineAction(
       query: f.string({ maxLength: 200, label: 'Search' }),
       team: f.ref('teams', { label: 'Team', description: 'Includes the teams inside it.' }),
       location: f.ref('locations', { label: 'Location' }),
-      state: f.enum(EMPLOYEE_STATES, { label: 'State' }),
+      state: f.enum(LISTED_STATES, { label: 'State' }),
       includeFormer: f.boolean({ label: 'Include former people' }),
     },
   },
@@ -1082,7 +1082,7 @@ export const listPeople = defineAction(
     const teams = input.team ? withSubTeams(await listAll(ctx, 'teams'), input.team) : null
     const rows = people.flatMap((p) => {
       const current = currentOf(byPerson.get(p.id) ?? [])
-      if (input.state ? p.state !== input.state : p.state === 'former' && !input.includeFormer) return []
+      if (p.state === 'erased' || (input.state ? p.state !== input.state : isGone(p.state) && !input.includeFormer)) return []
       if (teams && !(current?.team && teams.has(current.team))) return []
       if (input.location && current?.location !== input.location) return []
       const hay = [p.firstName, p.lastName, p.displayName, p.workEmail, current?.jobTitle, current?.personnelNumber].filter(Boolean).join(' ').toLowerCase()
@@ -1141,7 +1141,7 @@ export const personOverview = defineAction(
   },
   async (input, ctx) => {
     const person = await ctx.db.collection('employees').get(input.employee)
-    if (!person) throw notFound('Person')
+    if (!person || person.state === 'erased') throw notFound('Person')
     const [employments, n, scope] = await Promise.all([listAll(ctx, 'employments', { employee: person.id }), names(ctx), hrScope(ctx)])
     const hr = scope.all || employments.some((e) => hrOf(scope, e))
     const privateRight = scope.all || employments.some((e) => hrOf(scope, e, 'personalDetails'))

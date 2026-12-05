@@ -81,9 +81,10 @@ export const employees = defineCollection({
     accessEndStatus: f.enum(['ending', 'held', 'ended'], { label: 'End of access', description: 'ending: the workspace ends it at accessEndsAt; held: it waits for a second HR person (confirmAccessEnds); ended: the access has ended.' }),
     workEmail: f.string({ maxLength: 320, search: true, label: 'Work email', description: 'Unique, in lower case.' }),
     workPhone: f.string({ maxLength: 40, label: 'Work phone', description: 'In international format, e.g. +49 30 1234567.' }),
-    state: f.enum(EMPLOYEE_STATES, { required: true, label: 'State', description: 'joining, active, departing or former; derived from the person’s employments.' }),
+    state: f.enum(EMPLOYEE_STATES, { required: true, label: 'State', description: 'joining, active, departing or former, derived from the person’s employments; reduced once HR reduces a former person to the small record; erased until the record is deleted.' }),
     managers: f.people({ label: 'Managers', description: 'Accounts of everyone above the person in the reporting lines of their running employments; kept by HR Core.' }),
     reducedOn: f.date({ label: 'Reduced on', description: 'When the record of a former person was reduced to name, employment periods and personnel number.' }),
+    erasedOn: f.date({ label: 'Erased on', description: 'The day HR deleted the person for good; the record keeps only the name until the next daily run deletes it, so apps that keep copies hear employee@1 erased.' }),
     hiddenInOrgChart: f.boolean({ label: 'Hidden in the org chart', description: 'e.g. a supervisory board member or an external adviser; their reports show under their manager.' }),
     teamHr: teamHr(),
     readerApps: readerApps(),
@@ -96,7 +97,10 @@ export const employees = defineCollection({
       activate: { from: ['joining', 'departing'], to: 'active', label: 'Starts working', by: ['app'] },
       depart: { from: ['joining', 'active'], to: 'departing', label: 'Is leaving', by: ['app'] },
       release: { from: ['joining', 'active', 'departing'], to: 'former', label: 'Has left', by: ['app'] },
-      rehire: { from: ['former'], to: 'joining', label: 'Rehired', by: ['app'] },
+      rehire: { from: ['former', 'reduced'], to: 'joining', label: 'Rehired', by: ['app'] },
+      // HR runs these in the action that reduces or deletes the person; they exist so apps holding copies hear of it.
+      reduce: { from: ['former'], to: 'reduced', label: 'Reduced to the small record', by: [...TEAM_HR] },
+      erase: { from: ['joining', 'active', 'departing', 'former', 'reduced'], to: 'erased', label: 'Erased', by: [...TEAM_HR] },
     },
   },
 })
@@ -1076,7 +1080,7 @@ export default defineApp({
         collection: 'employees',
         fields: { firstName: 'firstName', lastName: 'lastName', displayName: 'displayName', title: 'title', account: 'account', workEmail: 'workEmail' },
         actions: { file: 'fileFromApp', invite: 'inviteFromApp', privateEmail: 'privateEmailOf', guestInvited: 'guestInvitedFor' },
-        states: { joining: ['joining'], active: ['active'], departing: ['departing'], former: ['former'] },
+        states: { joining: ['joining'], active: ['active'], departing: ['departing'], former: ['former'], reduced: ['reduced'], erased: ['erased'] },
       },
       'employment@1': {
         collection: 'employments',

@@ -150,7 +150,7 @@ export function formatHours(n: number | null | undefined, locale: string): strin
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n ?? 0)
 }
 
-export const EMPLOYEE_TONES: Record<EmployeeState, Tone> = { joining: 'info', active: 'success', departing: 'warning', former: 'neutral' }
+export const EMPLOYEE_TONES: Record<EmployeeState, Tone> = { joining: 'info', active: 'success', departing: 'warning', former: 'neutral', reduced: 'neutral', erased: 'neutral' }
 export const EMPLOYMENT_TONES: Record<EmploymentState, Tone> = { hired: 'info', active: 'success', leaving: 'warning', left: 'neutral' }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'

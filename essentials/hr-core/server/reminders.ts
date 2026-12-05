@@ -1,6 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, type CustomField } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { isGone } from '../shared/hr'
 import { PRIVATE_DATES, REMINDER_DATES, YEARLY_DATES, dueOccurrence, nextOccurrence, type Occurrence, type ReminderDate } from '../shared/reminders'
 import { addDays } from '../shared/dates'
 import { forbidden, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, today, trimmed, type Ctx, type HrScope, type Rec } from './model'
@@ -286,7 +287,7 @@ export async function companyHr(ctx: Ctx): Promise<string[]> {
 export async function sendHrReminders(ctx: Ctx, day: string): Promise<number> {
   const open = (await listAll(ctx, 'reminders')).filter((r) => !r.doneOn)
   if (!open.length) return 0
-  const people = (await listAll(ctx, 'employees')).filter((p) => p.state !== 'former')
+  const people = (await listAll(ctx, 'employees')).filter((p) => !isGone(p.state))
   const byId = new Map(people.map((p) => [p.id, p]))
   const employments = await listAll(ctx, 'employments')
   const details = new Map((await listAll(ctx, 'personalDetails')).map((d) => [d.employee, d]))

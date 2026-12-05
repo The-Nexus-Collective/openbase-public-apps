@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as, day, hr, personOf, settle, unique, week, type Hired } from './helpers'
+import { as, day, hr, personOf, settle, unique, week, type Hired, erased } from './helpers'
 
 type Row = { id: string; issues: string[] }
 type People = { people: Row[] }
@@ -88,7 +88,7 @@ describe('records HR keeps complete and in the open', () => {
     await settle()
     await hr.action('removeHire', { employee: wrong.employee })
     await settle()
-    expect(await hr.collection('employees').get(wrong.employee)).toBeNull()
+    expect(await erased(wrong.employee)).toBe(true)
     expect(await hr.collection('directory').list({ where: { employee: wrong.employee } })).toEqual([])
     const started = await hr.action<Hired>('hire', { firstName: 'Schon', lastName: unique('Da'), startDate: day(-1) })
     await settle()

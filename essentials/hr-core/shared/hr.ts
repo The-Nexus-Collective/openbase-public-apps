@@ -1,7 +1,19 @@
 import { addDays, weekday } from './dates'
 
-export const EMPLOYEE_STATES = ['joining', 'active', 'departing', 'former'] as const
+export const EMPLOYEE_STATES = ['joining', 'active', 'departing', 'former', 'reduced', 'erased'] as const
 export type EmployeeState = (typeof EMPLOYEE_STATES)[number]
+
+/**
+ * A person who no longer works here: former; reduced to the small record once
+ * the retention period passed; erased for the moment before the record is
+ * deleted. Reduced and erased exist so apps holding copies hear of it
+ * (`employee@1` `reduced`, `erased`) and erase their own.
+ */
+export const GONE_STATES: readonly EmployeeState[] = ['former', 'reduced', 'erased']
+export const isGone = (state: string | null | undefined): boolean => GONE_STATES.includes(state as EmployeeState)
+
+/** The states HR filters the people list by: erased never lasts past its deletion. */
+export const LISTED_STATES = ['joining', 'active', 'departing', 'former', 'reduced'] as const
 
 export const EMPLOYMENT_STATES = ['hired', 'active', 'leaving', 'left'] as const
 export type EmploymentState = (typeof EMPLOYMENT_STATES)[number]
@@ -147,18 +159,18 @@ export function employmentSteps(from: EmploymentState, target: EmploymentState):
  */
 export function employeeTarget(current: EmployeeState, employments: readonly EmploymentState[]): EmployeeState {
   const running = employments.filter((s) => s !== 'left')
-  if (!running.length) return employments.length ? 'former' : current
+  if (!running.length) return employments.length && !isGone(current) ? 'former' : current
   if (running.includes('active')) return 'active'
   if (running.includes('hired')) return running.includes('leaving') || current === 'active' || current === 'departing' ? 'active' : 'joining'
   return 'departing'
 }
 
-export type EmployeeTransition = 'activate' | 'depart' | 'release' | 'rehire'
+export type EmployeeTransition = 'activate' | 'depart' | 'release' | 'rehire' | 'reduce' | 'erase'
 
 export function employeeSteps(from: EmployeeState, target: EmployeeState): EmployeeTransition[] {
-  if (from === target) return []
-  if (target === 'former') return ['release']
-  if (from === 'former') return target === 'joining' ? ['rehire'] : ['rehire', ...employeeSteps('joining', target)]
+  if (from === target || from === 'erased') return []
+  if (isGone(target)) return isGone(from) ? [] : ['release']
+  if (isGone(from)) return target === 'joining' ? ['rehire'] : ['rehire', ...employeeSteps('joining', target)]
   if (target === 'active') return ['activate']
   if (target === 'departing') return ['depart']
   return []

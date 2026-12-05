@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { employeeContract } from '../contract'
+import { employeeSteps, employeeTarget } from '../shared/hr'
 import { polishFileYears, retentionOf } from '../shared/retention'
-import { day, hire, hr, settle, unique, week } from './helpers'
+import { dropErased } from '../server/retention'
+import type { Ctx } from '../server/model'
+import { as, day, erased, hire, hr, settle, today, unique, week } from './helpers'
 
 type Rec = Record<string, unknown> & { id: string }
 type Due = { employee: string; stage: string; deleteFrom?: string }
@@ -69,8 +73,67 @@ describe('retention and deletion', () => {
     const old = await hire({ firstName: 'Olga', lastName: unique('Old'), startDate: day(-5000), exitDate: day(-4500) })
     expect((await hr.action<{ due: Due[] }>('retentionOverview', {})).due.find((d) => d.employee === old.employee)?.stage).toBe('delete')
     await hr.action('deletePerson', { employee: old.employee })
-    expect(await hr.collection('employees').get(old.employee)).toBeNull()
+    expect(await erased(old.employee)).toBe(true)
     expect(await hr.collection('employments').get(old.id)).toBeNull()
+  })
+
+  it('[S267] reducing a person raises employee@1 reduced and deleting them raises erased, so apps keeping copies erase theirs', async () => {
+    expect(employeeContract.events).toMatchObject({ reduced: { when: 'enters reduced' }, erased: { when: 'enters erased' } })
+    expect(employeeTarget('reduced', ['left'])).toBe('reduced')
+    expect(employeeSteps('reduced', 'former')).toEqual([])
+    expect(employeeSteps('reduced', 'joining')).toEqual(['rehire'])
+    expect(employeeSteps('erased', 'joining')).toEqual([])
+    const mid = await hire({ firstName: 'Rita', lastName: unique('Reduziert'), startDate: day(-2600), exitDate: day(-1900) })
+    await settle()
+    const reduced = await hr.action<Rec>('reducePerson', { employee: mid.employee })
+    expect(reduced).toMatchObject({ state: 'reduced', reducedOn: expect.any(String) })
+    expect((await hr.collection('employees').history(mid.employee)).map((h) => h.changes.transition)).toContain('reduce')
+    // Reducing again changes nothing and raises nothing new.
+    expect(await hr.action<Rec>('reducePerson', { employee: mid.employee })).toMatchObject({ state: 'reduced' })
+    // A reduced person stays among the former ones and keeps their state when HR Core follows the employments.
+    await settle()
+    expect((await hr.collection('employees').get(mid.employee))?.state).toBe('reduced')
+    const listed = await hr.action<{ people: { id: string }[] }>('listPeople', { includeFormer: true })
+    expect(listed.people.map((p) => p.id)).toContain(mid.employee)
+    expect((await hr.action<{ people: { id: string }[] }>('listPeople', {})).people.map((p) => p.id)).not.toContain(mid.employee)
+
+    const old = await hire({ firstName: 'Eli', lastName: unique('Erased'), startDate: day(-5000), exitDate: day(-4500) })
+    await settle()
+    await hr.action('deletePerson', { employee: old.employee })
+    // Kept with the name only until the next daily run, so apps may still read whom erased names (the platform passes no event for a record they cannot read).
+    const left = await hr.collection('employees').get(old.employee)
+    expect(left).toMatchObject({ state: 'erased', firstName: 'Eli', erasedOn: today })
+    expect(left?.workEmail ?? null).toBeNull()
+    const steps = (await hr.collection('employees').history(old.employee)).map((h) => h.changes.transition)
+    expect(steps).toContain('erase')
+    expect(await hr.collection('employments').get(old.id)).toBeNull()
+    expect((await hr.action<{ people: { id: string }[] }>('listPeople', { includeFormer: true })).people.map((p) => p.id)).not.toContain(old.employee)
+    await expect(hr.action('personOverview', { employee: old.employee })).rejects.toMatchObject({ status: 404 })
+    await expect(hr.action('deletePerson', { employee: old.employee })).rejects.toBeTruthy()
+
+    // The daily run deletes it from the next day on: kept in memory, as it can run on any day.
+    const rows = [{ id: 'e1', state: 'erased', erasedOn: '2031-03-01' }, { id: 'e2', state: 'reduced', erasedOn: null }]
+    const ctx = {
+      db: {
+        collection: () => ({
+          list: async (q: { where?: Record<string, unknown>; limit?: number; offset?: number } = {}) => rows.filter((r) => Object.entries(q.where ?? {}).every(([k, v]) => (r as Record<string, unknown>)[k] === v)).slice(q.offset ?? 0, (q.offset ?? 0) + (q.limit ?? 50)),
+          delete: async (id: string) => void rows.splice(rows.findIndex((r) => r.id === id), 1),
+        }),
+      },
+    } as unknown as Ctx
+    expect(await dropErased(ctx, '2031-03-01')).toBe(0)
+    expect(await dropErased(ctx, '2031-03-02')).toBe(1)
+    expect(rows.map((r) => r.id)).toEqual(['e2'])
+  })
+
+  it('[S268] someone who is not HR with the deletion right cannot reduce or delete a person, and nothing changes', async () => {
+    const old = await hire({ firstName: 'Nora', lastName: unique('Nicht'), startDate: day(-5000), exitDate: day(-4500) })
+    await settle()
+    for (const name of ['reducePerson', 'deletePerson']) {
+      const refused = await as('employee').action(name, { employee: old.employee }).then(() => null, (err: { status?: number }) => err.status)
+      expect([403, 404]).toContain(refused)
+    }
+    expect((await hr.collection('employees').get(old.employee))?.state).toBe('former')
   })
 
   it('[S264] a Polish file is kept 10 years after the exit year, 50 for employments begun before 1999 or 1999–2018 without ZUS OSW and RIA', async () => {

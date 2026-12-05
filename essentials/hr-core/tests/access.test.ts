@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, day, hr, people, personOf, settle, today, unique, week, type Hired } from './helpers'
+import { as, day, hr, people, personOf, settle, today, unique, week, type Hired, erased } from './helpers'
 
 type Overview = { person: { id: string; managers?: string[] }; hr: boolean; self: boolean; employments: { id: string; workingTimes: unknown[] }[]; details: { privatePhone?: string | null; masked?: string[] } | null; detailsVisible: boolean }
 type People = { people: { id: string }[]; mine: string | null; hr: boolean }
@@ -231,7 +231,7 @@ describe('field access and HR of one legal entity', () => {
       await settle()
       expect((await member.action<Overview & { canDelete: boolean }>('personOverview', { employee: wrong.employee })).canDelete).toBe(true)
       await member.action('removeHire', { employee: wrong.employee })
-      expect(await hr.collection('employees').get(wrong.employee)).toBeNull()
+      expect(await erased(wrong.employee)).toBe(true)
     } finally {
       await hr.action('deleteHrTeam', { team: team.id })
       await settle()

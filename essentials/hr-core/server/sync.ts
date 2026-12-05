@@ -1,6 +1,6 @@
 import { inEffect } from '../shared/dates'
 import { dueReminders, fixedTermExit, probationOutcome, type ReminderKind } from '../shared/exits'
-import { employeeSteps, employeeTarget, employmentSteps, employmentTarget, managerChains, type EmployeeState, type EmploymentState } from '../shared/hr'
+import { employeeSteps, employeeTarget, isGone, employmentSteps, employmentTarget, managerChains, type EmployeeState, type EmploymentState } from '../shared/hr'
 import { addDays } from '../shared/dates'
 import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
 import { hrOfDocument, readersOf, writeAccess } from './documents'
@@ -249,7 +249,7 @@ export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employee
   const existing = new Map(entries.map((d) => [d.employee, d]))
   const wanted = new Set<string>()
   for (const p of persons) {
-    if (p.state === 'former') continue
+    if (isGone(p.state)) continue
     const current = [...(byPerson.get(p.id) ?? [])].sort((a, b) => (RANK[a.state] ?? 9) - (RANK[b.state] ?? 9) || b.startDate.localeCompare(a.startDate))[0]
     const next = {
       account: p.account ?? null,
@@ -458,7 +458,7 @@ export async function sendPermitReminders(ctx: Ctx, today: string): Promise<numb
   let sent = 0
   for (const d of details) {
     const person = await ctx.db.collection('employees').get(d.employee)
-    if (!person || person.state === 'former') continue
+    if (!person || isGone(person.state)) continue
     const to = [...new Set([...hr, ...(d.privateHr ?? [])])].filter((id) => id !== person.account)
     if (!to.length) continue
     const name = person.displayName?.trim() || `${person.firstName} ${person.lastName}`
@@ -485,7 +485,7 @@ export async function sendPermitReminders(ctx: Ctx, today: string): Promise<numb
 export async function syncBirthday(ctx: Ctx, details: Rec<'personalDetails'>): Promise<void> {
   const person = await ctx.db.collection('employees').get(details.employee)
   const account = person?.account ?? null
-  const shown = Boolean(details.shareBirthday && details.dateOfBirth && account && person && person.state !== 'former')
+  const shown = Boolean(details.shareBirthday && details.dateOfBirth && account && person && !isGone(person.state))
   const [current] = account ? await ctx.db.collection('birthdays').list({ where: { person: account }, limit: 1 }) : []
   if (!shown) {
     if (current) await ctx.db.collection('birthdays').delete(current.id)

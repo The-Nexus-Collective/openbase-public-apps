@@ -59,3 +59,9 @@ export async function personOf(persona: TestPersona, extra: Record<string, unkno
 }
 
 export const week = (h: number, weekend = 0) => ({ hoursMon: h, hoursTue: h, hoursWed: h, hoursThu: h, hoursFri: h, hoursSat: weekend, hoursSun: weekend })
+
+/** Deleted for good: gone, or erased and waiting for the next daily run, keeping only the name. */
+export async function erased(employee: string): Promise<boolean> {
+  const p = await hr.collection('employees').get(employee)
+  return p === null || (p.state === 'erased' && !p.workEmail && !p.account)
+}

@@ -1,6 +1,7 @@
 import { OpenBaseError, f, type MemberInviteResult } from '@openbase/app-sdk'
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
+import { isGone } from '../shared/hr'
 import { conflict, forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, type Ctx, type Rec } from './model'
 import { accountStatusOf } from '../shared/accounts'
 import { sendWorkspaceGroups } from './workspace-groups'
@@ -48,7 +49,7 @@ export async function invitePeople(ctx: Ctx, people: readonly Rec<'employees'>[]
   for (const p of people) {
     if (!(await hrOfPerson(ctx, scope, p.id))) results.push({ employee: p.id, status: 'not_hr' })
     else if (p.account) results.push({ employee: p.id, status: 'has_account' })
-    else if (p.state === 'former') results.push({ employee: p.id, status: 'left' })
+    else if (isGone(p.state)) results.push({ employee: p.id, status: 'left' })
     else if (!p.workEmail) results.push({ employee: p.id, status: 'no_email' })
     else sendable.push(p)
   }

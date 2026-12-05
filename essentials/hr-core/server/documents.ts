@@ -1,6 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { isGone } from '../shared/hr'
 import { COUNTRIES_WITH_PARTS, DEFAULT_EXPIRY_NOTICE_DAYS, DOCUMENT_SOURCES, documentDeleteFrom, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, SYSTEM_PARTS, type CategorySettings, type FilePart } from '../shared/documents'
 import { addDays } from '../shared/dates'
 import { polishFileYears } from '../shared/retention'
@@ -119,7 +120,7 @@ async function polishFileUntil(ctx: Ctx, person: Rec<'employees'>, lastDay: stri
 const notBefore = (from: string | null, until: string | null): string | null => (from && until && until > from ? until : from)
 
 async function lastDayOf(ctx: Ctx, person: Rec<'employees'>): Promise<string | null> {
-  if (person.state !== 'former') return null
+  if (!isGone(person.state)) return null
   const ends = (await listAll(ctx, 'employments', { employee: person.id })).map((e) => e.exitDate).filter((d): d is string => Boolean(d)).sort()
   return ends[ends.length - 1] ?? null
 }
@@ -262,7 +263,7 @@ export const personnelFile = defineAction(
     const docs = (await listAll(ctx, 'personnelDocuments', { employee: person.id })).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))
     const byId = new Map(categories.map((c) => [c.id, c]))
     return {
-      person: { id: person.id, name: `${person.firstName} ${person.lastName}`, former: person.state === 'former' },
+      person: { id: person.id, name: `${person.firstName} ${person.lastName}`, former: isGone(person.state) },
       self,
       manage: hr,
       // A Polish file shows its documents in parts A to E.
@@ -639,7 +640,7 @@ export async function sendDocumentExpiry(ctx: Ctx, day: string): Promise<number>
     if (kind === 'before' && day >= when.after) continue
     if (!people.has(d.employee)) people.set(d.employee, (await ctx.db.collection('employees').get(d.employee)) ?? null)
     const person = people.get(d.employee)
-    if (!person || person.state === 'former') continue
+    if (!person || isGone(person.state)) continue
     const to = [...new Set([...(await hrToTell(ctx, d, c)), ...(d.readers ?? [])])]
     if (!to.length) continue
     const name = `${person.firstName} ${person.lastName}`

@@ -7,7 +7,7 @@ import { hrImport } from './import'
 import { readerApps, saveReaderApps, savePayApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, followAccount, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
-import { deletePerson, reducePerson, retentionOverview } from './retention'
+import { deletePerson, dropErased, reducePerson, retentionOverview } from './retention'
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
 import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './reminders'
 import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
@@ -70,6 +70,8 @@ const personChanged = defineTrigger(
     if (event.kind !== 'record') return
     await followUp(ctx, 'employees', event.recordId, async () => {
       await refreshDirectory(ctx)
+      // An erased person keeps only the name until the daily run deletes the record; their previews go at once.
+      if ((await ctx.db.collection('employees').get(event.recordId))?.erasedOn) await dropPersonPreviews(ctx, event.recordId)
       await followAccount(ctx, event.recordId)
       await refreshDocumentAccess(ctx, { employee: event.recordId })
       await followPerson(ctx, event.recordId)
@@ -186,7 +188,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies changes due today, starts and ends employments and fixed terms, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits, documents and Polish Saturday holidays, sends HR’s reminders, counts by gender, updates percent pay, drops old previews',
+    description: 'Applies changes due today, starts and ends employments and fixed terms, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits, documents and Polish Saturday holidays, sends HR’s reminders, counts by gender, updates percent pay, drops old previews and erased people',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -208,6 +210,7 @@ const daily = defineTrigger(
     await refreshPercentPay(ctx)
     await syncShareLists(ctx)
     await sweepPreviews(ctx)
+    await dropErased(ctx, day)
   },
 )
 

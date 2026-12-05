@@ -223,7 +223,7 @@ describe('import', () => {
     await hr.action('importUndo', { run: checked.id })
     await settle()
     expect(await hr.action<Run>('importStatus', { run: checked.id })).toMatchObject({ state: 'undone', counts: { undone: 60 } })
-    expect(await hr.collection('employees').list({ where: { lastName: `Person ${tag}` }, limit: 100 })).toEqual([])
+    expect((await hr.collection('employees').list({ where: { lastName: `Person ${tag}` }, limit: 100 })).filter((p) => p.state !== 'erased')).toEqual([])
   }, UPKEEP_MS)
 })
 

@@ -80,8 +80,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave, updateEmployment, employments.leaveSeniorityFrom
 - **R38** A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).
   - Enforced by: saveLocation, plannedHours, publicHolidays, locations.holidayExceptions
-- **R39** After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32): neither reduced, deleted nor losing documents before.
-  - Enforced by: retentionOverview, reducePerson, deletePerson, legalEntities.retentionYears, employments.zusReported
+- **R39** After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32): neither reduced, deleted nor losing documents before. Apps that keep copies about a person hear it and erase their own: employee@1 raises reduced once the small record is made, and erased when HR deletes the person for good or removes a hire entered by mistake. Everything else goes at once; the record keeps only the name until the next daily run deletes it, so those apps can still read whom the event names.
+  - Enforced by: retentionOverview, reducePerson, deletePerson, legalEntities.retentionYears, employments.zusReported, removeHire, employees.lifecycle
 - **R40** Managers see how a report works here (dates, team, job, working time), not the terms of the contract: seniority date, objective reason and extensions of a fixed term, and the collective agreement are for the person and HR only, on every way of reading.
   - Enforced by: employments.seniorityDate, employments.fixedTermWithReason, employments.contractExtensions, employments.collectiveAgreement
 - **R41** Besides HR of the workspace, HR teams are HR for part of the company: the legal entities and locations they cover, or all of it. Their people read and change only the people, employments, working time and notes of those, hire only there, and lose access as soon as they leave the team or a person leaves what it covers; settings stay with HR of the workspace.
@@ -1880,9 +1880,23 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then The account is saved and cleared; the directory and who reads the employment follow each time
 - Covers: updatePerson
 
+### S267 (R39)
+
+- Given A former person past the retention period, and another app that follows employee@1 reduced and erased
+- When HR reduces the person to the small record and later deletes them for good
+- Then The person is reduced; deleted, everything goes but the name, which the next daily run deletes; the app hears reduced and then erased, each naming the person and carrying no field
+- Covers: reducePerson, deletePerson, listPeople, employees.reduce, employees.erase
+
+### S268 (R51) - refused
+
+- Given A former person past both retention periods
+- When Someone who is not HR with the deletion right tries to reduce or delete them
+- Then Both are refused and the person stays former
+- Covers: reducePerson, deletePerson, employees.reduce, employees.erase
+
 ## Shared data
 
-- Holds **employee@1** in employees, for IT, onboarding, accounts and news apps that react to people joining and leaving; Payroll data for names and the title
+- Holds **employee@1** in employees, for IT, onboarding, accounts and news apps that react to people joining and leaving, and erase their copies when a person is reduced or erased; Payroll data for names and the title
 - Holds **employment@1** in employments, for Payroll preparation, Leave and Time (dates, the day leave seniority counts from, age bands), benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it
 - Holds **legal-entity@1** in legalEntities, for Payroll preparation and Analytics, per company of the group
 - Holds **team@1** in teams, for Analytics, Approvals and org charts

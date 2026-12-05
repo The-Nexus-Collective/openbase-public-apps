@@ -81,11 +81,13 @@
             "joining",
             "active",
             "departing",
-            "former"
+            "former",
+            "reduced",
+            "erased"
           ],
           "required": true,
           "label": "State",
-          "description": "joining, active, departing or former; derived from the person’s employments."
+          "description": "joining, active, departing or former, derived from the person’s employments; reduced once HR reduces a former person to the small record; erased until the record is deleted."
         },
         "managers": {
           "type": "people",
@@ -122,6 +124,11 @@
           "type": "person",
           "label": "Guest before the start",
           "description": "The guest another app (Onboarding) invited at the private email before the start (guestInvited), whom Turn into employee makes the account; cleared once linked. Kept by HR Core."
+        },
+        "erasedOn": {
+          "type": "date",
+          "label": "Erased on",
+          "description": "The day HR deleted the person for good; the record keeps only the name until the next daily run deletes it, so apps that keep copies hear employee@1 erased."
         }
       },
       "lifecycle": {
@@ -164,12 +171,41 @@
           },
           "rehire": {
             "from": [
-              "former"
+              "former",
+              "reduced"
             ],
             "to": "joining",
             "label": "Rehired",
             "by": [
               "app"
+            ]
+          },
+          "reduce": {
+            "from": [
+              "former"
+            ],
+            "to": "reduced",
+            "label": "Reduced to the small record",
+            "by": [
+              "role:hr",
+              "app",
+              "field:teamHr"
+            ]
+          },
+          "erase": {
+            "from": [
+              "joining",
+              "active",
+              "departing",
+              "former",
+              "reduced"
+            ],
+            "to": "erased",
+            "label": "Erased",
+            "by": [
+              "role:hr",
+              "app",
+              "field:teamHr"
             ]
           }
         }
@@ -4377,7 +4413,7 @@
     "holds": {
       "employee@1": {
         "collection": "employees",
-        "consumer": "IT, onboarding, accounts and news apps that react to people joining and leaving; Payroll data for names and the title"
+        "consumer": "IT, onboarding, accounts and news apps that react to people joining and leaving, and erase their copies when a person is reduced or erased; Payroll data for names and the title"
       },
       "employment@1": {
         "collection": "employments",
@@ -4789,13 +4825,15 @@
     },
     {
       "id": "R39",
-      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32): neither reduced, deleted nor losing documents before.",
+      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32): neither reduced, deleted nor losing documents before. Apps that keep copies about a person hear it and erase their own: employee@1 raises reduced once the small record is made, and erased when HR deletes the person for good or removes a hire entered by mistake. Everything else goes at once; the record keeps only the name until the next daily run deletes it, so those apps can still read whom the event names.",
       "enforcedBy": [
         "retentionOverview",
         "reducePerson",
         "deletePerson",
         "legalEntities.retentionYears",
-        "employments.zusReported"
+        "employments.zusReported",
+        "removeHire",
+        "employees.lifecycle"
       ]
     },
     {
@@ -8091,6 +8129,34 @@
       "then": "The account is saved and cleared; the directory and who reads the employment follow each time",
       "covers": [
         "updatePerson"
+      ]
+    },
+    {
+      "id": "S267",
+      "rule": "R39",
+      "given": "A former person past the retention period, and another app that follows employee@1 reduced and erased",
+      "when": "HR reduces the person to the small record and later deletes them for good",
+      "then": "The person is reduced; deleted, everything goes but the name, which the next daily run deletes; the app hears reduced and then erased, each naming the person and carrying no field",
+      "covers": [
+        "reducePerson",
+        "deletePerson",
+        "listPeople",
+        "employees.reduce",
+        "employees.erase"
+      ]
+    },
+    {
+      "id": "S268",
+      "rule": "R51",
+      "expect": "refused",
+      "given": "A former person past both retention periods",
+      "when": "Someone who is not HR with the deletion right tries to reduce or delete them",
+      "then": "Both are refused and the person stays former",
+      "covers": [
+        "reducePerson",
+        "deletePerson",
+        "employees.reduce",
+        "employees.erase"
       ]
     }
   ],

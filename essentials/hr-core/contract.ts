@@ -96,12 +96,15 @@ export const employeeContract: ContractDefinition = {
       optional: true,
     },
   },
-  states: { joining: {}, active: {}, departing: {}, former: {} },
+  // reduced: the retention period passed and the person is the small record; erased: the record is deleted right after. Apps holding copies erase theirs on both.
+  states: { joining: {}, active: {}, departing: {}, former: {}, reduced: {}, erased: {} },
   events: {
     joining: { when: 'enters joining' },
     joined: { when: 'enters active' },
     departing: { when: 'enters departing' },
     left: { when: 'enters former' },
+    reduced: { when: 'enters reduced' },
+    erased: { when: 'enters erased' },
     changed: {},
   },
 }

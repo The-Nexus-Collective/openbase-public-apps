@@ -1,6 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, type CustomField } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { isGone } from '../shared/hr'
 import { DEFAULT_RETENTION_YEARS, polishFileYears, retentionOf } from '../shared/retention'
 import { reduceDocuments, removeAllDocuments } from './documents'
 import { conflict, forbidden, hasRight, hrOfPerson, listAll, notFound, requireAnyHr, requireHrOfPerson, today, type Ctx, type Rec } from './model'
@@ -11,7 +12,7 @@ type Due = { employee: string; name: string; lastDay: string; reduceFrom: string
 
 /** Where a former person stands: the last day of their last employment and the longest retention period of the legal entities they worked for. */
 async function dueOf(ctx: Ctx, person: Rec<'employees'>, entities: Map<string, Rec<'legalEntities'>>): Promise<Due | null> {
-  if (person.state !== 'former') return null
+  if (!isGone(person.state)) return null
   const employments = await listAll(ctx, 'employments', { employee: person.id })
   const ends = employments.map((e) => e.exitDate).filter((d): d is string => Boolean(d)).sort()
   const lastDay = ends[ends.length - 1]
@@ -52,7 +53,7 @@ export const retentionOverview = defineAction(
     const scope = await requireAnyHr(ctx)
     if (!hasRight(scope, 'deletion')) throw forbidden('Only HR with the deletion right sees who may be reduced or deleted')
     const entities = await entitiesOf(ctx)
-    const former = await listAll(ctx, 'employees', { state: 'former' })
+    const former = await listAll(ctx, 'employees', { state: { in: ['former', 'reduced'] } })
     const rows: Due[] = []
     for (const p of former) {
       const due = await dueOf(ctx, p, entities)
@@ -97,7 +98,9 @@ export const reducePerson = defineAction(
     for (const e of employments) {
       if (EXIT_DETAILS.some((k) => e[k] !== null && e[k] !== undefined)) await ctx.db.collection('employments').erase(e.id, { fields: [...EXIT_DETAILS] })
     }
-    return ctx.db.collection('employees').update(person.id, { ...personCleared, workEmail: null, displayName: null, account: null, managers: [], reducedOn: today() } as unknown as Partial<Rec<'employees'>>)
+    await ctx.db.collection('employees').update(person.id, { ...personCleared, workEmail: null, displayName: null, account: null, managers: [], reducedOn: today() } as unknown as Partial<Rec<'employees'>>)
+    // Last, so apps holding copies hear `employee@1` `reduced` only once the reduction is done.
+    return person.state === 'reduced' ? ((await ctx.db.collection('employees').get(person.id)) ?? person) : ctx.db.collection('employees').transition(person.id, 'reduce')
   },
 )
 
@@ -138,5 +141,21 @@ export async function removeEverything(ctx: Ctx, employee: string): Promise<void
   // Later employments name earlier ones as `previous`; delete the newest first.
   for (const e of [...employments].sort((a, b) => b.startDate.localeCompare(a.startDate))) await ctx.db.collection('employments').delete(e.id)
   for (const name of ['personalDetails', 'personalChanges', 'notes', 'reminders', 'proposals', 'signings', 'signingPreviews'] as const) for (const x of await listAll(ctx, name, { employee })) await ctx.db.collection(name).delete(x.id)
-  await ctx.db.collection('employees').delete(employee)
+  // The record itself goes with the next daily run (dropErased). Until then it keeps only the name, so apps hearing `employee@1` `erased` can still read
+  // whom it named: the platform passes a contract event only for a record the app may read, and a deleted one it may not.
+  const person = await ctx.db.collection('employees').get(employee)
+  if (!person || person.state === 'erased') return
+  await ctx.db.collection('employees').update(employee, { title: null, displayName: null, workEmail: null, workPhone: null, account: null, accountInvite: null, managers: [], erasedOn: today() } as unknown as Partial<Rec<'employees'>>)
+  await ctx.db.collection('employees').transition(employee, 'erase')
+}
+
+/** Deletes the records erased before `day`: their apps have heard `erased` by then. */
+export async function dropErased(ctx: Ctx, day: string): Promise<number> {
+  let dropped = 0
+  for (const p of await listAll(ctx, 'employees', { state: 'erased' })) {
+    if (p.erasedOn && p.erasedOn >= day) continue
+    await ctx.db.collection('employees').delete(p.id)
+    dropped++
+  }
+  return dropped
 }

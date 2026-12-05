@@ -4,7 +4,7 @@ import type { CustomField } from '@openbase/app-sdk'
 import { Button, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, Page, Section, SelectionBar, Skeleton, Stack, Table, Text, TextField, notify, saveFileDialog, useNavigate, usePath, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { listOf } from '../../shared/views'
-import { EMPLOYEE_STATES, type EmployeeState } from '../../shared/hr'
+import { LISTED_STATES, isGone, type EmployeeState } from '../../shared/hr'
 import { BulkDialog } from '../components/bulk'
 import { InviteDialog } from '../components/invite'
 import { SendManyDialog } from '../components/send-many'
@@ -14,7 +14,7 @@ import { disabilityCsv, peopleCsv, type DisabilityRow } from '../export'
 import { useT } from '../i18n'
 import { ACCOUNT_STATUSES, type AccountStatus } from '../../shared/accounts'
 
-const STATE_COLORS: Record<EmployeeState, string> = { joining: '#2563eb', active: '#16a34a', departing: '#d97706', former: '#6b7280' }
+const STATE_COLORS: Record<EmployeeState, string> = { joining: '#2563eb', active: '#16a34a', departing: '#d97706', former: '#6b7280', reduced: '#9ca3af', erased: '#9ca3af' }
 const ACCOUNT_COLORS: Record<AccountStatus, string> = { none: '#6b7280', guest: '#7c3aed', invited: '#d97706', joined: '#16a34a' }
 
 /** How someone looks at the list: what a saved view keeps. */
@@ -333,7 +333,7 @@ export function PeoplePage() {
     { key: 'teamName', label: t('team'), sortable: true },
     { key: 'locationName', label: t('location'), sortable: true },
     { key: 'legalEntityName', label: t('legalEntity'), sortable: true },
-    { key: 'state', label: t('state'), type: 'tag', colors: Object.fromEntries(EMPLOYEE_STATES.map((s) => [t(`state_${s}`), STATE_COLORS[s]])), sortable: true },
+    { key: 'state', label: t('state'), type: 'tag', colors: Object.fromEntries(LISTED_STATES.map((s) => [t(`state_${s}`), STATE_COLORS[s]])), sortable: true },
     { key: 'startDate', label: t('startDate'), type: 'date', sortable: true },
     { key: 'since', label: t('seniorityDate'), type: 'date', sortable: true },
     { key: 'exitDate', label: t('exitDate'), type: 'date', sortable: true },
@@ -358,7 +358,7 @@ export function PeoplePage() {
           {viewMenu}
           <Filter id="team" label={t('team')} value={team} options={choices.teamOptions} onChange={(v) => change({ team: String(v ?? '') })} />
           <Filter id="location" label={t('location')} value={location} options={choices.locationOptions} onChange={(v) => change({ location: String(v ?? '') })} />
-          <Filter id="state" label={t('state')} value={state} options={EMPLOYEE_STATES.map((s) => ({ value: s, label: t(`state_${s}`) }))} onChange={(v) => change({ state: String(v ?? '') })} />
+          <Filter id="state" label={t('state')} value={state} options={LISTED_STATES.map((s) => ({ value: s, label: t(`state_${s}`) }))} onChange={(v) => change({ state: String(v ?? '') })} />
           {choosable.map(({ f, on }) => (
             <Filter
               key={filterId(on, f)}
@@ -465,7 +465,7 @@ export function PeoplePage() {
             ))}
           </List>
         )}
-        {state === 'former' ? null : <Text tone="muted" size="sm">{t('formerHidden')}</Text>}
+        {isGone(state) ? null : <Text tone="muted" size="sm">{t('formerHidden')}</Text>}
       </Stack>
       {dialog}
     </Page>
@@ -513,7 +513,7 @@ function Anniversaries({ rows }: { rows: readonly PersonRow[] }) {
   const now = new Date()
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const upcoming = rows
-    .filter((p) => p.since && p.state !== 'former')
+    .filter((p) => p.since && !isGone(p.state))
     .map((p) => {
       const [y, m, d] = p.since!.split('-').map(Number) as [number, number, number]
       let next = new Date(today.getFullYear(), m - 1, d)

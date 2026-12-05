@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { as, day, hire, hr, people, settle, unique } from './helpers'
+import { as, day, hire, hr, people, settle, unique, erased } from './helpers'
 
 type Template = { id: string; title: string; roles: string[]; values: { key: string; required: boolean; value: string | null }[] }
 type Templates = { available: boolean; templates: Template[] }
@@ -294,7 +294,7 @@ describe('templates with the fields the workspace added, gender variants and man
       expect(theirs.state).toBe('ready')
       await hr.action('deletePerson', { employee: old.employee })
       await settle()
-      expect(await hr.collection('employees').get(old.employee)).toBeNull()
+      expect(await erased(old.employee)).toBe(true)
       expect(await member.collection('signingPreviews').get(theirs.id)).toBeNull()
       expect(await hr.collection('signingPreviews').get(mine.id)).toBeNull()
     } finally {
