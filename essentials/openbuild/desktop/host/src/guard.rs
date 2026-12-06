@@ -42,8 +42,23 @@ pub fn app_credential(secret: &str) -> String {
 
 /// To this proxy by its own address (no other name, so no DNS rebinding), from OpenBuild's
 /// window, from the proxy's own address, or from no page at all (the desktop's main process).
+/// `OPENBUILD_DEV=1` also accepts the unpacked window, which Vite serves on a loopback port.
 fn addressed(headers: &[(String, String)], host: &str) -> bool {
-    header(headers, "host") == Some(host) && header(headers, "origin").is_none_or(|o| o == APP_ORIGIN || o == format!("http://{host}"))
+    header(headers, "host") == Some(host) && header(headers, "origin").is_none_or(|o| window_origin(o) || o == format!("http://{host}"))
+}
+
+/// The packaged window is `oc://renderer`. While developing, the same window is a page on
+/// `localhost` or `127.0.0.1`, and only then (`OPENBUILD_DEV=1`).
+fn window_origin(origin: &str) -> bool {
+    origin == APP_ORIGIN || (std::env::var("OPENBUILD_DEV").ok().as_deref() == Some("1") && loopback_http(origin))
+}
+
+fn loopback_http(origin: &str) -> bool {
+    let Some(rest) = origin.strip_prefix("http://") else {
+        return false;
+    };
+    let host = rest.split([':', '/']).next().unwrap_or(rest);
+    host == "localhost" || host == "127.0.0.1"
 }
 
 /// A request of OpenBuild's window or its main process: with the password of its server entry,
@@ -64,7 +79,7 @@ pub fn from_app(headers: &[(String, String)], query: &str, host: &str, secret: &
 pub fn preflight(method: &str, headers: &[(String, String)], host: &str) -> bool {
     method == "OPTIONS"
         && header(headers, "host") == Some(host)
-        && header(headers, "origin") == Some(APP_ORIGIN)
+        && header(headers, "origin").is_some_and(window_origin)
         && header(headers, "access-control-request-method").is_some()
 }
 
@@ -154,12 +169,13 @@ pub fn prompt_session<'a>(method: &str, path: &'a str) -> Option<&'a str> {
 
 /// The project folder a request of OpenCode names, by header or query (server/src/location.ts).
 pub fn named_directory(headers: &[(String, String)], query: &str) -> Option<String> {
-    if let Some(dir) = header(headers, "x-opencode-directory") {
+    // OpenCode reads an empty value as none named and works in its own folder, the workspace's.
+    if let Some(dir) = header(headers, "x-opencode-directory").filter(|d| !d.is_empty()) {
         return Some(percent_decode(dir));
     }
     query.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=')?;
-        (percent_decode(k) == "location[directory]").then(|| percent_decode(v))
+        (percent_decode(k) == "location[directory]" && !v.is_empty()).then(|| percent_decode(v))
     })
 }
 
@@ -272,6 +288,9 @@ mod tests {
         let host = "127.0.0.1:4100";
         assert!(preflight("OPTIONS", &h(&[("Host", host), ("Origin", APP_ORIGIN), ("Access-Control-Request-Method", "POST")]), host));
         assert!(!preflight("OPTIONS", &h(&[("Host", host), ("Origin", "https://evil.example"), ("Access-Control-Request-Method", "POST")]), host));
+        assert!(!preflight("OPTIONS", &h(&[("Host", host), ("Origin", "http://localhost:5173"), ("Access-Control-Request-Method", "POST")]), host));
+        assert!(loopback_http("http://localhost:5173") && loopback_http("http://127.0.0.1:5173"));
+        assert!(!loopback_http("https://localhost:5173") && !loopback_http("http://localhost.evil:5173"));
         let tunnel = h(&[("Host", host), ("Upgrade", "websocket"), ("x-opencode-browser-ticket", "t1")]);
         assert!(browser_tunnel("/api/experimental/browser/tunnel", &tunnel, host));
         assert!(!browser_tunnel("/api/event", &tunnel, host));
@@ -317,6 +336,8 @@ mod tests {
         assert_eq!(named_directory(&[], q).as_deref(), Some("/home/mia/OpenBuild/Acme/crm"));
         assert_eq!(named_directory(&h(&[("x-opencode-directory", "%2Ftmp")]), "").as_deref(), Some("/tmp"));
         assert_eq!(named_directory(&[], "a=1"), None);
+        assert_eq!(named_directory(&[], "location%5Bdirectory%5D="), None);
+        assert_eq!(named_directory(&h(&[("x-opencode-directory", "")]), ""), None);
     }
 
     #[test]

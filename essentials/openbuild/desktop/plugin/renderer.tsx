@@ -84,6 +84,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     apps: (tenant) => bridge.apps({ tenant }),
     icon: (tenant, sha) => bridge.icon({ tenant, sha }),
     manage: (tenant, slug) => bridge.manage({ tenant, slug }),
+    reveal: (tenant, directory) => bridge.reveal({ tenant, directory }),
+    remove: (tenant, input) => bridge.remove({ tenant, ...input }),
     openFolder: (tenant) => bridge.openFolder({ tenant }),
     fail,
   })

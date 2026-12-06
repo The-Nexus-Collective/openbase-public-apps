@@ -69,6 +69,7 @@ edit "$builtins" 1 's/^export \{ builtins \}\n/export const builtins = upstream.
 # sessions and tabs.
 copy "$here/app" "$ui/src/openbuild"
 cp "$here/brand/hicolor/256x256/apps/openbuild.png" "$ui/src/openbuild/mark.png"
+printf 'export const OPENCODE_TAG = "%s"\n' "$tag" >"$ui/src/openbuild/upstream.ts"
 routes="$ui/src/shell/routes/routes.tsx"
 edit "$routes" 1 's/^import \{ Home \} from "\@\/home\/route"\n/import { OpenBuildHome as Home } from "\@\/openbuild\/home"\nimport { OpenBuildProvider } from "\@\/openbuild\/context"\n/m'
 edit "$routes" 1 's/import\("\@\/servers\/connect\/screen"\)\.then\(\(module\) => \(\{ default: module\.ConnectServerScreen \}\)\)/import("\@\/openbuild\/gate").then((module) => ({ default: module.OpenBuildGate }))/'
@@ -100,6 +101,8 @@ edit "$shell" 1 's/^(    \]\.filter\(\(group\) => group\.items\.length > 0\),\n)
 # The browser's own page (imports, extensions, site data) is for the technical view; the agent's browser works without it.
 edit "$shell" 1 's/^(import )/import { openBuildTechnical } from "\@opencode\/gui-plugins\/openbase\/view"\n$1/'
 edit "$shell" 1 's/\.filter\(\(item\) => include\(item\.value\)\)/.filter((item) => include(item.value) \&\& (item.value.id !== "browser" || openBuildTechnical()))/'
+# About is OpenBuild's: what it is and whose, then OpenCode with its license, trademark and notices.
+edit "$shell" 1 's/^import \{ SettingsAbout \} from "\.\/about\/about"\n/import { OpenBuildAbout as SettingsAbout } from "\@\/openbuild\/about"\n/m'
 edit "$ui/src/settings/general/general.tsx" 1 's/<Show when=\{!settings\.general\.newNavigation\(\)\}>\n(\s*)<InterfaceModeSetting \/>/<Show when={false as boolean}>\n$1<InterfaceModeSetting \/>/'
 # Preferences: OpenBuild's own first; what tunes the agent, the timeline or OpenCode's service only in the technical view.
 general="$ui/src/settings/general/general.tsx"
@@ -132,8 +135,6 @@ for file in "$ui"/src/runtime/i18n/*.ts "$plugins"/src/*/i18n/*.ts; do
   case "$file" in *.test.ts | "$plugins"/src/openbase/*) ;; *) brand+=("$file") ;; esac
 done
 rename 's/\bOpenCode\b(?! (?:Console|Go|Free|Zen))/OpenBuild/' "${brand[@]}"
-# The About page credits OpenCode, whose name and trademark these are.
-rename 's/("settings\.about\.(?:description|trademark)": "[^"]*?)OpenBuild/$1OpenCode/' "${brand[@]}"
 
 edit "$ui/index.html" 1 's/<title data-sm>OpenCode<\/title>/<title data-sm>OpenBuild<\/title>/'
 edit "$ui/src/app.tsx" 1 's/<Title>OpenCode<\/Title>/<Title>OpenBuild<\/Title>/'

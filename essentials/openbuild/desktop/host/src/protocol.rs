@@ -47,12 +47,25 @@ pub enum Command {
         tenant: String,
         slug: String,
     },
+    /// Opens one app's folder in the file manager, when it sits in the workspace folder.
+    Reveal {
+        tenant: String,
+        directory: String,
+    },
+    /// Deletes a draft's folder, or asks the platform to delete an app and then removes its folder.
+    Remove {
+        tenant: String,
+        #[serde(default)]
+        directory: Option<String>,
+        #[serde(default)]
+        slug: Option<String>,
+    },
 }
 
 impl Command {
     /// Commands that wait for the platform answer on their own thread, so the others never queue behind them.
     pub fn is_slow(&self) -> bool {
-        matches!(self, Command::Apps { .. } | Command::Icon { .. } | Command::OpenApp { .. } | Command::Manage { .. })
+        matches!(self, Command::Apps { .. } | Command::Icon { .. } | Command::OpenApp { .. } | Command::Manage { .. } | Command::Remove { .. })
     }
 }
 
@@ -76,6 +89,8 @@ pub struct WorkspaceState {
     pub phase: Phase,
     /// Grows when a turn ended; the list of apps is read again then.
     pub revision: u64,
+    /// A turn runs on this computer; the desktop app keeps the computer from sleeping meanwhile.
+    pub building: bool,
     /// Why it did not start, in the person's language.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -151,6 +166,12 @@ mod tests {
         let r: Request = serde_json::from_str(r#"{"id":6,"op":"openApp","tenant":"t1","slug":"crm"}"#).unwrap();
         assert_eq!(r.command, Command::OpenApp { tenant: "t1".into(), slug: "crm".into() });
         assert!(r.command.is_slow());
+        let r: Request = serde_json::from_str(r#"{"id":8,"op":"remove","tenant":"t1","directory":"/apps/Neue App"}"#).unwrap();
+        assert_eq!(r.command, Command::Remove { tenant: "t1".into(), directory: Some("/apps/Neue App".into()), slug: None });
+        assert!(r.command.is_slow());
+        let r: Request = serde_json::from_str(r#"{"id":9,"op":"reveal","tenant":"t1","directory":"/apps/crm"}"#).unwrap();
+        assert_eq!(r.command, Command::Reveal { tenant: "t1".into(), directory: "/apps/crm".into() });
+        assert!(!r.command.is_slow());
     }
 
     #[test]
@@ -167,6 +188,7 @@ mod tests {
                 initials: "A".into(),
                 phase: Phase::Ready,
                 revision: 0,
+                building: true,
                 error: None,
                 url: Some("http://127.0.0.1:4100".into()),
                 password: Some("s".into()),
@@ -175,7 +197,7 @@ mod tests {
         });
         let text = serde_json::to_string(&state).unwrap();
         assert!(text.starts_with(
-            r##"{"type":"state","signedIn":true,"busy":false,"language":"de","workspaces":[{"tenant":"t1","name":"Acme","color":"#4f46e5","initials":"A","phase":"ready","revision":0,"url""##
+            r##"{"type":"state","signedIn":true,"busy":false,"language":"de","workspaces":[{"tenant":"t1","name":"Acme","color":"#4f46e5","initials":"A","phase":"ready","revision":0,"building":true,"url""##
         ));
         let reply = serde_json::to_string(&Message::reply(7, Err("nein".into()))).unwrap();
         assert_eq!(reply, r#"{"type":"reply","id":7,"ok":false,"error":"nein"}"#);

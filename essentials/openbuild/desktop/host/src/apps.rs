@@ -142,6 +142,53 @@ pub fn manage_path(slug: &str) -> String {
     format!("/apps/{slug}/build")
 }
 
+/// Why the platform refused a delete, as the menu says it (`admin`, `retained`, `revision`, both, or `blocked`).
+/// Anything else is a failure of the call, not a refusal the person decides on.
+pub fn delete_reason(error: &openbase_desktop::ApiError) -> Option<String> {
+    match error {
+        openbase_desktop::ApiError::Forbidden => Some("admin".into()),
+        openbase_desktop::ApiError::Status(409, msg) => Some(blocked_reason(msg)),
+        _ => None,
+    }
+}
+
+fn blocked_reason(msg: &str) -> String {
+    let Some(rest) = msg.strip_prefix("blocked:") else {
+        return "blocked".into();
+    };
+    let known = !rest.is_empty() && rest.split(',').all(|part| part == "retained" || part == "revision");
+    if known { rest.into() } else { "blocked".into() }
+}
+
+/// The folder `directory` names, when it is a folder directly inside `root` and not a link out of it.
+pub fn owned_folder(root: &Path, directory: &str) -> Result<PathBuf, &'static str> {
+    let asked = Path::new(directory);
+    if !asked.is_absolute() || !crate::guard::within(root, directory) {
+        return Err("outside");
+    }
+    let root = root.canonicalize().map_err(|_| "outside")?;
+    let dir = asked.canonicalize().map_err(|_| "outside")?;
+    if dir.parent() != Some(root.as_path()) || !dir.is_dir() {
+        return Err("outside");
+    }
+    Ok(dir)
+}
+
+/// Removes a new app's folder. An app that already exists on the platform, and anything outside the workspace folder, stays.
+pub fn remove_draft(root: &Path, directory: &str) -> Result<(), &'static str> {
+    let dir = owned_folder(root, directory)?;
+    if folder_of(&dir) != Folder::Draft {
+        return Err("app");
+    }
+    std::fs::remove_dir_all(&dir).map_err(|_| "failed")
+}
+
+/// Removes an app's folder after the platform accepted the delete. Anything outside the workspace folder stays.
+pub fn remove_folder(root: &Path, directory: &str) -> Result<(), &'static str> {
+    let dir = owned_folder(root, directory)?;
+    std::fs::remove_dir_all(&dir).map_err(|_| "failed")
+}
+
 /// A one-time address that signs the system browser in and opens the app's page on OpenBase.one.
 pub fn manage_entry(desktop: &Desktop, tenant: &str, slug: &str) -> Result<String, openbase_desktop::ApiError> {
     if !is_slug(slug) {
@@ -235,5 +282,52 @@ mod tests {
         std::fs::create_dir_all(root.join("crm")).unwrap();
         assert_eq!(folder_for(&root, "crm").unwrap(), root.join("crm-2"));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_draft_inside_the_workspace_is_removed_and_one_outside_is_not() {
+        let root = scratch("remove");
+        let draft = root.join("Neue App");
+        std::fs::create_dir_all(&draft).unwrap();
+        std::fs::write(draft.join("note.txt"), "hi").unwrap();
+        let outside = scratch("outside");
+        std::fs::write(outside.join("keep.txt"), "keep").unwrap();
+        remove_draft(&root, &draft.to_string_lossy()).unwrap();
+        assert!(!draft.exists());
+        assert!(remove_draft(&root, &outside.to_string_lossy()).is_err());
+        assert!(outside.join("keep.txt").exists());
+        let escape = root.join("..").join(outside.file_name().unwrap());
+        assert!(remove_draft(&root, &escape.to_string_lossy()).is_err());
+        assert!(outside.join("keep.txt").exists());
+        #[cfg(unix)]
+        {
+            let link = root.join("link");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            assert!(remove_draft(&root, &link.to_string_lossy()).is_err());
+            assert!(outside.join("keep.txt").exists());
+            assert!(link.exists());
+        }
+        let app = root.join("crm");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("openbase.json"), r#"{"app":"crm","tenant":"acme"}"#).unwrap();
+        assert_eq!(remove_draft(&root, &app.to_string_lossy()), Err("app"));
+        assert!(app.join("openbase.json").exists());
+        remove_folder(&root, &app.to_string_lossy()).unwrap();
+        assert!(!app.exists());
+        assert!(remove_folder(&root, &root.to_string_lossy()).is_err());
+        assert!(root.exists());
+        std::fs::remove_dir_all(&root).unwrap();
+        std::fs::remove_dir_all(&outside).unwrap();
+    }
+
+    #[test]
+    fn a_refused_delete_keeps_its_reason() {
+        use openbase_desktop::ApiError;
+        assert_eq!(delete_reason(&ApiError::Forbidden).as_deref(), Some("admin"));
+        assert_eq!(delete_reason(&ApiError::Status(409, "blocked:retained".into())).as_deref(), Some("retained"));
+        assert_eq!(delete_reason(&ApiError::Status(409, "blocked:revision".into())).as_deref(), Some("revision"));
+        assert_eq!(delete_reason(&ApiError::Status(409, "blocked:retained,revision".into())).as_deref(), Some("retained,revision"));
+        assert_eq!(delete_reason(&ApiError::Status(409, "The app cannot be deleted".into())).as_deref(), Some("blocked"));
+        assert_eq!(delete_reason(&ApiError::Status(500, "no".into())), None);
     }
 }

@@ -24,6 +24,13 @@ export type OpenBuildBridge = {
   icon(tenant: string, sha: string): Promise<string>
   /** A one-time address that opens the app's page on OpenBase.one in the system browser, signed in. */
   manage(tenant: string, slug: string): Promise<string>
+  /** Opens one app's folder in the file manager, when it sits in the workspace folder. */
+  reveal(tenant: string, directory: string): Promise<void>
+  /**
+   * Deletes a draft's folder, or asks the platform to delete an app and then removes its folder.
+   * A refusal keeps both and names why.
+   */
+  remove(tenant: string, input: { directory?: string; slug?: string }): Promise<{ removed: boolean; reason?: string }>
   openFolder(tenant: string): Promise<void>
   /** Shows an error the person can act on. */
   fail(cause: unknown): void

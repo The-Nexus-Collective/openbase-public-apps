@@ -2,8 +2,9 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import path from "node:path"
 import { createInterface } from "node:readline"
 import { Option, Schema } from "effect"
+import { powerSaveBlocker } from "electron"
 import type { Plugin } from "@opencode/plugin/gui/main"
-import { AppListing, BridgePerson, BridgeWorkspace, Directory, OpenBase, type BridgeState } from "./contract"
+import { AppListing, BridgePerson, BridgeWorkspace, Directory, OpenBase, Removal, type BridgeState } from "./contract"
 
 const StateLine = Schema.Struct({
   type: Schema.Literal("state"),
@@ -28,6 +29,8 @@ type Command =
   | { readonly op: "signIn" | "addWorkspace" | "signOut" }
   | { readonly op: "start" | "stop" | "newApp" | "openFolder" | "apps"; readonly tenant: string }
   | { readonly op: "openApp" | "manage"; readonly tenant: string; readonly slug: string }
+  | { readonly op: "reveal"; readonly tenant: string; readonly directory: string }
+  | { readonly op: "remove"; readonly tenant: string; readonly directory?: string; readonly slug?: string }
   | { readonly op: "icon"; readonly tenant: string; readonly sha: string }
 
 type Pending = { readonly resolve: (value: unknown) => void; readonly reject: (error: Error) => void }
@@ -54,6 +57,7 @@ const setup: Plugin.MainSetup = (ctx) => {
     stopped: false,
     delay: 1000,
   }
+  const awake: { id?: number } = {}
 
   const provider = ctx.provide(OpenBase, {
     state: () => state.value,
@@ -69,12 +73,28 @@ const setup: Plugin.MainSetup = (ctx) => {
       call({ op: "openApp", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Directory)(value)),
     manage: (input) =>
       call({ op: "manage", tenant: input.tenant, slug: input.slug }).then((value) => Schema.decodeUnknownSync(Schema.String)(value)),
+    reveal: (input) => call({ op: "reveal", tenant: input.tenant, directory: input.directory }).then(() => undefined),
+    remove: (input) =>
+      call({ op: "remove", tenant: input.tenant, directory: input.directory, slug: input.slug }).then((value) =>
+        Schema.decodeUnknownSync(Removal)(value),
+      ),
     icon: (input) => call({ op: "icon", tenant: input.tenant, sha: input.sha }).then((value) => Schema.decodeUnknownSync(Schema.String)(value)),
   })
 
   function publish(next: BridgeState) {
     state.value = next
+    keepAwake(next.workspaces.some((workspace) => workspace.building))
     provider.changed()
+  }
+
+  // A turn's claim lapses while the computer sleeps, and the platform then stops it. The display may still turn off
+  // and lock; only sleep is held off, and only while a turn runs.
+  function keepAwake(building: boolean) {
+    if (building && awake.id === undefined) awake.id = powerSaveBlocker.start("prevent-app-suspension")
+    if (!building && awake.id !== undefined) {
+      if (powerSaveBlocker.isStarted(awake.id)) powerSaveBlocker.stop(awake.id)
+      awake.id = undefined
+    }
   }
 
   function call(command: Command) {
@@ -133,6 +153,7 @@ const setup: Plugin.MainSetup = (ctx) => {
 
   ctx.onCleanup(() => {
     run.stopped = true
+    keepAwake(false)
     // Closing its input ends the bridge, which stops the workspaces' servers and ends their turns first.
     run.child?.stdin.end()
     const child = run.child

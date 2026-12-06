@@ -1,5 +1,7 @@
-import { For, Match, Show, Switch, type JSX } from "solid-js"
+import { createSignal, For, Match, Show, Switch, type JSX } from "solid-js"
 import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
@@ -10,7 +12,7 @@ import { useSettingsDialog } from "@/settings/command"
 import { useLayout } from "@/shell/state/layout"
 import { useOpenBuild, type AppEntry, type OpenBuild } from "./context"
 import { AppMark, appStatus, Mark, StatusBadge } from "./look"
-import { buildRefusal, t } from "./text"
+import { buildRefusal, deleteRefusal, t } from "./text"
 
 export const RAIL_WIDTH = 64
 export const PANEL_WIDTH = 256
@@ -244,31 +246,165 @@ function Section(props: { title: string; entries: AppEntry[]; build: OpenBuild; 
   )
 }
 
+function AppActions(props: { entry: AppEntry; build: OpenBuild; onDelete: () => void }) {
+  return (
+    <>
+      <Show when={props.entry.app}>
+        {(app) => <Menu.Item onSelect={() => void props.build.manage(app().slug)}>{t("manage.action")}</Menu.Item>}
+      </Show>
+      <Show when={props.entry.directory}>
+        {(directory) => <Menu.Item onSelect={() => props.build.reveal(directory())}>{t("app.reveal")}</Menu.Item>}
+      </Show>
+      <Menu.Item class="text-v2-state-fg-danger" onSelect={props.onDelete}>
+        {t("app.delete")}
+      </Menu.Item>
+    </>
+  )
+}
+
+/** The same grace as `DELETE_GRACE_DAYS` in `packages/services`. This app cannot import it. */
+const DELETE_GRACE_DAYS = 30
+
+function deleteWarning(entry: AppEntry): string[] {
+  if (!entry.app) return [t("app.delete.draft.local"), t("app.delete.draft.workspace"), t("app.delete.draft.undo")]
+  const lines = [t("app.delete.app.workspace", { name: entry.name })]
+  if (entry.directory) lines.push(t("app.delete.app.local"))
+  lines.push(
+    t("app.delete.app.undo", { days: DELETE_GRACE_DAYS }),
+    t("app.delete.app.after"),
+    t("app.delete.app.admin"),
+  )
+  return lines
+}
+
+function DeleteDialog(props: { entry: AppEntry; build: OpenBuild; onClose: () => void }) {
+  const [busy, setBusy] = createSignal(false)
+  const [reason, setReason] = createSignal<string | undefined>()
+  const refused = () => reason() !== undefined
+
+  const confirm = async () => {
+    setBusy(true)
+    try {
+      const result = await props.build.remove(props.entry)
+      if (result.removed) props.onClose()
+      else setReason(result.reason ?? "blocked")
+    } catch (cause) {
+      props.build.bridge.fail(cause)
+      props.onClose()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog size="normal" fit>
+      <DialogHeader>
+        <DialogTitleGroup
+          title={refused() ? t("app.delete.kept", { name: props.entry.name }) : t("app.delete.title", { name: props.entry.name })}
+        />
+      </DialogHeader>
+      <DialogBody>
+        <Show
+          when={refused()}
+          fallback={
+            <ul class="flex list-disc flex-col gap-2 ps-4 text-[13px] leading-[1.5] text-v2-text-text-base">
+              <For each={deleteWarning(props.entry)}>{(line) => <li>{line}</li>}</For>
+            </ul>
+          }
+        >
+          <p class="text-[13px] leading-[1.5] text-v2-text-text-base">{deleteRefusal(reason())}</p>
+        </Show>
+      </DialogBody>
+      <DialogFooter>
+        <Show
+          when={refused()}
+          fallback={
+            <>
+              <Button variant="ghost" disabled={busy()} onClick={props.onClose}>
+                {t("app.delete.cancel")}
+              </Button>
+              <Button variant="danger" disabled={busy()} onClick={() => void confirm()}>
+                {t("app.delete.confirm")}
+              </Button>
+            </>
+          }
+        >
+          <Button variant="ghost" onClick={props.onClose}>
+            {t("app.delete.close")}
+          </Button>
+          <Show when={props.entry.app}>
+            {(app) => (
+              <Button
+                variant="neutral"
+                onClick={() => {
+                  props.onClose()
+                  void props.build.manage(app().slug)
+                }}
+              >
+                {t("app.delete.open")}
+              </Button>
+            )}
+          </Show>
+        </Show>
+      </DialogFooter>
+    </Dialog>
+  )
+}
+
 function AppRow(props: { entry: AppEntry; build: OpenBuild; badge?: boolean }) {
   const layout = useLayout()
+  const dialog = useDialog()
   const selected = () => props.build.selected()?.key === props.entry.key
   const tenant = () => props.build.current()?.tenant ?? ""
   const chatId = () => {
     const route = layout.route()
     return route.type === "session" ? route.sessionId : undefined
   }
+  const askDelete = () => dialog.show(() => <DeleteDialog entry={props.entry} build={props.build} onClose={() => dialog.close()} />)
+  const mark = () =>
+    props.build.opening() === props.entry.key ? (
+      <Loader class="size-3.5 text-v2-icon-icon-muted" />
+    ) : props.badge && props.entry.app ? (
+      <span class="group-hover:invisible group-focus-within:invisible">
+        <StatusBadge status={appStatus(props.entry.app)} />
+      </span>
+    ) : undefined
 
   return (
-    <li>
-      <Row
-        icon={<AppMark tenant={tenant()} app={props.entry.app} name={props.entry.name} size={22} />}
-        label={props.entry.name}
-        selected={selected()}
-        disabled={!props.build.ready()}
-        onClick={() => void props.build.open(props.entry)}
-        end={
-          props.build.opening() === props.entry.key ? (
-            <Loader class="size-3.5 text-v2-icon-icon-muted" />
-          ) : props.badge && props.entry.app ? (
-            <StatusBadge status={appStatus(props.entry.app)} />
-          ) : undefined
-        }
-      />
+    <li class="group relative">
+      <Menu.Context gutter={4}>
+        <Menu.Context.Trigger as="div" class="block">
+          <Row
+            icon={<AppMark tenant={tenant()} app={props.entry.app} name={props.entry.name} size={22} />}
+            label={props.entry.name}
+            selected={selected()}
+            disabled={!props.build.ready()}
+            onClick={() => void props.build.open(props.entry)}
+            end={mark()}
+          />
+        </Menu.Context.Trigger>
+        <Menu.Context.Portal>
+          <Menu.Context.Content>
+            <AppActions entry={props.entry} build={props.build} onDelete={askDelete} />
+          </Menu.Context.Content>
+        </Menu.Context.Portal>
+      </Menu.Context>
+      <div class="pointer-events-none absolute end-1 top-1 z-10 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100">
+        <Menu gutter={4} placement="bottom-end">
+          <Menu.Trigger
+            as={IconButton}
+            variant="ghost-muted"
+            size="small"
+            icon={<Icon name="outline-dots" />}
+            aria-label={t("app.menu")}
+          />
+          <Menu.Portal>
+            <Menu.Content>
+              <AppActions entry={props.entry} build={props.build} onDelete={askDelete} />
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu>
+      </div>
       <Show when={selected() && props.entry.directory}>
         {(directory) => (
           <ul class="mb-1 ms-[18px] mt-0.5 flex flex-col gap-px border-s border-v2-border-border-muted ps-2">

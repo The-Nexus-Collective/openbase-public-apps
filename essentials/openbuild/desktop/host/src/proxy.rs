@@ -90,6 +90,17 @@ impl Workspace {
         format!("http://{}", self.host)
     }
 
+    /// Whether this computer holds a turn of the workspace right now.
+    pub fn building(&self) -> bool {
+        self.active.lock().unwrap().is_some()
+    }
+
+    fn changed(&self) {
+        if let Some(changed) = self.on_change.lock().unwrap().as_ref() {
+            changed();
+        }
+    }
+
     fn sidecar_base(&self) -> Option<(String, String)> {
         self.sidecar.lock().unwrap().as_ref().map(|s| (s.base(), s.authorization()))
     }
@@ -355,6 +366,7 @@ fn begin_turn(ws: &Workspace, base: &str, auth: &str, chat: &str, body: &[u8]) -
         remember_platform(ws, url);
     }
     *ws.active.lock().unwrap() = Some(Active { chat: chat.to_string(), turn: turn.clone() });
+    ws.changed();
     if project.is_none()
         && let Err(e) = clone_into(ws, &turn, &dir)
     {
@@ -485,9 +497,7 @@ pub fn finish(ws: &Workspace, done: bool, error: Option<&str>) {
         log::warn!("turn complete: {e}");
     }
     ws.revision.fetch_add(1, Ordering::Relaxed);
-    if let Some(changed) = ws.on_change.lock().unwrap().as_ref() {
-        changed();
-    }
+    ws.changed();
 }
 
 /// Watches OpenCode's events for the end of the running turn's work.
@@ -545,6 +555,7 @@ pub fn keep_claims(ws: Arc<Workspace>) {
             };
             if stop {
                 ws.active.lock().unwrap().take();
+                ws.changed();
                 if let Some((base, auth)) = ws.sidecar_base()
                     && let Err(e) =
                         ws.local.post(&format!("{base}/api/session/{}/interrupt", active.chat)).set("authorization", &auth).send_json(json!({}))

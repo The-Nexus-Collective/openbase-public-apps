@@ -73,6 +73,7 @@ impl Bridge {
                         password: ws.filter(|_| phase == Phase::Ready).map(|ws| ws.secret.clone()),
                         folder: ws.map(|ws| ws.root.to_string_lossy().into_owned()),
                         revision: ws.map_or(0, |ws| ws.revision.load(Ordering::Relaxed)),
+                        building: ws.is_some_and(|ws| ws.building()),
                         color: hex(look::color_of(&w.tenant_id)),
                         initials: look::initials(&w.name),
                         tenant: w.tenant_id,
@@ -185,6 +186,36 @@ impl Bridge {
         Ok(serde_json::Value::Null)
     }
 
+    /// A draft's folder goes only when it sits in the workspace folder. An app on the platform is
+    /// deleted there first; its folder follows, and a refusal leaves both where they are.
+    fn remove(&self, tenant: &str, directory: Option<String>, slug: Option<String>) -> Result<serde_json::Value, String> {
+        let root = workspace_root(&self.desktop, tenant)?;
+        let Some(slug) = slug.filter(|s| !s.is_empty()) else {
+            let dir = directory.ok_or_else(|| folder_error("failed"))?;
+            apps::remove_draft(&root, &dir).map_err(folder_error)?;
+            return Ok(serde_json::json!({ "removed": true }));
+        };
+        if !apps::is_slug(&slug) {
+            return Err(folder_error("failed"));
+        }
+        match self.desktop.call(tenant, |api, token| {
+            api.call_json::<serde_json::Value>("POST", &format!("/api/openbuild/apps/{slug}"), token, &serde_json::json!({ "action": "delete" }))
+        }) {
+            Ok(_) => {
+                if let Some(dir) = directory
+                    && let Err(kind) = apps::remove_folder(&root, &dir)
+                {
+                    log::warn!("the app was deleted on OpenBase.one; its folder stayed ({kind})");
+                }
+                Ok(serde_json::json!({ "removed": true }))
+            }
+            Err(e) => match apps::delete_reason(&e) {
+                Some(reason) => Ok(serde_json::json!({ "removed": false, "reason": reason })),
+                None => Err(e.to_string()),
+            },
+        }
+    }
+
     fn run(self: &Arc<Self>, command: Command) -> Result<serde_json::Value, String> {
         match command {
             Command::SignIn => self.sign_in(false),
@@ -226,6 +257,13 @@ impl Bridge {
             Command::Manage { tenant, slug } => {
                 apps::manage_entry(&self.desktop, &tenant, &slug).map(serde_json::Value::String).map_err(|e| turns::refusal(&e))
             }
+            Command::Reveal { tenant, directory } => {
+                let root = workspace_root(&self.desktop, &tenant)?;
+                let dir = apps::owned_folder(&root, &directory).map_err(folder_error)?;
+                open_folder(&dir);
+                Ok(serde_json::Value::Null)
+            }
+            Command::Remove { tenant, directory, slug } => self.remove(&tenant, directory, slug),
             Command::Icon { tenant, sha } => self.icons.get(&self.desktop, &tenant, &sha).map(serde_json::Value::String).map_err(|e| e.to_string()),
         }
     }
@@ -291,6 +329,32 @@ fn start_workspace(desktop: Arc<Desktop>, tenant: &str) -> Result<Arc<Workspace>
     proxy::watch_events(Arc::clone(&ws));
     proxy::keep_claims(Arc::clone(&ws));
     Ok(ws)
+}
+
+fn folder_error(kind: &str) -> String {
+    match kind {
+        "outside" => t(
+            "That folder is not in this workspace.",
+            "Tego folderu nie ma w tej przestrzeni roboczej.",
+            "Dieser Ordner liegt nicht in diesem Workspace.",
+            "Den mappen ligger ikke i dette arbeidsområdet.",
+        )
+        .to_string(),
+        "app" => t(
+            "This folder belongs to an app on OpenBase.one.",
+            "Ten folder należy do aplikacji w OpenBase.one.",
+            "Dieser Ordner gehört zu einer App auf OpenBase.one.",
+            "Denne mappen tilhører en app på OpenBase.one.",
+        )
+        .to_string(),
+        _ => t(
+            "The folder could not be removed.",
+            "Nie udało się usunąć folderu.",
+            "Der Ordner ließ sich nicht entfernen.",
+            "Mappen kunne ikke fjernes.",
+        )
+        .to_string(),
+    }
 }
 
 fn open_folder(dir: &Path) {

@@ -11,3 +11,12 @@ export function buildRefusal(reason: string | null): string {
   if (reason === "members_off") return t("build.members")
   return t("build.off")
 }
+
+/** Why a delete was refused, from the reason the platform sent back. */
+export function deleteRefusal(reason: string | undefined): string {
+  if (reason === "admin") return t("app.delete.admin")
+  if (reason === "retained") return t("app.delete.retained")
+  if (reason === "revision") return t("app.delete.revision")
+  if (reason === "retained,revision" || reason === "revision,retained") return t("app.delete.both")
+  return t("app.delete.blocked")
+}

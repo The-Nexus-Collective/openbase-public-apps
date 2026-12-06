@@ -13,6 +13,8 @@ export const BridgeWorkspace = Schema.Struct({
   phase: WorkspacePhase,
   /** Grows when a turn ended, which may have made or changed an app. */
   revision: Schema.Number,
+  /** A turn runs on this computer; main keeps the computer from sleeping meanwhile. */
+  building: Schema.Boolean,
   error: Schema.optional(Schema.String),
   url: Schema.optional(Schema.String),
   password: Schema.optional(Schema.String),
@@ -72,6 +74,14 @@ export const AppListing = Schema.Struct({
 
 export type AppListing = typeof AppListing.Type
 
+/** What a delete did: the app is gone, or it stayed and `reason` says why (`admin`, `retained`, `revision`, `retained,revision`, `blocked`). */
+export const Removal = Schema.Struct({
+  removed: Schema.Boolean,
+  reason: Schema.optional(Schema.String),
+})
+
+export type Removal = typeof Removal.Type
+
 /** The person's OpenBase.one sign-in and workspaces, which main's bridge holds. */
 export const OpenBase = Ipc.define({
   id: "openbase",
@@ -88,5 +98,14 @@ export const OpenBase = Ipc.define({
     openApp: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: Directory },
     icon: { input: Schema.Struct({ tenant: Schema.NonEmptyString, sha: Schema.String }), output: Schema.String },
     manage: { input: Schema.Struct({ tenant: Schema.NonEmptyString, slug: Schema.NonEmptyString }), output: Schema.String },
+    reveal: { input: Schema.Struct({ tenant: Schema.NonEmptyString, directory: Schema.String }) },
+    remove: {
+      input: Schema.Struct({
+        tenant: Schema.NonEmptyString,
+        directory: Schema.optional(Schema.String),
+        slug: Schema.optional(Schema.String),
+      }),
+      output: Removal,
+    },
   },
 })

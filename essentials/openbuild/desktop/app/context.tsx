@@ -255,9 +255,48 @@ function createOpenBuild(bridge: OpenBuildBridge) {
     }
   }
 
+  /** Closes the chats open on a folder that was just deleted. */
+  const closeFolder = (folder: string) => {
+    const k = key()
+    const ids = (server()?.data.session.list() ?? [])
+      .filter((session) => sameFolder(session.location.directory, folder))
+      .map((session) => session.id)
+    if (k && ids.length) tabs.removeSessions({ server: k, directory: folder, sessionIDs: ids })
+    const open = tabs.store
+    for (let index = open.length - 1; index >= 0; index--) {
+      const tab = open[index]
+      if (tab?.type === "draft" && sameFolder(tab.directory, folder)) tabs.removeTab(index)
+    }
+    if (sameFolder(directory(), folder)) navigate("/")
+  }
+
+  const reveal = (directory: string) => {
+    const ws = current()
+    if (!ws) return
+    void bridge.reveal(ws.tenant, directory).catch(fail)
+  }
+
+  const remove = (entry: AppEntry) => {
+    const ws = current()
+    if (!ws) return Promise.resolve({ removed: false, reason: "blocked" })
+    return bridge.remove(ws.tenant, { directory: entry.directory, slug: entry.app?.slug }).then((result) => {
+      if (result.removed && entry.directory) {
+        try {
+          closeFolder(entry.directory)
+        } catch {
+          // The folder is already gone; the list reload drops the row either way.
+        }
+      }
+      if (result.removed) refresh()
+      return result
+    })
+  }
+
   return {
     bridge,
     manage,
+    reveal,
+    remove,
     workspaces,
     current,
     select,
