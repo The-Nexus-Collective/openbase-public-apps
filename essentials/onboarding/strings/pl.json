@@ -50,6 +50,8 @@
   "problem_engine_group_empty": "Grupa odpowiedzialna za krok nie ma członków.",
   "errorForbidden": "Nie możesz tego zrobić.",
   "errorConflict": "Ktoś w międzyczasie to zmienił albo coś nadal tego używa.",
+  "errorPrivateEmail": "HR Core nie podał ci prywatnego adresu e-mail tej osoby, więc nie można jej zaprosić jako gościa. Poproś kogoś z HR, kto może widzieć dane osobowe w HR Core, o wysłanie zaproszenia.",
+  "errorPrivateEmailMissing": "HR Core nie ma prywatnego adresu e-mail tej osoby. Dodaj go w danych osobowych w HR Core, a potem zaproś ją ponownie.",
   "errorInvalid": "Niektóre dane są niepełne.",
   "errorFailed": "Nie udało się. Spróbuj ponownie.",
   "notAllowed": "Konfigurację widzi tylko dział HR odpowiedzialny za onboarding.",

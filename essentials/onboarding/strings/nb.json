@@ -46,6 +46,8 @@
   "problem_engine_group_empty": "En gruppe som er ansvarlig for et steg, har ingen medlemmer.",
   "errorForbidden": "Det har du ikke lov til.",
   "errorConflict": "Noen har endret dette i mellomtiden, eller noe bruker det fortsatt.",
+  "errorPrivateEmail": "HR Core ga deg ikke den private e-postadressen til denne personen, så vedkommende kan ikke inviteres som gjest. Be noen i HR som har lov til å se personopplysninger i HR Core, om å invitere.",
+  "errorPrivateEmailMissing": "HR Core har ingen privat e-postadresse for denne personen. Legg den inn under personopplysninger i HR Core, og inviter på nytt.",
   "errorInvalid": "Noen opplysninger mangler.",
   "errorFailed": "Det gikk ikke. Prøv igjen.",
   "notAllowed": "Bare HR for onboarding ser oppsettet.",

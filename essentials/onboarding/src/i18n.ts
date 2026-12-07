@@ -18,6 +18,12 @@ export function useT() {
 
 export type T = ReturnType<typeof useT>['t']
 
+/** Conflicts the server names with a reason, each with a string that says why and what to do. */
+const REASONS: ReadonlyMap<string, Key> = new Map([
+  ['private_email_unavailable', 'errorPrivateEmail'],
+  ['private_email_missing', 'errorPrivateEmailMissing'],
+])
+
 /** Runs an action and tells the person in their language when it fails. */
 export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolean> {
   try {
@@ -25,7 +31,8 @@ export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolea
     return true
   } catch (err) {
     const status = err instanceof OpenBaseError ? err.status : 0
-    const key: Key = status === 403 ? 'errorForbidden' : status === 409 ? 'errorConflict' : status === 400 ? 'errorInvalid' : 'errorFailed'
+    const reason = err instanceof OpenBaseError && status === 409 ? REASONS.get(err.code) : undefined
+    const key: Key = reason ?? (status === 403 ? 'errorForbidden' : status === 409 ? 'errorConflict' : status === 400 ? 'errorInvalid' : 'errorFailed')
     void notify({ message: t(key), tone: 'danger' })
     return false
   }

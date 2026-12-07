@@ -1899,9 +1899,9 @@
         "inviteAsGuest"
       ],
       "expect": "refused",
-      "given": "a run, a hire with an account and a hire without a private email",
-      "when": "the manager or a guest invites, or HR invites the member or the hire without a private email",
-      "then": "each is refused and the run stays without a guest"
+      "given": "a run, a hire with an account, a hire without a private email and a hire whose private email HR Core refuses to the inviting HR",
+      "when": "the manager or a guest invites, or HR invites the member, the hire without a private email or the one HR Core refuses",
+      "then": "each is refused and the run stays without a guest; the missing and the refused private email each come with their own reason, so the screen says why and what to do"
     },
     {
       "id": "S36",

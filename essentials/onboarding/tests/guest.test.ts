@@ -8,13 +8,13 @@ type Detail = { run: RunView; steps: StepView[] }
 type Call = { action: string; input: Record<string, unknown> }
 
 /** A Dutch hire without an account, HR Core answering the private email and the guest, and a run with a guest invitation, an ID upload by the person, a laptop by HR and a safety instruction by the manager. */
-async function guestRun(opts: { email?: string | null; account?: string | null; workEmail?: string | null } = {}) {
+async function guestRun(opts: { email?: string | null; account?: string | null; workEmail?: string | null; refused?: boolean } = {}) {
   const core = await hrCore([{ start: day(30), country: 'NL', account: opts.account === undefined ? null : opts.account, workEmail: opts.workEmail }])
   const employee = core.newHires[0]!
   const holder = await fakeHolder('employee@1', {
     records: core.employeeRecords,
     answers: {
-      privateEmail: { result: { employee, email: opts.email === undefined ? TEST_EMAILS.guest : opts.email } },
+      privateEmail: opts.refused ? { error: { status: 403, message: 'Not HR of the person with the personal-details right' } } : { result: { employee, email: opts.email === undefined ? TEST_EMAILS.guest : opts.email } },
       guestInvited: { result: { employee, status: 'guest' } },
     },
   })
@@ -70,8 +70,12 @@ describe('the new hire as a guest before the start (O3, O22)', () => {
     const member = await guestRun({ account: people.employee.id })
     await expect(hr.action('inviteAsGuest', { run: member.run })).rejects.toMatchObject({ status: 409 })
     const none = await guestRun({ email: null })
-    await expect(hr.action('inviteAsGuest', { run: none.run })).rejects.toMatchObject({ status: 409 })
+    await expect(hr.action('inviteAsGuest', { run: none.run })).rejects.toMatchObject({ status: 409, code: 'private_email_missing' })
     expect((await none.detail()).run).toMatchObject({ person: null, guest: false })
+    // HR Core refuses the private email to HR without its personal-details right: the screen says so and whom to ask.
+    const refused = await guestRun({ refused: true })
+    await expect(hr.action('inviteAsGuest', { run: refused.run })).rejects.toMatchObject({ status: 409, code: 'private_email_unavailable' })
+    expect((await refused.detail()).run).toMatchObject({ person: null, guest: false })
   })
 
   it('[S36] the guest sees their own run and does their own steps, never HR’s or the manager’s', async () => {

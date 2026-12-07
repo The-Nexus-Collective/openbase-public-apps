@@ -46,6 +46,8 @@
   "problem_engine_group_empty": "A group responsible for a step has no members.",
   "errorForbidden": "You may not do this.",
   "errorConflict": "Someone changed this in the meantime, or something still uses it.",
+  "errorPrivateEmail": "HR Core did not give you this person's private email, so they cannot be invited as a guest. Ask someone in HR who may see personal details in HR Core to invite them.",
+  "errorPrivateEmailMissing": "HR Core has no private email for this person. Add it to their personal details in HR Core, then invite them again.",
   "errorInvalid": "Some entries are incomplete.",
   "errorFailed": "That did not work. Please try again.",
   "notAllowed": "Only HR for onboarding sees the setup.",

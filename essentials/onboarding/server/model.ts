@@ -9,7 +9,8 @@ export type Rec<K extends keyof Collections> = RecordOf<Collections[K]>
 export const invalid = (message: string, issues?: string[]) => new OpenBaseError(400, 'invalid', message, issues)
 export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden', message)
 export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
-export const conflict = (message: string, issues?: string[]) => new OpenBaseError(409, 'conflict', message, issues)
+/** `reason` names a conflict the screen explains on its own (`attempt` in src/i18n.ts); left out, the generic one. */
+export const conflict = (message: string, issues?: string[], opts: { reason?: string } = {}) => new OpenBaseError(409, opts.reason ?? 'conflict', message, issues)
 
 /** Whether a person acts, not the app or a schedule. */
 export function isPerson(ctx: Ctx): boolean {

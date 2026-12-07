@@ -46,6 +46,8 @@
   "problem_engine_group_empty": "Eine Gruppe, die für einen Schritt verantwortlich ist, hat keine Mitglieder.",
   "errorForbidden": "Das darfst du nicht.",
   "errorConflict": "Jemand hat das inzwischen geändert, oder es wird noch verwendet.",
+  "errorPrivateEmail": "HR Core hat dir die private E-Mail-Adresse dieser Person nicht gegeben, daher kann sie nicht als Gast eingeladen werden. Bitte jemanden aus HR, der in HR Core persönliche Daten sehen darf, sie einzuladen.",
+  "errorPrivateEmailMissing": "HR Core hat keine private E-Mail-Adresse dieser Person. Trag sie in HR Core bei den persönlichen Daten ein und lade die Person dann noch einmal ein.",
   "errorInvalid": "Einige Angaben sind unvollständig.",
   "errorFailed": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
   "notAllowed": "Nur HR für das Onboarding sieht die Einrichtung.",

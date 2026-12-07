@@ -38,8 +38,8 @@ export const inviteAsGuest = defineAction(
     if (!employee) throw conflict('HR Core does not share this person with you')
     if (employee.account) throw conflict('The person has an account already and sees their onboarding as a member')
     const email = await privateEmailOf(ctx, run.employee)
-    if (email === undefined) throw conflict('HR Core gave no private email: it is not installed, does not give it yet, or you lack its personal-details right')
-    if (email === null) throw conflict('HR Core holds no private email for this person')
+    if (email === undefined) throw conflict('HR Core gave no private email: it is not installed, does not give it yet, or you lack its personal-details right', undefined, { reason: 'private_email_unavailable' })
+    if (email === null) throw conflict('HR Core holds no private email for this person', undefined, { reason: 'private_email_missing' })
     let invited: Awaited<ReturnType<Ctx['people']['inviteGuest']>>
     try {
       invited = await ctx.people.inviteGuest({ email, collection: 'runs', id: run.id })
