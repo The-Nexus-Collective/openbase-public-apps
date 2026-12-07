@@ -1075,7 +1075,7 @@ function PoolPage() {
                   key={d.id}
                   icon="globe"
                   title={d.hostname}
-                  subtitle={t.domainLine(d.healthScore ?? 0, d.spfPassed ?? false, d.dkimPassed ?? false, d.dmarcPassed ?? false)}
+                  subtitle={t.domainLine(d.healthScore ?? null, d.spfPassed ?? null, d.dkimPassed ?? null, d.dmarcPassed ?? null)}
                   meta={(t.domainStates as Record<string, string>)[d.status] ?? d.status}
                 />
               ))}
@@ -1180,6 +1180,7 @@ type InboxKitSetupView = {
   name: string
   origin: string
   baseUrl: string
+  testPath: string
   authStyle: 'bearer'
   authName: null
   workspaceIdConfigured: boolean
@@ -1249,6 +1250,7 @@ function SettingsPage() {
                     <Property label={t.inboxkitConnectionGranted} value={ik.connectionGranted ? t.inboxkitConnected : t.inboxkitNotConnected} />
                     <Property label={t.inboxkitAdminApproval} value={approvalLabel} />
                     <Property label={t.inboxkitUrl} value={ik.baseUrl} />
+                    <Property label={t.inboxkitTestPath} value={ik.testPath} />
                     <Property label={t.inboxkitAuthStyle} value={ik.authStyle} />
                   </Properties>
                   {ik.nextStep ? <Text tone="muted" size="sm">{ik.nextStep}</Text> : null}
@@ -1257,15 +1259,27 @@ function SettingsPage() {
             ) : null}
             <Form
               onSubmit={() =>
-                run(configure.run({ inboxkitWorkspaceId: workspaceId, inboxkitBaseUrl: baseUrl }), (res) => {
-                  setHooksInfo(res as { eventsHookUrl?: string; unsubscribeHookUrl?: string })
-                  setup.refresh()
-                  void notify(t.saved)
-                })
+                run(
+                  configure.run({
+                    ...(workspaceId.trim() ? { inboxkitWorkspaceId: workspaceId.trim() } : {}),
+                    inboxkitBaseUrl: baseUrl,
+                  }),
+                  (res) => {
+                    setHooksInfo(res as { eventsHookUrl?: string; unsubscribeHookUrl?: string })
+                    setup.refresh()
+                    void notify(t.saved)
+                  },
+                )
               }
             >
               <Stack>
-                <TextField label={t.inboxkitWorkspace} value={workspaceId} onChange={setWorkspaceId} placeholder={config.items[0]?.inboxkitWorkspaceId ?? ''} required />
+                <TextField
+                  label={t.inboxkitWorkspace}
+                  value={workspaceId}
+                  onChange={setWorkspaceId}
+                  placeholder={config.items[0]?.inboxkitWorkspaceId ?? ''}
+                  description={t.inboxkitWorkspaceHint}
+                />
                 <TextField label={t.inboxkitUrl} type="url" value={baseUrl} onChange={setBaseUrl} description={t.inboxkitKeyNote} />
                 <Button type="submit" variant="primary" loading={configure.loading}>{t.inboxkitSave}</Button>
               </Stack>

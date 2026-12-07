@@ -28,7 +28,7 @@ enrolled ──(nextStepAt due, inside the market's hours)──▶ write the st
 | `drainInboundReceipts` | hourly (`:17`) | Drains any unfinished inbound receipts after a crash or transient failure, reusing persisted effect inputs without duplicating side-effects. |
 | `dailyCapacityReport` | daily 06:00 | Computes active sending mailboxes and daily first-touch slots per market (after subtracting follow-ups due in the next 24 hours, with a 25% floor) and reports them to Playbooks via `market@1.reportCapacity`. Also runs automatically after mailbox pool changes. |
 | `autopilotWatchdog` | hourly (`:07`) | Re-arms sending, reply-check and queued warm-mail timers if a run was lost. |
-| `dailyPoolSync` | daily 05:30 | Pulls domain and mailbox health from InboxKit. |
+| `dailyPoolSync` | daily 05:30 | Syncs domains, mailboxes and warm-up scores from InboxKit. |
 
 Rules the autopilot keeps:
 
@@ -67,7 +67,7 @@ About 35 mailboxes at 30 a day give roughly 1,000 emails a day once all are ramp
 ## Setting it up
 
 1. **Admins** connect mailboxes on the Mailbox Pool / Settings page:
-   - **InboxKit (optional):** Save your InboxKit workspace ID in Outreach Settings, then connect your InboxKit API key via the assistant's secure key card or *Settings → Connections → REST API* (base URL `https://api.inboxkit.com/v1`, auth style `Bearer token`), grant that connection to **Outreach**, and approve `https://api.inboxkit.com` under *Admin → Outgoing requests*. Outreach never stores the InboxKit API key in app records — the OS injects `Authorization: Bearer …` while Outreach sends the non-secret `X-Workspace-Id` header. Scheduled `dailyPoolSync` skips cleanly when no InboxKit connection is granted.
+   - **InboxKit (optional):** Connect your InboxKit API key via the assistant's secure key card or *Settings → Connections → REST API* (base URL `https://api.inboxkit.com/v1`, auth style `Bearer token`, test path `/api/workspaces/list`), grant that connection to **Outreach**, and approve `https://api.inboxkit.com` under *Admin → Outgoing requests*. Your InboxKit workspace ID is detected automatically on the first sync (only set it in Outreach Settings if your key has access to several workspaces). Outreach never stores the InboxKit API key in app records — the OS injects `Authorization: Bearer …` while Outreach sends the non-secret `X-Workspace-Id` header. Scheduled `dailyPoolSync` skips cleanly when InboxKit is not in use or disconnected.
    - **Direct mailbox list:** Or paste mailboxes one per line (`address, sender name, refresh token, daily cap`). Direct Gmail/Microsoft OAuth tokens remain admin/app-restricted on each mailbox record.
 2. Install Playbooks and Pipeline (the GTM bundle) and create a market there with its time zone, consent basis and postal address.
 3. In **Pipeline**, give `cold_step_1` (or the proposal kind a sequence uses) a trust policy that approves automatically, with a daily cap of at least the planned volume (for example 1,000). Without it, every email waits for a person to approve it in Pipeline.

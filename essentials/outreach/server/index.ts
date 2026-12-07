@@ -41,7 +41,8 @@ import {
   armReplies,
   ensureConfig,
   INBOXKIT_PROVIDER,
-  isConnectorRevokedError,
+  initiateInboxKitClientIdRequest,
+  isInboxKitInUse,
   MAX_PASTED_MAILBOXES,
   originOf,
   providerOf,
@@ -88,9 +89,14 @@ const configureInboxKit = defineAction(
     effect: 'write',
     title: 'Configure InboxKit',
     description:
-      'Saves the InboxKit workspace ID and base URL, requests HTTPS access to InboxKit, Gmail and Microsoft Graph (so the assistant’s secure key card and Settings → Connections accept the InboxKit base URL and an admin can approve them under Admin → Outgoing requests), and creates health and unsubscribe webhooks (admin only). API keys are never action inputs — connect the InboxKit API key via the assistant’s secure key card or Settings → Connections → REST API (base URL https://api.inboxkit.com/v1, auth style bearer) and grant it to Outreach.',
+      'Saves the InboxKit base URL (and optional workspace ID when choosing among several — not needed for a single workspace, as sync finds it automatically; never pass a placeholder), requests HTTPS access to InboxKit, Gmail and Microsoft Graph (so the assistant’s secure key card and Settings → Connections accept the InboxKit base URL and an admin can approve them under Admin → Outgoing requests), and creates health and unsubscribe webhooks (admin only). API keys are never action inputs — connect the InboxKit API key via the assistant’s secure key card or Settings → Connections → REST API (base URL https://api.inboxkit.com/v1, auth style bearer, test path /api/workspaces/list) and grant it to Outreach.',
     input: {
-      inboxkitWorkspaceId: f.string({ required: true, maxLength: 160, label: 'InboxKit workspace ID' }),
+      inboxkitWorkspaceId: f.string({
+        maxLength: 160,
+        label: 'InboxKit workspace ID',
+        description:
+          'Not needed — found automatically after the InboxKit key is connected. Only pass this to choose among several InboxKit workspaces; never pass a placeholder.',
+      }),
       inboxkitBaseUrl: f.string({ maxLength: 300, label: 'InboxKit API base URL' }),
     },
   },
@@ -107,10 +113,22 @@ const configureInboxKit = defineAction(
     const existing = await workspaceConfig(ctx)
     const eventsHookUrl = existing?.eventsHookUrl ?? (await ctx.hooks.create({ action: 'handleWebhook', target: 'inboxkit-events', name: 'InboxKit InfraGuard & Domain Events' })).url
     const unsubscribeHookUrl = existing?.unsubscribeHookUrl ?? (await ctx.hooks.create({ action: 'handleWebhook', target: 'unsubscribe', name: 'Unsubscribe callbacks' })).url
-    const values = { inboxkitBaseUrl: baseUrl, inboxkitWorkspaceId: input.inboxkitWorkspaceId.trim(), eventsHookUrl, unsubscribeHookUrl }
+    const workspaceIdInput = input.inboxkitWorkspaceId?.trim() || null
+    const values = {
+      inboxkitBaseUrl: baseUrl,
+      eventsHookUrl,
+      unsubscribeHookUrl,
+      ...(workspaceIdInput ? { inboxkitWorkspaceId: workspaceIdInput } : {}),
+    }
     const saved = existing
       ? await ctx.db.collection('providerConfig').update(existing.id, values)
-      : await ctx.db.collection('providerConfig').insert({ scope: 'workspace', ...values, leadSyncCursor: null, autopilotEnabled: false })
+      : await ctx.db.collection('providerConfig').insert({
+          scope: 'workspace',
+          inboxkitWorkspaceId: workspaceIdInput,
+          ...values,
+          leadSyncCursor: null,
+          autopilotEnabled: false,
+        })
     return { configured: true, inboxkitBaseUrl: saved.inboxkitBaseUrl, eventsHookUrl, unsubscribeHookUrl, origins: origins.map((o) => ({ origin: o.origin, status: o.status })) }
   },
 )
@@ -121,7 +139,7 @@ const syncInboxKitPool = defineAction(
     effect: 'write',
     title: 'Sync mailboxes from InboxKit',
     description:
-      'Pulls sending domains, DNS status, warm-up scores and Google or Microsoft mailboxes from InboxKit into Outreach (admin only). Use addMailboxes instead to paste mailboxes manually without InboxKit.',
+      'Resolves the InboxKit workspace and pulls sending domains, Google or Microsoft mailboxes and warm-up scores from InboxKit into Outreach (admin only). Use addMailboxes instead to paste mailboxes manually without InboxKit.',
     input: {},
   },
   async (_input, ctx) => {
@@ -214,27 +232,20 @@ const initiateMailboxOAuth = defineAction(
     const mbx = await ctx.db.collection('mailboxes').get(input.mailbox)
     if (!mbx) throw new OpenBaseError(404, 'not_found', 'Mailbox not found.')
     const cfg = await workspaceConfig(ctx)
+    const workspaceId = cfg?.inboxkitWorkspaceId?.trim() || null
+    const domain = normalizeDomain(mbx.address.split('@')[1] ?? '')
     let initiatedViaInboxKit = false
-    if (cfg?.inboxkitWorkspaceId?.trim()) {
-      const { status: ikStatus, accountId: ikAccountId } = await readInboxKitStatus(ctx, cfg)
-      if (ikAccountId && ikStatus.originApproved) {
-        const endpoint = mbx.provider === 'GOOGLE' ? `${ikStatus.baseUrl}/api/mailboxes/client-id-request/initiate` : `${ikStatus.baseUrl}/api/mailboxes/consent-request/initiate`
-        try {
-          const res = await ctx.connectors.request({
-            connector: 'http_api',
-            account: ikAccountId,
-            method: 'POST',
-            url: endpoint,
-            headers: { 'X-Workspace-Id': cfg.inboxkitWorkspaceId.trim(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mailboxId: mbx.inboxkitMailboxId ?? mbx.address, email: mbx.address, clientId: input.oauthClientId.trim() }),
-          })
-          if (res.status >= 400) throw new OpenBaseError(502, 'upstream_error', `InboxKit OAuth initiation failed with status ${res.status}.`)
-          initiatedViaInboxKit = true
-        } catch (err) {
-          if (!isConnectorRevokedError(err)) throw err
-          initiatedViaInboxKit = false
-        }
-      }
+    if (mbx.inboxkitMailboxId?.trim() && workspaceId && domain) {
+      initiatedViaInboxKit = await initiateInboxKitClientIdRequest(
+        ctx,
+        {
+          workspaceId,
+          domain,
+          provider: mbx.provider,
+          clientId: input.oauthClientId.trim(),
+        },
+        cfg,
+      )
     }
     const oauthStatus = input.oauthRefreshToken?.trim() ? 'connected' : 'initiated'
     const updated = await ctx.db.collection('mailboxes').update(mbx.id, {
@@ -901,7 +912,7 @@ const setupStatus = defineAction(
     effect: 'read',
     title: 'Show Outreach setup progress',
     description:
-      'Shows what is set up in Outreach and the next step to finish setup: InboxKit REST API connection state (origin requested, workspace connection granted to Outreach, Admin → Outgoing requests approval, base URL and auth style), connected mailboxes, pending mailbox sign-in (OAuth), sequences per market, sending hours, autopilot switch and reported sending capacity. Returns ordered done and missing checklists plus nextStep. Use poolOverview instead for live sending volume and unmatched replies.',
+      'Shows what is set up in Outreach and the next step to finish setup: InboxKit REST API connection state (origin requested, workspace connection granted to Outreach, Admin → Outgoing requests approval, base URL, auth style and test path), connected mailboxes, pending mailbox sign-in (OAuth), sequences per market, sending hours, autopilot switch and reported sending capacity. Returns ordered done and missing checklists plus nextStep. Use poolOverview instead for live sending volume and unmatched replies.',
     input: {},
   },
   async (_input, ctx) => {
@@ -935,8 +946,7 @@ const setupStatus = defineAction(
       if (nextStep === null) nextStep = step
     }
 
-    // 0. Optional InboxKit REST API connection (blocks readiness when a workspace ID is configured)
-    if (inboxkit.workspaceIdConfigured) {
+    if (isInboxKitInUse(cfg, inboxkit)) {
       if (inboxkit.ready) {
         done.push('InboxKit REST API connection is granted to Outreach and approved under Admin → Outgoing requests.')
       } else if (inboxkit.nextStep) {
@@ -963,13 +973,13 @@ const setupStatus = defineAction(
           .filter((n): n is number => typeof n === 'number')
         const scoreDetail =
           scores.length > 0
-            ? ` (highest warmup score: ${Math.max(...scores)}/100; activates automatically at ≥ 80 on daily InboxKit sync)`
-            : ' (activates automatically once warmup reaches score ≥ 80 on daily InboxKit sync)'
+            ? ` (highest warmup score: ${Math.max(...scores)}/100; activates automatically on daily InboxKit sync once InboxKit warmup reaches day 14 with score ≥ 80 — mailboxes without an InboxKit warmup subscription stay warming until activated manually)`
+            : ' (activates automatically on daily InboxKit sync once InboxKit warmup reaches day 14 with score ≥ 80 — mailboxes without an InboxKit warmup subscription, such as pre-warmed or pasted ones, stay warming until an admin activates them)'
         missing.push(
           `${warmingConnected.length} connected mailbox${warmingConnected.length === 1 ? ' is' : 'es are'} still warming up with 0 sendable slots today${scoreDetail}. Ready to send once warmup completes or an admin activates ${warmingConnected.length === 1 ? 'it' : 'them'} on Outreach → Mailbox Pool.`,
         )
         setNext(
-          'Wait for mailbox warmup to finish (warmup score ≥ 80 on daily sync) or have an admin activate a warmed mailbox on Outreach → Mailbox Pool.',
+          'Wait for InboxKit warmup to reach day 14 with score ≥ 80 on daily sync, or have an admin activate a pre-warmed or ready mailbox on Outreach → Mailbox Pool.',
         )
       }
       if (blockedConnected.length > 0) {
@@ -1668,7 +1678,7 @@ const processInboundTimer = defineTrigger(
 
 const dailyPoolSync = defineTrigger(
   app,
-  { on: { schedule: 'daily', at: '05:30' }, as: 'app', description: 'Refreshes warmup scores, DNS checks and mailboxes from InboxKit once a day when InboxKit is connected and approved, skipping cleanly without error while disconnected.' },
+  { on: { schedule: 'daily', at: '05:30' }, as: 'app', description: 'Refreshes domains, mailboxes and warm-up scores from InboxKit once a day when InboxKit is in use, connected and approved, skipping cleanly without error while disconnected.' },
   async (_event, ctx) => {
     await syncPoolIfConnected(ctx)
   },

@@ -1134,7 +1134,7 @@
     },
     "configureInboxKit": {
       "effect": "write",
-      "description": "Configures InboxKit workspace ID and base URL, requests HTTPS origins for InboxKit, Gmail and Microsoft Graph (so the InboxKit API key can be connected via OS REST API connections), and provisions webhook endpoints."
+      "description": "Configures optional InboxKit workspace ID and base URL, requests HTTPS origins for InboxKit, Gmail and Microsoft Graph (so the InboxKit API key can be connected via OS REST API connections), and provisions webhook endpoints."
     },
     "createSequence": {
       "effect": "write",
@@ -1166,7 +1166,7 @@
     },
     "initiateMailboxOAuth": {
       "effect": "write",
-      "description": "Initiates InboxKit Google Client-ID allowlisting or Microsoft consent and stores OAuth refresh credentials for direct HTTPS transport."
+      "description": "Initiates InboxKit domain Client-ID authorization (Google or Microsoft/Azure) for InboxKit mailboxes and stores OAuth refresh credentials for direct HTTPS transport."
     },
     "pollReplies": {
       "effect": "write",
@@ -1210,7 +1210,7 @@
     },
     "syncInboxKitPool": {
       "effect": "write",
-      "description": "Synchronizes outbound domains, DNS verification, warmup scores and Google/Microsoft/Azure mailboxes from InboxKit REST API."
+      "description": "Resolves the InboxKit workspace and synchronizes outbound domains, Google/Microsoft/Azure mailboxes and warm-up scores from the InboxKit REST API."
     }
   },
   "contracts": {

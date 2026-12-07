@@ -10,6 +10,7 @@ export const INBOXKIT_PROVIDER = {
   name: 'InboxKit',
   origin: 'https://api.inboxkit.com',
   baseUrl: 'https://api.inboxkit.com/v1',
+  testPath: '/api/workspaces/list',
   authStyle: 'bearer' as const,
   authName: null,
   purpose: 'Sync InboxKit outbound domains, mailbox pools, warmup and InfraGuard status, and initiate mailbox OAuth.',
@@ -30,6 +31,7 @@ export type InboxKitConnectionStatus = {
   name: string
   origin: string
   baseUrl: string
+  testPath: string
   authStyle: 'bearer'
   authName: null
   workspaceIdConfigured: boolean
@@ -60,7 +62,6 @@ function pathCoveredByBase(basePath: string, routePath: string): boolean {
   return normalizedRoute === basePath || normalizedRoute.startsWith(`${basePath}/`)
 }
 
-/** All route pathnames Outreach calls against InboxKit for the configured base URL. */
 export function inboxkitRequiredPaths(baseUrl: string): string[] {
   let basePath = ''
   try {
@@ -69,10 +70,11 @@ export function inboxkitRequiredPaths(baseUrl: string): string[] {
     basePath = '/v1'
   }
   return [
-    `${basePath}/api/domains`,
+    `${basePath}/api/workspaces/list`,
+    `${basePath}/api/domains/list`,
     `${basePath}/api/mailboxes/list`,
+    `${basePath}/api/warmup/list`,
     `${basePath}/api/mailboxes/client-id-request/initiate`,
-    `${basePath}/api/mailboxes/consent-request/initiate`,
   ]
 }
 
@@ -162,7 +164,6 @@ export function inboxkitConnectStep(
     originRequested: boolean
     connectionGranted: boolean
     originApproved: boolean
-    workspaceIdConfigured: boolean
     basePathMismatch?: boolean
   },
 ): string | null {
@@ -171,21 +172,25 @@ export function inboxkitConnectStep(
     host = new URL(origin).host
   } catch {}
   if (!state.originRequested) {
-    return `Connect InboxKit: first run configureInboxKit (or save your InboxKit workspace ID in Outreach → Settings) to request ${host}, then in the chat ask the assistant to connect it (it opens a secure key card), or Settings → Connections → REST API with base URL ${baseUrl}, auth style bearer; then give it to Outreach (its creator or an admin); then an admin approves ${host} under Admin → Outgoing requests.`
+    return `Connect InboxKit: first run configureInboxKit (or save InboxKit in Outreach → Settings) to request ${host}, then in the chat ask the assistant to connect it (it opens a secure key card), or Settings → Connections → REST API with base URL ${baseUrl}, auth style bearer, test path ${INBOXKIT_PROVIDER.testPath}; then give it to Outreach (its creator or an admin); then an admin approves ${host} under Admin → Outgoing requests.`
   }
   if (!state.connectionGranted) {
     const mismatchNote = state.basePathMismatch
       ? `The granted connection on ${host} does not cover all InboxKit routes — `
       : ''
-    return `Connect InboxKit: ${mismatchNote}in the chat ask the assistant to connect it (it opens a secure key card), or Settings → Connections → REST API with base URL ${baseUrl}, auth style bearer; then give it to Outreach (its creator or an admin)${state.originApproved ? '' : `; then an admin approves ${host} under Admin → Outgoing requests`}.`
+    return `Connect InboxKit: ${mismatchNote}in the chat ask the assistant to connect it (it opens a secure key card), or Settings → Connections → REST API with base URL ${baseUrl}, auth style bearer, test path ${INBOXKIT_PROVIDER.testPath}; then give it to Outreach (its creator or an admin)${state.originApproved ? '' : `; then an admin approves ${host} under Admin → Outgoing requests`}.`
   }
   if (!state.originApproved) {
     return `Approve InboxKit: an admin must approve ${host} for Outreach under Admin → Outgoing requests.`
   }
-  if (!state.workspaceIdConfigured) {
-    return 'Save your InboxKit workspace ID with configureInboxKit or in Outreach → Settings.'
-  }
   return null
+}
+
+export function isInboxKitInUse(
+  cfg: { inboxkitWorkspaceId?: string | null; eventsHookUrl?: string | null } | null | undefined,
+  status: Pick<InboxKitConnectionStatus, 'connectionGranted'>,
+): boolean {
+  return Boolean(cfg?.inboxkitWorkspaceId?.trim() || cfg?.eventsHookUrl?.trim() || status.connectionGranted)
 }
 
 export async function readInboxKitStatus(
@@ -207,12 +212,11 @@ export async function readInboxKitStatus(
   const connectionGranted = Boolean(account)
   const originApproved = approval === 'approved'
   const workspaceIdConfigured = Boolean(config?.inboxkitWorkspaceId?.trim())
-  const ready = originRequested && connectionGranted && originApproved && workspaceIdConfigured
+  const ready = originRequested && connectionGranted && originApproved
   const nextStep = inboxkitConnectStep(baseUrl, origin, {
     originRequested,
     connectionGranted,
     originApproved,
-    workspaceIdConfigured,
     basePathMismatch,
   })
   return {
@@ -222,6 +226,7 @@ export async function readInboxKitStatus(
       name: INBOXKIT_PROVIDER.name,
       origin,
       baseUrl,
+      testPath: INBOXKIT_PROVIDER.testPath,
       authStyle: 'bearer',
       authName: null,
       workspaceIdConfigured,
@@ -264,37 +269,96 @@ async function domainFor(ctx: Ctx, hostname: string, provider: Provider): Promis
   return created.id
 }
 
-type InboxKitDomainRow = { id?: string; domain?: string; hostname?: string; provider?: string; forwardingUrl?: string; spf?: boolean; dkim?: boolean; dmarc?: boolean; healthScore?: number }
-type InboxKitMailboxRow = { id?: string; email?: string; address?: string; name?: string; firstName?: string; lastName?: string; domain?: string; provider?: string; warmupScore?: number; dailyLimit?: number; status?: string }
+const INBOXKIT_PAGE_LIMIT = 100
+const INBOXKIT_MAX_PAGES = 20
+const INBOXKIT_WARMUP_MIN_SCORE = 80
+const INBOXKIT_WARMUP_MIN_DAY = 14
+const MICROSOFT_OAUTH_SCOPES = ['Mail.Send', 'Mail.ReadWrite', 'offline_access'] as const
 
-/** Pulls domains, DNS checks, warmup scores and mailboxes from InboxKit; runs for an admin and daily for the app. */
-export async function syncPool(ctx: Ctx): Promise<{ syncedDomains: number; syncedMailboxes: number }> {
-  const cfg = await workspaceConfig(ctx)
-  const { status, accountId } = await readInboxKitStatus(ctx, cfg)
-  if (!cfg?.inboxkitWorkspaceId?.trim()) {
-    throw new OpenBaseError(400, 'not_configured', status.nextStep ?? 'Configure InboxKit workspace ID first.')
-  }
-  if (!accountId) {
-    throw new OpenBaseError(400, 'not_connected', status.nextStep ?? 'Connect InboxKit in Settings → Connections → REST API and grant it to Outreach.')
-  }
-  if (!status.originApproved) {
-    throw new OpenBaseError(403, 'not_approved', status.nextStep ?? `Approve ${status.origin} under Admin → Outgoing requests.`)
-  }
-  const headers = { 'X-Workspace-Id': cfg.inboxkitWorkspaceId.trim(), Accept: 'application/json' }
-  let domRes: { status: number; body: string }
-  let mbxRes: { status: number; body: string }
+const SKIPPED_DOMAIN_STATUSES = new Set([
+  'cart',
+  'cancelled',
+  'deleted',
+  'refunded',
+  'refunded_due_to_banned_keywords',
+  'no_longer_available',
+  'pending_payment',
+  'payment_failed',
+  'payment_processing',
+  'not_connected',
+])
+
+const SKIP_UNKNOWN_MAILBOX_STATUSES = new Set(['cancelled', 'deleted', 'archived'])
+const PAUSE_KNOWN_MAILBOX_STATUSES = new Set([
+  'cancelled',
+  'deleted',
+  'archived',
+  'suspended',
+  'inactive',
+  'renewal_failed',
+])
+
+type InboxKitWorkspaceRow = { uid?: string; name?: string }
+type InboxKitDomainRow = { uid?: string; name?: string; status?: string; forwarding_url?: string; nameserver_match_status?: string }
+type InboxKitMailboxRow = { uid?: string; domain_name?: string; first_name?: string; last_name?: string; username?: string; platform?: string; status?: string }
+type InboxKitWarmupRow = {
+  status?: string
+  mailbox_email?: string
+  health_status?: string
+  started_at?: string | null
+  cached_stats?: { health_score?: number | null; warmup_day?: number | null } | null
+}
+type InboxKitPagedResponse<K extends string, T> = {
+  pages?: number
+  total?: number
+  current_page?: number
+  limit?: number
+} & Partial<Record<K, T[]>>
+
+type InboxKitRequestStatus = Pick<InboxKitConnectionStatus, 'baseUrl' | 'origin' | 'originRequested' | 'originApproved'>
+
+function extractInboxKitMessage(body: string): string {
+  const parsed = safeJsonParse<{ message?: unknown; error?: unknown }>(body)
+  if (typeof parsed?.message === 'string' && parsed.message.trim()) return parsed.message.trim()
+  if (typeof parsed?.error === 'string' && parsed.error.trim()) return parsed.error.trim()
+  return body.trim()
+}
+
+function inboxkitUnauthorizedError(status: InboxKitRequestStatus): OpenBaseError {
+  return new OpenBaseError(
+    502,
+    'inboxkit_unauthorized',
+    `InboxKit refused the API key (401). Connect InboxKit again via the assistant’s secure key card or Settings → Connections → REST API (base URL ${status.baseUrl}, auth style bearer, test path ${INBOXKIT_PROVIDER.testPath}) and grant it to Outreach.`,
+  )
+}
+
+async function inboxkitRequest(
+  ctx: Ctx,
+  accountId: string,
+  status: InboxKitRequestStatus,
+  method: 'GET' | 'POST',
+  path: string,
+  options?: { workspaceId?: string; body?: unknown; label?: string; allowErrorStatus?: boolean },
+): Promise<{ status: number; body: string }> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (options?.workspaceId) headers['X-Workspace-Id'] = options.workspaceId
+  if (options?.body !== undefined) headers['Content-Type'] = 'application/json'
+  let res: { status: number; body: string }
   try {
-    ;[domRes, mbxRes] = await Promise.all([
-      ctx.connectors.request({ connector: 'http_api', account: accountId, method: 'GET', url: `${status.baseUrl}/api/domains`, headers }),
-      ctx.connectors.request({ connector: 'http_api', account: accountId, method: 'GET', url: `${status.baseUrl}/api/mailboxes/list`, headers }),
-    ])
+    res = await ctx.connectors.request({
+      connector: 'http_api',
+      account: accountId,
+      method,
+      url: `${status.baseUrl}${path}`,
+      headers,
+      ...(options?.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    })
   } catch (err) {
     if (isConnectorRevokedError(err)) {
       const reconnectStep = inboxkitConnectStep(status.baseUrl, status.origin, {
         originRequested: status.originRequested,
         connectionGranted: false,
         originApproved: status.originApproved,
-        workspaceIdConfigured: true,
       })
       throw new OpenBaseError(
         409,
@@ -304,79 +368,302 @@ export async function syncPool(ctx: Ctx): Promise<{ syncedDomains: number; synce
     }
     throw err
   }
-  if (domRes.status >= 400) throw new OpenBaseError(502, 'upstream_error', `InboxKit domains sync failed with status ${domRes.status}.`)
-  if (mbxRes.status >= 400) throw new OpenBaseError(502, 'upstream_error', `InboxKit mailboxes sync failed with status ${mbxRes.status}.`)
+  if (res.status === 401) throw inboxkitUnauthorizedError(status)
+  if (!options?.allowErrorStatus && res.status >= 400) {
+    const rawMsg = extractInboxKitMessage(res.body)
+    const detail = rawMsg ? `: ${rawMsg.slice(0, 200)}` : ''
+    throw new OpenBaseError(502, 'upstream_error', `InboxKit ${options?.label ?? path} failed with status ${res.status}${detail}.`)
+  }
+  return res
+}
 
-  const domJson = safeJsonParse<{ data?: InboxKitDomainRow[]; domains?: InboxKitDomainRow[] } | InboxKitDomainRow[]>(domRes.body)
-  const rawDomains = Array.isArray(domJson) ? domJson : (domJson?.data ?? domJson?.domains ?? [])
+async function fetchInboxKitPages<K extends string, T>(
+  ctx: Ctx,
+  accountId: string,
+  status: InboxKitRequestStatus,
+  workspaceId: string,
+  path: string,
+  arrayKey: K,
+  label: string,
+): Promise<T[]> {
+  const all: T[] = []
+  for (let page = 1; page <= INBOXKIT_MAX_PAGES; page += 1) {
+    const res = await inboxkitRequest(ctx, accountId, status, 'POST', path, {
+      workspaceId,
+      body: { page, limit: INBOXKIT_PAGE_LIMIT },
+      label,
+    })
+    const parsed = safeJsonParse<InboxKitPagedResponse<K, T>>(res.body)
+    const rawItems = parsed?.[arrayKey]
+    const items = Array.isArray(rawItems) ? rawItems : []
+    all.push(...items)
+    if (items.length === 0) break
+    if (typeof parsed?.pages === 'number' && page >= parsed.pages) break
+    const effectiveLimit =
+      typeof parsed?.limit === 'number' && parsed.limit > 0 ? Math.min(INBOXKIT_PAGE_LIMIT, parsed.limit) : INBOXKIT_PAGE_LIMIT
+    if (items.length < effectiveLimit) break
+  }
+  return all
+}
+
+async function resolveInboxKitWorkspace(
+  ctx: Ctx,
+  cfg: Awaited<ReturnType<typeof workspaceConfig>>,
+  accountId: string,
+  status: InboxKitRequestStatus,
+): Promise<string> {
+  const res = await inboxkitRequest(ctx, accountId, status, 'GET', '/api/workspaces/list', { label: 'workspaces lookup' })
+  const parsed = safeJsonParse<{ workspaces?: InboxKitWorkspaceRow[] }>(res.body)
+  const workspaces = (Array.isArray(parsed?.workspaces) ? parsed.workspaces : [])
+    .filter((w): w is { uid: string; name?: string } => typeof w?.uid === 'string' && w.uid.trim().length > 0)
+    .map((w) => ({
+      uid: w.uid.trim(),
+      name: typeof w.name === 'string' && w.name.trim() ? w.name.trim() : w.uid.trim(),
+    }))
+
+  const storedId = cfg?.inboxkitWorkspaceId?.trim() || null
+  if (storedId && workspaces.some((w) => w.uid === storedId)) return storedId
+
+  if (workspaces.length === 1) {
+    const resolvedId = workspaces[0]!.uid
+    const targetCfg = cfg ?? (await ensureConfig(ctx))
+    if (targetCfg.inboxkitWorkspaceId?.trim() !== resolvedId) {
+      await ctx.db.collection('providerConfig').update(targetCfg.id, { inboxkitWorkspaceId: resolvedId })
+    }
+    return resolvedId
+  }
+
+  if (workspaces.length > 1) {
+    const listing = workspaces.map((w) => `${w.name} (${w.uid})`).join(', ')
+    throw new OpenBaseError(
+      400,
+      'choose_workspace',
+      `InboxKit returned ${workspaces.length} workspaces: ${listing}. Run configureInboxKit with one of these inboxkitWorkspaceId values (or save it in Outreach → Settings).`,
+    )
+  }
+
+  throw new OpenBaseError(
+    400,
+    'no_workspace',
+    'No InboxKit workspaces were found for this API key. Create a workspace in InboxKit or check that you connected the right key.',
+  )
+}
+
+export async function initiateInboxKitClientIdRequest(
+  ctx: Ctx,
+  input: {
+    workspaceId: string
+    domain: string
+    provider: Provider
+    clientId: string
+  },
+  cfg?: Awaited<ReturnType<typeof workspaceConfig>>,
+): Promise<boolean> {
+  const { status, accountId } = await readInboxKitStatus(ctx, cfg)
+  if (!accountId || !status.originApproved) return false
+  const body =
+    input.provider === 'GOOGLE'
+      ? { domain: input.domain, client_id: input.clientId }
+      : {
+          domain: input.domain,
+          client_id: input.clientId,
+          platform: input.provider,
+          scopes: [...MICROSOFT_OAUTH_SCOPES],
+        }
+  let res: { status: number; body: string }
+  try {
+    res = await inboxkitRequest(ctx, accountId, status, 'POST', '/api/mailboxes/client-id-request/initiate', {
+      workspaceId: input.workspaceId,
+      body,
+      label: 'OAuth initiation',
+      allowErrorStatus: true,
+    })
+  } catch (err) {
+    if (isConnectorRevokedError(err)) return false
+    throw err
+  }
+  if (res.status >= 400) {
+    const rawMsg = extractInboxKitMessage(res.body)
+    // Several mailboxes share one domain, so an existing/in-progress domain request counts as initiated.
+    const alreadyExists =
+      (res.status === 400 || res.status === 409) &&
+      /(already\s+(exists?|in\s+progress|pending|queued|processing|requested|initiated|authorized|authorised|added)|request\s+already|in\s+progress)/i.test(rawMsg)
+    if (alreadyExists) return true
+    const detail = rawMsg ? `: ${rawMsg.slice(0, 200)}` : ''
+    throw new OpenBaseError(502, 'upstream_error', `InboxKit OAuth initiation failed with status ${res.status}${detail}.`)
+  }
+  return true
+}
+
+export async function syncPool(ctx: Ctx): Promise<{ syncedDomains: number; syncedMailboxes: number }> {
+  const cfg = await workspaceConfig(ctx)
+  const { status, accountId } = await readInboxKitStatus(ctx, cfg)
+  if (!accountId) {
+    throw new OpenBaseError(400, 'not_connected', status.nextStep ?? 'Connect InboxKit in Settings → Connections → REST API and grant it to Outreach.')
+  }
+  if (!status.originApproved) {
+    throw new OpenBaseError(403, 'not_approved', status.nextStep ?? `Approve ${status.origin} under Admin → Outgoing requests.`)
+  }
+
+  const workspaceId = await resolveInboxKitWorkspace(ctx, cfg, accountId, status)
+
+  const [rawDomains, rawMailboxes, warmupSubscriptions] = await Promise.all([
+    fetchInboxKitPages<'domains', InboxKitDomainRow>(ctx, accountId, status, workspaceId, '/api/domains/list', 'domains', 'domains sync'),
+    fetchInboxKitPages<'mailboxes', InboxKitMailboxRow>(ctx, accountId, status, workspaceId, '/api/mailboxes/list', 'mailboxes', 'mailboxes sync'),
+    fetchInboxKitPages<'subscriptions', InboxKitWarmupRow>(ctx, accountId, status, workspaceId, '/api/warmup/list', 'subscriptions', 'warmup sync').catch(
+      (err) => {
+        if (
+          isConnectorRevokedError(err) ||
+          (err instanceof OpenBaseError && (err.code === 'not_connected' || err.code === 'inboxkit_unauthorized'))
+        ) {
+          throw err
+        }
+        return [] as InboxKitWarmupRow[]
+      },
+    ),
+  ])
+
+  const warmupByEmail = new Map<string, InboxKitWarmupRow>()
+  for (const sub of warmupSubscriptions) {
+    const subStatus = (sub.status ?? '').toLowerCase()
+    if (subStatus !== 'active' && subStatus !== 'paused') continue
+    const email = normalizeEmail(sub.mailbox_email ?? '')
+    if (!email.includes('@')) continue
+    const prev = warmupByEmail.get(email)
+    if (!prev || (prev.status?.toLowerCase() !== 'active' && subStatus === 'active')) {
+      warmupByEmail.set(email, sub)
+    }
+  }
+
+  const domainProviderByHost = new Map<string, Provider>()
+  for (const row of rawMailboxes) {
+    const ikStatus = (row.status ?? '').toLowerCase()
+    if (SKIP_UNKNOWN_MAILBOX_STATUSES.has(ikStatus)) continue
+    const host = normalizeDomain(row.domain_name ?? '')
+    if (!host || domainProviderByHost.has(host)) continue
+    if (row.platform) domainProviderByHost.set(host, providerOf(row.platform))
+  }
+
   const domainByHost = new Map<string, string>()
   for (const row of rawDomains) {
-    const hostname = normalizeDomain(row.domain ?? row.hostname ?? '')
+    const rawStatus = (row.status ?? '').toLowerCase()
+    if (SKIPPED_DOMAIN_STATUSES.has(rawStatus)) continue
+    const hostname = normalizeDomain(row.name ?? '')
     if (!hostname) continue
-    const fields = {
-      provider: providerOf(row.provider),
-      spfPassed: Boolean(row.spf ?? true),
-      dkimPassed: Boolean(row.dkim ?? true),
-      dmarcPassed: Boolean(row.dmarc ?? true),
-      healthScore: typeof row.healthScore === 'number' ? row.healthScore : 95,
-    }
     const [existing] = await ctx.db.collection('domains').list({ where: { hostname }, limit: 1 })
+    if (existing?.status === 'quarantined') {
+      domainByHost.set(hostname, existing.id)
+      continue
+    }
+    const provider = domainProviderByHost.get(hostname) ?? existing?.provider ?? 'GOOGLE'
+    const forwardingUrl = row.forwarding_url?.trim() || existing?.forwardingUrl || null
     const dom = existing
-      ? await ctx.db.collection('domains').update(existing.id, { ...fields, inboxkitDomainId: row.id ?? existing.inboxkitDomainId ?? null, forwardingUrl: row.forwardingUrl ?? existing.forwardingUrl ?? null })
-      : await ctx.db.collection('domains').insert({ ...fields, hostname, inboxkitDomainId: row.id ?? null, forwardingUrl: row.forwardingUrl ?? null, quarantineReason: null, status: 'provisioning' })
-    if (fields.healthScore < 50 && dom.status !== 'quarantined') {
-      await ctx.db.collection('domains').update(dom.id, { quarantineReason: `InfraGuard health score dropped to ${fields.healthScore}` })
-      await ctx.db.collection('domains').transition(dom.id, 'quarantineDomain')
-    } else if (fields.spfPassed && fields.dkimPassed && fields.dmarcPassed && fields.healthScore >= 80 && (dom.status === 'provisioning' || dom.status === 'warming')) {
+      ? await ctx.db.collection('domains').update(existing.id, {
+          provider,
+          inboxkitDomainId: row.uid ?? existing.inboxkitDomainId ?? null,
+          forwardingUrl,
+        })
+      : await ctx.db.collection('domains').insert({
+          hostname,
+          provider,
+          inboxkitDomainId: row.uid ?? null,
+          forwardingUrl,
+          quarantineReason: null,
+          status: 'provisioning',
+        })
+    if (rawStatus === 'active' && (dom.status === 'provisioning' || dom.status === 'warming')) {
       await ctx.db.collection('domains').transition(dom.id, 'activateDomain')
-    } else if (dom.status === 'provisioning') {
+    } else if (rawStatus !== 'active' && dom.status === 'provisioning') {
       await ctx.db.collection('domains').transition(dom.id, 'startDomainWarmup')
     }
     domainByHost.set(hostname, dom.id)
   }
 
-  const mbxJson = safeJsonParse<{ data?: InboxKitMailboxRow[]; mailboxes?: InboxKitMailboxRow[] } | InboxKitMailboxRow[]>(mbxRes.body)
-  const rawMailboxes = Array.isArray(mbxJson) ? mbxJson : (mbxJson?.data ?? mbxJson?.mailboxes ?? [])
   let syncedMailboxes = 0
   for (const row of rawMailboxes) {
-    const address = normalizeEmail(row.email ?? row.address ?? '')
+    const username = (row.username ?? '').trim()
+    const domainName = normalizeDomain(row.domain_name ?? '')
+    if (!username || !domainName) continue
+    const address = normalizeEmail(username.includes('@') ? username : `${username}@${domainName}`)
     if (!address.includes('@')) continue
-    const host = normalizeDomain(row.domain ?? address.split('@')[1] ?? '')
-    const provider = providerOf(row.provider)
-    const domainId = domainByHost.get(host) ?? (await domainFor(ctx, host, provider))
-    domainByHost.set(host, domainId)
-    const warmupScore = typeof row.warmupScore === 'number' ? row.warmupScore : 90
-    const senderName = (row.name ?? [row.firstName, row.lastName].filter(Boolean).join(' ')).trim() || address.split('@')[0]!
+
+    const ikStatus = (row.status ?? '').toLowerCase()
     const [existing] = await ctx.db.collection('mailboxes').list({ where: { address }, limit: 1 })
+    if (!existing && SKIP_UNKNOWN_MAILBOX_STATUSES.has(ikStatus)) continue
+
+    const provider = providerOf(row.platform)
+    const domainId = domainByHost.get(domainName) ?? (await domainFor(ctx, domainName, provider))
+    domainByHost.set(domainName, domainId)
+
+    const warmupSub = warmupByEmail.get(address)
+    const rawHealthScore = warmupSub?.cached_stats?.health_score
+    const resolvedWarmupScore =
+      typeof rawHealthScore === 'number' && Number.isFinite(rawHealthScore)
+        ? Math.max(0, Math.min(100, rawHealthScore))
+        : null
+    const rawWarmupDay = warmupSub?.cached_stats?.warmup_day
+    const warmupDay = typeof rawWarmupDay === 'number' && Number.isFinite(rawWarmupDay) ? rawWarmupDay : null
+
+    const senderName =
+      [row.first_name, row.last_name]
+        .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+        .map((part) => part.trim())
+        .join(' ') || address.split('@')[0]!
+
+    const shouldPauseKnown = Boolean(existing && PAUSE_KNOWN_MAILBOX_STATUSES.has(ikStatus))
+    const pauseReason = shouldPauseKnown ? `InboxKit mailbox ${ikStatus.replace(/_/g, ' ')}` : null
+
     const mbx = existing
-      ? await ctx.db.collection('mailboxes').update(existing.id, { inboxkitMailboxId: row.id ?? existing.inboxkitMailboxId ?? null, provider, warmupScore, senderName: existing.senderName || senderName })
+      ? await ctx.db.collection('mailboxes').update(existing.id, {
+          inboxkitMailboxId: row.uid ?? existing.inboxkitMailboxId ?? null,
+          provider,
+          senderName: existing.senderName || senderName,
+          ...(resolvedWarmupScore !== null ? { warmupScore: resolvedWarmupScore } : {}),
+          ...(pauseReason !== null
+            ? { lastError: pauseReason }
+            : ikStatus === 'active' && existing.lastError?.startsWith('InboxKit mailbox ')
+              ? { lastError: null }
+              : {}),
+        })
       : await ctx.db.collection('mailboxes').insert({
           address,
           senderName,
           domain: domainId,
           provider,
-          inboxkitMailboxId: row.id ?? null,
-          dailySendCap: typeof row.dailyLimit === 'number' ? Math.min(200, Math.max(1, row.dailyLimit)) : DEFAULT_TARGET_CAP,
-          warmupScore,
+          inboxkitMailboxId: row.uid ?? null,
+          dailySendCap: DEFAULT_TARGET_CAP,
+          warmupScore: resolvedWarmupScore,
           oauthStatus: 'unconfigured',
           status: 'warming',
         })
-    if (warmupScore >= 80 && mbx.status === 'warming' && row.status !== 'warming') await ctx.db.collection('mailboxes').transition(mbx.id, 'activateMailbox')
+
+    if (shouldPauseKnown && (mbx.status === 'warming' || mbx.status === 'active')) {
+      await ctx.db.collection('mailboxes').transition(mbx.id, 'pauseMailbox')
+    } else if (
+      ikStatus === 'active' &&
+      resolvedWarmupScore !== null &&
+      resolvedWarmupScore >= INBOXKIT_WARMUP_MIN_SCORE &&
+      warmupDay !== null &&
+      warmupDay >= INBOXKIT_WARMUP_MIN_DAY &&
+      mbx.status === 'warming'
+    ) {
+      await ctx.db.collection('mailboxes').transition(mbx.id, 'activateMailbox')
+    }
     syncedMailboxes++
   }
   await scheduleCapacityReport(ctx)
   return { syncedDomains: domainByHost.size, syncedMailboxes }
 }
 
-/** Background daily sync: pauses cleanly with `needs_setup` when InboxKit is not configured, connected, approved, or revoked at request time; resumes once ready. */
+/** Background daily sync: pauses cleanly with `needs_setup` when InboxKit is not in use, disconnected, unapproved, or needs workspace/key attention. */
 export async function syncPoolIfConnected(
   ctx: Ctx,
 ): Promise<{ status: 'synced'; syncedDomains: number; syncedMailboxes: number } | { status: 'needs_setup'; reason: string; nextStep: string | null }> {
   const cfg = await workspaceConfig(ctx)
-  if (!cfg?.inboxkitWorkspaceId?.trim()) {
+  const { status, accountId } = await readInboxKitStatus(ctx, cfg)
+  if (!isInboxKitInUse(cfg, status)) {
     return { status: 'needs_setup', reason: 'not_configured', nextStep: null }
   }
-  const { status, accountId } = await readInboxKitStatus(ctx, cfg)
   if (!accountId) {
     return { status: 'needs_setup', reason: 'not_connected', nextStep: status.nextStep }
   }
@@ -387,7 +674,7 @@ export async function syncPoolIfConnected(
     const res = await syncPool(ctx)
     return { status: 'synced', ...res }
   } catch (err) {
-    if (isConnectorRevokedError(err) || (err instanceof OpenBaseError && err.code === 'not_configured')) {
+    if (isConnectorRevokedError(err)) {
       const reconnectStep =
         err instanceof OpenBaseError && err.message
           ? err.message
@@ -395,9 +682,14 @@ export async function syncPoolIfConnected(
               originRequested: status.originRequested,
               connectionGranted: false,
               originApproved: status.originApproved,
-              workspaceIdConfigured: true,
             })
       return { status: 'needs_setup', reason: 'not_connected', nextStep: reconnectStep }
+    }
+    if (
+      err instanceof OpenBaseError &&
+      (err.code === 'choose_workspace' || err.code === 'no_workspace' || err.code === 'inboxkit_unauthorized' || err.code === 'not_configured')
+    ) {
+      return { status: 'needs_setup', reason: err.code, nextStep: err.message }
     }
     throw err
   }

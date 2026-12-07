@@ -2,7 +2,14 @@ import { OpenBaseError } from '@openbase/app-sdk/server'
 import { createApiTestClient, createTestClient, fakeHolder, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import app from '../openbase.app'
-import { inboxkitRequiredPaths, readInboxKitStatus, selectHttpApiAccount, syncPoolIfConnected } from '../server/pool'
+import {
+  inboxkitRequiredPaths,
+  initiateInboxKitClientIdRequest,
+  readInboxKitStatus,
+  selectHttpApiAccount,
+  syncPool,
+  syncPoolIfConnected,
+} from '../server/pool'
 import {
   addBusinessDays,
   effectiveDailyCap,
@@ -84,6 +91,51 @@ async function approveAllOrigins(client: Client) {
   for (const origin of ORIGINS) await client.http.decide(origin, 'approved')
 }
 
+type MockInboxKitWorkspace = { uid: string; name: string }
+type MockInboxKitDomain = {
+  uid: string
+  name: string
+  status: string
+  forwarding_url?: string
+  nameserver_match_status?: string
+}
+type MockInboxKitMailbox = {
+  uid: string
+  domain_name: string
+  username: string
+  first_name?: string
+  last_name?: string
+  platform: 'GOOGLE' | 'MICROSOFT' | 'AZURE'
+  status: string
+}
+type MockInboxKitWarmup = {
+  status: 'active' | 'paused' | 'pending_activation' | 'cancelled' | 'past_due'
+  mailbox_email: string
+  health_status?: string
+  started_at?: string | null
+  cached_stats: { health_score: number | null; warmup_day: number | null } | null
+}
+
+function inboxkitScript(opts: {
+  workspaces?: MockInboxKitWorkspace[]
+  domains?: MockInboxKitDomain[]
+  mailboxes?: MockInboxKitMailbox[]
+  warmup?: MockInboxKitWarmup[]
+  extra?: Array<{ match?: string; status?: number; body?: string }>
+}) {
+  const workspaces = opts.workspaces ?? [{ uid: 'ws_default', name: 'Default Workspace' }]
+  const domains = opts.domains ?? []
+  const mailboxes = opts.mailboxes ?? []
+  const warmup = opts.warmup ?? []
+  return [
+    { match: '/api/workspaces/list', status: 200, body: JSON.stringify({ error: false, workspaces }) },
+    { match: '/api/domains/list', status: 200, body: JSON.stringify({ error: false, domains, total: domains.length, pages: 1, current_page: 1, limit: 100 }) },
+    { match: '/api/mailboxes/list', status: 200, body: JSON.stringify({ error: false, mailboxes, total: mailboxes.length, pages: 1, current_page: 1, limit: 100 }) },
+    { match: '/api/warmup/list', status: 200, body: JSON.stringify({ error: false, subscriptions: warmup, total: warmup.length, pages: 1, current_page: 1, limit: 100 }) },
+    ...(opts.extra ?? []),
+  ]
+}
+
 /**
  * Pauses every sending mailbox except the given ones and every running
  * sequence, so a test's sends and assignments stay on its own mailboxes and
@@ -124,28 +176,21 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     await approveAllOrigins(adm)
     await adm.http.script(
-      [
-        {
-          match: '/api/domains',
-          status: 200,
-          body: JSON.stringify({
-            domains: [
-              { id: 'dom_1', domain: 'try-openbase-us.com', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 96 },
-              { id: 'dom_2', domain: 'get-openbase-us.com', provider: 'MICROSOFT', spf: false, dkim: true, dmarc: true, healthScore: 72 },
-            ],
-          }),
-        },
-        {
-          match: '/api/mailboxes/list',
-          status: 200,
-          body: JSON.stringify({
-            mailboxes: [
-              { id: 'mbx_g1', email: 'alex@try-openbase-us.com', name: 'Alex Morgan', domain: 'try-openbase-us.com', provider: 'GOOGLE', warmupScore: 92, dailyLimit: 35 },
-              { id: 'mbx_m1', email: 'jordan@get-openbase-us.com', name: 'Jordan Lee', domain: 'get-openbase-us.com', provider: 'MICROSOFT', warmupScore: 65, dailyLimit: 15, status: 'warming' },
-            ],
-          }),
-        },
-      ],
+      inboxkitScript({
+        workspaces: [{ uid: 'ws_us_1', name: 'US Outbound' }],
+        domains: [
+          { uid: 'dom_1', name: 'try-openbase-us.com', status: 'active' },
+          { uid: 'dom_2', name: 'get-openbase-us.com', status: 'waiting_for_dns_propagation' },
+        ],
+        mailboxes: [
+          { uid: 'mbx_g1', domain_name: 'try-openbase-us.com', username: 'alex', first_name: 'Alex', last_name: 'Morgan', platform: 'GOOGLE', status: 'active' },
+          { uid: 'mbx_m1', domain_name: 'get-openbase-us.com', username: 'jordan', first_name: 'Jordan', last_name: 'Lee', platform: 'MICROSOFT', status: 'active' },
+        ],
+        warmup: [
+          { status: 'active', mailbox_email: 'alex@try-openbase-us.com', health_status: 'excellent', cached_stats: { health_score: 92, warmup_day: 14 } },
+          { status: 'active', mailbox_email: 'jordan@get-openbase-us.com', health_status: 'warning', cached_stats: { health_score: 65, warmup_day: 10 } },
+        ],
+      }),
       { reset: true },
     )
 
@@ -156,7 +201,13 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const readyDom = domainList.find((d) => d.hostname === 'try-openbase-us.com')!
     const warmingDom = domainList.find((d) => d.hostname === 'get-openbase-us.com')!
     expect(readyDom.status).toBe('ready')
+    expect(readyDom.provider).toBe('GOOGLE')
+    expect(readyDom.healthScore ?? null).toBeNull()
+    expect(readyDom.spfPassed ?? null).toBeNull()
+    expect(readyDom.dkimPassed ?? null).toBeNull()
+    expect(readyDom.dmarcPassed ?? null).toBeNull()
     expect(warmingDom.status).toBe('warming')
+    expect(warmingDom.provider).toBe('MICROSOFT')
 
     await expect(emp.collection('domains').transition(warmingDom.id, 'startDomainWarmup')).rejects.toThrow()
     await expect(emp.collection('domains').transition(warmingDom.id, 'activateDomain')).rejects.toThrow()
@@ -195,10 +246,13 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     await expect(op.action('initiateMailboxOAuth', { mailbox: googleBox.id, oauthClientId: 'google-client-id' })).rejects.toThrow()
 
-    await adm.http.script([
-      { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ status: 'approved' }) },
-      { match: '/api/mailboxes/consent-request/initiate', status: 200, body: JSON.stringify({ status: 'approved' }) },
-    ])
+    await adm.http.script(
+      [
+        { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ error: false, data: { uid: 'req_g', status: 'queued' } }) },
+        { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ error: false, data: { uid: 'req_m', status: 'queued' } }) },
+      ],
+      { reset: true },
+    )
     const gOAuth = await adm.action('initiateMailboxOAuth', {
       mailbox: googleBox.id,
       oauthClientId: 'google-oauth-client.apps.googleusercontent.com',
@@ -208,7 +262,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     expect(gOAuth).toEqual({ mailboxId: googleBox.id, oauthStatus: 'connected', initiatedViaInboxKit: true })
     const mOAuth = await adm.action('initiateMailboxOAuth', {
       mailbox: msBox.id,
-      oauthClientId: 'ms-entra-client-id',
+      oauthClientId: '11111111-2222-4333-8444-555555555555',
       oauthClientSecret: 'ms-secret',
       oauthRefreshToken: '0.AX_ms_refresh_token',
       oauthTenantId: 'contoso-tenant-id',
@@ -241,29 +295,31 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_2' })
     await approveAllOrigins(adm)
     await adm.http.script(
-      [
-        { match: '/api/domains', status: 200, body: JSON.stringify({ domains: [{ id: 'd1', domain: 'reach-us.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 98 }] }) },
-        {
-          match: '/api/mailboxes/list',
-          status: 200,
-          body: JSON.stringify({
-            mailboxes: [
-              { id: 'g1', email: 'sam@reach-us.io', name: 'Sam Rivera', domain: 'reach-us.io', provider: 'GOOGLE', warmupScore: 95, dailyLimit: 2 },
-              { id: 'm1', email: 'pat@reach-us.io', name: 'Pat Chen', domain: 'reach-us.io', provider: 'MICROSOFT', warmupScore: 95, dailyLimit: 10 },
-            ],
-          }),
-        },
-        { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: '{}' },
-        { match: '/api/mailboxes/consent-request/initiate', status: 200, body: '{}' },
-      ],
+      inboxkitScript({
+        workspaces: [{ uid: 'ws_us_2', name: 'US Pool 2' }],
+        domains: [{ uid: 'd1', name: 'reach-us.io', status: 'active' }],
+        mailboxes: [
+          { uid: 'g1', domain_name: 'reach-us.io', username: 'sam', first_name: 'Sam', last_name: 'Rivera', platform: 'GOOGLE', status: 'active' },
+          { uid: 'm1', domain_name: 'reach-us.io', username: 'pat', first_name: 'Pat', last_name: 'Chen', platform: 'MICROSOFT', status: 'active' },
+        ],
+        warmup: [
+          { status: 'active', mailbox_email: 'sam@reach-us.io', cached_stats: { health_score: 95, warmup_day: 16 } },
+          { status: 'active', mailbox_email: 'pat@reach-us.io', cached_stats: { health_score: 95, warmup_day: 16 } },
+        ],
+        extra: [
+          { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ error: false, data: { status: 'queued' } }) },
+          { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ error: false, data: { status: 'queued' } }) },
+        ],
+      }),
       { reset: true },
     )
     await adm.action('syncInboxKitPool', {})
     const boxes = await op.collection('mailboxes').list()
     const gmailBox = boxes.find((b) => b.address === 'sam@reach-us.io')!
     const graphBox = boxes.find((b) => b.address === 'pat@reach-us.io')!
+    await adm.action('assignMailbox', { mailbox: gmailBox.id, dailySendCap: 2 })
     await adm.action('initiateMailboxOAuth', { mailbox: gmailBox.id, oauthClientId: 'gid', oauthClientSecret: 'gsec', oauthRefreshToken: 'gref' })
-    await adm.action('initiateMailboxOAuth', { mailbox: graphBox.id, oauthClientId: 'mid', oauthClientSecret: 'msec', oauthRefreshToken: 'mref', oauthTenantId: 'common' })
+    await adm.action('initiateMailboxOAuth', { mailbox: graphBox.id, oauthClientId: '22222222-3333-4444-8555-666666666666', oauthClientSecret: 'msec', oauthRefreshToken: 'mref', oauthTenantId: 'common' })
     await adm.triggers.settle()
 
     const mUsId = '11111111-0000-4000-8000-000000000001'
@@ -464,21 +520,22 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const cfg = (await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_3' })) as { eventsHookUrl: string; unsubscribeHookUrl: string }
     await approveAllOrigins(adm)
     await adm.http.script(
-      [
-        { match: '/api/domains', status: 200, body: JSON.stringify({ domains: [{ id: 'd3', domain: 'pulse-us.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 95 }] }) },
-        {
-          match: '/api/mailboxes/list',
-          status: 200,
-          body: JSON.stringify({
-            mailboxes: [
-              { id: 'g3', email: 'nina@pulse-us.io', name: 'Nina Patel', domain: 'pulse-us.io', provider: 'GOOGLE', warmupScore: 93, dailyLimit: 30 },
-              { id: 'm3', email: 'omar@pulse-us.io', name: 'Omar Hassan', domain: 'pulse-us.io', provider: 'MICROSOFT', warmupScore: 91, dailyLimit: 30 },
-            ],
-          }),
-        },
-        { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: '{}' },
-        { match: '/api/mailboxes/consent-request/initiate', status: 200, body: '{}' },
-      ],
+      inboxkitScript({
+        workspaces: [{ uid: 'ws_us_3', name: 'US Pool 3' }],
+        domains: [{ uid: 'd3', name: 'pulse-us.io', status: 'active' }],
+        mailboxes: [
+          { uid: 'g3', domain_name: 'pulse-us.io', username: 'nina', first_name: 'Nina', last_name: 'Patel', platform: 'GOOGLE', status: 'active' },
+          { uid: 'm3', domain_name: 'pulse-us.io', username: 'omar', first_name: 'Omar', last_name: 'Hassan', platform: 'MICROSOFT', status: 'active' },
+        ],
+        warmup: [
+          { status: 'active', mailbox_email: 'nina@pulse-us.io', cached_stats: { health_score: 93, warmup_day: 15 } },
+          { status: 'active', mailbox_email: 'omar@pulse-us.io', cached_stats: { health_score: 91, warmup_day: 15 } },
+        ],
+        extra: [
+          { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ error: false, data: { status: 'queued' } }) },
+          { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ error: false, data: { status: 'queued' } }) },
+        ],
+      }),
       { reset: true },
     )
     await adm.action('syncInboxKitPool', {})
@@ -682,11 +739,13 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_kb_1' })
     await approveAllOrigins(adm)
     await adm.http.script(
-      [
-        { match: '/api/domains', status: 200, body: JSON.stringify({ domains: [{ id: 'd_kb', domain: 'kb-pulse.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 98 }] }) },
-        { match: '/api/mailboxes/list', status: 200, body: JSON.stringify({ mailboxes: [{ id: 'mb_kb', email: 'rep@kb-pulse.io', domain: 'kb-pulse.io', provider: 'GOOGLE' }] }) },
-        { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: '{}' },
-      ],
+      inboxkitScript({
+        workspaces: [{ uid: 'ws_kb_1', name: 'KB Pool' }],
+        domains: [{ uid: 'd_kb', name: 'kb-pulse.io', status: 'active' }],
+        mailboxes: [{ uid: 'mb_kb', domain_name: 'kb-pulse.io', username: 'rep', platform: 'GOOGLE', status: 'active' }],
+        warmup: [{ status: 'active', mailbox_email: 'rep@kb-pulse.io', cached_stats: { health_score: 92, warmup_day: 14 } }],
+        extra: [{ match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ error: false, data: { status: 'queued' } }) }],
+      }),
       { reset: true },
     )
     await adm.action('syncInboxKitPool', {})
@@ -1313,6 +1372,7 @@ describe('sending hours, spacing and the warmup ramp', () => {
         inboxkit: {
           origin: string
           baseUrl: string
+          testPath: string
           authStyle: string
           originRequested: boolean
           connectionGranted: boolean
@@ -1323,6 +1383,7 @@ describe('sending hours, spacing and the warmup ramp', () => {
       }
       expect(disconnected.inboxkit.origin).toBe('https://api.inboxkit.com')
       expect(disconnected.inboxkit.baseUrl).toBe('https://api.inboxkit.com/v1')
+      expect(disconnected.inboxkit.testPath).toBe('/api/workspaces/list')
       expect(disconnected.inboxkit.authStyle).toBe('bearer')
       expect(disconnected.inboxkit.originRequested).toBe(true)
       expect(disconnected.inboxkit.connectionGranted).toBe(false)
@@ -1330,6 +1391,7 @@ describe('sending hours, spacing and the warmup ramp', () => {
       expect(disconnected.inboxkit.workspaceIdConfigured).toBe(true)
       expect(disconnected.inboxkit.nextStep).toMatch(/REST API|key card/i)
       expect(disconnected.inboxkit.nextStep).toMatch(/Bearer/i)
+      expect(disconnected.inboxkit.nextStep).toContain('/api/workspaces/list')
       expect(disconnected.inboxkit.nextStep).toMatch(/Admin → Outgoing requests/i)
       expect(disconnected.missing).toContain(disconnected.inboxkit.nextStep)
 
@@ -1344,17 +1406,15 @@ describe('sending hours, spacing and the warmup ramp', () => {
 
     // Re-approving restores the connection and lets pool sync resume cleanly
     const connected = (await adm.action('setupStatus', {})) as {
-      inboxkit: { connectionGranted: boolean; originApproved: boolean; nextStep: string | null }
+      inboxkit: { connectionGranted: boolean; originApproved: boolean; ready: boolean; nextStep: string | null }
     }
     expect(connected.inboxkit.connectionGranted).toBe(true)
     expect(connected.inboxkit.originApproved).toBe(true)
+    expect(connected.inboxkit.ready).toBe(true)
     expect(connected.inboxkit.nextStep).toBeNull()
 
     await adm.http.script(
-      [
-        { match: '/api/domains', status: 200, body: JSON.stringify({ domains: [] }) },
-        { match: '/api/mailboxes/list', status: 200, body: JSON.stringify({ mailboxes: [] }) },
-      ],
+      inboxkitScript({ workspaces: [{ uid: 'ws_os_keys', name: 'OS Keys' }] }),
       { reset: true },
     )
     const synced = (await adm.action('syncInboxKitPool', {})) as { syncedDomains: number; syncedMailboxes: number }
@@ -1363,8 +1423,13 @@ describe('sending hours, spacing and the warmup ramp', () => {
 
   it('selects same-origin InboxKit http_api accounts by full route coverage, specificity and newest timestamp, and pauses with needs_setup on request-time revocation', async () => {
     const routes = inboxkitRequiredPaths('https://api.inboxkit.com/v1')
-    expect(routes).toContain('/v1/api/domains')
-    expect(routes).toContain('/v1/api/mailboxes/list')
+    expect(routes).toEqual([
+      '/v1/api/workspaces/list',
+      '/v1/api/domains/list',
+      '/v1/api/mailboxes/list',
+      '/v1/api/warmup/list',
+      '/v1/api/mailboxes/client-id-request/initiate',
+    ])
 
     // 1. Incompatible same-origin connections (narrower than all InboxKit routes, or wrong version) do not qualify.
     const incompatible = [
@@ -1699,5 +1764,483 @@ describe('sending hours, spacing and the warmup ramp', () => {
     expect((await adm.collection('enrollments').list({ limit: 200 })).length).toBe(beforeEnrs)
     expect((await adm.collection('draftFacts').list({ limit: 200 })).length).toBe(beforeFacts)
     expect((await adm.collection('sendLog').list({ limit: 200 })).length).toBe(beforeLogs)
+  })
+})
+
+describe('InboxKit real API contract, workspace resolution, paging, warmup gates and OAuth', () => {
+  type RecordedRequest = {
+    method: string
+    url: string
+    headers?: Record<string, string>
+    body?: string
+  }
+
+  function makeRecordingCtx(opts: {
+    workspaceId?: string | null
+    handler: (req: RecordedRequest) => { status: number; body: string }
+    initialMailboxes?: Array<Record<string, unknown>>
+    initialDomains?: Array<Record<string, unknown>>
+  }) {
+    const requests: RecordedRequest[] = []
+    const configs: Array<Record<string, unknown>> = [
+      {
+        id: 'cfg_1',
+        scope: 'workspace',
+        inboxkitBaseUrl: 'https://api.inboxkit.com/v1',
+        inboxkitWorkspaceId: opts.workspaceId ?? null,
+        eventsHookUrl: 'https://app.example/_hooks/ik',
+      },
+    ]
+    const domains: Array<Record<string, unknown>> = [...(opts.initialDomains ?? [])]
+    const mailboxes: Array<Record<string, unknown>> = [...(opts.initialMailboxes ?? [])]
+    const transitions: Array<{ collection: string; id: string; action: string }> = []
+    let seq = 1
+
+    const makeCollection = (name: string, rows: Array<Record<string, unknown>>) => ({
+      list: async (query?: { where?: Record<string, unknown> }) => {
+        if (!query?.where) return [...rows]
+        return rows.filter((r) => Object.entries(query.where!).every(([k, v]) => r[k] === v))
+      },
+      insert: async (data: Record<string, unknown>) => {
+        const rec = { id: `${name}_${seq++}`, ...data }
+        rows.push(rec)
+        return rec
+      },
+      update: async (id: string, data: Record<string, unknown>) => {
+        const rec = rows.find((r) => r.id === id)
+        if (!rec) throw new Error(`${name} ${id} not found`)
+        Object.assign(rec, data)
+        return rec
+      },
+      transition: async (id: string, action: string) => {
+        transitions.push({ collection: name, id, action })
+        const rec = rows.find((r) => r.id === id)
+        if (rec) {
+          if (action === 'activateDomain') rec.status = 'ready'
+          if (action === 'startDomainWarmup') rec.status = 'warming'
+          if (action === 'activateMailbox') rec.status = 'active'
+          if (action === 'pauseMailbox') rec.status = 'paused'
+        }
+        return rec
+      },
+    })
+
+    const ctx = {
+      db: {
+        collection: (name: string) => {
+          if (name === 'providerConfig') return makeCollection(name, configs)
+          if (name === 'domains') return makeCollection(name, domains)
+          if (name === 'mailboxes') return makeCollection(name, mailboxes)
+          return makeCollection(name, [])
+        },
+      },
+      http: {
+        origins: {
+          list: async () => [{ origin: 'https://api.inboxkit.com', status: 'approved' }],
+        },
+      },
+      connectors: {
+        accounts: async () => [
+          {
+            id: 'ik_acc_1',
+            label: 'InboxKit',
+            scope: 'workspace' as const,
+            origins: ['https://api.inboxkit.com'],
+            baseUrl: 'https://api.inboxkit.com/v1',
+            createdAt: '2026-12-03T10:00:00Z',
+          },
+        ],
+        request: async (req: RecordedRequest) => {
+          requests.push(req)
+          return opts.handler(req)
+        },
+      },
+      timers: {
+        set: async () => null,
+      },
+    } as unknown as Parameters<typeof syncPool>[0]
+
+    return { ctx, requests, configs, domains, mailboxes, transitions }
+  }
+
+  it('replaces a placeholder workspace ID, sends POST + X-Workspace-Id + paged bodies across 2 pages, and handles multi-workspace, empty-workspace, 401 and warmup errors', async () => {
+    // 1. Placeholder 'lookup-pending' healed to single workspace + 2-page pagination with exact POST/body/header assertions.
+    const paged = makeRecordingCtx({
+      workspaceId: 'lookup-pending',
+      handler: (req) => {
+        if (req.url.endsWith('/api/workspaces/list')) {
+          return { status: 200, body: JSON.stringify({ error: false, workspaces: [{ uid: 'ws_real_1', name: 'Main Team' }] }) }
+        }
+        const body = req.body ? (JSON.parse(req.body) as { page?: number; limit?: number }) : {}
+        if (req.url.endsWith('/api/domains/list')) {
+          if (body.page === 1) {
+            return {
+              status: 200,
+              body: JSON.stringify({
+                error: false,
+                domains: [
+                  { uid: 'd_p1', name: 'page-one.io', status: 'active' },
+                  { uid: 'd_cart', name: 'unpaid-cart.io', status: 'cart' },
+                ],
+                total: 3,
+                pages: 2,
+                current_page: 1,
+                limit: 2,
+              }),
+            }
+          }
+          return {
+            status: 200,
+            body: JSON.stringify({
+              error: false,
+              domains: [{ uid: 'd_p2', name: 'page-two.io', status: 'dns_setup_pending' }],
+              total: 3,
+              pages: 2,
+              current_page: 2,
+              limit: 2,
+            }),
+          }
+        }
+        if (req.url.endsWith('/api/mailboxes/list')) {
+          if (body.page === 1) {
+            return {
+              status: 200,
+              body: JSON.stringify({
+                error: false,
+                mailboxes: [
+                  { uid: 'm_p1', domain_name: 'page-one.io', username: 'alice', first_name: 'Alice', last_name: 'One', platform: 'GOOGLE', status: 'active' },
+                ],
+                total: 2,
+                pages: 2,
+                current_page: 1,
+                limit: 1,
+              }),
+            }
+          }
+          return {
+            status: 200,
+            body: JSON.stringify({
+              error: false,
+              mailboxes: [
+                { uid: 'm_p2', domain_name: 'page-two.io', username: 'bob', first_name: 'Bob', last_name: 'Two', platform: 'MICROSOFT', status: 'active' },
+              ],
+              total: 2,
+              pages: 2,
+              current_page: 2,
+              limit: 1,
+            }),
+          }
+        }
+        if (req.url.endsWith('/api/warmup/list')) {
+          return {
+            status: 200,
+            body: JSON.stringify({
+              error: false,
+              subscriptions: [
+                { status: 'active', mailbox_email: 'alice@page-one.io', cached_stats: { health_score: 88, warmup_day: 14 } },
+              ],
+              total: 1,
+              pages: 1,
+              current_page: 1,
+              limit: 100,
+            }),
+          }
+        }
+        return { status: 404, body: '{}' }
+      },
+    })
+
+    const synced = await syncPool(paged.ctx)
+    expect(synced).toEqual({ syncedDomains: 2, syncedMailboxes: 2 })
+    expect(paged.configs[0]?.inboxkitWorkspaceId).toBe('ws_real_1')
+
+    const wsReq = paged.requests.find((r) => r.url.endsWith('/api/workspaces/list'))!
+    expect(wsReq.method).toBe('GET')
+    expect(wsReq.headers?.['X-Workspace-Id']).toBeUndefined()
+
+    const domReqs = paged.requests.filter((r) => r.url.endsWith('/api/domains/list'))
+    expect(domReqs).toHaveLength(2)
+    expect(domReqs[0]!.method).toBe('POST')
+    expect(domReqs[0]!.headers?.['X-Workspace-Id']).toBe('ws_real_1')
+    expect(JSON.parse(domReqs[0]!.body!)).toEqual({ page: 1, limit: 100 })
+    expect(JSON.parse(domReqs[1]!.body!)).toEqual({ page: 2, limit: 100 })
+
+    const mbxReqs = paged.requests.filter((r) => r.url.endsWith('/api/mailboxes/list'))
+    expect(mbxReqs).toHaveLength(2)
+    expect(mbxReqs.every((r) => r.method === 'POST' && r.headers?.['X-Workspace-Id'] === 'ws_real_1')).toBe(true)
+    expect(JSON.parse(mbxReqs[0]!.body!)).toEqual({ page: 1, limit: 100 })
+    expect(JSON.parse(mbxReqs[1]!.body!)).toEqual({ page: 2, limit: 100 })
+
+    const warmupReq = paged.requests.find((r) => r.url.endsWith('/api/warmup/list'))!
+    expect(warmupReq.method).toBe('POST')
+    expect(warmupReq.headers?.['X-Workspace-Id']).toBe('ws_real_1')
+    expect(JSON.parse(warmupReq.body!)).toEqual({ page: 1, limit: 100 })
+
+    expect(paged.domains.map((d) => d.hostname)).toEqual(['page-one.io', 'page-two.io'])
+    expect(paged.domains.find((d) => d.hostname === 'page-two.io')?.provider).toBe('MICROSOFT')
+    expect(paged.mailboxes.find((m) => m.address === 'alice@page-one.io')?.status).toBe('active')
+    expect(paged.mailboxes.find((m) => m.address === 'bob@page-two.io')?.status).toBe('warming')
+    expect(paged.mailboxes.find((m) => m.address === 'bob@page-two.io')?.warmupScore).toBeNull()
+
+    // 2. Several workspaces and no matching stored ID -> choose_workspace (and needs_setup in daily sync).
+    const multi = makeRecordingCtx({
+      workspaceId: null,
+      handler: () => ({
+        status: 200,
+        body: JSON.stringify({
+          error: false,
+          workspaces: [
+            { uid: 'ws_alpha', name: 'Alpha Sales' },
+            { uid: 'ws_beta', name: 'Beta Growth' },
+          ],
+        }),
+      }),
+    })
+    await expect(syncPool(multi.ctx)).rejects.toMatchObject({
+      status: 400,
+      code: 'choose_workspace',
+      message: expect.stringMatching(/Alpha Sales.*ws_alpha.*Beta Growth.*ws_beta.*configureInboxKit/s),
+    })
+    const dailyMulti = await syncPoolIfConnected(multi.ctx)
+    expect(dailyMulti).toMatchObject({ status: 'needs_setup', reason: 'choose_workspace' })
+
+    // 3. Zero workspaces -> clear error and needs_setup in daily sync.
+    const emptyWs = makeRecordingCtx({
+      workspaceId: null,
+      handler: () => ({ status: 200, body: JSON.stringify({ error: false, workspaces: [] }) }),
+    })
+    await expect(syncPool(emptyWs.ctx)).rejects.toMatchObject({ status: 400, code: 'no_workspace' })
+    expect(await syncPoolIfConnected(emptyWs.ctx)).toMatchObject({ status: 'needs_setup', reason: 'no_workspace' })
+
+    // 4. 401 from InboxKit -> refuses key and tells to connect again; daily sync returns needs_setup.
+    const unauth = makeRecordingCtx({
+      workspaceId: 'ws_1',
+      handler: () => ({ status: 401, body: JSON.stringify({ error: true, message: 'Unauthorized' }) }),
+    })
+    await expect(syncPool(unauth.ctx)).rejects.toThrow(/InboxKit refused the API key.*connect/i)
+    expect(await syncPoolIfConnected(unauth.ctx)).toMatchObject({ status: 'needs_setup', reason: 'inboxkit_unauthorized' })
+
+    // 5. Warm-up list failure (500) does not stop sync and preserves existing warmupScore.
+    const warmupFail = makeRecordingCtx({
+      workspaceId: 'ws_w500',
+      initialDomains: [{ id: 'dom_keep', hostname: 'keep-score.io', provider: 'GOOGLE', status: 'ready' }],
+      initialMailboxes: [
+        {
+          id: 'mbx_keep',
+          address: 'keep@keep-score.io',
+          senderName: 'Keep Score',
+          domain: 'dom_keep',
+          provider: 'GOOGLE',
+          inboxkitMailboxId: 'mb_keep',
+          dailySendCap: 25,
+          warmupScore: 84,
+          status: 'active',
+        },
+      ],
+      handler: (req) => {
+        if (req.url.endsWith('/api/workspaces/list')) {
+          return { status: 200, body: JSON.stringify({ workspaces: [{ uid: 'ws_w500', name: 'W500' }] }) }
+        }
+        if (req.url.endsWith('/api/domains/list')) {
+          return { status: 200, body: JSON.stringify({ domains: [{ uid: 'd_k', name: 'keep-score.io', status: 'active' }], pages: 1, limit: 100 }) }
+        }
+        if (req.url.endsWith('/api/mailboxes/list')) {
+          return {
+            status: 200,
+            body: JSON.stringify({
+              mailboxes: [{ uid: 'mb_keep', domain_name: 'keep-score.io', username: 'keep', first_name: 'Keep', last_name: 'Score', platform: 'GOOGLE', status: 'active' }],
+              pages: 1,
+              limit: 100,
+            }),
+          }
+        }
+        return { status: 500, body: JSON.stringify({ error: true, message: 'Warmup service down' }) }
+      },
+    })
+    expect(await syncPool(warmupFail.ctx)).toEqual({ syncedDomains: 1, syncedMailboxes: 1 })
+    expect(warmupFail.mailboxes[0]?.warmupScore).toBe(84)
+  })
+
+  it('sends the real Google and Microsoft/Azure client-id-request bodies and treats already-in-progress 400/409 as initiated', async () => {
+    const rec = makeRecordingCtx({
+      workspaceId: 'ws_oauth',
+      handler: () => ({ status: 200, body: JSON.stringify({ error: false, data: { uid: 'req_1', status: 'queued' } }) }),
+    })
+
+    const googleOk = await initiateInboxKitClientIdRequest(rec.ctx, {
+      workspaceId: 'ws_oauth',
+      domain: 'g-domain.io',
+      provider: 'GOOGLE',
+      clientId: '12345.apps.googleusercontent.com',
+    })
+    expect(googleOk).toBe(true)
+    expect(rec.requests[0]!.method).toBe('POST')
+    expect(rec.requests[0]!.url).toBe('https://api.inboxkit.com/v1/api/mailboxes/client-id-request/initiate')
+    expect(rec.requests[0]!.headers?.['X-Workspace-Id']).toBe('ws_oauth')
+    expect(JSON.parse(rec.requests[0]!.body!)).toEqual({
+      domain: 'g-domain.io',
+      client_id: '12345.apps.googleusercontent.com',
+    })
+
+    const msOk = await initiateInboxKitClientIdRequest(rec.ctx, {
+      workspaceId: 'ws_oauth',
+      domain: 'ms-domain.io',
+      provider: 'MICROSOFT',
+      clientId: '11111111-2222-4333-8444-555555555555',
+    })
+    expect(msOk).toBe(true)
+    expect(rec.requests[1]!.method).toBe('POST')
+    expect(rec.requests[1]!.url).toBe('https://api.inboxkit.com/v1/api/mailboxes/client-id-request/initiate')
+    expect(rec.requests[1]!.headers?.['X-Workspace-Id']).toBe('ws_oauth')
+    expect(JSON.parse(rec.requests[1]!.body!)).toEqual({
+      domain: 'ms-domain.io',
+      client_id: '11111111-2222-4333-8444-555555555555',
+      platform: 'MICROSOFT',
+      scopes: ['Mail.Send', 'Mail.ReadWrite', 'offline_access'],
+    })
+
+    // 409 or 400 saying a request already exists / is in progress counts as initiated.
+    for (const resp of [
+      { status: 409, body: JSON.stringify({ error: true, message: 'A client ID request for this domain is already in progress' }) },
+      { status: 400, body: JSON.stringify({ error: true, message: 'Client ID request already exists for ms-domain.io' }) },
+    ]) {
+      const dup = makeRecordingCtx({ workspaceId: 'ws_oauth', handler: () => resp })
+      expect(
+        await initiateInboxKitClientIdRequest(dup.ctx, {
+          workspaceId: 'ws_oauth',
+          domain: 'ms-domain.io',
+          provider: 'GOOGLE',
+          clientId: '12345.apps.googleusercontent.com',
+        }),
+      ).toBe(true)
+    }
+  })
+
+  it('enforces warmup day >= 14 and score >= 80, skips unknown cancelled mailboxes, pauses known cancelled mailboxes, heals placeholder workspace ID, and never calls InboxKit for hand-pasted mailboxes', async () => {
+    const adm = admin()
+    const op = operator()
+
+    // Save placeholder workspace ID, then call configureInboxKit({}) without workspace ID -> keeps stored value until sync heals it.
+    await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'lookup-pending' })
+    await adm.action('configureInboxKit', {})
+    const [beforeCfg] = await adm.collection('providerConfig').list({ where: { scope: 'workspace' }, limit: 1 })
+    expect(beforeCfg?.inboxkitWorkspaceId).toBe('lookup-pending')
+    await approveAllOrigins(adm)
+
+    await adm.http.script(
+      inboxkitScript({
+        workspaces: [{ uid: 'ws_healed_1', name: 'Healed Workspace' }],
+        domains: [
+          { uid: 'd_warm', name: 'warmup-gate.io', status: 'active' },
+          { uid: 'd_skip_1', name: 'refunded-dom.io', status: 'refunded' },
+          { uid: 'd_skip_2', name: 'not-conn-dom.io', status: 'not_connected' },
+        ],
+        mailboxes: [
+          { uid: 'm_none', domain_name: 'warmup-gate.io', username: 'prewarmed', first_name: 'Pre', last_name: 'Warmed', platform: 'GOOGLE', status: 'active' },
+          { uid: 'm_early', domain_name: 'warmup-gate.io', username: 'day5', first_name: 'Day', last_name: 'Five', platform: 'GOOGLE', status: 'active' },
+          { uid: 'm_ready', domain_name: 'warmup-gate.io', username: 'day14', first_name: 'Day', last_name: 'Fourteen', platform: 'GOOGLE', status: 'active' },
+          { uid: 'm_skip', domain_name: 'warmup-gate.io', username: 'ghost', first_name: 'Ghost', last_name: 'Cancelled', platform: 'GOOGLE', status: 'cancelled' },
+        ],
+        warmup: [
+          { status: 'active', mailbox_email: 'day5@warmup-gate.io', cached_stats: { health_score: 95, warmup_day: 5 } },
+          { status: 'active', mailbox_email: 'day14@warmup-gate.io', cached_stats: { health_score: 80, warmup_day: 14 } },
+          { status: 'active', mailbox_email: 'external@not-in-pool.io', cached_stats: { health_score: 99, warmup_day: 30 } },
+        ],
+      }),
+      { reset: true },
+    )
+
+    const first = (await adm.action('syncInboxKitPool', {})) as { syncedDomains: number; syncedMailboxes: number }
+    expect(first).toEqual({ syncedDomains: 1, syncedMailboxes: 3 })
+
+    const [healedCfg] = await adm.collection('providerConfig').list({ where: { scope: 'workspace' }, limit: 1 })
+    expect(healedCfg?.inboxkitWorkspaceId).toBe('ws_healed_1')
+
+    const doms = await op.collection('domains').list({ where: { hostname: { in: ['warmup-gate.io', 'refunded-dom.io', 'not-conn-dom.io'] } } })
+    expect(doms.map((d) => d.hostname)).toEqual(['warmup-gate.io'])
+
+    const pool = await adm.collection('mailboxes').list({
+      where: {
+        address: {
+          in: [
+            'prewarmed@warmup-gate.io',
+            'day5@warmup-gate.io',
+            'day14@warmup-gate.io',
+            'ghost@warmup-gate.io',
+            'external@not-in-pool.io',
+          ],
+        },
+      },
+    })
+    const prewarmed = pool.find((m) => m.address === 'prewarmed@warmup-gate.io')!
+    const day5 = pool.find((m) => m.address === 'day5@warmup-gate.io')!
+    const day14 = pool.find((m) => m.address === 'day14@warmup-gate.io')!
+    expect(prewarmed.warmupScore ?? null).toBeNull()
+    expect(prewarmed.status).toBe('warming')
+    expect(day5.warmupScore).toBe(95)
+    expect(day5.status).toBe('warming')
+    expect(day14.warmupScore).toBe(80)
+    expect(day14.status).toBe('active')
+    expect(pool.some((m) => m.address === 'ghost@warmup-gate.io')).toBe(false)
+    expect(pool.some((m) => m.address === 'external@not-in-pool.io')).toBe(false)
+
+    // Known active mailbox reported as cancelled on the next sync transitions to paused with a short lastError.
+    await adm.http.script(
+      inboxkitScript({
+        workspaces: [{ uid: 'ws_healed_1', name: 'Healed Workspace' }],
+        domains: [{ uid: 'd_warm', name: 'warmup-gate.io', status: 'active' }],
+        mailboxes: [
+          { uid: 'm_ready', domain_name: 'warmup-gate.io', username: 'day14', first_name: 'Day', last_name: 'Fourteen', platform: 'GOOGLE', status: 'cancelled' },
+        ],
+        warmup: [],
+      }),
+      { reset: true },
+    )
+    await adm.action('syncInboxKitPool', {})
+    const paused = await adm.collection('mailboxes').get(day14.id)
+    expect(paused?.status).toBe('paused')
+    expect(paused?.lastError).toMatch(/cancelled/i)
+
+    // Failing InboxKit OAuth initiation rejects BEFORE storing credentials and truncates upstream message to <= 200 chars.
+    const longReason = `client_id invalid: ${'x'.repeat(260)}`
+    await adm.http.script(
+      [{ match: '/api/mailboxes/client-id-request/initiate', status: 400, body: JSON.stringify({ error: true, message: longReason }) }],
+      { reset: true },
+    )
+    await expect(
+      adm.action('initiateMailboxOAuth', {
+        mailbox: prewarmed.id,
+        oauthClientId: 'bad-client-id',
+        oauthRefreshToken: 'should-not-store',
+      }),
+    ).rejects.toThrow(/400: client_id invalid:/)
+    const untouched = await adm.collection('mailboxes').get(prewarmed.id)
+    expect(untouched?.oauthStatus).toBe('unconfigured')
+    expect(untouched?.oauthClientId ?? null).toBeNull()
+    expect(untouched?.oauthRefreshToken ?? null).toBeNull()
+
+    // Hand-pasted mailbox (no inboxkitMailboxId) NEVER calls InboxKit during initiateMailboxOAuth.
+    await adm.action('addMailboxes', {
+      list: 'pasted-only@manual-send.io, Pasted Only',
+      provider: 'GOOGLE',
+      startSending: false,
+    })
+    const [pastedBox] = await adm.collection('mailboxes').list({ where: { address: 'pasted-only@manual-send.io' }, limit: 1 })
+    expect(pastedBox?.inboxkitMailboxId ?? null).toBeNull()
+    // Script a 500 on client-id-request: if Outreach called InboxKit, this would throw.
+    await adm.http.script(
+      [{ match: '/api/mailboxes/client-id-request/initiate', status: 500, body: JSON.stringify({ error: true, message: 'must not be called' }) }],
+      { reset: true },
+    )
+    const manualOAuth = await adm.action('initiateMailboxOAuth', {
+      mailbox: pastedBox!.id,
+      oauthClientId: 'manual-google-client.apps.googleusercontent.com',
+      oauthRefreshToken: '1//manual-token',
+    })
+    expect(manualOAuth).toEqual({
+      mailboxId: pastedBox!.id,
+      oauthStatus: 'connected',
+      initiatedViaInboxKit: false,
+    })
   })
 })

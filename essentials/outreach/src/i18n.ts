@@ -213,7 +213,14 @@ const en = {
   synced: 'Synced from InboxKit',
   domainsTitle: 'Sending domains',
   domainsEmpty: 'No sending domains yet. Cold emails go from their own domains so your main domain stays clean; add mailboxes or sync them from InboxKit.',
-  domainLine: (health: number, spf: boolean, dkim: boolean, dmarc: boolean) => `Health ${health} · SPF ${spf ? '✓' : '…'} · DKIM ${dkim ? '✓' : '…'} · DMARC ${dmarc ? '✓' : '…'}`,
+  domainLine: (health: number | null, spf: boolean | null, dkim: boolean | null, dmarc: boolean | null) => {
+    const parts: string[] = []
+    if (typeof health === 'number') parts.push(`Health ${health}`)
+    if (typeof spf === 'boolean') parts.push(`SPF ${spf ? '✓' : '…'}`)
+    if (typeof dkim === 'boolean') parts.push(`DKIM ${dkim ? '✓' : '…'}`)
+    if (typeof dmarc === 'boolean') parts.push(`DMARC ${dmarc ? '✓' : '…'}`)
+    return parts.length > 0 ? parts.join(' · ') : 'Health and DNS not reported'
+  },
   domainStates: { provisioning: 'Being set up', warming: 'Warming up', ready: 'Ready', quarantined: 'Quarantined' },
   mailboxStates: { warming: 'Warming up', active: 'Sending', paused: 'Paused', quarantined: 'Quarantined' },
   connection: 'Connection',
@@ -233,8 +240,10 @@ const en = {
   autopilotSaved: (on: boolean): string => (on ? 'Automatic sending is on' : 'Automatic sending is off'),
   inboxkitTitle: 'InboxKit connection',
   inboxkitWorkspace: 'InboxKit workspace ID',
+  inboxkitWorkspaceHint: 'Found automatically once the key is connected; only needed if you have several workspaces',
   inboxkitUrl: 'InboxKit address',
-  inboxkitKeyNote: 'API keys live only in workspace REST API connections (auth style bearer). Connect via the assistant’s secure key card or Settings → Connections → REST API, grant it to Outreach, and approve the origin under Admin → Outgoing requests.',
+  inboxkitKeyNote: 'API keys live only in workspace REST API connections (base URL https://api.inboxkit.com/v1, auth style bearer, test path /api/workspaces/list). Connect via the assistant’s secure key card or Settings → Connections → REST API, grant it to Outreach, and approve the origin under Admin → Outgoing requests.',
+  inboxkitTestPath: 'Test path',
   inboxkitAuthStyle: 'Auth style',
   inboxkitOriginRequested: 'Origin requested',
   inboxkitConnectionGranted: 'Connection given to Outreach',
@@ -490,7 +499,14 @@ const de: Strings = {
   synced: 'Aus InboxKit abgeglichen',
   domainsTitle: 'Versanddomains',
   domainsEmpty: 'Noch keine Versanddomains. Kalte E-Mails gehen über eigene Domains, damit deine Hauptdomain sauber bleibt; füge Postfächer hinzu oder gleiche sie aus InboxKit ab.',
-  domainLine: (health: number, spf: boolean, dkim: boolean, dmarc: boolean) => `Zustand ${health} · SPF ${spf ? '✓' : '…'} · DKIM ${dkim ? '✓' : '…'} · DMARC ${dmarc ? '✓' : '…'}`,
+  domainLine: (health: number | null, spf: boolean | null, dkim: boolean | null, dmarc: boolean | null) => {
+    const parts: string[] = []
+    if (typeof health === 'number') parts.push(`Zustand ${health}`)
+    if (typeof spf === 'boolean') parts.push(`SPF ${spf ? '✓' : '…'}`)
+    if (typeof dkim === 'boolean') parts.push(`DKIM ${dkim ? '✓' : '…'}`)
+    if (typeof dmarc === 'boolean') parts.push(`DMARC ${dmarc ? '✓' : '…'}`)
+    return parts.length > 0 ? parts.join(' · ') : 'Zustand und DNS nicht gemeldet'
+  },
   domainStates: { provisioning: 'Wird eingerichtet', warming: 'Wärmt sich auf', ready: 'Bereit', quarantined: 'In Quarantäne' },
   mailboxStates: { warming: 'Wärmt sich auf', active: 'Sendet', paused: 'Pausiert', quarantined: 'In Quarantäne' },
   connection: 'Verbindung',
@@ -510,8 +526,10 @@ const de: Strings = {
   autopilotSaved: (on: boolean) => (on ? 'Automatischer Versand ist an' : 'Automatischer Versand ist aus'),
   inboxkitTitle: 'InboxKit-Verbindung',
   inboxkitWorkspace: 'InboxKit-Workspace-ID',
+  inboxkitWorkspaceHint: 'Wird automatisch gefunden, sobald der Schlüssel verbunden ist; nur nötig, wenn du mehrere Workspaces hast',
   inboxkitUrl: 'InboxKit-Adresse',
-  inboxkitKeyNote: 'API-Schlüssel liegen nur in Workspace-REST-API-Verbindungen (Authentifizierung: bearer). Verbinde InboxKit über die Schlüsselkarte im Assistenten oder Einstellungen → Verbindungen → REST-API, gib sie für Outreach frei und lass das Ziel unter Admin → Ausgehende Anfragen freigeben.',
+  inboxkitKeyNote: 'API-Schlüssel liegen nur in Workspace-REST-API-Verbindungen (Basis-URL https://api.inboxkit.com/v1, Authentifizierung: bearer, Testpfad /api/workspaces/list). Verbinde InboxKit über die Schlüsselkarte im Assistenten oder Einstellungen → Verbindungen → REST-API, gib sie für Outreach frei und lass das Ziel unter Admin → Ausgehende Anfragen freigeben.',
+  inboxkitTestPath: 'Testpfad',
   inboxkitAuthStyle: 'Authentifizierung',
   inboxkitOriginRequested: 'Ziel angefragt',
   inboxkitConnectionGranted: 'Verbindung für Outreach freigegeben',
@@ -765,7 +783,14 @@ const pl: Strings = {
   synced: 'Zsynchronizowano z InboxKit',
   domainsTitle: 'Domeny wysyłkowe',
   domainsEmpty: 'Brak domen wysyłkowych. Zimne e-maile wychodzą z osobnych domen, żeby główna domena pozostała czysta; dodaj skrzynki lub zsynchronizuj je z InboxKit.',
-  domainLine: (health: number, spf: boolean, dkim: boolean, dmarc: boolean) => `Kondycja ${health} · SPF ${spf ? '✓' : '…'} · DKIM ${dkim ? '✓' : '…'} · DMARC ${dmarc ? '✓' : '…'}`,
+  domainLine: (health: number | null, spf: boolean | null, dkim: boolean | null, dmarc: boolean | null) => {
+    const parts: string[] = []
+    if (typeof health === 'number') parts.push(`Kondycja ${health}`)
+    if (typeof spf === 'boolean') parts.push(`SPF ${spf ? '✓' : '…'}`)
+    if (typeof dkim === 'boolean') parts.push(`DKIM ${dkim ? '✓' : '…'}`)
+    if (typeof dmarc === 'boolean') parts.push(`DMARC ${dmarc ? '✓' : '…'}`)
+    return parts.length > 0 ? parts.join(' · ') : 'Brak danych o kondycji i DNS'
+  },
   domainStates: { provisioning: 'W konfiguracji', warming: 'Rozgrzewa się', ready: 'Gotowa', quarantined: 'W kwarantannie' },
   mailboxStates: { warming: 'Rozgrzewa się', active: 'Wysyła', paused: 'Wstrzymana', quarantined: 'W kwarantannie' },
   connection: 'Połączenie',
@@ -785,8 +810,10 @@ const pl: Strings = {
   autopilotSaved: (on: boolean) => (on ? 'Automatyczna wysyłka jest włączona' : 'Automatyczna wysyłka jest wyłączona'),
   inboxkitTitle: 'Połączenie z InboxKit',
   inboxkitWorkspace: 'Identyfikator przestrzeni InboxKit',
+  inboxkitWorkspaceHint: 'Wykrywany automatycznie po podłączeniu klucza; potrzebny tylko przy wielu przestrzeniach roboczych',
   inboxkitUrl: 'Adres InboxKit',
-  inboxkitKeyNote: 'Klucze API są przechowywane wyłącznie w połączeniach REST API przestrzeni roboczej (uwierzytelnianie: bearer). Połącz InboxKit kartą klucza w czacie asystenta lub w Ustawienia → Połączenia → REST API, udostępnij dla Outreach i zatwierdź adres w Admin → Żądania wychodzące.',
+  inboxkitKeyNote: 'Klucze API są przechowywane wyłącznie w połączeniach REST API przestrzeni roboczej (adres bazowy https://api.inboxkit.com/v1, uwierzytelnianie: bearer, ścieżka testowa /api/workspaces/list). Połącz InboxKit kartą klucza w czacie asystenta lub w Ustawienia → Połączenia → REST API, udostępnij dla Outreach i zatwierdź adres w Admin → Żądania wychodzące.',
+  inboxkitTestPath: 'Ścieżka testowa',
   inboxkitAuthStyle: 'Uwierzytelnianie',
   inboxkitOriginRequested: 'Poproszono o adres',
   inboxkitConnectionGranted: 'Połączenie udostępnione dla Outreach',
@@ -1040,7 +1067,14 @@ const nb: Strings = {
   synced: 'Synkronisert fra InboxKit',
   domainsTitle: 'Sendedomener',
   domainsEmpty: 'Ingen sendedomener ennå. Kalde e-poster går fra egne domener så hoveddomenet ditt holdes rent; legg til postbokser eller synkroniser dem fra InboxKit.',
-  domainLine: (health: number, spf: boolean, dkim: boolean, dmarc: boolean) => `Helse ${health} · SPF ${spf ? '✓' : '…'} · DKIM ${dkim ? '✓' : '…'} · DMARC ${dmarc ? '✓' : '…'}`,
+  domainLine: (health: number | null, spf: boolean | null, dkim: boolean | null, dmarc: boolean | null) => {
+    const parts: string[] = []
+    if (typeof health === 'number') parts.push(`Helse ${health}`)
+    if (typeof spf === 'boolean') parts.push(`SPF ${spf ? '✓' : '…'}`)
+    if (typeof dkim === 'boolean') parts.push(`DKIM ${dkim ? '✓' : '…'}`)
+    if (typeof dmarc === 'boolean') parts.push(`DMARC ${dmarc ? '✓' : '…'}`)
+    return parts.length > 0 ? parts.join(' · ') : 'Helse og DNS ikke rapportert'
+  },
   domainStates: { provisioning: 'Settes opp', warming: 'Varmes opp', ready: 'Klar', quarantined: 'I karantene' },
   mailboxStates: { warming: 'Varmes opp', active: 'Sender', paused: 'På pause', quarantined: 'I karantene' },
   connection: 'Tilkobling',
@@ -1060,8 +1094,10 @@ const nb: Strings = {
   autopilotSaved: (on: boolean) => (on ? 'Automatisk sending er på' : 'Automatisk sending er av'),
   inboxkitTitle: 'InboxKit-tilkobling',
   inboxkitWorkspace: 'InboxKit-arbeidsområde-ID',
+  inboxkitWorkspaceHint: 'Finnes automatisk når nøkkelen er koblet til; trengs bare hvis du har flere arbeidsområder',
   inboxkitUrl: 'InboxKit-adresse',
-  inboxkitKeyNote: 'API-nøkler lagres kun i arbeidsområdets REST API-tilkoblinger (autentisering: bearer). Koble til via nøkkelkortet i assistenten eller Innstillinger → Tilkoblinger → REST API, gi den til Outreach og godkjenn adressen under Admin → Utgående forespørsler.',
+  inboxkitKeyNote: 'API-nøkler lagres kun i arbeidsområdets REST API-tilkoblinger (base-URL https://api.inboxkit.com/v1, autentisering: bearer, teststi /api/workspaces/list). Koble til via nøkkelkortet i assistenten eller Innstillinger → Tilkoblinger → REST API, gi den til Outreach og godkjenn adressen under Admin → Utgående forespørsler.',
+  inboxkitTestPath: 'Teststi',
   inboxkitAuthStyle: 'Autentisering',
   inboxkitOriginRequested: 'Adresse forespurt',
   inboxkitConnectionGranted: 'Tilkobling gitt til Outreach',
