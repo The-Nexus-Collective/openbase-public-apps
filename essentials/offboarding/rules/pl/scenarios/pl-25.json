@@ -1,0 +1,13 @@
+{
+  "id": "pl-25",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "A notice needs the written form: paper",
+  "fn": "formOf",
+  "facts": {},
+  "input": {
+    "document": "dismissal"
+  },
+  "expect": "paper"
+}

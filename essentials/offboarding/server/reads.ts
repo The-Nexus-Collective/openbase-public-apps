@@ -177,19 +177,27 @@ const csvCell = (v: unknown) => {
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
+/** Rows as CSV text, every row. */
+export function csvOf(rows: unknown[][]): string {
+  return rows.map((r) => r.map(csvCell).join(',') + '\n').join('')
+}
+
 export const exportRuns = defineAction(
   app,
   {
     title: 'Export offboardings',
-    description: 'The offboardings the caller may see as CSV: name, exit, last working day, state, steps, done or skipped, late (§8). HR (offboarding).',
+    description: 'The offboardings the caller may see as a CSV file only they read, kept for a day: name, exit, last working day, state, steps, done or skipped, late (§8). HR (offboarding).',
     api: true,
-    effect: 'read',
+    effect: 'write',
     input: { state: f.enum(['open', 'closed', 'cancelled'] as const) },
-    output: { csv: f.string({ required: true }) },
+    output: { id: f.string({ required: true }), file: f.json({ required: true, description: 'The CSV file with a header row and every run: { id, name, contentType, size }. Download it through the files API.' }), rows: f.number({ required: true }) },
   },
   async (input, ctx) => {
     const runs = await listAll(ctx, 'runs', input.state ? { state: input.state } : {})
     const rows = [['name', 'exit', 'lastWorkingDay', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r); return [v.name, v.exit, v.lastWorkingDay, v.state, v.total, v.finished, v.late] })]
-    return { csv: rows.map((r) => r.map(csvCell).join(',')).join('\n') + '\n' }
+    // A file, not text in the answer: every run goes in, however many there are.
+    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: 'offboardings.csv', contentType: 'text/csv' }, new TextEncoder().encode(csvOf(rows)))
+    const record = await ctx.db.collection('exports').insert({ file, rows: runs.length, requestedBy: ctx.user.id })
+    return { id: record.id, file, rows: runs.length }
   },
 )

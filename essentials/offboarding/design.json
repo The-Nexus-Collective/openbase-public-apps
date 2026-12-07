@@ -767,6 +767,39 @@
           "description": "In person, by post, to a person the leaver authorised, or electronically with proof of delivery (OP23, OP26)."
         }
       }
+    },
+    "exports": {
+      "label": "Exports",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "requestedBy",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "fields": {
+        "file": {
+          "type": "file",
+          "accept": [
+            "text/csv"
+          ],
+          "maxSizeMb": 50,
+          "label": "File"
+        },
+        "rows": {
+          "type": "number",
+          "label": "Rows"
+        },
+        "requestedBy": {
+          "type": "person",
+          "label": "Requested by"
+        }
+      }
     }
   },
   "roles": {
@@ -902,8 +935,8 @@
       "description": "The caller’s open steps and their own offboarding once released."
     },
     "exportRuns": {
-      "effect": "read",
-      "description": "The offboardings the caller may see as CSV."
+      "effect": "write",
+      "description": "The offboardings the caller may see as a CSV file only they read; every run, the file removed after a day."
     },
     "stopChecks": {
       "effect": "read",
@@ -960,6 +993,14 @@
     "askReference": {
       "effect": "write",
       "description": "Asks the References app for the final reference through reference@1 request, in HR’s own call; the step is done when it is issued. HR (offboarding) only."
+    },
+    "signTemplates": {
+      "effect": "read",
+      "description": "The signing app’s templates the caller may use, for a document-to-sign step. HR (offboarding) only."
+    },
+    "sendForSigning": {
+      "effect": "write",
+      "description": "Sends a document-to-sign step’s template filled with the exit’s values; the person leaving signs first; only once the run is shown to them; signed, it is filed and the step is done. Responsible people and HR."
     }
   },
   "contracts": {
@@ -990,6 +1031,9 @@
       },
       "reference@1": {
         "for": "asking References for the final reference at an exit (O27); its issued and cancelled events complete or reopen the reference step"
+      },
+      "signature-request@1": {
+        "for": "sending a document to sign (a hand-over protocol, a confirmation) from a template filled with the exit's values, as the person sending it, and hearing when it is signed, declined, cancelled or expired (O11); never a dismissal or termination agreement"
       }
     }
   },
@@ -1244,6 +1288,24 @@
         "seedCountryPack",
         "completeStep"
       ]
+    },
+    {
+      "id": "R29",
+      "text": "A document-to-sign step names its template and what it is; the country pack's form rule decides whether simple e-signing may carry it: a dismissal, a termination agreement, a job reference and a post-employment non-compete need paper and a handwritten signature and are never sent (O11, § 623 BGB, § 109 GewO with O25, art. 30, 101³ KP). Otherwise its template, filled with the exit's values, goes through the signing app as the sender, the person leaving signing first and only once the run is shown to them (O19); it is done only when everyone signed, the signed PDF then filed; declined, cancelled or expired, the step forgets it and HR is told.",
+      "enforcedBy": [
+        "sendForSigning",
+        "signTemplates",
+        "completeStep",
+        "saveStep"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "An export is a CSV file with every run the caller may see, never cut short. Only the person who asked reads it, and it goes for good a day later.",
+      "enforcedBy": [
+        "exportRuns",
+        "exports.access"
+      ]
     }
   ],
   "scenarios": [
@@ -1470,7 +1532,7 @@
       "expect": "refused",
       "given": "an open hidden run",
       "when": "HR, the manager, a colleague and the leaver list runs and open the person tab, the manager opens their tasks, HR releases the run, HR and the manager export",
-      "then": "only HR lists the run; the tab is empty for the others; the manager’s tasks show the hand-over; after the release the leaver sees their run in their tasks and the tab; HR’s export has its header and the person, the manager’s does not"
+      "then": "only HR lists the run; the tab is empty for the others; the manager’s tasks show the hand-over; after the release the leaver sees their run in their tasks and the tab; HR’s export is a file with its header, the person and a row for every run, the manager’s does not name the person and the manager cannot open HR’s; the daily run keeps an export younger than a day"
     },
     {
       "id": "S20",
@@ -1764,6 +1826,20 @@
       "then": "the step forgets the reference and HR is told; the ask answers not taken; the step is done with the text"
     },
     {
+      "id": "S43",
+      "rule": "R29",
+      "covers": [
+        "signTemplates",
+        "sendForSigning",
+        "completeStep",
+        "releaseRun"
+      ],
+      "expect": "refused",
+      "given": "a run with a hand-over protocol to sign from an OpenSignature template",
+      "when": "HR sends it before showing the run, shows it, a colleague sends it, HR sends it twice and completes the step by hand, the person declines, HR sends it again and everyone signs",
+      "then": "sending before the release, by the colleague, twice and completing by hand are refused; after the decline the step forgets it and HR is told; once signed the step is done"
+    },
+    {
       "id": "S45",
       "rule": "R12",
       "covers": [
@@ -1773,6 +1849,17 @@
       "given": "a run with two open steps",
       "when": "HR completes both at the same moment",
       "then": "the run is closed exactly once and no trigger run fails"
+    },
+    {
+      "id": "S46",
+      "rule": "R29",
+      "covers": [
+        "saveStep"
+      ],
+      "expect": "refused",
+      "given": "an OpenSignature template",
+      "when": "HR saves document-to-sign steps for a dismissal, a reference, a termination agreement and a non-compete, one without its kind of document, and one for a confirmation",
+      "then": "every one but the confirmation is refused, the paper documents naming that they are never sent for e-signing"
     },
     {
       "id": "S47",
@@ -1818,6 +1905,28 @@
       "given": "a run with one step just done and the others open",
       "when": "HR gives it another template while that step's trigger still counts the run",
       "then": "the new template's steps are written before the old open steps go, so the run never looks finished and stays open"
+    },
+    {
+      "id": "S51",
+      "rule": "R31",
+      "covers": [
+        "exportRuns"
+      ],
+      "expect": "allowed",
+      "given": "more open runs than fit in an action's answer",
+      "when": "HR exports the open runs",
+      "then": "HR gets a file with the header and a row for every run, and reads the export record"
+    },
+    {
+      "id": "S52",
+      "rule": "R31",
+      "covers": [
+        "exportRuns"
+      ],
+      "expect": "refused",
+      "given": "HR's export",
+      "when": "the manager looks for it",
+      "then": "the manager does not find HR's export; their own export does not name a person whose run they may not see"
     }
   ],
   "answers": {},

@@ -58,6 +58,19 @@ const documents = defineCollection({
   },
 })
 
+/** A CSV of the offboardings the person could see when they asked; only they read it, and it goes after a day. */
+const exports = defineCollection({
+  label: 'Exports',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'requestedBy', read: ['owner'], write: ['owner', 'app'] },
+  fields: {
+    file: f.file({ accept: ['text/csv'], maxSizeMb: 50, label: 'File' }),
+    rows: f.number({ label: 'Rows' }),
+    requestedBy: f.person({ label: 'Requested by' }),
+  },
+})
+
 export default defineApp({
   name: 'Offboarding',
   description:
@@ -70,9 +83,9 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (offboarding)', description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', default: 'admin' },
   },
-  collections: { ...engine, documents },
+  collections: { ...engine, documents, exports },
   contracts: {
-    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1', 'reference@1'],
+    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1', 'reference@1', 'signature-request@1'],
   },
   // A tab on HR Core's person page (ADR 0010) and a section of its navigation (ADR 0040).
   surfaces: { 'record:employee@1': { title: 'Offboarding' }, 'nav:employee@1': { title: 'Offboarding' } },

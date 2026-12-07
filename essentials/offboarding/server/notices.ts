@@ -149,9 +149,21 @@ export async function remindAll(ctx: Ctx, day = today()): Promise<number> {
   return sent
 }
 
-export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'Reminds people of steps due soon or overdue' }, async (_event, ctx) => {
+export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'Reminds people of steps due soon or overdue and removes exports older than a day' }, async (_event, ctx) => {
   await remindAll(ctx)
+  await dropExports(ctx)
 })
+
+/** Exports name leavers: each goes for good a day after it was made. Answers how many went. */
+export async function dropExports(ctx: Ctx, now = new Date()): Promise<number> {
+  const before = new Date(now.getTime() - 86_400_000).toISOString()
+  const old = (await listAll(ctx, 'exports')).filter((e) => e.createdAt < before)
+  for (const e of old) {
+    await ctx.db.collection('exports').delete(e.id)
+    await ctx.db.collection('exports').purge(e.id)
+  }
+  return old.length
+}
 
 /**
  * The Monday digest (§6, O14): each responsible person's open steps due this

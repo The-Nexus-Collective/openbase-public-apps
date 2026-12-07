@@ -1,0 +1,13 @@
+{
+  "id": "de-27",
+  "obligations": [
+    "OD18"
+  ],
+  "title": "A hand-over protocol may be signed simply",
+  "fn": "formOf",
+  "facts": {},
+  "input": {
+    "document": "handover"
+  },
+  "expect": "simple"
+}

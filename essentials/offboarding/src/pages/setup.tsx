@@ -4,6 +4,7 @@ import { Banner, Button, Checkbox, Dialog, EmptyState, Page, PeopleField, Sectio
 import app from '../../openbase.app'
 import { DEADLINE_UNITS, ITEM_TYPES, MAIL_MODES, type Deadline, type Item, type Mail, type Problem, type Responsible, type TemplateRule, type TemplateStep, type Texts } from '../../engine'
 import { ANCHORS, KINDS, LOCALES } from '../../shared/offboarding'
+import { SIGN_DOCUMENTS } from '../../rules/offboarding'
 import { problemKey, type Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
 
@@ -39,6 +40,20 @@ function Problems({ names }: { names: Map<string, string> }) {
 
 type StepDraft = { id?: string; kind: string; name: Texts; items: Item[]; mail: Mail | null }
 
+/** The OpenSignature template a document-to-sign step uses (O11); never for a dismissal or termination agreement (§ 623 BGB). */
+function SignTemplate({ value, what, onChange }: { value: string; what: string; onChange: (id: string, what: string) => void }) {
+  const { t } = useT()
+  const res = useReadAction<{ templates: { id: string; title: string }[]; available: boolean }>(app, 'signTemplates', {}, { collections: [] })
+  if (res.data && !res.data.available) return <Banner tone="warning">{t('noSigningApp')}</Banner>
+  return (
+    <Stack gap="xs">
+      <Select label={t('signTemplate')} value={value} options={(res.data?.templates ?? []).map((x) => ({ value: x.id, label: x.title }))} onChange={(id) => onChange(id, what)} />
+      <Select label={t('signDocument')} value={what} options={SIGN_DOCUMENTS.map((x) => ({ value: x, label: t(x === 'other' ? 'signDocumentOther' : (`signDocument_${x}` as Key)) }))} onChange={(w) => onChange(value, w)} />
+      <Text tone="muted">{t('signHint')}</Text>
+    </Stack>
+  )
+}
+
 function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveStep')
@@ -53,12 +68,19 @@ function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void 
       size="lg"
       title={d.id ? t('editStep') : t('newStep')}
       onClose={onClose}
-      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), kind: d.kind, name: d.name, items: d.items, mail: isMail ? mail : null }); onClose() })}>{t('save')}</Button>}
+      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), kind: d.kind, name: d.name, items: d.kind === 'sign' ? d.items.map((i) => (i.key === 'template' || i.key === 'documentType' ? { ...i, label: d.name } : i)) : d.items, mail: isMail ? mail : null }); onClose() })}>{t('save')}</Button>}
     >
       <Stack gap="sm">
         <LanguageSwitch value={lang} onChange={setLang} />
         <Select label={t('kind')} value={d.kind} options={KINDS.filter((k) => k !== 'legal' && k !== 'document' && k !== 'reference').map((k) => ({ value: k, label: t(`kind_${k}` as Key) }))} onChange={(kind) => setD({ ...d, kind })} />
         <TextField label={t('name')} value={d.name[lang] ?? ''} onChange={(v) => setD({ ...d, name: setText(d.name, lang, v) })} />
+        {d.kind === 'sign' && (
+          <SignTemplate
+            value={d.items.find((i) => i.key === 'template')?.target ?? ''}
+            what={d.items.find((i) => i.key === 'documentType')?.target ?? 'other'}
+            onChange={(target, what) => setD({ ...d, items: [{ key: 'template', type: 'document', label: d.name, target }, { key: 'documentType', type: 'document', label: d.name, target: what }] })}
+          />
+        )}
         {isMail && (
           <>
             <Select label={t('mailMode')} value={mail.mode} options={MAIL_MODES.map((m) => ({ value: m, label: t(`mailMode_${m}` as Key) }))} onChange={(m) => setD({ ...d, mail: { ...mail, mode: m as Mail['mode'] } })} />

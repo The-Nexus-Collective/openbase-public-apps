@@ -6,7 +6,8 @@
     "functions": [
       "claimEnd",
       "applies",
-      "deadlineOf"
+      "deadlineOf",
+      "formOf"
     ]
   },
   {
@@ -85,6 +86,14 @@
     "functions": [
       "applies",
       "deadlineOf"
+    ]
+  },
+  {
+    "id": "OD23",
+    "title": "Job reference: written form; electronic only with consent and a qualified signature",
+    "carriedBy": "pack",
+    "functions": [
+      "formOf"
     ]
   }
 ]

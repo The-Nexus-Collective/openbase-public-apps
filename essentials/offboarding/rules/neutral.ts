@@ -1,5 +1,5 @@
 import { NEUTRAL_BASE } from './core'
-import type { OffboardingPack } from './offboarding'
+import { PAPER_EVERYWHERE, type OffboardingPack } from './offboarding'
 
 /** A legal entity in a country without a pack: no stop checks; HR sees that no country rules apply. */
 export const neutralPack: OffboardingPack = {
@@ -11,6 +11,7 @@ export const neutralPack: OffboardingPack = {
   steps: [],
   handovers: [],
   noticePeriod: () => null,
+  formOf: (document) => (PAPER_EVERYWHERE.includes(document) ? 'paper' : 'simple'),
   deadlineOf: () => ({ anchor: 'exit', offset: 0, unit: 'days' }),
   applies: () => false,
 }

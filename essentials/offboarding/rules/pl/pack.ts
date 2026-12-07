@@ -179,6 +179,9 @@ export const plPack: OffboardingPack = {
   steps: STEPS,
   handovers: HANDOVERS,
   noticePeriod,
+  // Art. 30 § 3 KP (notice and termination in writing), art. 101³ KP (non-compete in writing, else void); a
+  // reference or opinia on paper (O25); simple e-signing never meets the written form of art. 78 KC.
+  formOf: (document) => (['dismissal', 'terminationAgreement', 'reference', 'nonCompete'].includes(document) ? 'paper' : 'simple'),
   ...packFunctions(values),
   computed({ start, exit, filedReported }) {
     // 1999–2018: 50 years unless the employer filed the ZUS OSW statement and RIA reports; not known, HR decides.

@@ -34,7 +34,8 @@ direction words (`shared/offboarding.ts`):
 
 - **Offboardings** (`/`, `/runs`, HR (offboarding)): every run with its exit
   date, whether it is shown to the person, progress and late steps, by state,
-  with a CSV export.
+  with a CSV export: a file with every run the reader may see, which only
+  they read and which goes a day later (`exports`).
 - **An offboarding** (`/runs/:id`): its steps with due day, status and who is
   responsible; whether the dismissal may be sent (blocking steps still open);
   showing it to the person; the day of the notice; closing (open legal steps

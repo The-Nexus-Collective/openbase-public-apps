@@ -1,0 +1,13 @@
+{
+  "id": "de-25",
+  "obligations": [
+    "OD18"
+  ],
+  "title": "A termination agreement needs paper too",
+  "fn": "formOf",
+  "facts": {},
+  "input": {
+    "document": "terminationAgreement"
+  },
+  "expect": "paper"
+}

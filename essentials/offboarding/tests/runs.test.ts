@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { csvOf } from '../server/reads'
 import { all, as, day, exitTemplate, hr, hrCore, people, settle, unique } from './helpers'
 
 type StepView = { id: string; key: string; state: string; status: string; due: string | null; people: string[]; legal: string | null; blocks: boolean; answers: Record<string, unknown>; own: boolean }
@@ -186,10 +187,38 @@ describe('runs (O7, O8, O9, O19)', () => {
     await hr.action('releaseRun', { run: run.id })
     expect((await as('employee').action<{ own: RunView[] }>('myTasks', {})).own.map((r) => r.id)).toContain(run.id)
     expect((await as('employee').action<{ items: Detail[] }>('runsOf', { employee: run.employee })).items.map((i) => i.run.id)).toEqual([run.id])
-    const csv = await hr.action<{ csv: string }>('exportRuns', { state: 'open' })
-    expect(csv.csv.split('\n')[0]).toBe('name,exit,lastWorkingDay,state,steps,finished,late')
-    expect(csv.csv).toContain('Leaver0 Person')
-    expect((await as('manager').action<{ csv: string }>('exportRuns', { state: 'open' })).csv).not.toContain('Leaver0 Person')
+    const csv = await hr.action<{ file: { id: string } }>('exportRuns', { state: 'open' })
+    expect(await (await hr.files.download(csv.file.id)).text()).toContain('Leaver0 Person')
+  })
+
+  it('[S51] [S52] an export is a file with every run the caller may see, read only by the person who asked, kept a day', async () => {
+    const core = await hrCore(Array.from({ length: 3 }, (_, i) => ({ exit: day(30 + i) })))
+    const t = await exitTemplate({ legalEntity: core.de })
+    await hr.action('startOffboardings', { employments: core.refs, template: t.template })
+    await settle()
+    const out = await hr.action<{ id: string; file: { id: string; name: string; contentType: string }; rows: number }>('exportRuns', { state: 'open' })
+    expect(out.file).toMatchObject({ name: 'offboardings.csv', contentType: 'text/csv' })
+    const open = await hr.collection('runs').list({ where: { state: 'open' }, limit: 500 })
+    expect(out.rows).toBeGreaterThanOrEqual(Math.min(open.length, 500))
+    const text = await (await hr.files.download(out.file.id)).text()
+    expect(text.split('\n')[0]).toBe('name,exit,lastWorkingDay,state,steps,finished,late')
+    expect(text.trim().split('\n')).toHaveLength(out.rows + 1)
+    for (const i of [0, 1, 2]) expect(text).toContain(`Leaver${i} Person`)
+    expect(await hr.collection('exports').get(out.id)).toMatchObject({ requestedBy: people.admin.id, rows: out.rows })
+    expect(await as('manager').collection('exports').get(out.id).catch(() => null)).toBeNull()
+    const theirs = await as('manager').action<{ file: { id: string } }>('exportRuns', { state: 'open' })
+    expect(await (await as('manager').files.download(theirs.file.id)).text()).not.toContain('Leaver0 Person')
+    await hr.triggers.fire('daily')
+    await settle()
+    expect(await hr.collection('exports').get(out.id)).not.toBeNull()
+  })
+
+  it('the export writes every row, and a cell a spreadsheet would run stays text', () => {
+    const rows = [['name', 'exit'], ...Array.from({ length: 5000 }, (_, i) => [`Person ${i}`, '2027-01-31'])]
+    const csv = csvOf(rows)
+    expect(csv.length).toBeGreaterThan(100_000)
+    expect(csv.trim().split('\n')).toHaveLength(5001)
+    expect(csvOf([['=SUM(A1)', 'a,b']])).toBe(`'=SUM(A1),"a,b"\n`)
   })
 
   it('[S20] answers are saved before completing, uploads land only in an upload item, and a step is read by its responsible people', async () => {

@@ -118,6 +118,17 @@ export type LegalStep = {
 /** A step a pack adds that is no legal duty of Offboarding itself: hand-overs to Payroll data. Not required in templates. */
 export type Handover = Omit<LegalStep, 'obligation' | 'when' | 'form'> & { obligations: readonly string[]; /** A step kind of the app other than general, e.g. `reference`. */ kind?: 'reference' }
 
+/** What a document to sign is (O11): the pack's form rule says whether simple e-signing may carry it. */
+export const SIGN_DOCUMENTS = ['dismissal', 'terminationAgreement', 'reference', 'nonCompete', 'handover', 'confirmation', 'other'] as const
+export type SignDocument = (typeof SIGN_DOCUMENTS)[number]
+
+/**
+ * The form a document needs (country-rule-packs: form rules): `paper`, printed and signed by hand; `text`, text
+ * form with a receipt request; `simple`, a simple electronic signature is enough. Qualified signatures are
+ * postponed (Till, 2026-12-01), so nothing needs `qualified` here yet.
+ */
+export type Form = 'paper' | 'text' | 'simple'
+
 /** A notice period and the day it ends (Poland, OP20). */
 export type NoticePeriod = { n: number; unit: 'workingDays' | 'weeks' | 'months'; end: Day }
 
@@ -133,6 +144,8 @@ export type OffboardingPack = PackBase & {
    * § 622 BGB is HR Core's exit dialog) or a fact is missing. `served` is the start of the counted service.
    */
   noticePeriod(input: { contractKind: string | null; served: Day; trialEnd: Day | null; on: Day }): NoticePeriod | null
+  /** The form a document needs in this country (O11); only `simple` may go to e-signing. */
+  formOf(document: SignDocument): Form
   /** The exit documents of the country (DE leave certificate; PL work certificate and retention notice). */
   documents: readonly ExitDocument[]
   /** Values a document computes on the day it is drawn, e.g. the end of the retention period (OP26); empty where none. */
@@ -184,3 +197,10 @@ export const COMMON_STEPS: readonly Handover[] = [
   { code: 'common.reference', kind: 'reference', obligations: [], items: [{ key: 'text', type: 'textField' }, { key: 'handedOver', type: 'checkbox' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'exit', offset: 0, unit: 'days' } },
   { code: 'common.exitInterview', obligations: [], items: [{ key: 'heldOn', type: 'date', required: true }, { key: 'note', type: 'textField' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'lastWorkingDay', offset: -5, unit: 'workingDays' } },
 ]
+
+/**
+ * Forms no country relaxes: a dismissal, a termination agreement, a job reference and a post-employment non-compete
+ * need a handwritten signature on paper in Germany and Poland; elsewhere they stay on paper until a pack says
+ * otherwise. Everything else may be signed simply.
+ */
+export const PAPER_EVERYWHERE: readonly SignDocument[] = ['dismissal', 'terminationAgreement', 'reference', 'nonCompete']

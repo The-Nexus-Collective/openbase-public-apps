@@ -16,12 +16,13 @@ const scenariosOf = (cc: string): Scenario[] =>
     .map(([, s]) => s)
 
 const OBLIGATIONS: Record<string, Obligation[]> = { de: deObligations as Obligation[], pl: plObligations as Obligation[] }
-const FUNCTIONS = ['stopChecks', 'claimEnd', 'documents', 'computed', 'applies', 'deadlineOf', 'noticePeriod']
+const FUNCTIONS = ['stopChecks', 'claimEnd', 'documents', 'computed', 'applies', 'deadlineOf', 'noticePeriod', 'formOf']
 
 /** Calls the scenario's function with its input, as the app does when HR checks or records a dismissal. */
 function run(pack: OffboardingPack, s: Scenario): unknown {
   if (s.fn === 'stopChecks') return pack.stopChecks(s.input as Parameters<OffboardingPack['stopChecks']>[0])
   if (s.fn === 'claimEnd') return pack.claimEnd((s.input as { deliveredOn: string }).deliveredOn)
+  if (s.fn === 'formOf') return pack.formOf((s.input as { document: Parameters<OffboardingPack['formOf']>[0] }).document)
   if (s.fn === 'noticePeriod') return pack.noticePeriod(s.input as Parameters<OffboardingPack['noticePeriod']>[0])
   if (s.fn === 'applies' || s.fn === 'deadlineOf') {
     const input = s.input as { step: string; on?: string; facts?: ExitFacts }

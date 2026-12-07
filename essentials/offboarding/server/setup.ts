@@ -24,6 +24,9 @@ import { ANCHORS, EXTRA_ROLES, KINDS, LOCALES, PLACEHOLDERS, type Kind } from '.
 import { strings } from '../shared/strings'
 import { conflict, invalid, isHr, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
 import { packsMissing, requiredFor } from './packs'
+import { neutralPack } from '../rules/neutral'
+import { SIGN_DOCUMENTS, type SignDocument } from '../rules/offboarding'
+import { PACKS } from '../rules/registry'
 
 /** Kinds HR may create; legal steps come only from a country pack (O10), exit documents and the reference step from the app (O12, O27). */
 const OWN_KINDS = KINDS.filter((k) => k !== 'legal' && k !== 'document' && k !== 'reference') as [Kind, ...Kind[]]
@@ -104,6 +107,15 @@ export const saveStep = defineAction(
     const mail = parseMail(input.mail, 'mail', EXTRA_ROLES)
     const issues = [...name.issues, ...items.issues, ...mail.issues]
     if (input.kind === 'mail' && !mail.value && !mail.issues.length) issues.push('mail: a mail step needs its mode, subject, body and recipients')
+    if (input.kind === 'sign') {
+      // O11, the packs' form rules: a document to sign names its template and what it is; one that needs paper in
+      // every country (a dismissal, a termination agreement, a reference, a non-compete) is never e-signed.
+      const template = items.value.find((i) => i.key === 'template' && i.type === 'document')?.target
+      const what = items.value.find((i) => i.key === 'documentType' && i.type === 'document')?.target as SignDocument | undefined
+      if (!template) issues.push('items: a "template" document item naming the template to sign')
+      if (!what || !(SIGN_DOCUMENTS as readonly string[]).includes(what)) issues.push(`items: a "documentType" document item, one of ${SIGN_DOCUMENTS.join(', ')}`)
+      else if ([...Object.values(PACKS), neutralPack].every((p) => p.formOf(what) !== 'simple')) issues.push(`documentType: a ${what} needs paper and a handwritten signature; it is never sent for e-signing (print it, sign it, upload the scan into a general step)`)
+    }
     if (issues.length) throw invalid('The step is incomplete', issues)
     const data = { kind: input.kind, name: name.value, items: items.value, mail: mail.value }
     const rows = ctx.db.collection('library')

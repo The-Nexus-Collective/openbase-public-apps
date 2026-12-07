@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Checkbox, Dialog, EmptyState, Page, Progress, Section, SegmentedControl, Stack, Table, Text, TextField, saveFileDialog, useNavigate } from '@openbase/app-sdk/ui'
+import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
@@ -15,7 +16,7 @@ export function RunsPage() {
   const [state, setState] = useState<'open' | 'closed' | 'cancelled'>('open')
   const [lateOnly, setLateOnly] = useState(false)
   const res = useReadAction<{ items: RunView[]; hr: boolean }>(app, 'listRuns', { state, ...(lateOnly ? { late: true } : {}) }, { collections: ['runs'] })
-  const exporter = useAction<{ csv: string }>(app, 'exportRuns')
+  const exporter = useAction<{ file: FileRef; rows: number }>(app, 'exportRuns')
   const client = useClient(app)
   const runs = res.data?.items ?? []
   return (
@@ -31,7 +32,7 @@ export function RunsPage() {
               void attempt(t, async () => {
                 const out = await exporter.run({ state })
                 const target = out ? await saveFileDialog({ name: 'offboardings.csv' }) : null
-                if (out && target) await client.files.save(new Blob([out.csv], { type: 'text/csv;charset=utf-8' }), target)
+                if (out && target) await client.files.save(await client.files.download(out.file.id), target)
               })
             }
           >

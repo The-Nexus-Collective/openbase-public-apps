@@ -94,5 +94,8 @@ export const dePack: OffboardingPack = {
   handovers: HANDOVERS,
   // § 622 BGB: HR Core's exit dialog shows the earliest end for German employments.
   noticePeriod: () => null,
+  // § 623 BGB (dismissal, termination agreement), § 109 GewO with O25 (reference on paper while qualified signatures
+  // are postponed), § 110 GewO with § 74 HGB (post-employment non-compete): paper; the rest may be signed simply.
+  formOf: (document) => (['dismissal', 'terminationAgreement', 'reference', 'nonCompete'].includes(document) ? 'paper' : 'simple'),
   ...packFunctions(values),
 }

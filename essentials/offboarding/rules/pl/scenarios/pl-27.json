@@ -1,0 +1,13 @@
+{
+  "id": "pl-27",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "A confirmation may be signed simply",
+  "fn": "formOf",
+  "facts": {},
+  "input": {
+    "document": "confirmation"
+  },
+  "expect": "simple"
+}

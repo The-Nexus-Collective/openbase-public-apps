@@ -1,0 +1,13 @@
+{
+  "id": "de-24",
+  "obligations": [
+    "OD18"
+  ],
+  "title": "A dismissal is never sent for e-signing: paper with a handwritten signature",
+  "fn": "formOf",
+  "facts": {},
+  "input": {
+    "document": "dismissal"
+  },
+  "expect": "paper"
+}

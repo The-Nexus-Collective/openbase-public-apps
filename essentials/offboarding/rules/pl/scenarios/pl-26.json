@@ -1,0 +1,13 @@
+{
+  "id": "pl-26",
+  "obligations": [
+    "OP28"
+  ],
+  "title": "A non-compete after the employment is void without the written form",
+  "fn": "formOf",
+  "facts": {},
+  "input": {
+    "document": "nonCompete"
+  },
+  "expect": "paper"
+}

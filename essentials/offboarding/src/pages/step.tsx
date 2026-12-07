@@ -54,6 +54,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
   const send = useAction(app, 'sendMail')
   const upload = useAction(app, 'attachUpload')
   const askRef = useAction<{ asked: boolean }>(app, 'askReference')
+  const sign = useAction(app, 'sendForSigning')
   const { hr } = useAccess()
   const [draft, setDraft] = useState<Record<string, string | boolean | null>>({})
   const step = res.data?.step
@@ -77,6 +78,15 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason}</Banner>}
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
         {step.kind === 'document' && hr && <DocumentPanel step={step.id} />}
+        {step.kind === 'sign' && !locked && (
+          step.answers.signing ? (
+            <Banner tone="info">{t('outForSigning')}</Banner>
+          ) : (
+            <Stack direction="horizontal" gap="sm">
+              <Button variant="primary" onPress={() => void attempt(t, () => sign.run({ step: step.id }))}>{t('sendForSigning')}</Button>
+            </Stack>
+          )
+        )}
         {step.kind === 'reference' && hr && !locked && (
           step.answers.reference ? (
             <Banner tone="info">{t('referenceAsked')}</Banner>
@@ -98,7 +108,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
             onUpload={(file) => void attempt(t, () => upload.run({ step: step.id, item: item.key, file }))}
           />
         ))}
-        {!locked && step.kind !== 'document' && (
+        {!locked && step.kind !== 'document' && step.kind !== 'sign' && (
           <Stack direction="horizontal" gap="sm">
             {step.mailMode === 'manual' ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => send.run({ step: step.id }))}>{t('sendMail')}</Button>

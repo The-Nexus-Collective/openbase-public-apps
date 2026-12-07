@@ -1,0 +1,13 @@
+{
+  "id": "de-26",
+  "obligations": [
+    "OD23"
+  ],
+  "title": "A job reference is printed and signed by hand",
+  "fn": "formOf",
+  "facts": {},
+  "input": {
+    "document": "reference"
+  },
+  "expect": "paper"
+}
