@@ -194,7 +194,8 @@ export async function dropExports(ctx: Ctx, now = new Date()): Promise<number> {
 /**
  * The Monday digest (§6, O14): each responsible person's open steps due this
  * week and those overdue, overdue alone too, as one notification in their
- * language. Overdue steps leave it after three months, legal steps never.
+ * language; a guest before the start gets it by mail at the private email
+ * (§12.1). Overdue steps leave it after three months, legal steps never.
  */
 export async function sendDigests(ctx: Ctx, day = today()): Promise<number> {
   const runs = new Map((await listAll(ctx, 'runs', { state: 'open' })).map((r) => [r.id, r]))
@@ -214,10 +215,30 @@ export async function sendDigests(ctx: Ctx, day = today()): Promise<number> {
         ...(d.upcoming.length ? [strings.for(l)('digestUpcoming'), ...d.upcoming.map((s) => `- ${line(l, s)}`)] : []),
       ].join('\n'),
     })
+    const guestRun = [...runs.values()].find((r) => r.guest && r.person === person)
+    if (guestRun) {
+      if (await mailGuestDigest(ctx, guestRun, { due: d.upcoming.length, overdue: d.overdue.length }, body, day)) sent++
+      continue
+    }
     await ctx.notify({ to: [person], ...texts('digestTitle', () => ({ due: d.upcoming.length, overdue: d.overdue.length }), 'digestBody', body), key: `digest:${person}:${day}`, path: '/tasks', record: { collection: 'steps', id: (d.overdue[0] ?? d.upcoming[0])!.id } })
     sent++
   }
   return sent
+}
+
+/** A guest gets no notifications (ADR 0021): their digest goes to the private email kept while they are a guest, in their language. */
+async function mailGuestDigest(ctx: Ctx, run: RunRec, counts: { due: number; overdue: number }, body: (l: Lang) => { lines: string }, day: string): Promise<boolean> {
+  const { address, lang } = await personAddress(ctx, run, {})
+  if (!address) return false
+  const l = (LOCALES as readonly string[]).includes(lang) ? (lang as Lang) : 'en'
+  const t = strings.for(l)
+  try {
+    await ctx.mail.send({ to: [address], subject: t('digestTitle', counts).slice(0, 300), text: `${body(l).lines}\n\n${t('reminderMailBody')}`, idempotencyKey: `digest:${run.id}:${day}` })
+    return true
+  } catch {
+    // No shared mailbox: the guest misses this digest, as with their reminders; HR hears of it from the mail steps.
+    return false
+  }
 }
 
 export const digest = defineTrigger(app, { on: { schedule: 'weekly', weekday: 1, at: '07:00' }, as: 'app', description: 'Sends each responsible person their steps of the week' }, async (_event, ctx) => {

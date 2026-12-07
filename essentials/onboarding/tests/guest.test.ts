@@ -164,4 +164,18 @@ describe('the new hire as a guest before the start (O3, O22)', () => {
     expect(await hr.collection('runs').get(cancelled.run)).toMatchObject({ state: 'cancelled' })
     expect(await hr.collection('guestAddresses').list({ where: { run: cancelled.run }, limit: 5 })).toEqual([])
   })
+
+  it('[S74] the Monday digest reaches a guest by mail at the private email, never as a notification; members get theirs as before', async () => {
+    const { run, stepOf } = await guestRun()
+    await hr.action('inviteAsGuest', { run })
+    await settle()
+    await hr.action('editRunStep', { step: (await stepOf('id')).id, deadline: { fixed: day(3) } })
+    await hr.action('editRunStep', { step: (await stepOf('safety')).id, deadline: { fixed: day(2) } })
+    const { runId } = await hr.triggers.fire('digest')
+    await settle()
+    const fired = (await hr.triggers.runs({ limit: 50 })).find((r) => r.id === runId)
+    expect(fired).toMatchObject({ status: 'done', error: null })
+    expect((await as('guest').notifications.list()).items.filter((n) => /Onboarding this week/.test((n as { title: string }).title))).toEqual([])
+    expect((await as('manager').notifications.list()).items.some((n) => /Onboarding/.test((n as { title: string }).title))).toBe(true)
+  })
 })

@@ -1347,7 +1347,7 @@
     },
     {
       "id": "R28",
-      "text": "While the person is a guest, a copy of the private email lets step mails and reminders reach them (Till, 2026-12-05): only HR (onboarding) and the app read it, every read is logged, and it is erased when HR Core names the account or the run closes or is cancelled.",
+      "text": "While the person is a guest, a copy of the private email lets step mails, reminders and the Monday digest reach them (Till, 2026-12-05): only HR (onboarding) and the app read it, every read is logged, and it is erased when HR Core names the account or the run closes or is cancelled.",
       "enforcedBy": [
         "inviteAsGuest",
         "sendMail",
@@ -2324,6 +2324,17 @@
       "given": "a Polish hire whose legal entity's night time rests on its work regulations and whose settlement period is still Time's default, and a hire where Time has not named Onboarding",
       "when": "HR starts their onboardings",
       "then": "the first OP17 step states the night time and the settlement period with where each comes from, in every language; the second keeps the text on where to let Onboarding ask"
+    },
+    {
+      "id": "S74",
+      "rule": "R28",
+      "covers": [
+        "inviteAsGuest"
+      ],
+      "expect": "allowed",
+      "given": "a guest before the start with a step due this week, and a manager with one",
+      "when": "the Monday digest runs",
+      "then": "the guest gets it by mail at the private email in their language, never as a notification; the manager gets theirs as a notification"
     }
   ],
   "answers": {},
