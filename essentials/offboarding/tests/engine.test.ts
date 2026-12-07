@@ -25,6 +25,7 @@ import {
   pickTemplate,
   progress,
   reminderDue,
+  leftAll,
   resolveResponsible,
   stepStatus,
   templateChange,
@@ -234,6 +235,18 @@ describe('responsible people (§4)', () => {
   it('a step whose roles name nobody falls to HR', () => {
     expect(resolveResponsible([{ role: 'dottedLineManager' }, { role: 'group', ref: 'g' }], people)).toEqual({ people: ['h1', 'h2'], teams: [], fallback: true })
     expect(resolveResponsible([{ role: 'team', ref: 'w' }], { ...people, teams: {} })).toEqual({ people: [], teams: ['w'], fallback: false })
+  })
+
+  it('people who left drop out of a group; a group of only leavers gives the step to HR, and the setup check says so', () => {
+    const staffed = { ...people, groups: { it: ['a', 'b'], gone: ['c'] }, gone: new Set(['b', 'c']) }
+    expect(resolveResponsible([{ role: 'group', ref: 'it' }], staffed)).toEqual({ people: ['a'], teams: [], fallback: false })
+    expect(resolveResponsible([{ role: 'group', ref: 'gone' }], staffed)).toEqual({ people: ['h1', 'h2'], teams: [], fallback: true })
+    const step = { id: 'it-step', kind: 'general' as const, name: all('IT'), items: [{ key: 'ok', type: 'checkbox' as const, label: all('Done') }], archived: false }
+    const template = { id: 't', name: all('T'), steps: [{ key: 'it', step: 'it-step', responsible: [{ role: 'group' as const, ref: 'gone' }], deadline: { anchor: 'start', offset: 0, unit: 'days' as const } }] }
+    const check = (gone?: Set<string>) => checkTemplate({ template, library: new Map([['it-step', step]]), groups: new Map([['gone', { members: ['c'] }]]), locales: LOCALES, placeholders: new Set(), ...(gone ? { gone } : {}) }).map((p) => p.code)
+    expect(check()).toEqual([])
+    expect(check(new Set(['c']))).toEqual(['engine.group.left'])
+    expect([leftAll(['former', 'erased']), leftAll(['former', 'active']), leftAll([]), leftAll(['joining'])]).toEqual([true, false, false, false])
   })
 })
 

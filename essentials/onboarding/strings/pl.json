@@ -492,5 +492,6 @@
   "timeBasis_company": "ustalone przez podmiot",
   "timeBasis_collective_agreement": "układ zbiorowy pracy",
   "timeBasis_works_agreement": "porozumienie zakładowe",
-  "timeBasis_work_regulations": "regulamin pracy"
+  "timeBasis_work_regulations": "regulamin pracy",
+  "problem_engine_group_left": "Wszyscy członkowie grupy odpowiedzialnej za krok odeszli z firmy; jej kroki trafiają do HR, dopóki grupa znów nie będzie mieć członków."
 }

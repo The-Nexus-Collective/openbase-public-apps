@@ -488,5 +488,6 @@
   "timeBasis_company": "satt av den juridiske enheten",
   "timeBasis_collective_agreement": "tariffavtale",
   "timeBasis_works_agreement": "virksomhetsavtale",
-  "timeBasis_work_regulations": "arbeidsreglement"
+  "timeBasis_work_regulations": "arbeidsreglement",
+  "problem_engine_group_left": "Alle i en gruppe som er ansvarlig for et steg, har sluttet i selskapet; stegene går til HR til gruppen har medlemmer igjen."
 }

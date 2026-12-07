@@ -1142,7 +1142,7 @@
     },
     {
       "id": "R4",
-      "text": "The setup check names texts missing in a platform language, steps without items, mails without recipients, subject or text, unknown placeholders, empty groups and archived steps still in use.",
+      "text": "The setup check names texts missing in a platform language, steps without items, mails without recipients, subject or text, unknown placeholders, empty groups, groups whose members all left (HR Core's former employees) and archived steps still in use. A member who left gets no new steps from a group; a group of only leavers gives its steps to HR.",
       "enforcedBy": [
         "saveTemplate",
         "setupCheck"
@@ -2346,6 +2346,17 @@
       "given": "a hire starting on a Monday that is a public holiday of their location, with Wednesday another one",
       "when": "HR starts the onboarding",
       "then": "the first work is the Tuesday, a step due on the first work falls on it, and a step due two working days after the start falls on Thursday"
+    },
+    {
+      "id": "S76",
+      "rule": "R4",
+      "covers": [
+        "setupCheck"
+      ],
+      "expect": "allowed",
+      "given": "group members HR Core holds as former, as former and active, without a record, and as joining",
+      "when": "Onboarding asks who left and HR runs the setup check",
+      "then": "only the member whose every record is former counts as gone; without HR Core's answer nobody does; a group of members still employed is not named"
     }
   ],
   "answers": {},

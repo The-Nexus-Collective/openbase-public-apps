@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Problem } from '../engine'
+import { leaversAmong } from '../server/hr'
+import type { Ctx } from '../server/model'
 import { all, as, hr, people, unique } from './helpers'
 
 const step = async (extra: Record<string, unknown> = {}) =>
@@ -122,5 +124,20 @@ describe('the step library, groups and templates (§1)', () => {
     await hr.action('archiveStep', { id: laptop, archived: false })
     await expect(hr.action('saveStep', { kind: 'general', name: all('x'), items: [{ key: 'a b', type: 'checkbox', label: all('A') }] })).rejects.toMatchObject({ status: 400 })
     await expect(hr.action('saveStep', { kind: 'mail', name: all('x') })).rejects.toMatchObject({ status: 400, issues: [expect.stringContaining('mail')] })
+  })
+})
+
+describe('people who left, in groups', () => {
+  it('[S76] a member counts as gone once every employee record HR Core holds of them is former; without a record, or with one still employed, they stay; the setup check names no group while HR Core says nobody left', async () => {
+    const records: Record<string, { state: string | null }[]> = { left: [{ state: 'former' }, { state: 'erased' }], moved: [{ state: 'former' }, { state: 'active' }], outside: [], joining: [{ state: 'joining' }] }
+    const ctx = { formats: { list: async (_format: string, q: { where: { account: string } }) => ({ items: (records[q.where.account] ?? []).map((r, i) => ({ ref: `e${i}`, ...r })), next: null }) } } as unknown as Ctx
+    expect([...(await leaversAmong(ctx, ['left', 'moved', 'outside', 'joining', 'left']))]).toEqual(['left'])
+    const failing = { formats: { list: async () => { throw new Error('HR Core is away') } } } as unknown as Ctx
+    expect([...(await leaversAmong(failing, ['left']))]).toEqual([])
+
+    const group = (await hr.action<{ id: string }>('saveGroup', { name: all(unique('Facilities')), members: [people.member.id] })).id
+    await hr.action('saveTemplate', { name: all(unique('Facilities')), steps: [{ key: 'desk', step: await step(), responsible: [{ role: 'group', ref: group }], deadline }] })
+    const { problems } = await hr.action<{ problems: Problem[] }>('setupCheck', {})
+    expect(problems.filter((p) => p.code === 'engine.group.left')).toEqual([])
   })
 })

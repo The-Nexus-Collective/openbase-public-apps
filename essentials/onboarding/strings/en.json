@@ -488,5 +488,6 @@
   "timeBasis_company": "set by the legal entity",
   "timeBasis_collective_agreement": "collective agreement",
   "timeBasis_works_agreement": "works agreement",
-  "timeBasis_work_regulations": "work regulations"
+  "timeBasis_work_regulations": "work regulations",
+  "problem_engine_group_left": "Everyone in a group responsible for a step has left the company; its steps go to HR until the group has members again."
 }

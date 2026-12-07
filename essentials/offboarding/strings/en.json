@@ -412,5 +412,6 @@
   "referenceAsked": "Asked of References: this step is done when the reference is issued there.",
   "noReferencesApp": "The References app is not installed or did not take the request: write the reference here.",
   "referenceCancelledTitle": "The reference for {name} was cancelled in References",
-  "referenceCancelledBody": "Ask for it again or write the reference in the step."
+  "referenceCancelledBody": "Ask for it again or write the reference in the step.",
+  "problem_engine_group_left": "Everyone in a group responsible for a step has left the company; its steps go to HR until the group has members again."
 }

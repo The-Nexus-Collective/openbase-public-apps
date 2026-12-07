@@ -416,5 +416,6 @@
   "referenceAsked": "Zamówiono w aplikacji Opinie o pracy: ten krok zakończy się po wydaniu opinii.",
   "noReferencesApp": "Aplikacja Opinie o pracy nie jest zainstalowana lub nie przyjęła prośby: wpisz opinię tutaj.",
   "referenceCancelledTitle": "Opinia dla {name} została anulowana w aplikacji Opinie o pracy",
-  "referenceCancelledBody": "Poproś o nią ponownie albo wpisz opinię w kroku."
+  "referenceCancelledBody": "Poproś o nią ponownie albo wpisz opinię w kroku.",
+  "problem_engine_group_left": "Wszyscy członkowie grupy odpowiedzialnej za krok odeszli z firmy; jej kroki trafiają do HR, dopóki grupa znów nie będzie mieć członków."
 }

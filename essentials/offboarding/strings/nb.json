@@ -412,5 +412,6 @@
   "referenceAsked": "Bestilt i Attester: dette steget er ferdig når attesten er utstedt der.",
   "noReferencesApp": "Attester er ikke installert eller tok ikke imot forespørselen: skriv attesten her.",
   "referenceCancelledTitle": "Attesten for {name} ble avbrutt i Attester",
-  "referenceCancelledBody": "Be om den på nytt eller skriv attesten i steget."
+  "referenceCancelledBody": "Be om den på nytt eller skriv attesten i steget.",
+  "problem_engine_group_left": "Alle i en gruppe som er ansvarlig for et steg, har sluttet i selskapet; stegene går til HR til gruppen har medlemmer igjen."
 }

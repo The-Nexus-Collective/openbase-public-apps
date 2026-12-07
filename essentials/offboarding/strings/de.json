@@ -412,5 +412,6 @@
   "referenceAsked": "Bei der App Zeugnisse angefordert: Dieser Schritt ist erledigt, sobald das Zeugnis dort ausgestellt ist.",
   "noReferencesApp": "Die App Zeugnisse ist nicht installiert oder hat die Anfrage nicht angenommen: Schreibe das Zeugnis hier.",
   "referenceCancelledTitle": "Das Zeugnis für {name} wurde in der App Zeugnisse abgebrochen",
-  "referenceCancelledBody": "Fordere es erneut an oder schreibe das Zeugnis im Schritt."
+  "referenceCancelledBody": "Fordere es erneut an oder schreibe das Zeugnis im Schritt.",
+  "problem_engine_group_left": "Alle Mitglieder einer Gruppe, die für einen Schritt zuständig ist, haben das Unternehmen verlassen; ihre Schritte gehen an HR, bis die Gruppe wieder Mitglieder hat."
 }

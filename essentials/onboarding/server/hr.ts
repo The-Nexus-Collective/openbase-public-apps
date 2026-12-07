@@ -1,4 +1,4 @@
-import { addDays, nextWorkingDay, type Anchors, type RunFacts } from '../engine'
+import { addDays, leftAll, nextWorkingDay, type Anchors, type RunFacts } from '../engine'
 import type { Ctx } from './model'
 
 /**
@@ -25,6 +25,19 @@ export async function quietly<T>(work: () => Promise<T>, empty: T): Promise<T> {
   } catch {
     return empty
   }
+}
+
+/**
+ * Which of these accounts left, as HR Core says it: every employee record of the account is `former` or `erased`.
+ * An account HR Core holds no record of (an outside IT partner) stays. Without HR Core's answer nobody counts as gone.
+ */
+export async function leaversAmong(ctx: Ctx, accounts: readonly string[]): Promise<Set<string>> {
+  const gone = new Set<string>()
+  for (const account of new Set(accounts)) {
+    const res = await quietly(() => formats(ctx).list('employee@1', { where: { account }, limit: 20 }), { items: [], next: null })
+    if (leftAll(res.items.map((e) => e.state))) gone.add(account)
+  }
+  return gone
 }
 
 /** Whether a person named on a run is a guest of the workspace (O3), not a member. */

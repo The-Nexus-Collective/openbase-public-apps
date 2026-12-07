@@ -99,7 +99,7 @@ export type Required = { step: string; code: string }
 /**
  * The setup check run when HR saves a template (§1.1): it has steps, every general
  * step has items, every mail has its subject and body in every language and
- * names recipients, groups have members, placeholders are known, `after` names
+ * names recipients, groups have members who have not left, placeholders are known, `after` names
  * steps of the template, and a legal step the pack requires is not dropped
  * without a reason.
  */
@@ -112,6 +112,8 @@ export function checkTemplate(input: {
   required?: readonly Required[]
   /** Legal steps HR left out on purpose, by library step, with the reason kept (O10). */
   dropped?: ReadonlyMap<string, string>
+  /** People who left (the app asks HR Core); a group of only them is reported. */
+  gone?: ReadonlySet<string>
 }): Problem[] {
   const { template, library, groups, locales, placeholders } = input
   const out: Problem[] = []
@@ -136,7 +138,7 @@ export function checkTemplate(input: {
     }
     if (step.archived) out.push({ code: 'engine.step.archived', template: t, step: ts.key })
     if (!ts.responsible.length && !(step.kind === 'mail' && step.mail?.mode === 'onDue')) out.push({ code: 'engine.step.noResponsible', template: t, step: ts.key })
-    for (const r of [...ts.responsible, ...(step.mail?.to ?? [])]) problemsOfResponsible(r, groups).forEach((code) => out.push({ code, template: t, step: ts.key }))
+    for (const r of [...ts.responsible, ...(step.mail?.to ?? [])]) problemsOfResponsible(r, groups, input.gone).forEach((code) => out.push({ code, template: t, step: ts.key }))
     for (const a of ts.after ?? []) if (!keys.has(a) || a === ts.key) out.push({ code: 'engine.step.after', template: t, step: ts.key, data: { after: a } })
     if ((step.kind === 'general' || step.kind === 'legal') && !step.items.length) out.push({ code: 'engine.step.noItems', template: t, step: ts.key })
     for (const item of step.items) {
@@ -162,9 +164,10 @@ export function checkTemplate(input: {
   return out
 }
 
-function problemsOfResponsible(r: Responsible, groups: ReadonlyMap<string, Pick<Group, 'members'>>): string[] {
+function problemsOfResponsible(r: Responsible, groups: ReadonlyMap<string, Pick<Group, 'members'>>, gone: ReadonlySet<string> = new Set()): string[] {
   if (r.role !== 'group') return []
   const g = groups.get(r.ref)
   if (!g) return ['engine.group.missing']
-  return g.members.length ? [] : ['engine.group.empty']
+  if (!g.members.length) return ['engine.group.empty']
+  return g.members.some((p) => !gone.has(p)) ? [] : ['engine.group.left']
 }

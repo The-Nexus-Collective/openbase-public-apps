@@ -18,6 +18,17 @@ export type RunPeople = {
   teams?: Readonly<Record<string, readonly string[]>>
   /** Members of the app's groups, by id. */
   groups?: Readonly<Record<string, readonly string[]>>
+  /** People who left (the app asks HR Core): they drop out of groups, so a group of leavers only gives its steps to HR. */
+  gone?: ReadonlySet<string>
+}
+
+/**
+ * Whether a person left, from the states of every employee record HR Core holds of their account: all `former` or
+ * `erased`. Someone HR Core holds no record of (an outside IT partner) has not left. Both apps decide it this way and
+ * each reads the states itself.
+ */
+export function leftAll(states: readonly (string | null | undefined)[]): boolean {
+  return states.length > 0 && states.every((s) => s === 'former' || s === 'erased')
 }
 
 /** Who one entry stands for; empty when the role has nobody (no manager yet, an empty group). */
@@ -36,7 +47,7 @@ export function resolveOne(r: Responsible, people: RunPeople): string[] {
     case 'team':
       return [...(people.teams?.[r.ref] ?? [])]
     case 'group':
-      return [...(people.groups?.[r.ref] ?? [])]
+      return (people.groups?.[r.ref] ?? []).filter((p) => !people.gone?.has(p))
     case 'named':
       return [r.ref]
   }

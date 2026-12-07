@@ -488,5 +488,6 @@
   "timeBasis_company": "von der Gesellschaft festgelegt",
   "timeBasis_collective_agreement": "Tarifvertrag",
   "timeBasis_works_agreement": "Betriebsvereinbarung",
-  "timeBasis_work_regulations": "Arbeitsordnung"
+  "timeBasis_work_regulations": "Arbeitsordnung",
+  "problem_engine_group_left": "Alle Mitglieder einer Gruppe, die für einen Schritt zuständig ist, haben das Unternehmen verlassen; ihre Schritte gehen an HR, bis die Gruppe wieder Mitglieder hat."
 }

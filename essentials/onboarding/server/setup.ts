@@ -23,6 +23,7 @@ import {
 } from '../engine'
 import { ANCHORS, EXTRA_ROLES, KINDS, LOCALES, PLACEHOLDERS, type Kind } from '../shared/onboarding'
 import { strings } from '../shared/strings'
+import { leaversAmong } from './hr'
 import { conflict, invalid, isHr, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
 import { packsMissing, requiredFor } from './packs'
 import { parseWelcome, type WelcomeMail } from './welcome'
@@ -64,7 +65,7 @@ export async function loadSetup(ctx: Ctx) {
 }
 
 /** The setup check of one template (§1.1), with the app's languages and placeholders. */
-export function problemsOf(template: Template, setup: Awaited<ReturnType<typeof loadSetup>>): Problem[] {
+export function problemsOf(template: Template, setup: Awaited<ReturnType<typeof loadSetup>>, gone?: ReadonlySet<string>): Problem[] {
   const countries = [...new Set(template.rules.map((r) => r.country).filter((c): c is string => !!c))]
   return [
     ...checkTemplate({
@@ -75,6 +76,7 @@ export function problemsOf(template: Template, setup: Awaited<ReturnType<typeof 
       placeholders: new Set(PLACEHOLDERS),
       required: requiredFor(countries, setup.library),
       dropped: setup.dropped.get(template.id),
+      ...(gone ? { gone } : {}),
     }),
     ...packsMissing(countries, setup.library).map((country) => ({ code: 'onb.pack.missing', template: template.id, data: { country } })),
     ...welcomeProblems(template, setup.library),
@@ -301,7 +303,8 @@ export const setupCheck = defineAction(
   async (_input, ctx) => {
     await requireHr(ctx)
     const setup = await loadSetup(ctx)
-    return { problems: setup.templates.filter((t) => !t.archived).flatMap((t) => problemsOf(t, setup)) }
+    const gone = await leaversAmong(ctx, [...setup.groups.values()].flatMap((g) => g.members))
+    return { problems: setup.templates.filter((t) => !t.archived).flatMap((t) => problemsOf(t, setup, gone)) }
   },
 )
 

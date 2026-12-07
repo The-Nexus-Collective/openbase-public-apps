@@ -22,7 +22,7 @@ import {
 import { onboardingPackFor } from '../rules/registry'
 import { copyDocuments, followDetails } from './extras'
 import { eraseGuestAddress } from './guest-address'
-import { hireOf, isGuest, type Hire } from './hr'
+import { hireOf, isGuest, leaversAmong, type Hire } from './hr'
 import { hireFacts, notApplying, stepByCode, withDetails } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { loadSetup } from './setup'
@@ -60,6 +60,8 @@ export async function hrPeople(ctx: Ctx): Promise<string[]> {
 /** Who the run's relative roles stand for now. */
 export async function peopleOf(ctx: Ctx, run: RunRoles, hr?: string[]): Promise<RunPeople> {
   const groups = await listAll(ctx, 'groups')
+  // A member who left stays on the group as HR typed it; HR Core says who left, so their steps go to the others or HR.
+  const gone = await leaversAmong(ctx, groups.flatMap((g) => g.members ?? []))
   return {
     person: run.person ?? null,
     manager: run.supervisor ?? null,
@@ -67,6 +69,7 @@ export async function peopleOf(ctx: Ctx, run: RunRoles, hr?: string[]): Promise<
     hr: hr ?? (await hrPeople(ctx)),
     extra: { buddy: run.buddy ? [run.buddy] : [], mentor: run.mentor ? [run.mentor] : [] },
     groups: Object.fromEntries(groups.map((g) => [g.id, g.members ?? []])),
+    gone,
   }
 }
 
