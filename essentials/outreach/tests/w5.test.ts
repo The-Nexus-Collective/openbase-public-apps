@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { createTestClient, fakeHolder, TEST_PEOPLE } from '@openbase/app-sdk/testing'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import app from '../openbase.app'
 import {
   buildFirstTouchSystemPrompt,
@@ -33,6 +33,9 @@ import {
 } from '../server/replies'
 import { deliverWarmMessage, handleWorkspaceMailEvent, processQueuedWarmMessages } from '../server/index'
 import { HttpBudget, listInbox, sendMail } from '../server/transport'
+import { settle, TEST_MS } from './helpers'
+
+vi.setConfig({ testTimeout: TEST_MS, hookTimeout: TEST_MS })
 
 beforeAll(async () => {
   await createTestClient(app, { as: 'admin' }).assignRole('operator', TEST_PEOPLE.manager.id)
@@ -40,7 +43,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await isolatePool(admin(), [])
-  await admin().triggers.settle()
+  await settle()
 })
 
 const admin = () => createTestClient(app, { as: 'admin' })
@@ -77,7 +80,7 @@ async function isolatePool(adm: Client, keep: string[]) {
 
 async function setupMailbox(adm: Client, address: string, senderName: string, cap = 30) {
   await isolatePool(adm, [])
-  await adm.triggers.settle()
+  await settle()
   await adm.http.script([], { reset: true })
   await adm.action('addMailboxes', {
     list: `${address}, ${senderName}, 1//tok-${address}, ${cap}`,
@@ -88,16 +91,10 @@ async function setupMailbox(adm: Client, address: string, senderName: string, ca
     startSending: true,
   })
   await approveAllOrigins(adm)
-  await adm.triggers.settle()
+  await settle()
   const [mbx] = await adm.collection('mailboxes').list({ where: { address }, limit: 1 })
   return mbx!
 }
-
-/**
- * W5-5 walks every reply class through both inbound paths. 5 to 10 s locally,
- * but past the default 60 s on the platform (publish run of 2026-12-07).
- */
-const EVERY_INBOUND_CLASS_MS = 180_000
 
 describe('W5 pure helpers: drafter prompts, reply rules and return-date parsing', () => {
   it('builds dossier-grounded prompts, validates usedFactIndices and rejects past call times', () => {
@@ -446,13 +443,13 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
 
     // Daily schedule also reports capacity.
     await adm.triggers.fire('dailyCapacityReport')
-    await adm.triggers.settle()
+    await settle()
     const callsAfterDaily = (await markets.calls()).filter((c) => c.action === 'reportCapacity')
     expect(callsAfterDaily.length).toBeGreaterThan(callsAfterAdd.length + 1)
 
     // Pausing the mailbox triggers a new capacity report showing 0 mailboxes and 0 slots.
     await op.collection('mailboxes').transition(mbx.id, 'pauseMailbox')
-    await adm.triggers.settle()
+    await settle()
     const callsAfterPause = (await markets.calls()).filter((c) => c.action === 'reportCapacity')
     const latestAfterPause = callsAfterPause[callsAfterPause.length - 1]!
     expect(latestAfterPause.input).toEqual({
@@ -792,7 +789,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: fitEnr.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('enrollments').get(fitEnr.enrollment.id))?.currentStep).toBe(2)
 
     await adm.ai.script(
@@ -904,7 +901,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     )
     await adm.http.script([{ match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_g1' }) }], { reset: true })
     await op.action('sendApprovedEmail', { enrollment: enrBasis.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     const blockedByBasis = await op.collection('enrollments').get(enrBasis.enrollment.id)
     expect(blockedByBasis?.status).toBe('stopped')
     expect(blockedByBasis?.stopReason).toMatch(/consent_required/i)
@@ -934,7 +931,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       adm,
     )
     await op.action('sendApprovedEmail', { enrollment: enrCap.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     const blockedByProposal = await op.collection('enrollments').get(enrCap.enrollment.id)
     expect(blockedByProposal?.status).toBe('stopped')
     expect(blockedByProposal?.stopReason).toContain('daily_cap')
@@ -962,7 +959,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       id: string
       proposalId: string
     }
-    await adm.triggers.settle()
+    await settle()
     const warmPending = await op.collection('warmMessages').get(warm.id)
     expect(warmPending?.status).toBe('queued')
     expect(warmPending?.blockReason).toBe('note:waiting_approval')
@@ -981,7 +978,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       adm,
     )
     await op.action('sendApprovedWarmEmail', { warmMessage: warm.id })
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('warmMessages').get(warm.id))?.status).toBe('sent')
   })
 
@@ -1120,7 +1117,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     )
     for (const [enrId] of outboundEnrs) {
       await op.action('sendApprovedEmail', { enrollment: enrId })
-      await adm.triggers.settle()
+      await settle()
     }
 
     const futureSlot = new Date(Date.now() + 3 * DAY).toISOString()
@@ -1340,7 +1337,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     )
 
     await op.action('pollReplies', { mailbox: mbx.id })
-    await adm.triggers.settle()
+    await settle()
 
     // Assert every class's exact behavior:
     // 1. Positive with matched account → replied, touch positive_reply, reply proposal with nextStep, deal opened!
@@ -1429,7 +1426,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       bodyText: 'Looks great — can we do a quick demo next week?',
     })) as { handled: boolean; duplicate?: boolean }
     expect(dupResAdmin).toMatchObject({ handled: true, duplicate: true })
-    await adm.triggers.settle()
+    await settle()
     expect((await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound')).toHaveLength(touches.length)
     expect((await leads.calls()).filter((c) => c.action === 'propose' && c.input.kind === 'reply')).toHaveLength(proposals.length)
     expect((await deals.calls()).filter((c) => c.action === 'open')).toHaveLength(2)
@@ -1478,7 +1475,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       subject: 'Re: US Reply Handling Seq',
       bodyText: 'Also looping in our CFO for the walkthrough.',
     })
-    await adm.triggers.settle()
+    await settle()
     const [secondReceipt] = await adm.collection('inboundReceipts').list({
       where: { receiptKey: 'replies@w5-reply.io|msgid:rfc-pos-2@apexharbor.io' },
       limit: 1,
@@ -1528,7 +1525,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       subject: 'Re: US Reply Handling Seq',
       bodyText: 'Interested — can we schedule a quick walkthrough?',
     })
-    await adm.triggers.settle()
+    await settle()
 
     // Touch and proposal happened once; receipt is incomplete (dealDoneAt & completedAt still null), and exact proposal input was persisted.
     expect((await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound').length).toBe(touchesBeforeCrash + 1)
@@ -1551,7 +1548,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       adm,
     )
     await adm.triggers.fire('drainInboundReceipts')
-    await adm.triggers.settle()
+    await settle()
     expect((await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound').length).toBe(touchesBeforeCrash + 1)
     expect((await leads.calls()).filter((c) => c.action === 'propose' && c.input.kind === 'reply').length).toBe(proposalsBeforeCrash + 1)
     expect((await dealsResumed.calls()).filter((c) => c.action === 'open')).toHaveLength(1)
@@ -1562,7 +1559,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     expect(crashReceiptAfter?.completedAt).toBeTruthy()
     expect(crashReceiptAfter?.dealId).toContain('50000000-0000-4000-8000-000000000099')
     expect(enrCrash.id).toBeTruthy()
-  }, EVERY_INBOUND_CLASS_MS)
+  })
 
   it('[W5-6] mail:received trigger adapter hands off to app-run processInboundTimer under the provider-independent canonical receipt key', async () => {
     const timersSet: Array<{ trigger: string; key: string; data: Record<string, unknown> }> = []
@@ -2133,7 +2130,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
     )
     await adm.http.script([{ match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_fix5' }) }], { reset: true })
     await op.action('sendApprovedEmail', { enrollment: enr.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
 
     const paused = await op.collection('enrollments').get(enr.enrollment.id)
     expect(paused?.status).toBe('drafted') // Paused, NOT stopped and NOT sent!
@@ -2161,7 +2158,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: enr.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('enrollments').get(enr.enrollment.id))?.status).toBe('completed')
   })
 
@@ -2218,7 +2215,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: sentEnr.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     const [outLog] = await op.collection('sendLog').list({ where: { enrollment: sentEnr.enrollment.id, direction: 'outbound' }, limit: 1 })
     expect(outLog?.rfcMessageId).toBeTruthy()
 
@@ -2252,7 +2249,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       subject: 'Invoice question',
       bodyText: 'Here is our invoice.',
     })
-    await adm.triggers.settle()
+    await settle()
     expect((await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound')).toHaveLength(inboundTouchesBefore)
 
     // 4. Message correlating via In-Reply-To (even with a DIFFERENT provider threadId!) → matched and processed!
@@ -2274,7 +2271,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       subject: 'Re: Fix7 opener',
       bodyText: 'Not interested at the moment.',
     })
-    await adm.triggers.settle()
+    await settle()
     expect((await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound')).toHaveLength(inboundTouchesBefore + 1)
     expect((await op.collection('enrollments').get(sentEnr.enrollment.id))?.status).toBe('stopped')
   })
@@ -2466,7 +2463,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       subject: 'Welcome aboard',
       body: 'Thanks for signing up — happy to help you get started.',
     })) as { id: string }
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('warmMessages').get(queued.id))?.status).toBe('queued')
 
     // 2. Proposal flips to `approved` in Pipeline → firing the regular `warmPollTick` automatically delivers it!
@@ -2483,7 +2480,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       adm,
     )
     await adm.triggers.fire('warmPollTick', 'warm-poll')
-    await adm.triggers.settle()
+    await settle()
     const sentWarm = await op.collection('warmMessages').get(queued.id)
     expect(sentWarm?.status).toBe('sent')
     expect(sentWarm?.senderAddress).toBeTruthy()
@@ -2888,7 +2885,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: enr.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
 
     const [outLog] = await op.collection('sendLog').list({ where: { enrollment: enr.enrollment.id, direction: 'outbound' }, limit: 1 })
     expect(outLog?.unsubscribeToken).toMatch(/^ob_[0-9a-f]{24}$/)
@@ -2932,7 +2929,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       subject: `unsubscribe ${outLog!.unsubscribeToken}`,
       bodyText: '',
     })
-    await adm.triggers.settle()
+    await settle()
     expect((await leads.calls()).filter((c) => c.action === 'suppress')).toHaveLength(0)
 
     // 2. Real List-Unsubscribe mailto from the recipient (NO In-Reply-To, NO References, NO threadId, empty body!) → unsubscribes!
@@ -2943,7 +2940,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       subject: `unsubscribe ${outLog!.unsubscribeToken}`,
       bodyText: '',
     })
-    await adm.triggers.settle()
+    await settle()
     const supCalls = (await leads.calls()).filter((c) => c.action === 'suppress')
     expect(supCalls).toHaveLength(1)
     expect(supCalls[0]!.input).toMatchObject({ email: 'optout@target-r23.io', reason: 'unsubscribe' })
@@ -2989,7 +2986,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       subject: 'Following up on your signup',
       body: 'Happy to help you get started.',
     })) as { id: string }
-    await adm.triggers.settle()
+    await settle()
 
     const sentWarm = await op.collection('warmMessages').get(queued.id)
     expect(sentWarm?.status).toBe('sent')
@@ -3034,7 +3031,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       subject: 'Re: Following up on your signup',
       bodyText: 'Thanks! Yes, we would love to get set up.',
     })
-    await adm.triggers.settle()
+    await settle()
 
     const inboundTouches = (await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound')
     expect(inboundTouches).toHaveLength(1)
@@ -3806,7 +3803,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     expect(res.unmatched).toBe(true)
     expect(res.status).toBe('unmatched')
     expect(res.reason).toMatch(/No matching outbound email/i)
-    await adm.triggers.settle()
+    await settle()
 
     // Repeat submission without new correlation is deduplicated and still answers unmatched.
     const repeat = (await adm.action('processInboundReply', {
@@ -3940,7 +3937,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: enrollment.id })
-    await adm.triggers.settle()
+    await settle()
 
     const [outboundLog] = await adm.collection('sendLog').list({ where: { enrollment: enrollment.id, direction: 'outbound' }, limit: 1 })
     expect(outboundLog?.rfcMessageId).toBeTruthy()
@@ -3955,7 +3952,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       bodyText: 'Not interested right now, thanks.',
     })) as { unmatched: boolean; receiptId: string | null; receiptKey: string }
     expect(manual.unmatched).toBe(true)
-    await adm.triggers.settle()
+    await settle()
     const [manualStored] = await adm.collection('inboundReceipts').list({ where: { receiptKey: manual.receiptKey }, limit: 1 })
     expect(manualStored?.status).toBe('unmatched')
     expect(manualStored?.source).toBe('manual')
@@ -4011,7 +4008,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       { reset: true },
     )
     await op.action('pollReplies', { mailbox: mbx.id })
-    await adm.triggers.settle()
+    await settle()
 
     const promoted = await adm.collection('inboundReceipts').get(manualStored!.id)
     expect(promoted?.status).toBe('matched')

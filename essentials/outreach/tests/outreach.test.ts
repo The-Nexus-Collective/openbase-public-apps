@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { createApiTestClient, createTestClient, fakeHolder, TEST_PEOPLE } from '@openbase/app-sdk/testing'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import app from '../openbase.app'
 import {
   inboxkitRequiredPaths,
@@ -20,6 +20,9 @@ import {
   resolveBusinessWindow,
   sendGapMs,
 } from '../server/scheduler'
+import { settle, TEST_MS } from './helpers'
+
+vi.setConfig({ testTimeout: TEST_MS, hookTimeout: TEST_MS })
 
 // Workspace admins hold operator from the start; the tests give it to the manager persona, as an admin does (ADR 0062).
 beforeAll(async () => {
@@ -151,7 +154,7 @@ async function isolatePool(adm: Client, keep: string[]) {
 /** Runs the waiting autopilot run now and everything it causes. */
 async function tick(adm: Client) {
   await adm.triggers.fire('autopilotTick', 'autopilot')
-  await adm.triggers.settle()
+  await settle()
 }
 
 describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
@@ -268,7 +271,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       oauthTenantId: 'contoso-tenant-id',
     })
     expect(mOAuth).toEqual({ mailboxId: msBox.id, oauthStatus: 'connected', initiatedViaInboxKit: true })
-    await adm.triggers.settle()
+    await settle()
 
     expect((await adm.collection('mailboxes').get(googleBox.id))?.oauthRefreshToken).toBe('1//google-refresh-token')
     expect((await op.collection('mailboxes').get(googleBox.id))?.oauthRefreshToken).not.toBe('1//google-refresh-token')
@@ -320,7 +323,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.action('assignMailbox', { mailbox: gmailBox.id, dailySendCap: 2 })
     await adm.action('initiateMailboxOAuth', { mailbox: gmailBox.id, oauthClientId: 'gid', oauthClientSecret: 'gsec', oauthRefreshToken: 'gref' })
     await adm.action('initiateMailboxOAuth', { mailbox: graphBox.id, oauthClientId: '22222222-3333-4444-8555-666666666666', oauthClientSecret: 'msec', oauthRefreshToken: 'mref', oauthTenantId: 'common' })
-    await adm.triggers.settle()
+    await settle()
 
     const mUsId = '11111111-0000-4000-8000-000000000001'
     const markets = await fakeHolder(
@@ -449,7 +452,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     // Approval gate: asking to send before Pipeline approved sends nothing.
     expect(await op.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })).toMatchObject({ queued: true })
-    await adm.triggers.settle()
+    await settle()
     const waiting = await op.collection('enrollments').get(enr1.enrollment.id)
     expect(waiting?.status).toBe('drafted')
     expect(waiting?.lastError).toBe('note:waiting_approval')
@@ -464,7 +467,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     const afterStep1 = await op.collection('enrollments').get(enr1.enrollment.id)
     expect(afterStep1).toMatchObject({ status: 'enrolled', currentStep: 2, threadExternalId: 'gmail_thr_1' })
     expect(afterStep1?.lastProposalStatus ?? null).toBeNull()
@@ -483,7 +486,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('enrollments').get(enr1.enrollment.id))?.status).toBe('completed')
 
     // Sam's mailbox has a cap of 2 and sent 2 today: the third approved email waits.
@@ -491,7 +494,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.ai.script([{ text: JSON.stringify({ subject: 'hi devon', body: 'Hello Devon', rationale: 'Cap check' }) }])
     await op.action('draftStep', { enrollment: capped.enrollment.id })
     await op.action('sendApprovedEmail', { enrollment: capped.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     const cappedRow = await op.collection('enrollments').get(capped.enrollment.id)
     expect(cappedRow?.status).toBe('drafted')
     expect(cappedRow?.lastError).toBe('note:no_capacity_today')
@@ -508,7 +511,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: enrGraph.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('enrollments').get(enrGraph.enrollment.id))?.status).toBe('completed')
     expect((await op.collection('sendLog').list({ where: { enrollment: enrGraph.enrollment.id, kind: 'sent' } })).length).toBe(1)
   })
@@ -544,7 +547,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const mBox = boxes.find((b) => b.address === 'omar@pulse-us.io')!
     await adm.action('initiateMailboxOAuth', { mailbox: gBox.id, oauthClientId: 'g', oauthClientSecret: 's', oauthRefreshToken: 'r' })
     await adm.action('initiateMailboxOAuth', { mailbox: mBox.id, oauthClientId: 'm', oauthClientSecret: 's', oauthRefreshToken: 'r' })
-    await adm.triggers.settle()
+    await settle()
 
     const mS8Id = '77777777-0000-4000-8000-000000000001'
     const markets = await fakeHolder(
@@ -609,11 +612,11 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: e1.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     await op.action('sendApprovedEmail', { enrollment: e2.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     await op.action('sendApprovedEmail', { enrollment: e5.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     const [sentGraphLog] = await op.collection('sendLog').list({ where: { enrollment: e2.enrollment.id, direction: 'outbound' }, limit: 1 })
     expect(sentGraphLog?.rfcMessageId).toBeTruthy()
 
@@ -689,7 +692,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     expect(await op.action('pollReplies', { mailbox: gBox.id })).toEqual({ queued: true })
     await op.action('pollReplies', { mailbox: mBox.id })
-    await adm.triggers.settle()
+    await settle()
 
     // A reply stops the sequence it answers and every other running sequence of that person.
     const both = [await op.collection('enrollments').get(e1.enrollment.id), await op.collection('enrollments').get(e1b.enrollment.id)]
@@ -727,7 +730,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       adm,
     )
     await adm.triggers.fire('reconcileSuppressedLeads')
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('enrollments').get(e4.enrollment.id))?.status).toBe('stopped')
   })
 
@@ -751,7 +754,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.action('syncInboxKitPool', {})
     const kbBox = (await op.collection('mailboxes').list()).find((b) => b.address === 'rep@kb-pulse.io')!
     await adm.action('initiateMailboxOAuth', { mailbox: kbBox.id, oauthClientId: 'g', oauthClientSecret: 's', oauthRefreshToken: 'r' })
-    await adm.triggers.settle()
+    await settle()
 
     const mKbId = '88888888-0000-4000-8000-000000000001'
     const markets = await fakeHolder(
@@ -808,9 +811,9 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       { reset: true },
     )
     await op.action('sendApprovedEmail', { enrollment: kbEnr1.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     await op.action('sendApprovedEmail', { enrollment: kbEnr2.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
 
     await adm.ai.script(
       [
@@ -885,7 +888,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     await expect(emp.action('pollReplies', { mailbox: kbBox.id })).rejects.toThrow()
     await op.action('pollReplies', { mailbox: kbBox.id })
-    await adm.triggers.settle()
+    await settle()
     const escalations = await op.collection('escalations').list()
     expect(escalations).toHaveLength(2)
     const escFips = escalations.find((e) => e.recipientAddress === 'ciso@enterprise-q.com')!
@@ -916,7 +919,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const warm1 = (await op.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Following up on your inbound workshop signup', body: 'Thanks for joining — here are the slides.' })) as { id: string }
     await expect(emp.collection('warmMessages').transition(warm1.id, 'markWarmSent')).rejects.toThrow()
     await expect(emp.collection('warmMessages').transition(warm1.id, 'blockWarmMessage')).rejects.toThrow()
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('warmMessages').get(warm1.id))?.status).toBe('sent')
 
     const warm2 = (await op.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Second warm note', body: 'Checking before send.' })) as { id: string }
@@ -928,7 +931,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       },
       adm,
     )
-    await adm.triggers.settle()
+    await settle()
     expect((await op.collection('warmMessages').get(warm2.id))?.status).toBe('blocked')
 
     const snap = (await op.action('poolOverview', {})) as { openEscalationsCount: number; warmSentCount: number }
@@ -951,7 +954,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       startSending: true,
     })
     await approveAllOrigins(adm)
-    await adm.triggers.settle()
+    await settle()
     await isolatePool(adm, ['ava@auto-send.io', 'ben@auto-send.io'])
 
     const mNoId = 'aaaaaaaa-0000-4000-8000-000000000099'
@@ -992,7 +995,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       { reset: true },
     )
     expect(await adm.action('setAutopilot', { enabled: true })).toEqual({ enabled: true })
-    await adm.triggers.settle()
+    await settle()
 
     // Every due step is drafted and proposed, and nothing goes out while Pipeline has not approved.
     const drafted = await op.collection('enrollments').list({ where: { sequence: sequence.id } })
@@ -1054,7 +1057,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.http.script([], { reset: true })
     await adm.action('addMailboxes', { list: 'cy@gate-send.io, Cy Gate, 1//cy', provider: 'GOOGLE', oauthClientId: 'gid', oauthClientSecret: 'gsec', startSending: true })
     await approveAllOrigins(adm)
-    await adm.triggers.settle()
+    await settle()
     await isolatePool(adm, ['cy@gate-send.io'])
 
     const mUkId = 'bbbbbbbb-0000-4000-8000-000000000099'
@@ -1086,7 +1089,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     await adm.ai.script([{ text: JSON.stringify({ subject: 'gate a', body: 'Hello A', rationale: 'gate' }) }], { reset: true })
     await adm.action('setAutopilot', { enabled: true })
-    await adm.triggers.settle()
+    await settle()
     expect(await op.collection('enrollments').get(a.enrollment.id)).toMatchObject({ status: 'drafted', lastProposalStatus: 'pending' })
     // Outside its sending hours a step is not even drafted.
     const untouched = await op.collection('enrollments').get(c.enrollment.id)
@@ -1094,7 +1097,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     expect(untouched?.lastProposalId ?? null).toBeNull()
 
     await op.action('sendApprovedEmail', { enrollment: a.enrollment.id })
-    await adm.triggers.settle()
+    await settle()
     expect(await op.collection('enrollments').get(a.enrollment.id)).toMatchObject({ status: 'drafted', lastError: 'note:waiting_approval' })
 
     await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'rejected')) }, adm)
@@ -1163,7 +1166,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       startSending: true,
     })
     await approveAllOrigins(adm)
-    await adm.triggers.settle()
+    await settle()
     await isolatePool(adm, ['dee@bulk-send.io', 'eli@bulk-send.io'])
     const pool = await adm.collection('mailboxes').list({ where: { address: { in: ['dee@bulk-send.io', 'eli@bulk-send.io'] } } })
     const eli = pool.find((m) => m.address === 'eli@bulk-send.io')!
@@ -1252,7 +1255,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     }
     expect(added).toMatchObject({ added: 3, updated: 0, connected: 3 })
     expect(added.errors).toHaveLength(1)
-    await adm.triggers.settle()
+    await settle()
 
     const rows = await adm.collection('mailboxes').list({ where: { address: { in: ['fay@paste-pool.io', 'gus@paste-pool.io', 'hal@paste-pool.io'] } } })
     expect(rows).toHaveLength(3)
@@ -1268,7 +1271,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     await expect(op.collection('mailboxes').transition(fay.id, 'activateMailbox')).rejects.toThrow()
     await adm.collection('mailboxes').transition(fay.id, 'activateMailbox')
-    await adm.triggers.settle()
+    await settle()
     expect((await adm.collection('mailboxes').get(fay.id))?.warmupStartedAt).toBeTruthy()
 
     const overview = (await op.action('poolOverview', {})) as { mailboxes: { address: string; capToday: number; targetCap: number; state: string; reason: string }[] }
@@ -1399,7 +1402,7 @@ describe('sending hours, spacing and the warmup ramp', () => {
 
       // Scheduled dailyPoolSync skips cleanly when no InboxKit connection is granted
       await adm.triggers.fire('dailyPoolSync')
-      await adm.triggers.settle()
+      await settle()
     } finally {
       await adm.http.decide('https://api.inboxkit.com', 'approved')
     }
