@@ -2,6 +2,7 @@ import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
 import { cancelSigning, dropPersonPreviews, personSignings, previewSigning, refreshSigningPreview, sendToSign, sendToSignMany, signingCompleted, signingPlan, signingTemplates, sweepPreviews } from './signing'
 import app from '../openbase.app'
 import { markStatementGiven, recordStatementRequest, sendTermChangeReminders, termChangeList } from './term-changes'
+import { sendDisabilityReportReminder } from './sgb9-report'
 import { copyRequestList, saveCopyRequest, sendCopyRequestReminders } from './copy-requests'
 import { dokExport } from './dok-export'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
@@ -191,7 +192,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies changes due today, starts and ends employments, keeps reporting lines, teams and groups, reminds of fixed terms, probation, permits, documents, copy requests, statements owed and Polish Saturday holidays, sends HR’s reminders, counts by gender, updates percent pay, drops erased people',
+    description: 'Applies changes due today, starts and ends employments, keeps reporting lines, departments and groups, sends HR’s own reminders and those the law calls for (fixed terms, probation, permits, documents, statements owed, yearly reports), counts by gender, updates percent pay, drops erased people',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -209,6 +210,7 @@ const daily = defineTrigger(
     await sendHrReminders(ctx, day)
     await sendDocumentExpiry(ctx, day)
     await sendTermChangeReminders(ctx, day)
+    await sendDisabilityReportReminder(ctx, day)
     await sendCopyRequestReminders(ctx, day)
     await refreshBirthdays(ctx)
     await refreshGenderFigures(ctx, day)

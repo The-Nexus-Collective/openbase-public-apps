@@ -116,7 +116,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: saveTeam, listPeople, orgData
 - **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call), and the person’s age bands over a range through employment@1 (ageBands: under 15, 16, 17 or 18, or none from 18; never the date of birth). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to) and ageBands, and only for employments HR lets it read. Among people, age bands are for the person and HR with the personal-details right, never for managers. Someone born on 29 February reaches an age on the day the country of their legal entity gives: 28 February in Poland, 1 March in Germany and for a legal entity without a country.
   - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime, ageBands
-- **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.
+- **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice. From 1 March until 31 March HR of the whole company is told which German legal entities with 20 or more employments in the past year may have to report it to the Federal Employment Agency (§ 163 (2) SGB IX, dated values), and before April the list covers that past year.
   - Enforced by: personOverview, orgData, disabilityList
 - **R58** Everyone keeps their own views of the people list (filters, sort, list or table, columns) and of the documents across people (which documents, category, title, timeframe); only who made a view, and HR, change or delete it; only HR shares a view with everyone, and at most one per list is the default. A view stays with its list.
   - Enforced by: saveView, deleteView, peopleViews.list
@@ -2000,6 +2000,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When A member, the person, a colleague and a manager read, record or close the statements owed
 - Then All are refused
 - Covers: termChangeList, recordStatementRequest, markStatementGiven
+
+### S282 (R57)
+
+- Given German legal entities with 23 and 19 employments running in 2026, some begun in November or ended in 2025, and a Polish one with 30
+- When The days from February to April 2027 pass, and HR exports the list in March and in April
+- Then HR hears from 1 March until 31 March 2027 about the German entity with 20 or more for 2026 only, never before the dated rule applies; the list covers 2026 until 31 March and 2027 from April
+- Covers: disabilityList
 
 ## Shared data
 

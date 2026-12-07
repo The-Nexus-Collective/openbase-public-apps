@@ -9,10 +9,11 @@ import { BulkDialog } from '../components/bulk'
 import { InviteDialog } from '../components/invite'
 import { SendManyDialog } from '../components/send-many'
 import { HireDialog } from '../components/hire'
-import { PEOPLE_COLLECTIONS, attempt, formatDate, useChoices, type PeopleResult, type PersonRow, type Rec } from '../hr'
+import { PEOPLE_COLLECTIONS, attempt, formatDate, todayLocal, useChoices, type PeopleResult, type PersonRow, type Rec } from '../hr'
 import { disabilityCsv, peopleCsv, type DisabilityRow } from '../export'
 import { useT } from '../i18n'
 import { ACCOUNT_STATUSES, type AccountStatus } from '../../shared/accounts'
+import { disabilityListYear } from '../../shared/sgb9'
 
 const STATE_COLORS: Record<EmployeeState, string> = { joining: '#2563eb', active: '#16a34a', departing: '#d97706', former: '#6b7280', reduced: '#9ca3af', erased: '#9ca3af' }
 const ACCOUNT_COLORS: Record<AccountStatus, string> = { none: '#6b7280', guest: '#7c3aed', invited: '#d97706', joined: '#16a34a' }
@@ -196,7 +197,8 @@ export function PeoplePage() {
   const disability = useAction(app, 'disabilityList')
   // The list for the yearly notice under § 163 SGB IX: health data, so only for HR with the personal-details right.
   async function exportDisability() {
-    const year = new Date().getFullYear()
+    // Before April the list is for the past year, which the report is due for by 31 March.
+    const year = disabilityListYear(todayLocal())
     const target = await saveFileDialog({ name: `${t('disabilityReport')} ${year}.csv` })
     if (!target) return
     const ok = await attempt(async () => {
