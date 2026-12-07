@@ -1,4 +1,4 @@
-/* OpenMail for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* OpenMail for iPhone, iPad and the Mac (essentials/mail/desktop). Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ of %2$@" = "%1$@ von %2$@";
 "%@ messages" = "%@ Nachrichten";
@@ -107,7 +107,6 @@
 "Save draft" = "Entwurf speichern";
 "Save here" = "Hier speichern";
 "Save to Drive" = "In Drive speichern";
-"Search all mail" = "Alle E-Mails durchsuchen";
 "Seat" = "Sitzplatz";
 "Select" = "Auswählen";
 "Select all" = "Alle auswählen";
@@ -148,3 +147,8 @@
 "Welcome to OpenMail" = "Willkommen bei OpenMail";
 "Yesterday" = "Gestern";
 "Your mailbox" = "Dein Postfach";
+"%@ unread" = "%@ ungelesen";
+"Refresh" = "Aktualisieren";
+"Remove %@" = "%@ entfernen";
+"Search" = "Suchen";
+"Text" = "Text";

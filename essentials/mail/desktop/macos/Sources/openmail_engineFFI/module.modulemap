@@ -1,0 +1,5 @@
+module openmail_engineFFI {
+    header "openmail_engineFFI.h"
+    link "openmail_engine"
+    export *
+}

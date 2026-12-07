@@ -19,7 +19,9 @@ enum Host {
         return setting("OpenbaseOrigin")
     }
 
+    #if os(iOS)
     static var pushSandbox: Bool { setting("OpenbasePushSandbox")?.uppercased() == "YES" }
+    #endif
 
     static var appBundle: String { Bundle.main.bundleIdentifier ?? "one.openbase.mail" }
 
@@ -38,6 +40,7 @@ enum Host {
         return Engine(config: Config(dataDir: dataDir(demo: demo).path, demo: demo, origin: origin))
     }
 
+    #if os(iOS)
     /// The account stays in the keychain readable after the first unlock since the phone
     /// started, so a push that wakes the app while the phone is locked does not find it signed
     /// out. A new keychain entry starts out readable only while unlocked.
@@ -46,6 +49,7 @@ enum Host {
         let change: [String: Any] = [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
         _ = SecItemUpdate(query as CFDictionary, change as CFDictionary)
     }
+    #endif
 
     /// Copies a file the person picked into a folder of its own; the engine moves it into its
     /// outbox from there.
@@ -78,7 +82,7 @@ enum Host {
     }
 }
 
-/// The app's words in the language iOS picked for it from the app's own (Localizable.strings,
+/// The app's words in the language the system picked for it from the app's own (Localizable.strings,
 /// keyed by the English text). Places are `%@`, or `%1$@` and `%2$@` where a language turns
 /// them around; every value goes in as text.
 func L(_ key: String, _ values: String...) -> String {

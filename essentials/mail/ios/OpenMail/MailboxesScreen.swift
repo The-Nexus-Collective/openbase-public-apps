@@ -125,17 +125,3 @@ private struct AccountRows: View {
         if unseen > 0 { Text("\(unseen)").foregroundStyle(.secondary).monospacedDigit() }
     }
 }
-
-extension FolderRole {
-    var symbol: String {
-        switch self {
-        case .inbox: "tray"
-        case .drafts: "doc"
-        case .sent: "paperplane"
-        case .archive: "archivebox"
-        case .junk: "xmark.bin"
-        case .trash: "trash"
-        case .other: "folder"
-        }
-    }
-}

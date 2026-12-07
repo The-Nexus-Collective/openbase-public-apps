@@ -60,7 +60,7 @@ struct BookingCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Platform.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 }
@@ -255,7 +255,7 @@ private struct CalendarButton: View {
                     // white label readable.
                     Button { add() } label: { Label(L("Add to calendar"), systemImage: "calendar.badge.plus") }
                         .buttonStyle(.borderedProminent)
-                        .tint(Color("Brand"))
+                        .tint(Platform.brand)
                 }
             }
             .controlSize(small ? .small : .regular)

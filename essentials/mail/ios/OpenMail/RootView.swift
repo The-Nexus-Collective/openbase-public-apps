@@ -16,29 +16,10 @@ struct RootView: View {
                 MainView().transition(.opacity)
             }
         }
-        .overlay(alignment: .bottom) {
-            if let notice = model.notice {
-                HStack(spacing: 14) {
-                    Text(notice.text)
-                        .font(.callout)
-                        .multilineTextAlignment(.center)
-                    if let key = notice.unsend {
-                        Button(L("Undo")) { model.unsend(key) }
-                            .font(.callout.weight(.semibold))
-                    }
-                }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.regularMaterial, in: Capsule())
-                    .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 72)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
+        .notice(model, bottom: 72)
         .animation(.snappy(duration: 0.25), value: model.account.phase)
         .quickLookPreview($model.preview)
-        .sheet(item: $model.composing) { ComposerView(draft: $0).environment(model) }
+        .sheet(item: $model.composing) { ComposerView(draft: $0, model: model).environment(model) }
         .sheet(isPresented: Binding(get: { model.drive != nil }, set: { if !$0 { model.engine.closeDrive() } })) {
             DriveFolderPicker().environment(model)
         }

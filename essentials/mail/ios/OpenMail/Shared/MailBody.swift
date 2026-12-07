@@ -32,7 +32,7 @@ struct MailBody: View {
                         .controlSize(.small)
                 }
                 .padding(10)
-                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Platform.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             if scheme == .dark && facts.designed {
                 HStack {
@@ -58,7 +58,7 @@ struct MailBody: View {
                         .tracking(1.5)
                         .padding(.horizontal, 8)
                         .frame(minWidth: 34, minHeight: 20)
-                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                        .background(Platform.faintFill, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
@@ -108,7 +108,21 @@ struct PageState: Equatable {
     var adapt: Bool
 }
 
-private struct MailPage: UIViewRepresentable {
+#if os(iOS)
+private typealias PageRepresentable = UIViewRepresentable
+#else
+private typealias PageRepresentable = NSViewRepresentable
+
+/// The page grows to its full height inside the reader's scroll view, so the wheel scrolls the
+/// reader, not the page.
+private final class PageView: WKWebView {
+    override func scrollWheel(with event: NSEvent) {
+        nextResponder?.scrollWheel(with: event)
+    }
+}
+#endif
+
+private struct MailPage: PageRepresentable {
     let page: String
     let state: PageState
     @Binding var height: CGFloat
@@ -117,23 +131,27 @@ private struct MailPage: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> WKWebView {
+    private func make(_ coordinator: Coordinator) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
-        configuration.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
         let content = configuration.userContentController
         content.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        content.add(context.coordinator, contentWorld: .defaultClient, name: "om")
+        content.add(coordinator, contentWorld: .defaultClient, name: "om")
+        #if os(iOS)
+        configuration.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
         let view = WKWebView(frame: .zero, configuration: configuration)
-        view.navigationDelegate = context.coordinator
         view.scrollView.isScrollEnabled = false
         view.isOpaque = false
         view.backgroundColor = .clear
+        #else
+        let view = PageView(frame: .zero, configuration: configuration)
+        view.setValue(false, forKey: "drawsBackground")
+        #endif
+        view.navigationDelegate = coordinator
         return view
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {
-        let coordinator = context.coordinator
+    private func update(_ view: WKWebView, _ coordinator: Coordinator) {
         coordinator.parent = self
         if coordinator.shown != page {
             coordinator.shown = page
@@ -144,9 +162,23 @@ private struct MailPage: UIViewRepresentable {
         }
     }
 
+    #if os(iOS)
+    func makeUIView(context: Context) -> WKWebView { make(context.coordinator) }
+
+    func updateUIView(_ view: WKWebView, context: Context) { update(view, context.coordinator) }
+
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeAllScriptMessageHandlers()
     }
+    #else
+    func makeNSView(context: Context) -> WKWebView { make(context.coordinator) }
+
+    func updateNSView(_ view: WKWebView, context: Context) { update(view, context.coordinator) }
+
+    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
+        view.configuration.userContentController.removeAllScriptMessageHandlers()
+    }
+    #endif
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: MailPage?
@@ -180,7 +212,7 @@ private struct MailPage: UIViewRepresentable {
                 let decoded = address.removingPercentEncoding ?? address
                 await MainActor.run { parent?.mailto(decoded) }
             } else if ["http", "https", "tel"].contains(url.scheme?.lowercased() ?? "") {
-                await UIApplication.shared.open(url)
+                await MainActor.run { Platform.open(url) }
             }
             return .cancel
         }

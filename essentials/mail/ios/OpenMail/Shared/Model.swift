@@ -1,8 +1,12 @@
 import AuthenticationServices
 import Observation
 import SwiftUI
+#if os(iOS)
 import UIKit
 import UserNotifications
+#else
+import AppKit
+#endif
 
 /// The engine's views on the main thread. The engine tells which views changed; only those are
 /// read again, and only what differs is assigned, so SwiftUI redraws no more than changed.
@@ -54,10 +58,14 @@ final class AppModel {
             case .account:
                 let wasReady = account.phase == .ready
                 assign(\.account, engine.account())
+                #if os(iOS)
                 if account.phase == .ready && !wasReady && !demo {
                     Host.relaxKeychain()
                     Push.shared.start(self)
                 }
+                #else
+                _ = wasReady
+                #endif
             case .mailboxes:
                 assign(\.mailboxes, engine.mailboxes())
                 updateBadge()
@@ -87,9 +95,14 @@ final class AppModel {
         if self[keyPath: key] != value { self[keyPath: key] = value }
     }
 
+    /// The unread mail of every inbox on the app's icon.
     private func updateBadge() {
         guard !demo else { return }
+        #if os(iOS)
         UNUserNotificationCenter.current().setBadgeCount(Int(mailboxes.inboxUnread))
+        #else
+        NSApp.dockTile.badgeLabel = mailboxes.inboxUnread > 0 ? String(mailboxes.inboxUnread) : nil
+        #endif
     }
 
     func say(_ text: String, unsend: String? = nil, seconds: Double = 4) {
@@ -224,7 +237,9 @@ final class AppModel {
     func cameToFront() {
         active = true
         engine.wake()
+        #if os(iOS)
         if !demo { Host.relaxKeychain() }
+        #endif
     }
 
     func wentToBack() {
@@ -279,8 +294,12 @@ final class Bridge: Listener, @unchecked Sendable {
 final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         MainActor.assumeIsolated {
+            #if os(iOS)
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             return scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first.map { UIWindow(windowScene: $0) } ?? UIWindow()
+            #else
+            return NSApp.keyWindow ?? NSApp.windows.first ?? NSWindow()
+            #endif
         }
     }
 }

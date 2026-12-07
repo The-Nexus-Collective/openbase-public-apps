@@ -6,6 +6,10 @@ OpenMail is an official OpenBase.one app that workspaces install from the App
 Store, marked experimental there. `design.json` holds its collections,
 actions, rules and scenarios; `domain.md` the terms it uses.
 
+On phones it has its own iPhone and iPad app (`ios/`), and on the Mac its own
+program (`desktop/`, see its README), both on the same Rust engine. On Windows
+and Linux the launcher opens it in its own window.
+
 It speaks English, German, Polish and Norwegian, in the language each person
 chose in OpenBase.one, English when they chose another language or none.
 Dates follow the person's own locale, British English when they chose none.
