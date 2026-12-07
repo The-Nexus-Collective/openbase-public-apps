@@ -167,9 +167,6 @@ export const myTasks = defineAction(
   },
 )
 
-/** The longest text an action answers. */
-const CSV_LIMIT = 100_000
-
 const csvCell = (v: unknown) => {
   const raw = v === null || v === undefined ? '' : String(v)
   // A cell a spreadsheet would run as a formula is kept as text.
@@ -177,25 +174,27 @@ const csvCell = (v: unknown) => {
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
+/** Rows as CSV text, every row. */
+export function csvOf(rows: unknown[][]): string {
+  return rows.map((r) => r.map(csvCell).join(',') + '\n').join('')
+}
+
 export const exportRuns = defineAction(
   app,
   {
     title: 'Export onboardings',
-    description: 'The onboardings the caller may see as CSV: name, start, state, steps, done or skipped, late (§8). HR (onboarding) and managers.',
+    description: 'The onboardings the caller may see as a CSV file only they read, kept for a day: name, start, state, steps, done or skipped, late (§8). HR (onboarding) and managers.',
     api: true,
-    effect: 'read',
+    effect: 'write',
     input: { state: f.enum(['open', 'closed', 'cancelled'] as const) },
-    output: { csv: f.text({ required: true, maxLength: CSV_LIMIT, description: 'The rows as CSV text with a header row, up to 100 000 characters; filter by state for more.' }) },
+    output: { id: f.string({ required: true }), file: f.json({ required: true, description: 'The CSV file with a header row and every run: { id, name, contentType, size }. Download it through the files API.' }), rows: f.number({ required: true }) },
   },
   async (input, ctx) => {
     const runs = await listAll(ctx, 'runs', input.state ? { state: input.state } : {})
     const rows = [['name', 'start', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r); return [v.name, v.start, v.state, v.total, v.finished, v.late] })]
-    let csv = ''
-    for (const r of rows) {
-      const line = r.map(csvCell).join(',') + '\n'
-      if (csv.length + line.length > CSV_LIMIT) break
-      csv += line
-    }
-    return { csv }
+    // A file, not text in the answer: every run goes in, however many there are.
+    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: 'onboardings.csv', contentType: 'text/csv' }, new TextEncoder().encode(csvOf(rows)))
+    const record = await ctx.db.collection('exports').insert({ file, rows: runs.length, requestedBy: ctx.user.id })
+    return { id: record.id, file, rows: runs.length }
   },
 )

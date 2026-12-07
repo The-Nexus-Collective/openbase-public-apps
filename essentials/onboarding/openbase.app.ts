@@ -55,6 +55,19 @@ const stepEvents = defineCollection({
   },
 })
 
+/** A CSV export of the onboardings the caller may see: only they read it, and it goes after a day (§8). */
+const exports = defineCollection({
+  label: 'Exports',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'requestedBy', read: ['owner'], write: ['owner', 'app'] },
+  fields: {
+    file: f.file({ accept: ['text/csv'], maxSizeMb: 50, label: 'File' }),
+    rows: f.number({ label: 'Rows' }),
+    requestedBy: f.person({ label: 'Requested by' }),
+  },
+})
+
 const engine = engineCollections({
   kinds: KINDS,
   // A person's runs go when HR Core reduces or erases them (O20).
@@ -111,7 +124,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (onboarding)', description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
   },
-  collections: { ...engine, guestAddresses, connections, stepEvents },
+  collections: { ...engine, guestAddresses, connections, stepEvents, exports },
   contracts: {
     defines: CONTRACTS,
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1'],

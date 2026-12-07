@@ -38,7 +38,8 @@ the same file.
 ## What people do
 
 - **Onboardings** (`/`, `/runs`, HR (onboarding) and managers): the runs the
-  reader may see with progress and late steps, by state, with a CSV export.
+  reader may see with progress and late steps, by state, with a CSV export
+  (a file with every row, only its maker reads it, removed after a day).
 - **An onboarding** (`/runs/:id`): its steps with due day, status and who is
   responsible, whether it is ready to start (blocking steps still open), the
   buddy and mentor (HR and the manager name them, O6), and closing it (HR;

@@ -860,6 +860,39 @@
           }
         }
       }
+    },
+    "exports": {
+      "label": "Exports",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "requestedBy",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "fields": {
+        "file": {
+          "type": "file",
+          "accept": [
+            "text/csv"
+          ],
+          "maxSizeMb": 50,
+          "label": "File"
+        },
+        "rows": {
+          "type": "number",
+          "label": "Rows"
+        },
+        "requestedBy": {
+          "type": "person",
+          "label": "Requested by"
+        }
+      }
     }
   },
   "roles": {
@@ -976,7 +1009,7 @@
     },
     "exportRuns": {
       "effect": "read",
-      "description": "The runs the caller may see as CSV."
+      "description": "The onboardings the caller may see as a CSV file only they read, kept for a day (§8). HR (onboarding) and managers."
     },
     "changeTemplate": {
       "effect": "write",
@@ -1431,6 +1464,14 @@
         "stepEvents.ontime",
         "stepEvents.skip",
         "stepEvents.reopen"
+      ]
+    },
+    {
+      "id": "R43",
+      "text": "An export of onboardings is a CSV file with every row the caller may see, only the person who made it reads it, and it goes for good a day later: it names new hires.",
+      "enforcedBy": [
+        "exportRuns",
+        "exports.access"
       ]
     }
   ],
@@ -2228,6 +2269,28 @@
       "given": "held steps of a run",
       "when": "HR or the manager move one themselves, then HR Core erases the person",
       "then": "every move is refused; the held steps go with the run"
+    },
+    {
+      "id": "S69",
+      "rule": "R43",
+      "covers": [
+        "exportRuns"
+      ],
+      "expect": "refused",
+      "given": "HR's export of the open onboardings",
+      "when": "the manager reads HR's export",
+      "then": "refused; the manager's own export holds only their reports' runs; the export stays until it is a day old"
+    },
+    {
+      "id": "S70",
+      "rule": "R43",
+      "covers": [
+        "exportRuns"
+      ],
+      "expect": "allowed",
+      "given": "HR's export of every onboarding",
+      "when": "HR opens it",
+      "then": "HR reads the file with a header row and every run"
     },
     {
       "id": "S71",
