@@ -33,6 +33,15 @@ export function needsChangeStatement(e: { startDate: string; exitDate?: string |
 }
 
 /**
+ * Whether a change on `effectiveOn` joins an open change on `openOn` (the
+ * earliest day it gathers): on the same day, or when both are still ahead
+ * on `today`. A change whose day has come stays apart, with its own due day.
+ */
+export function gathers(openOn: string, effectiveOn: string, today: string): boolean {
+  return openOn === effectiveOn || (openOn >= today && effectiveOn >= today)
+}
+
+/**
  * § 5 NachwG: someone employed before 1 August 2022 who asks gets the
  * statement of items 1 to 10 of § 2 (1) within seven days and the rest
  * within a month of the request.

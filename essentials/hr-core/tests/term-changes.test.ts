@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
+import { gathers, needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
 import { as, day, hire, hr, settle, unique, week } from './helpers'
 
 type Owed = { id: string; employment: string; kind: string; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null }
@@ -47,6 +47,37 @@ describe('statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP)'
     const nils = await hire({ firstName: 'Nils', lastName: unique('Endring'), legalEntity: norway.id, startDate: day(-100) })
     await hr.action('setPay', { employment: nils.id, validFrom: day(10), amount: { amount: '50000', currency: 'NOK' }, interval: 'month' })
     expect(await open(nils.employee)).toEqual([])
+  })
+
+  it('[S280] a change entered after its day keeps that day as its own, overdue, and never moves another change’s day; a new name of a pay component is no change', async () => {
+    expect(gathers('2026-03-10', '2026-03-20', '2026-03-01')).toBe(true)
+    expect(gathers('2026-03-10', '2026-03-10', '2026-04-01')).toBe(true)
+    expect(gathers('2024-01-01', '2026-01-01', '2026-12-07')).toBe(false)
+    expect(gathers('2026-12-20', '2026-01-01', '2026-12-07')).toBe(false)
+
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Nachtrag GmbH'), country: 'DE', currency: 'EUR' })
+    const made = await hire({ firstName: 'Nora', lastName: unique('Nachtrag'), legalEntity: entity.id, startDate: '2015-04-01' })
+    await hr.action('setPay', { employment: made.id, validFrom: '2015-04-01', amount: eur('3000'), interval: 'month' })
+    // Entered today, as when a company is set up: a raise of this year and an allowance of an earlier one.
+    await hr.action('setPay', { employment: made.id, validFrom: day(-60), amount: eur('3200'), interval: 'month', reason: 'raise' })
+    const part = await hr.action<{ id: string }>('savePayComponent', { employment: made.id, kind: 'allowance', name: 'Ticket', amount: eur('49'), recurrence: 'monthly', validFrom: day(-700) })
+    expect((await open(made.employee)).map((c) => [c.items, c.effectiveOn, c.dueOn])).toEqual([
+      [['pay'], day(-60), day(-60)],
+      [['pay'], day(-700), day(-700)],
+    ])
+    expect(termChangeNotice({ kind: 'change', dueOn: day(-60) }, day(0))).toBe('late')
+    // Changes still ahead gather in a change of their own, due on the first of them.
+    await hr.action('setWorkingTime', { employment: made.id, validFrom: day(30), ...week(7) })
+    await hr.action('assign', { employment: made.id, validFrom: day(15), jobTitle: 'Teamleitung' })
+    expect((await open(made.employee))[0]).toMatchObject({ items: ['work', 'workingTime'], effectiveOn: day(15), dueOn: day(15) })
+    expect(await open(made.employee)).toHaveLength(3)
+
+    await hr.action('markStatementGiven', { employment: made.id })
+    await hr.action('savePayComponent', { component: part.id, name: 'Deutschlandticket', note: 'From the works agreement' })
+    expect(await open(made.employee)).toEqual([])
+    // A new amount for a component that runs changes the terms from now on, not from the day it began.
+    await hr.action('savePayComponent', { component: part.id, amount: eur('58') })
+    expect(await open(made.employee)).toMatchObject([{ items: ['pay'], dueOn: day(0) }])
   })
 
   it('[S280] someone employed since before August 2022 asks for the statement: the main terms are due in seven days, the rest in a month; later employments and Poland have it by § 2 already', async () => {

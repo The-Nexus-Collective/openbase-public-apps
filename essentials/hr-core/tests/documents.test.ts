@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { fingerprintOf } from '../shared/synced'
 import { as, day, hire, hr, people, personOf, settle, unique } from './helpers'
 
 type Category = { id: string; system: string | null; canAdd: boolean }
@@ -288,5 +289,32 @@ describe('the personnel file', () => {
     expect(await hr.collection('personnelDocuments').get(mine.id)).toBeNull()
     const told = (await colleague.notifications.list({ limit: 100 })).items.filter((n) => n.record.collection === 'directory' && n.body === reason)
     expect(told).toHaveLength(1)
+  })
+
+  it('[S109] a manager whose account is linked later reads the reports’ documents the category shows managers, without another round of follow-up on the reports', async () => {
+    const forManagers = await category({ person: 'none', managers: true })
+    const boss = await hire({ firstName: 'Bert', lastName: unique('Spät'), startDate: day(-200) })
+    const dev = await hire({ firstName: 'Dana', lastName: unique('Spät'), startDate: day(-100), manager: boss.employee })
+    const doc = await file(hr, dev.employee, forManagers)
+    await settle()
+    // A new person is noted as followed up from the hire on, so the first change of managers starts no round either.
+    const before = await hr.collection('employees').get(dev.employee)
+    expect(before?.syncedOf).toBe(fingerprintOf('employees', before as unknown as Record<string, unknown>))
+    // The environment outlives a run and other tests link the test accounts; the guest's holder lends it for this test and gets it back.
+    const [holder] = await hr.collection('employees').list({ where: { account: people.guest.id }, limit: 1 })
+    try {
+      if (holder) await hr.action('updatePerson', { employee: holder.id, account: null })
+      await hr.action('updatePerson', { employee: boss.employee, account: people.guest.id })
+      await settle()
+      const after = await hr.collection('employees').get(dev.employee)
+      expect(after?.managers).toEqual([people.guest.id])
+      // HR Core keeps the managers and follows them up where it writes them: the report's own follow-up does not run again (OPEN-216).
+      expect(after?.syncedOf).toBe(before?.syncedOf)
+      expect((await hr.collection('personnelDocuments').get(doc.id))?.readers).toEqual([people.guest.id])
+    } finally {
+      await hr.action('updatePerson', { employee: boss.employee, account: null })
+      if (holder) await hr.action('updatePerson', { employee: holder.id, account: people.guest.id })
+      await settle()
+    }
   })
 })

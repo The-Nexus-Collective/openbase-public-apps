@@ -177,31 +177,54 @@ export async function payOn(ctx: Ctx, employment: string, day: string): Promise<
   return entry ? { amount: entry.amount, interval: entry.interval, paymentsPerYear: entry.paymentsPerYear ?? null, reason: entry.reason ?? null } : null
 }
 
-/** Writes a checked base pay change as a dated entry: one from the same date is replaced, the entry before ends the day before. */
+/**
+ * Writes a checked base pay change as a dated entry: one from the same date
+ * is replaced, the entry before ends the day before. The entry carries its
+ * readers and the apps HR lets read pay from the start, so the trigger on new
+ * pay finds nothing to change and a second entry right after this one does
+ * not meet a record the trigger just wrote. When a record it read changed
+ * before the write anyway (upkeep, someone else), it reads again and retries.
+ */
 export async function writePay(ctx: Ctx, e: Rec<'employments'>, validFrom: string, pay: PayChange): Promise<Rec<'payEntries'>> {
-  const entries = await listAll(ctx, 'payEntries', { employment: e.id })
-  const place = placeEntry(entries, validFrom)
-  const values = {
-    amount: pay.amount,
-    interval: pay.interval,
-    paymentsPerYear: pay.interval === 'month' ? (pay.paymentsPerYear ?? MIN_PAYMENTS) : null,
-    reason: pay.reason ?? (place.replaces ? (place.replaces.reason ?? null) : place.before ? null : 'hire'),
-    note: trimmed(pay.note),
-    ...(await readersOf(ctx, e)),
+  const readers = await readersOf(ctx, e)
+  for (let attempt = 0; ; attempt++) {
+    const [entries, grant] = await Promise.all([listAll(ctx, 'payEntries', { employment: e.id }), payGrant(ctx)])
+    const place = placeEntry(entries, validFrom)
+    const values = {
+      amount: pay.amount,
+      interval: pay.interval,
+      paymentsPerYear: pay.interval === 'month' ? (pay.paymentsPerYear ?? MIN_PAYMENTS) : null,
+      reason: pay.reason ?? (place.replaces ? (place.replaces.reason ?? null) : place.before ? null : 'hire'),
+      note: trimmed(pay.note),
+      ...readers,
+      payApps: grant.apps,
+    }
+    try {
+      const { results } = await ctx.db.atomic({
+        checks: grant.check ? [grant.check] : [],
+        operations: [
+          ...(place.before && !place.replaces && place.before.validTo !== addDays(validFrom, -1)
+            ? [{ op: 'update' as const, collection: 'payEntries' as const, id: place.before.id, patch: { validTo: addDays(validFrom, -1) }, expectedVersion: place.before.version }]
+            : []),
+          place.replaces
+            ? { op: 'update' as const, collection: 'payEntries' as const, id: place.replaces.id, patch: values, expectedVersion: place.replaces.version }
+            : { op: 'insert' as const, collection: 'payEntries' as const, data: { employment: e.id, validFrom, validTo: place.validTo, ...values } },
+        ],
+      })
+      // A raise under the pay scale of the agreement the statement names is a change of the agreement, not of the terms; a correction fixes the data.
+      if (pay.reason !== 'correction' && !(pay.reason === 'pay-scale' && e.collectiveAgreement)) await noteTermChange(ctx, e, ['pay'], validFrom)
+      return results[results.length - 1] as unknown as Rec<'payEntries'>
+    } catch (err) {
+      if (attempt >= 2 || !(await movedSince(ctx, e.id, entries, grant.check))) throw err
+    }
   }
-  const { results } = await ctx.db.atomic({
-    operations: [
-      ...(place.before && !place.replaces && place.before.validTo !== addDays(validFrom, -1)
-        ? [{ op: 'update' as const, collection: 'payEntries' as const, id: place.before.id, patch: { validTo: addDays(validFrom, -1) }, expectedVersion: place.before.version }]
-        : []),
-      place.replaces
-        ? { op: 'update' as const, collection: 'payEntries' as const, id: place.replaces.id, patch: values, expectedVersion: place.replaces.version }
-        : { op: 'insert' as const, collection: 'payEntries' as const, data: { employment: e.id, validFrom, validTo: place.validTo, ...values } },
-    ],
-  })
-  // A raise under the pay scale of the agreement the statement names is a change of the agreement, not of the terms; a correction fixes the data.
-  if (pay.reason !== 'correction' && !(pay.reason === 'pay-scale' && e.collectiveAgreement)) await noteTermChange(ctx, e, ['pay'], validFrom)
-  return results[results.length - 1] as unknown as Rec<'payEntries'>
+}
+
+/** Whether an employment's pay entries or the pay grant changed since they were read, so a refused write is worth another try. */
+async function movedSince(ctx: Ctx, employment: string, entries: readonly Rec<'payEntries'>[], check: Check | null): Promise<boolean> {
+  const [now, grant] = await Promise.all([listAll(ctx, 'payEntries', { employment }), payGrant(ctx)])
+  const versions = (xs: readonly Rec<'payEntries'>[]) => xs.map((x) => `${x.id}:${x.version}`).sort().join()
+  return versions(now) !== versions(entries) || grant.check?.expectedVersion !== check?.expectedVersion
 }
 
 /** A month of an employment's base pay on a day, what a percentage component counts from; null without base pay (or weekly hours for an hourly wage). */
@@ -291,6 +314,22 @@ export const removePay = defineAction(
   },
 )
 
+/** The fields of a pay component that are terms of the statement of terms: what is paid, how much, how often and when. */
+const TERM_FIELDS = ['kind', 'amount', 'percent', 'recurrence', 'validFrom', 'validTo'] as const
+
+/** Adds a pay component that names the apps HR lets read pay from the start, as the grant stands when it is written, like a base pay entry. */
+async function insertComponent(ctx: Ctx, data: Record<string, unknown> & { employment: string }): Promise<Rec<'payComponents'>> {
+  for (let attempt = 0; ; attempt++) {
+    const grant = await payGrant(ctx)
+    try {
+      const { results } = await ctx.db.atomic({ checks: grant.check ? [grant.check] : [], operations: [{ op: 'insert', collection: 'payComponents', data: { ...data, payApps: grant.apps } }] })
+      return results[0] as unknown as Rec<'payComponents'>
+    } catch (err) {
+      if (attempt >= 2 || (await payGrant(ctx)).check?.expectedVersion === grant.check?.expectedVersion) throw err
+    }
+  }
+}
+
 export const savePayComponent = defineAction(
   app,
   {
@@ -349,8 +388,12 @@ export const savePayComponent = defineAction(
       note: input.note !== undefined ? trimmed(input.note) : (have?.note ?? null),
       ...(await readersOf(ctx, e)),
     }
-    const saved = have ? await ctx.db.collection('payComponents').update(have.id, values) : await ctx.db.collection('payComponents').insert({ employment: e.id, ...values })
-    await noteTermChange(ctx, e, ['pay'], validFrom!)
+    const saved = have ? await ctx.db.collection('payComponents').update(have.id, values) : await insertComponent(ctx, { employment: e.id, ...values })
+    // A new component changes the terms from its first day. A change to one that runs changes them from now on, never
+    // back on the day it began; a new name or note changes no term.
+    const termsChanged = !have || TERM_FIELDS.some((k) => JSON.stringify(values[k] ?? null) !== JSON.stringify(have[k] ?? null))
+    const day = await dayOf(ctx, e)
+    if (termsChanged) await noteTermChange(ctx, e, ['pay'], have && validFrom! < day ? day : validFrom!)
     return saved
   },
 )

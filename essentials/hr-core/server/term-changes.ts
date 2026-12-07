@@ -2,7 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { STATEMENT_ITEMS, type StatementItem } from '../shared/statement'
-import { NACHWG_SINCE, needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
+import { gathers, NACHWG_SINCE, needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
 import { conflict, forbidden, hrOfPerson, hrScope, invalid, listAll, notFound, teamMembers, type Ctx, type Rec } from './model'
 import { companyHr } from './reminders'
 import type { PersonDay } from './zones'
@@ -20,14 +20,19 @@ async function countryOf(ctx: Ctx, e: Rec<'employments'>): Promise<string | null
 
 /**
  * Notes that terms of the statement change on `effectiveOn`, so HR gives the
- * statement of the change by that day. One open change per employment
- * gathers what changed and is due on the earliest day. Called where HR Core
- * writes pay, pay components, working time, org values and contract dates.
+ * statement of the change by that day. Changes still ahead gather in one
+ * open change, due on the earliest day: one statement before the first
+ * covers them all. A change whose day has come, typically entered after the
+ * fact, keeps a change of its own with its own day (`gathers`), so it never
+ * takes the earlier day of another change that is still owed, nor lends its
+ * own to one. Called where HR Core writes pay, pay components, working time,
+ * org values and contract dates.
  */
 export async function noteTermChange(ctx: Ctx, e: Rec<'employments'>, items: readonly StatementItem[], effectiveOn: string): Promise<void> {
   if (!items.length || !needsChangeStatement(e, await countryOf(ctx, e), effectiveOn)) return
   const rows = ctx.db.collection('termChanges')
-  const open = (await listAll(ctx, 'termChanges', { employment: e.id })).find((r) => r.kind === 'change' && !r.statedOn)
+  const day = await dayOf(ctx, e)
+  const open = (await listAll(ctx, 'termChanges', { employment: e.id })).find((r) => r.kind === 'change' && !r.statedOn && gathers(r.effectiveOn ?? r.dueOn, effectiveOn, day))
   const hr = (await teamMembers(ctx, [e])).team
   if (!open) {
     await rows.insert({ employment: e.id, employee: e.employee, kind: 'change', items: [...new Set(items)].sort(), effectiveOn, dueOn: effectiveOn, hr })
@@ -106,6 +111,12 @@ export const markStatementGiven = defineAction(
 )
 
 const TEXT = {
+  late: {
+    en: (n: string, d: string) => `${n}: the statement of the changed terms was due on ${d} and is overdue`,
+    de: (n: string, d: string) => `${n}: Nachweis der geänderten Arbeitsbedingungen war am ${d} fällig und ist überfällig`,
+    pl: (n: string, d: string) => `${n}: informacja o zmianie warunków zatrudnienia była wymagana do ${d} i jest zaległa`,
+    nb: (n: string, d: string) => `${n}: redegjørelsen for de endrede vilkårene skulle vært gitt innen ${d} og er forsinket`,
+  },
   change: {
     en: (n: string, d: string) => `${n}: give the statement of the changed terms by ${d}`,
     de: (n: string, d: string) => `${n}: Nachweis der geänderten Arbeitsbedingungen bis ${d} aushändigen`,
@@ -132,7 +143,8 @@ export async function sendTermChangeReminders(ctx: Ctx, dayOf: PersonDay): Promi
     if (!person) continue
     const to = [...new Set([...company, ...(r.hr ?? [])])].filter((id) => id !== person.account)
     if (!to.length) continue
-    const text = TEXT[r.kind === 'request' ? 'request' : 'change']
+    // A late change says so: entered after the fact, its day lies in the past and "by" that day would read as a slip.
+    const text = TEXT[r.kind === 'request' ? 'request' : when === 'late' ? 'late' : 'change']
     const name = person.displayName?.trim() || `${person.firstName} ${person.lastName}`
     await ctx.notify({
       to,

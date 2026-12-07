@@ -6,7 +6,9 @@
  */
 export const DERIVED_FIELDS: Record<'employments' | 'employees', readonly string[]> = {
   employments: ['teamHr', 'exitHr', 'readerApps', 'viewers', 'account'],
-  employees: ['teamHr', 'readerApps'],
+  // managers: written only by refreshManagers, which follows them up itself (reader lists, documents, the directory).
+  // state: moved only by transitions, which the person's trigger never hears; whoever moves it refreshes the managers.
+  employees: ['teamHr', 'readerApps', 'managers', 'state'],
 }
 
 const META = new Set(['id', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'masked', 'syncedOf'])

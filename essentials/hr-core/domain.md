@@ -1991,8 +1991,8 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given Someone at a German legal entity under TV-L since 100 days, someone employed since 2020 and since 2023, someone in Poland and in Norway
 - When HR changes pay, working time with leave, the job title and the contract end, raises pay by the pay scale and corrects it, and records requests
-- Then One statement owed gathers the changes, due on the earliest day they take effect; the pay scale, the correction, the first day and Norway ask for none; a request is due in seven days, the rest in a month, only for the German employment begun before August 2022
-- Covers: termChangeList, recordStatementRequest, markStatementGiven, setPay, setWorkingTime, assign, updateEmployment
+- Then One statement owed gathers the changes still ahead, due on the earliest day they take effect, while a raise and an allowance entered after their day each stay owed from their own day, overdue, and a new name of a component asks for none; the pay scale, the correction, the first day and Norway ask for none; a request is due in seven days, the rest in a month, only for the German employment begun before August 2022
+- Covers: termChangeList, recordStatementRequest, markStatementGiven, setPay, setWorkingTime, assign, updateEmployment, savePayComponent
 
 ### S281 (R32) - refused
 

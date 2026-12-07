@@ -1321,7 +1321,7 @@ function StatementsOwed({ employee, onWrite }: { employee: string; onWrite: () =
   const late = first.dueOn < today
   const items = [...new Set(open.flatMap((c) => c.items))].map((i) => t((i === 'collectiveAgreement' ? 'st_collective' : `st_${i}`) as never)).join(', ')
   return (
-    <Banner tone={late ? 'danger' : 'warning'} title={open.some((c) => c.kind === 'request') ? t('tc_requested', { date: formatDate(first.dueOn, locale) }) : t('tc_owed', { date: formatDate(first.dueOn, locale) })}>
+    <Banner tone={late ? 'danger' : 'warning'} title={open.some((c) => c.kind === 'request') ? t('tc_requested', { date: formatDate(first.dueOn, locale) }) : t(late ? 'tc_overdue' : 'tc_owed', { date: formatDate(first.dueOn, locale) })}>
       <Stack gap="sm">
         <Text>{items ? t('tc_changed', { items }) : t('tc_hint')}</Text>
         <Stack direction="horizontal" gap="sm">

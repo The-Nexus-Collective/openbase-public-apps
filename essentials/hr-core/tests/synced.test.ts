@@ -16,10 +16,10 @@ describe('follow-up fingerprint', () => {
     expect(fingerprintOf('employments', reordered)).toBe(fingerprintOf('employments', employment))
   })
 
-  it('treats a person’s managers as their own, but not their HR or reader apps', () => {
-    const person = { id: 'p1', firstName: 'Ada', lastName: 'Lovelace', managers: ['m1'], teamHr: ['h1'] }
-    expect(fingerprintOf('employees', { ...person, teamHr: ['h2'], readerApps: ['app'] })).toBe(fingerprintOf('employees', person))
-    expect(fingerprintOf('employees', { ...person, managers: ['m2'] })).not.toBe(fingerprintOf('employees', person))
+  it('ignores a person’s HR, reader apps and managers, which HR Core keeps and follows up itself, but not their own fields', () => {
+    const person = { id: 'p1', firstName: 'Ada', lastName: 'Lovelace', account: 'a1', managers: ['m1'], teamHr: ['h1'] }
+    expect(fingerprintOf('employees', { ...person, teamHr: ['h2'], readerApps: ['app'], managers: ['m2'] })).toBe(fingerprintOf('employees', person))
+    expect(fingerprintOf('employees', { ...person, account: 'a2' })).not.toBe(fingerprintOf('employees', person))
   })
 
   it('notes what the follow-up wrote itself, but not a change someone else made while it ran', () => {
@@ -33,6 +33,8 @@ describe('follow-up fingerprint', () => {
     const person = { id: 'p1', firstName: 'Ada', lastName: 'Lovelace', state: 'active', teamHr: ['h1'] }
     expect(followedFingerprint('employees', person, { ...person, teamHr: ['h2'] })).toBe(fingerprintOf('employees', person))
     expect(followedFingerprint('employees', person, { ...person, lastName: 'King' })).toBeNull()
-    expect(followedFingerprint('employees', person, { ...person, state: 'former' })).toBeNull()
+    expect(followedFingerprint('employees', person, { ...person, workEmail: 'ada@example.org' })).toBeNull()
+    // The person's state moves by transitions only, which HR Core derives and follows up where it moves them.
+    expect(followedFingerprint('employees', person, { ...person, state: 'former' })).toBe(fingerprintOf('employees', person))
   })
 })

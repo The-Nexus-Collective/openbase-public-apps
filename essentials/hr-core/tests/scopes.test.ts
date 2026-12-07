@@ -68,6 +68,9 @@ describe('HR teams for their own place, and team leads', () => {
       expect(listed.granted).toEqual([TEST_APPS.caller.id])
       // The hire's upkeep has not settled when HR takes the app away.
       const late = await hr.action<{ id: string; employee: string }>('hire', { relationship: 'employee', firstName: 'Rolf', lastName: unique('Reader'), startDate: day(-5) })
+      // The hire names the app at once, so an app asked about it (employment@1 hired) may read it before the upkeep ran.
+      expect((await hr.collection('employments').get(late.id))?.readerApps).toEqual([TEST_APPS.caller.id])
+      expect((await hr.collection('employees').get(late.employee))?.readerApps).toEqual([TEST_APPS.caller.id])
       await hr.action('saveReaderApps', { apps: [] })
       revoked = true
       await settle()
@@ -97,9 +100,17 @@ describe('HR teams for their own place, and team leads', () => {
       await hr.action('savePayApps', { apps: [caller] })
       await settle()
       expect(await appsOn('payEntries', entry.id)).toEqual([caller])
-      const part = await hr.action<{ id: string }>('savePayComponent', { employment: made.id, kind: 'allowance', amount: eur('50'), recurrence: 'monthly', validFrom: day(-30) })
+      const part = await hr.action<{ id: string; payApps: string[] }>('savePayComponent', { employment: made.id, kind: 'allowance', amount: eur('50'), recurrence: 'monthly', validFrom: day(-30) })
+      expect(part.payApps).toEqual([caller])
       await settle()
       expect(await appsOn('payComponents', part.id)).toEqual([caller])
+      // Two entries right after each other: the first names the apps already, so its trigger changes nothing the second could trip over.
+      const raise = await hr.action<{ id: string; version: number; payApps: string[] }>('setPay', { employment: made.id, validFrom: day(-20), amount: eur('3100'), interval: 'month', reason: 'raise' })
+      expect(raise.payApps).toEqual([caller])
+      const next = await hr.action<{ id: string; version: number }>('setPay', { employment: made.id, validFrom: day(-10), amount: eur('3200'), interval: 'month', reason: 'raise' })
+      expect((await hr.collection('payEntries').get(raise.id))?.validTo).toBe(day(-11))
+      await settle()
+      expect((await hr.collection('payEntries').get(next.id))?.version).toBe(next.version)
       expect(await hr.action('readerApps', {})).toMatchObject({ granted: [caller], payGranted: [caller] })
       await hr.action('savePayApps', { apps: [] })
       await settle()

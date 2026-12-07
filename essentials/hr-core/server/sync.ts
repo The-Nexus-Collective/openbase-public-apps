@@ -35,25 +35,53 @@ export async function settleDates(ctx: Ctx, employment: Rec<'employments'>, toda
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((m, i) => m === b[i])
 
-/** Moves an employment to the state its dates call for. */
+/** How many transitions one sync runs at most: an employment and a person each need at most three to reach any state. */
+const MAX_STEPS = 6
+
+/**
+ * Moves an employment to the state its dates call for. Several record
+ * triggers can follow the same employment at once (its creation, the
+ * personnel number written right after, a hire with a past start date): a
+ * step refused because another run moved the state meanwhile is not an
+ * error, the run reads the state again and goes on from there.
+ */
 export async function syncEmployment(ctx: Ctx, employment: Rec<'employments'>, today: string): Promise<Rec<'employments'>> {
   let e = employment
-  for (const step of employmentSteps(e.state as EmploymentState, employmentTarget(e, today))) {
+  for (let n = 0; n < MAX_STEPS; n++) {
+    const [step] = employmentSteps(e.state as EmploymentState, employmentTarget(e, today))
+    if (!step) return e
     // A left employment is final and never changes again, so its managers lose sight of it on the way there.
     if (step === 'end') {
       const person = await ctx.db.collection('employees').get(e.employee)
       const own = person?.account ? [person.account] : []
       if (!same(own, [...(e.viewers ?? [])].sort())) e = await ctx.db.collection('employments').update(e.id, { viewers: own })
     }
-    e = await ctx.db.collection('employments').transition(e.id, step)
+    try {
+      e = await ctx.db.collection('employments').transition(e.id, step)
+    } catch (err) {
+      const now = await ctx.db.collection('employments').get(e.id)
+      if (!now || now.state === e.state) throw err
+      e = now
+    }
   }
   return e
 }
 
-/** Moves a person to the state their employments call for. */
+/** Moves a person to the state their employments call for, going on from the new state when another run moved it meanwhile, as `syncEmployment` does. */
 export async function syncEmployee(ctx: Ctx, person: Rec<'employees'>, employments: readonly Rec<'employments'>[]): Promise<void> {
-  const target = employeeTarget(person.state as EmployeeState, employments.map((e) => e.state as EmploymentState))
-  for (const step of employeeSteps(person.state as EmployeeState, target)) await ctx.db.collection('employees').transition(person.id, step)
+  let p = person
+  const states = employments.map((e) => e.state as EmploymentState)
+  for (let n = 0; n < MAX_STEPS; n++) {
+    const [step] = employeeSteps(p.state as EmployeeState, employeeTarget(p.state as EmployeeState, states))
+    if (!step) return
+    try {
+      p = await ctx.db.collection('employees').transition(p.id, step)
+    } catch (err) {
+      const now = await ctx.db.collection('employees').get(p.id)
+      if (!now || now.state === p.state) throw err
+      p = now
+    }
+  }
 }
 
 /** Copies the org assignment valid on each person's day onto each running employment where it differs. */
@@ -103,13 +131,18 @@ export async function refreshManagers(ctx: Ctx): Promise<number> {
     all.filter((e) => e.state !== 'left'),
   )
   let changed = 0
+  // The rounds below read the chains just written: a person's follow-up does not run for a change of managers alone (DERIVED_FIELDS).
+  const fresh: Rec<'employees'>[] = []
   for (const p of people) {
     const next = (chains.get(p.id) ?? []).slice(0, 200)
-    if (same(next, [...(p.managers ?? [])].sort())) continue
-    await ctx.db.collection('employees').update(p.id, { managers: next })
+    if (same(next, [...(p.managers ?? [])].sort())) {
+      fresh.push(p)
+      continue
+    }
+    fresh.push(await ctx.db.collection('employees').update(p.id, { managers: next }))
     changed++
   }
-  const byId = new Map(people.map((p) => [p.id, p]))
+  const byId = new Map(fresh.map((p) => [p.id, p]))
   for (const e of all) {
     if (e.state === 'left') continue
     const person = byId.get(e.employee)
@@ -118,8 +151,8 @@ export async function refreshManagers(ctx: Ctx): Promise<number> {
     if (same(next, [...(e.viewers ?? [])].sort())) continue
     await ctx.db.collection('employments').update(e.id, { viewers: next })
   }
-  await refreshTeamHr(ctx, people, all)
-  await refreshDirectory(ctx, people, all)
+  await refreshTeamHr(ctx, fresh, all)
+  await refreshDirectory(ctx, fresh, all)
   await sendWorkspaceTeams(ctx)
   await sendWorkspaceGroups(ctx)
   return changed

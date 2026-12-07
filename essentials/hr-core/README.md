@@ -252,10 +252,18 @@ work mode, contract end, probation, the agreement named), HR Core notes a
 statement owed for the employment, due on the day the change takes effect
 (§ 3 NachwG, art. 29 § 3² KP; `termChanges`). A pay-scale raise under the
 agreement the employment names and a correction note none; neither does the
-first day. Someone employed in Germany before 1 August 2022 who asks gets it
-within seven days (`recordStatementRequest`, § 5 NachwG). The person page
-shows what is owed; filing the statement, or `markStatementGiven`, closes
-it, and the daily run reminds HR of the person a week before and once late.
+first day. Changes still ahead gather in one statement owed, due on the
+first of them. A change whose day has come, typically entered after the
+fact while a company is set up, stays a statement owed of its own with its
+own day, shown and reminded as overdue; it never takes another change's
+earlier day. Whether such changes should ask for a statement at all is open
+for the lawyer (OPEN-217); until then they are owed, never dropped. A new
+name or note of a pay component is no change; a new amount of one that runs
+is owed from today. Someone employed in Germany before 1 August 2022 who
+asks gets it within seven days (`recordStatementRequest`, § 5 NachwG). The
+person page shows what is owed; filing the statement, or
+`markStatementGiven`, closes it, and the daily run reminds HR of the person
+a week before and once late.
 
 ## Turn into employee
 

@@ -7,11 +7,12 @@ import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_BASIS, PL_EXIT_MODES, PL_MODE_OF_EX
 import { COUNTRY, EMAIL, LISTED_STATES, isGone, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
 import { NATIONAL_ID_TYPES, nationalIdIssue, nationalIdTypesFor, normalNationalId, type NationalIdType } from '../shared/national-ids'
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
+import { fingerprintOf } from '../shared/synced'
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
 import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, trimmed, type Ctx, type Rec } from './model'
 import { INVITE_LANGUAGES, invitePeople } from './accounts'
 import { managerAccountOf, syncAccessEnd } from './access'
-import { applyAssignments, applyPersonalChange } from './sync'
+import { applyAssignments, applyPersonalChange, readerGrant, type ReaderGrant } from './sync'
 import { storedWeeks } from './time'
 import { tellPerson } from './tell'
 import { createProposal, orgChangesNeedApproval, selfModeOf } from './proposals'
@@ -215,12 +216,41 @@ export async function planHire(ctx: Ctx, input: HireInput) {
 
 export type HirePlan = Awaited<ReturnType<typeof planHire>>
 
+/**
+ * A new person, noted as followed up: the hire's own trigger does what the
+ * person's follow-up would (directory, who reads them, their HR), so their
+ * first change of reader lists or managers somewhere down a chain of
+ * triggers starts no round of its own (OPEN-216).
+ */
+function withFollowedUp<T extends Record<string, unknown>>(data: T): T & { syncedOf: string } {
+  return { ...data, syncedOf: fingerprintOf('employees', data) }
+}
+
+/**
+ * Runs an atomic write built from the reader grant as it stands, again with
+ * the new grant when HR changed it in between (at most three times); any
+ * other refusal is thrown.
+ */
+async function withGrant(ctx: Ctx, build: (grant: ReaderGrant) => Parameters<Ctx['db']['atomic']>[0]): Promise<unknown[]> {
+  for (let attempt = 0; ; attempt++) {
+    const grant = await readerGrant(ctx)
+    try {
+      return (await ctx.db.atomic(build(grant))).results
+    } catch (err) {
+      if (attempt >= 2 || (await readerGrant(ctx)).check?.expectedVersion === grant.check?.expectedVersion) throw err
+    }
+  }
+}
+
 /** Writes a planned hire in one atomic call: the person when new, the employment, its first org entry and working time. */
 export async function writeHire(ctx: Ctx, input: HireInput, plan: HirePlan): Promise<{ id: string; employee: string; warnings: FixedTermWarning[] }> {
   const { person, legalEntity, template, numbering, fullTime, employment, covering } = plan
   const templateWeeks = template ? await storedWeeks(ctx, { template: template.id }) : []
   const who = person ? person.id : { result: 'person' }
-  const { results } = await ctx.db.atomic({
+  // The new records name the apps HR lets read people from the start, checked against the grant in the same call: an
+  // app asked about the hire (employment@1 hired) is let in at once, not only after HR Core's upkeep caught up.
+  const results = await withGrant(ctx, (grant) => ({
+    checks: grant.check ? [grant.check] : [],
     operations: [
       ...(person
         ? []
@@ -229,10 +259,10 @@ export async function writeHire(ctx: Ctx, input: HireInput, plan: HirePlan): Pro
               op: 'insert' as const,
               collection: 'employees' as const,
               as: 'person',
-              data: { firstName: trimmed(input.firstName)!, lastName: trimmed(input.lastName)!, displayName: trimmed(input.displayName), workEmail: trimmed(input.workEmail)?.toLowerCase() ?? null, workPhone: trimmed(input.workPhone), account: input.account ?? null, teamHr: covering.team },
+              data: withFollowedUp({ firstName: trimmed(input.firstName)!, lastName: trimmed(input.lastName)!, displayName: trimmed(input.displayName), workEmail: trimmed(input.workEmail)?.toLowerCase() ?? null, workPhone: trimmed(input.workPhone), account: input.account ?? null, teamHr: covering.team, readerApps: grant.apps }),
             },
           ]),
-      { op: 'insert', collection: 'employments', as: 'employment', data: { ...employment, employee: who } },
+      { op: 'insert', collection: 'employments', as: 'employment', data: { ...employment, employee: who, readerApps: grant.apps } },
       {
         op: 'insert',
         collection: 'orgAssignments',
@@ -280,7 +310,7 @@ export async function writeHire(ctx: Ctx, input: HireInput, plan: HirePlan): Pro
           ]
         : []),
     ],
-  })
+  }))
   const made = results[person ? 0 : 1] as { id: string }
   const personId = person ? person.id : (results[0] as { id: string }).id
   const warnings = await warningsOf(ctx, { id: made.id, employee: personId, legalEntity: legalEntity.id, startDate: input.startDate, contractEndDate: employment.contractEndDate, fixedTermWithReason: employment.fixedTermWithReason, contractExtensions: 0 })
