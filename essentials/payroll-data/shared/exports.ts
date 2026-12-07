@@ -206,6 +206,8 @@ export const LODAS = {
     ['duevo_familienname#psd', 'lastName'],
     ['duevo_vorname#psd', 'firstName'],
     ['duevo_titel#psd', 'title'],
+    ['duevo_vorsatzwort#psd', 'namePrefix'],
+    ['duevo_namenszusatz#psd', 'nameSuffix'],
     ['geburtsname#psd', 'birthName'],
     ['geburtsort#psd', 'birthPlace'],
     ['geburtsdatum_ttmmjjjj#psd', 'birthDate'],
@@ -233,7 +235,7 @@ export const LODAS = {
   bookingFields: ['abrechnung_zeitraum#bwd', 'pnr#bwd', 'la_eigene#bwd', 'bs_wert_butab#bwd', 'kostenstelle#bwd'] as const,
   absenceFields: ['abrechnung_zeitraum#bwd', 'pnr#bwd', 'kalendertag_von#bwd', 'kalendertag_bis#bwd', 'ausfallschluessel#bwd'] as const,
   /** Field lengths DATEV accepts; a longer value is dropped and reported. */
-  max: { lastName: 30, firstName: 30, title: 20, birthName: 30, birthPlace: 34, street: 33, houseNumber: 9, city: 34, postalCode: 10, costCenter: 13 } as Record<string, number>,
+  max: { lastName: 30, firstName: 30, title: 20, namePrefix: 20, nameSuffix: 20, birthName: 30, birthPlace: 34, street: 33, houseNumber: 9, city: 34, postalCode: 10, costCenter: 13 } as Record<string, number>,
 }
 
 const ddmmyyyy = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}${d.slice(5, 7)}${d.slice(0, 4)}` : '')
@@ -325,6 +327,9 @@ export function lodasFile(input: { people: readonly ExportPerson[]; month: Month
       lastName: String(personal.lastName ?? nameParts.slice(1).join(' ')),
       firstName: String(personal.firstName ?? nameParts[0] ?? ''),
       title: String(personal.title ?? ''),
+      // HR Core's prefix (von, van der) and suffix (Freiherr) stay apart from the last name, as DEÜV keeps them.
+      namePrefix: String(personal.namePrefix ?? ''),
+      nameSuffix: String(personal.nameSuffix ?? ''),
       // Without a different birth name, the birth name is the last name (DATEV asks for it since 2026).
       birthName: String(personal.birthName ?? personal.lastName ?? nameParts.slice(1).join(' ')),
       birthPlace: String(personal.birthPlace ?? ''),

@@ -576,5 +576,7 @@
   "proofTitle": "Lønnsdokumentasjon: {area} fra {from}",
   "fileDocuments": "Arkiver ventende dokumenter i personalmappen",
   "fileDocumentsHint": "Dokumentasjon bak lønnsdataene og lønnsslipper fra frigivelsesdagen går til personalmappen i HR Core; Payroll data beholder sine kopier.",
-  "documentsFiled": "Arkivert: {filed}. Venter fortsatt: {waiting}."
+  "documentsFiled": "Arkivert: {filed}. Venter fortsatt: {waiting}.",
+  "personal_namePrefix": "Navneprefiks",
+  "personal_nameSuffix": "Navnetillegg"
 }

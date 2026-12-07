@@ -68,20 +68,20 @@ describe('the export files (P9, section 10)', () => {
       person({ employment: 'e2', name: 'Bo Blocked', personnelNumber: '1002', blocked: true }),
       person({ employment: 'e3', name: 'Ann Number', personnelNumber: 'A-7' }),
       person({ employment: 'e4', name: 'Liz Long', personnelNumber: '1004', figures: figures({ personal: { firstName: 'Liz', lastName: 'Wolfeschlegelsteinhausenbergerdorff' } }) }),
-      person({ employment: 'e5', name: 'Max Markt', personnelNumber: '1005', figures: figures({ personal: { firstName: 'Max', lastName: 'Markt', title: 'Dr.', birthName: 'Klein', street: 'Am Markt' } }) }),
+      person({ employment: 'e5', name: 'Max Markt', personnelNumber: '1005', figures: figures({ personal: { firstName: 'Max', lastName: 'Markt', title: 'Dr.', namePrefix: 'von', nameSuffix: 'Freiherr', birthName: 'Klein', street: 'Am Markt' } }) }),
     ]
     const { text, report } = lodasFile({ people, month: '2026-10', employer: { advisorNumber: '1234567', clientNumber: '12345' }, mappings })
     expect(text).toContain('BeraterNr=1234567')
     expect(text).toContain('MandantenNr=12345')
     expect(text).toContain('Datumsangaben=TTMMJJJJ')
-    expect(text).toContain('10;1001;"Employee";"Emil";;"Employee";;02041990;01012020;;"Hauptstraße";"12a";"10115";"Berlin";"000";"65170839J003";"86095742719";"1";;"101";"1";"1";"1";"1";;"DE89370400440532013000";;"4711"')
+    expect(text).toContain('10;1001;"Employee";"Emil";;;;"Employee";;02041990;01012020;;"Hauptstraße";"12a";"10115";"Berlin";"000";"65170839J003";"86095742719";"1";;"101";"1";"1";"1";"1";;"DE89370400440532013000";;"4711"')
     expect(text).toContain('20;01102026;1001;2000;3100,00;"4711"')
     expect(text).toContain('20;01092026;1001;2100;4,00;"4711"')
     expect(text).toContain('21;01102026;1001;05102026;07102026;K')
     // Empty fields are never sent as a space, which would overwrite in LODAS.
     expect(text).not.toMatch(/;" ";/)
     expect(text).not.toContain('1002;')
-    expect(text).toContain('10;1005;"Markt";"Max";"Dr.";"Klein";')
+    expect(text).toContain('10;1005;"Markt";"Max";"Dr.";"von";"Freiherr";"Klein";')
     expect(report).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ personnelNumber: '1001', code: 'export.unmapped', data: { source: 'component:allowance:Travel' } }),

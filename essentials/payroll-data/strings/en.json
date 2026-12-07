@@ -576,5 +576,7 @@
   "proofTitle": "Payroll proof: {area} from {from}",
   "fileDocuments": "File waiting documents into the personnel file",
   "fileDocumentsHint": "Proofs behind the payroll data and payslips from their release day go to HR Core’s personnel file; Payroll data keeps its copies.",
-  "documentsFiled": "Filed: {filed}. Still waiting: {waiting}."
+  "documentsFiled": "Filed: {filed}. Still waiting: {waiting}.",
+  "personal_namePrefix": "Name prefix",
+  "personal_nameSuffix": "Name suffix"
 }

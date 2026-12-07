@@ -147,8 +147,8 @@ const flagOn = (flags: readonly Flag[], kind: string, day: Day) => flags.some((f
 /**
  * Employee documentation, the pay card and the statements: ten years after
  * the end of the year the employment ended (art. 94 pkt 9b KP), fifty for
- * people first employed before 2019 without ZUS OSW and RIA (PL32; the
- * platform keeps at most 30 years, which the checklist lists). Tax and ZUS
+ * people first employed before 2019 without ZUS OSW and RIA (PL32). The app
+ * enforces these terms; the collections guarantee five years. Tax and ZUS
  * documents of a month: five years from the end of the year of the payment
  * deadline, which falls in the next month (PL91).
  */

@@ -576,5 +576,7 @@
   "proofTitle": "Nachweis Lohnabrechnung: {area} ab {from}",
   "fileDocuments": "Wartende Dokumente in die Personalakte legen",
   "fileDocumentsHint": "Nachweise zu den Abrechnungsdaten und Lohnabrechnungen ab ihrem Freigabetag kommen in die Personalakte in HR Core; Payroll data behält seine Kopien.",
-  "documentsFiled": "Abgelegt: {filed}. Noch wartend: {waiting}."
+  "documentsFiled": "Abgelegt: {filed}. Noch wartend: {waiting}.",
+  "personal_namePrefix": "Namensvorsatz",
+  "personal_nameSuffix": "Namenszusatz"
 }

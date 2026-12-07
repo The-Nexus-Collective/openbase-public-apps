@@ -576,5 +576,7 @@
   "proofTitle": "Dokument płacowy: {area} od {from}",
   "fileDocuments": "Przenieś oczekujące dokumenty do akt osobowych",
   "fileDocumentsHint": "Dokumenty do danych płacowych i paski płacowe od dnia udostępnienia trafiają do akt osobowych w HR Core; Payroll data zachowuje swoje kopie.",
-  "documentsFiled": "Przeniesiono: {filed}. Nadal czeka: {waiting}."
+  "documentsFiled": "Przeniesiono: {filed}. Nadal czeka: {waiting}.",
+  "personal_namePrefix": "Przedrostek nazwiska",
+  "personal_nameSuffix": "Dodatek do nazwiska"
 }

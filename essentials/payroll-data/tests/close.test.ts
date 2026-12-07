@@ -164,7 +164,7 @@ describe('the month close (P7, P8)', () => {
   })
 
   it('HR Core’s personal details and pay components reach the month: names from employee@1, what is missing warned, a quarterly bonus in its month, all frozen by the close', async () => {
-    await fakeHolder('personal-details@1', { records: [{ employee: job.employee, dateOfBirth: '1990-04-02', nationality: 'DE', street: 'Hauptstraße 12a', postalCode: '10115', city: 'Berlin', country: 'DE' }] })
+    await fakeHolder('personal-details@1', { records: [{ employee: job.employee, namePrefix: 'von', nameSuffix: 'Freiherr', dateOfBirth: '1990-04-02', nationality: 'DE', street: 'Hauptstraße 12a', postalCode: '10115', city: 'Berlin', country: 'DE' }] })
     await fakeHolder('pay-component@1', { records: [{ employment: job.employeeJob, kind: 'bonus', name: 'Quarterly bonus', amount: { amount: '500.00', currency: 'EUR' }, recurrence: 'quarterly', validFrom: '2026-01-01' }] })
     try {
       const o = await overview(job.de, '2026-07')
@@ -173,7 +173,7 @@ describe('the month close (P7, P8)', () => {
       expect(check?.data?.fields).toBe('gender,birthName,birthPlace,birthCountry')
       type Detail = { data: { figures: { personal: Record<string, unknown>; components: { kind: string; amount: { amount: number } }[] } } }
       const july = await hr.action<Detail>('personMonth', { legalEntity: job.de, month: '2026-07', employment: job.employeeJob })
-      expect(july.data.figures.personal).toMatchObject({ firstName: 'Emil', lastName: 'Employee', dateOfBirth: '1990-04-02', city: 'Berlin' })
+      expect(july.data.figures.personal).toMatchObject({ firstName: 'Emil', lastName: 'Employee', namePrefix: 'von', nameSuffix: 'Freiherr', dateOfBirth: '1990-04-02', city: 'Berlin' })
       expect(july.data.figures.personal).not.toHaveProperty('employee')
       expect(july.data.figures.components).toMatchObject([{ kind: 'bonus', amount: { amount: 500 } }])
       const august = await hr.action<Detail>('personMonth', { legalEntity: job.de, month: '2026-08', employment: job.employeeJob })
@@ -181,7 +181,7 @@ describe('the month close (P7, P8)', () => {
       await hr.action('closeMonth', { legalEntity: job.de, month: '2026-07' })
       await fakeHolder('personal-details@1', { records: [] })
       const frozen = await hr.action<Detail>('personMonth', { legalEntity: job.de, month: '2026-07', employment: job.employeeJob })
-      expect(frozen.data.figures.personal).toMatchObject({ dateOfBirth: '1990-04-02' })
+      expect(frozen.data.figures.personal).toMatchObject({ namePrefix: 'von', nameSuffix: 'Freiherr', dateOfBirth: '1990-04-02' })
     } finally {
       await fakeHolder('personal-details@1', { records: [] })
       await fakeHolder('pay-component@1', { records: [] })
