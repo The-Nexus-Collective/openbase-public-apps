@@ -2,7 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { STATEMENT_ITEMS, type StatementItem } from '../shared/statement'
-import { gathers, NACHWG_SINCE, needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
+import { gathers, NACHWG_SINCE, needsChangeStatement, owed, requestDue, termChangeNotice } from '../shared/term-changes'
 import { conflict, forbidden, hrOfPerson, hrScope, invalid, listAll, notFound, teamMembers, type Ctx, type Rec } from './model'
 import { companyHr } from './reminders'
 import type { PersonDay } from './zones'
@@ -12,7 +12,20 @@ type TermChange = Rec<'termChanges'>
 
 const itemsOf = (r: TermChange): StatementItem[] => (Array.isArray(r.items) ? r.items.filter((i): i is StatementItem => (STATEMENT_ITEMS as readonly string[]).includes(i as string)) : [])
 
-const view = (r: TermChange) => ({ id: r.id, employment: r.employment, kind: r.kind, items: itemsOf(r), effectiveOn: r.effectiveOn ?? null, receivedOn: r.receivedOn ?? null, dueOn: r.dueOn, dueRestOn: r.dueRestOn ?? null, statedOn: r.statedOn ?? null })
+const view = (r: TermChange) => ({
+  id: r.id,
+  employment: r.employment,
+  kind: r.kind,
+  items: itemsOf(r),
+  effectiveOn: r.effectiveOn ?? null,
+  receivedOn: r.receivedOn ?? null,
+  dueOn: r.dueOn,
+  dueRestOn: r.dueRestOn ?? null,
+  statedOn: r.statedOn ?? null,
+  givenOutside: Boolean(r.givenOutside),
+  closedBy: r.closedBy ?? null,
+  closedAt: r.closedAt ?? null,
+})
 
 async function countryOf(ctx: Ctx, e: Rec<'employments'>): Promise<string | null> {
   return (await ctx.db.collection('legalEntities').get(e.legalEntity))?.country ?? null
@@ -32,7 +45,7 @@ export async function noteTermChange(ctx: Ctx, e: Rec<'employments'>, items: rea
   if (!items.length || !needsChangeStatement(e, await countryOf(ctx, e), effectiveOn)) return
   const rows = ctx.db.collection('termChanges')
   const day = await dayOf(ctx, e)
-  const open = (await listAll(ctx, 'termChanges', { employment: e.id })).find((r) => r.kind === 'change' && !r.statedOn && gathers(r.effectiveOn ?? r.dueOn, effectiveOn, day))
+  const open = (await listAll(ctx, 'termChanges', { employment: e.id })).find((r) => r.kind === 'change' && owed(r) && gathers(r.effectiveOn ?? r.dueOn, effectiveOn, day))
   const hr = (await teamMembers(ctx, [e])).team
   if (!open) {
     await rows.insert({ employment: e.id, employee: e.employee, kind: 'change', items: [...new Set(items)].sort(), effectiveOn, dueOn: effectiveOn, hr })
@@ -56,7 +69,7 @@ async function employmentOf(ctx: Ctx, id: string): Promise<Rec<'employments'>> {
 export const termChangeList = defineAction(
   app,
   {
-    description: 'The statements of the essential terms HR owes for a person’s employments, newest first: changes HR Core noticed (pay, working time, leave, job, place, fixed term, probation), due on the day they take effect (§ 3 NachwG, art. 29 § 3² KP), and requests (§ 5 NachwG), with when they were given. HR of the person.',
+    description: 'The statements of the essential terms HR owes for a person’s employments, newest first: changes HR Core noticed (pay, working time, leave, job, place, fixed term, probation), due on the day they take effect (§ 3 NachwG, art. 29 § 3² KP), and requests (§ 5 NachwG), with when they were given, whether HR recorded them as given outside Openbase, and who marked them given and when. HR of the person.',
     effect: 'read',
     input: { employee: f.ref('employees', { required: true, label: 'Person' }) },
     output: { changes: f.json({ required: true }) },
@@ -95,7 +108,7 @@ export const markStatementGiven = defineAction(
   app,
   {
     title: 'Mark the statement of terms given',
-    description: 'Marks every statement owed for an employment (changes and requests) as given on `on` (default today), e.g. once HR filed the statement into the personnel file or handed it over. HR of the person. Returns how many it closed.',
+    description: 'Marks every statement owed for an employment (changes and requests) as given in Openbase on `on` (default today), e.g. once HR filed the statement into the personnel file or handed it over. Who marked it and when is kept. HR of the person. Returns how many it closed.',
     effect: 'write',
     input: { employment: f.ref('employments', { required: true, label: 'Employment' }), on: f.date({ label: 'Given on' }) },
     output: { closed: f.number({ required: true }) },
@@ -104,9 +117,77 @@ export const markStatementGiven = defineAction(
     const e = await employmentOf(ctx, input.employment)
     await requireTermsHr(ctx, e)
     const on = input.on ?? (await dayOf(ctx, e))
-    const open = (await listAll(ctx, 'termChanges', { employment: e.id })).filter((r) => !r.statedOn)
-    for (const r of open) await ctx.db.collection('termChanges').update(r.id, { statedOn: on })
+    const open = (await listAll(ctx, 'termChanges', { employment: e.id })).filter(owed)
+    for (const r of open) await ctx.db.collection('termChanges').update(r.id, { statedOn: on, givenOutside: false, ...recorded(ctx) })
     return { closed: open.length }
+  },
+)
+
+/** Who marks a statement given, and when: kept on the record for the audit, besides its history. */
+const recorded = (ctx: Ctx) => ({ closedBy: ctx.user.id, closedAt: new Date().toISOString() })
+
+function givenDay(on: string | null | undefined, today: string): string | null {
+  if (on && on > today) throw invalid('A statement given outside Openbase was given today or earlier', ['on: today or earlier, or leave it out when the day is not known'])
+  return on ?? null
+}
+
+export const markStatementGivenOutside = defineAction(
+  app,
+  {
+    title: 'Mark a statement given outside Openbase',
+    description:
+      'Records that one statement owed (a change or a request) was given outside Openbase, e.g. on paper before the company used Openbase, on `on` when HR knows the day. It is no longer owed and HR is no longer reminded, but it stays apart from a statement given in Openbase; who recorded it and when is kept. HR of the person. Returns the statement owed.',
+    effect: 'write',
+    input: { change: f.ref('termChanges', { required: true, label: 'Statement owed' }), on: f.date({ label: 'Given on', description: 'Optional: the day it was given, today or earlier.' }) },
+    output: { change: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const r = await ctx.db.collection('termChanges').get(input.change)
+    if (!r) throw notFound('Statement owed')
+    const e = await employmentOf(ctx, r.employment)
+    await requireTermsHr(ctx, e)
+    if (!owed(r)) throw conflict('This statement is marked given already')
+    const statedOn = givenDay(input.on, await dayOf(ctx, e))
+    const saved = await ctx.db.collection('termChanges').update(r.id, { givenOutside: true, statedOn, ...recorded(ctx) })
+    return { change: view(saved) }
+  },
+)
+
+export const markStatementsGivenOutside = defineAction(
+  app,
+  {
+    title: 'Mark statements up to a date given outside Openbase',
+    description:
+      'For setting up a company or after an import: records that every statement of a change owed for these employments (up to 200) that took effect on or before `upTo` was given outside Openbase, e.g. up to the day the company started with Openbase, on `on` when HR knows the day. Changes after `upTo` and requests stay owed; changes entered later are owed again, and this step can be repeated. Who recorded it and when is kept. HR of every person named, or nothing is marked. Returns how many it closed.',
+    effect: 'write',
+    input: {
+      employments: f.refs('employments', { required: true, label: 'Employments' }),
+      upTo: f.date({ required: true, label: 'Up to', description: 'Changes that took effect on or before this day, today or earlier.' }),
+      on: f.date({ label: 'Given on', description: 'Optional: the day they were given, today or earlier.' }),
+    },
+    output: { closed: f.number({ required: true }) },
+  },
+  async (input, ctx) => {
+    const ids = [...new Set(input.employments)]
+    if (!ids.length || ids.length > 200) throw invalid('Name 1 to 200 employments', ['employments: 1 to 200'])
+    const employments = []
+    for (const id of ids) {
+      const e = await employmentOf(ctx, id)
+      await requireTermsHr(ctx, e)
+      // Today is each person's day at their location; a day still ahead anywhere is refused.
+      const day = await dayOf(ctx, e)
+      if (input.upTo > day) throw invalid('Only changes that took effect can have been given outside Openbase', ['upTo: today or earlier'])
+      givenDay(input.on, day)
+      employments.push(e)
+    }
+    const statedOn = input.on ?? null
+    let closed = 0
+    for (const e of employments) {
+      const due = (await listAll(ctx, 'termChanges', { employment: e.id })).filter((r) => r.kind === 'change' && owed(r) && (r.effectiveOn ?? r.dueOn) <= input.upTo)
+      for (const r of due) await ctx.db.collection('termChanges').update(r.id, { givenOutside: true, statedOn, ...recorded(ctx) })
+      closed += due.length
+    }
+    return { closed }
   },
 )
 

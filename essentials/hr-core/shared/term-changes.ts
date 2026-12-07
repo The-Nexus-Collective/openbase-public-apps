@@ -51,9 +51,14 @@ export function requestDue(receivedOn: string): { dueOn: string; dueRestOn: stri
   return { dueOn: addDays(receivedOn, 7), dueRestOn: addMonths(receivedOn, 1) }
 }
 
+/** Whether a statement is still owed: neither given in Openbase (statedOn) nor recorded by HR as given outside it. */
+export function owed(r: { statedOn?: string | null; givenOutside?: boolean | null }): boolean {
+  return !r.statedOn && !r.givenOutside
+}
+
 /** Whether HR should hear about an open change or request today: from a week before it is due (a request at once), and once late. */
-export function termChangeNotice(r: { kind: string; dueOn: string; statedOn?: string | null }, today: string): 'soon' | 'late' | null {
-  if (r.statedOn) return null
+export function termChangeNotice(r: { kind: string; dueOn: string; statedOn?: string | null; givenOutside?: boolean | null }, today: string): 'soon' | 'late' | null {
+  if (!owed(r)) return null
   // HR Core's statement holds every item at once, so the first deadline of a request is the one that counts.
   if (today > r.dueOn) return 'late'
   if (r.kind === 'request') return 'soon'

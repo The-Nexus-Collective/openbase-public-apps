@@ -256,14 +256,26 @@ first day. Changes still ahead gather in one statement owed, due on the
 first of them. A change whose day has come, typically entered after the
 fact while a company is set up, stays a statement owed of its own with its
 own day, shown and reminded as overdue; it never takes another change's
-earlier day. Whether such changes should ask for a statement at all is open
-for the lawyer (OPEN-217); until then they are owed, never dropped. A new
+earlier day. A new
 name or note of a pay component is no change; a new amount of one that runs
 is owed from today. Someone employed in Germany before 1 August 2022 who
 asks gets it within seven days (`recordStatementRequest`, § 5 NachwG). The
 person page shows what is owed; filing the statement, or
 `markStatementGiven`, closes it, and the daily run reminds HR of the person
 a week before and once late.
+
+Nothing owed closes by itself (Till, 2026-12-07, OPEN-217). HR of the person
+may record a statement as given outside Openbase, for example on paper
+before the company used it: one change or request at a time
+(`markStatementGivenOutside`, from the person page), or for setting up and
+after an import every change of up to 200 employments that took effect up to
+a date (`markStatementsGivenOutside`, from the person page or the people
+list's selection), with the day it was given when HR knows it. Such
+statements are no longer owed or reminded, stay marked `givenOutside`, apart
+from those given in Openbase, and keep who marked them and when (`closedBy`,
+`closedAt`), as a statement given in Openbase does. Changes entered after
+the step are owed again; the step can be repeated. A test bed or import
+seed can call it once the history is in.
 
 ## Turn into employee
 

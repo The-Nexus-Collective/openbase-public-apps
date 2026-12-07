@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { gathers, needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
-import { as, day, hire, hr, settle, unique, week } from './helpers'
+import { as, day, hire, hr, people, settle, unique, week } from './helpers'
 
-type Owed = { id: string; employment: string; kind: string; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null }
+type Owed = { id: string; employment: string; kind: string; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null; givenOutside: boolean; closedBy: string | null; closedAt: string | null }
 const eur = (amount: string) => ({ amount, currency: 'EUR' })
 const owed = async (employee: string) => (await hr.action<{ changes: Owed[] }>('termChangeList', { employee })).changes
-const open = async (employee: string) => (await owed(employee)).filter((c) => !c.statedOn)
+const open = async (employee: string) => (await owed(employee)).filter((c) => !c.statedOn && !c.givenOutside)
 
 describe('statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP)', () => {
   it('[S280] a change of pay, working time, leave, job or contract dates after the start asks HR for the statement by the day it takes effect; the agreement’s own pay scale and corrections do not', async () => {
@@ -101,10 +101,53 @@ describe('statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP)'
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Nur HR GmbH'), country: 'DE' })
     const made = await hire({ firstName: 'Ina', lastName: unique('Intern'), legalEntity: entity.id, startDate: '2020-01-01' })
     await settle()
+    const asked = await hr.action<{ change: Owed }>('recordStatementRequest', { employment: made.id })
     for (const who of ['member', 'employee', 'colleague', 'manager'] as const) {
       const client = as(who)
-      const calls = [() => client.action('termChangeList', { employee: made.employee }), () => client.action('recordStatementRequest', { employment: made.id }), () => client.action('markStatementGiven', { employment: made.id })]
+      const calls = [
+        () => client.action('termChangeList', { employee: made.employee }),
+        () => client.action('recordStatementRequest', { employment: made.id }),
+        () => client.action('markStatementGiven', { employment: made.id }),
+        () => client.action('markStatementGivenOutside', { change: asked.change.id }),
+        () => client.action('markStatementsGivenOutside', { employments: [made.id], upTo: day(0) }),
+      ]
       for (const call of calls) expect([403, 404]).toContain(await call().then(() => 200, (err: { status?: number }) => err.status))
     }
+  })
+
+  it('[S285] HR records statements as given outside Openbase, one at a time or up to a date, apart from those given in Openbase and with who marked them and when', async () => {
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Papier GmbH'), country: 'DE', currency: 'EUR' })
+    const made = await hire({ firstName: 'Pia', lastName: unique('Papier'), legalEntity: entity.id, startDate: '2015-04-01' })
+    await hr.action('setPay', { employment: made.id, validFrom: '2015-04-01', amount: eur('3000'), interval: 'month' })
+    // History entered while the company is set up, and one change still ahead.
+    await hr.action('savePayComponent', { employment: made.id, kind: 'allowance', name: 'Ticket', amount: eur('49'), recurrence: 'monthly', validFrom: day(-400) })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-200), amount: eur('3200'), interval: 'month', reason: 'raise' })
+    await hr.action('setWorkingTime', { employment: made.id, validFrom: day(-100), ...week(7) })
+    await hr.action('assign', { employment: made.id, validFrom: day(20), jobTitle: 'Teamleitung' })
+    const before = await open(made.employee)
+    expect(before.map((c) => c.effectiveOn)).toEqual([day(20), day(-100), day(-200), day(-400)])
+    const byDay = (on: string) => before.find((c) => c.effectiveOn === on)!
+
+    await expect(as('member').action('markStatementGivenOutside', { change: byDay(day(-400)).id })).rejects.toMatchObject({ status: expect.any(Number) })
+    const one = await hr.action<{ change: Owed }>('markStatementGivenOutside', { change: byDay(day(-400)).id, on: day(-390) })
+    expect(one.change).toMatchObject({ givenOutside: true, statedOn: day(-390), closedBy: people.admin.id })
+    expect(Date.parse(one.change.closedAt!)).toBeGreaterThan(Date.now() - 60_000)
+    expect(termChangeNotice(one.change, day(0))).toBeNull()
+    await expect(hr.action('markStatementGivenOutside', { change: byDay(day(-400)).id })).rejects.toMatchObject({ status: 409 })
+    await expect(hr.action('markStatementGivenOutside', { change: byDay(day(-200)).id, on: day(1) })).rejects.toMatchObject({ status: 400 })
+
+    // Up to a date, for the setup: what took effect later stays owed.
+    await expect(hr.action('markStatementsGivenOutside', { employments: [made.id], upTo: day(1) })).rejects.toMatchObject({ status: 400 })
+    expect(await hr.action('markStatementsGivenOutside', { employments: [made.id], upTo: day(-150) })).toEqual({ closed: 1 })
+    expect((await open(made.employee)).map((c) => c.effectiveOn)).toEqual([day(20), day(-100)])
+    const all = await owed(made.employee)
+    expect(all.find((c) => c.id === byDay(day(-200)).id)).toMatchObject({ givenOutside: true, statedOn: null, closedBy: people.admin.id })
+
+    // Given in Openbase stays apart from given outside it.
+    expect(await hr.action('markStatementGiven', { employment: made.id })).toEqual({ closed: 2 })
+    const closed = await owed(made.employee)
+    expect(closed.filter((c) => c.givenOutside).map((c) => c.effectiveOn).sort()).toEqual([day(-400), day(-200)])
+    for (const c of closed.filter((x) => !x.givenOutside)) expect(c).toMatchObject({ statedOn: day(0), closedBy: people.admin.id })
+    expect(await open(made.employee)).toEqual([])
   })
 })

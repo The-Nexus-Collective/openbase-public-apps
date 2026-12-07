@@ -1,7 +1,7 @@
 import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
 import { cancelSigning, dropPersonPreviews, personSignings, previewSigning, refreshSigningPreview, sendToSign, sendToSignMany, signingCompleted, signingPlan, signingTemplates, sweepPreviews } from './signing'
 import app from '../openbase.app'
-import { markStatementGiven, recordStatementRequest, sendTermChangeReminders, termChangeList } from './term-changes'
+import { markStatementGiven, markStatementGivenOutside, markStatementsGivenOutside, recordStatementRequest, sendTermChangeReminders, termChangeList } from './term-changes'
 import { sendDisabilityReportReminder } from './sgb9-report'
 import { fileHoldList, saveFileHold, sendFileReminders } from './file-holds'
 import { copyRequestList, saveCopyRequest, sendCopyRequestReminders } from './copy-requests'
@@ -248,6 +248,8 @@ export default createWorker(app, {
     termChangeList,
     recordStatementRequest,
     markStatementGiven,
+    markStatementGivenOutside,
+    markStatementsGivenOutside,
     fileHoldList,
     saveFileHold,
     copyRequestList,

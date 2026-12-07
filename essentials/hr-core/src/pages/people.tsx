@@ -8,6 +8,7 @@ import { LISTED_STATES, isGone, type EmployeeState } from '../../shared/hr'
 import { BulkDialog } from '../components/bulk'
 import { InviteDialog } from '../components/invite'
 import { SendManyDialog } from '../components/send-many'
+import { GivenOutsideDialog, type OutsideTarget } from '../components/statement'
 import { HireDialog } from '../components/hire'
 import { PEOPLE_COLLECTIONS, attempt, formatDate, useChoices, useCompanyDay, usePeopleDays, type PeopleResult, type PersonRow, type Rec } from '../hr'
 import { disabilityCsv, peopleCsv, type DisabilityRow } from '../export'
@@ -101,6 +102,7 @@ export function PeoplePage() {
   // People checked for a change of several at once; HR only.
   const [selected, setSelected] = useState<string[]>([])
   const [bulk, setBulk] = useState<'org' | 'time' | null>(null)
+  const [outside, setOutside] = useState<OutsideTarget | null>(null)
   const [inviting, setInviting] = useState(false)
   const [signing, setSigning] = useState(false)
   const personFields = useCustomFields(app, 'employees').fields
@@ -237,6 +239,13 @@ export function PeoplePage() {
       <HireDialog open={hiring} onClose={() => setHiring(false)} onHired={(r) => navigate(`/people/${r.employee}`)} />
       <InviteDialog open={inviting} people={selected} onClose={() => setInviting(false)} onDone={() => { setInviting(false); setSelected([]) }} />
       <SendManyDialog open={signing} employments={chosenEmployments} onClose={() => setSigning(false)} />
+      <GivenOutsideDialog
+        target={outside}
+        onClose={(closed) => {
+          setOutside(null)
+          if (closed !== undefined) setSelected([])
+        }}
+      />
       <BulkDialog
         open={bulk}
         employments={chosenEmployments}
@@ -423,6 +432,11 @@ export function PeoplePage() {
             <Button icon="edit" onPress={() => setSigning(true)}>
               {t('sendToSign')}
             </Button>
+            {chosenEmployments.length ? (
+              <Button icon="check" onPress={() => setOutside({ employments: chosenEmployments })}>
+                {t('tc_outsideMany')}
+              </Button>
+            ) : null}
             {data?.canExport ? (
               <Button icon="download" onPress={() => void exportRows(rows.filter((p) => selected.includes(p.id)))}>
                 {t('exportSelected')}

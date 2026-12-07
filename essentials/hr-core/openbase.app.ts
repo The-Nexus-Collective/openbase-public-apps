@@ -687,7 +687,11 @@ export const termChanges = defineCollection({
     receivedOn: f.date({ label: 'Asked on', description: 'For a request.' }),
     dueOn: f.date({ required: true, label: 'Due on' }),
     dueRestOn: f.date({ label: 'Rest due on', description: 'For a request: the items beyond § 2 (1) 1–10, a month after it.' }),
-    statedOn: f.date({ label: 'Given on', description: 'When HR gave the statement; empty while it is owed.' }),
+    statedOn: f.date({ label: 'Given on', description: 'When the statement was given; empty while it is owed, or when it was given outside Openbase on a day HR does not know.' }),
+    // Only HR says so, per change or for employments up to a date: nothing owed is closed by itself.
+    givenOutside: f.boolean({ label: 'Given outside Openbase', description: 'HR recorded that the statement was given outside Openbase, e.g. before the company used it.' }),
+    closedBy: f.person({ label: 'Recorded by', description: 'Who marked the statement given, in Openbase or outside it.' }),
+    closedAt: f.datetime({ label: 'Recorded at', description: 'When it was marked given.' }),
     hr: f.people({ label: 'HR who see it', description: 'Members of the HR teams covering the person; kept by HR Core.' }),
   },
 })

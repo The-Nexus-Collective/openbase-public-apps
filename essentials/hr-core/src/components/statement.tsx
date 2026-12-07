@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, List, ListItem, Skeleton, Stack, Text, notify, saveFileDialog } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, Form, List, ListItem, Skeleton, Stack, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { attempt, usePersonDay } from '../hr'
+import { attempt, useCompanyDay, usePersonDay } from '../hr'
 import { useT } from '../i18n'
 import { statementHtml, statementSections, statementTitle, type Statement } from '../statement'
 
@@ -91,6 +91,60 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
           </Text>
         </Stack>
       )}
+    </Dialog>
+  )
+}
+
+/** One statement owed, or the employments whose changes up to a date HR records as given outside Openbase. */
+export type OutsideTarget = { change: string } | { employments: string[] }
+
+/**
+ * HR records that statements owed were given outside Openbase, e.g. on paper
+ * before the company used it: one change or request, or for setting up and
+ * after an import every change of some employments up to a date. Kept apart
+ * from a statement given in Openbase; who recorded it and when is kept.
+ */
+export function GivenOutsideDialog({ target, onClose }: { target: OutsideTarget | null; onClose: (closed?: number) => void }) {
+  const { t } = useT()
+  const one = useAction(app, 'markStatementGivenOutside')
+  const many = useAction(app, 'markStatementsGivenOutside')
+  // The company's day as the latest choice; HR Core checks each person's own day.
+  const today = useCompanyDay()
+  const [upTo, setUpTo] = useState(today)
+  const [on, setOn] = useState('')
+  if (!target) return null
+  const bulk = 'employments' in target
+  async function submit() {
+    if (!target) return
+    let closed = 1
+    const ok = await attempt(async () => {
+      if ('employments' in target) closed = ((await many.run({ employments: target.employments, upTo, ...(on ? { on } : {}) })) as { closed: number }).closed
+      else await one.run({ change: target.change, ...(on ? { on } : {}) })
+    })
+    if (!ok) return
+    void notify({ message: t('tc_outsideDone', { n: closed }), tone: 'success' })
+    onClose(closed)
+  }
+  return (
+    <Dialog
+      open
+      size="sm"
+      title={bulk ? t('tc_outsideUpTo') : t('tc_outsideTitle')}
+      description={bulk ? t('tc_outsideUpToHint') : t('tc_outsideHint')}
+      onClose={() => onClose()}
+      actions={
+        <>
+          <Button onPress={() => onClose()}>{t('cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={bulk && !upTo} loading={one.loading || many.loading}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        {bulk ? <TextField label={t('tc_upTo')} type="date" value={upTo} max={today} onChange={setUpTo} required /> : null}
+        <TextField label={t('tc_givenOn')} type="date" value={on} max={today} onChange={setOn} />
+      </Form>
     </Dialog>
   )
 }

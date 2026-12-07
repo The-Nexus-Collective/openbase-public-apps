@@ -42,7 +42,7 @@ import { AccessEndBanner } from '../components/access-end'
 import { PhoneAccess } from '../components/activation-code'
 import { TurnIntoEmployee } from '../components/turn-into-employee'
 import { Reminders } from '../components/reminders'
-import { StatementDialog } from '../components/statement'
+import { GivenOutsideDialog, StatementDialog, type OutsideTarget } from '../components/statement'
 import { PersonDocuments } from './documents'
 import { PayChangeFields, PersonPay, payDraftOf, payDraftReady, payInputOf, useEditablePay, type PayDraft } from './pay'
 import { ProposalHistory, Proposals, useProposals } from '../components/proposals'
@@ -1307,7 +1307,7 @@ function RemoveHireDialog({ open, person, onClose }: { open: boolean; person: { 
   )
 }
 
-type Owed = { id: string; employment: string; kind: 'change' | 'request'; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null }
+type Owed = { id: string; employment: string; kind: 'change' | 'request'; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null; givenOutside: boolean }
 
 /** Statements of the terms HR owes the person (§ 3 and § 5 NachwG, art. 29 § 3² KP): what changed and by when, with the way to write the statement. */
 function StatementsOwed({ employee, onWrite }: { employee: string; onWrite: () => void }) {
@@ -1315,24 +1315,45 @@ function StatementsOwed({ employee, onWrite }: { employee: string; onWrite: () =
   const { t, locale } = useT()
   const { data } = useReadAction<{ changes: Owed[] }>(app, 'termChangeList', { employee }, { collections: ['termChanges'] })
   const mark = useAction(app, 'markStatementGiven')
-  const open = (data?.changes ?? []).filter((c) => !c.statedOn)
+  const [outside, setOutside] = useState<OutsideTarget | null>(null)
+  const open = (data?.changes ?? []).filter((c) => !c.statedOn && !c.givenOutside).sort((a, b) => a.dueOn.localeCompare(b.dueOn))
   if (!open.length) return null
-  const first = [...open].sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0]!
+  const first = open[0]!
   const late = first.dueOn < today
-  const items = [...new Set(open.flatMap((c) => c.items))].map((i) => t((i === 'collectiveAgreement' ? 'st_collective' : `st_${i}`) as never)).join(', ')
+  const itemText = (items: string[]) => items.map((i) => t((i === 'collectiveAgreement' ? 'st_collective' : `st_${i}`) as never)).join(', ')
+  const items = itemText([...new Set(open.flatMap((c) => c.items))])
+  const employments = [...new Set(open.map((c) => c.employment))]
   return (
     <Banner tone={late ? 'danger' : 'warning'} title={open.some((c) => c.kind === 'request') ? t('tc_requested', { date: formatDate(first.dueOn, locale) }) : t(late ? 'tc_overdue' : 'tc_owed', { date: formatDate(first.dueOn, locale) })}>
       <Stack gap="sm">
         <Text>{items ? t('tc_changed', { items }) : t('tc_hint')}</Text>
+        {open.length > 1 || late ? (
+          <List>
+            {open.map((c) => (
+              <ListItem
+                key={c.id}
+                icon={c.dueOn < today ? 'clock' : 'file'}
+                title={c.kind === 'request' ? t('tc_requestRow') : itemText(c.items) || t('tc_hint')}
+                subtitle={c.dueOn < today ? t('tc_wasDue', { date: formatDate(c.dueOn, locale) }) : t('tc_dueBy', { date: formatDate(c.dueOn, locale) })}
+                menu={[{ id: 'outside', label: t('tc_outside'), icon: 'check' as const }]}
+                onMenuSelect={() => setOutside({ change: c.id })}
+              />
+            ))}
+          </List>
+        ) : null}
         <Stack direction="horizontal" gap="sm">
           <Button size="sm" variant="primary" icon="file" onPress={onWrite}>
             {t('tc_write')}
           </Button>
-          <Button size="sm" loading={mark.loading} onPress={() => void attempt(() => Promise.all([...new Set(open.map((c) => c.employment))].map((employment) => mark.run({ employment }))))}>
+          <Button size="sm" loading={mark.loading} onPress={() => void attempt(() => Promise.all(employments.map((employment) => mark.run({ employment }))))}>
             {t('tc_markGiven')}
+          </Button>
+          <Button size="sm" onPress={() => setOutside(open.length === 1 && !late ? { change: first.id } : { employments })}>
+            {open.length === 1 && !late ? t('tc_outside') : t('tc_outsideMany')}
           </Button>
         </Stack>
       </Stack>
+      <GivenOutsideDialog target={outside} onClose={() => setOutside(null)} />
     </Banner>
   )
 }

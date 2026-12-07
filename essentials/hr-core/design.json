@@ -3411,7 +3411,22 @@
         "statedOn": {
           "type": "date",
           "label": "Given on",
-          "description": "When HR gave the statement; empty while it is owed."
+          "description": "When the statement was given; empty while it is owed, or when it was given outside Openbase on a day HR does not know."
+        },
+        "givenOutside": {
+          "type": "boolean",
+          "label": "Given outside Openbase",
+          "description": "HR recorded that the statement was given outside Openbase, e.g. before the company used it."
+        },
+        "closedBy": {
+          "type": "person",
+          "label": "Recorded by",
+          "description": "Who marked the statement given, in Openbase or outside it."
+        },
+        "closedAt": {
+          "type": "datetime",
+          "label": "Recorded at",
+          "description": "When it was marked given."
         },
         "hr": {
           "type": "people",
@@ -4604,7 +4619,7 @@
     },
     "termChangeList": {
       "effect": "read",
-      "description": "The statements of the essential terms HR owes for a person’s employments, newest first: changes HR Core noticed (pay, working time, leave, job, place, fixed term, probation), due on the day they take effect (§ 3 NachwG, art. 29 § 3² KP), and requests (§ 5 NachwG), with when they were given. HR of the person."
+      "description": "The statements of the essential terms HR owes for a person’s employments, newest first: changes HR Core noticed (pay, working time, leave, job, place, fixed term, probation), due on the day they take effect (§ 3 NachwG, art. 29 § 3² KP), and requests (§ 5 NachwG), with when they were given, whether HR recorded them as given outside Openbase, and who marked them given and when. HR of the person."
     },
     "recordStatementRequest": {
       "effect": "write",
@@ -4612,7 +4627,15 @@
     },
     "markStatementGiven": {
       "effect": "write",
-      "description": "Marks every statement owed for an employment (changes and requests) as given on `on` (default today), e.g. once HR filed the statement into the personnel file or handed it over. HR of the person. Returns how many it closed."
+      "description": "Marks every statement owed for an employment (changes and requests) as given in Openbase on `on` (default today), e.g. once HR filed the statement into the personnel file or handed it over. Who marked it and when is kept. HR of the person. Returns how many it closed."
+    },
+    "markStatementGivenOutside": {
+      "effect": "write",
+      "description": "Records that one statement owed (a change or a request) was given outside Openbase, e.g. on paper before the company used Openbase, on a day when HR knows it. No longer owed or reminded, but kept apart from a statement given in Openbase; who recorded it and when is kept. HR of the person."
+    },
+    "markStatementsGivenOutside": {
+      "effect": "write",
+      "description": "For setting up a company or after an import: records that every statement of a change owed for up to 200 employments that took effect on or before a date was given outside Openbase. Later changes and requests stay owed; changes entered later are owed again. Who recorded it and when is kept. HR of every person named, or nothing is marked."
     },
     "saveFigureSettings": {
       "effect": "write",
@@ -5079,7 +5102,7 @@
     },
     {
       "id": "R32",
-      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity the information on the terms of employment (art. 29 § 3 KP) with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed. A change of these terms after the start asks HR of the person for the statement of the change by the day it takes effect (§ 3 NachwG, art. 29 § 3² KP), not the agreement’s own pay scale or a correction; someone employed before August 2022 who asks gets it within seven days (§ 5 NachwG).",
+      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes it from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity art. 29 § 3 KP with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read, is named missing, never guessed. A change of these terms after the start owes the statement of the change by the day it takes effect (§ 3 NachwG, art. 29 § 3² KP), not the agreement’s own pay scale or a correction; someone employed before August 2022 who asks gets it within seven days (§ 5 NachwG). Nothing owed closes by itself: HR marks it given in Openbase or, per change or up to a date, outside it, and who did so is kept.",
       "enforcedBy": [
         "hire",
         "updateEmployment",
@@ -5088,6 +5111,8 @@
         "termChangeList",
         "recordStatementRequest",
         "markStatementGiven",
+        "markStatementGivenOutside",
+        "markStatementsGivenOutside",
         "termChanges.access"
       ]
     },
@@ -8726,6 +8751,19 @@
       "covers": [
         "fileHoldList",
         "saveFileHold"
+      ]
+    },
+    {
+      "id": "S285",
+      "rule": "R32",
+      "given": "Someone at a German legal entity since 2015 with a raise, an allowance and a working-time change entered after their day, and a change still ahead",
+      "when": "HR records one of them as given outside Openbase on a day, then everything up to a date for the employment, and another statement as given in Openbase",
+      "then": "Each is no longer owed or reminded; those given outside Openbase say so, apart from the one given in Openbase, and each keeps who marked it and when; the change after the date stays owed, and only HR of the person may mark them",
+      "covers": [
+        "markStatementGivenOutside",
+        "markStatementsGivenOutside",
+        "markStatementGiven",
+        "termChangeList"
       ]
     }
   ],
