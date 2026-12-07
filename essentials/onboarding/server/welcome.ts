@@ -176,7 +176,7 @@ async function deliver(ctx: Ctx, step: StepRec, language: Lang): Promise<{ maile
   else {
     const m = renderWelcome(mail, values, await factsOf(ctx, run, mail.sections ?? []), lang, { email: str(values.workEmail), guest, has: Boolean(run.person) && !guest })
     try {
-      await ctx.mail.send({ to: [address], subject: m.subject, text: m.text, html: m.html, idempotencyKey: `welcome:${step.id}` })
+      await ctx.mail.send({ ...(mail.from ? { from: mail.from } : {}), to: [address], subject: m.subject, text: m.text, html: m.html, idempotencyKey: `welcome:${step.id}` })
       mailed = 1
     } catch (err) {
       problem = err instanceof Error && /no_sender|off/.test(String((err as { issues?: unknown }).issues ?? err.message)) ? 'no-sender' : 'failed'

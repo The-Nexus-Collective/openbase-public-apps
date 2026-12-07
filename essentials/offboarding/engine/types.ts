@@ -67,7 +67,11 @@ export type Deadline = { anchor: string; offset: number; unit: DeadlineUnit } | 
 /** How a mail step is sent (§3). */
 export const MAIL_MODES = ['manual', 'onDue', 'afterSteps'] as const
 export type MailMode = (typeof MAIL_MODES)[number]
-export type Mail = { mode: MailMode; subject: Texts; body: Texts; to: Responsible[] }
+/** `from`: the mailbox it is sent from, one of `ctx.mail.senders()`; its signature is the mailbox's. Without it the sender's own mailbox, or the app's shared one. */
+export type Mail = { mode: MailMode; subject: Texts; body: Texts; to: Responsible[]; from?: string | null }
+
+/** Items whose answers a later mail may name as `{{<step key>.<item key>}}`, e.g. a laptop's serial number in a mail to IT. */
+export const ANSWER_ITEM_TYPES = ['textField', 'url', 'date', 'choice'] as const
 
 /** A step of the app's library (§1.2): used by many templates, each with its own responsible people and deadline. */
 export type LibraryStep = {

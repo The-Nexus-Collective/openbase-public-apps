@@ -28,9 +28,9 @@ roles on a run.
 | `templates.ts` | Choosing a template by rules, first match wins (O7); copying it into a run; what applying a new revision changes (O9); the setup check (§1.1) |
 | `responsible.ts` | Relative roles (the person, manager, dotted-line manager, HR, the app's own roles), teams, groups, named people; HR when nobody is left |
 | `notices.ts` | Reminders before and after the deadline per template, overdue steps leaving after three months except legal ones, the Monday digest (O14) |
-| `texts.ts` | Texts per language, placeholders |
+| `texts.ts` | Texts per language, placeholders, and the answers of other steps a mail may name (`{{step.item}}`) |
 | `parse.ts` | Checks of what HR sends for steps, groups and templates |
-| `collections.ts` | The engine's collections: step library, templates, groups, runs, their steps and uploads, with access the app decides (O19); a closed run expires only for the app, to be purged when the person's retention ends (O20) |
+| `collections.ts` | The engine's collections: step library with its documents (`libraryFiles`), templates, groups, runs, their steps and uploads, with access the app decides (O19); a closed run expires only for the app, to be purged when the person's retention ends (O20) |
 
 `tests/engine.test.ts` tests the engine with plain data; Offboarding carries
 the same file.
@@ -150,6 +150,24 @@ due (`added` in the pack, `server/added.ts`):
 - **Payroll data** (O4, OD6, OD15, OP16): each pack adds two hand-over steps:
   the new hire enters their payroll data in Payroll data itself, as its own
   proposals, and confirms it here; HR confirms the registrations.
+
+## Items and mails
+
+- **Document for download**: HR adds the file of a document item to the
+  library step (`attachLibraryFile`, the engine's `libraryFiles`). Each new
+  run copies it into its own step's uploads, so the people the step names
+  open it there, and it goes with the step.
+- **Detail items** name the personal details they wait for
+  (`personal-details:street,postalCode,city`). Onboarding asks HR Core's
+  `missingPersonalDetails` which are still empty, never the values: when a
+  run starts, on HR Core's changes and every night. Once none is, the item is
+  answered and a step without other open required items is done. Without
+  names, the person or HR ticks it.
+- **Answers in mails**: a mail names the answers of the run's other steps as
+  `{{step key.item key}}` (text, URL, date, choice), e.g. the laptop's serial
+  number in a mail to IT.
+- **Sender**: a mail or welcome names the shared mailbox it is sent from
+  (`mailSenders` lists them for HR); its signature is the mailbox's.
 
 ## The welcome (§12.2, O2)
 

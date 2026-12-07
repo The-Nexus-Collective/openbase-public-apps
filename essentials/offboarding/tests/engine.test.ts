@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMonths,
+  answerValues,
   addWorkingDays,
   blockingOpen,
   checkTemplate,
@@ -15,6 +16,7 @@ import {
   missingAnswers,
   moveDeadlines,
   parseDeadline,
+  parseMail,
   parseItems,
   parseResponsible,
   parseRules,
@@ -283,6 +285,32 @@ describe('texts', () => {
 
   it('fills placeholders and never leaves one in the text', () => {
     expect(fillPlaceholders('Hi {{ firstName }}, see you on {{startDate}}{{nope}}.', { firstName: 'Ola', startDate: '4.1.2027' })).toBe('Hi Ola, see you on 4.1.2027.')
+  })
+
+  it('a mail names the answers of other steps as {{step.item}}: a choice in the reader’s language, a date as a day; the setup check knows them', () => {
+    const items: Item[] = [
+      { key: 'serial', type: 'textField', label: all('Serial') },
+      { key: 'model', type: 'choice', label: all('Model'), options: [{ key: 'm1', label: { en: 'Small', de: 'Klein' } }] },
+      { key: 'on', type: 'date', label: all('On') },
+      { key: 'ok', type: 'checkbox', label: all('Ok') },
+    ]
+    const steps = [{ key: 'it-kit', items, answers: { serial: 'S-1', model: 'm1', on: '2027-01-04', ok: true } }]
+    expect(answerValues(steps, 'de')).toEqual({ 'it-kit.serial': 'S-1', 'it-kit.model': 'Klein', 'it-kit.on': '2027-01-04' })
+    expect(fillPlaceholders('Laptop {{it-kit.serial}}', answerValues(steps, 'en'))).toBe('Laptop S-1')
+    const lib = new Map<string, LibraryStep>([
+      ['kit', { id: 'kit', kind: 'general', name: all('Kit'), items }],
+      ['it', { id: 'it', kind: 'mail', name: all('IT'), items: [], mail: { mode: 'afterSteps', subject: all('Laptop {{kit.serial}}'), body: all('{{kit.ok}} {{kit.nope}} {{firstName}}'), to: [{ role: 'hr' }] } }],
+    ])
+    const tpl = { id: 't', name: all('T'), steps: [{ key: 'kit', step: 'kit', responsible: [{ role: 'hr' as const }], deadline: { anchor: 'start', offset: 0, unit: 'days' as const } }, { key: 'it', step: 'it', responsible: [{ role: 'hr' as const }], deadline: { anchor: 'start', offset: 0, unit: 'days' as const } }] }
+    const codes = checkTemplate({ template: tpl, library: lib, groups: new Map(), locales: LOCALES, placeholders: new Set(['firstName']) }).filter((p) => p.code === 'engine.mail.placeholder').map((p) => p.data?.placeholder)
+    expect(codes.sort()).toEqual(['kit.nope', 'kit.ok'])
+  })
+
+  it('a mail step keeps the mailbox it is sent from', () => {
+    const base = { mode: 'manual', subject: all('S'), body: all('B'), to: [{ role: 'person' }] }
+    expect(parseMail({ ...base, from: 'mbx-1' }, 'mail').value).toMatchObject({ from: 'mbx-1' })
+    expect(parseMail(base, 'mail').value).not.toHaveProperty('from')
+    expect(parseMail({ ...base, from: 5 }, 'mail').issues).toEqual(['mail.from: a mailbox id'])
   })
 })
 

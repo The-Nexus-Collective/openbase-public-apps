@@ -128,14 +128,16 @@ export function parseDeadline(v: unknown, path: string, anchors: readonly string
 
 export function parseMail(v: unknown, path: string, extraRoles: readonly string[] = []): Parsed<Mail | null> {
   if (v === undefined || v === null) return { value: null, issues: [] }
-  if (!isObj(v)) return { value: null, issues: [`${path}: { mode, subject, body, to }`] }
+  if (!isObj(v)) return { value: null, issues: [`${path}: { mode, subject, body, to, from }`] }
   const issues: string[] = []
   if (!(MAIL_MODES as readonly unknown[]).includes(v.mode)) issues.push(`${path}.mode: one of ${MAIL_MODES.join(', ')}`)
   const subject = parseTexts(v.subject, `${path}.subject`, 300)
   const body = parseTexts(v.body, `${path}.body`, 20_000)
   const to = parseResponsible(v.to, `${path}.to`, extraRoles)
   issues.push(...subject.issues, ...body.issues, ...to.issues)
-  return { value: issues.length ? null : { mode: v.mode as Mail['mode'], subject: subject.value, body: body.value, to: to.value }, issues }
+  if (v.from !== undefined && v.from !== null && !str(v.from, 100)) issues.push(`${path}.from: a mailbox id`)
+  const from = typeof v.from === 'string' && v.from ? { from: v.from } : {}
+  return { value: issues.length ? null : { mode: v.mode as Mail['mode'], subject: subject.value, body: body.value, to: to.value, ...from }, issues }
 }
 
 const RULE_KEYS = ['legalEntity', 'country', 'relationship', 'location', 'team'] as const

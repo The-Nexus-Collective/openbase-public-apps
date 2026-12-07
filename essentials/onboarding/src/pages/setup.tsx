@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, Dialog, EmptyState, Page, PeopleField, Section, SegmentedControl, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page, PeopleField, Section, SegmentedControl, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { DEADLINE_UNITS, ITEM_TYPES, MAIL_MODES, type Deadline, type Item, type Mail, type Problem, type Responsible, type TemplateRule, type TemplateStep, type Texts } from '../../engine'
-import { ANCHORS, EXTRA_ROLES, KINDS, LOCALES, WELCOME_CONTACTS, type WelcomeSection } from '../../shared/onboarding'
+import { ANCHORS, DETAIL_FIELDS, EXTRA_ROLES, KINDS, LOCALES, WELCOME_CONTACTS, type WelcomeSection } from '../../shared/onboarding'
 import { problemKey, type Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
 import { PreviewDialog } from './step'
@@ -39,6 +39,50 @@ function Problems({ names }: { names: Map<string, string> }) {
 }
 
 type WelcomeMail = Mail & { sections?: WelcomeSection[] }
+
+/** A document item's file in the library: HR adds it once the step is saved; each new run copies it (§2.1). */
+function DocumentFile({ step, item }: { step?: string; item: string }) {
+  const { t } = useT()
+  const attach = useAction(app, 'attachLibraryFile')
+  const files = useCollection(app, 'libraryFiles', { where: { step: step ?? '-', item }, limit: 1 })
+  if (!step) return <Text tone="muted">{t('documentSaveFirst')}</Text>
+  const had = files.items[0]
+  return (
+    <Stack gap="xs">
+      {had?.file && <FileLink file={had.file} collection="libraryFiles" record={had.id} field="file" />}
+      <FileField label={t('documentFile')} collection="libraryFiles" field="file" accept={['application/pdf', 'image/png', 'image/jpeg']} onChange={(file) => file && void attempt(t, () => attach.run({ step, item, file }))} />
+    </Stack>
+  )
+}
+
+/** The personal details a detail item waits for in HR Core; none: the person or HR ticks it (O4). */
+function DetailFields({ item, onChange }: { item: Item; onChange: (target: string | undefined) => void }) {
+  const { t } = useT()
+  const [kind, list] = (item.target ?? '').split(':')
+  const chosen = new Set(kind === 'personal-details' && list ? list.split(',') : [])
+  const set = (field: string, on: boolean) => {
+    const next = DETAIL_FIELDS.filter((f) => (f === field ? on : chosen.has(f)))
+    onChange(next.length ? `personal-details:${next.join(',')}` : kind === 'payroll-data' ? item.target : undefined)
+  }
+  return (
+    <Stack gap="xs">
+      <Text weight="medium">{t('detailFields')}</Text>
+      <Text tone="muted">{t('detailFieldsHint')}</Text>
+      <Stack direction="horizontal" gap="sm" wrap>
+        {DETAIL_FIELDS.map((f) => (
+          <Checkbox key={f} label={t(`detail_${f}` as Key)} checked={chosen.has(f)} onChange={(on) => set(f, on)} />
+        ))}
+      </Stack>
+    </Stack>
+  )
+}
+
+/** Which shared mailbox a mail step is sent from; its signature is the mailbox's. */
+function SenderSelect({ value, onChange }: { value: string | null | undefined; onChange: (from: string | null) => void }) {
+  const { t } = useT()
+  const senders = useReadAction<{ items: { id: string; name: string; address: string }[] }>(app, 'mailSenders', {}, { collections: [] })
+  return <Select label={t('sender')} value={value ?? ''} options={[{ value: '', label: t('senderDefault') }, ...(senders.data?.items ?? []).map((m) => ({ value: m.id, label: `${m.name} <${m.address}>` }))]} onChange={(v) => onChange(v || null)} />
+}
 type StepDraft = { id?: string; kind: string; name: Texts; items: Item[]; mail: WelcomeMail | null }
 
 /** A welcome's sections (§12.2): the account always, the location, team and buddy switched on or off, own sections with a contact. */
@@ -100,6 +144,7 @@ function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void 
             <TextField label={t('subject')} value={mail.subject[lang] ?? ''} onChange={(v) => setD({ ...d, mail: { ...mail, subject: setText(mail.subject, lang, v) } })} />
             <TextField label={t('body')} multiline description={t('placeholdersHint')} value={mail.body[lang] ?? ''} onChange={(v) => setD({ ...d, mail: { ...mail, body: setText(mail.body, lang, v) } })} />
             {!welcome && <ResponsibleSelect label={t('recipients')} value={mail.to} onChange={(to) => setD({ ...d, mail: { ...mail, to } })} />}
+            <SenderSelect value={mail.from} onChange={(from) => setD({ ...d, mail: { ...mail, from } })} />
             {welcome && <WelcomeSections mail={mail} lang={lang} onChange={(m) => setD({ ...d, mail: m })} />}
             {welcome && <Button variant="secondary" icon="eye" onPress={() => void attempt(t, async () => setPreview(await show.run({ mail: { ...mail, mode: 'manual', to: [{ role: 'person' }] }, language: lang })))}>{t('preview')}</Button>}
             {preview && <PreviewDialog preview={preview} onClose={() => setPreview(null)} />}
@@ -113,6 +158,8 @@ function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void 
                 <TextField label={t('label')} value={item.label[lang] ?? ''} onChange={(v) => setItem(i, { ...item, label: setText(item.label, lang, v) })} />
                 {item.type === 'choice' && <TextField label={t('options')} description={t('optionsHint')} value={(item.options ?? []).map((o) => o.label[lang] ?? '').join(', ')} onChange={(v) => setItem(i, { ...item, options: v.split(',').map((x, j) => ({ key: item.options?.[j]?.key ?? `o${j + 1}`, label: setText(item.options?.[j]?.label, lang, x.trim()) })) })} />}
                 {item.type === 'text' && <TextField label={t('body')} multiline value={item.body?.[lang] ?? ''} onChange={(v) => setItem(i, { ...item, body: setText(item.body, lang, v) })} />}
+                {item.type === 'document' && <DocumentFile step={d.id} item={item.key} />}
+                {item.type === 'detail' && <DetailFields item={item} onChange={(target) => setItem(i, { ...item, target })} />}
                 <Checkbox label={t('required')} checked={Boolean(item.required)} onChange={(required) => setItem(i, { ...item, required })} />
                 <Button variant="ghost" icon="trash" label={t('remove')} onPress={() => setD({ ...d, items: d.items.filter((_, j) => j !== i) })} />
               </Stack>

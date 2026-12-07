@@ -606,6 +606,45 @@
         }
       }
     },
+    "libraryFiles": {
+      "label": "Library documents",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "step": {
+          "type": "ref",
+          "collection": "library",
+          "required": true,
+          "label": "Library step"
+        },
+        "item": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Item"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg"
+          ],
+          "maxSizeMb": 20,
+          "label": "File"
+        }
+      }
+    },
     "guestAddresses": {
       "label": "Guest addresses",
       "classification": "personal",
@@ -799,6 +838,14 @@
     "sendWelcome": {
       "effect": "write",
       "description": "Sends a run's welcome step now or on a day and time HR picks: the account invitation through HR Core's employee@1 invite, then the welcome mail with its sections. HR (onboarding) only."
+    },
+    "attachLibraryFile": {
+      "effect": "write",
+      "description": "Puts HR's file into a document item of a library step; each new run copies it into its step. HR (onboarding) only."
+    },
+    "mailSenders": {
+      "effect": "read",
+      "description": "The shared mailboxes a mail step may be sent from. HR (onboarding) only."
     }
   },
   "contracts": {
@@ -1108,6 +1155,30 @@
         "saveStep",
         "sendWelcome",
         "previewWelcome"
+      ]
+    },
+    {
+      "id": "R35",
+      "text": "A document for download is HR's file on a library step; each new run copies it into its own step, so only the people the step names (and HR) open it, and it goes with the step (O5, O20).",
+      "enforcedBy": [
+        "attachLibraryFile",
+        "startOnboarding"
+      ]
+    },
+    {
+      "id": "R36",
+      "text": "A detail item waits for personal details in HR Core and is answered once HR Core holds them: Onboarding asks which are still empty, never their values; a step whose required items are then answered is done (O4).",
+      "enforcedBy": [
+        "startOnboarding",
+        "completeStep"
+      ]
+    },
+    {
+      "id": "R37",
+      "text": "A mail step may name answers of the run's other steps as {{step.item}} (text, URL, date, choice) and the shared mailbox it is sent from; the setup check names placeholders no step answers.",
+      "enforcedBy": [
+        "saveStep",
+        "sendMail"
       ]
     }
   ],
@@ -1762,6 +1833,40 @@
       "given": "a run whose new hire HR invited as a guest",
       "when": "HR sends the welcome",
       "then": "it goes to the private email without an account invitation"
+    },
+    {
+      "id": "S57",
+      "rule": "R35",
+      "covers": [
+        "attachLibraryFile"
+      ],
+      "expect": "refused",
+      "given": "a library step with a document item",
+      "when": "the manager adds its file, or HR adds it to a checkbox item",
+      "then": "both are refused; HR's file on the document item is copied into each new run's step and opened by the manager responsible, not by a colleague"
+    },
+    {
+      "id": "S58",
+      "rule": "R36",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a step whose detail item waits for street, postal code and city, with the city still empty in HR Core",
+      "when": "HR Core reports the employment changed and holds every detail",
+      "then": "the item is answered and the step done; Onboarding asked only which fields are empty"
+    },
+    {
+      "id": "S59",
+      "rule": "R37",
+      "covers": [
+        "sendMail",
+        "mailSenders"
+      ],
+      "expect": "allowed",
+      "given": "a mail to the manager waiting for a kit step, naming {{kit.serial}} and a shared mailbox",
+      "when": "HR completes the kit step with the serial",
+      "then": "the manager's notification carries the serial; the mailbox is kept; only HR lists the mailboxes"
     }
   ],
   "answers": {},

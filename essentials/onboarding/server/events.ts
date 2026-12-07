@@ -2,6 +2,7 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { waitingFor, type Mail } from '../engine'
 import { cancelRepeats, followTerms, scheduleRepeat } from './added'
+import { followDetails } from './extras'
 import { listAll, type Ctx } from './model'
 import { finishMail } from './notices'
 import { endRun, refreshRun, startRun, stepsOf, syncRun, toRunStep, today } from './runs'
@@ -18,13 +19,17 @@ export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employm
   for (const run of await listAll(ctx, 'runs', { employment: event.ref, state: 'open' })) {
     await syncRun(ctx, run)
     await followTerms(ctx, run.id, run.terms)
+    await followDetails(ctx, run)
   }
 })
 
 /** The person got an account or another work email: their own steps and mails follow. */
 export const onEmployeeChanged = defineTrigger(app, { on: { contract: 'employee@1', event: 'changed' }, as: 'app', description: 'Gives the new hire their own steps once they have an account' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
-  for (const run of await listAll(ctx, 'runs', { employee: event.ref, state: 'open' })) await syncRun(ctx, run)
+  for (const run of await listAll(ctx, 'runs', { employee: event.ref, state: 'open' })) {
+    await syncRun(ctx, run)
+    await followDetails(ctx, run)
+  }
 })
 
 /** A hire withdrawn or an employment ended while its onboarding was open: the run is cancelled; done steps stay as evidence. */

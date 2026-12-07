@@ -36,3 +36,6 @@ export type WelcomeSection = { kind: WelcomeSectionKind; heading?: Texts; body?:
 
 /** What HR Core's `employee@1` `invite` answered, and `guest` when the person is a guest (Turn into employee gives the account), `none` when they already have one. */
 export const INVITE_STATUSES = ['invited', 'member', 'has_account', 'left', 'no_email', 'not_hr', 'failed', 'not_chosen', 'guest', 'none'] as const
+
+/** The personal details of HR Core a detail item may wait for (`employment@1` `missingPersonalDetails`); never the disability. */
+export const DETAIL_FIELDS = ['birthName', 'dateOfBirth', 'birthPlace', 'birthCountry', 'gender', 'nationality', 'nationalId', 'street', 'postalCode', 'city', 'country'] as const

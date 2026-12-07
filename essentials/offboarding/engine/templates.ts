@@ -1,6 +1,6 @@
 // Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/engine-copies.mjs.
 import { dueDate, type Anchors } from './deadlines'
-import { missingLocales, placeholdersOf } from './texts'
+import { isAnswerPlaceholder, missingLocales, placeholdersOf } from './texts'
 import type { Day, Group, LibraryStep, Problem, Responsible, RunFacts, RunStep, Template, TemplateRule, TemplateStep } from './types'
 
 /** Whether every fact a rule names equals the run's; a rule naming nothing matches every run. */
@@ -123,6 +123,11 @@ export function checkTemplate(input: {
     if (keys.has(ts.key)) out.push({ code: 'engine.step.duplicate', template: t, step: ts.key })
     keys.add(ts.key)
   }
+  // A mail may name the answers of the template's other steps, e.g. `{{laptop.serial}}`.
+  const answerSteps = template.steps.flatMap((x) => {
+    const lib = library.get(x.step)
+    return lib ? [{ key: x.key, items: lib.items }] : []
+  })
   for (const ts of template.steps) {
     const step = library.get(ts.step)
     if (!step) {
@@ -145,7 +150,7 @@ export function checkTemplate(input: {
         for (const locale of missingLocales(step.mail.subject, locales)) out.push({ code: 'engine.mail.subject', template: t, step: ts.key, locale })
         for (const locale of missingLocales(step.mail.body, locales)) out.push({ code: 'engine.mail.body', template: t, step: ts.key, locale })
         for (const p of new Set([...Object.values(step.mail.subject), ...Object.values(step.mail.body)].flatMap((s) => placeholdersOf(s ?? '')))) {
-          if (!placeholders.has(p)) out.push({ code: 'engine.mail.placeholder', template: t, step: ts.key, data: { placeholder: p } })
+          if (!placeholders.has(p) && !isAnswerPlaceholder(p, answerSteps)) out.push({ code: 'engine.mail.placeholder', template: t, step: ts.key, data: { placeholder: p } })
         }
       }
     }

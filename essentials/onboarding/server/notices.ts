@@ -1,8 +1,9 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { digestFor, fillPlaceholders, reminderDue, resolveOne, textFor, type Mail, type Reminders, type Texts } from '../engine'
+import { answerValues, digestFor, fillPlaceholders, reminderDue, resolveOne, textFor, type Mail, type Reminders, type Texts } from '../engine'
 import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
+import { followDetails } from './extras'
 import { guestAddressOf } from './guest-address'
 import { listAll, type Ctx } from './model'
 import { again, hrPeople, peopleOf, refreshRun, toRunStep, today, type RunRec, type StepRec } from './runs'
@@ -20,8 +21,9 @@ function texts(key: Key, vars: (lang: Lang) => Record<string, string | number>, 
 }
 
 /** The step's mail in one language, placeholders filled from the run's copied values (§3). */
-export function mailIn(mail: Mail, values: Record<string, unknown>, lang: string) {
-  const v = Object.fromEntries(Object.entries(values).map(([k, x]) => [k, typeof x === 'string' ? (k === 'startDate' && x ? dayIn(x, lang) : x) : null]))
+export function mailIn(mail: Mail, values: Record<string, unknown>, lang: string, answers: Record<string, string> = {}) {
+  const isDay = (x: string) => /^\d{4}-\d{2}-\d{2}$/.test(x)
+  const v = Object.fromEntries([...Object.entries(values), ...Object.entries(answers)].map(([k, x]) => [k, typeof x === 'string' ? ((k === 'startDate' || k.includes('.')) && isDay(x) ? dayIn(x, lang) : x) : null]))
   return { subject: fillPlaceholders(textFor(mail.subject, lang), v).slice(0, 300), text: fillPlaceholders(textFor(mail.body, lang), v) }
 }
 
@@ -51,29 +53,33 @@ export async function sendStepMail(ctx: Ctx, step: StepRec, run: { id?: string; 
   if (!mail) return { mailed: 0, notified: 0, problem: 'no-mail' }
   const values = (step.values ?? run.values ?? {}) as Record<string, unknown>
   const people = await peopleOf(ctx, run)
+  // A mail may show answers of the run's other steps the sender may read, e.g. `{{laptop.serial}}`.
+  const others = (await listAll(ctx, 'steps', { run: step.run })).map(toRunStep)
+  const answersIn = (lang: string) => answerValues(others, lang)
+  const sender = mail.from ? { from: mail.from } : {}
   let mailed = 0
   let problem: string | null = null
   if (mail.to.some((r) => r.role === 'person')) {
     const { address, lang } = await personAddress(ctx, run, values)
     if (!address) problem = 'no-address'
     else {
-      const m = mailIn(mail, values, lang)
+      const m = mailIn(mail, values, lang, answersIn(lang))
       try {
-        await ctx.mail.send({ to: [address], subject: m.subject, text: m.text, idempotencyKey: `step:${step.id}` })
+        await ctx.mail.send({ ...sender, to: [address], subject: m.subject, text: m.text, idempotencyKey: `step:${step.id}` })
         mailed++
       } catch (err) {
         problem = err instanceof Error && /no_sender|off/.test(String((err as { issues?: unknown }).issues ?? err.message)) ? 'no-sender' : 'failed'
       }
     }
   }
-  const others = [...new Set(mail.to.filter((r) => r.role !== 'person').flatMap((r) => resolveOne(r, people)))]
+  const recipients = [...new Set(mail.to.filter((r) => r.role !== 'person').flatMap((r) => resolveOne(r, people)))]
   const teams = [...new Set(mail.to.flatMap((r) => (r.role === 'team' ? [r.ref] : [])))]
   let notified = 0
-  if (others.length || teams.length) {
-    const one = (lang: string) => mailIn(mail, values, lang)
+  if (recipients.length || teams.length) {
+    const one = (lang: string) => mailIn(mail, values, lang, answersIn(lang))
     const en = one('en')
     const res = await ctx.notify({
-      ...(others.length ? { to: others } : {}),
+      ...(recipients.length ? { to: recipients } : {}),
       ...(teams.length ? { teams } : {}),
       title: en.subject.slice(0, 200),
       body: en.text.slice(0, 4000),
@@ -167,6 +173,8 @@ async function mailGuestReminder(ctx: Ctx, run: RunRec, step: StepRec, kind: 'be
 
 export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'Reminds people of steps due soon or overdue' }, async (_event, ctx) => {
   await remindAll(ctx)
+  // HR Core raises no event for every personal detail: the night asks again for detail items still waiting.
+  for (const run of await listAll(ctx, 'runs', { state: 'open' })) await followDetails(ctx, run)
 })
 
 /**

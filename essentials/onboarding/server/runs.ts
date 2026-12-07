@@ -20,6 +20,7 @@ import {
   type Texts,
 } from '../engine'
 import { onboardingPackFor } from '../rules/registry'
+import { copyDocuments, followDetails } from './extras'
 import { eraseGuestAddress } from './guest-address'
 import { hireOf, isGuest, type Hire } from './hr'
 import { hireFacts, notApplying, stepByCode } from './packs'
@@ -190,6 +191,7 @@ export async function writeStep(ctx: Ctx, run: RunRec, step: RunStep, position: 
     reason: step.reason ?? null,
     own,
   })
+  await copyDocuments(ctx, made)
   await scheduleMail(ctx, made)
   return made
 }
@@ -248,6 +250,7 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
     return reason ? { ...step, state: 'skipped', reason } : step
   })
   for (const [i, step] of steps.entries()) await writeStep(ctx, run, step, i, people)
+  await followDetails(ctx, run)
   return refreshRun(ctx, run.id)
 }
 

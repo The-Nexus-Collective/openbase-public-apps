@@ -617,6 +617,45 @@
         }
       }
     },
+    "libraryFiles": {
+      "label": "Library documents",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "step": {
+          "type": "ref",
+          "collection": "library",
+          "required": true,
+          "label": "Library step"
+        },
+        "item": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Item"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg"
+          ],
+          "maxSizeMb": 20,
+          "label": "File"
+        }
+      }
+    },
     "documents": {
       "label": "Exit documents",
       "classification": "personal",

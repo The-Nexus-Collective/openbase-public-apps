@@ -176,5 +176,19 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
     },
   })
 
-  return { library, templates, groups, runs, steps, uploads }
+  // A library step's document for download: HR's file, copied into a run step's uploads when the run starts, so the
+  // step's people read it through the step.
+  const libraryFiles = defineCollection({
+    label: 'Library documents',
+    classification: 'internal',
+    writes: 'actions',
+    access: o.access.setup,
+    fields: {
+      step: f.ref('library', { required: true, label: 'Library step' }),
+      item: f.string({ required: true, maxLength: 80, label: 'Item' }),
+      file: f.file({ accept: ['application/pdf', 'image/png', 'image/jpeg'], maxSizeMb: 20, label: 'File' }),
+    },
+  })
+
+  return { library, templates, groups, runs, steps, uploads, libraryFiles }
 }

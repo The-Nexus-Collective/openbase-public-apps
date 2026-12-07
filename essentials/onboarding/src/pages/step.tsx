@@ -24,7 +24,12 @@ function ItemField({ item, value, locked, uploads, onChange, onUpload }: { item:
         </Stack>
       )
     case 'document':
-      return <Text>{tx(item.label)}</Text>
+      return (
+        <Stack gap="xs">
+          <Text weight="medium">{tx(item.label)}</Text>
+          {uploads.filter((u) => u.item === item.key && u.file).map((u) => <FileLink key={u.id} file={u.file as FileRef} collection="uploads" record={u.id} field="file" />)}
+        </Stack>
+      )
     case 'checkbox':
     case 'detail':
       return <Checkbox label={item.type === 'detail' ? `${label} · ${t('detailHint')}` : label} checked={value === true} disabled={locked} onChange={(c) => onChange(c)} />
