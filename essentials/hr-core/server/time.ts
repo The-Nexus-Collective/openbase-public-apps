@@ -9,6 +9,7 @@ import { holidayBook } from './holidays'
 import { tellPerson } from './tell'
 import { conflict, forbidden, fullTimeFor, invalid, listAll, notFound, patchOf, requireAnyHr, requireHr, requireHrOf, today, trimmed, type Ctx, type Rec } from './model'
 import { createProposal, selfModeOf } from './proposals'
+import { noteTermChange } from './term-changes'
 
 const hourInput = (day: string) => f.number({ min: 0, max: 24, label: day, description: `Target hours on ${day}, e.g. 8 or 4.5.` })
 const weekInputs = {
@@ -122,6 +123,7 @@ export async function writeWorkingTime(ctx: Ctx, e: Rec<'employments'>, template
     ],
   })
   const entry = results[results.length - 1] as unknown as Rec<'workingTimes'>
+  await noteTermChange(ctx, e, input.leaveEntitlement !== undefined ? ['workingTime', 'leave'] : ['workingTime'], input.validFrom)
   await replaceWeeks(ctx, 'workingTimeWeeks', { field: 'workingTime', id: entry.id }, rotation)
   if (tell) await tellPerson(ctx, e.employee, 'workingTime', `workingTime:${entry.id}:${entry.version}`)
   return entry

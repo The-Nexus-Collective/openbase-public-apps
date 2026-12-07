@@ -3,6 +3,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONTRACTS } from './contract'
 import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_MODES, PROBATION_OUTCOMES } from './shared/exits'
 import { PL_DISABILITY_CLASSES } from './shared/disability'
+import { TERM_CHANGE_KINDS } from './shared/term-changes'
 import { REMINDER_DATES } from './shared/reminders'
 import { COPY_FORMS, DOCUMENT_SOURCES, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
 import { KEEPING_STATUSES } from './shared/kept-teams'
@@ -662,6 +663,33 @@ export const personnelDocuments = defineCollection({
 })
 
 /**
+ * Statements of the essential terms HR still owes (§ 3 and § 5 NachwG, art.
+ * 29 § 3² KP): a change HR Core noticed in pay, working time, leave, job,
+ * place, fixed term or probation, due on the day it takes effect, or a
+ * person's request, due within seven days. Open until HR gives the
+ * statement; the daily run reminds them. Only HR reads them (`hr`).
+ */
+export const termChanges = defineCollection({
+  label: 'Statements owed',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:hr'], write: [...HR, 'field:hr'] },
+  fields: {
+    // Deleting an employment or reducing the person removes them first.
+    employment: f.ref('employments', { required: true, onDelete: 'restrict', label: 'Employment' }),
+    employee: f.ref('employees', { required: true, onDelete: 'restrict', label: 'Person' }),
+    kind: f.enum(TERM_CHANGE_KINDS, { required: true, label: 'Kind', description: 'change: a term changed; request: the person asked for the statement (§ 5 NachwG).' }),
+    items: f.json<string[]>({ label: 'Terms changed', description: 'The items of the statement that changed.' }),
+    effectiveOn: f.date({ label: 'Takes effect', description: 'For a change: the first day of the changed terms.' }),
+    receivedOn: f.date({ label: 'Asked on', description: 'For a request.' }),
+    dueOn: f.date({ required: true, label: 'Due on' }),
+    dueRestOn: f.date({ label: 'Rest due on', description: 'For a request: the items beyond § 2 (1) 1–10, a month after it.' }),
+    statedOn: f.date({ label: 'Given on', description: 'When HR gave the statement; empty while it is owed.' }),
+    hr: f.people({ label: 'HR who see it', description: 'Members of the HR teams covering the person; kept by HR Core.' }),
+  },
+})
+
+/**
  * Reminders HR sets up about one person, or for everyone who works here: on a
  * date, or days before or after a date HR Core keeps (birthday, work
  * anniversary, start, end of a fixed term, last day, end of probation, work
@@ -1112,7 +1140,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, ...importCollections() },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],

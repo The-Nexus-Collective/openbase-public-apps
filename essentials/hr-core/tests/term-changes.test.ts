@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
+import { as, day, hire, hr, settle, unique, week } from './helpers'
+
+type Owed = { id: string; employment: string; kind: string; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null }
+const eur = (amount: string) => ({ amount, currency: 'EUR' })
+const owed = async (employee: string) => (await hr.action<{ changes: Owed[] }>('termChangeList', { employee })).changes
+const open = async (employee: string) => (await owed(employee)).filter((c) => !c.statedOn)
+
+describe('statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP)', () => {
+  it('[S280] a change of pay, working time, leave, job or contract dates after the start asks HR for the statement by the day it takes effect; the agreement’s own pay scale and corrections do not', async () => {
+    expect(needsChangeStatement({ startDate: '2026-01-01' }, 'DE', '2026-01-01')).toBe(false)
+    expect(needsChangeStatement({ startDate: '2026-01-01' }, 'DE', '2026-03-01')).toBe(true)
+    expect(needsChangeStatement({ startDate: '2026-01-01' }, 'PL', '2026-03-01')).toBe(true)
+    expect(needsChangeStatement({ startDate: '2026-01-01' }, 'NO', '2026-03-01')).toBe(false)
+    expect(needsChangeStatement({ startDate: '2026-01-01', exitDate: '2026-02-28' }, 'DE', '2026-03-01')).toBe(false)
+    expect(termChangeNotice({ kind: 'change', dueOn: '2026-03-10' }, '2026-03-02')).toBeNull()
+    expect(termChangeNotice({ kind: 'change', dueOn: '2026-03-10' }, '2026-03-03')).toBe('soon')
+    expect(termChangeNotice({ kind: 'change', dueOn: '2026-03-10' }, '2026-03-11')).toBe('late')
+    expect(termChangeNotice({ kind: 'change', dueOn: '2026-03-10', statedOn: '2026-03-09' }, '2026-03-11')).toBeNull()
+    expect(termChangeNotice({ kind: 'request', dueOn: '2026-03-10' }, '2026-03-03')).toBe('soon')
+
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Nachweis GmbH'), country: 'DE', currency: 'EUR' })
+    const made = await hire({ firstName: 'Nina', lastName: unique('Änderung'), legalEntity: entity.id, startDate: day(-100), collectiveAgreement: 'TV-L' })
+    await hr.action('setWorkingTime', { employment: made.id, validFrom: day(-100), ...week(8), leaveEntitlement: 30 })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-100), amount: eur('4000'), interval: 'month' })
+    await settle()
+    // The terms from the first day are the first statement's.
+    expect(await open(made.employee)).toEqual([])
+
+    await hr.action('setPay', { employment: made.id, validFrom: day(10), amount: eur('4200'), interval: 'month', reason: 'raise' })
+    await hr.action('setWorkingTime', { employment: made.id, validFrom: day(5), ...week(7), leaveEntitlement: 28 })
+    await hr.action('assign', { employment: made.id, validFrom: day(20), jobTitle: 'Teamleitung' })
+    const [change] = await open(made.employee)
+    expect(change).toMatchObject({ kind: 'change', items: ['leave', 'pay', 'work', 'workingTime'], effectiveOn: day(5), dueOn: day(5) })
+    expect(await open(made.employee)).toHaveLength(1)
+
+    expect(await hr.action('markStatementGiven', { employment: made.id })).toEqual({ closed: 1 })
+    expect(await open(made.employee)).toEqual([])
+    await hr.action('setPay', { employment: made.id, validFrom: day(40), amount: eur('4300'), interval: 'month', reason: 'pay-scale' })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-50), amount: eur('4010'), interval: 'month', reason: 'correction' })
+    expect(await open(made.employee)).toEqual([])
+    await hr.action('updateEmployment', { employment: made.id, contractEndDate: day(400) })
+    expect(await open(made.employee)).toMatchObject([{ items: ['fixedTerm'], dueOn: day(0) }])
+
+    const norway = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Vilkår AS'), country: 'NO', currency: 'NOK' })
+    const nils = await hire({ firstName: 'Nils', lastName: unique('Endring'), legalEntity: norway.id, startDate: day(-100) })
+    await hr.action('setPay', { employment: nils.id, validFrom: day(10), amount: { amount: '50000', currency: 'NOK' }, interval: 'month' })
+    expect(await open(nils.employee)).toEqual([])
+  })
+
+  it('[S280] someone employed since before August 2022 asks for the statement: the main terms are due in seven days, the rest in a month; later employments and Poland have it by § 2 already', async () => {
+    expect(requestDue('2026-03-02')).toEqual({ dueOn: '2026-03-09', dueRestOn: '2026-04-02' })
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Alt GmbH'), country: 'DE' })
+    const old = await hire({ firstName: 'Olga', lastName: unique('Altvertrag'), legalEntity: entity.id, startDate: '2020-01-01' })
+    const recent = await hire({ firstName: 'Rita', lastName: unique('Neu'), legalEntity: entity.id, startDate: '2023-01-01' })
+    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Stara Sp. z o.o.'), country: 'PL' })
+    const pawel = await hire({ firstName: 'Paweł', lastName: unique('Stary'), legalEntity: polish.id, startDate: '2020-01-01' })
+    await settle()
+    const asked = await hr.action<{ change: Owed }>('recordStatementRequest', { employment: old.id, receivedOn: day(-2) })
+    expect(asked.change).toMatchObject({ kind: 'request', receivedOn: day(-2), statedOn: null })
+    expect(asked.change.dueOn).toBe(requestDue(day(-2)).dueOn)
+    await expect(hr.action('recordStatementRequest', { employment: recent.id })).rejects.toMatchObject({ status: 409 })
+    await expect(hr.action('recordStatementRequest', { employment: pawel.id })).rejects.toMatchObject({ status: 409 })
+    await expect(hr.action('recordStatementRequest', { employment: old.id, receivedOn: day(3) })).rejects.toMatchObject({ status: 400 })
+    expect(await hr.action('markStatementGiven', { employment: old.id })).toEqual({ closed: 1 })
+  })
+
+  it('[S281] only HR of the person reads, records and closes the statements owed', async () => {
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Nur HR GmbH'), country: 'DE' })
+    const made = await hire({ firstName: 'Ina', lastName: unique('Intern'), legalEntity: entity.id, startDate: '2020-01-01' })
+    await settle()
+    for (const who of ['member', 'employee', 'colleague', 'manager'] as const) {
+      const client = as(who)
+      const calls = [() => client.action('termChangeList', { employee: made.employee }), () => client.action('recordStatementRequest', { employment: made.id }), () => client.action('markStatementGiven', { employment: made.id })]
+      for (const call of calls) expect([403, 404]).toContain(await call().then(() => 200, (err: { status?: number }) => err.status))
+    }
+  })
+})

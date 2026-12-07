@@ -227,6 +227,21 @@ collection, counted from when each record was made, and can never be
 shortened, so it would keep German and Norwegian files 50 years too and could
 not give one person 10 years and another 50.
 
+## Statement of the essential terms
+
+HR writes the statement of the essential terms from the person page: § 2
+NachwG for a German legal entity, art. 29 § 3 KP for a Polish one
+(`essentialTerms`). When a term changes after the start (pay and pay
+components, working time and leave, job title and description, place and
+work mode, contract end, probation, the agreement named), HR Core notes a
+statement owed for the employment, due on the day the change takes effect
+(§ 3 NachwG, art. 29 § 3² KP; `termChanges`). A pay-scale raise under the
+agreement the employment names and a correction note none; neither does the
+first day. Someone employed in Germany before 1 August 2022 who asks gets it
+within seven days (`recordStatementRequest`, § 5 NachwG). The person page
+shows what is owed; filing the statement, or `markStatementGiven`, closes
+it, and the daily run reminds HR of the person a week before and once late.
+
 ## Turn into employee
 
 Before the start a future employee may be a guest at their private email

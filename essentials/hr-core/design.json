@@ -3279,6 +3279,84 @@
         }
       }
     },
+    "termChanges": {
+      "label": "Statements owed",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "employment": {
+          "type": "ref",
+          "collection": "employments",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Employment"
+        },
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Person"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "change",
+            "request"
+          ],
+          "required": true,
+          "label": "Kind",
+          "description": "change: a term changed; request: the person asked for the statement (§ 5 NachwG)."
+        },
+        "items": {
+          "type": "json",
+          "label": "Terms changed",
+          "description": "The items of the statement that changed."
+        },
+        "effectiveOn": {
+          "type": "date",
+          "label": "Takes effect",
+          "description": "For a change: the first day of the changed terms."
+        },
+        "receivedOn": {
+          "type": "date",
+          "label": "Asked on",
+          "description": "For a request."
+        },
+        "dueOn": {
+          "type": "date",
+          "required": true,
+          "label": "Due on"
+        },
+        "dueRestOn": {
+          "type": "date",
+          "label": "Rest due on",
+          "description": "For a request: the items beyond § 2 (1) 1–10, a month after it."
+        },
+        "statedOn": {
+          "type": "date",
+          "label": "Given on",
+          "description": "When HR gave the statement; empty while it is owed."
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "Members of the HR teams covering the person; kept by HR Core."
+        }
+      }
+    },
     "proposals": {
       "label": "Proposed changes",
       "classification": "personal",
@@ -4453,6 +4531,18 @@
       "effect": "read",
       "description": "What HR Core holds for the written statement of the essential terms of an employment (§ 2 NachwG), item by item, and which items are missing. HR of the employment only."
     },
+    "termChangeList": {
+      "effect": "read",
+      "description": "The statements of the essential terms HR owes for a person’s employments, newest first: changes HR Core noticed (pay, working time, leave, job, place, fixed term, probation), due on the day they take effect (§ 3 NachwG, art. 29 § 3² KP), and requests (§ 5 NachwG), with when they were given. HR of the person."
+    },
+    "recordStatementRequest": {
+      "effect": "write",
+      "description": "Records that someone employed in Germany since before 1 August 2022 asked for the written statement of the essential terms (§ 5 NachwG): items 1 to 10 of § 2 (1) are due within seven days of the request, the rest within a month. HR of the person is reminded until it is given. Employments begun later have their statement by § 2 already; HR of the person."
+    },
+    "markStatementGiven": {
+      "effect": "write",
+      "description": "Marks every statement owed for an employment (changes and requests) as given on `on` (default today), e.g. once HR filed the statement into the personnel file or handed it over. HR of the person. Returns how many it closed."
+    },
     "saveFigureSettings": {
       "effect": "write",
       "description": "HR of the workspace sets the minimum group size for counts by gender (3 to 50, default 5); smaller counts, and those they could be worked out from, stay hidden. Counts again at once."
@@ -4918,12 +5008,16 @@
     },
     {
       "id": "R32",
-      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity the information on the terms of employment (art. 29 § 3 KP) with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.",
+      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity the information on the terms of employment (art. 29 § 3 KP) with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed. A change of these terms after the start asks HR of the person for the statement of the change by the day it takes effect (§ 3 NachwG, art. 29 § 3² KP), not the agreement’s own pay scale or a correction; someone employed before August 2022 who asks gets it within seven days (§ 5 NachwG).",
       "enforcedBy": [
         "hire",
         "updateEmployment",
         "essentialTerms",
-        "legalEntities.statementTerms"
+        "legalEntities.statementTerms",
+        "termChangeList",
+        "recordStatementRequest",
+        "markStatementGiven",
+        "termChanges.access"
       ]
     },
     {
@@ -8492,6 +8586,35 @@
       "covers": [
         "extraLeaveFor",
         "saveHealthApps"
+      ]
+    },
+    {
+      "id": "S280",
+      "rule": "R32",
+      "given": "Someone at a German legal entity under TV-L since 100 days, someone employed since 2020 and since 2023, someone in Poland and in Norway",
+      "when": "HR changes pay, working time with leave, the job title and the contract end, raises pay by the pay scale and corrects it, and records requests",
+      "then": "One statement owed gathers the changes, due on the earliest day they take effect; the pay scale, the correction, the first day and Norway ask for none; a request is due in seven days, the rest in a month, only for the German employment begun before August 2022",
+      "covers": [
+        "termChangeList",
+        "recordStatementRequest",
+        "markStatementGiven",
+        "setPay",
+        "setWorkingTime",
+        "assign",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S281",
+      "rule": "R32",
+      "expect": "refused",
+      "given": "Someone at a German legal entity",
+      "when": "A member, the person, a colleague and a manager read, record or close the statements owed",
+      "then": "All are refused",
+      "covers": [
+        "termChangeList",
+        "recordStatementRequest",
+        "markStatementGiven"
       ]
     }
   ],

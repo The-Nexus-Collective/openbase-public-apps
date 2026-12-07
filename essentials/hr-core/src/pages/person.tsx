@@ -35,6 +35,7 @@ import { plNoticeGiven } from '../../shared/statement'
 import { nationalIdTypesFor, type NationalIdType } from '../../shared/national-ids'
 import { PL_DISABILITY_CLASSES } from '../../shared/disability'
 import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
+import { NACHWG_SINCE } from '../../shared/term-changes'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
 import { AccessEndBanner } from '../components/access-end'
@@ -56,7 +57,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
   const id = params.id ?? ''
   const { data, loading, error } = useReadAction<Overview>(app, 'personOverview', id ? { employee: id } : null, { collections: PERSON_COLLECTIONS })
   const [view, setView] = useState<View>('overview')
-  const [dialog, setDialog] = useState<null | 'hire' | 'assign' | 'exit' | 'time' | 'name' | 'removeHire' | 'statement'>(null)
+  const [dialog, setDialog] = useState<null | 'hire' | 'assign' | 'exit' | 'time' | 'name' | 'removeHire' | 'statement' | 'request'>(null)
   const takeBack = useAction(app, 'takeBackExit')
   const updatePerson = useAction(app, 'updatePerson')
   const copy = useCopyOfData()
@@ -112,6 +113,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
         { id: 'hire', label: t('newEmployment'), icon: 'briefcase' },
         { id: 'name', label: t('nameFrom'), icon: 'user' },
         ...(statementOf ? [{ id: 'statement', label: t('st_open'), icon: 'file' as const }] : []),
+        ...(statementOf && statementOf.legalEntityCountry === 'DE' && statementOf.startDate < NACHWG_SINCE ? [{ id: 'request', label: t('tc_recordRequest'), icon: 'inbox' as const }] : []),
         { id: 'chart', label: person.hiddenInOrgChart ? t('showInChart') : t('hideInChart'), icon: person.hiddenInOrgChart ? 'eye' : 'eye-off' },
         { type: 'separator' },
         { id: 'copy', label: t('copyOfData'), icon: 'download' },
@@ -124,7 +126,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
             ? void attempt(() => updatePerson.run({ employee: person.id, hiddenInOrgChart: !person.hiddenInOrgChart }))
           : choice === 'copy'
             ? void copy(person)
-            : setDialog(choice as 'hire' | 'assign' | 'exit' | 'time' | 'name' | 'removeHire' | 'statement')
+            : setDialog(choice as 'hire' | 'assign' | 'exit' | 'time' | 'name' | 'removeHire' | 'statement' | 'request')
       }
     />
   ) : data.self ? (
@@ -143,6 +145,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
       actions={actions}
     >
       {/* Other apps of the suite add their views of the person as tabs after HR Core's own (ADR 0010), e.g. leave or salary. */}
+      {hr ? <StatementsOwed employee={person.id} onWrite={() => setDialog('statement')} /> : null}
       <Tabs value={view} tabs={views} label={t('person')} extensions={{ collection: 'employees', id: person.id }} onChange={(v) => setView(v as View)} />
       {isExtensionTab(view) ? <Extensions collection="employees" id={person.id} tab={view} /> : null}
       {view === 'overview' ? <OverviewView data={data} current={current} onExit={() => setDialog('exit')} /> : null}
@@ -158,6 +161,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
       <NameDialog open={dialog === 'name'} person={person} onClose={() => setDialog(null)} />
       <HireDialog open={dialog === 'hire'} employee={{ id: person.id, name: person.name }} onClose={() => setDialog(null)} onHired={() => setView('employments')} />
       {statementOf ? <StatementDialog open={dialog === 'statement'} employment={statementOf.id} employee={person.id} onClose={() => setDialog(null)} /> : null}
+      {statementOf && dialog === 'request' ? <StatementRequestDialog employment={statementOf.id} onClose={() => setDialog(null)} /> : null}
       {running ? (
         <>
           <AssignDialog open={dialog === 'assign'} employment={running} onClose={() => setDialog(null)} />
@@ -1290,6 +1294,66 @@ function RemoveHireDialog({ open, person, onClose }: { open: boolean; person: { 
       }
     >
       <Text>{t('removeHireConfirm', { name: person.name })}</Text>
+    </Dialog>
+  )
+}
+
+type Owed = { id: string; employment: string; kind: 'change' | 'request'; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null }
+
+/** Statements of the terms HR owes the person (§ 3 and § 5 NachwG, art. 29 § 3² KP): what changed and by when, with the way to write the statement. */
+function StatementsOwed({ employee, onWrite }: { employee: string; onWrite: () => void }) {
+  const { t, locale } = useT()
+  const { data } = useReadAction<{ changes: Owed[] }>(app, 'termChangeList', { employee }, { collections: ['termChanges'] })
+  const mark = useAction(app, 'markStatementGiven')
+  const open = (data?.changes ?? []).filter((c) => !c.statedOn)
+  if (!open.length) return null
+  const first = [...open].sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0]!
+  const late = first.dueOn < todayLocal()
+  const items = [...new Set(open.flatMap((c) => c.items))].map((i) => t((i === 'collectiveAgreement' ? 'st_collective' : `st_${i}`) as never)).join(', ')
+  return (
+    <Banner tone={late ? 'danger' : 'warning'} title={open.some((c) => c.kind === 'request') ? t('tc_requested', { date: formatDate(first.dueOn, locale) }) : t('tc_owed', { date: formatDate(first.dueOn, locale) })}>
+      <Stack gap="sm">
+        <Text>{items ? t('tc_changed', { items }) : t('tc_hint')}</Text>
+        <Stack direction="horizontal" gap="sm">
+          <Button size="sm" variant="primary" icon="file" onPress={onWrite}>
+            {t('tc_write')}
+          </Button>
+          <Button size="sm" loading={mark.loading} onPress={() => void attempt(() => Promise.all([...new Set(open.map((c) => c.employment))].map((employment) => mark.run({ employment }))))}>
+            {t('tc_markGiven')}
+          </Button>
+        </Stack>
+      </Stack>
+    </Banner>
+  )
+}
+
+/** § 5 NachwG: someone employed since before August 2022 asks for the statement of their terms. */
+function StatementRequestDialog({ employment, onClose }: { employment: string; onClose: () => void }) {
+  const { t } = useT()
+  const record = useAction(app, 'recordStatementRequest')
+  const [receivedOn, setReceivedOn] = useState(todayLocal())
+  async function submit() {
+    if (await attempt(() => record.run({ employment, receivedOn }))) onClose()
+  }
+  return (
+    <Dialog
+      open
+      size="sm"
+      title={t('tc_recordRequest')}
+      description={t('tc_requestHint')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={!receivedOn} loading={record.loading}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <TextField label={t('tc_receivedOn')} type="date" value={receivedOn} max={todayLocal()} onChange={setReceivedOn} required />
+      </Form>
     </Dialog>
   )
 }

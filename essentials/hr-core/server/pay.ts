@@ -5,6 +5,7 @@ import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
 import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, dueDayOf, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, monthlyBaseOf, PAY_INTERVALS, PAY_REASONS, percentOf, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
 import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, today, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
+import { noteTermChange } from './term-changes'
 
 /** Who reads one employment's pay besides HR of the workspace: the person's account, the HR team members with the pay right and the managers its legal entity lets read it. */
 export type PayReaders = { account: string | null; payHr: string[]; payManagers: string[] }
@@ -197,6 +198,8 @@ export async function writePay(ctx: Ctx, e: Rec<'employments'>, validFrom: strin
         : { op: 'insert' as const, collection: 'payEntries' as const, data: { employment: e.id, validFrom, validTo: place.validTo, ...values } },
     ],
   })
+  // A raise under the pay scale of the agreement the statement names is a change of the agreement, not of the terms; a correction fixes the data.
+  if (pay.reason !== 'correction' && !(pay.reason === 'pay-scale' && e.collectiveAgreement)) await noteTermChange(ctx, e, ['pay'], validFrom)
   return results[results.length - 1] as unknown as Rec<'payEntries'>
 }
 
@@ -342,8 +345,9 @@ export const savePayComponent = defineAction(
       note: input.note !== undefined ? trimmed(input.note) : (have?.note ?? null),
       ...(await readersOf(ctx, e)),
     }
-    if (have) return ctx.db.collection('payComponents').update(have.id, values)
-    return ctx.db.collection('payComponents').insert({ employment: e.id, ...values })
+    const saved = have ? await ctx.db.collection('payComponents').update(have.id, values) : await ctx.db.collection('payComponents').insert({ employment: e.id, ...values })
+    await noteTermChange(ctx, e, ['pay'], validFrom!)
+    return saved
   },
 )
 

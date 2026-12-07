@@ -66,8 +66,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, assign, saveTeam, saveCostCenter, saveJobTitle
 - **R31** A dotted-line manager sees the person like the line manager, but not the people below them, and approves nothing by default. Teams can be departments or teams.
   - Enforced by: assign, hire, employees.managers
-- **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity the information on the terms of employment (art. 29 § 3 KP) with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.
-  - Enforced by: hire, updateEmployment, essentialTerms, legalEntities.statementTerms
+- **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity the information on the terms of employment (art. 29 § 3 KP) with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed. A change of these terms after the start asks HR of the person for the statement of the change by the day it takes effect (§ 3 NachwG, art. 29 § 3² KP), not the agreement’s own pay scale or a correction; someone employed before August 2022 who asks gets it within seven days (§ 5 NachwG).
+  - Enforced by: hire, updateEmployment, essentialTerms, legalEntities.statementTerms, termChangeList, recordStatementRequest, markStatementGiven, termChanges.access
 - **R33** Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out. Gender leaves HR Core only as counts per group (company, team, location, legal entity, relationship) counted once a day as the app: a count below the workspace’s minimum group size (default 5, the usual small-cell threshold of statistics offices; HR of the workspace sets 3 to 50), every count of a group of one gender, and any count the headcount or the company’s count would give away stay empty. Pay by gender (mean, median, gap) only where every gender paid reaches it, read by whoever may read every pay counted (gender-figures@1).
   - Enforced by: savePersonalDetails, personalDetails.access, personalDetails.disabilityDegree, saveFigureSettings, genderFigures.access, figureSettings.access
 - **R34** A new name or private address can take effect from a date: it is kept as a change, applied on its day, and stays in the history; a planned one can be cancelled. Without a date it is a correction.
@@ -1986,6 +1986,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When A member, the person, a colleague and a manager ask about extra leave, and a member names an app
 - Then All are refused
 - Covers: extraLeaveFor, saveHealthApps
+
+### S280 (R32)
+
+- Given Someone at a German legal entity under TV-L since 100 days, someone employed since 2020 and since 2023, someone in Poland and in Norway
+- When HR changes pay, working time with leave, the job title and the contract end, raises pay by the pay scale and corrects it, and records requests
+- Then One statement owed gathers the changes, due on the earliest day they take effect; the pay scale, the correction, the first day and Norway ask for none; a request is due in seven days, the rest in a month, only for the German employment begun before August 2022
+- Covers: termChangeList, recordStatementRequest, markStatementGiven, setPay, setWorkingTime, assign, updateEmployment
+
+### S281 (R32) - refused
+
+- Given Someone at a German legal entity
+- When A member, the person, a colleague and a manager read, record or close the statements owed
+- Then All are refused
+- Covers: termChangeList, recordStatementRequest, markStatementGiven
 
 ## Shared data
 

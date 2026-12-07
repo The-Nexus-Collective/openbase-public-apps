@@ -15,8 +15,11 @@ import { applyAssignments, applyPersonalChange } from './sync'
 import { storedWeeks } from './time'
 import { tellPerson } from './tell'
 import { createProposal, orgChangesNeedApproval, selfModeOf } from './proposals'
+import { noteTermChange } from './term-changes'
 import { CONTACT_FIELDS } from '../shared/proposals'
 import { PL_DISABILITY_CLASSES } from '../shared/disability'
+import { EMPLOYMENT_TERM_ITEMS, ORG_TERM_ITEMS } from '../shared/term-changes'
+import type { StatementItem } from '../shared/statement'
 
 const REF_HELP = 'The record’s id, or its ref from a contract call.'
 const ref = (label: string, what: string) => f.string({ maxLength: 200, label, description: `${what}. ${REF_HELP}` })
@@ -453,6 +456,7 @@ export const updateEmployment = defineAction(
     if (input.probationEndDate !== undefined && input.probationOutcome === undefined && input.probationEndDate !== e.probationEndDate) patch.probationOutcome = null
     await checkNoOverlap(ctx, { id: e.id, employee: e.employee, legalEntity: e.legalEntity, startDate, exitDate: 'exitDate' in patch ? patch.exitDate : e.exitDate, contractEndDate: end })
     const updated = await ctx.db.collection('employments').update(e.id, asPatch(patch))
+    await noteTermChange(ctx, updated, termItemsOf(Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== ((e as Record<string, unknown>)[k] ?? null)), EMPLOYMENT_TERM_ITEMS), today())
     if (startDate !== e.startDate) {
       // The first dated entries started with the employment; they move with it.
       for (const name of ['orgAssignments', 'workingTimes'] as const) {
@@ -682,6 +686,7 @@ export async function planOrgChange(ctx: Ctx, e: Rec<'employments'>, validFrom: 
     await setShares(ctx, after.id, backShares)
   }
   if (validFrom <= today()) await applyAssignments(ctx, [e], today())
+  await noteTermChange(ctx, e, termItemsOf(Object.keys(given), ORG_TERM_ITEMS), validFrom)
   await tellPerson(ctx, e.employee, 'org', `org:${entry.id}:${entry.version}`)
   return entry
 }
@@ -1235,4 +1240,9 @@ function payChangesOf(entries: readonly Rec<'payEntries'>[]): { date: string; pe
 async function someAsync<T>(items: readonly T[], test: (item: T) => Promise<boolean>): Promise<boolean> {
   for (const item of items) if (await test(item)) return true
   return false
+}
+
+/** The statement items the changed keys belong to. */
+function termItemsOf(keys: readonly string[], items: Readonly<Record<string, StatementItem>>): StatementItem[] {
+  return [...new Set(keys.flatMap((k) => (items[k] ? [items[k]!] : [])))]
 }

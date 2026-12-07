@@ -20,6 +20,7 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
   const { data, loading, error } = useReadAction<Statement>(app, 'essentialTerms', open ? { employment } : null, { collections: ['employments', 'workingTimes', 'payEntries', 'payComponents', 'legalEntities', 'locations'] })
   const categories = useReadAction<{ categories: Category[] }>(app, 'documentCategoryList', open ? {} : null, { collections: ['documentCategories'] })
   const addDocument = useAction(app, 'addDocument')
+  const given = useAction(app, 'markStatementGiven')
   const [busy, setBusy] = useState(false)
   const contract = categories.data?.categories.find((c) => c.system === 'contract') ?? null
   const fileName = (s: Statement) => `${statementTitle(s, t)} ${s.employee.name} ${todayLocal()}.html`.replace(/[\\/:*?"<>|]/g, '-')
@@ -39,6 +40,8 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
     const ok = await attempt(async () => {
       const ref = await client.files.upload(blobOf(data), { collection: 'personnelDocuments', field: 'file', name: fileName(data) })
       await addDocument.run({ employee, category: contract.id, title: statementTitle(data, t), date: todayLocal(), file: ref, acknowledge: true })
+      // Filed, the statement owed for changed terms or a request is given.
+      await given.run({ employment })
     })
     setBusy(false)
     if (ok) {
