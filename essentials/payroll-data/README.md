@@ -117,8 +117,13 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   absence), `monthChecks` (DE short-term limits, the insurance threshold,
   mini-job sickness, letter U, continued pay of the hourly paid, the
   declaration on other jobs of a mini or short-term job; PL PPK
-  re-enrolment, the FP, FGŚP and FS exemption after leave or when it ended) and
-  `retention` per record class (master data, statements, closes, exports).
+  re-enrolment, the FP, FGŚP and FS exemption after leave or when it ended),
+  `timeRecords` and `timeRecordsExempt` (DE: who must record working time
+  under § 17 (1) MiLoG, from the category and the legal entity's § 2a
+  SchwarzArbG sector, less the MiLoDokV pay exception; Time asks through
+  `payroll-facts@1` `minimumWageRecords` and learns the reason, never the
+  pay) and `retention` per record class (master data, statements, closes,
+  exports).
   `rules/core` is shared with Leave and Time and kept identical by CI
   (`scripts/essentials/rules-core.mjs`); keys two apps read (the continued
   pay weeks, the Polish employer sick days and retention years) have the

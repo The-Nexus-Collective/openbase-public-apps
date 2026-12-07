@@ -1,6 +1,6 @@
-import { addDays, addMonths, createValues, daysBetween, eachDay, weekday, yearOf, type DatedValue, type Day, type Facts, type Finding } from '../core'
+import { addDays, addMonths, createValues, daysBetween, eachDay, firstOfMonth, lastOfMonth, weekday, yearOf, type DatedValue, type Day, type Facts, type Finding, type Money } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
-import { cents, finding, missingDetails, money, monthlyHours, type Band, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
+import { cents, finding, missingDetails, money, monthlyHours, type Band, type Category, type MonthCheckInput, type PayrollPack, type RecordClass, type TimeRecords, type TimeRecordsReason } from '../payroll'
 import table from './values.json'
 
 /**
@@ -248,6 +248,38 @@ function retention({ record, facts, date }: { record: string; facts: Facts; date
   return endOfYear(yearOf(facts.exit) + yearsFor('de.records.lohnkontoYears', facts.exit))
 }
 
+/** § 17 (1) MiLoG: mini jobs (§ 8 (1) SGB IV) and short-term jobs, and everyone in a sector of § 2a SchwarzArbG (the legal entity's `sector`, the same list as § 28a (4) SGB IV). */
+const RECORD_CATEGORIES: Readonly<Record<string, TimeRecordsReason>> = { 'de.mini-job': 'mini-job', 'de.short-term': 'short-term' }
+
+function timeRecords({ category, sector }: { category: string | null; sector: string | null }): TimeRecords {
+  const reason = (category ? RECORD_CATEGORIES[category] : undefined) ?? (sector && sector !== 'none' ? 'sector' : undefined)
+  // Without a duty from either, only a known category tells: a missing sector may still be one of § 2a.
+  return reason ? { known: true, required: true, reason } : { known: category !== null, required: false, reason: 'none' }
+}
+
+const above = (pay: Money | null, limit: Money) => pay !== null && pay.currency === limit.currency && pay.amount > limit.amount
+
+/**
+ * § 1 (1) MiLoDokV: no records for a regular monthly pay above the threshold,
+ * or above the lower one once it was paid for the last twelve full months.
+ * Regular pay is base pay with the monthly cash components; hourly pay is
+ * unknown, so the duty stays. Months without a pay entitlement are not left
+ * out of the twelve (Payroll data does not know them), which keeps the duty
+ * longer, never shorter.
+ */
+function timeRecordsExempt({ on, start, monthlyPay }: { on: Day; start: Day | null; monthlyPay: (day: Day) => Money | null }): TimeRecordsReason | null {
+  const limit = (key: string) => (VALUES.some((v) => v.key === key && v.validFrom <= on && (v.validUntil === null || on <= v.validUntil)) ? money(values, key, on) : null)
+  const upper = limit('de.milog.recordsThreshold')
+  const lower = limit('de.milog.recordsThresholdAfterYear')
+  const now = monthlyPay(on)
+  if (upper && above(now, upper)) return 'above-threshold'
+  if (!lower || !above(now, lower)) return null
+  const first = addMonths(firstOfMonth(on), -12)
+  if (!start || start > first) return null
+  for (let m = first; m < firstOfMonth(on); m = addMonths(m, 1)) if (!above(monthlyPay(m), lower) || !above(monthlyPay(lastOfMonth(m)), lower)) return null
+  return 'above-threshold-year'
+}
+
 export const dePack: PayrollPack = {
   country: 'DE',
   firstDay: '2026-01-01',
@@ -265,5 +297,7 @@ export const dePack: PayrollPack = {
   suggest,
   questions,
   monthChecks,
+  timeRecords,
+  timeRecordsExempt,
   retention,
 }

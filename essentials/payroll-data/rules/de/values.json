@@ -474,6 +474,38 @@
       "checked": "primary",
       "url": "https://www.gesetze-im-internet.de/estg/__41a.html",
       "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.milog.recordsThreshold",
+      "value": {
+        "amount": 4461,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2025-01-01",
+      "validUntil": null,
+      "source": "§ 1 (1) MiLoDokV, as last changed by Art. 2 V v. 15.12.2023 (BGBl. 2023 I Nr. 372), sentence 1",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/milodokv_2015/__1.html",
+      "note": "Amounts from the official text read 2026-12-07; validFrom 2025-01-01 is inferred (the amounts are the 2025 minimum wage × 8 h × 29 days, × 1.5 for the higher one); no later change found"
+    },
+    {
+      "key": "de.milog.recordsThresholdAfterYear",
+      "value": {
+        "amount": 2974,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2025-01-01",
+      "validUntil": null,
+      "source": "§ 1 (1) MiLoDokV, as last changed by Art. 2 V v. 15.12.2023 (BGBl. 2023 I Nr. 372), sentence 3, after twelve full months paid",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/milodokv_2015/__1.html",
+      "note": "Amounts from the official text read 2026-12-07; validFrom 2025-01-01 is inferred (the amounts are the 2025 minimum wage × 8 h × 29 days, × 1.5 for the higher one); no later change found"
     }
   ]
 }

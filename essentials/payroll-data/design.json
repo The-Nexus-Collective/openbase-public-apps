@@ -1775,7 +1775,7 @@
     },
     "minimumWageRecords": {
       "effect": "read",
-      "description": "payroll-facts@1 minimumWageRecords: whether working time of an employment must be recorded under § 17 (1) MiLoG on a day because it is a mini job or a short-term job, from its payroll category; known false without one. For Time (T7, G9)."
+      "description": "payroll-facts@1 minimumWageRecords: whether working time of an employment must be recorded under § 17 (1) MiLoG on a day, and why: a mini or short-term job (payroll category) or a sector of § 2a SchwarzArbG (the legal entity’s employer numbers), unless the regular monthly pay HR Core holds lies above the MiLoDokV threshold, or above the lower one for the last twelve full months. Known false when neither category nor sector tells. Never the pay. For Time (T7, G9)."
     },
     "monthOverview": {
       "effect": "read",
@@ -2142,6 +2142,13 @@
         "uploadPayslip",
         "saveMasterData",
         "fileDocuments"
+      ]
+    },
+    {
+      "id": "R30",
+      "text": "Time learns that minimum-wage records are required for mini and short-term jobs and in a sector of § 2a SchwarzArbG of the legal entity, unless the regular monthly pay HR Core holds lifts the duty under § 1 (1) MiLoDokV (above the threshold, or above the lower one for the last twelve full months); it learns the reason, never the pay, and unknown pay keeps the duty.",
+      "enforcedBy": [
+        "minimumWageRecords"
       ]
     }
   ],
@@ -2980,6 +2987,17 @@
       "given": "the employee",
       "when": "they try to file their documents into the personnel file",
       "then": "refused: only the payroll roles of the legal entity file"
+    },
+    {
+      "id": "S75",
+      "rule": "R30",
+      "covers": [
+        "minimumWageRecords"
+      ],
+      "expect": "allowed",
+      "given": "a regular employment in a construction company, paid 2,500 and then 3,000 a month with a monthly allowance, then 4,500",
+      "when": "Time asks in September, October and November",
+      "then": "records are required in September (the sector), not in October (above the lower threshold for twelve months) nor in November (above the threshold); hourly pay keeps the duty; the answer carries the reason and never the pay"
     }
   ],
   "answers": {},

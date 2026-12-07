@@ -577,6 +577,8 @@
   "fileDocuments": "Wartende Dokumente in die Personalakte legen",
   "fileDocumentsHint": "Nachweise zu den Abrechnungsdaten und Lohnabrechnungen ab ihrem Freigabetag kommen in die Personalakte in HR Core; Payroll data behält seine Kopien.",
   "documentsFiled": "Abgelegt: {filed}. Noch wartend: {waiting}.",
+  "value_de_milog_recordsThreshold": "Monatsentgelt, ab dem keine Arbeitszeitaufzeichnung nötig ist",
+  "value_de_milog_recordsThresholdAfterYear": "Niedrigere Grenze nach zwölf gezahlten Monaten",
   "personal_namePrefix": "Namensvorsatz",
   "personal_nameSuffix": "Namenszusatz"
 }

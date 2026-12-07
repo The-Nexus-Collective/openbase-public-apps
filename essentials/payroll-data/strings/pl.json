@@ -577,6 +577,8 @@
   "fileDocuments": "Przenieś oczekujące dokumenty do akt osobowych",
   "fileDocumentsHint": "Dokumenty do danych płacowych i paski płacowe od dnia udostępnienia trafiają do akt osobowych w HR Core; Payroll data zachowuje swoje kopie.",
   "documentsFiled": "Przeniesiono: {filed}. Nadal czeka: {waiting}.",
+  "value_de_milog_recordsThreshold": "Miesięczne wynagrodzenie, powyżej którego ewidencja czasu pracy nie jest wymagana",
+  "value_de_milog_recordsThresholdAfterYear": "Niższy próg po dwunastu wypłaconych miesiącach",
   "personal_namePrefix": "Przedrostek nazwiska",
   "personal_nameSuffix": "Dodatek do nazwiska"
 }

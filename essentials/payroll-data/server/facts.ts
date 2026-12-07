@@ -1,14 +1,25 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { baseOn, monthly, type BasePay, type Component } from '../shared/close'
 import { valuesOn } from '../shared/master'
-import { addYears, isDay } from '../rules/core'
+import { addYears, isDay, type Day, type Money } from '../rules/core'
 import type { Child, Member } from '../rules/fields'
+import { TIME_RECORDS_REASONS } from '../rules/payroll'
 import { canPayroll, forbidden, hasRole, invalid, requireAdmin, type Ctx } from './model'
 import { rowsOf, subjectOf, today } from './master'
+import { basePayOf, componentOf, listAll } from './sources'
 
-/** The categories for which MiLoG § 17 (1) asks for records of working time: § 8 (1) SGB IV, mini and short-term jobs. */
-const RECORDS_REQUIRED = new Set(['de.mini-job', 'de.short-term'])
+/** Paid in money every month, so part of the regular monthly pay (§ 1 (1) sentence 2 MiLoDokV); benefits in kind are not payments. */
+const CASH_KINDS = new Set(['allowance', 'bonus', 'commission', 'special-payment', 'other'])
+
+/** The regular monthly pay on a day: base pay with the monthly cash components in its currency; null for hourly pay or none. */
+function monthlyPayOn(base: readonly BasePay[], components: readonly Component[], day: Day): Money | null {
+  const pay = monthly(baseOn(base, day))
+  if (!pay) return null
+  const extra = components.filter((c) => c.recurrence === 'monthly' && CASH_KINDS.has(c.kind) && c.amount.currency === pay.currency && (!c.validFrom || c.validFrom <= day) && (!c.validTo || c.validTo >= day))
+  return { amount: extra.reduce((sum, c) => sum + c.amount.amount, pay.amount), currency: pay.currency }
+}
 
 /**
  * The rows of an employment for a narrow answer: an app asking as itself
@@ -80,17 +91,28 @@ export const minimumWageRecords = defineAction(
   app,
   {
     title: 'Minimum-wage records required',
-    description: 'payroll-facts@1 minimumWageRecords: whether working time of an employment must be recorded under § 17 (1) MiLoG on a day because it is a mini job or a short-term job, from its payroll category; known false without one. For Time (T7, G9).',
+    description:
+      'payroll-facts@1 minimumWageRecords: whether working time of an employment must be recorded under § 17 (1) MiLoG on a day, and why: a mini or short-term job (payroll category) or a sector of § 2a SchwarzArbG (the legal entity’s employer numbers), unless the regular monthly pay HR Core holds lies above the MiLoDokV threshold, or above the lower one for the last twelve full months. Known false when neither category nor sector tells. Never the pay. For Time (T7, G9).',
     effect: 'read',
     input: { employment: f.string({ required: true, maxLength: 200, label: 'Employment' }), on: f.date({ label: 'On' }) },
-    output: { known: f.boolean({ required: true }), required: f.boolean({ required: true }) },
+    output: { known: f.boolean({ required: true }), required: f.boolean({ required: true }), reason: f.enum(TIME_RECORDS_REASONS, { required: true }) },
   },
   async (input, ctx) => {
     const on = dayOf(input.on)
     const rows = await rowsFor(ctx, input.employment)
-    const category = rows ? valuesOn(rows, 'category', on)?.values?.category : undefined
-    if (typeof category !== 'string') return { known: false, required: false }
-    return { known: true, required: RECORDS_REQUIRED.has(category) }
+    if (!rows) return { known: false, required: false, reason: 'none' as const }
+    const category = valuesOn(rows, 'category', on)?.values?.category
+    const s = await subjectOf(ctx, input.employment).catch(() => null)
+    if (!s) return { known: false, required: false, reason: 'none' as const }
+    const employer = (await ctx.db.collection('employers').list({ where: { legalEntity: s.entity.ref }, limit: 200 })).filter((r) => r.validFrom <= on).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]
+    const sector = employer?.values?.sector
+    const duty = s.pack.timeRecords({ category: typeof category === 'string' ? category : null, sector: typeof sector === 'string' ? sector : null })
+    if (!duty.required) return duty
+    // Payroll data reads pay as HR named it (R101); when it may not, the pay is unknown and the duty stays.
+    const base = (await listAll(ctx, 'compensation@1', { employment: input.employment }, 200)).items.map(basePayOf).filter((b): b is BasePay => b !== null)
+    const components = base.length ? (await listAll(ctx, 'pay-component@1', { employment: input.employment }, 200)).items.map(componentOf).filter((c): c is Component => c !== null) : []
+    const exempt = s.pack.timeRecordsExempt({ on, start: s.employment.startDate ?? null, monthlyPay: (day) => monthlyPayOn(base, components, day) })
+    return exempt ? { known: true, required: false, reason: exempt } : duty
   },
 )
 

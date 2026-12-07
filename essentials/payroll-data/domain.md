@@ -64,6 +64,8 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: importRuns.access, importChunks.access, importStop, importContinue
 - **R29** Payslips from their release day and the proofs behind payroll master data also go into HR Core's personnel file (employee@1 file, category payroll), titled in the person's language, in an action a payroll person runs; Payroll data keeps its copies, and what a write by the app itself could not file waits for fileDocuments.
   - Enforced by: uploadPayslip, saveMasterData, fileDocuments
+- **R30** Time learns that minimum-wage records are required for mini and short-term jobs and in a sector of § 2a SchwarzArbG of the legal entity, unless the regular monthly pay HR Core holds lifts the duty under § 1 (1) MiLoDokV (above the threshold, or above the lower one for the last twelve full months); it learns the reason, never the pay, and unknown pay keeps the duty.
+  - Enforced by: minimumWageRecords
 
 ## Scenarios
 
@@ -567,6 +569,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When they try to file their documents into the personnel file
 - Then refused: only the payroll roles of the legal entity file
 - Covers: fileDocuments
+
+### S75 (R30)
+
+- Given a regular employment in a construction company, paid 2,500 and then 3,000 a month with a monthly allowance, then 4,500
+- When Time asks in September, October and November
+- Then records are required in September (the sector), not in October (above the lower threshold for twelve months) nor in November (above the threshold); hourly pay keeps the duty; the answer carries the reason and never the pay
+- Covers: minimumWageRecords
 
 ## Shared data
 

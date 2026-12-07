@@ -577,6 +577,8 @@
   "fileDocuments": "File waiting documents into the personnel file",
   "fileDocumentsHint": "Proofs behind the payroll data and payslips from their release day go to HR Core’s personnel file; Payroll data keeps its copies.",
   "documentsFiled": "Filed: {filed}. Still waiting: {waiting}.",
+  "value_de_milog_recordsThreshold": "Monthly pay above which no working-time records are needed",
+  "value_de_milog_recordsThresholdAfterYear": "Lower limit after twelve months paid",
   "personal_namePrefix": "Name prefix",
   "personal_nameSuffix": "Name suffix"
 }

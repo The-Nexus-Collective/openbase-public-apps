@@ -1,5 +1,6 @@
 import type { ContractDefinition } from '@openbase/app-sdk'
 import { AREAS } from './rules/fields'
+import { TIME_RECORDS_REASONS } from './rules/payroll'
 
 /**
  * `payroll-facts@1`, which Payroll data defines and holds: narrow answers
@@ -39,10 +40,11 @@ export const payrollFactsContract: ContractDefinition = {
     },
     minimumWageRecords: {
       description:
-        'Whether the employer must record the start, end and length of daily working time of an employment on a day because it is a mini job or a short-term job (§ 17 (1) MiLoG with § 8 (1) SGB IV), from its payroll category. `known` is false without a category: the caller then keeps its own setting. Never the pay.',
+        'Whether the employer must record the start, end and length of daily working time of an employment on a day (§ 17 (1) MiLoG), and why (`reason`): `mini-job` or `short-term` from its payroll category (§ 8 (1) SGB IV), `sector` when the legal entity is in a sector of § 2a SchwarzArbG; `above-threshold` or `above-threshold-year` when the MiLoDokV pay exception lifts that duty (§ 1 (1) MiLoDokV: regular monthly pay above the threshold, or above the lower one for the last twelve full months); `none` otherwise. `known` is false when neither category nor sector tells: the caller then keeps its own setting. Never the pay.',
       apps: true,
       input: { type: 'object', properties: { employment, on: date }, required: ['employment'] },
-      output: { type: 'object', properties: { known: { type: 'boolean' }, required: { type: 'boolean' } }, required: ['known', 'required'] },
+      // `reason` came after the first release; callers that read only `required` are unchanged.
+      output: { type: 'object', properties: { known: { type: 'boolean' }, required: { type: 'boolean' }, reason: { type: 'string', enum: [...TIME_RECORDS_REASONS] } }, required: ['known', 'required'] },
     },
   },
 }

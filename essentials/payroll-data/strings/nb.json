@@ -577,6 +577,8 @@
   "fileDocuments": "Arkiver ventende dokumenter i personalmappen",
   "fileDocumentsHint": "Dokumentasjon bak lønnsdataene og lønnsslipper fra frigivelsesdagen går til personalmappen i HR Core; Payroll data beholder sine kopier.",
   "documentsFiled": "Arkivert: {filed}. Venter fortsatt: {waiting}.",
+  "value_de_milog_recordsThreshold": "Månedslønn over denne krever ingen timeregistrering",
+  "value_de_milog_recordsThresholdAfterYear": "Lavere grense etter tolv utbetalte måneder",
   "personal_namePrefix": "Navneprefiks",
   "personal_nameSuffix": "Navnetillegg"
 }

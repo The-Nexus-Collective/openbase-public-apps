@@ -27,6 +27,14 @@ export type Category = { key: string; /** The category a payroll band check expe
 /** Where a month's regular pay lies against the country's limits. */
 export type Band = 'mini-job' | 'transition-zone' | 'regular'
 
+/** Why working time must, or need not, be recorded (payroll-facts@1 minimumWageRecords): the duty's ground, a pay exception, or none. */
+export const TIME_RECORDS_REASONS = ['mini-job', 'short-term', 'sector', 'above-threshold', 'above-threshold-year', 'none'] as const
+export type TimeRecordsReason = (typeof TIME_RECORDS_REASONS)[number]
+export type TimeRecords = { known: boolean; required: boolean; reason: TimeRecordsReason }
+
+/** A country without minimum-wage records: known once a category is set, never required. */
+export const noTimeRecords = ({ category }: { category: string | null }): TimeRecords => ({ known: category !== null, required: false, reason: 'none' })
+
 export type PayrollPack = PackBase & {
   /** Every finding code the pack can produce, each with a string in every language. */
   rules: readonly string[]
@@ -53,6 +61,13 @@ export type PayrollPack = PackBase & {
   questions(category: string): readonly FieldDef[]
   /** The country's checks of one person's month beyond the minimum wage and the band: hints and warnings for HR, never blocks. */
   monthChecks(input: MonthCheckInput): readonly Finding[]
+  /**
+   * Whether the employer must record daily working time under the country's minimum-wage rules (DE § 17 (1) MiLoG),
+   * from the payroll category and the legal entity's sector; `known` false when neither tells. Before any pay exception.
+   */
+  timeRecords(input: { category: string | null; sector: string | null }): TimeRecords
+  /** The pay exception that lifts that duty on a day (DE § 1 (1) MiLoDokV), or null; `monthlyPay` is the regular monthly pay in force on a day, null when unknown. */
+  timeRecordsExempt(input: { on: Day; start: Day | null; monthlyPay: (day: Day) => Money | null }): TimeRecordsReason | null
   /** The band of a month's regular pay and what does not fit the person's category (DE PD16, PD21). */
   payBand(input: { facts: Facts; month: Day; regular: Money | null; category: string | null }): { band: Band | null; findings: readonly Finding[] }
 }

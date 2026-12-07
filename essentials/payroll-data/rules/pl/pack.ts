@@ -1,6 +1,6 @@
 import { addDays, addMonths, createValues, yearOf, type DatedValue, type Day, type Facts, type Finding, type Flag } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
-import { cents, finding, fteOn, missingDetails, money, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
+import { cents, finding, fteOn, missingDetails, money, noTimeRecords, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
 import table from './values.json'
 
 /**
@@ -168,6 +168,9 @@ export const plPack: PayrollPack = {
   reviewed: null,
   rules: RULES,
   personalNeeded: PERSONAL_NEEDED,
+  // Polish working-time records (art. 149 KP) cover everyone and are Time's own; no minimum-wage duty to answer here.
+  timeRecords: noTimeRecords,
+  timeRecordsExempt: () => null,
   categories: CATEGORIES,
   fields: FIELDS,
   employer: EMPLOYER,

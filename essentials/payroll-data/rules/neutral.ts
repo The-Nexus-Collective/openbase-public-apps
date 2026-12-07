@@ -1,6 +1,6 @@
 import { NEUTRAL_BASE } from './core'
 import { BANK_FIELDS } from './fields'
-import type { PayrollPack } from './payroll'
+import { noTimeRecords, type PayrollPack } from './payroll'
 
 /**
  * Payroll data for a legal entity in a country without a pack, or without a
@@ -26,5 +26,7 @@ export const neutralPack: PayrollPack = {
   suggest: () => ({}),
   questions: () => [],
   monthChecks: () => [],
+  timeRecords: noTimeRecords,
+  timeRecordsExempt: () => null,
   payBand: () => ({ band: null, findings: [] }),
 }
