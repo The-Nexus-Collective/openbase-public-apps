@@ -2092,7 +2092,7 @@
     },
     {
       "id": "R25",
-      "text": "Each record class is kept as long as the country pack says from the day it concerns (master data and statements after the exit, a month's figures, exports as tax vouchers) and deleted nightly after; never under a hold; never without country rules. Figures and exports are kept five years at least by the platform.",
+      "text": "Each record class is kept as long as the country pack says from the day it concerns (master data and statements after the exit, a month's figures, exports as tax vouchers) and deleted nightly after; never under a hold; never without country rules. Figures and exports are kept five years at least by the platform. In Poland HR Core's employment@1 polishRetention decides how long the employee documentation is kept: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's records50Years still forces 50; exports keep the tax period.",
       "enforcedBy": [
         "holdRecords",
         "holds.access",
@@ -2998,6 +2998,15 @@
       "given": "a regular employment in a construction company, paid 2,500 and then 3,000 a month with a monthly allowance, then 4,500",
       "when": "Time asks in September, October and November",
       "then": "records are required in September (the sector), not in October (above the lower threshold for twelve months) nor in November (above the threshold); hourly pay keeps the duty; the answer carries the reason and never the pay"
+    },
+    {
+      "id": "S76",
+      "rule": "R25",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a Polish employment that ended in March 2015, with a month of 2019 and master data of 2019",
+      "when": "HR Core answers 50 years, 10 years with 1 February 2027, or 10 years with 1 February 2026; and HR set records50Years while HR Core answers 10",
+      "then": "kept, kept, deleted, kept; exports go after the tax period whatever HR Core says"
     }
   ],
   "answers": {},

@@ -2,7 +2,7 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { employmentByRef } from '../shared/hr'
-import { dayOfFigures, expired, type Kept } from '../shared/retention'
+import { dayOfFigures, expired, type Kept, type PolishRetention } from '../shared/retention'
 import { payrollPackFor } from '../rules/registry'
 import { legalEntityByRef, today } from './master'
 import { invalid, reader, requireAdmin, type Ctx } from './model'
@@ -49,7 +49,8 @@ export async function purgeOnce(ctx: Ctx): Promise<number> {
       ...payslips.map((r) => ({ id: r.id, class: 'master-data' as const, date: dayOfFigures(r.month), collection: 'payslips' as const })),
       ...figures.map((r) => ({ id: r.id, class: 'close' as const, date: dayOfFigures(r.forMonth), collection: 'figures' as const })),
     ]
-    const gone = new Set(expired({ pack, facts, today: day, held: held.has(ref), rows }))
+    const hrCore = facts.exit ? await polishRetentionOf(ctx, ref) : null
+    const gone = new Set(expired({ pack, facts, today: day, held: held.has(ref), rows, hrCore }))
     for (const r of rows) {
       if (!gone.has(r.id)) continue
       await (ctx.db.collection(r.collection) as unknown as { delete(id: string): Promise<unknown> }).delete(r.id)
@@ -65,6 +66,19 @@ export async function purgeOnce(ctx: Ctx): Promise<number> {
     }
   }
   return deleted
+}
+
+/** HR Core's `employment@1` `polishRetention` (PL32, OP34); null where HR Core does not answer, so Payroll data keeps to its own ten years and HR's `records50Years`. */
+async function polishRetentionOf(ctx: Ctx, employment: string): Promise<PolishRetention | null> {
+  const formats = ctx.formats as unknown as { call(format: string, action: string, input: unknown): Promise<{ status: string; result?: unknown }> }
+  try {
+    const res = await formats.call('employment@1', 'polishRetention', { employment })
+    if (res.status !== 'ok') return null
+    const r = (res.result ?? {}) as { years?: unknown; deleteFrom?: unknown }
+    return { years: typeof r.years === 'number' ? r.years : null, deleteFrom: typeof r.deleteFrom === 'string' ? r.deleteFrom : null }
+  } catch {
+    return null
+  }
 }
 
 export const holdRecords = defineAction(

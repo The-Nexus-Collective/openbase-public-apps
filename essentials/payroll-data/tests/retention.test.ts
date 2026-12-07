@@ -27,4 +27,16 @@ describe('retention per record class (PD45–PD49, PL32, PL91)', () => {
     expect(expired({ pack: PACKS.PL!, facts: facts('PL', '2015-03-31'), today: '2026-12-04', held: false, rows: rows.filter((r) => r.id !== 'new-month') })).toEqual(['old-month', 'bank', 'export-2015', 'export-2017'])
     expect(expired({ pack: neutralPack, facts: facts(null, '2010-01-01'), today: '2026-12-04', held: false, rows })).toEqual([])
   })
+
+  it('[S76] Poland: HR Core decides 10 or 50 years and the first day of destruction; HR’s flag still forces 50', () => {
+    const ended = facts('PL', '2015-03-31')
+    const documentation = rows.filter((r) => r.id === 'old-month' || r.id === 'bank')
+    expect(expired({ pack: PACKS.PL!, facts: ended, today: '2026-12-04', held: false, rows: documentation, hrCore: { years: 50, deleteFrom: null } })).toEqual([])
+    expect(expired({ pack: PACKS.PL!, facts: ended, today: '2026-12-04', held: false, rows: documentation, hrCore: { years: 10, deleteFrom: '2027-02-01' } })).toEqual([])
+    expect(expired({ pack: PACKS.PL!, facts: ended, today: '2026-12-04', held: false, rows: documentation, hrCore: { years: 10, deleteFrom: '2026-02-01' } })).toEqual(['old-month', 'bank'])
+    // Exports keep the tax period, whatever HR Core says about the employee documentation.
+    expect(expired({ pack: PACKS.PL!, facts: ended, today: '2026-12-04', held: false, rows: rows.filter((r) => r.class === 'export'), hrCore: { years: 10, deleteFrom: '2099-02-01' } })).toEqual(['export-2015', 'export-2017'])
+    const flagged = { ...ended, flags: [{ kind: 'records-50-years', from: ended.start, to: null }] }
+    expect(expired({ pack: PACKS.PL!, facts: flagged, today: '2026-12-04', held: false, rows: documentation, hrCore: { years: 10, deleteFrom: '2026-02-01' } })).toEqual([])
+  })
 })
