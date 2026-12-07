@@ -25,13 +25,25 @@ export function polishFileYears(e: { startDate: string; zusReported?: boolean | 
 }
 
 /**
+ * The first day after a Polish file's period `years` after the exit year
+ * and the month that follows it, in which the former employee may still
+ * collect the file (art. 94⁷ § 1 KP): 1 February. The employer destroys it
+ * within the 12 months after that month.
+ */
+export function afterPolishFile(lastDay: string, years: number): string {
+  return `${String(Number(lastDay.slice(0, 4)) + years + 1).padStart(4, '0')}-02-01`
+}
+
+/**
  * `fileYears`: a period the whole file must be kept (Poland), during which
  * the person is neither reduced nor deleted; 0 where no such law applies.
+ * With one, nothing goes before the collection month after it has passed.
  */
 export function retentionOf(lastDay: string, today: string, years: number = DEFAULT_RETENTION_YEARS, fileYears = 0): { reduceFrom: string; deleteFrom: string; stage: RetentionStage } {
   const exitYear = Number(lastDay.slice(0, 4))
-  const reduceFrom = `${String(exitYear + Math.max(years, fileYears) + 1).padStart(4, '0')}-01-01`
-  const deleteFrom = `${String(exitYear + Math.max(MINIMAL_RECORD_YEARS, fileYears) + 1).padStart(4, '0')}-01-01`
+  const from = (y: number) => (fileYears ? afterPolishFile(lastDay, y) : `${String(exitYear + y + 1).padStart(4, '0')}-01-01`)
+  const reduceFrom = from(Math.max(years, fileYears))
+  const deleteFrom = from(Math.max(MINIMAL_RECORD_YEARS, fileYears))
   const stage: RetentionStage = today >= deleteFrom ? 'delete' : today >= reduceFrom ? 'reduce' : 'keep'
   return { reduceFrom, deleteFrom, stage }
 }

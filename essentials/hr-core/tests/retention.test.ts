@@ -136,12 +136,16 @@ describe('retention and deletion', () => {
     expect((await hr.collection('employees').get(old.employee))?.state).toBe('former')
   })
 
-  it('[S264] a Polish file is kept 10 years after the exit year, 50 for employments begun before 1999 or 1999–2018 without ZUS OSW and RIA', async () => {
+  it('[S264] a Polish file is kept 10 years after the exit year, 50 for employments begun before 1999 or 1999–2018 without ZUS OSW and RIA, and through the collection month after that', async () => {
     expect(polishFileYears({ startDate: '1998-12-31' })).toBe(50)
     expect(polishFileYears({ startDate: '2010-05-01' })).toBe(50)
     expect(polishFileYears({ startDate: '2010-05-01', zusReported: true })).toBe(10)
     expect(polishFileYears({ startDate: '2019-01-01' })).toBe(10)
-    expect(retentionOf('2020-06-30', '2026-12-04', 3, 10)).toMatchObject({ reduceFrom: '2031-01-01', deleteFrom: '2031-01-01', stage: 'keep' })
+    // The month after the period is the former employee's to collect the file (art. 94⁷ § 1 KP): nothing goes before 1 February.
+    expect(retentionOf('2020-06-30', '2026-12-04', 3, 10)).toMatchObject({ reduceFrom: '2031-02-01', deleteFrom: '2031-02-01', stage: 'keep' })
+    expect(retentionOf('2020-06-30', '2031-01-31', 3, 10).stage).toBe('keep')
+    expect(retentionOf('2020-06-30', '2031-02-01', 3, 10).stage).toBe('delete')
+    expect(retentionOf('2020-06-30', '2031-01-01').stage).toBe('delete')
     const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Archiwum Sp. z o.o.'), country: 'PL' })
     const long = await hire({ firstName: 'Jan', lastName: unique('Dawny'), legalEntity: polish.id, startDate: day(-5000), exitDate: day(-4500) })
     const short = await hire({ firstName: 'Zofia', lastName: unique('Dawna'), legalEntity: polish.id, startDate: day(-5000), exitDate: day(-4500) })
@@ -151,7 +155,7 @@ describe('retention and deletion', () => {
     const exitYear = Number(day(-4500).slice(0, 4))
     // The overview lists only who is due; the file kept 50 years is not.
     expect(due.find((d) => d.employee === long.employee)).toBeUndefined()
-    expect(due.find((d) => d.employee === short.employee)?.deleteFrom).toBe(`${exitYear + 11}-01-01`)
+    expect(due.find((d) => d.employee === short.employee)?.deleteFrom).toBe(`${exitYear + 11}-02-01`)
     await expect(hr.action('deletePerson', { employee: long.employee })).rejects.toMatchObject({ status: 409 })
     await expect(hr.action('reducePerson', { employee: long.employee })).rejects.toMatchObject({ status: 409 })
   })

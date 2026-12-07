@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { isGone } from '../shared/hr'
 import { COUNTRIES_WITH_PARTS, DEFAULT_EXPIRY_NOTICE_DAYS, DOCUMENT_SOURCES, documentDeleteFrom, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, SYSTEM_PARTS, type CategorySettings, type FilePart } from '../shared/documents'
 import { addDays } from '../shared/dates'
-import { polishFileYears } from '../shared/retention'
+import { afterPolishFile, polishFileYears } from '../shared/retention'
 import { companyHr, dateIn, type Lang } from './reminders'
 import { conflict, forbidden, hasRight, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, requireHr, teamMembers, today, type Ctx, type HrScope, type Rec } from './model'
 
@@ -104,7 +104,7 @@ function hex(buffer: ArrayBuffer): string {
 }
 
 /** The last day of a former person's last employment, from which retention by exit counts. */
-/** The first day a Polish file may lose documents: 10 or 50 years after the end of the exit year (PL32); null without a Polish employment or before the exit. */
+/** The first day a Polish file may lose documents: 10 or 50 years after the end of the exit year (PL32) and the collection month after them (art. 94⁷ KP); null without a Polish employment or before the exit. */
 async function polishFileUntil(ctx: Ctx, person: Rec<'employees'>, lastDay: string | null): Promise<string | null> {
   if (!lastDay) return null
   const employments = await listAll(ctx, 'employments', { employee: person.id })
@@ -113,7 +113,7 @@ async function polishFileUntil(ctx: Ctx, person: Rec<'employees'>, lastDay: stri
     const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
     if (entity?.country === 'PL') years = Math.max(years, polishFileYears(e))
   }
-  return years ? `${String(Number(lastDay.slice(0, 4)) + years + 1).padStart(4, '0')}-01-01` : null
+  return years ? afterPolishFile(lastDay, years) : null
 }
 
 /** A document's own deletion day, never before its Polish file may lose documents. */

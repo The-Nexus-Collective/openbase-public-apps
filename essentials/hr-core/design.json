@@ -4866,7 +4866,7 @@
     },
     {
       "id": "R39",
-      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32): neither reduced, deleted nor losing documents before. Apps that keep copies about a person hear it and erase their own: employee@1 raises reduced once the small record is made, and erased when HR deletes the person for good or removes a hire entered by mistake. Everything else goes at once; the record keeps only the name until the next daily run deletes it, so those apps can still read whom the event names.",
+      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32), and through the month after it, in which the former employee may collect the file (art. 94⁷ § 1 KP): neither reduced, deleted nor losing documents before 1 February after that. Apps that keep copies about a person hear it and erase their own: employee@1 raises reduced once the small record is made, and erased when HR deletes the person for good or removes a hire entered by mistake. Everything else goes at once; the record keeps only the name until the next daily run deletes it, so those apps can still read whom the event names.",
       "enforcedBy": [
         "retentionOverview",
         "reducePerson",
@@ -8164,7 +8164,7 @@
       "rule": "R39",
       "given": "Two people who left a Polish legal entity about twelve years ago, one of them with ZUS OSW and RIA filed",
       "when": "HR looks at the retention and tries to reduce and delete the first",
-      "then": "The first is kept until 50 years after the exit year and is neither reduced nor deleted; the second is due ten years after",
+      "then": "The first is kept until 50 years after the exit year and is neither reduced nor deleted; the second is due ten years after, from 1 February, once the collection month has passed",
       "covers": [
         "retentionOverview",
         "reducePerson",
