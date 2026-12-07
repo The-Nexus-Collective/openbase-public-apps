@@ -5,12 +5,13 @@ import app from '../../openbase.app'
 import type { PageUpdate } from '../../server/updates'
 import { fill, useDate, useStrings } from '../i18n'
 import { MyViewHistory, PageAnalytics } from './page-analytics'
+import { aboutPages } from '../live-touches'
 
 export function UpdatesPanel({ page, mayChange, active, onVersion }: { page: string; mayChange: boolean; active: boolean; onVersion: (file: string) => void }) {
   const t = useStrings()
   const date = useDate()
   const [tab, setTab] = useState<'updates' | 'analytics'>('updates')
-  const updates = useReadAction<{ updates: PageUpdate[] }>(app, 'pageUpdates', tab === 'updates' ? { page } : null, { collections: ['updates', 'pages'] })
+  const updates = useReadAction<{ updates: PageUpdate[] }>(app, 'pageUpdates', tab === 'updates' ? { page } : null, { collections: ['updates', 'pages'], touches: aboutPages([page]) })
   const list = updates.data?.updates ?? []
   const people = usePeople(app, { ids: [...new Set(list.map((u) => u.by).filter((by): by is string => Boolean(by)))] })
   const who = (by: string | null) => (by ? people.name(by) : t.someone)

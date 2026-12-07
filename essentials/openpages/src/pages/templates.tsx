@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, EmptyState, List, ListItem, notify, Page, Pane, RichText, Section, Select, Split, Stack, Text, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
-import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { TreeResult } from '../../server/index'
 import { STARTER_CATEGORIES, STARTERS, starterLanguage, type Starter, type StarterCategory } from '../../shared/starter-templates'
 import { useStrings } from '../i18n'
 import { errorText } from '../shared'
 import { localDay } from './page-header'
+import { templateTouches, treeTouches, useLiveRead } from '../live-touches'
 
 type Workspace = { templates: { id: string; title: string; icon: string | null }[] }
 
@@ -16,11 +16,11 @@ export function TemplatesPage() {
   const { locale } = useShellContext()
   const lang = starterLanguage(locale)
   const navigate = useNavigate()
-  const tree = useReadAction<TreeResult>(app, 'tree', {}, { collections: ['pages'] })
-  const own = useReadAction<Workspace>(app, 'templates', {}, { collections: ['pages'] })
-  const fromStarter = useAction<{ id: string }>(app, 'fromStarter')
-  const fromTemplate = useAction<{ id: string }>(app, 'fromTemplate')
-  const addStarters = useAction<{ pages: { id: string }[] }>(app, 'addStarters')
+  const tree = useLiveRead<TreeResult>('tree', {}, ['pages'], (data, c) => treeTouches(data.nodes)(c))
+  const own = useLiveRead<Workspace>('templates', {}, ['pages'], (data, c) => templateTouches(data.templates)(c))
+  const fromStarter = useCall<{ id: string }>('fromStarter')
+  const fromTemplate = useCall<{ id: string }>('fromTemplate')
+  const addStarters = useCall<{ pages: { id: string }[] }>('addStarters')
   const [category, setCategory] = useState<StarterCategory | ''>('')
   const [chosen, setChosen] = useState<Starter | null>(null)
   const [place, setPlace] = useState('')

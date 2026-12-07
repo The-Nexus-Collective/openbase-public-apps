@@ -19,7 +19,10 @@ vi.mock('@openbase/app-sdk/react', () => ({
     h.reads.push({ name, input })
     return { data: name === 'tree' ? h.tree : name === 'shortcuts' ? { keys: h.shortcuts } : name === 'sidebarViews' ? (input ? { views: h.views } : undefined) : { pages: h.favorites } }
   },
-  useAction: (_app: unknown, name: string) => ({
+}))
+
+vi.mock('../src/call', () => ({
+  useCall: (name: string) => ({
     run: async (input: Record<string, unknown>) => {
       h.calls.push({ name, input })
       return { id: 'made' }
@@ -44,7 +47,7 @@ vi.mock('@openbase/app-sdk/ui', () => ({
 
 vi.mock('../openbase.app', () => ({ default: {} }))
 
-const node = (id: string, parent: string | null, kind: 'page' | 'space' | 'database' = 'page', extra: Record<string, unknown> = {}) => ({ id, slug: id, title: id.toUpperCase(), parent, kind, private: false, icon: null, changed: '2026-11-20T10:00:00.000Z', ...extra })
+const node = (id: string, parent: string | null, kind: 'page' | 'space' | 'database' = 'page', extra: Record<string, unknown> = {}) => ({ id, slug: id, title: id.toUpperCase(), parent, kind, private: false, icon: null, position: null, edited: '2026-11-20T10:00:00.000Z', ...extra })
 
 const settle = () => new Promise((done) => setTimeout(done, 0))
 
@@ -81,8 +84,15 @@ describe('the sidebar', () => {
     expect(nav.sections![4]!.items.map((i) => i.path)).toEqual(['/pages/s'])
     expect(nav.sections![2]!.movable && nav.sections![3]!.movable).toBe(true)
     expect(nav.sections!.every((s) => s.arrange)).toBe(true)
-    expect(nav.sections![3]!.items[0]!.changed).toBe('2026-11-20T10:00:00.000Z')
+    expect(nav.sections![3]!.items[0]!.changed).toBeUndefined()
     expect(h.reads.find((r) => r.name === 'sidebarViews')!.input).toBeNull()
+  })
+
+  it('tells the shell when pages changed only to someone who sorts a section by it', async () => {
+    h.layout = { ...h.layout, sorts: { private: 'changed' } }
+    const { useNavigation } = await import('../src/navigation')
+    const nav = useNavigation()!
+    expect(nav.sections![3]!.items[0]!.changed).toBe('2026-11-20T10:00:00.000Z')
   })
 
   it('starts the quick entries with New page and New database, and offers New page as the main button', async () => {

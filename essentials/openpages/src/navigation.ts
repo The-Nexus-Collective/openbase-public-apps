@@ -1,10 +1,12 @@
-import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { useMe, useReadAction } from '@openbase/app-sdk/react'
 import { arrangeNavigation, notify, useNavigate, useNavigationLayout, type AppNavigation, type MenuEntry, type NavigationEvent, type NavigationLayout, type NavItem, type NavSection } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
+import { useCall } from './call'
 import type { PagesResult, SidebarViewsResult, TreeResult } from '../server/index'
 import { fill, useStrings, type Strings } from './i18n'
 import { MOST_PINNED_VIEWS, MOST_SHORTCUTS, SHORTCUT_KINDS } from '../shared/shortcuts'
 import { moveQuick, placeQuick, quickPage, toggleQuick } from './quick-entries'
+import { aboutDatabases, aboutPages, treeTouches, useLiveRead } from './live-touches'
 import { errorText } from './shared'
 
 type Node = TreeResult['nodes'][number]
@@ -105,19 +107,21 @@ export function useNavigation(): AppNavigation | null {
   const member = me !== null && me.role !== 'visitor'
   const layout = useNavigationLayout()
   const viewIds = layout.added.filter((a) => a.id.startsWith(VIEW)).map((a) => a.id.slice(VIEW.length))
-  const tree = useReadAction<TreeResult>(app, 'tree', member ? {} : null, { collections: ['pages', 'views'] }).data
-  const favorites = useReadAction<PagesResult>(app, 'favorites', member ? {} : null, { collections: ['favorites', 'pages'] }).data?.pages ?? []
-  const views = useReadAction<SidebarViewsResult>(app, 'sidebarViews', member && viewIds.length ? { views: viewIds } : null, { collections: ['pages', 'cells', 'views'] }).data?.views ?? []
+  const byChange = Object.values(layout.sorts).includes('changed')
+  const tree = useLiveRead<TreeResult>('tree', member ? {} : null, ['pages', 'views'], (data, c) => treeTouches(data.nodes, { edits: byChange })(c)).data
+  const favorites = useLiveRead<PagesResult>('favorites', member ? {} : null, ['favorites', 'pages'], (data, c) => c.collection === 'favorites' || aboutPages(data.pages.map((p) => p.id))(c)).data?.pages ?? []
+  const viewsRead = useLiveRead<SidebarViewsResult>('sidebarViews', member && viewIds.length ? { views: viewIds } : null, ['pages', 'cells', 'views'], (data, c) => (c.collection === 'views' && viewIds.includes(c.id)) || aboutDatabases(data.views.map((v) => v.database.id))(c))
+  const views = viewsRead.data?.views ?? []
   const shortcuts = useReadAction<{ keys: string[] }>(app, 'shortcuts', member ? {} : null, { collections: ['shortcuts'] }).data?.keys
-  const setShortcuts = useAction(app, 'setShortcuts')
-  const createPage = useAction(app, 'createPage')
-  const movePage = useAction(app, 'movePage')
-  const favorite = useAction(app, 'favorite')
-  const archivePage = useAction(app, 'archivePage')
-  const duplicatePage = useAction(app, 'duplicatePage')
-  const duplicateDatabase = useAction(app, 'duplicateDatabase')
-  const createDatabase = useAction(app, 'createDatabase')
-  const turnIntoSpace = useAction(app, 'turnIntoSpace')
+  const setShortcuts = useCall('setShortcuts')
+  const createPage = useCall('createPage')
+  const movePage = useCall('movePage')
+  const favorite = useCall('favorite')
+  const archivePage = useCall('archivePage')
+  const duplicatePage = useCall('duplicatePage')
+  const duplicateDatabase = useCall('duplicateDatabase')
+  const createDatabase = useCall('createDatabase')
+  const turnIntoSpace = useCall('turnIntoSpace')
   nav.t = t
   nav.layout = layout
   nav.views = new Map(views.map((v) => [VIEW + v.id, v]))
@@ -132,10 +136,10 @@ export function useNavigation(): AppNavigation | null {
   nav.web = new Set(tree.web ?? [])
   const inside = new Map<string, Node[]>()
   const viewsIn = new Map<string, TreeView[]>()
-  for (const v of tree.views ?? []) viewsIn.set(v.database, [...(viewsIn.get(v.database) ?? []), v])
+  for (const v of tree.views ?? []) viewsIn.get(v.database)?.push(v) ?? viewsIn.set(v.database, [v])
   const top: Node[] = []
   for (const n of tree.nodes) {
-    if (n.parent && nav.nodes.has(n.parent)) inside.set(n.parent, [...(inside.get(n.parent) ?? []), n])
+    if (n.parent && nav.nodes.has(n.parent)) inside.get(n.parent)?.push(n) ?? inside.set(n.parent, [n])
     else top.push(n)
   }
   let left = SHOWN
@@ -153,7 +157,7 @@ export function useNavigation(): AppNavigation | null {
       menu: menuFor(n, t),
       ...(n.kind === 'database' ? {} : { add: { title: t.addInside } }),
       ...(children.length ? { children, expanded: open } : {}),
-      changed: n.changed,
+      ...(byChange ? { changed: n.edited } : {}),
     }
   }
   const items = (list: Node[], open = false) => list.map((n) => item(n, open)).filter((i): i is NavItem => i !== null)

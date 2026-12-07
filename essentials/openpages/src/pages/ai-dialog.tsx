@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, Form, RichText, Section, Select, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
-import app from '../../openbase.app'
+import { useCall } from '../call'
 import { editorWordsFor } from '../canvas/words-editor'
 import type { Strings } from '../i18n'
 
@@ -13,7 +12,7 @@ const AT_ONCE: readonly Mode[] = ['improve', 'proofread', 'explain', 'reformat',
 const TONES: readonly Tone[] = ['professional', 'casual', 'straightforward', 'confident', 'friendly']
 
 export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page: string; ask: AiAsk | null; onClose: () => void; onInsert: (block: string, text: string, replace: AiRange | null) => void }) {
-  const write = useAction<{ text: string }>(app, 'writeWithAi')
+  const write = useCall<{ text: string }>('writeWithAi')
   const ed = editorWordsFor(useShellContext().locale)
   const [tone, setTone] = useState<Tone>('professional')
   const [mode, setMode] = useState<Mode>('continue')

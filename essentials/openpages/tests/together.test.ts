@@ -308,7 +308,7 @@ describe('mentions on a page', () => {
 
   it('[S125] tells nobody again when a page goes back to a version that named them', async () => {
     const page = speakerRevert.id
-    const [notices, view] = await Promise.all([noticesFor('colleague', page), employee.action<{ revisions: { number: number }[] }>('pageView', { id: page })])
+    const [notices, view] = await Promise.all([noticesFor('colleague', page), employee.action<{ revisions: { number: number }[] }>('pageHistory', { page })])
     expect(notices).toContain(said.mentioned.colleague(people.employee.name!, 'Speaker Revert'))
     const named = Math.max(...view.revisions.map((r) => r.number))
     await employee.action('editPage', { id: page, body: 'Nobody named here.' })

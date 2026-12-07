@@ -225,7 +225,7 @@ export const InlineContext = createContext<{
   views: boolean
   placeView?: (name: string, element: HTMLElement, data?: unknown) => () => void
   link?: (block: string) => void
-  shown?: () => void
+  shown?: (db: { id: string; linked: boolean }) => void
 }>({ databases: [], pages: [], failed: [], open: () => {}, retry: () => {}, retryPage: () => {}, views: false })
 
 export function Breadcrumb() {
@@ -280,7 +280,7 @@ export function DatabaseBlock({ block }: RenderProps) {
   const { databases, failed, open, retry, views, placeView, shown } = useContext(InlineContext)
   const id = block.props.page ?? ''
   useEffect(() => {
-    if (id) shown?.()
+    if (id) shown?.({ id, linked: false })
   }, [id])
   if (!id && failed.includes(block.id)) {
     return (
@@ -310,7 +310,7 @@ export function LinkedViewBlock({ block }: RenderProps) {
   const { databases, open, views, placeView, link, shown } = useContext(InlineContext)
   const id = block.props.page ?? ''
   useEffect(() => {
-    if (id) shown?.()
+    if (id) shown?.({ id, linked: true })
   }, [id])
   if (!id) {
     return (

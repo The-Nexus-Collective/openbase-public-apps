@@ -1,0 +1,51 @@
+import type { Strings } from './i18n'
+
+type TitleKey = 'about' | 'customEmoji' | 'deletedPages' | 'library' | 'newDatabase' | 'newPage' | 'page' | 'publicPages' | 'publishedPage' | 'startTitle' | 'templateGallery' | 'updates' | 'viewForm'
+
+export const pageTitles: Record<'de' | 'nb' | 'pl', Pick<Strings, TitleKey>> = {
+  de: {
+    page: 'Seite',
+    about: 'Über',
+    newPage: 'Neue Seite',
+    updates: 'Neuigkeiten',
+    library: 'Bibliothek',
+    startTitle: 'Seiten',
+    deletedPages: 'Gelöschte Seiten',
+    viewForm: 'Formular',
+    newDatabase: 'Neue Datenbank',
+    publishedPage: 'Veröffentlichte Seite',
+    templateGallery: 'Vorlagen',
+    publicPages: 'Öffentliche Seiten',
+    customEmoji: 'Eigene Emoji',
+  },
+  nb: {
+    page: 'Side',
+    about: 'Om',
+    newPage: 'Ny side',
+    updates: 'Oppdateringer',
+    library: 'Bibliotek',
+    startTitle: 'Sider',
+    deletedPages: 'Slettede sider',
+    viewForm: 'Skjema',
+    newDatabase: 'Ny database',
+    publishedPage: 'Publisert side',
+    templateGallery: 'Maler',
+    publicPages: 'Offentlige sider',
+    customEmoji: 'Egne emoji',
+  },
+  pl: {
+    page: 'Strona',
+    about: 'O aplikacji',
+    newPage: 'Nowa strona',
+    updates: 'Aktualności',
+    library: 'Biblioteka',
+    startTitle: 'Strony',
+    deletedPages: 'Usunięte strony',
+    viewForm: 'Formularz',
+    newDatabase: 'Nowa baza danych',
+    publishedPage: 'Opublikowana strona',
+    templateGallery: 'Szablony',
+    publicPages: 'Strony publiczne',
+    customEmoji: 'Własne emoji',
+  },
+}

@@ -171,7 +171,7 @@ platform allows whoever may change the page.
   link (`link`, opened from the picture), Full screen (Space) and the three
   alignments. A code block: Copy, Wrap code (`wrap`) and a caption
   (`caption`). An embed: View original. The original of a synced block shows
-  ORIGINAL and how many other pages show it (`syncedCopies`) with Unsync all
+  ORIGINAL and how many other pages show it (`pageSide`) with Unsync all
   (`unsyncAll`: each page the person may change gets its own copy with the
   pictures); a copy has Unsync (`unsyncCopy`: the page gets its own copy
   with the pictures). Turn into adds Block equation, Synced block
@@ -1062,7 +1062,7 @@ Slack notifications people set up, to origins a workspace admin allowed
   text. In the
   source page "Copy as synced block" in the formatting toolbar keeps the
   block's link; the synced block takes it, or a pasted
-  `/pages/<id>#<block>`. `syncedBlocks` returns the blocks as they stand in
+  `/pages/<id>#<block>`. `pageSide` returns the blocks as they stand in
   their pages, re-read as the person: a source they may not read, or one that
   is gone, is the same "missing" either way. Edit here opens the block in
   an editor over the page for someone who may change the source page, and
@@ -1352,7 +1352,7 @@ Slack notifications people set up, to origins a workspace admin allowed
 - The page header shows who else has the page open (`usePresence`);
   pressing one scrolls to their cursor (their editor shares its person id
   with its cursor). To people who may change the page it also shows who
-  opened it in the last 30 days, with when on hover (`pageVisitors`, from
+  opened it in the last 30 days, with when on hover (`pageSide`, from
   the page's view history and left out while that is off). And
   Follow. Making a page, writing in it, editing, renaming or restoring a
   version, or commenting follows it, unless the person stopped following it;
@@ -1432,7 +1432,6 @@ Every action is a described contract, so the assistant can do what the screens d
 | `favorites` | read | The person's favourite pages in their order. |
 | `visit` | write | Notes that the person opened a page, and, while view history is on, a view for the page's analytics. |
 | `pageAnalytics` | read | How many people opened a page each day over the last 30 or 90 days and who viewed it last; for someone who may change the page. |
-| `pageVisitors` | read | Who else opened a page in the last 30 days and when, at most 8, for the faces in the header; empty for readers and while view history is off. |
 | `setViewHistory` | write | Keeps and shows who views a page, or stops; someone who may change the page. |
 | `setWorkspaceViewHistory` | write | View history on or off for every page. Admins only. |
 | `recent` | read | The pages the person opened last, newest first. |
@@ -1450,7 +1449,8 @@ Every action is a described contract, so the assistant can do what the screens d
 | `fromTemplate` | write | A page made from a template, with @today and @me put in. |
 | `rowTemplates` | read | A database's template rows and its default. |
 | `setDefaultTemplate` | write | The template row new rows start from, or none. |
-| `syncedBlocks` | read | The blocks a page shows from other pages; missing where the person may not read them. |
+| `pageHistory` | read | The last 30 revisions and attachments of a page, newest first, read only when its history or details panel opens. |
+| `pageSide` | read | What sits beside a page in one read: the blocks it shows from other pages (missing where the person may not read them), which of its blocks other pages show, the suggestions waiting on it, and who else opened it in the last 30 days (at most 8; empty for readers and while view history is off). |
 | `exportPages` | read | A page and the pages inside it as Markdown, databases as CSV, and the files they show. |
 | `exportWorkspace` | write | Starts an export of every page the admin may read, in steps; while one runs, returns it. |
 | `workspaceExport` | read | The person's last workspace export: how far it is and, once done, its parts. |

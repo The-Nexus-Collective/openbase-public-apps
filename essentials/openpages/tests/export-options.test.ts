@@ -33,9 +33,9 @@ describe('export choices', () => {
     expect(out.pages[0]!.markdown).toContain('## Comments\n\n- **Bo** · 2026-01-01 · “the plan”: Is @Ann coming?\n  - **Someone** · 2026-01-01: Yes\n')
   })
 
-  it('wraps a single file in an archive to bring it in, and keeps an archive as it is', () => {
+  it('wraps a single file in an archive to bring it in, and keeps an archive as it is', async () => {
     const zip = new Uint8Array([0x50, 0x4b, 3, 4])
-    expect(asArchive('export.zip', zip)).toBe(zip)
-    expect([...asArchive('notes.enex', new Uint8Array([1])).slice(0, 2)]).toEqual([0x50, 0x4b])
+    expect(await asArchive('export.zip', zip)).toBe(zip)
+    expect([...(await asArchive('notes.enex', new Uint8Array([1]))).slice(0, 2)]).toEqual([0x50, 0x4b])
   })
 })

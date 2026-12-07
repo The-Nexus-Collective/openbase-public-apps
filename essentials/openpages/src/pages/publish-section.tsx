@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useAction, useClient } from '@openbase/app-sdk/react'
+import { useClient } from '@openbase/app-sdk/react'
 import { Banner, Button, Checkbox, Disclosure, RichText, Section, Select, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import { fill, type Strings } from '../i18n'
 
 type Publication = { slug: string; live: boolean; indexed: boolean; pages: number; root: string; title: string }
@@ -20,13 +21,13 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
   const client = useClient(app)
   const [preview, setPreview] = useState<string | null>(null)
   const [allowed, setAllowed] = useState<{ membersPublish: boolean; admin: boolean } | null>(null)
-  const publish = useAction<Publication>(app, 'publishPage')
-  const unpublish = useAction<{ unpublished: number }>(app, 'unpublishPage')
+  const publish = useCall<Publication>('publishPage')
+  const unpublish = useCall<{ unpublished: number }>('unpublishPage')
   const [publication, setPublication] = useState<Publication | null>(null)
   const [children, setChildren] = useState(false)
   const [indexed, setIndexed] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const saveOptions = useAction<Options>(app, 'setPublishOptions')
+  const saveOptions = useCall<Options>('setPublishOptions')
   const [options, setOptions] = useState<Options | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
 

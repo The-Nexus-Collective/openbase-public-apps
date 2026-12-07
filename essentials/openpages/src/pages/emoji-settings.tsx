@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { FileRef } from '@openbase/app-sdk'
-import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, EmptyState, FileField, List, ListItem, notify, Page, Section, Stack, Switch, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { CustomEmoji } from '../../server/emoji'
 import { fill, useStrings } from '../i18n'
 import { errorText } from '../shared'
@@ -12,9 +13,9 @@ type Listed = { emoji: CustomEmoji[]; adminsOnly: boolean; mayAdd: boolean; admi
 export function EmojiSettings() {
   const t = useStrings()
   const listed = useReadAction<Listed>(app, 'customEmoji', {}, { collections: ['emoji', 'settings'] })
-  const add = useAction(app, 'addEmoji')
-  const remove = useAction(app, 'removeEmoji')
-  const settings = useAction(app, 'setEmojiSettings')
+  const add = useCall('addEmoji')
+  const remove = useCall('removeEmoji')
+  const settings = useCall('setEmojiSettings')
   const [draft, setDraft] = useState<{ name: string; file: FileRef | null }>({ name: '', file: null })
   const data = listed.data
   const people = usePeople(app, { ids: [...new Set((data?.emoji ?? []).map((e) => e.by).filter((b): b is string => Boolean(b)))] })

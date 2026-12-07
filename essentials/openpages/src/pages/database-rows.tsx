@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { useReadAction } from '@openbase/app-sdk/react'
 import { Button, Command, Dialog, Form, Menu, notify, PeopleField, Select, SelectionBar, Stack, Switch, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app, { type DatabaseProperty } from '../../openbase.app'
+import { useCall } from '../call'
 import { fill, useStrings } from '../i18n'
 import { errorText } from '../shared'
+import { aboutPages } from '../live-touches'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
@@ -30,9 +32,9 @@ function BulkValue({ p, value, onChange }: { p: DatabaseProperty; value: string 
 
 export function RowSelection({ selected, properties, writable, run, onClear, onMove }: { selected: string[]; properties: DatabaseProperty[]; writable: boolean; run: Run; onClear: () => void; onMove?: (rows: string[]) => void }) {
   const t = useStrings()
-  const editRows = useAction<{ edited: number }>(app, 'editRows')
-  const archiveRows = useAction<{ deleted: number }>(app, 'archiveRows')
-  const duplicateRows = useAction<{ ids: string[] }>(app, 'duplicateRows')
+  const editRows = useCall<{ edited: number }>('editRows')
+  const archiveRows = useCall<{ deleted: number }>('archiveRows')
+  const duplicateRows = useCall<{ ids: string[] }>('duplicateRows')
   const [editing, setEditing] = useState<{ property: string; value: string | string[] } | null>(null)
   const editable = properties.filter(bulkEditable)
   const p = editing ? editable.find((x) => x.id === editing.property) : undefined
@@ -93,7 +95,7 @@ export function RowSelection({ selected, properties, writable, run, onClear, onM
 export function DuplicateDatabase({ open, database, title, onClose }: { open: boolean; database: string; title: string; onClose: () => void }) {
   const t = useStrings()
   const navigate = useNavigate()
-  const duplicate = useAction<{ id: string; copying: boolean }>(app, 'duplicateDatabase')
+  const duplicate = useCall<{ id: string; copying: boolean }>('duplicateDatabase')
   const [draft, setDraft] = useState({ title: '', rows: true, views: true, automations: true, templates: true })
   useEffect(() => {
     if (open) setDraft({ title: fill(t.copyOf, { title }).slice(0, 300), rows: true, views: true, automations: true, templates: true })
@@ -143,10 +145,10 @@ type PeekRow = { row: { empty: boolean; template: boolean; favorite: boolean; wr
 
 export function PeekToolbar({ order, peek, mode, writable, run, onPeek, onOpen, onClose, onMode }: { order: string[]; peek: string; mode: 'side' | 'center'; writable: boolean; run: Run; onPeek: (id: string) => void; onOpen: () => void; onClose: () => void; onMode: (mode: 'side' | 'center' | 'page') => void }) {
   const t = useStrings()
-  const row = useReadAction<PeekRow>(app, 'row', { page: peek }, { collections: ['favorites', 'pages'] })
-  const favorite = useAction(app, 'favorite')
-  const duplicateRows = useAction<{ ids: string[] }>(app, 'duplicateRows')
-  const archive = useAction(app, 'archivePage')
+  const row = useReadAction<PeekRow>(app, 'row', { page: peek }, { collections: ['favorites', 'pages'], touches: aboutPages([peek]) })
+  const favorite = useCall('favorite')
+  const duplicateRows = useCall<{ ids: string[] }>('duplicateRows')
+  const archive = useCall('archivePage')
   const at = order.indexOf(peek)
   const previous = () => at > 0 && onPeek(order[at - 1]!)
   const next = () => at >= 0 && at < order.length - 1 && onPeek(order[at + 1]!)
@@ -193,9 +195,9 @@ export function PeekToolbar({ order, peek, mode, writable, run, onPeek, onOpen, 
 export function EmptyRowHint({ page, database, run }: { page: string; database: string; run: Run }) {
   const t = useStrings()
   const navigate = useNavigate()
-  const row = useReadAction<PeekRow>(app, 'row', { page }, { collections: ['pages'] })
-  const addRow = useAction<{ id: string }>(app, 'addRow')
-  const setTemplate = useAction(app, 'setTemplate')
+  const row = useReadAction<PeekRow>(app, 'row', { page }, { collections: ['pages'], touches: (c) => c.id === page })
+  const addRow = useCall<{ id: string }>('addRow')
+  const setTemplate = useCall('setTemplate')
   const data = row.data?.row
   if (!data || !data.empty || data.template || !data.writable) return null
   const newTemplate = () =>

@@ -48,14 +48,14 @@ describe('the original of a synced block', () => {
 
     it('counts the pages that show it, and Unsync all gives each its own copy', async () => {
       const { source, block, host } = at
-      expect(await employee.action('syncedCopies', { page: source })).toEqual({ copies: [{ block, pages: 1 }] })
+      expect((await employee.action<{ copies: unknown[] }>('pageSide', { page: source })).copies).toEqual([{ block, pages: 1 }])
 
       expect(await employee.action('unsyncAll', { page: source, block })).toEqual({ unsynced: 1, skipped: 0 })
-      const [after, copies] = await Promise.all([blocksOf(host), employee.action('syncedCopies', { page: source })])
+      const [after, copies] = await Promise.all([blocksOf(host), employee.action<{ copies: unknown[] }>('pageSide', { page: source })])
       expect(after.map((b) => b.type)).toEqual(['paragraph', 'paragraph'])
       expect(after[1]).toMatchObject({ content: [{ text: 'On call: Ann' }] })
       expect(after[1]!.id).not.toBe(block)
-      expect(copies).toEqual({ copies: [] })
+      expect(copies.copies).toEqual([])
     })
   })
 

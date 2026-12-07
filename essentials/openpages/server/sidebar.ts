@@ -19,7 +19,7 @@ async function sidebarViews(ctx: Ctx, ids: string[]): Promise<SidebarView[]> {
       if (!view || view.holder) return null
       if (!databases.has(view.database)) databases.set(view.database, loadDatabase(ctx, view.database, null, false))
       try {
-        const read = await leanView(ctx, databases.get(view.database)!, view.id)
+        const read = await leanView(ctx, databases.get(view.database)!, view.id, MOST_ROWS + 1)
         return { id: view.id, name: read.view.name, database: { id: read.database.id, title: read.database.title }, rows: read.rows.slice(0, MOST_ROWS).map((r) => ({ id: r.id, title: r.title, icon: r.icon })), total: read.total }
       } catch {
         return null

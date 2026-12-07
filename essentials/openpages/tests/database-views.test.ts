@@ -220,7 +220,7 @@ describe('database views', () => {
     expect(ours.databases.map((d) => d.title)).toEqual(['Mine'])
   })
 
-  it('finds a linked database at the end of a page whose text is too long to keep whole', async () => {
+  it('finds a linked database the editor names at the end of a page whose text is too long to keep whole', async () => {
     const { company } = await places()
     const paragraph = (i: number) => ({ id: `p${i}`, type: 'paragraph', props: {}, content: [{ type: 'text', text: `${i}. ${'ж'.repeat(1_000)}`, styles: {} }], children: [] })
     const [page, db] = await Promise.all([employee.action<Made>('createPage', { parent: company, title: 'Long Notes' }).then((m) => m.id), employee.action<Made>('createDatabase', { parent: company, title: 'Far Tasks' }).then((m) => m.id)])
@@ -230,7 +230,7 @@ describe('database views', () => {
     await settle()
     await client.triggers.fire('extract', `extract:${page}`)
     await settle()
-    const [stored, read] = await Promise.all([employee.collection('pages').get(page), employee.action<{ databases: Preview[] }>('databasePreviews', { page })])
+    const [stored, read] = await Promise.all([employee.collection('pages').get(page), employee.action<{ databases: Preview[] }>('databasePreviews', { page, linked: [db] })])
     expect(stored).toMatchObject({ bodyTruncated: true })
     expect(stored?.body).not.toContain(db)
     expect(read.databases.map((d) => d.id)).toEqual([db])

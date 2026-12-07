@@ -17,6 +17,7 @@ import {
   refused,
   requireChange,
   restorePage,
+  rootAbove,
   rootOf,
   slugsFor,
   snapshot,
@@ -24,6 +25,7 @@ import {
   type Ctx,
   type PageState,
   pathOf,
+  inOrder,
   recordsByIds,
 } from './engine'
 import { keepRulesBelow, requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
@@ -247,15 +249,15 @@ export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<
   const parent = pageState(place)
   if (parent.status !== 'active') throw refused('parent_archived', 'The page it should sit in is archived')
   if (parent.kind === 'row') throw refused('row_holds_none', 'A row of a database holds no pages')
-  const [writable, path] = await Promise.all([canWrite(ctx, parent.id), pathOf(ctx, parent.id)])
+  const [writable, path, arranged] = await Promise.all([canWrite(ctx, parent.id), pathOf(ctx, parent.id), requireArrange(ctx, place).then(() => null, (err: unknown) => err)])
   if (!writable) throw forbidden('You may not add pages here')
-  await requireArrange(ctx, place)
+  if (arranged) throw arranged
   if (path.length + 2 + levels > MAX_DEPTH) throw refused('too_deep', `Pages nest at most ${MAX_DEPTH} levels deep`)
   return parent
 }
 
 type SpacePlacement = { kind: 'space'; adminManaged: true; membersView: boolean; membersComment: boolean; membersContribute: boolean; membersEdit: boolean; spaceType?: SpaceType; icon?: string | null } & ShareInput
-type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number; contributors?: string[] } | { parent: string; kind: 'database'; schema: { properties: [] } } | SpacePlacement
+type Placement = { parent: string; kind: 'page'; unplaced?: true } | { parent: string; kind: 'row'; position: number; contributors?: string[] } | { parent: string; kind: 'database'; schema: { properties: [] } } | SpacePlacement
 
 export async function insertNew(ctx: Ctx, title: string, placement: Placement, stored: Stored | null = null): Promise<PageState> {
   for (const slug of slugsFor(slugify(title) || crypto.randomUUID().slice(0, 8))) {
@@ -271,10 +273,11 @@ export async function insertNew(ctx: Ctx, title: string, placement: Placement, s
   throw refused('title_taken', 'This title could not be used; choose another one')
 }
 
-export async function newPage(ctx: Ctx, input: { parent: string; title: string }, content: Promise<Stored | null> | null = null): Promise<PageState> {
+export async function newPage(ctx: Ctx, input: { parent: string; title: string; inBody?: boolean }, content: Promise<Stored | null> | null = null): Promise<PageState> {
   const parent = await writableParent(ctx, input.parent)
   if (parent.kind === 'database') throw refused('database_rows', 'A database holds rows; add a row instead')
-  return insertNew(ctx, input.title, { parent: parent.id, kind: 'page' }, await content)
+  const unplaced = input.inBody === true && (parent.kind === 'page' || (parent.kind === null && !!parent.parent))
+  return insertNew(ctx, input.title, { parent: parent.id, kind: 'page', ...(unplaced ? { unplaced: true as const } : {}) }, await content)
 }
 
 export async function importFile(ctx: Ctx, input: { parent: string; file: string }): Promise<PageState> {
@@ -300,8 +303,7 @@ const MIN_GAP = 1
 
 export async function siblingsIn(ctx: Ctx, parentId: string): Promise<PageRecord[]> {
   const col = ctx.db.collection('pages')
-  const rows = await col.list({ where: { parent: parentId, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 500 })
-  const [company] = await col.list({ where: { defaultSpace: true }, limit: 1 })
+  const [rows, [company]] = await Promise.all([col.list({ where: { parent: parentId, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 500 }), col.list({ where: { defaultSpace: true }, limit: 1 })])
   if (company?.id !== parentId) return rows
   const legacy = await col.list({ where: { parent: null, kind: null, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 500 })
   return [...rows, ...legacy].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
@@ -355,20 +357,28 @@ export async function movePage(ctx: Ctx, page: PageState, parentId: string, befo
   if (page.kind === 'space') throw refused('space_stays', 'Spaces stay at the top level')
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be moved')
   if (page.kind === 'row' && parentId !== page.parent) throw refused('row_stays', 'A row stays in its database')
-  await requireChange(ctx, page)
-  if (page.parent && !(await canWrite(ctx, page.parent))) throw forbidden('You may not take pages out of the place this one sits in')
-  const from = page.parent && page.parent !== parentId ? await ctx.db.collection('pages').get(page.parent) : null
-  if (from) await requireArrange(ctx, from)
-  const parent = await writableParent(ctx, parentId, await levelsBelow(ctx, page.id))
+  const moving = page.parent !== parentId
+  const leave = async () => {
+    if (!page.parent) return
+    const [writable, from] = await Promise.all([canWrite(ctx, page.parent), moving ? ctx.db.collection('pages').get(page.parent) : null])
+    if (!writable) throw forbidden('You may not take pages out of the place this one sits in')
+    if (from) await requireArrange(ctx, from)
+  }
+  const [, , parent, was, above, siblings] = await inOrder([
+    requireChange(ctx, page),
+    leave(),
+    (moving ? levelsBelow(ctx, page.id) : Promise.resolve(0)).then((levels) => writableParent(ctx, parentId, levels)),
+    moving ? rootOf(ctx, page) : null,
+    moving ? pathOf(ctx, parentId) : null,
+    page.kind === 'row' ? null : siblingsIn(ctx, parentId),
+  ])
   if (parent.kind === 'database' && page.kind !== 'row') throw refused('database_rows', 'A database holds rows; add a row instead')
-  const to = await rootOf(ctx, parent)
-  const was = await rootOf(ctx, page)
-  if (to.kind !== 'shared' && to.id !== was.id) throw refused('closed_place', 'Pages move into a private or partly shared place only from inside it')
+  const to = above ? rootAbove(parent, above) : null
+  if (was && to && to.kind !== 'shared' && to.id !== was.id) throw refused('closed_place', 'Pages move into a private or partly shared place only from inside it')
   const own = page.kind === null ? { kind: 'page' as const, membersEdit: false, adminManaged: false } : {}
-  const position = page.kind === 'row' ? await rowPosition(ctx, parent.id, before === page.id ? null : before) : await placeBefore(ctx, (await siblingsIn(ctx, parent.id)).filter((r) => r.id !== page.id), before)
+  const position = siblings ? await placeBefore(ctx, siblings.filter((r) => r.id !== page.id), before) : await rowPosition(ctx, parent.id, before === page.id ? null : before)
   const moved = await ctx.db.collection('pages').update(page.id, { parent: parent.id, position, ...own })
-  await syncRow(ctx, moved)
-  if (to.id !== was.id) await keepRulesBelow(ctx, { root: page.id })
+  await Promise.all([syncRow(ctx, moved), was && to && to.id !== was.id ? keepRulesBelow(ctx, { root: page.id }) : null])
   return pageState(moved)
 }
 
@@ -489,30 +499,33 @@ export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, ev
   return sharing(ctx, page.id)
 }
 
-export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space' | 'database'; private: boolean; icon: string | null; changed: string; edited: string }
+export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space' | 'database'; private: boolean; icon: string | null; position: number | null; edited: string }
 export type TreeView = { id: string; database: string; name: string; type: string }
 
 const VIEWS_IN = 50
 const VIEWS_MAX = 500
 
 async function viewsOf(ctx: Ctx, databases: string[]): Promise<TreeView[]> {
-  const out: TreeView[] = []
-  for (let i = 0; i < databases.length && out.length < VIEWS_MAX; i += VIEWS_IN) {
-    const rows = await ctx.db.collection('views').list({ where: { database: { in: databases.slice(i, i + VIEWS_IN) }, holder: null }, orderBy: { field: 'position', direction: 'asc' }, limit: VIEWS_MAX - out.length })
-    out.push(...rows.map((v) => ({ id: v.id, database: v.database, name: v.name, type: v.type })))
-  }
-  return out
+  const parts = Array.from({ length: Math.ceil(databases.length / VIEWS_IN) }, (_, i) => databases.slice(i * VIEWS_IN, (i + 1) * VIEWS_IN))
+  const found = await Promise.all(parts.map((part) => ctx.db.collection('views').list({ where: { database: { in: part }, holder: null }, orderBy: { field: 'position', direction: 'asc' }, limit: VIEWS_MAX })))
+  return found
+    .flat()
+    .slice(0, VIEWS_MAX)
+    .map((v) => ({ id: v.id, database: v.database, name: v.name, type: v.type }))
 }
 
 async function treeRows(ctx: Ctx): Promise<PageRecord[]> {
   const col = ctx.db.collection('pages')
-  const rows: PageRecord[] = []
-  for (let offset = 0; offset < TREE_MAX; offset += TREE_PAGE) {
-    const batch = await col.list({ where: { status: 'active', kind: { in: ['page', 'space', 'database', null] } }, orderBy: { field: 'position', direction: 'asc' }, limit: TREE_PAGE, offset })
-    rows.push(...batch)
+  const at = (offset: number) => col.list({ where: { status: 'active', kind: { in: ['page', 'space', 'database', null] } }, orderBy: { field: 'position', direction: 'asc' }, limit: TREE_PAGE, offset })
+  const first = await at(0)
+  if (first.length < TREE_PAGE) return first
+  const rest = await Promise.all(Array.from({ length: Math.ceil(TREE_MAX / TREE_PAGE) - 1 }, (_, i) => at((i + 1) * TREE_PAGE)))
+  const rows = [first]
+  for (const batch of rest) {
+    rows.push(batch)
     if (batch.length < TREE_PAGE) break
   }
-  return rows
+  return rows.flat()
 }
 
 export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeView[]; truncated: boolean; company: string | null; own: string | null; admin: boolean }> {
@@ -522,10 +535,11 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeVi
   const databases = (list: PageRecord[]) => list.filter((r) => r.kind === 'database').map((r) => r.id)
   const [shown, allViews] = await Promise.all([withoutDeletedPlaces(ctx, rows), viewsOf(ctx, databases(rows))])
   const shownDatabases = databases(shown)
-  const views = shownDatabases.length === databases(rows).length ? allViews : await viewsOf(ctx, shownDatabases)
+  const kept = new Set(shownDatabases)
+  const views = shownDatabases.length === databases(rows).length ? allViews : allViews.length < VIEWS_MAX ? allViews.filter((v) => kept.has(v.database)) : await viewsOf(ctx, shownDatabases)
   return {
     views,
-    nodes: shown.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null, changed: r.updatedAt, edited: r.updatedAt })),
+    nodes: shown.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null, position: r.position ?? null, edited: r.updatedAt })),
     truncated: rows.length >= TREE_MAX,
     company,
     own,

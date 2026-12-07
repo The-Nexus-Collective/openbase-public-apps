@@ -96,6 +96,19 @@ describe('pages on the web', () => {
     expect((await visitor.action<Published>('publishedPage', { slug: page.inside[0]!.slug })).body).toBe('Use the light logo on dark ground.')
   })
 
+  it('[S140] writes a page the editor saved on the web once its text is read out of the content', async () => {
+    const page = await ownPage('Office Hours', 'Open on Mondays.')
+    const made = await employee.action<Publication>('publishPage', { page })
+    const envelope = { v: 1, blocks: [{ id: 'p1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'Open on Fridays.', styles: {} }], children: [] }], provenance: {} }
+    const file = await employee.files.upload(new Blob([JSON.stringify(envelope)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' })
+    await employee.collection('pages').update(page, { content: file })
+    await settle()
+    expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).body).toBe('Open on Mondays.')
+    await client.triggers.fire('extract', `extract:${page}`)
+    await settle()
+    expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).body).toBe('Open on Fridays.')
+  })
+
   it('[S140] takes a page with the pages inside it off the web at once', async () => {
     const { root, child } = await pressKit()
     const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: true })

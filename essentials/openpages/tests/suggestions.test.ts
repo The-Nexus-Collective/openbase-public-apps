@@ -81,7 +81,7 @@ describe('suggested edits', () => {
     const { page, block, blocks: before } = await standSetup()
 
     expect(await colleague.action('suggestEdits', { page, blocks: [{ id: block, content: adding(people.colleague.id) }] })).toEqual({ kept: [block], stale: [] })
-    const [after, seen, theirs] = await Promise.all([blocksOf(page), employee.action<Pending>('pendingSuggestions', { page }), colleague.action<Pending>('pendingSuggestions', { page })])
+    const [after, seen, theirs] = await Promise.all([blocksOf(page), employee.action<Pending>('pageSide', { page }), colleague.action<Pending>('pageSide', { page })])
     expect(after).toEqual(before)
     expect(seen.suggestions).toEqual([{ id: expect.any(String), block, by: people.colleague.id, base: plain('Bring two chairs'), content: adding(people.colleague.id), mine: false }])
     expect(theirs.suggestions[0]?.mine).toBe(true)
@@ -100,21 +100,21 @@ describe('suggested edits', () => {
       expect(colleague.action('suggestEdits', { page, blocks: [{ id: 'not a block!', content: [] }] })).rejects.toMatchObject({ status: 422 }),
       expect(manager.collection('suggestions').insert({ page, author: people.manager.id, block, base: { inline: [] }, content: { inline: [] } })).rejects.toMatchObject({ status: expect.any(Number) }),
     ])
-    expect((await employee.action<Pending>('pendingSuggestions', { page })).suggestions.map((s) => s.content)).toEqual([adding(people.colleague.id)])
+    expect((await employee.action<Pending>('pageSide', { page })).suggestions.map((s) => s.content)).toEqual([adding(people.colleague.id)])
   })
 
   it('settles suggestions once taken in: editors any, others only their own', async () => {
     const { page } = await suggested()
-    const [mine] = (await colleague.action<Pending>('pendingSuggestions', { page })).suggestions
+    const [mine] = (await colleague.action<Pending>('pageSide', { page })).suggestions
     await expect(manager.action('settleSuggestions', { page, ids: [mine!.id] })).rejects.toMatchObject({ status: 403 })
     expect(await employee.action('settleSuggestions', { page, ids: [mine!.id] })).toEqual({ settled: 1 })
-    expect((await employee.action<Pending>('pendingSuggestions', { page })).suggestions).toEqual([])
+    expect((await employee.action<Pending>('pageSide', { page })).suggestions).toEqual([])
   })
 
   it('withdraws a whole set of suggestions sent without a block', async () => {
     const { page } = await suggested()
     expect(await colleague.action('suggestEdits', { page, blocks: [] })).toEqual({ kept: [], stale: [] })
-    expect((await employee.action<Pending>('pendingSuggestions', { page })).suggestions).toEqual([])
+    expect((await employee.action<Pending>('pageSide', { page })).suggestions).toEqual([])
   })
 
   it('refuses suggestions on a locked page', async () => {

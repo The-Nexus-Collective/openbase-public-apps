@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { useReadAction } from '@openbase/app-sdk/react'
 import {
   Banner,
   Board,
@@ -55,9 +55,12 @@ import {
 } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app, { CONVERTIBLE_TYPES, ROLLUP_AGGREGATES, STATUS_GROUPS, TEXTLIKE_TYPES, type Calculation, type CellLink, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
+import { useCall } from '../call'
 import type { AutomationsResult, QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
+import { useDebounced } from '../debounced'
+import { aboutDatabases, aboutPages, templateTouches, treeTouches, useLiveRead } from '../live-touches'
 import { CLOUD_LABELS, cloudIcon, type CloudConnector } from '../../shared/cloud-files'
 import { toggleViewInSidebar, viewInSidebar } from '../navigation'
 import { AutomationsPanel, mailFailureText } from './automations'
@@ -99,6 +102,21 @@ const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'sta
 const FILES_MAX = 10
 const SKILL_DESCRIPTION = 'skill:description'
 const RELATION_SLOTS = [0, 1, 2, 3]
+const TYPED_AT_ONCE = new Set<string>(['text', 'email', 'phone', 'url', 'number', 'checkbox'])
+
+export function withTyped<R extends { id: string; values: unknown }>(rows: R[], cells: Record<string, unknown>): R[] {
+  const keys = Object.keys(cells)
+  if (!keys.length) return rows
+  const byRow = new Map<string, [string, unknown][]>()
+  for (const k of keys) {
+    const [row, property] = k.split('\u0000') as [string, string]
+    byRow.get(row)?.push([property, cells[k]]) ?? byRow.set(row, [[property, cells[k]]])
+  }
+  return rows.map((r) => {
+    const typed = byRow.get(r.id)
+    return typed ? { ...r, values: { ...(r.values as Record<string, unknown>), ...Object.fromEntries(typed) } } : r
+  })
+}
 const ME = '@me'
 const TODAY = '@today'
 type Verification = { by: string; at: string; until: string | null; expired: boolean }
@@ -296,7 +314,8 @@ const propertyNumberFormat = (p: DatabaseProperty) => {
 export function RelationProperty({ p, value, onChange, icon }: { p: DatabaseProperty; value: string[]; onChange: (ids: string[]) => void; icon?: string }) {
   const t = useStrings()
   const [search, setSearch] = useState('')
-  const found = useReadAction<Choices>(app, 'relationChoices', p.relation ? { database: p.relation, browse: true, ...(value.length ? { ids: value } : {}), ...(search.trim() ? { search: search.trim() } : {}) } : null, { collections: WATCHED })
+  const asked = useDebounced(search.trim())
+  const found = useReadAction<Choices>(app, 'relationChoices', p.relation ? { database: p.relation, browse: true, ...(value.length ? { ids: value } : {}), ...(asked ? { search: asked } : {}) } : null, { collections: WATCHED, touches: aboutDatabases(p.relation ? [p.relation] : []) })
   const options = (found.data?.rows ?? []).map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))
   const pick = (ids: string[]) => (p.settings?.limitOne ? (ids.filter((id) => !value.includes(id)).slice(-1).length ? ids.filter((id) => !value.includes(id)).slice(-1) : ids.slice(0, 1)) : ids)
   return <Property label={p.name} icon={icon} type="relation" value={value} options={options} note={found.data?.more ? t.relationChoicesMore : undefined} onSearch={setSearch} onChange={(ids) => onChange(pick(Array.isArray(ids) ? ids : [ids]))} />
@@ -306,7 +325,7 @@ function LinkedShows({ p, ids }: { p: DatabaseProperty; ids: string[] }) {
   const t = useStrings()
   const navigate = useNavigate()
   const shows = p.settings?.shows ?? []
-  const found = useReadAction<Choices>(app, 'relationChoices', p.relation && ids.length && shows.length ? { database: p.relation, browse: false, ids, properties: shows } : null, { collections: WATCHED })
+  const found = useReadAction<Choices>(app, 'relationChoices', p.relation && ids.length && shows.length ? { database: p.relation, browse: false, ids, properties: shows } : null, { collections: WATCHED, touches: aboutDatabases(p.relation ? [p.relation] : []) })
   const rows = (found.data?.rows ?? []).filter((r) => ids.includes(r.id))
   if (!rows.length) return null
   return (
@@ -324,7 +343,7 @@ function LinkedShows({ p, ids }: { p: DatabaseProperty; ids: string[] }) {
 }
 
 function useOptionCreate() {
-  const changeProperty = useAction<DatabaseProperty>(app, 'changeProperty')
+  const changeProperty = useCall<DatabaseProperty>('changeProperty')
   return async (database: string, p: DatabaseProperty, label: string): Promise<string | null> => {
     const known = p.options ?? []
     const changed = await changeProperty.run({ database, property: p.id, options: [...known, { label, color: COLORS[known.length % COLORS.length] }] })
@@ -338,10 +357,10 @@ function withOption(p: DatabaseProperty, now: unknown, id: string): string | str
 
 function RowFiles({ row, p, files, writable, run, done }: { row: string; p: DatabaseProperty; files: CellFile[]; writable: boolean; run: Run; done: () => Promise<unknown> }) {
   const t = useStrings()
-  const attach = useAction(app, 'attachCellFile')
-  const attachLink = useAction(app, 'attachCellLink')
-  const remove = useAction(app, 'removeCellFile')
-  const move = useAction(app, 'moveCellFile')
+  const attach = useCall('attachCellFile')
+  const attachLink = useCall('attachCellLink')
+  const remove = useCall('removeCellFile')
+  const move = useCall('moveCellFile')
   const [link, setLink] = useState<string | null>(null)
   const [viewing, setViewing] = useState<FileRef | null>(null)
   const reorder = ({ order, moved, to }: { order: string[]; moved: string; to: number }) => void run(() => move.run({ id: moved, before: order[to + 1] ?? null }).then(done))
@@ -477,7 +496,7 @@ function ButtonFields({ database, value, onChange, properties, pages, databases 
 
 function usePress(run: Run, done: () => Promise<unknown>, opened: (url: string) => void) {
   const t = useStrings()
-  const press = useAction<Pressed>(app, 'pressButton')
+  const press = useCall<Pressed>('pressButton')
   const navigate = useNavigate()
   return (row: string, p: DatabaseProperty, followUrl = true, extra: PressExtra = {}) =>
     void run(async () => {
@@ -520,8 +539,8 @@ function OpenLink({ url, onClose }: { url: string | null; onClose: () => void })
 
 function RowVerification({ row, p, value, writable, run, done }: { row: string; p: DatabaseProperty; value: unknown; writable: boolean; run: Run; done: () => Promise<unknown> }) {
   const t = useStrings()
-  const verify = useAction(app, 'verifyRow')
-  const unverify = useAction(app, 'unverifyRow')
+  const verify = useCall('verifyRow')
+  const unverify = useCall('unverifyRow')
   const found = verificationOf(value)
   const choose = (id: string) => {
     if (id === 'unverify') return void run(() => unverify.run({ row, property: p.id }).then(done))
@@ -557,10 +576,10 @@ function RowPropertiesEditor({ database, properties, run, done }: { database: st
   const t = useStrings()
   const [open, setOpen] = useState(false)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
-  const move = useAction(app, 'moveProperty')
-  const change = useAction(app, 'changeProperty')
-  const duplicate = useAction(app, 'duplicateProperty')
-  const remove = useAction(app, 'deleteProperty')
+  const move = useCall('moveProperty')
+  const change = useCall('changeProperty')
+  const duplicate = useCall('duplicateProperty')
+  const remove = useCall('deleteProperty')
   const reorder = ({ order, moved, to }: { order: string[]; moved: string; to: number }) => void run(() => move.run({ database, property: moved, before: order[to + 1] ?? null }).then(done))
   const choose = (p: DatabaseProperty, id: string) => {
     if (id === 'rename') setRenaming({ id: p.id, name: p.name })
@@ -622,7 +641,7 @@ export const PAGE_TAB = 'page'
 function LinkedRowsTab({ p, ids }: { p: DatabaseProperty; ids: string[] }) {
   const t = useStrings()
   const navigate = useNavigate()
-  const found = useReadAction<Choices>(app, 'relationChoices', p.relation && ids.length ? { database: p.relation, browse: false, ids } : null, { collections: WATCHED })
+  const found = useReadAction<Choices>(app, 'relationChoices', p.relation && ids.length ? { database: p.relation, browse: false, ids } : null, { collections: WATCHED, touches: aboutDatabases(p.relation ? [p.relation] : []) })
   const rows = found.data?.rows ?? []
   if (!ids.length) return <EmptyState icon="document" title={t.noLinkedRows} />
   return (
@@ -637,12 +656,12 @@ function LinkedRowsTab({ p, ids }: { p: DatabaseProperty; ids: string[] }) {
 export function RowProperties({ page, run, part, tab, onTab, onComment, threads }: { page: string; run: Run; part?: 'details'; tab?: string; onTab?: (tab: string) => void; onComment?: (property: string) => void; threads?: Record<string, number> }) {
   const t = useStrings()
   const { locale } = useShellContext()
-  const row = useReadAction<RowResult>(app, 'row', page ? { page } : null, { collections: WATCHED })
-  const setCell = useAction(app, 'setCell')
+  const row = useLiveRead<RowResult>('row', page ? { page } : null, WATCHED, (data, c) => aboutPages([page])(c) || c.id === data.row?.database.id)
+  const setCell = useCall('setCell')
   const createOption = useOptionCreate()
   const pressNow = usePress(run, () => row.refresh(), () => undefined)
   const pressing = usePressFlow((row, p, extra) => pressNow(row, p, false, extra))
-  const fillWithAi = useAction(app, 'fillWithAi')
+  const fillWithAi = useCall('fillWithAi')
   const [panelOpen, setPanelOpen] = useState<boolean | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
   const [closed, setClosed] = useState<string[]>([])
@@ -896,49 +915,50 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const navigate = useNavigate()
   const setViewId = onViewId
   const [search, setSearch] = useState('')
+  const searched = useDebounced(search.trim())
   const [posts, setPosts] = useState(30)
   const [shownRows, setShownRows] = useState<{ view: string | null; n: number }>({ view: null, n: 0 })
   const loaded = shownRows.view === viewId ? shownRows.n : 0
   const [rowWindow, setRowWindow] = useState<{ view: string | null; from: number }>({ view: null, from: 0 })
   const from = rowWindow.view === viewId ? rowWindow.from : 0
-  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, today: localDay(), posts, ...(holder ? { holder } : {}), ...(loaded ? { shown: loaded } : {}), ...(from ? { from } : {}), ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
+  const query = useLiveRead<QueryViewResult>('queryView', { database, timeZone: ZONE, today: localDay(), posts, choices: true, ...(holder ? { holder } : {}), ...(loaded ? { shown: loaded } : {}), ...(from ? { from } : {}), ...(viewId ? { view: viewId } : {}), ...(searched ? { search: searched } : {}) }, WATCHED, (data, c) => aboutDatabases([database, data.database.id, ...data.properties.flatMap((p) => (p.relation ? [p.relation] : []))])(c))
   const relationProps = (query.data?.properties ?? []).filter((p) => p.type === 'relation' && p.relation)
-  const relationReads = RELATION_SLOTS.map((i) => relationProps[i]).map((p) => ({ p, read: useReadAction<Choices>(app, 'relationChoices', p && query.data?.database.writable ? { database: p.relation!, browse: true } : null, { collections: WATCHED }) }))
-  const duplicateView = useAction<{ id: string }>(app, 'duplicateView')
-  const movePage = useAction(app, 'movePage')
+  const relationReads = RELATION_SLOTS.map((i) => relationProps[i]).map((p) => ({ p, read: { data: (p?.relation ? query.data?.relationChoices[p.relation] : undefined) ?? null } }))
+  const duplicateView = useCall<{ id: string }>('duplicateView')
+  const movePage = useCall('movePage')
   const [inserting, setInserting] = useState<{ key: string; after: boolean } | null>(null)
-  const addRow = useAction<{ id: string }>(app, 'addRow')
-  const rowTemplates = useReadAction<{ templates: { id: string; title: string; icon: string | null }[]; defaultTemplate: string | null }>(app, 'rowTemplates', { database }, { collections: ['pages'] })
-  const setDefault = useAction(app, 'setDefaultTemplate')
-  const favorite = useAction(app, 'favorite')
+  const addRow = useCall<{ id: string }>('addRow')
+  const rowTemplates = useLiveRead<{ templates: { id: string; title: string; icon: string | null }[]; defaultTemplate: string | null }>('rowTemplates', { database }, ['pages'], (data, c) => c.id === database || templateTouches(data.templates)(c))
+  const setDefault = useCall('setDefaultTemplate')
+  const favorite = useCall('favorite')
   const favorites = useReadAction<{ pages: { id: string }[] }>(app, 'favorites', rowTemplates.data?.templates.length ? {} : null, { collections: ['favorites'] })
-  const addProperty = useAction(app, 'addProperty')
-  const deleteProperty = useAction(app, 'deleteProperty')
-  const renameProperty = useAction(app, 'changeProperty')
-  const createView = useAction<{ id: string }>(app, 'createView')
-  const updateView = useAction(app, 'updateView')
-  const deleteView = useAction(app, 'deleteView')
-  const setCell = useAction(app, 'setCell')
-  const setCells = useAction(app, 'setCells')
+  const addProperty = useCall('addProperty')
+  const deleteProperty = useCall('deleteProperty')
+  const renameProperty = useCall('changeProperty')
+  const createView = useCall<{ id: string }>('createView')
+  const updateView = useCall('updateView')
+  const deleteView = useCall('deleteView')
+  const setCell = useCall('setCell')
+  const setCells = useCall('setCells')
   const createOption = useOptionCreate()
-  const archive = useAction(app, 'archivePage')
-  const setSubItems = useAction(app, 'setSubItems')
-  const setDependencies = useAction(app, 'setDependencies')
-  const mergeCsv = useAction<{ rows: number; skipped: string[] }>(app, 'mergeCsv')
+  const archive = useCall('archivePage')
+  const setSubItems = useCall('setSubItems')
+  const setDependencies = useCall('setDependencies')
+  const mergeCsv = useCall<{ rows: number; skipped: string[] }>('mergeCsv')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [subOf, setSubOf] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [buttoning, setButtoning] = useState<{ id: string; draft: ButtonDraft } | null>(null)
   const [aiing, setAiing] = useState<({ id: string } & AiDraft) | null>(null)
-  const fillWithAi = useAction<{ filled: number; more: boolean }>(app, 'fillWithAi')
-  const tree = useReadAction<TreeResult>(app, 'tree', draft?.type === 'relation' || draft?.type === 'button' || buttoning ? {} : null, { collections: ['pages'] })
+  const fillWithAi = useCall<{ filled: number; more: boolean }>('fillWithAi')
+  const tree = useLiveRead<TreeResult>('tree', draft?.type === 'relation' || draft?.type === 'button' || buttoning ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
   const rollupTarget = draft?.type === 'rollup' ? (query.data?.properties.find((p) => p.id === draft.rollupRelation)?.relation ?? null) : null
-  const targetProps = useReadAction<{ properties: { id: string; name: string; type: PropertyType }[] }>(app, 'databaseProperties', rollupTarget ? { database: rollupTarget } : null, { collections: ['pages'] })
+  const targetProps = useReadAction<{ properties: { id: string; name: string; type: PropertyType }[] }>(app, 'databaseProperties', rollupTarget ? { database: rollupTarget } : null, { collections: ['pages'], touches: (c) => c.id === rollupTarget })
   const [newRow, setNewRow] = useState<string | null>(null)
   const [peek, setPeek] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [copyingDatabase, setCopyingDatabase] = useState(false)
-  const duplicateRows = useAction<{ ids: string[] }>(app, 'duplicateRows')
+  const duplicateRows = useCall<{ ids: string[] }>('duplicateRows')
   const [moved, setMoved] = useState<{ view: string; layout: ViewLayout } | null>(null)
   const [naming, setNaming] = useState<{ type: ViewKind; name: string } | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
@@ -951,9 +971,9 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const [computing, setComputing] = useState<string | null>(null)
   const [moving, setMoving] = useState<string[] | null>(null)
   const [retitling, setRetitling] = useState<{ id: string; title: string } | null>(null)
-  const renamePage = useAction(app, 'renamePage')
+  const renamePage = useCall('renamePage')
   const [repeating, setRepeating] = useState<Repeating | null>(null)
-  const saveAutomation = useAction(app, 'saveAutomation')
+  const saveAutomation = useCall('saveAutomation')
   const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string; addedGroup: StatusGroup } | null>(null)
   const [automating, setAutomating] = useState(false)
   const [sourcing, setSourcing] = useState(false)
@@ -962,18 +982,19 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const [sorting, setSorting] = useState(false)
   const [coloring, setColoring] = useState(false)
   const [laying, setLaying] = useState(false)
-  const setPageLayout = useAction(app, 'setPageLayout')
-  const setMyView = useAction(app, 'setMyView')
-  const resetMyView = useAction(app, 'resetMyView')
-  const saveForEveryone = useAction(app, 'saveViewForEveryone')
+  const setPageLayout = useCall('setPageLayout')
+  const setMyView = useCall('setMyView')
+  const resetMyView = useCall('resetMyView')
+  const saveForEveryone = useCall('saveViewForEveryone')
   const pressNow = usePress(run, () => query.refresh(), setOpening)
   const pressing = usePressFlow((row, p, extra) => pressNow(row, p, true, extra))
   const press = pressing.start
-  const duplicateProperty = useAction<{ property: DatabaseProperty; copying: boolean }>(app, 'duplicateProperty')
+  const duplicateProperty = useCall<{ property: DatabaseProperty; copying: boolean }>('duplicateProperty')
   const [describing, setDescribing] = useState<string | null>(null)
   const [wording, setWording] = useState<{ kind: 'database' | 'icon'; value: string } | null>(null)
-  const describeDatabase = useAction(app, 'describeDatabase')
+  const describeDatabase = useCall('describeDatabase')
   const [peekMode, setPeekMode] = useState<'side' | 'center' | null>(null)
+  const [typed, setTyped] = useState<{ data: QueryViewResult | null; cells: Record<string, unknown> }>({ data: null, cells: {} })
   const sidebarLayout = useNavigationLayout()
 
   const data = query.data
@@ -994,7 +1015,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   if (query.error) return <Banner tone="danger">{errorText(query.error, t)}</Banner>
   if (!data) return null
   const { properties, view, groups } = data
-  const rows = view.display?.showIcons === false ? data.rows.map((r) => ({ ...r, icon: null })) : data.rows
+  const pendingCells = typed.data === data ? typed.cells : {}
+  const rows = withTyped(view.display?.showIcons === false ? data.rows.map((r) => ({ ...r, icon: null })) : data.rows, pendingCells)
   const colorOf = (id: string) => {
     const tint = tintOf(data.colors?.[id])
     return tint ? { tint } : {}
@@ -1003,10 +1025,15 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const writable = data.database.writable
   const addsRows = data.database.adds
   const refresh = () => query.refresh()
-  const act = (call: () => Promise<unknown>, done?: string) => run(async () => {
-    await call()
-    await refresh()
-  }, done)
+  const act = async (call: () => Promise<unknown>, done?: string) => {
+    try {
+      await call()
+      if (done) void notify(done)
+      await refresh()
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
 
   const changeView = (patch: Record<string, unknown>) => {
     if (!writable || !view.id) return
@@ -1154,8 +1181,12 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     relationReads.flatMap(({ p, read }) => {
       if (!p || !read.data) return []
       const listed = read.data.rows.map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))
+      const there = new Set(listed.map((o) => o.value))
       const used = new Set(rows.flatMap((r) => linkIds((r.values as Values)[p.id])))
-      const held = Object.entries(linked).filter(([id]) => used.has(id) && !listed.some((o) => o.value === id)).map(([id, l]) => ({ value: id, label: `${l.icon ? `${l.icon} ` : ''}${l.title || t.untitled}` }))
+      const held = [...used].flatMap((id) => {
+        const l = linked[id]
+        return l && !there.has(id) ? [{ value: id, label: `${l.icon ? `${l.icon} ` : ''}${l.title || t.untitled}` }] : []
+      })
       return [[p.id, [...listed, ...held]]]
     }),
   )
@@ -1287,7 +1318,16 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     if (p.type === 'status' && p.settings?.checkbox) return void act(() => setCell.run({ row: rowId, property: key, value: statusFromCheck(p, value === true) }))
     if (p.type === 'relation') return void act(() => setCell.run({ row: rowId, property: key, value: Array.isArray(value) ? value : value ? [value] : [] }))
     const end = p.type === 'date' && typeof value === 'string' && before?.end && before.end >= value ? before.end : null
-    void act(() => setCell.run({ row: rowId, property: key, value, ...(end ? { end } : {}) }))
+    const cell = `${rowId}\u0000${key}`
+    if (TYPED_AT_ONCE.has(p.type)) setTyped({ data, cells: { ...pendingCells, [cell]: value } })
+    void act(async () => {
+      try {
+        await setCell.run({ row: rowId, property: key, value, ...(end ? { end } : {}) })
+      } catch (err) {
+        setTyped((now) => ({ data: now.data, cells: Object.fromEntries(Object.entries(now.cells).filter(([k]) => k !== cell)) }))
+        throw err
+      }
+    })
   }
   const createCellOption = ({ rowId, key, label }: { rowId: string; key: string; label: string }) => {
     const p = properties.find((x) => x.id === key)

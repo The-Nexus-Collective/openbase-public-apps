@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { notify, useShellContext, type MenuEntry } from '@openbase/app-sdk/ui'
-import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { PendingSuggestion } from '../../server/suggestions'
 import type { Inline } from '../../shared/blocks/types'
 import type { SuggestMessage, SuggestProps } from '../canvas/suggest-view'
@@ -11,14 +10,13 @@ const MENU_ID = 'suggest'
 
 export type SuggestingPage = { id: string; kind: string | null; status: string; locked: boolean }
 
-export function useSuggesting(route: string, page: SuggestingPage | null, access: { write: boolean; comment: boolean } | null, me: string | null) {
+export function useSuggesting(page: SuggestingPage | null, access: { write: boolean; comment: boolean } | null, me: string | null, pending: { data: { suggestions: PendingSuggestion[] } | null; refresh: () => Promise<void> }) {
   const { locale } = useShellContext()
   const words = moreWordsFor(locale)
   const id = page?.id ?? ''
-  const pending = useReadAction<{ suggestions: PendingSuggestion[] }>(app, 'pendingSuggestions', route ? { page: route } : null, { collections: ['suggestions'] })
-  const send = useAction<{ kept: string[]; stale: string[] }>(app, 'suggestEdits')
-  const settle = useAction<{ settled: number }>(app, 'settleSuggestions')
-  const sendChange = useAction<{ id: string }>(app, 'suggestBlockChange')
+  const send = useCall<{ kept: string[]; stale: string[] }>('suggestEdits')
+  const settle = useCall<{ settled: number }>('settleSuggestions')
+  const sendChange = useCall<{ id: string }>('suggestBlockChange')
   const [state, setState] = useState<{ page: string; on: boolean; at: number }>({ page: id, on: false, at: 0 })
   useEffect(() => setState({ page: id, on: false, at: 0 }), [id])
   const on = state.page === id && state.on

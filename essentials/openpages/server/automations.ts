@@ -398,8 +398,7 @@ async function rowAutomations(ctx: Ctx, database: string): Promise<boolean> {
 }
 
 async function storedRow(ctx: Ctx, schema: DatabaseSchema, row: string): Promise<{ values: RowValues; at: string | null; template: boolean }> {
-  const [cell] = await ctx.db.collection('cells').list({ where: { page: row }, limit: 1 })
-  const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row }, limit: 1 })
+  const [[cell], [rel]] = await Promise.all([ctx.db.collection('cells').list({ where: { page: row }, limit: 1 }), ctx.db.collection('relationCells').list({ where: { page: row }, limit: 1 })])
   const times = [cell?.updatedAt, rel?.updatedAt].filter((t): t is string => typeof t === 'string').sort()
   return { values: valuesOf(schema, cell ?? null, rel ?? null), at: times.at(-1) ?? null, template: cell?.template === true }
 }
@@ -407,8 +406,10 @@ async function storedRow(ctx: Ctx, schema: DatabaseSchema, row: string): Promise
 export async function watchRow(ctx: Ctx, row: string, chain: string[] = []): Promise<Watched | null> {
   if (!personOf(ctx) || chain.length >= CHAIN_MAX) return null
   const page = await pageById(ctx, row)
-  if (!page || page.kind !== 'row' || !page.parent || !(await rowAutomations(ctx, page.parent))) return null
-  const schema = schemaOf(await ctx.db.collection('pages').get(page.parent))
+  if (!page || page.kind !== 'row' || !page.parent) return null
+  const [watching, database] = await Promise.all([rowAutomations(ctx, page.parent), ctx.db.collection('pages').get(page.parent)])
+  if (!watching) return null
+  const schema = schemaOf(database)
   return { row, database: page.parent, schema, before: (await storedRow(ctx, schema, row)).values, chain }
 }
 

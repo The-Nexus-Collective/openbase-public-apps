@@ -153,11 +153,25 @@ describe('faces at the top of a page', () => {
     await Promise.all([colleague.action('visit', { page }), employee.action('visit', { page })])
     await manager.action('visit', { page })
     const [seen, reader] = await Promise.all([
-      employee.action<{ people: { person: string; at: string }[] }>('pageVisitors', { page }),
-      colleague.action<{ people: unknown[] }>('pageVisitors', { page }),
+      employee.action<{ visitors: { person: string; at: string }[] }>('pageSide', { page }),
+      colleague.action<{ visitors: unknown[] }>('pageSide', { page }),
     ])
-    expect(seen.people.map((p) => p.person)).toEqual([people.manager.id, people.colleague.id])
-    expect(reader.people).toEqual([])
+    expect(seen.visitors.map((p) => p.person)).toEqual([people.manager.id, people.colleague.id])
+    expect(reader.visitors).toEqual([])
+  })
+
+  it('gives the same faces with the rest of what sits beside the page in one read, and refuses someone who may not read it', async () => {
+    const page = await create('Planning Notes')
+    await employee.action('sharePage', { id: page, viewers: [people.colleague.id], editors: [people.manager.id] })
+    await manager.action('visit', { page })
+    type Side = { synced: unknown[]; copies: unknown[]; suggestions: unknown[]; visitors: { person: string }[] }
+    const [mine, reader] = await Promise.all([
+      employee.action<Side>('pageSide', { page }),
+      colleague.action<Side>('pageSide', { page }),
+      expect(member.action('pageSide', { page })).rejects.toMatchObject({ status: 404 }),
+    ])
+    expect(mine).toEqual({ synced: [], copies: [], suggestions: [], visitors: [expect.objectContaining({ person: people.manager.id })] })
+    expect(reader.visitors).toEqual([])
   })
 
   it('shows nobody to someone who may comment on the page but not change it', async () => {
@@ -165,12 +179,12 @@ describe('faces at the top of a page', () => {
     await employee.action('sharePage', { id: page, commenters: [people.colleague.id], editors: [people.manager.id] })
     await Promise.all([colleague.action('visit', { page }), manager.action('visit', { page })])
     const [commenter, editor] = await Promise.all([
-      colleague.action<{ people: unknown[] }>('pageVisitors', { page }),
-      manager.action<{ people: { person: string }[] }>('pageVisitors', { page }),
-      expect(member.action('pageVisitors', { page })).rejects.toMatchObject({ status: 404 }),
+      colleague.action<{ visitors: unknown[] }>('pageSide', { page }),
+      manager.action<{ visitors: { person: string }[] }>('pageSide', { page }),
+      expect(member.action('pageSide', { page })).rejects.toMatchObject({ status: 404 }),
     ])
-    expect(commenter.people).toEqual([])
-    expect(editor.people.map((p) => p.person)).toEqual([people.colleague.id])
+    expect(commenter.visitors).toEqual([])
+    expect(editor.visitors.map((p) => p.person)).toEqual([people.colleague.id])
   })
 })
 

@@ -1,18 +1,20 @@
 import { useState } from 'react'
-import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Chart, List, ListItem, notify, Section, SegmentedControl, Select, Stack, Stat, Switch, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { Analytics, Span } from '../../server/analytics'
 import { fill, useDate, useStrings } from '../i18n'
 import { errorText } from '../shared'
+import { aboutPages } from '../live-touches'
 
 export function PageAnalytics({ page }: { page: string }) {
   const t = useStrings()
   const date = useDate()
   const [span, setSpan] = useState<Span>(30)
-  const analytics = useReadAction<Analytics>(app, 'pageAnalytics', { page, days: span }, { collections: ['pageViews', 'pages', 'settings'] })
-  const setPage = useAction(app, 'setViewHistory')
-  const setWorkspace = useAction(app, 'setWorkspaceViewHistory')
+  const analytics = useReadAction<Analytics>(app, 'pageAnalytics', { page, days: span }, { collections: ['pageViews', 'pages', 'settings'], touches: (c) => c.collection === 'settings' || aboutPages([page])(c) })
+  const setPage = useCall('setViewHistory')
+  const setWorkspace = useCall('setWorkspaceViewHistory')
   const data = analytics.data
   const people = usePeople(app, { ids: [...(data?.people ?? []).map((p) => p.person), ...(data?.editors.recent ?? []).map((e) => e.person), ...(data?.editors.createdBy ? [data.editors.createdBy] : [])] })
   const run = async (call: () => Promise<unknown>) => {
@@ -83,7 +85,7 @@ export function PageAnalytics({ page }: { page: string }) {
 export function MyViewHistory() {
   const t = useStrings()
   const mine = useReadAction<{ shown: boolean }>(app, 'myViewHistory', {}, { collections: ['viewerSettings'] })
-  const set = useAction(app, 'setMyViewHistory')
+  const set = useCall('setMyViewHistory')
   if (!mine.data) return null
   return (
     <Stack gap="xs">

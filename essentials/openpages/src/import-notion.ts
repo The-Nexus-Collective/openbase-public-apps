@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { zipSync } from 'fflate'
-import { useAction, useClient } from '@openbase/app-sdk/react'
+import { useClient } from '@openbase/app-sdk/react'
 import { readLocalFile } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
+import { useCall } from './call'
 
 export type ImportProgress = { id: string | null; phase: 'uploading' | 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'; total: number; made: number; filled: number; error: string | null; resumable: boolean; skipped?: string[] }
 type ImportState = ImportProgress & { id: string }
@@ -11,16 +11,18 @@ const ARCHIVE_BYTES = 25 * 1024 * 1024
 const STEPS_MAX = 400
 const ACCEPTED = ['.zip', '.md', '.txt', '.html', '.htm', '.docx', '.csv', '.tsv', '.xlsx', '.ods', '.enex', '.epub', '.opml']
 
-export function asArchive(name: string, bytes: Uint8Array): Uint8Array {
-  return /\.zip$/i.test(name) ? bytes : zipSync({ [name.replace(/[\\/]/g, '_')]: bytes })
+export async function asArchive(name: string, bytes: Uint8Array): Promise<Uint8Array> {
+  if (/\.zip$/i.test(name)) return bytes
+  const { zipSync } = await import('fflate')
+  return zipSync({ [name.replace(/[\\/]/g, '_')]: bytes })
 }
 
 export function useNotionImport() {
   const client = useClient(app)
-  const startImport = useAction<ImportState>(app, 'startImport')
-  const runImport = useAction<ImportState>(app, 'runImport')
-  const resumeImport = useAction<ImportState>(app, 'resumeImport')
-  const discardImport = useAction<ImportState>(app, 'discardImport')
+  const startImport = useCall<ImportState>('startImport')
+  const runImport = useCall<ImportState>('runImport')
+  const resumeImport = useCall<ImportState>('resumeImport')
+  const discardImport = useCall<ImportState>('discardImport')
   const [progress, setProgress] = useState<ImportProgress | null>(null)
 
   const start = async (parent: string): Promise<ImportProgress | null> => {
@@ -28,7 +30,7 @@ export function useNotionImport() {
     if (!local) return null
     setProgress({ id: null, phase: 'uploading', total: 0, made: 0, filled: 0, error: null, resumable: false })
     return steps(async () => {
-      const packed = asArchive(local.name, local.bytes)
+      const packed = await asArchive(local.name, local.bytes)
       const copy = new Uint8Array(packed.byteLength)
       copy.set(packed)
       const archive = await client.files.upload(new Blob([copy.buffer], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: /\.zip$/i.test(local.name) ? local.name : `${local.name}.zip` })

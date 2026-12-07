@@ -148,10 +148,10 @@ describe('synced blocks and export', () => {
     const { source, block, host, content } = shown
     const [blocks, seen, hidden, asked] = await Promise.all([
       employee.files.download(content.id).then(async (file) => JSON.parse(await file.text()).blocks as { type: string; props?: Record<string, string> }[]),
-      employee.action<Synced>('syncedBlocks', { page: host }),
-      colleague.action<Synced>('syncedBlocks', { page: host }),
-      colleague.action<Synced>('syncedBlocks', { page: host, extra: [{ page: source, block: 'nope' }, { page: '../x', block }] }),
-      expect(member.action('syncedBlocks', { page: ids.own })).rejects.toMatchObject({ status: 404 }),
+      employee.action<Synced>('pageSide', { page: host }),
+      colleague.action<Synced>('pageSide', { page: host }),
+      colleague.action<Synced>('pageSide', { page: host, extra: [{ page: source, block: 'nope' }, { page: '../x', block }] }),
+      expect(member.action('pageSide', { page: ids.own })).rejects.toMatchObject({ status: 404 }),
     ])
     expect(blocks.find((b) => b.type === 'synced')!.props).toMatchObject({ page: source, block })
     expect(seen.synced).toMatchObject([{ page: source, block, title: 'On-call rota', blocks: [{ id: block, type: 'paragraph' }] }])

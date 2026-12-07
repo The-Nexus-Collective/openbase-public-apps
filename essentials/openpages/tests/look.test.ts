@@ -214,8 +214,8 @@ describe('favourites and recent pages', () => {
       expect(colleague.collection('favorites').list({ where: { page: a } })).resolves.toEqual([]),
     ])
     expect(favorites.pages.map((p) => p.id).filter((id) => id === a || id === b)).toEqual([b, a])
-    expect(employeeView.favorite).toBe(true)
-    expect(colleagueView.favorite).toBe(false)
+    expect(employeeView).not.toHaveProperty('favorite')
+    expect(colleagueView.page.title).toBe('Menu Plan')
     expect(colleagueFavorites.pages.map((p) => p.id)).not.toContain(a)
   })
 
@@ -234,6 +234,16 @@ describe('favourites and recent pages', () => {
     const [mine, theirs] = await Promise.all([employee.action<Listed>('recent', {}), colleague.action<Listed>('recent', {})])
     expect(mine.pages.map((p) => p.id).slice(0, 2)).toEqual([a, b])
     expect(theirs.pages.map((p) => p.id)).not.toContain(b)
+  })
+
+  it('names the page the person opened last when they enter, so the app opens it in one call', async () => {
+    const a = await create(ids.company, 'Opened First')
+    const b = await create(ids.company, 'Opened Last')
+    await employee.action('visit', { page: a })
+    await employee.action('visit', { page: b })
+    expect((await employee.action<{ first: string | null }>('enter', {})).first).toBe(b)
+    await employee.action('archivePage', { id: b })
+    expect((await employee.action<{ first: string | null }>('enter', {})).first).toBe(a)
   })
 
   it('[S93] lists no page the person may no longer read, and keeps none of a page they cannot read', async () => {

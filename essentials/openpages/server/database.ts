@@ -3,7 +3,7 @@ import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { placeText } from '../shared/place'
 import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, TAB_DISPLAYS, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type pages, type Converting, type Unmatched, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_EACH, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout, GROUP_DATES, GROUP_SORTS, type DashboardTile, SUB_ITEM_FILTERS, ROW_ACCESS_LEVELS, type RowAccessRule } from '../openbase.app'
 import { requireDesign } from './access'
-import { archivePage, canWrite, continueLater, forbidden, hydrate, isConflict, notFound, pageById, pageState, recordsByIds, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
+import { archivePage, canWrite, continueLater, forbidden, inOrder, isConflict, notFound, pageById, pagesByIds, pageState, recordsByIds, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { addsRows, insertNew, rowPosition, writableParent } from './tree'
 import { copyInto, isFavorite } from './look'
 import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
@@ -1135,11 +1135,14 @@ async function keepOwned(ctx: Ctx, database: string, row: string, owners: Map<st
     const prop = schema.properties.find((p) => p.id === owner)
     if (!prop || prop.slot !== base || (schema.clearing ?? []).includes(base)) stray[collectionOf(slot)][slot] = null
   }
-  for (const collection of ['cells', 'relationCells'] as const) {
-    if (!Object.keys(stray[collection]).length) continue
-    const [r] = await ctx.db.collection(collection).list({ where: { page: row }, limit: 1 })
-    if (r) await ctx.db.collection(collection).update(r.id, stray[collection] as never)
-  }
+  await Promise.all(
+    (['cells', 'relationCells'] as const)
+      .filter((collection) => Object.keys(stray[collection]).length)
+      .map(async (collection) => {
+        const [r] = await ctx.db.collection(collection).list({ where: { page: row }, limit: 1 })
+        if (r) await ctx.db.collection(collection).update(r.id, stray[collection] as never)
+      }),
+  )
   return schema
 }
 
@@ -1208,15 +1211,15 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
       const ids = Array.isArray(value) ? [...new Set(value.map((v) => (v === ME ? ctx.user.id : v)))] : null
       if (!ids || ids.length > PEOPLE_MAX || ids.some((v) => typeof v !== 'string')) throw invalid(`${prop.name} takes up to ${PEOPLE_MAX} people`, [prop.id])
       limitedPeople(prop, ids)
-      for (const id of ids as string[]) if (!(await ctx.people.get(id))) throw invalid(`${prop.name}: someone is not a member of the workspace`, [prop.id])
+      const found = await Promise.all((ids as string[]).map((id) => ctx.people.get(id)))
+      if (found.some((person) => !person)) throw invalid(`${prop.name}: someone is not a member of the workspace`, [prop.id])
       return set(ids.length ? ids : null)
     }
     case 'relation': {
       const ids = Array.isArray(value) ? [...new Set(value)] : null
       if (!ids || ids.length > RELATIONS_MAX || ids.some((v) => typeof v !== 'string')) throw invalid(`${prop.name} takes up to ${RELATIONS_MAX} pages`, [prop.id])
       limitedPeople(prop, ids)
-      for (const id of ids as string[]) {
-        const target = await pageById(ctx, id)
+      for (const target of await pagesByIds(ctx, ids as string[])) {
         if (!target || target.status !== 'active') throw invalid(`${prop.name}: a row is not there or not yours to read`, [prop.id])
         if (target.kind !== 'row' || target.parent !== prop.relation) throw invalid(`${prop.name} links rows of its database only`, [prop.id])
       }
@@ -1228,12 +1231,15 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
 
 async function valuesPatch(ctx: Ctx, schema: DatabaseSchema, values: Record<string, unknown>): Promise<Written> {
   const written = emptyWrite()
-  for (const [id, value] of Object.entries(values)) {
-    if (id.endsWith(':end')) continue
-    const prop = property(schema, id)
-    requireSettled(schema, prop)
-    sortWrite(written, prop, await valueFor(ctx, prop, value, values[`${id}:end`]))
-  }
+  const props = Object.keys(values)
+    .filter((id) => !id.endsWith(':end'))
+    .map((id) => {
+      const prop = property(schema, id)
+      requireSettled(schema, prop)
+      return prop
+    })
+  const patches = await Promise.all(props.map((prop) => valueFor(ctx, prop, values[prop.id], values[`${prop.id}:end`])))
+  props.forEach((prop, i) => sortWrite(written, prop, patches[i]!))
   return written
 }
 
@@ -1241,58 +1247,37 @@ export async function checkValues(ctx: Ctx, schema: DatabaseSchema, values: Reco
   await valuesPatch(ctx, schema, values)
 }
 
-export async function setCell(ctx: Ctx, input: { row: string; property: string; value: unknown; end?: unknown }): Promise<RowValues> {
-  const row = await rowById(ctx, input.row)
-  if (row.status !== 'active') throw refused('page_archived', 'The row is deleted')
-  await requireChange(ctx, row)
-  requireUnlocked(row)
-  const { page: db, schema } = await databaseById(ctx, row.parent!)
-  if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
-  requireUnlocked(db)
-  const prop = property(schema, input.property)
-  requireSettled(schema, prop)
-  await requireSoundLinks(ctx, schema, db.id, row.id, { [prop.id]: input.value })
-  const written = emptyWrite()
-  sortWrite(written, prop, await valueFor(ctx, prop, input.value, input.end))
-  const held = Object.keys(written.relations).length ? await relationsOf(ctx, row) : null
+async function writeValues(ctx: Ctx, row: PageState, db: PageState, schema: DatabaseSchema, written: Written): Promise<{ now: DatabaseSchema; before: RowValues; after: RowValues }> {
+  const [held, was] = await Promise.all([Object.keys(written.relations).length ? relationsOf(ctx, row) : null, cellOf(ctx, row)])
   const pairs = held ? await pairPlan(ctx, db.id, schema, held as unknown as Record<string, unknown>, written.relations) : []
   const editor = editorOf(ctx)
-  const was = await cellOf(ctx, row)
-  if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update(was.id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
-  if (held) await ctx.db.collection('relationCells').update(held.id, written.relations as never)
-  await keepPairs(ctx, row.id, pairs)
-  const now = await keepOwned(ctx, db.id, row.id, written.owners)
-  const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
-  const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
-  const after = valuesOf(now, cell ?? null, rel ?? null)
-  await afterValues(ctx, now, row, valuesOf(now, was), after)
-  return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: after }]))[0]!.values
+  await Promise.all([
+    Object.keys(written.cells).length || editor ? ctx.db.collection('cells').update(was.id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never) : null,
+    held ? ctx.db.collection('relationCells').update(held.id, written.relations as never) : null,
+  ])
+  const [, now] = await Promise.all([keepPairs(ctx, row.id, pairs), keepOwned(ctx, db.id, row.id, written.owners)])
+  const [[cell], [rel]] = await Promise.all([ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 }), ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })])
+  return { now, before: valuesOf(now, was), after: valuesOf(now, cell ?? null, rel ?? null) }
+}
+
+export async function setCell(ctx: Ctx, input: { row: string; property: string; value: unknown; end?: unknown }): Promise<RowValues> {
+  const { row, db, schema } = await changeableRow(ctx, input.row)
+  const prop = property(schema, input.property)
+  requireSettled(schema, prop)
+  const [, patch] = await inOrder([requireSoundLinks(ctx, schema, db.id, row.id, { [prop.id]: input.value }), valueFor(ctx, prop, input.value, input.end)])
+  const written = emptyWrite()
+  sortWrite(written, prop, patch)
+  const { now, before, after } = await writeValues(ctx, row, db, schema, written)
+  const [, computed] = await Promise.all([afterValues(ctx, now, row, before, after), withComputed(ctx, now, [{ id: row.id, title: row.title, values: after }])])
+  return computed[0]!.values
 }
 
 export async function setCells(ctx: Ctx, input: { row: string; values: Record<string, unknown> }, computed = true): Promise<RowValues> {
-  const row = await rowById(ctx, input.row)
-  if (row.status !== 'active') throw refused('page_archived', 'The row is deleted')
-  await requireChange(ctx, row)
-  requireUnlocked(row)
-  const { page: db, schema } = await databaseById(ctx, row.parent!)
-  if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
-  requireUnlocked(db)
-  await requireSoundLinks(ctx, schema, db.id, row.id, input.values)
-  const written = await valuesPatch(ctx, schema, input.values)
-  const held = Object.keys(written.relations).length ? await relationsOf(ctx, row) : null
-  const pairs = held ? await pairPlan(ctx, db.id, schema, held as unknown as Record<string, unknown>, written.relations) : []
-  const editor = editorOf(ctx)
-  const was = await cellOf(ctx, row)
-  if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update(was.id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
-  if (held) await ctx.db.collection('relationCells').update(held.id, written.relations as never)
-  await keepPairs(ctx, row.id, pairs)
-  const now = await keepOwned(ctx, db.id, row.id, written.owners)
-  const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
-  const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
-  const after = valuesOf(now, cell ?? null, rel ?? null)
-  await afterValues(ctx, now, row, valuesOf(now, was), after)
-  if (!computed) return after
-  return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: after }]))[0]!.values
+  const { row, db, schema } = await changeableRow(ctx, input.row)
+  const [, written] = await inOrder([requireSoundLinks(ctx, schema, db.id, row.id, input.values), valuesPatch(ctx, schema, input.values)])
+  const { now, before, after } = await writeValues(ctx, row, db, schema, written)
+  const [, withValues] = await Promise.all([afterValues(ctx, now, row, before, after), computed ? withComputed(ctx, now, [{ id: row.id, title: row.title, values: after }]) : null])
+  return withValues ? withValues[0]!.values : after
 }
 
 const LINK_SEEN_MAX = 500
@@ -1665,9 +1650,8 @@ export async function rowValues(ctx: Ctx, schema: DatabaseSchema, row: PageState
 async function changeableRow(ctx: Ctx, id: string): Promise<{ row: PageState; db: PageState; schema: DatabaseSchema }> {
   const row = await rowById(ctx, id)
   if (row.status !== 'active') throw refused('page_archived', 'The row is deleted')
-  await requireChange(ctx, row)
+  const [, { page: db, schema }] = await inOrder([requireChange(ctx, row), databaseById(ctx, row.parent!)])
   requireUnlocked(row)
-  const { page: db, schema } = await databaseById(ctx, row.parent!)
   if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
   requireUnlocked(db)
   return { row, db, schema }
@@ -3126,21 +3110,23 @@ export async function loadDatabase(ctx: Ctx, database: string, holder: string | 
   return { ...db, all: own.length ? own : shared, may }
 }
 
-export async function queryView(ctx: Ctx, input: QueryInput): Promise<QueriedView> {
+export async function queryView(ctx: Ctx, input: QueryInput, window = ROWS_MAX): Promise<QueriedView> {
   const holder = holderOf(input.holder)
   const [loaded, pref] = await Promise.all([loadDatabase(ctx, input.database, holder, true), input.view && input.mine ? prefOf(ctx, input.view) : null])
-  return viewOf(ctx, input, loaded, pref, false)
+  return viewOf(ctx, input, loaded, pref, false, window)
 }
 
-export async function leanView(ctx: Ctx, loading: Promise<LoadedDatabase>, view: string): Promise<QueriedView> {
+export async function leanView(ctx: Ctx, loading: Promise<LoadedDatabase>, view: string, window = ROWS_MAX): Promise<QueriedView> {
   const [loaded, pref] = await Promise.all([loading, prefOf(ctx, view)])
-  return viewOf(ctx, { database: loaded.page.id, view, mine: true }, loaded, pref, true)
+  return viewOf(ctx, { database: loaded.page.id, view, mine: true }, loaded, pref, true, window)
 }
 
-async function viewOf(ctx: Ctx, input: QueryInput, loaded: LoadedDatabase, pref: PrefRecord | null, lean: boolean): Promise<QueriedView> {
+async function viewOf(ctx: Ctx, input: QueryInput, loaded: LoadedDatabase, pref: PrefRecord | null, lean: boolean, window: number): Promise<QueriedView> {
   const zone = zoneOf(input.timeZone)
   const holder = holderOf(input.holder)
   const { page, schema, policies, levels, all, may } = loaded
+  const adding = page.status === 'active' && !page.locked && !may ? addsRows(ctx, page.id) : Promise.resolve(false)
+  adding.catch(() => null)
   const asked = input.view && !all.some((v) => v.id === input.view) ? await ctx.db.collection('views').get(input.view) : null
   const picked = input.view ? (all.find((v) => v.id === input.view) ?? (asked?.database === page.id ? viewState(asked) : undefined)) : undefined
   const saved = picked ?? all[0] ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], match: 'and' as const, groups: [], personal: false, groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null, subGroupBy: null, display: {}, openIn: 'side' as const, limit: null, description: null, tiles: [] }
@@ -3189,12 +3175,12 @@ async function viewOf(ctx: Ctx, input: QueryInput, loaded: LoadedDatabase, pref:
     }
     return 0
   }
-  const scanned = await scanRows({ from: mixing ? 0 : from, window: mixing ? SCAN_MAX : ROWS_MAX, step: ROWS_PAGE, scanMax: SCAN_MAX, inMemory, order: inSql ? null : sorting, read: readRows, count: lean ? async () => 0 : () => ctx.db.collection('cells').count(where as never) })
+  const scanned = await scanRows({ from: mixing ? 0 : from, window: mixing ? SCAN_MAX : window, step: inMemory ? ROWS_PAGE : Math.min(ROWS_PAGE, window), scanMax: SCAN_MAX, inMemory, order: inSql ? null : sorting, read: readRows, count: lean ? async () => 0 : () => ctx.db.collection('cells').count(where as never) })
   const mixed = mixing ? await mixedRows(ctx, schema, schema.sources ?? [], memoryTest(schema, filteringOf(view), { ...scopeOf(zone, ctx.user.id, input.today), page: null }), input.search?.trim().slice(0, 200) ?? '', created) : null
   const merged = mixed ? (sorted.length ? [...scanned.all, ...mixed.rows].sort(sorting) : [...scanned.all, ...mixed.rows]) : null
   const matching = merged ? merged.length : scanned.matching
   const truncated = scanned.truncated || !!mixed?.truncated
-  let rows: ViewRow[] = merged ? merged.slice(from, from + ROWS_MAX) : scanned.rows
+  let rows: ViewRow[] = merged ? merged.slice(from, from + window) : scanned.rows
   const more = merged ? from + rows.length < merged.length : scanned.more
   const everyRow = merged ?? scanned.all
   const grouping = view.groupBy && GROUPED_VIEWS.includes(view.type) ? (schema.properties.find((p) => p.id === view.groupBy) ?? null) : null
@@ -3221,7 +3207,7 @@ async function viewOf(ctx: Ctx, input: QueryInput, loaded: LoadedDatabase, pref:
   const chart = view.type === 'chart' && !lean ? chartOf(schema, fitChart(schema, view.chart), everyRow, (iso) => dayIn(iso, zone)) : null
   const colors = lean ? {} : colorsOf(schema, view.display.colors, rows, scopeOf(zone, ctx.user.id, input.today))
   return {
-    database: { id: page.id, title: page.title, description: schema.description ?? null, writable: page.status === 'active' && !page.locked && may, adds: page.status === 'active' && !page.locked && (may || (await addsRows(ctx, page.id))) },
+    database: { id: page.id, title: page.title, description: schema.description ?? null, writable: page.status === 'active' && !page.locked && may, adds: page.status === 'active' && !page.locked && (may || (await adding)) },
     properties: schema.properties,
     propertyAccess: propertyAccessOf(schema, policies),
     myAccess: Object.fromEntries(schema.properties.map((p) => [p.id, levels(p)])),
@@ -3324,8 +3310,8 @@ async function firstRows(ctx: Ctx, db: PageState, schema: DatabaseSchema, view: 
   const { where, tests } = compile(schema, db.id, filteringOf(view), '', scopeOf(null, ctx.user.id), queryable)
   const { inSql, orderBy } = ordering(schema, view?.sorts ?? [], queryable)
   if (tests.length || !inSql) {
-    const queried = await queryView(ctx, { database: db.id, view: view?.id ?? null })
-    return { rows: queried.rows.slice(0, PREVIEW_ROWS), total: queried.rows.length, truncated: queried.truncated }
+    const queried = await queryView(ctx, { database: db.id, view: view?.id ?? null }, PREVIEW_ROWS)
+    return { rows: queried.rows.slice(0, PREVIEW_ROWS), total: queried.matching, truncated: queried.truncated }
   }
   const [cells, total] = await Promise.all([ctx.db.collection('cells').list({ where: where as never, orderBy: orderBy as never, limit: PREVIEW_ROWS }), ctx.db.collection('cells').count(where as never)])
   const relations = new Map<string, RelationRecord>()
@@ -3335,10 +3321,10 @@ async function firstRows(ctx: Ctx, db: PageState, schema: DatabaseSchema, view: 
   return { rows: await withComputed(ctx, schema, cells.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) }))), total, truncated: false }
 }
 
-export async function previewsOf(ctx: Ctx, page: PageState): Promise<DatabasePreview[]> {
-  const [{ body }, children] = await Promise.all([hydrate(ctx, page), ctx.db.collection('pages').list({ where: { parent: page.id, kind: 'database', status: 'active' }, orderBy: { field: 'position', direction: 'desc' }, limit: PREVIEW_CHILDREN })])
-  const named = [...new Set([...body.matchAll(NAMED_DATABASE)].map((m) => m[1]!))]
-  const linkedIds = new Set([...body.matchAll(NAMED_LINKED)].map((m) => m[1]!))
+export async function previewsOf(ctx: Ctx, page: PageState, given: { databases: string[] | null; linked: string[] | null } = { databases: null, linked: null }): Promise<DatabasePreview[]> {
+  const children = await ctx.db.collection('pages').list({ where: { parent: page.id, kind: 'database', status: 'active' }, orderBy: { field: 'position', direction: 'desc' }, limit: PREVIEW_CHILDREN })
+  const named = [...new Set(given.databases ?? [...page.body.matchAll(NAMED_DATABASE)].map((m) => m[1]!))]
+  const linkedIds = new Set(given.linked ?? [...page.body.matchAll(NAMED_LINKED)].map((m) => m[1]!))
   const ids = [...new Set([...named, ...children.map((c) => c.id), ...linkedIds])].slice(0, PREVIEW_DATABASES)
   const listed = new Map(children.map((c) => [c.id, c]))
   const found = await Promise.all(

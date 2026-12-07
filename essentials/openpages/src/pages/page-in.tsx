@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, List, ListItem, Text, TextField, Tree, notify, useShellContext } from '@openbase/app-sdk/ui'
-import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { TreeResult } from '../../server/index'
 import type { PageInMessage, PageInProps } from '../canvas/page-in'
 import { editorWordsFor } from '../canvas/words-editor'
 import { useStrings } from '../i18n'
 import { moveTargets } from './page-view'
+import { treeTouches, useLiveRead } from '../live-touches'
 
 type Asked = { block: string; title: string; body: string; query: string; to: string | null }
 
@@ -14,11 +14,11 @@ export function usePageIn() {
   const { locale } = useShellContext()
   const words = editorWordsFor(locale)
   const t = useStrings()
-  const createPage = useAction<{ id: string; slug: string }>(app, 'createPage')
-  const edit = useAction(app, 'editPage')
+  const createPage = useCall<{ id: string; slug: string }>('createPage')
+  const edit = useCall('editPage')
   const [asked, setAsked] = useState<Asked | null>(null)
   const [link, setLink] = useState<PageInProps['pageInLink']>(null)
-  const tree = useReadAction<TreeResult>(app, 'tree', asked ? {} : null, { collections: ['pages'] })
+  const tree = useLiveRead<TreeResult>('tree', asked ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
   const nodes = tree.data?.nodes ?? []
   const query = asked?.query.trim().toLowerCase() ?? ''
   const matches = query ? nodes.filter((n) => n.kind !== 'database' && n.title.toLowerCase().includes(query)).slice(0, 30) : []

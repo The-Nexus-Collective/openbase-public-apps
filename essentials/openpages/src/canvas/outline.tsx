@@ -1,6 +1,7 @@
 import { useEditorChange } from '@blocknote/react'
 import { useEffect, useState, type RefObject } from 'react'
 import { headingsOf, type Heading } from './blocks'
+import { useFrameTask } from './frame'
 import type { PageEditor } from './schema'
 
 const READING_LINE = 120
@@ -12,12 +13,18 @@ export function currentHeading(tops: { id: string; top: number }[], line = READI
   return current
 }
 
+const sameHeadings = (a: Heading[], b: Heading[]) => a.length === b.length && a.every((h, i) => h.id === b[i]!.id && h.level === b[i]!.level && h.text === b[i]!.text)
+
 const blockOf = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(id)}"]`)
 
 export function FloatingOutline({ editor, frame, label }: { editor: PageEditor; frame: RefObject<HTMLDivElement | null>; label: string }) {
   const [headings, setHeadings] = useState<Heading[]>(() => headingsOf(editor.document))
   const [current, setCurrent] = useState<string | null>(null)
-  useEditorChange(() => setHeadings(headingsOf(editor.document)), editor as never)
+  const recount = useFrameTask(() => {
+    const next = headingsOf(editor.document)
+    setHeadings((now) => (sameHeadings(now, next) ? now : next))
+  })
+  useEditorChange(recount, editor as never)
   useEffect(() => {
     const root = frame.current
     if (!root) return

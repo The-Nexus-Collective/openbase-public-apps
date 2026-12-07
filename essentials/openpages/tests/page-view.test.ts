@@ -198,9 +198,7 @@ const view = (p: Stored) => ({
   children: [],
   backlinks: [],
   links: {},
-  attachments: [],
   assets: [],
-  revisions: [{ id: 'r1', number: 1, kind: 'manual_edit', actorKind: 'user', actor: null, changeSummary: 'x', title: p.title, at: '2026-11-18T10:00:00Z' }],
 })
 
 const basicsOf = (p: Stored, more: Record<string, unknown> = {}) => ({ id: p.id, kind: 'page', status: p.status, content: p.content, access: { read: true, comment: p.write, write: p.write }, locked: false, title: p.title, look: { icon: null, iconImage: null, cover: null, coverY: null }, fullWidth: false, smallText: false, font: 'default', floatingToc: true, inlineComments: true, ...more })
@@ -298,6 +296,7 @@ describe('the page screen with the editor', () => {
         await tick(LAG)
         return view(server.pages[id]!)
       },
+      pageHistory: async ({ page }) => ({ revisions: [{ id: 'r1', number: 1, kind: 'manual_edit', actorKind: 'user', actor: null, changeSummary: 'x', title: server.pages[page]!.title, at: '2026-11-18T10:00:00Z' }], attachments: [] }),
       tree: async () => ({ nodes: Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: null, kind: 'page', private: false })) }),
       versions: async ({ id }) => server.versions[id]!.map((v) => ({ ...file(v.id), createdAt: '2026-11-18T10:00:00Z', current: v.current })),
       openPage: async () => ({ content: null }),
@@ -378,6 +377,17 @@ describe('the page screen with the editor', () => {
     answer()
     await settle()
     expect(h.calls.filter((c) => c.name === 'templates')).toHaveLength(1)
+    unmount()
+  })
+
+  it('asks for the previews of the databases the editor shows, so a database just placed needs no saved text', async () => {
+    h.handlers.databasePreviews = async () => ({ databases: [] })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    act(() => editor().onMessage({ type: 'databases', databases: ['D1'], linked: ['D2'] }))
+    await settle()
+    expect(h.calls.filter((c) => c.name === 'databasePreviews').at(-1)?.input).toEqual({ page: 'A', databases: ['D1'], linked: ['D2'] })
     unmount()
   })
 
@@ -767,22 +777,20 @@ describe('the page screen with the editor', () => {
     unmount()
   })
 
-  it('starts the suggestions and synced copies of a page from its address, before the page itself arrives', async () => {
+  it('starts the synced blocks, suggestions, synced copies and visitors of a page from its address in one read, before the page itself arrives', async () => {
     const shown = h.handlers.pageView!
     h.handlers.pageView = async (input) => {
       const result = await shown(input)
       h.calls.push({ name: 'pageView:done', input })
       return result
     }
-    h.handlers.pendingSuggestions = async () => ({ suggestions: [] })
-    h.handlers.syncedCopies = async () => ({ copies: [] })
+    h.handlers.pageSide = async () => ({ synced: [], copies: [], suggestions: [], visitors: [] })
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
     const at = (name: string) => h.calls.findIndex((c) => c.name === name)
-    expect(at('pendingSuggestions')).toBeGreaterThan(-1)
-    expect(at('pendingSuggestions')).toBeLessThan(at('pageView:done'))
-    expect(at('syncedCopies')).toBeLessThan(at('pageView:done'))
-    expect(h.calls.find((c) => c.name === 'syncedCopies')?.input).toEqual({ page: 'A' })
+    expect(at('pageSide')).toBeGreaterThan(-1)
+    expect(at('pageSide')).toBeLessThan(at('pageView:done'))
+    expect(h.calls.filter((c) => c.name === 'pageSide').map((c) => c.input)).toEqual([{ page: 'A', extra: [] }])
     unmount()
   })
 
@@ -864,14 +872,14 @@ describe('the page screen with the editor', () => {
   })
 
   it('asks for the synced blocks the editor needs together, in one read', async () => {
-    h.handlers.syncedBlocks = async () => ({ synced: [] })
+    h.handlers.pageSide = async () => ({ synced: [], copies: [], suggestions: [], visitors: [] })
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
     const editor = () => h.canvas.filter((c) => c.document).at(-1)
-    const before = h.calls.filter((c) => c.name === 'syncedBlocks').length
+    const before = h.calls.filter((c) => c.name === 'pageSide').length
     act(() => editor().onMessage({ type: 'syncedNeeded', refs: [{ page: 'S', block: 'x' }, { page: 'S', block: 'y' }, { page: 'S', block: 'x' }] }))
     await settle()
-    const reads = h.calls.filter((c) => c.name === 'syncedBlocks').slice(before)
+    const reads = h.calls.filter((c) => c.name === 'pageSide').slice(before)
     expect(reads).toHaveLength(1)
     expect(reads[0]!.input).toEqual({ page: 'A', extra: [{ page: 'S', block: 'x' }, { page: 'S', block: 'y' }] })
     unmount()

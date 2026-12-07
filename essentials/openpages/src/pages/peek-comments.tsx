@@ -6,13 +6,14 @@ import { useStrings } from '../i18n'
 import { useConfirm } from '../shared'
 import { CommentsPanel } from './comments-panel'
 import { propertyThreads } from './row-extras'
+import { aboutPages } from '../live-touches'
 
 type Commenting = { onComment?: (property: string) => void; threads?: Record<string, number> }
 
 export function PeekRow({ page, run, children }: { page: string; run: (call: () => Promise<unknown>) => Promise<void>; children: (commenting: Commenting) => ReactNode }) {
   const t = useStrings()
   const { dialog, confirm } = useConfirm(t)
-  const comments = useReadAction<CommentsResult>(app, 'comments', { page }, { collections: ['comments'] })
+  const comments = useReadAction<CommentsResult>(app, 'comments', { page }, { collections: ['comments'], touches: aboutPages([page]) })
   const [about, setAbout] = useState<{ property: string; at: number } | null>(null)
   const [thread, setThread] = useState<string | null>(null)
   const list = comments.data?.comments ?? []

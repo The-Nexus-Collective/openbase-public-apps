@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, List, ListItem, Select, Stack, Text, TextField, type PageView } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { DataSource, DataSourcesResult } from '../../server/data-sources'
 import type { TreeResult } from '../../server/index'
 import { fill, useStrings } from '../i18n'
 import { DatabaseView, VIEW_ICONS, type DatabaseTabs } from './database-view'
+import { aboutDatabases, treeTouches, useLiveRead } from '../live-touches'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
@@ -14,7 +16,7 @@ const WATCHED = ['pages', 'views'] as const
 const tabOf = (v: DataSource['views'][number], prefix: string | null): PageView => ({ value: v.id, label: `${prefix ? `${prefix} · ` : ''}${v.icon ? `${v.icon} ` : ''}${v.name}`, icon: VIEW_ICONS[v.type] as PageView['icon'] })
 
 export function SourcedDatabase({ database, run, viewId, onViewId, onTabs }: { database: string; run: Run; viewId: string | null; onViewId: (id: string | null) => void; onTabs: (tabs: DatabaseTabs | null) => void }) {
-  const listed = useReadAction<DataSourcesResult>(app, 'dataSources', { database }, { collections: WATCHED })
+  const listed = useReadAction<DataSourcesResult>(app, 'dataSources', { database }, { collections: WATCHED, touches: (c) => c.collection === 'views' || c.record?.kind === 'database' || aboutDatabases([database])(c) })
   const [own, setOwn] = useState<DatabaseTabs | null>(null)
   const sources = listed.data?.sources ?? []
   const shown = sources.find((s) => s.views.some((v) => v.id === viewId))?.id ?? database
@@ -31,10 +33,10 @@ export function SourcedDatabase({ database, run, viewId, onViewId, onTabs }: { d
 
 export function DataSourcesDialog({ database, open, onClose, run }: { database: string; open: boolean; onClose: () => void; run: Run }) {
   const t = useStrings()
-  const listed = useReadAction<DataSourcesResult>(app, 'dataSources', open ? { database } : null, { collections: WATCHED })
-  const tree = useReadAction<TreeResult>(app, 'tree', open ? {} : null, { collections: ['pages'] })
-  const add = useAction(app, 'addDataSource')
-  const remove = useAction(app, 'removeDataSource')
+  const listed = useReadAction<DataSourcesResult>(app, 'dataSources', open ? { database } : null, { collections: WATCHED, touches: (c) => c.collection === 'views' || c.record?.kind === 'database' || aboutDatabases([database])(c) })
+  const tree = useLiveRead<TreeResult>('tree', open ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
+  const add = useCall('addDataSource')
+  const remove = useCall('removeDataSource')
   const [title, setTitle] = useState('')
   const data = listed.data
   const taken = new Set([database, ...(data?.sources ?? []).map((s) => s.id)])

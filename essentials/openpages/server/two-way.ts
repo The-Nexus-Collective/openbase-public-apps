@@ -74,7 +74,7 @@ async function linkInto(ctx: Ctx, change: PairChange, row: string): Promise<bool
 }
 
 export async function keepPairs(ctx: Ctx, row: string, plan: PairChange[]): Promise<void> {
-  for (const change of plan) await linkInto(ctx, change, row)
+  await Promise.all(plan.map((change) => linkInto(ctx, change, row)))
 }
 
 function freeName(schema: DatabaseSchema, raw: string): string {

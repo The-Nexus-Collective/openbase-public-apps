@@ -30,9 +30,13 @@ import {
   type Ctx,
   type PageState,
   pathOf,
+  pagesBySlugs,
+  inOrder,
+  pagesByIds,
+  recordsByIds,
 } from './engine'
 import { addComment, editComment, listComments, reactToComment, reactToWords, removeComment, resolveThread, setThreadState } from './comments'
-import { pendingSuggestionsAction, settleSuggestionsAction, suggestBlockChangeAction, suggestEditsAction } from './suggestions'
+import { pendingSuggestions, settleSuggestionsAction, suggestBlockChangeAction, suggestEditsAction } from './suggestions'
 import { setShortcutsAction, shortcutsAction, sidebarViewsAction } from './sidebar'
 import { ANALYTICS_SPANS, myViewHistory, pageAnalytics, recentVisitors, setMyViewHistory, setViewHistory, setWorkspaceViewHistory } from './analytics'
 import { updatesOfPage } from './updates'
@@ -41,7 +45,7 @@ import { setPageOwner, turnIntoWiki, unverifyPage, verifyPage, wikiOf } from './
 import { translatePage } from './translate'
 import { addEmoji, emojiOf, removeEmoji, setEmojiSettings } from './emoji'
 import { autoFollow, changedBy, followNew, followOf, followState, isPerson, NOTIFY_LEVELS, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
-import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
+import { duplicatePage, favoritesOf, pageFromTemplate, lastOpened, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
 import { editSynced, syncedCopies, syncedOf, unsyncAll, unsyncCopy } from './synced'
 import { tableToDatabase } from './table'
@@ -91,6 +95,13 @@ import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from '
 import { editorActions } from './editor-actions'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
+
+const SLUG_MAX = 200
+const LINKS_GIVEN = 100
+const IDS_GIVEN = 50
+const PAGE_ID = /^[0-9A-Za-z-]{1,64}$/
+
+const pageIds = (raw: unknown): string[] | null => (Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string' && PAGE_ID.test(id)).slice(0, IDS_GIVEN) : null)
 
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 
@@ -198,30 +209,27 @@ const pageView = defineAction(
   app,
   {
     description:
-      'Everything known about one page: its record, the pages it links to and that link to it, its attachments and its revision history.',
+      'Everything known about one page: its record and the pages it links to and that link to it. The text is the one last read out of its content, which follows a save by up to half a minute. Its attachments and revision history come from pageHistory.',
     effect: 'read',
-    input: { id: f.ref('pages', { required: true }) },
+    input: { id: f.ref('pages', { required: true }), links: f.json<string[]>({ description: 'The [[slug]] links the page holds as the editor has it, up to 100; without it they come from the text last read out of its content.' }) },
   },
   async (input, ctx) => {
+    const given = Array.isArray(input.links) ? input.links.filter((l): l is string => typeof l === 'string' && l.length > 0 && l.length <= SLUG_MAX).slice(0, LINKS_GIVEN) : null
     const col = ctx.db.collection('pages')
     const id = input.id
     const record = col.get(id)
-    const revisions = handled(ctx.db.collection('revisions').list({ where: { page: id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 }))
+    const revisions = handled(ctx.db.collection('revisions').list({ where: { page: id }, orderBy: { field: 'number', direction: 'desc' }, limit: 1 }))
     const edits = handled(ctx.db.collection('edits').list({ where: { page: id }, orderBy: { field: 'at', direction: 'desc' }, limit: 1 }))
     const can = handled(col.can(id))
     const me = handled(ctx.access.me())
     const path = handled(pathOf(ctx, id))
     const children = handled(col.list({ where: { parent: id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 }))
-    const attachments = handled(attachmentsOf(ctx, id))
     const assets = handled(assetRecords(ctx, id))
-    const favorite = handled(isFavorite(ctx, id))
     const follow = handled(followOf(ctx, id))
     const r = await record
     if (!r) throw notFound('Page')
-    const base = pageState(r)
-    const hydrated = hydrate(ctx, base)
-    const [page, revs, edit, access, who, shared, steps, kids, back, links, attached, assetRows, look, wiki, favored, followRow] = await Promise.all([
-      hydrated,
+    const page = pageState(r)
+    const [revs, edit, access, who, shared, steps, kids, back, links, assetRows, look, wiki, followRow] = await Promise.all([
       revisions,
       edits,
       can,
@@ -229,13 +237,11 @@ const pageView = defineAction(
       Promise.all([can, me, path]).then(([c, m, p]) => sharing(ctx, id, { record: r, can: c, me: m, path: p })),
       path,
       children,
-      backlinks(ctx, base.slug, base.id),
-      hydrated.then((p) => linkedPages(ctx, p.body)),
-      attachments,
+      backlinks(ctx, page.slug, page.id),
+      given ? pagesBySlugs(ctx, given) : linkedPages(ctx, page.body),
       assets,
-      assets.then((rows) => lookOf(ctx, base, rows)),
-      path.then((p) => wikiOf(ctx, base, p)),
-      favorite,
+      assets.then((rows) => lookOf(ctx, page, rows)),
+      path.then((p) => wikiOf(ctx, page, p)),
       follow,
     ])
     const { following: follows, notify } = followState(followRow)
@@ -248,24 +254,31 @@ const pageView = defineAction(
       children: kids.map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '', unplaced: p.unplaced === true })),
       backlinks: back,
       links,
-      attachments: attached.map((a) => ({ id: a.id, file: a.file, name: a.name, at: a.createdAt })),
       assets: assetRows.map((a) => a.file),
       look,
       wiki,
-      favorite: favored,
       following: follows,
       notify,
       edited: lastEdit(edit[0], revs[0] ?? null),
-      revisions: revs.map((r) => ({
-        id: r.id,
-        number: r.number,
-        kind: r.kind,
-        actorKind: r.actorKind,
-        actor: r.actor ?? null,
-        changeSummary: r.changeSummary ?? null,
-        title: r.title,
-        at: r.createdAt,
-      })),
+    }
+  },
+)
+
+const HISTORY_SHOWN = 30
+
+const pageHistoryAction = defineAction(
+  app,
+  {
+    description: `The last ${HISTORY_SHOWN} revisions of a page, newest first, and its last ${HISTORY_SHOWN} attachments, for its history and details panels.`,
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    const [revs, attached] = await Promise.all([ctx.db.collection('revisions').list({ where: { page: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: HISTORY_SHOWN }), attachmentsOf(ctx, page.id, HISTORY_SHOWN)])
+    return {
+      revisions: revs.map((r) => ({ id: r.id, number: r.number, kind: r.kind, actorKind: r.actorKind, actor: r.actor ?? null, changeSummary: r.changeSummary ?? null, title: r.title, at: r.createdAt })),
+      attachments: attached.map((a) => ({ id: a.id, file: a.file, name: a.name, at: a.createdAt })),
     }
   },
 )
@@ -462,8 +475,7 @@ const renamePageAction = defineAction(
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
     const page = await requirePage(ctx, input.id)
-    if (page.kind === 'database') await requireDesign(ctx, page)
-    const renamed = await renamePage(ctx, page, title)
+    const renamed = await renamePage(ctx, page, title, () => (page.kind === 'database' ? requireDesign(ctx, page) : null))
     await quietly(() => changedBy(ctx, renamed, ctx.user.id))
     return renamed
   },
@@ -473,15 +485,15 @@ const enterAction = defineAction(
   app,
   {
     description:
-      'Prepares the pages for the person opening them: makes their private space on first use and names the space of the workspace. A guest from outside the workspace gets neither. With `language` (the person\'s language), the first entry of a new workspace also puts its starter pages (a team home, meeting notes and a project brief) in the space of the workspace, written in that language, with @today as `today` (YYYY-MM-DD).',
+      'Prepares the pages for the person opening them: makes their private space on first use, names the space of the workspace and the page the person opened last (`first`). A guest from outside the workspace gets neither. With `language` (the person\'s language), the first entry of a new workspace also puts its starter pages (a team home, meeting notes and a project brief) in the space of the workspace, written in that language, with @today as `today` (YYYY-MM-DD).',
     effect: 'write',
     input: { language: f.string({ maxLength: 20 }), today: f.string({ maxLength: 10 }) },
   },
   async (input, ctx) => {
-    const entered = await enter(ctx)
+    const [entered, first] = await Promise.all([enter(ctx), lastOpened(ctx)])
     const place = welcomePlace(entered, input.language)
     if (place) await quietly(() => addWelcome(ctx, place, input.language, input.today))
-    return { own: entered.own, company: entered.company }
+    return { own: entered.own, company: entered.company, first }
   },
 )
 
@@ -543,12 +555,8 @@ const createPageAction = defineAction(
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
     const content = input.ready === true ? storeContent(ctx.files, title, null, { envelope: emptyEnvelope() }).catch(() => null) : null
-    const made = await newPage(ctx, { parent: input.parent, title }, content)
-    const place = async () => {
-      const parent = await pageById(ctx, input.parent)
-      if (parent && (parent.kind === 'page' || (parent.kind === null && parent.parent))) await ctx.db.collection('pages').update(made.id, { unplaced: true })
-    }
-    await Promise.all([quietly(() => followNew(ctx, made.id, ctx.user.id)), input.inBody === true ? place() : null])
+    const made = await newPage(ctx, { parent: input.parent, title, inBody: input.inBody === true }, content)
+    await quietly(() => followNew(ctx, made.id, ctx.user.id))
     return made
   },
 )
@@ -562,8 +570,8 @@ const placePagesAction = defineAction(
   },
   async (input, ctx) => {
     const parent = await requirePage(ctx, input.parent)
-    await requireChange(ctx, parent)
     const ids = Array.isArray(input.pages) ? input.pages.filter((p): p is string => typeof p === 'string').slice(0, 200) : []
+    const [, envelope, children] = await inOrder([requireChange(ctx, parent), readEnvelope(ctx.files, parent.content?.id), recordsByIds(ctx, ids)])
     const linked = new Set<string>()
     const walk = (blocks: { type: string; props?: Record<string, unknown>; children?: unknown[] }[]) => {
       for (const b of blocks) {
@@ -571,17 +579,14 @@ const placePagesAction = defineAction(
         walk((b.children ?? []) as typeof blocks)
       }
     }
-    walk(((await readEnvelope(ctx.files, parent.content?.id))?.blocks ?? []) as never)
+    walk((envelope?.blocks ?? []) as never)
     const col = ctx.db.collection('pages')
-    let placed = 0
-    for (const id of ids.filter((i) => linked.has(i))) {
-      const child = await col.get(id)
-      if (child && child.parent === parent.id && child.unplaced === true) {
-        await col.update(id, { unplaced: false })
-        placed += 1
-      }
-    }
-    return { placed }
+    const placing = [...new Set(ids)].filter((id) => {
+      const child = children.get(id)
+      return linked.has(id) && child && child.parent === parent.id && child.unplaced === true
+    })
+    await Promise.all(placing.map((id) => col.update(id, { unplaced: false })))
+    return { placed: placing.length }
   },
 )
 
@@ -1407,28 +1412,22 @@ const setDefaultTemplateAction = defineAction(
   async (input, ctx) => setDefaultTemplate(ctx, { database: input.database, template: input.template ?? null }),
 )
 
-const syncedBlocksAction = defineAction(
+const syncedExtra = (extra: unknown): { page: string; block: string }[] =>
+  Array.isArray(extra) ? extra.filter((r): r is { page: string; block: string } => !!r && typeof r.page === 'string' && typeof r.block === 'string' && /^[0-9A-Za-z-]{1,64}$/.test(r.page) && /^[A-Za-z0-9_-]{1,64}$/.test(r.block)).slice(0, 20) : []
+
+const pageSideAction = defineAction(
   app,
   {
     description:
-      'The synced blocks of a page: blocks it shows from other pages, each with the block as it stands in its page. A block from a page the person may not read, or one that is gone, comes back as missing. `extra` names blocks not yet saved in the page, as [{ page, block }].',
+      'What the editor shows beside a page\'s own content, in one call. `synced`: the blocks it shows from other pages, each as it stands in its page; a block from a page the person may not read, or one that is gone, comes back as missing. `extra` names blocks the editor holds, as [{ page, block }]: the text last read out of the page\'s content follows a save by up to half a minute. `copies`: which of its blocks other pages show as synced blocks, each with how many pages show it; only pages the person may read count. `suggestions`: the suggestions waiting for someone who may edit it, with the block, who suggested, the block as it was and as suggested, and for a whole block its `change`. `visitors`: who else opened it in the last 30 days and when, newest first, at most 8; empty while view history is off, for people who hid theirs, and for someone who may only read the page.',
     effect: 'read',
     input: { page: f.ref('pages', { required: true }), extra: f.json<{ page: string; block: string }[]>() },
   },
   async (input, ctx) => {
-    const extra = Array.isArray(input.extra) ? input.extra.filter((r): r is { page: string; block: string } => !!r && typeof r.page === 'string' && typeof r.block === 'string' && /^[0-9A-Za-z-]{1,64}$/.test(r.page) && /^[A-Za-z0-9_-]{1,64}$/.test(r.block)).slice(0, 20) : []
-    return { synced: await syncedOf(ctx, await requirePage(ctx, input.page), extra) }
+    const page = await requirePage(ctx, input.page)
+    const [synced, copies, waiting, visitors] = await Promise.all([syncedOf(ctx, page, syncedExtra(input.extra)), syncedCopies(ctx, page), pendingSuggestions(ctx, page.id), recentVisitors(ctx, page.id)])
+    return { synced, copies, suggestions: waiting.suggestions, visitors: visitors.people }
   },
-)
-
-const syncedCopiesAction = defineAction(
-  app,
-  {
-    description: 'Which blocks of a page other pages show as synced blocks, each with how many pages show it, for the ORIGINAL label. Only pages the person may read count.',
-    effect: 'read',
-    input: { page: f.ref('pages', { required: true }) },
-  },
-  async (input, ctx) => ({ copies: await syncedCopies(ctx, await requirePage(ctx, input.page)) }),
 )
 
 const unsyncAllAction = defineAction(
@@ -1644,8 +1643,7 @@ const setCellAction = defineAction(
   async (input, ctx) => {
     const watched = await watchRow(ctx, input.row)
     const values = await setCell(ctx, { row: input.row, property: input.property, value: input.value ?? null, end: input.end ?? null })
-    await noticeEdit(ctx, watched, { [input.property]: input.value })
-    await republishRow(ctx, input.row)
+    await Promise.all([noticeEdit(ctx, watched, { [input.property]: input.value }), republishRow(ctx, input.row)])
     return values
   },
 )
@@ -1791,6 +1789,8 @@ const rowAction = defineAction(
   async (input, ctx) => ({ row: await rowOf(ctx, input.page) }),
 )
 
+const CHOICE_RELATIONS = 4
+
 const queryViewAction = defineAction(
   app,
   {
@@ -1807,11 +1807,17 @@ const queryViewAction = defineAction(
       today: f.string({ maxLength: 10, description: 'The reader\'s today as YYYY-MM-DD, for filters relative to today; from the time zone without it.' }),
       shown: f.number({ integer: true, min: 0, max: 2000, description: 'How many rows the reader loaded so far, past a view\'s load limit ("Load more").' }),
       from: f.number({ integer: true, min: 0, max: 1_000_000, description: 'The first row to give, in the view\'s order, to read past the first 2,000.' }),
+      choices: f.boolean({ description: `Also give \`relationChoices\`: for up to ${CHOICE_RELATIONS} relations of a database the person may change, the first rows of the related database to pick from, by its id, as relationChoices with \`browse\` gives them.` }),
     },
   },
   async (input, ctx) => {
     const queried = await queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null, posts: input.posts ?? null, today: input.today ?? null, mine: true, shown: input.shown ?? null, holder: input.holder ?? null, from: input.from ?? null })
-    return { ...queried, form: queried.view.type === 'form' && queried.view.id ? await formOfView(ctx, queried.view.id) : null }
+    const related = input.choices && queried.database.writable ? [...new Set(queried.properties.flatMap((p) => (p.type === 'relation' && p.relation ? [p.relation] : [])))].slice(0, CHOICE_RELATIONS) : []
+    const [form, choices] = await Promise.all([
+      queried.view.type === 'form' && queried.view.id ? formOfView(ctx, queried.view.id) : null,
+      Promise.all(related.map((database) => relationChoices(ctx, { database, browse: true }).catch(() => null))),
+    ])
+    return { ...queried, form, relationChoices: Object.fromEntries(related.flatMap((database, i) => (choices[i] ? [[database, choices[i]]] : []))) }
   },
 )
 
@@ -1874,8 +1880,7 @@ const setCellsAction = defineAction(
     const before = input.view ? await spanBefore(ctx, { row: input.row, view: input.view }) : null
     const written = await setCells(ctx, { row: input.row, values: values as Record<string, unknown> })
     if (input.view) await shiftDependents(ctx, { row: input.row, view: input.view, before })
-    await noticeEdit(ctx, watched, values as Record<string, unknown>)
-    await republishRow(ctx, input.row)
+    await Promise.all([noticeEdit(ctx, watched, values as Record<string, unknown>), republishRow(ctx, input.row)])
     return written
   },
 )
@@ -1889,17 +1894,19 @@ const rowIds = (raw: unknown): string[] => {
 }
 
 async function changeableRows(ctx: Ctx, ids: string[]): Promise<PageState[]> {
-  const rows: PageState[] = []
-  for (const id of ids) {
-    const row = await pageById(ctx, id)
+  const rows = (await pagesByIds(ctx, ids)).map((row) => {
     if (!row || row.kind !== 'row' || !row.parent) throw notFound('Row')
     if (row.status !== 'active') throw refused('page_archived', 'A row is deleted')
-    await requireChange(ctx, row)
+    return row
+  })
+  const [changes, databases] = await Promise.all([Promise.allSettled(rows.map((row) => requireChange(ctx, row))), recordsByIds(ctx, rows.map((row) => row.parent!))])
+  rows.forEach((row, i) => {
+    const change = changes[i]!
+    if (change.status === 'rejected') throw change.reason
     requireUnlocked(row)
-    const db = await pageById(ctx, row.parent)
-    if (db) requireUnlocked(db)
-    rows.push(row)
-  }
+    const db = databases.get(row.parent!)
+    if (db) requireUnlocked(pageState(db))
+  })
   return rows
 }
 
@@ -2079,9 +2086,13 @@ const databasePreviewsAction = defineAction(
   {
     description: 'The databases inside a page, as its editor shows them inline: the ones the page names and its newest twenty, each with up to four columns of its first view and its first eight rows as text. Only databases and rows the person may read.',
     effect: 'read',
-    input: { page: f.ref('pages', { required: true }) },
+    input: {
+      page: f.ref('pages', { required: true }),
+      databases: f.json<string[]>({ description: 'Ids of the databases the editor shows inside the page, up to 50; without it they come from the text last read out of its content.' }),
+      linked: f.json<string[]>({ description: 'Ids of the databases the editor shows as linked views in the page, up to 50; without it they come from the text last read out of its content.' }),
+    },
   },
-  async (input, ctx) => ({ databases: await previewsOf(ctx, await requirePage(ctx, input.page)) }),
+  async (input, ctx) => ({ databases: await previewsOf(ctx, await requirePage(ctx, input.page), { databases: pageIds(input.databases), linked: pageIds(input.linked) }) }),
 )
 
 const viewInput = {
@@ -2492,17 +2503,6 @@ const pageAnalyticsAction = defineAction(
   },
 )
 
-const pageVisitorsAction = defineAction(
-  app,
-  {
-    description:
-      'Who else opened a page in the last 30 days and when they last did, newest first, at most 8 people, for the faces at the top of the page. Empty while view history is off for the page or the workspace; people who hid their view history are left out. Someone who may only read the page gets none.',
-    effect: 'read',
-    input: { page: f.ref('pages', { required: true }) },
-  },
-  async (input, ctx) => recentVisitors(ctx, input.page),
-)
-
 const setViewHistoryAction = defineAction(
   app,
   {
@@ -2568,6 +2568,7 @@ const pageChanged = defineTrigger(
     if (!record) return
     const page = pageState(record)
     const person = byPerson ? event.by! : null
+    const stale = !!page.content && page.content.id !== page.extractedFrom
     let guardFailed: unknown = null
     const kept = async () => {
       if (page.kind === 'space') await quietly(() => syncCard(ctx, page.id))
@@ -2576,10 +2577,10 @@ const pageChanged = defineTrigger(
         await Promise.all([page.parent ? republishSoon(ctx, page.parent) : null, person ? fillLater(ctx, page.id, person) : null])
         return
       }
-      guardFailed = await keepPublished(ctx, page)
+      if (!stale) guardFailed = await keepPublished(ctx, page)
     }
     const said = async () => {
-      if (page.content && page.content.id !== page.extractedFrom) {
+      if (stale) {
         if (event.version < page.version) return
         await Promise.all([
           ctx.timers.set({ trigger: 'extract', key: `extract:${page.id}`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id, by: person } }),
@@ -2705,11 +2706,9 @@ const extractContent = defineTrigger(
       if (page) await syncReminders(ctx, page)
       return
     }
-    if ((await extract(ctx, data.page, typeof data.by === 'string' ? data.by : null)) !== 'done') return
+    if ((await extract(ctx, data.page, typeof data.by === 'string' ? data.by : null)) !== 'done' || typeof data.by !== 'string') return
     const page = await pageById(ctx, data.page)
-    if (!page) return
-    if (typeof data.by === 'string') await tellMentioned(ctx, page, data.by)
-    await syncReminders(ctx, page)
+    if (page) await tellMentioned(ctx, page, data.by)
   },
 )
 
@@ -2833,6 +2832,8 @@ export type SpacesResult = Awaited<ReturnType<typeof spacesAction>>
 export type PublicPagesResult = Awaited<ReturnType<typeof publicPagesAction>>
 export type FormResult = Awaited<ReturnType<typeof formAction>>
 export type QueryViewResult = Awaited<ReturnType<typeof queryViewAction>>
+export type PageHistoryResult = Awaited<ReturnType<typeof pageHistoryAction>>
+export type PageSideResult = Awaited<ReturnType<typeof pageSideAction>>
 export type RowResult = Awaited<ReturnType<typeof rowAction>>
 export type AutomationsResult = Awaited<ReturnType<typeof automationsAction>>
 export type SidebarViewsResult = Awaited<ReturnType<typeof sidebarViewsAction>>
@@ -2883,7 +2884,6 @@ export default createWorker(app, {
     reactToComment: reactToCommentAction,
     reactToWords: reactToWordsAction,
     suggestEdits: suggestEditsAction,
-    pendingSuggestions: pendingSuggestionsAction,
     settleSuggestions: settleSuggestionsAction,
     suggestBlockChange: suggestBlockChangeAction,
     createSpace: createSpaceAction,
@@ -2911,7 +2911,6 @@ export default createWorker(app, {
     visit: visitAction,
     recent: recentAction,
     pageAnalytics: pageAnalyticsAction,
-    pageVisitors: pageVisitorsAction,
     setViewHistory: setViewHistoryAction,
     setWorkspaceViewHistory: setWorkspaceViewHistoryAction,
     createDatabase: createDatabaseAction,
@@ -2953,8 +2952,8 @@ export default createWorker(app, {
     fromTemplate: fromTemplateAction,
     rowTemplates: rowTemplatesAction,
     setDefaultTemplate: setDefaultTemplateAction,
-    syncedBlocks: syncedBlocksAction,
-    syncedCopies: syncedCopiesAction,
+    pageSide: pageSideAction,
+    pageHistory: pageHistoryAction,
     unsyncAll: unsyncAllAction,
     unsyncCopy: unsyncCopyAction,
     editSyncedBlock: editSyncedBlockAction,

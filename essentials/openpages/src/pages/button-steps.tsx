@@ -110,7 +110,7 @@ function StepFields({ step, onChange, onRemove, databases, properties }: { step:
     const who = Array.isArray(id) ? id[0] : id
     if (who) onChange({ ...step, message: `${step.message}${step.message && !step.message.endsWith(' ') ? ' ' : ''}@[${directory.name(who)}](person:${who}) ` })
   }
-  const target = useReadAction<{ properties: TargetProperty[] }>(app, 'databaseProperties', (step.kind === 'addRow' || step.kind === 'editRows') && step.database ? { database: step.database } : null, { collections: ['pages'] })
+  const target = useReadAction<{ properties: TargetProperty[] }>(app, 'databaseProperties', (step.kind === 'addRow' || step.kind === 'editRows') && step.database ? { database: step.database } : null, { collections: ['pages'], touches: (c) => c.id === step.database })
   const props = (target.data?.properties ?? []).filter((p) => SETTABLE.includes(p.type))
   const knownKey = props.map((p) => p.id).join(',')
   useEffect(() => {

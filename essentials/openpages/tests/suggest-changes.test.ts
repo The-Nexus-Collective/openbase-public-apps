@@ -22,7 +22,7 @@ async function sharedPage(title: string, body: string) {
   return { page: id, ids: blocks.map((b) => b.id) }
 }
 
-const changesOf = async (page: string) => (await employee.action<Pending>('pendingSuggestions', { page })).suggestions.filter((s) => s.change)
+const changesOf = async (page: string) => (await employee.action<Pending>('pageSide', { page })).suggestions.filter((s) => s.change)
 
 describe('suggestions for whole blocks', () => {
   it('keeps a suggested move for an editor to take in', async () => {

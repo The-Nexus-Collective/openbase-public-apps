@@ -4,7 +4,7 @@ import { dropReminders } from './reminders'
 import { fullAccess } from './tree'
 
 const LISTED = 200
-const BATCH = 100
+const BATCH = 50
 const PAGE = 500
 const RETRY_MS = 60 * 60_000
 

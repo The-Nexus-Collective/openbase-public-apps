@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, Select, Stack, Text } from '@openbase/app-sdk/ui'
-import app, { ROW_ACCESS_LEVELS, type DatabaseProperty, type RowAccessRule } from '../../openbase.app'
+import { ROW_ACCESS_LEVELS, type DatabaseProperty, type RowAccessRule } from '../../openbase.app'
+import { useCall } from '../call'
 import { useStrings } from '../i18n'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<unknown>
@@ -11,7 +11,7 @@ const RULED = ['person', 'createdBy']
 
 export function RowAccessDialog({ database, properties, rules, onClose, run }: { database: string; properties: DatabaseProperty[]; rules: RowAccessRule[]; onClose: () => void; run: Run }) {
   const t = useStrings()
-  const save = useAction(app, 'setRowAccess')
+  const save = useCall('setRowAccess')
   const [draft, setDraft] = useState<RowAccessRule[]>(rules)
   const people = properties.filter((p) => RULED.includes(p.type))
   const levels = ROW_ACCESS_LEVELS.map((l) => ({ value: l, label: { view: t.rowAccessView, comment: t.rowAccessComment, edit: t.rowAccessEdit, full: t.rowAccessFull }[l] }))

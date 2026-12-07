@@ -1,19 +1,28 @@
+import { createElement, lazy, type ComponentType } from 'react'
 import { mountApp } from '@openbase/app-sdk/ui'
-import { AboutPage } from './pages/about'
-import { EmojiSettings } from './pages/emoji-settings'
-import { FormPage } from './pages/form'
 import { DeletedPage, HomePage } from './pages/home'
 import { NewDatabasePage, NewPage } from './pages/new-page'
 import { NewRowPage } from './pages/new-row'
 import { AddressOpening, RowOpening } from './pages/opening'
 import { PageView } from './pages/page-view'
-import { PublishedPage } from './pages/published'
-import { PublishedAdminPage } from './pages/published-admin'
 import { StartPage } from './pages/start'
-import { TemplatesPage } from './pages/templates'
-import { UpdatesPage } from './pages/updates'
 import { titles } from './i18n'
 import { onNavigation, useNavigation } from './navigation'
+
+type Params = { params: Record<string, string> }
+
+function later(load: () => Promise<ComponentType<Params>>): ComponentType<Params> {
+  const Loaded = lazy(async () => ({ default: await load() }))
+  return (props: Params) => createElement(Loaded, props)
+}
+
+const AboutPage = later(async () => (await import('./pages/about')).AboutPage)
+const EmojiSettings = later(async () => (await import('./pages/emoji-settings')).EmojiSettings)
+const FormPage = later(async () => (await import('./pages/form')).FormPage)
+const PublishedPage = later(async () => (await import('./pages/published')).PublishedPage)
+const PublishedAdminPage = later(async () => (await import('./pages/published-admin')).PublishedAdminPage)
+const TemplatesPage = later(async () => (await import('./pages/templates')).TemplatesPage)
+const UpdatesPage = later(async () => (await import('./pages/updates')).UpdatesPage)
 
 mountApp({
   pages: {

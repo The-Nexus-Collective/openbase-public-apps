@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { useReadAction } from '@openbase/app-sdk/react'
 import { Button, Checkbox, Dialog, Select, Stack, Switch, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app, { CURRENCIES, DATE_FORMATS, DATE_REMINDS, NUMBER_SHOWS, OPTION_SORTS, ROW_COLORS, type DatabaseProperty, type PropertySettings } from '../../openbase.app'
+import { useCall } from '../call'
 import { fill, useStrings, type Strings } from '../i18n'
 import { currencyOf, dateText, numberText } from '../../shared/property-look'
 
@@ -31,16 +32,16 @@ export function PropertySettingsDialog({ database, property, onClose, run }: { d
 function SettingsDialog({ database, p, onClose, run }: { database: string; p: DatabaseProperty; onClose: () => void; run: Run }) {
   const t = useStrings()
   const { locale } = useShellContext()
-  const save = useAction(app, 'setPropertySettings')
-  const change = useAction(app, 'changeProperty')
-  const pair = useAction(app, 'setTwoWay')
+  const save = useCall('setPropertySettings')
+  const change = useCall('changeProperty')
+  const pair = useCall('setTwoWay')
   const [twoWay, setTwoWay] = useState(!!p.pair)
   const [pairName, setPairName] = useState('')
   const [draft, setDraft] = useState<PropertySettings>({ ...(p.settings ?? {}) })
   const [format, setFormat] = useState(formatOf(p))
   const [divide, setDivide] = useState(String(p.settings?.divideBy ?? ''))
   const put = (patch: PropertySettings) => setDraft((d) => ({ ...d, ...patch }))
-  const target = useReadAction<{ title: string; properties: { id: string; name: string; type: string }[] }>(app, 'databaseProperties', p.type === 'relation' && p.relation ? { database: p.relation } : null, { collections: ['pages'] })
+  const target = useReadAction<{ title: string; properties: { id: string; name: string; type: string }[] }>(app, 'databaseProperties', p.type === 'relation' && p.relation ? { database: p.relation } : null, { collections: ['pages'], touches: (c) => c.id === p.relation })
   const numeric = p.type === 'number' || p.type === 'formula' || p.type === 'rollup'
   const sample: DatabaseProperty = { ...p, ...(p.type === 'number' ? { format: format === 'percent' ? 'percent' : undefined } : {}), settings: { ...draft, ...(CURRENCIES.includes(format as (typeof CURRENCIES)[number]) ? { currency: format as (typeof CURRENCIES)[number] } : { currency: undefined }), commas: format === 'commas' || undefined } }
 

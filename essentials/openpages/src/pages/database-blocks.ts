@@ -1,15 +1,14 @@
 import { useMemo, useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
 import { notify, useShellContext } from '@openbase/app-sdk/ui'
-import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { DatabaseMoveMessage, DatabaseMoveProps } from '../canvas/database-moves'
 import { editorWordsFor } from '../canvas/words-editor'
 
 export function useDatabaseBlocks() {
   const { locale } = useShellContext()
   const words = editorWordsFor(locale)
-  const duplicate = useAction<{ id: string }>(app, 'duplicateDatabase')
-  const toTable = useAction<{ columns: string[]; rows: string[][] }>(app, 'databaseToTable')
+  const duplicate = useCall<{ id: string }>('duplicateDatabase')
+  const toTable = useCall<{ columns: string[]; rows: string[][] }>('databaseToTable')
   const [copy, setCopy] = useState<DatabaseMoveProps['databaseCopy']>(null)
   const [table, setTable] = useState<DatabaseMoveProps['databaseTable']>(null)
   const fail = (err: unknown) => void notify(err instanceof Error && err.message ? err.message : words.failed)

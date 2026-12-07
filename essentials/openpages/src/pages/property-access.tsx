@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, PeopleField, Select, Stack, TeamField, Text } from '@openbase/app-sdk/ui'
 import type { FieldAccessLevel } from '@openbase/app-sdk'
 import app, { type DatabaseProperty } from '../../openbase.app'
+import { useCall } from '../call'
 import type { AccessException, PropertyAccess } from '../../shared/property-access'
 import { fill, useStrings } from '../i18n'
 
@@ -35,7 +35,7 @@ function accessOf(d: Draft): PropertyAccess | null {
 
 export function PropertyAccessDialog({ database, property, properties, access, onClose, onSaved }: { database: string; property: DatabaseProperty; properties: DatabaseProperty[]; access: PropertyAccess | undefined; onClose: () => void; onSaved: () => void }) {
   const t = useStrings()
-  const save = useAction(app, 'setPropertyAccess')
+  const save = useCall('setPropertyAccess')
   const [draft, setDraft] = useState<Draft>(() => draftOf(access))
   const [error, setError] = useState<string | null>(null)
   const levelOptions = [

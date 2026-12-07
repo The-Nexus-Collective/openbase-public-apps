@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Avatar, Banner, Button, Canvas, Card, Checkbox, Dialog, EmptyState, Form, Image, List, ListItem, notify, PeopleField, Properties, Property, RichText, Select, Stack, Stat, Text, TextField, UploadButton, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app, { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_PALETTES, CHART_STEPS, FORM_ACCESS, FORM_AUDIENCES, type ChartSpec, type DatabaseProperty, type FormLook, type FormQuestion } from '../../openbase.app'
+import { useCall } from '../call'
 import type { FormResult, QueryViewResult } from '../../server/index'
 import type { ChartCanvasProps, ChartMessage } from '../canvas/chart'
 import { fill, useDate, type Strings } from '../i18n'
@@ -134,7 +135,7 @@ export function ChartLayout({ data, t, hex, writable, change, onOpenRow }: { dat
 export function FeedLayout({ data, t, size, onMore, onOpen, tags, act }: { data: Data; t: Strings; size: number; onMore: () => void; onOpen: (id: string) => void; tags: (row: Data['rows'][number]) => string[]; act?: (call: () => Promise<unknown>, done?: string) => Promise<unknown> }) {
   const date = useDate()
   const rows = data.rows.slice(0, size)
-  const addComment = useAction(app, 'addComment')
+  const addComment = useCall('addComment')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const people = usePeople(app, { ids: [...new Set(rows.flatMap((r) => [data.posts[r.id]?.by, ...(data.posts[r.id]?.comments ?? []).map((c) => c.by)]).filter((b): b is string => !!b))] })
   const send = (row: string) => {
@@ -228,7 +229,7 @@ type Draft = { title: string; description: string; questions: FormQuestion[]; au
 export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (call: () => Promise<unknown>, done?: string) => Promise<void> }) {
   const navigate = useNavigate()
   const form = data.form
-  const setForm = useAction(app, 'setForm')
+  const setForm = useCall('setForm')
   const [draft, setDraft] = useState<Draft | null>(null)
   const publishing = useReadAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings', {}, { collections: ['settings'] }).data
   const anyone = !publishing || publishing.membersPublish || publishing.admin
@@ -330,7 +331,7 @@ type Answer = string | boolean | string[]
 
 export function FormFill({ id, t }: { id: string; t: Strings }) {
   const form = useReadAction<FormResult>(app, 'form', { form: id }, { collections: ['forms'] })
-  const submit = useAction<{ id: string | null; sent: true }>(app, 'submitForm')
+  const submit = useCall<{ id: string | null; sent: true }>('submitForm')
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [sent, setSent] = useState<'now' | 'later' | null>(null)
   const [error, setError] = useState<string | null>(null)

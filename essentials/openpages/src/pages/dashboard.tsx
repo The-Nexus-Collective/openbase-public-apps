@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Canvas, Checkbox, Dialog, EmptyState, List, ListItem, notify, Select, Stack, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app, { CHART_KINDS, CHART_MEASURES, CHART_PALETTES, CHART_STEPS, type ChartSpec, type DashboardTile } from '../../openbase.app'
+import { useCall } from '../call'
 import type { QueryViewResult } from '../../server/index'
 import type { DataSourcesResult } from '../../server/data-sources'
 import type { DashboardCanvasProps, DashboardMessage, DashboardTileProps } from '../canvas/dashboard'
 import type { Strings } from '../i18n'
 import { errorText } from '../shared'
 import { CHART_DATED, chartPeople, chartView, useSaveChart } from './chart-props'
+import { aboutDatabases } from '../live-touches'
 
 type Data = QueryViewResult
 type Draft = { id: string | null; view: string; database: string | null; name: string; chart: Partial<ChartSpec>; width: number; height: number }
@@ -24,7 +26,7 @@ const sourceKey = (database: string | null, view: string) => `${database ?? ''}|
 
 export function DashboardLayout({ data, t, hex, writable, act, onOpenRow }: { data: Data; t: Strings; hex: Record<string, string>; writable: boolean; act: (call: () => Promise<unknown>, done?: string) => Promise<unknown>; onOpenRow: (id: string) => void }) {
   const { locale } = useShellContext()
-  const setDashboard = useAction(app, 'setDashboard')
+  const setDashboard = useCall('setDashboard')
   const saveChart = useSaveChart(t)
   const [height, setHeight] = useState(320)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -32,9 +34,9 @@ export function DashboardLayout({ data, t, hex, writable, act, onOpenRow }: { da
   const tiles = data.tiles ?? []
   const saved = data.view.tiles ?? []
   const sources = data.views.filter((v) => SOURCES.includes(v.type))
-  const others = useReadAction<DataSourcesResult>(app, 'dataSources', writable ? { database: data.database.id } : null, { collections: ['pages', 'views'] })
+  const others = useReadAction<DataSourcesResult>(app, 'dataSources', writable ? { database: data.database.id } : null, { collections: ['pages', 'views'], touches: (c) => c.collection === 'views' || c.record?.kind === 'database' || aboutDatabases([data.database.id])(c) })
   const choices = [...sources.map((v) => ({ value: sourceKey(null, v.id), label: v.name })), ...(others.data?.sources ?? []).flatMap((d) => d.views.filter((v) => SOURCES.includes(v.type)).map((v) => ({ value: sourceKey(d.id, v.id), label: `${d.title || t.untitled} · ${v.name}` })))]
-  const fields = useReadAction<Fields>(app, 'databaseProperties', draft?.database ? { database: draft.database } : null, { collections: ['pages'] })
+  const fields = useReadAction<Fields>(app, 'databaseProperties', draft?.database ? { database: draft.database } : null, { collections: ['pages'], touches: (c) => c.id === draft?.database })
   const people = usePeople(app, { ids: [...new Set(tiles.flatMap((x) => chartPeople(x.data)))] })
   const views = tiles.map((x) => ({ tile: x, ...chartView(x.data, x.chart, x.properties ?? data.properties, hex, { t, locale, personName: people.name }) }))
   const nameOf = (v: (typeof views)[number]) => v.tile.name || v.tile.viewName || v.measure

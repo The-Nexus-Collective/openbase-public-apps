@@ -2,7 +2,7 @@
 import { BlockNoteEditor } from '@blocknote/core'
 import { act, createElement, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fromMarkdown } from '../shared/blocks/markdown'
 import { currentHeading, FloatingOutline } from '../src/canvas/outline'
 import { schema, type PageEditor } from '../src/canvas/schema'
@@ -57,7 +57,7 @@ describe('the floating table of contents', () => {
     expect(entries()[2]!.getAttribute('aria-current')).toBe('location')
   })
 
-  it('stays away until the page has two headings, as in Notion', async () => {
+  it('stays away until the page has two headings, as in Notion, and counts them once per frame', async () => {
     const editor = BlockNoteEditor.create({ schema, initialContent: fromMarkdown('# Depot\n\nOpens at five.').blocks as never }) as unknown as PageEditor
     const frame = createRef<HTMLDivElement>()
     const host = document.createElement('div')
@@ -66,7 +66,17 @@ describe('the floating table of contents', () => {
     mounted.push(root)
     await act(async () => root.render(createElement('div', { ref: frame }, createElement(FloatingOutline, { editor, frame, label: 'Contents' }))))
     expect(host.querySelector('.floating-outline')).toBeNull()
-    await act(async () => void editor.insertBlocks([{ type: 'heading', props: { level: 2 }, content: 'Gates' }] as never, editor.document.at(-1)!.id, 'after'))
-    expect([...host.querySelectorAll('.floating-outline-entry')].map((e) => e.textContent)).toEqual(['Depot', 'Gates'])
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    try {
+      await act(async () => {
+        editor.insertBlocks([{ type: 'heading', props: { level: 2 }, content: 'Gates' }] as never, editor.document.at(-1)!.id, 'after')
+        editor.insertBlocks([{ type: 'paragraph', content: 'Closes at ten.' }] as never, editor.document.at(-1)!.id, 'after')
+      })
+      expect(host.querySelector('.floating-outline')).toBeNull()
+      await act(async () => void vi.advanceTimersToNextFrame())
+      expect([...host.querySelectorAll('.floating-outline-entry')].map((e) => e.textContent)).toEqual(['Depot', 'Gates'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

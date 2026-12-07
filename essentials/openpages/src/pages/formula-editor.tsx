@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
 import { Banner, Button, List, ListItem, Section, Stack, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
-import app, { type DatabaseProperty } from '../../openbase.app'
+import { type DatabaseProperty } from '../../openbase.app'
+import { useCall } from '../call'
 import { FORMULA_FUNCTIONS } from '../../server/formula'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
@@ -28,7 +28,7 @@ function aiError(err: unknown, t: Strings): string {
 export function FormulaEditor({ database, property, name, properties, row, value, onChange, autoFocus }: { database: string; property: string | null; name: string; properties: DatabaseProperty[]; row: PreviewRow | null; value: string; onChange: (value: string) => void; autoFocus?: boolean }) {
   const t = useStrings()
   const { locale } = useShellContext()
-  const ask = useAction<{ formula?: string; explanation?: string }>(app, 'formulaWithAi')
+  const ask = useCall<{ formula?: string; explanation?: string }>('formulaWithAi')
   const [search, setSearch] = useState('')
   const [request, setRequest] = useState('')
   const [before, setBefore] = useState<string | null>(null)

@@ -1,6 +1,8 @@
-import { useAction, useCollection, useReadAction, usePeople } from '@openbase/app-sdk/react'
+import { useCollection, usePeople } from '@openbase/app-sdk/react'
+import { aboutPages, useLiveRead } from '../live-touches'
 import { Banner, EmptyState, List, ListItem, notify, Page, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { UpdatesResult } from '../../server/index'
 import { fill, useDate, useStrings } from '../i18n'
 import { QuickFind } from '../quick-find'
@@ -21,12 +23,12 @@ export function UpdatesPage() {
   const t = useStrings()
   const date = useDate()
   const navigate = useNavigate()
-  const updates = useReadAction<UpdatesResult>(app, 'updates', {}, { collections: ['follows', 'edits', 'comments', 'pages'] })
+  const updates = useLiveRead<UpdatesResult>('updates', {}, ['follows', 'edits', 'comments', 'pages'], (data, c) => c.collection !== 'pages' || aboutPages(data.updates.map((u) => u.page.id))(c))
   const list = updates.data?.updates ?? []
   const people = usePeople(app, { ids: [...new Set(list.map((u) => u.by).filter((b): b is string => Boolean(b)))] })
   const who = (id: string | null) => (id ? people.name(id) : t.someoneElse)
   const follows = useCollection(app, 'follows', { limit: 500 })
-  const follow = useAction(app, 'follow')
+  const follow = useCall('follow')
   const levels = new Map((follows.items as Follow[]).map((f) => [f.page, levelOf(f)]))
   const menu = (page: string): MenuEntry[] => [{ id: 'title', label: t.notifyMe, disabled: true }, ...LEVELS.map((l) => ({ id: l, label: t[WORDS[l]], checked: (levels.get(page) ?? 'off') === l }))]
   const choose = async (page: string, level: string) => {

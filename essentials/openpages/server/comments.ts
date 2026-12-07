@@ -3,7 +3,7 @@ import { dateText } from '../shared/blocks/dates'
 import type { Block } from '../shared/blocks/types'
 import { readEnvelope } from './content'
 import { schemaOf } from './database'
-import { forbidden, isConflict, notFound, pageById, refused, type Ctx, type PageState } from './engine'
+import { forbidden, inOrder, isConflict, notFound, pageById, refused, type Ctx, type PageState } from './engine'
 
 const LIST_MAX = 500
 const MENTIONS_MAX = 20
@@ -327,22 +327,31 @@ async function propertyOf(ctx: Ctx, page: PageState, given: string | null | unde
   return id
 }
 
+const later = <T>(pending: Promise<T>): Promise<() => T> =>
+  pending.then(
+    (value) => () => value,
+    (err: unknown) => () => {
+      throw err
+    },
+  )
+
 export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null; thread?: string | null; property?: string | null; files?: unknown }): Promise<{ id: string }> {
-  const page = await readable(ctx, input.page)
+  const said = async () => {
+    const files = filesGiven(input.files)
+    const text = cleanText(input.text, files)
+    return { files, text, mentions: await members(ctx, mentionsIn(text)) }
+  }
+  const [page, access, saying, rooted] = await inOrder([readable(ctx, input.page), ctx.db.collection('pages').can(input.page), later(said()), later(input.thread ? rootOf(ctx, input.thread, input.page) : Promise.resolve(null))])
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page takes no comments')
-  if (!(await ctx.db.collection('pages').can(page.id)).comment) throw forbidden('This page is shared with you to view; ask for comment access to comment')
-  const files = filesGiven(input.files)
-  const text = cleanText(input.text, files)
-  const mentions = await members(ctx, mentionsIn(text))
-  const root = input.thread ? await rootOf(ctx, input.thread, page.id) : null
+  if (!access.comment) throw forbidden('This page is shared with you to view; ask for comment access to comment')
+  const { files, text, mentions } = saying()
+  const root = rooted()
   const block = root ? (root.block ?? null) : input.block?.trim() || null
   if (block && !BLOCK.test(block)) throw refused('bad_block', 'A thread names a block of the page by its id')
-  const property = root ? (root.property ?? null) : block ? null : await propertyOf(ctx, page, input.property)
-  const anchor = !root && block ? await anchorOf(ctx, page, block, input) : null
+  const [property, anchor] = await Promise.all([root ? (root.property ?? null) : block ? null : propertyOf(ctx, page, input.property), !root && block ? anchorOf(ctx, page, block, input) : null])
   const span = anchor && input.span && SPAN.test(input.span) ? input.span : null
   const made = await ctx.db.collection('comments').insert({ page: page.id, author: ctx.user.id, text, mentions, edited: false, block, quote: anchor?.quote ?? null, offset: anchor?.offset ?? null, endBlock: anchor?.endBlock ?? null, endQuote: anchor?.endQuote ?? null, span, thread: root?.id ?? null, ...(property ? { property } : {}) })
-  for (const file of files) await ctx.db.collection('commentFiles').insert({ page: page.id, comment: made.id, file })
-  await tell(ctx, page, made.id, mentions, text)
+  await Promise.all([...files.map((file) => ctx.db.collection('commentFiles').insert({ page: page.id, comment: made.id, file })), tell(ctx, page, made.id, mentions, text)])
   return { id: made.id }
 }
 

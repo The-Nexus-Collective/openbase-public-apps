@@ -18,9 +18,21 @@ export function bindSaving(options: SavingOptions): { flush(): Promise<void>; st
     if (awareness && awareness.getLocalState()?.saved !== digest) awareness.setLocalStateField('saved', digest)
   }
   const start = options.joined ? '' : options.snapshot().digest
-  const saver = createAutosave({ snapshot: options.snapshot, leads: () => provider?.leads ?? true, store: options.store, stored: share, saved: start })
+  let edits = 0
+  let dirty = false
+  const store = async (bytes: Uint8Array) => {
+    const at = edits
+    const ok = await options.store(bytes)
+    if (ok && edits === at) dirty = false
+    return ok
+  }
+  const saver = createAutosave({ snapshot: options.snapshot, leads: () => provider?.leads ?? true, store, stored: share, saved: start })
   const onUpdate = () => {
-    options.changed()
+    edits++
+    if (!dirty) {
+      dirty = true
+      options.changed()
+    }
     saver.touched()
   }
   const onPeers = ({ added, updated }: { added: number[]; updated: number[] }) => {

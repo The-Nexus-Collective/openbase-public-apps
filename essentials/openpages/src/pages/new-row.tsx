@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
 import { notify, Page, useNavigate } from '@openbase/app-sdk/ui'
-import app from '../../openbase.app'
+import { useCall } from '../call'
 import { useStrings } from '../i18n'
 import { rowAdded } from '../navigation'
 import { errorText } from '../shared'
@@ -16,7 +15,7 @@ function localDay(): string {
 export function NewRowPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
   const navigate = useNavigate()
-  const addRow = useAction<{ id: string }>(app, 'addRow')
+  const addRow = useCall<{ id: string }>('addRow')
   const database = params.database ?? ''
   const template = params.template ?? ''
   const once = `${database}/${template}/${params.n ?? ''}`

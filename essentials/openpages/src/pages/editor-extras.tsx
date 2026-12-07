@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { useAction, useReadAction, useTeams } from '@openbase/app-sdk/react'
+import { useReadAction, useTeams } from '@openbase/app-sdk/react'
 import { notify, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { EditorMessage, EditorProps } from '../canvas/editor'
 import type { SavedSkill } from '../canvas/block-menu'
 import type { SyncedOriginal } from '../canvas/synced-original'
@@ -14,22 +15,21 @@ import { usePageIn } from './page-in'
 
 type ExtrasPage = { id: string; status: string }
 
-export function useEditorExtras(route: string, page: ExtrasPage | null, menus: boolean) {
+export function useEditorExtras(page: ExtrasPage | null, menus: boolean, copies: { data: { copies: SyncedOriginal[] } | null; refresh: () => Promise<void> }) {
   const { locale } = useShellContext()
   const words = editorWordsFor(locale)
   const id = page?.status === 'active' ? page.id : ''
-  const copies = useReadAction<{ copies: SyncedOriginal[] }>(app, 'syncedCopies', route ? { page: route } : null, { collections: ['pages'] })
-  const unsync = useAction<{ unsynced: number; skipped: number }>(app, 'unsyncAll')
-  const unsyncCopy = useAction<{ blocks: unknown[] }>(app, 'unsyncCopy')
-  const editSynced = useAction<{ blocks: unknown[] }>(app, 'editSyncedBlock')
+  const unsync = useCall<{ unsynced: number; skipped: number }>('unsyncAll')
+  const unsyncCopy = useCall<{ blocks: unknown[] }>('unsyncCopy')
+  const editSynced = useCall<{ blocks: unknown[] }>('editSyncedBlock')
   const [unsynced, setUnsynced] = useState<EditorProps['unsynced']>(null)
-  const toDatabase = useAction<{ id: string; title: string }>(app, 'tableToDatabase')
-  const createPage = useAction<{ id: string; slug: string }>(app, 'createPage')
+  const toDatabase = useCall<{ id: string; title: string }>('tableToDatabase')
+  const createPage = useCall<{ id: string; slug: string }>('createPage')
   const teams = useTeams(app, menus ? undefined : { ids: [] })
   const navigate = useNavigate()
   const skills = useReadAction<{ skills: SavedSkill[] }>(app, 'aiSkills', menus ? {} : null, { collections: ['aiSkills'] })
-  const saveSkill = useAction(app, 'saveAiSkill')
-  const deleteSkill = useAction(app, 'deleteAiSkill')
+  const saveSkill = useCall('saveAiSkill')
+  const deleteSkill = useCall('deleteAiSkill')
   const [managing, setManaging] = useState(false)
   const [filled, setFilled] = useState<EditorProps['filled']>(null)
   const buttons = useButtonBlock(id)

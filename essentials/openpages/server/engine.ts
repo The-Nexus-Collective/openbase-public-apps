@@ -122,8 +122,7 @@ export const editorOf = (ctx: Ctx): string | null => (ctx.user.app || ctx.user.c
 
 export async function syncRow(ctx: Ctx, r: PageRecord): Promise<void> {
   if (r.kind !== 'row') return
-  const [cell] = await ctx.db.collection('cells').list({ where: { page: r.id }, limit: 1 })
-  const now = cell ? await ctx.db.collection('pages').get(r.id) : null
+  const [[cell], now] = await Promise.all([ctx.db.collection('cells').list({ where: { page: r.id }, limit: 1 }), ctx.db.collection('pages').get(r.id)])
   if (!cell || !now) return
   const touched = cell.title !== now.title || (cell.icon ?? null) !== (now.icon ?? null)
   const editor = touched ? editorOf(ctx) : null
@@ -132,20 +131,29 @@ export async function syncRow(ctx: Ctx, r: PageRecord): Promise<void> {
 
 export const slugsFor = (base: string) => [base, ...Array.from({ length: 3 }, () => `${base.slice(0, 75)}-${crypto.randomUUID().slice(0, 4)}`)]
 
+export async function inOrder<T extends readonly unknown[] | []>(calls: T): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  const settled = await Promise.allSettled(calls)
+  for (const s of settled) if (s.status === 'rejected') throw s.reason
+  return settled.map((s) => (s as PromiseFulfilledResult<unknown>).value) as { -readonly [K in keyof T]: Awaited<T[K]> }
+}
+
 export async function canWrite(ctx: Ctx, id: string): Promise<boolean> {
   return (await ctx.db.collection('pages').can(id)).write
 }
 
 export async function requireSpaceAdmin(ctx: Ctx, page: PageState): Promise<void> {
   if (page.kind !== 'space' || page.privateOf.length > 0) return
-  if ((await ctx.access.me()).isAdmin) return
-  const [owner] = await ctx.db.collection('spaceMembers').list({ where: { space: page.id, person: ctx.user.id, role: 'owner' }, limit: 1 })
-  if (!owner) throw forbidden('Only workspace admins and owners of the space manage it')
+  const [me, [owner]] = await Promise.all([ctx.access.me(), ctx.db.collection('spaceMembers').list({ where: { space: page.id, person: ctx.user.id, role: 'owner' }, limit: 1 })])
+  if (!me.isAdmin && !owner) throw forbidden('Only workspace admins and owners of the space manage it')
 }
 
 export async function requireChange(ctx: Ctx, page: PageState): Promise<void> {
-  if (!(await canWrite(ctx, page.id))) throw forbidden('You may not change this page')
-  await requireSpaceAdmin(ctx, page)
+  await inOrder([
+    canWrite(ctx, page.id).then((ok) => {
+      if (!ok) throw forbidden('You may not change this page')
+    }),
+    requireSpaceAdmin(ctx, page),
+  ])
 }
 
 export function requireUnlocked(page: PageState): void {
@@ -155,7 +163,11 @@ export function requireUnlocked(page: PageState): void {
 export type Root = { id: string; kind: 'shared' | 'private' | 'partial' }
 
 export async function rootOf(ctx: Ctx, page: PageState): Promise<Root> {
-  const [first] = await pathOf(ctx, page.id)
+  return rootAbove(page, await pathOf(ctx, page.id))
+}
+
+export function rootAbove(page: PageState, path: PageRecord[]): Root {
+  const [first] = path
   const top = first ? pageState(first) : page
   if (top.kind === 'space') return { id: top.id, kind: top.privateOf.length ? 'private' : 'shared' }
   return { id: top.id, kind: top.kind === null && !top.parent ? 'shared' : 'partial' }
@@ -224,15 +236,15 @@ async function syncLinks(ctx: Ctx, pageId: string, body: string, active: boolean
   const col = ctx.db.collection('links')
   const want = new Set(active ? [...parseWikiLinks(body).map((l) => l.slug), ...syncedTargets(body)] : [])
   const have = await col.list({ where: { page: pageId }, limit: 500 })
-  for (const link of have) {
-    if (want.has(link.target)) want.delete(link.target)
-    else await col.delete(link.id)
-  }
-  for (const target of want) {
-    await col.insert({ page: pageId, target }).catch((err: unknown) => {
-      if (!isConflict(err)) throw err
-    })
-  }
+  const gone = have.filter((link) => !want.delete(link.target))
+  await Promise.all([
+    ...gone.map((link) => col.delete(link.id)),
+    ...[...want].map((target) =>
+      col.insert({ page: pageId, target }).catch((err: unknown) => {
+        if (!isConflict(err)) throw err
+      }),
+    ),
+  ])
 }
 
 type PagePatch = Partial<Pick<PageState, 'title' | 'summary' | 'body' | 'aliases' | 'status' | 'summaryBodyLength' | 'trashRoot' | 'parent'>> & { trashedAt?: string | null; trashedBy?: string | null; position?: number; envelope?: Envelope }
@@ -477,9 +489,9 @@ export async function editPage(ctx: Ctx, page: PageState, input: { title?: strin
   return (await commit(ctx, page, patch, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: 'Edited' })).page
 }
 
-export async function renamePage(ctx: Ctx, page: PageState, title: string): Promise<PageState> {
+export async function renamePage(ctx: Ctx, page: PageState, title: string, also: () => Promise<void> | null = () => null): Promise<PageState> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be renamed')
-  await requireChange(ctx, page)
+  await inOrder([also(), requireChange(ctx, page)])
   requireUnlocked(page)
   return (await commit(ctx, page, { title }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Renamed from "${page.title}"` })).page
 }
@@ -583,7 +595,11 @@ const SLUGS_AT_ONCE = 50
 export type LinkedPage = { id: string; title: string; status: 'active' | 'archived' }
 
 export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string, LinkedPage>> {
-  const slugs = parseWikiLinks(body).slice(0, 100).map((l) => l.slug)
+  return pagesBySlugs(ctx, parseWikiLinks(body).map((l) => l.slug))
+}
+
+export async function pagesBySlugs(ctx: Ctx, given: string[]): Promise<Record<string, LinkedPage>> {
+  const slugs = [...new Set(given)].slice(0, 100)
   const parts = Array.from({ length: Math.ceil(slugs.length / SLUGS_AT_ONCE) }, (_, i) => slugs.slice(i * SLUGS_AT_ONCE, (i + 1) * SLUGS_AT_ONCE))
   const found = new Map((await Promise.all(parts.map((part) => ctx.db.collection('pages').list({ where: { slug: { in: part } }, limit: SLUGS_AT_ONCE })))).flat().map((r) => [r.slug, r]))
   const out: Record<string, LinkedPage> = {}
@@ -622,8 +638,8 @@ export async function lookOf(ctx: Ctx, page: PageState, listed: AssetRecord[] | 
   return { icon: page.icon, iconImage: page.iconImage ? (files.get(page.iconImage) ?? null) : null, cover: page.cover ? (files.get(page.cover) ?? null) : null, coverY: page.coverY }
 }
 
-export async function attachmentsOf(ctx: Ctx, pageId: string): Promise<AttachmentRecord[]> {
-  return ctx.db.collection('attachments').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
+export async function attachmentsOf(ctx: Ctx, pageId: string, limit = 100): Promise<AttachmentRecord[]> {
+  return ctx.db.collection('attachments').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit })
 }
 
 /** The page as the assistant reads it: provenance comments removed, links left as [[slug]]. */

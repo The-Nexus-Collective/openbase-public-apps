@@ -1,7 +1,7 @@
 import type { DatabaseProperty, SiteLink } from '../openbase.app'
 import { databaseById, previewText, queryView, viewsOf } from './database'
 import { publicLevel } from './property-access'
-import { canWrite, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, slugsFor, type Ctx, type PageState } from './engine'
+import { canWrite, forbidden, isConflict, notFound, pageById, pageState, recordsByIds, refused, requireChange, slugsFor, type Ctx, type PageState } from './engine'
 import { isComputed } from './computed'
 import { readEnvelope } from './content'
 import { framedEmbeds } from '../shared/blocks/embeds'
@@ -15,6 +15,7 @@ export type PublishedListing = { page: string; slug: string; title: string; publ
 
 const PUBLISH_MAX = 50
 const PAGE = 500
+const IDS_IN = 50
 const CHAIN_MAX = 40
 const REPUBLISH_DELAY_MS = 60_000
 const ROWS_SHOWN = 200
@@ -223,6 +224,13 @@ async function allOf<T>(items: T[], each: (item: T) => Promise<void>): Promise<v
 async function pubOf(ctx: Ctx, page: string): Promise<PubRow | null> {
   const [r] = await ctx.db.collection('publications').list({ where: { page }, limit: 1 })
   return (r as PubRow | undefined) ?? null
+}
+
+async function publishedByIds(ctx: Ctx, ids: string[]) {
+  const wanted = [...new Set(ids)]
+  const parts = Array.from({ length: Math.ceil(wanted.length / IDS_IN) }, (_, i) => wanted.slice(i * IDS_IN, (i + 1) * IDS_IN))
+  const found = await Promise.all(parts.map((part) => ctx.db.collection('published').list({ where: { id: { in: part } }, limit: IDS_IN })))
+  return new Map(found.flat().map((r) => [r.id, r]))
 }
 
 async function treeOf(ctx: Ctx, root: string): Promise<PubRow[]> {
@@ -493,21 +501,22 @@ export async function refreshPublished(ctx: Ctx, pageId: string, known?: PubRow 
   const pub = known === undefined ? await pubOf(ctx, pageId) : known
   if (!pub) return
   try {
-    const page = await pageById(ctx, pageId)
+    const [page, rows] = await Promise.all([pageById(ctx, pageId), treeOf(ctx, pub.root)])
     if (!page || page.status !== 'active') {
-      await removeRows(ctx, below(await treeOf(ctx, pub.root), pageId))
+      await removeRows(ctx, below(rows, pageId))
       if (pub.root !== pageId) await rewriteRest(ctx, pub.root)
       return
     }
     const known = new Map<string, string>()
-    const rows = await treeOf(ctx, pub.root)
-    const read = await Promise.all(rows.map((r) => Promise.all([pageById(ctx, r.page), ctx.db.collection('published').get(r.published)])))
-    for (const [p, row] of read) {
+    const [pages, published] = await Promise.all([recordsByIds(ctx, rows.map((r) => r.page)), publishedByIds(ctx, [...rows.map((r) => r.published), pub.published])])
+    for (const r of rows) {
+      const p = pages.get(r.page)
+      const row = published.get(r.published)
       if (!p || !row || row.live !== true) continue
       known.set(`id:${p.id}`, row.slug)
       known.set(`slug:${p.slug}`, row.slug)
     }
-    const row = await ctx.db.collection('published').get(pub.published)
+    const row = published.get(pub.published)
     if (!row || row.live !== true) return
     const pics = await picturesFor(ctx, page, readPictures(pub.pictures))
     const body = await bodyFor(ctx, page, known, pics, pub.computed ?? [])
@@ -726,12 +735,9 @@ export async function keepPublished(ctx: Ctx, page: PageState): Promise<unknown>
 }
 
 export async function webPlaces(ctx: Ctx): Promise<string[]> {
-  const [pubs, published] = await Promise.all([
-    every((offset) => ctx.db.collection('publications').list({ where: { inside: true }, limit: PAGE, offset })) as Promise<PubRow[]>,
-    every((offset) => ctx.db.collection('published').list({ where: { live: true }, limit: PAGE, offset })),
-  ])
-  const live = new Set(published.map((r) => r.id))
-  return pubs.filter((p) => live.has(p.published)).map((p) => p.page)
+  const pubs = (await every((offset) => ctx.db.collection('publications').list({ where: { inside: true }, limit: PAGE, offset }))) as PubRow[]
+  const published = await publishedByIds(ctx, pubs.map((p) => p.published))
+  return pubs.filter((p) => published.get(p.published)?.live === true).map((p) => p.page)
 }
 
 export type PublishOptions = { slug: string; ownSlug: boolean; seoTitle: string | null; seoDescription: string | null; image: string | null; computed: string[]; pictures: string[]; properties: { id: string; name: string; type: string }[] }

@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Card, Dialog, EmptyState, FilterBar, List, ListItem, Menu, PeopleField, Properties, Property, Select, Stack, Switch, Text, TextField, useShellContext, type MenuEntry } from '@openbase/app-sdk/ui'
 import app, { type AutomationStep, type AutomationTrigger, type AutomationValue, type DatabaseProperty, type ViewFilter } from '../../openbase.app'
+import { useCall } from '../call'
 import type { AutomationsResult, TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { optionsOf, RelationProperty } from './database-view'
 import { FilterChip } from './database-filters'
 import { addressList } from '../../shared/mail'
 import { formulaProblemText, readFormulaProblem } from '../../shared/formula-words'
+import { templateTouches, treeTouches, useLiveRead } from '../live-touches'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 type Mode = AutomationValue['mode']
@@ -232,12 +234,12 @@ function Approval({ url, approvals }: { url: string; approvals: Record<string, s
 
 function StepEditor({ step, database, properties, scheduled, approvals, onChange, onRemove }: { step: StepDraft; database: string; properties: DatabaseProperty[]; scheduled: boolean; approvals: Record<string, string>; onChange: (s: StepDraft) => void; onRemove: () => void }) {
   const t = useStrings()
-  const tree = useReadAction<TreeResult>(app, 'tree', (step.kind === 'addRow' && !scheduled) || step.kind === 'editRows' ? {} : null, { collections: ['pages'] })
+  const tree = useLiveRead<TreeResult>('tree', (step.kind === 'addRow' && !scheduled) || step.kind === 'editRows' ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
   const relation = properties.find((p) => p.id === step.relation)
   const target = step.kind === 'addRow' || step.kind === 'editRows' ? step.database : step.kind === 'editRelated' ? (relation?.relation ?? null) : null
-  const other = useReadAction<Fields>(app, 'databaseProperties', target && target !== database ? { database: target } : null, { collections: ['pages'] })
+  const other = useReadAction<Fields>(app, 'databaseProperties', target && target !== database ? { database: target } : null, { collections: ['pages'], touches: (c) => c.id === target })
   const fields = target && target !== database ? (other.data?.properties ?? []) : properties
-  const templates = useReadAction<{ templates: { id: string; title: string; icon: string | null }[] }>(app, 'rowTemplates', step.kind === 'addRow' && step.database ? { database: step.database } : null, { collections: ['pages'] })
+  const templates = useLiveRead<{ templates: { id: string; title: string; icon: string | null }[] }>('rowTemplates', step.kind === 'addRow' && step.database ? { database: step.database } : null, ['pages'], (data, c) => c.id === (step.kind === 'addRow' ? step.database : null) || templateTouches(data.templates)(c))
   return (
     <Card padding="sm" menu={[{ id: 'remove', label: t.automationRemove, icon: 'trash', tone: 'danger' }]} onMenuSelect={onRemove}>
       <Stack gap="sm">
@@ -330,10 +332,10 @@ export function AutomationsPanel({ database, properties, open, onClose, run }: {
   const t = useStrings()
   const when = useDate()
   const { locale } = useShellContext()
-  const listed = useReadAction<AutomationsResult>(app, 'automations', open ? { database } : null, { collections: ['automations', 'pages'] })
-  const save = useAction(app, 'saveAutomation')
-  const toggle = useAction(app, 'setAutomation')
-  const remove = useAction(app, 'deleteAutomation')
+  const listed = useReadAction<AutomationsResult>(app, 'automations', open ? { database } : null, { collections: ['automations', 'pages'], touches: (c) => c.collection === 'automations' || c.id === database })
+  const save = useCall('saveAutomation')
+  const toggle = useCall('setAutomation')
+  const remove = useCall('deleteAutomation')
   const [draft, setDraft] = useState<Draft | null>(null)
   const writable = listed.data?.writable === true
   const act = (call: () => Promise<unknown>, done?: string) => run(async () => {

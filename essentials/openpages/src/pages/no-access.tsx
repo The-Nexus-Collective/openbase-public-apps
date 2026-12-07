@@ -1,8 +1,9 @@
 import { OpenBaseError } from '@openbase/app-sdk'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, EmptyState, Stack, TextField } from '@openbase/app-sdk/ui'
 import { useState } from 'react'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import { useStrings } from '../i18n'
 import { errorText } from '../shared'
 
@@ -13,7 +14,7 @@ export function isNoAccess(err: unknown): boolean {
 export function NoAccess({ page }: { page: string }) {
   const t = useStrings()
   const settings = useReadAction<{ accessRequests: boolean; mayRequest: boolean }>(app, 'exportSettings', {}, { collections: ['settings'] })
-  const ask = useAction(app, 'requestPageAccess')
+  const ask = useCall('requestPageAccess')
   const [note, setNote] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)

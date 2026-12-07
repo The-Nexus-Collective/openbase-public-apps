@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import { useAction, usePeople, useReadAction, useSearch } from '@openbase/app-sdk/react'
+import { useEffect, useMemo, useState } from 'react'
+import { usePeople, useReadAction, useSearch } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, DropTarget, EmptyState, Form, List, ListItem, Menu, notify, Page, Section, Select, SelectionBar, Stack, Switch, Table, Text, TextField, Tree, useNavigate, useShellContext, type TreeNode } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { DeletedResult, PagesResult, SpacesResult, TreeResult } from '../../server/index'
+import { useCall } from '../call'
+import type { DeletedResult, EnterResult, PagesResult, SpacesResult, TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { byTitle, ofType, PAGE_SORTS, PAGE_TYPES, privatePages, sharedPages, sortPages, type PageSort, type PageType } from '../library'
 import { QuickFind } from '../quick-find'
@@ -10,6 +11,9 @@ import { errorText, useConfirm } from '../shared'
 import { localDay } from './page-header'
 import { moveTargets } from './page-view'
 import { SpaceSettings } from './space-settings'
+import { aboutPages, treeTouches, useLiveRead } from '../live-touches'
+import { enterOnce } from './start'
+import { useDebounced } from '../debounced'
 
 type View = 'recents' | 'favorites' | 'shared' | 'private' | 'spaces' | 'pages' | 'trash'
 type Access = 'none' | 'view' | 'comment' | 'edit' | 'full'
@@ -33,7 +37,7 @@ function treeItems(data: TreeResult, t: Strings, sort: PageSort, type: PageType,
   const inside = new Map<string, TreeResult['nodes']>()
   const top: TreeResult['nodes'] = []
   for (const n of data.nodes) {
-    if (n.parent && known.has(n.parent)) inside.set(n.parent, [...(inside.get(n.parent) ?? []), n])
+    if (n.parent && known.has(n.parent)) inside.get(n.parent)?.push(n) ?? inside.set(n.parent, [n])
     else top.push(n)
   }
   const node = (n: TreeResult['nodes'][number]): TreeNode => ({
@@ -69,29 +73,29 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
   const [view, setView] = useState<View>(start)
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState<Creating | null>(null)
-  const enter = useAction(app, 'enter')
-  const tree = useReadAction<TreeResult>(app, 'tree', {}, { collections: WATCHED })
-  const createPage = useAction<{ id: string }>(app, 'createPage')
-  const createSpace = useAction<{ id: string }>(app, 'createSpace')
-  const move = useAction(app, 'movePage')
-  const archive = useAction(app, 'archivePage')
-  const restore = useAction(app, 'restorePage')
+  const enter = useCall<EnterResult>('enter')
+  const tree = useLiveRead<TreeResult>('tree', {}, WATCHED, (data, c) => treeTouches(data.nodes, { edits: true })(c))
+  const createPage = useCall<{ id: string }>('createPage')
+  const createSpace = useCall<{ id: string }>('createSpace')
+  const move = useCall('movePage')
+  const archive = useCall('archivePage')
+  const restore = useCall('restorePage')
   const [trashQuery, setTrashQuery] = useState('')
   const [trashBy, setTrashBy] = useState(ALL)
   const [trashSpace, setTrashSpace] = useState(ALL)
   const [trashIn, setTrashIn] = useState(within ?? ALL)
   const [restoring, setRestoring] = useState<Restoring | null>(null)
   const [chosen, setChosen] = useState<string[]>([])
-  const erase = useAction(app, 'deleteForever')
-  const keep = useAction(app, 'setTrashDays')
+  const erase = useCall('deleteForever')
+  const keep = useCall('setTrashDays')
   const people = usePeople(app)
-  const recent = useReadAction<PagesResult>(app, 'recent', {}, { collections: ['visits', 'pages'] })
-  const favorites = useReadAction<PagesResult>(app, 'favorites', view === 'favorites' ? {} : null, { collections: ['favorites', 'pages'] })
-  const spaces = useReadAction<SpacesResult>(app, 'spaces', {}, { collections: ['pages', 'spaceMembers', 'spaceCards', 'settings'] })
-  const describe = useAction(app, 'describeSpace')
-  const join = useAction(app, 'joinSpace')
-  const leave = useAction(app, 'leaveSpace')
-  const allowCreate = useAction(app, 'setSpaceCreation')
+  const recent = useLiveRead<PagesResult>('recent', {}, ['visits', 'pages'], (data, c) => c.collection === 'visits' || aboutPages(data.pages.map((p) => p.id))(c))
+  const favorites = useLiveRead<PagesResult>('favorites', view === 'favorites' ? {} : null, ['favorites', 'pages'], (data, c) => c.collection === 'favorites' || aboutPages(data.pages.map((p) => p.id))(c))
+  const spaces = useReadAction<SpacesResult>(app, 'spaces', {}, { collections: ['pages', 'spaceMembers', 'spaceCards', 'settings'], touches: (c) => c.collection !== 'pages' || !c.record || c.record.kind === 'space' })
+  const describe = useCall('describeSpace')
+  const join = useCall('joinSpace')
+  const leave = useCall('leaveSpace')
+  const allowCreate = useCall('setSpaceCreation')
   const [settingsOf, setSettingsOf] = useState<string | null>(null)
   const [joining, setJoining] = useState<Space | null>(null)
   const [sort, setSort] = useState<PageSort>('manual')
@@ -105,16 +109,17 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
     { ...(trashQuery.trim() ? { query: trashQuery.trim() } : {}), ...(trashBy !== ALL ? { by: trashBy } : {}), ...(trashSpace !== ALL ? { space: trashSpace } : {}), ...(trashIn !== ALL ? { in: trashIn } : {}) },
     { collections: WATCHED },
   )
-  const search = useSearch(app, 'pages', query.trim() ? { semantic: query.trim(), where: { status: 'active' }, limit: 30 } : null)
+  const asked = useDebounced(query.trim())
+  const search = useSearch(app, 'pages', asked ? { semantic: asked, where: { status: 'active' }, limit: 30 } : null)
   const { dialog, confirm } = useConfirm(t)
 
   useEffect(() => {
-    void enter.run({ language: locale, today: localDay(new Date()) }).catch(() => {})
+    void enterOnce(() => enter.run({ language: locale, today: localDay(new Date()) })).catch(() => {})
   }, [])
 
   const data = tree.data
   const searching = query.trim().length > 0
-  const built = data ? treeItems(data, t, sort, type, locale) : { items: [], open: [] }
+  const built = useMemo(() => (data ? treeItems(data, t, sort, type, locale) : { items: [], open: [] }), [data, t, sort, type, locale])
   const home = data?.company ?? data?.own ?? null
   const trash = deleted.data
   const filtering = trashQuery.trim() !== '' || trashBy !== ALL || trashSpace !== ALL || trashIn !== ALL

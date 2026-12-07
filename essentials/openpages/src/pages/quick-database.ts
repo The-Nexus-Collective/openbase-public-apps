@@ -1,6 +1,6 @@
-import { useAction } from '@openbase/app-sdk/react'
 import { notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { Setup } from '../../server/setup'
 import type { NewView } from '../canvas/editor'
 import type { Strings } from '../i18n'
@@ -25,8 +25,8 @@ export function planFor(t: Strings, view: NewView): Plan {
 }
 
 export function useQuickDatabase(t: Strings, parent: string, done: (made: Made) => Promise<void> | void, failed: (block: string) => void) {
-  const create = useAction<{ id: string; view: string }>(app, 'createDatabase')
-  const change = useAction(app, 'updateView')
+  const create = useCall<{ id: string; view: string }>('createDatabase')
+  const change = useCall('updateView')
   return async (block: string, view: NewView | null) => {
     const title = t.untitledDatabase
     try {

@@ -3,6 +3,8 @@ import { useReadAction } from '@openbase/app-sdk/react'
 import { Button, Card, Dialog, Filter, PeopleField, Select, Stack, Text, TextField, type FilterOperator, type FilterProps, type FilterValue, type SelectOption } from '@openbase/app-sdk/ui'
 import app, { FILTER_EACH, STATUS_GROUPS, TEXTLIKE_TYPES, type DatabaseProperty, type FilterGroup, type FilterMatch, type ViewFilter, type ViewSort } from '../../openbase.app'
 import { fill, useStrings, type Strings } from '../i18n'
+import { aboutDatabases } from '../live-touches'
+import { useDebounced } from '../debounced'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const ME = '@me'
@@ -161,8 +163,9 @@ export function RelationFilter({ relation, ...props }: FilterProps & { relation:
   const t = useStrings()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const asked = useDebounced(search.trim())
   const picked = typeof props.value === 'string' && props.value ? [props.value] : []
-  const found = useReadAction<Choices>(app, 'relationChoices', open || picked.length ? { database: relation, browse: open, ...(picked.length ? { ids: picked } : {}), ...(open && search.trim() ? { search: search.trim() } : {}) } : null, { collections: WATCHED })
+  const found = useReadAction<Choices>(app, 'relationChoices', open || picked.length ? { database: relation, browse: open, ...(picked.length ? { ids: picked } : {}), ...(open && asked ? { search: asked } : {}) } : null, { collections: WATCHED, touches: aboutDatabases([relation]) })
   return (
     <Filter
       {...props}
@@ -226,7 +229,7 @@ const complete = (f: ViewFilter) => BARE.includes(f.op as Op) || f.value === ME 
 
 function RelationPick({ relation, value, onChange }: { relation: string; value: string; onChange: (id: string) => void }) {
   const t = useStrings()
-  const found = useReadAction<Choices>(app, 'relationChoices', { database: relation, browse: true, ...(value && value !== THIS_PAGE ? { ids: [value] } : {}) }, { collections: WATCHED })
+  const found = useReadAction<Choices>(app, 'relationChoices', { database: relation, browse: true, ...(value && value !== THIS_PAGE ? { ids: [value] } : {}) }, { collections: WATCHED, touches: aboutDatabases([relation]) })
   return <Select searchable label={t.filterValueLabel} value={value || undefined} options={[{ value: THIS_PAGE, label: t.filterThisPage }, ...(found.data?.rows ?? []).map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))]} onChange={onChange} />
 }
 

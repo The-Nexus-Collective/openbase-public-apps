@@ -30,7 +30,7 @@ describe('suggesting whole blocks without edit access', () => {
     const { page, blocks } = await sharedPage('Gate Rules', 'Gate opens at six')
     const kept = await colleague.action<{ kept: string[]; stale: string[] }>('suggestEdits', { page, blocks: [{ id: 'new-1', content: added('Bring your badge'), after: blocks[0]!.id }] })
     expect(kept).toEqual({ kept: ['new-1'], stale: [] })
-    const { suggestions } = await employee.action<Pending>('pendingSuggestions', { page })
+    const { suggestions } = await employee.action<Pending>('pageSide', { page })
     expect(suggestions).toEqual([expect.objectContaining({ block: 'new-1', by: people.colleague.id, base: [], after: blocks[0]!.id, content: added('Bring your badge') })])
   })
 

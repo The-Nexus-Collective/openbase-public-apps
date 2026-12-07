@@ -54,9 +54,7 @@ export async function translatePage(ctx: Ctx, page: PageState, input: { language
     return { id: page.id, mode: 'replace' }
   }
   if (!page.parent) throw refused('no_place', 'The page sits nowhere a copy could go')
-  const made = await newPage(ctx, { parent: page.parent, title })
-  const parent = await pageById(ctx, page.parent)
-  if (parent && (parent.kind === 'page' || (parent.kind === null && parent.parent))) await ctx.db.collection('pages').update(made.id, { unplaced: true })
+  const made = await newPage(ctx, { parent: page.parent, title, inBody: true })
   await editPage(ctx, (await pageById(ctx, made.id)) ?? made, { body: text })
   return { id: made.id, mode: 'copy' }
 }

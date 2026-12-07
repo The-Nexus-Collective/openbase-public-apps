@@ -32,7 +32,7 @@ describe('editing a synced block where it is shown', () => {
   it('writes the change to the page the block comes from', async () => {
     const { source, host, block } = await pair('Week 50 is Ann.')
     await employee.action('editSyncedBlock', { page: host, source, block: block.id, blocks: [words(block, 'Week 50 is Ola.')], base: digestOf(JSON.stringify(block)) })
-    const [text, shown] = await Promise.all([textOf(source), employee.action<Synced>('syncedBlocks', { page: host })])
+    const [text, shown] = await Promise.all([textOf(source), employee.action<Synced>('pageSide', { page: host })])
     expect(text).toBe('Week 50 is Ola.')
     expect(shown.synced[0]!.blocks[0]!.content[0]!.text).toBe('Week 50 is Ola.')
   })
@@ -52,12 +52,13 @@ describe('editing a synced block where it is shown', () => {
     await expect(employee.action('editSyncedBlock', { page: host, source, block: block.id, blocks: [words(block, 'Locked out')] })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('shows the synced blocks of content saved before the body has its text', async () => {
+  it('shows the synced blocks the editor names while the saved content has no text yet', async () => {
     const [record, { company }] = await Promise.all([employee.collection('pages').get(at.host), employee.action<{ company: string }>('enter', {})])
     const [saved, copy] = await Promise.all([employee.files.download((record!.content as FileRef).id).then((r) => r.text()), employee.action<{ id: string }>('createPage', { parent: company, title: 'Team copy' })])
     const file = await employee.files.upload(new Blob([saved], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' })
     await employee.collection('pages').update(copy.id, { content: file })
-    const shown = await employee.action<Synced>('syncedBlocks', { page: copy.id })
+    const [unnamed, shown] = await Promise.all([employee.action<Synced>('pageSide', { page: copy.id }), employee.action<Synced>('pageSide', { page: copy.id, extra: [{ page: at.source, block: at.block.id }] })])
+    expect(unnamed.synced).toEqual([])
     expect(shown.synced.map((s) => [s.page, s.block])).toEqual([[at.source, at.block.id]])
     expect(shown.synced[0]!.blocks).toHaveLength(1)
   })

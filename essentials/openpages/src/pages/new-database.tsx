@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, List, ListItem, notify, openFileDialog, Stack, Text, TextField } from '@openbase/app-sdk/ui'
-import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { Setup } from '../../server/setup'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
@@ -57,9 +56,9 @@ const SUGGESTED_ICON = { tasks: 'check', projects: 'layers', docs: 'document', m
 
 export function NewDatabaseDialog({ open, parent, onClose, onMade }: { open: boolean; parent: string; onClose: () => void; onMade: (made: Made) => void }) {
   const t = useStrings()
-  const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
-  const propose = useAction<Proposal>(app, 'proposeDatabase')
-  const importCsv = useAction<{ id: string; rows: number }>(app, 'importCsv')
+  const createDatabase = useCall<{ id: string }>('createDatabase')
+  const propose = useCall<Proposal>('proposeDatabase')
+  const importCsv = useCall<{ id: string; rows: number }>('importCsv')
   const [description, setDescription] = useState('')
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [error, setError] = useState<string | null>(null)

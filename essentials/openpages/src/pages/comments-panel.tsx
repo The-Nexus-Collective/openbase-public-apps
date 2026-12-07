@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Conversation, EmptyState, SegmentedControl, Select, Stack, type ConversationMessage } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { CommentsResult, RowResult } from '../../server/index'
 import { fill, type Strings } from '../i18n'
 import { useCommentMentions } from './comment-mentions'
@@ -58,16 +59,16 @@ export function CommentsPanel(props: {
     setAbout(props.aboutProperty.property)
     setTab('open')
   }, [props.aboutProperty?.at])
-  const row = useReadAction<RowResult>(app, 'row', props.row ? { page: props.page } : null, { collections: ['pages'] })
+  const row = useReadAction<RowResult>(app, 'row', props.row ? { page: props.page } : null, { collections: ['pages'], touches: (c) => c.id === props.page })
   const properties = row.data?.row?.properties ?? []
   const propertyName = (id: string | null) => (id ? (properties.find((p) => p.id === id)?.name ?? null) : null)
   const people = usePeople(app)
-  const add = useAction(app, 'addComment')
-  const edit = useAction(app, 'editComment')
-  const remove = useAction(app, 'removeComment')
-  const resolve = useAction(app, 'resolveThread')
-  const react = useAction(app, 'reactToComment')
-  const mark = useAction(app, 'setThreadState')
+  const add = useCall('addComment')
+  const edit = useCall('editComment')
+  const remove = useCall('removeComment')
+  const resolve = useCall('resolveThread')
+  const react = useCall('reactToComment')
+  const mark = useCall('setThreadState')
 
   const replies = new Map<string, Comment[]>()
   for (const c of comments) if (c.thread) replies.set(c.thread, [...(replies.get(c.thread) ?? []), c])

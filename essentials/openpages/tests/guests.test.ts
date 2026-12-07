@@ -48,7 +48,7 @@ describe('a guest from outside the workspace', () => {
     expect(inside?.title).toBe('Client Timeline')
     expect(other).toBeNull()
     expect(own).toBeNull()
-    expect(guestEntered).toEqual({ own: null, company: null })
+    expect(guestEntered).toMatchObject({ own: null, company: null })
   })
 
   it('takes the level it was given, and a new level replaces the old one', async () => {

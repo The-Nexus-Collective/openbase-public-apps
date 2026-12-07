@@ -2111,9 +2111,9 @@
       "effect": "write",
       "description": "Sets or clears the template row new rows of a database start from."
     },
-    "syncedBlocks": {
+    "pageSide": {
       "effect": "read",
-      "description": "The blocks a page shows from other pages, as they stand in their pages; missing where the person may not read the source."
+      "description": "What sits beside a page: the blocks it shows from other pages, as they stand in their pages and missing where the person may not read the source; which of its blocks other pages show; the suggestions waiting on it; who else opened it lately."
     },
     "exportPages": {
       "effect": "read",
@@ -2853,7 +2853,7 @@
       "id": "R61",
       "text": "A synced block shows a block of another page as it stands there, only to people who may read that page; to anyone else it is missing, the same as a block that is gone.",
       "enforcedBy": [
-        "syncedBlocks"
+        "pageSide"
       ]
     },
     {
@@ -4443,7 +4443,7 @@
       "id": "S134",
       "rule": "R61",
       "covers": [
-        "syncedBlocks"
+        "pageSide"
       ],
       "expect": "allowed",
       "given": "a page showing a block of someone's private page",

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FileRef, FileVersion } from '@openbase/app-sdk'
-import { useAction, useClient, useMe, usePeople, usePresence, useReadAction } from '@openbase/app-sdk/react'
+import { useClient, useMe, usePeople, usePresence, useReadAction } from '@openbase/app-sdk/react'
 import {
   Avatar,
   Badge,
@@ -46,12 +46,14 @@ import {
   type CanvasViewPlace,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { CommentsResult, PageBasicsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
+import { useCall } from '../call'
+import type { CommentsResult, PageBasicsResult, PageHistoryResult, PageSideResult, PagesResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import { countMarkdown } from '../../shared/blocks/count'
 import type { EditorMessage, EditorProps, MentionAnswer } from '../canvas/editor'
 import { useSuggesting } from './suggesting'
 import { useEditorExtras } from './editor-extras'
-import { needsOf, othersVisiting, type Needs } from './page-reads'
+import { needsOf, othersVisiting, personMentions, type Needs } from './page-reads'
+import { aboutDatabases, aboutPages, pageViewTouches, templateTouches, text as recordText, treeTouches, useLiveRead } from '../live-touches'
 import type { LinkCard } from '../canvas/link-cards'
 import type { CloudCard } from '../canvas/cloud-file'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
@@ -80,7 +82,7 @@ import { SourcedDatabase } from './data-sources'
 import { holderOf, LinkViewDialog, placedLinked } from './linked-view'
 import { NewDatabaseDialog } from './new-database'
 import { PageReader } from './page-reader'
-import { fileName, pack, printable, withComments, withoutFiles, type ExportComment, type ExportFormat } from '../exporting'
+import type { ExportComment, ExportFormat } from '../exporting'
 import { renderDiagram } from '../canvas/mermaid'
 import { useNotionImport } from '../import-notion'
 import type { Exported } from '../../server/exporting'
@@ -88,7 +90,7 @@ import type { PdfExport, PdfSize } from '../../server/pdf'
 import { isNoAccess, NoAccess } from './no-access'
 import { useBatched } from './batched'
 
-const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites', 'follows'] as const
+const WATCHED = ['pages', 'revisions', 'links', 'assets', 'follows'] as const
 const PRESENCE_SHOWN = 5
 const SHOWS = ['expanded', 'popover', 'off'] as const
 const TOP_HEIGHT = 360
@@ -110,6 +112,7 @@ type Copying = { title: string; children: boolean }
 type BlockMove = { block: string; blocks: unknown[]; to: string | null; query: string }
 type Exporting = { format: ExportFormat; children: boolean; size: PdfSize; scale: number; files: boolean; comments: boolean }
 const COMMENTED_PAGES = 50
+const COMMENTS_AT_ONCE = 8
 type InviteLevel = 'full' | 'edit' | 'comment' | 'view'
 type InviteMention = { key: string; emails: string; level: InviteLevel; message: string; place: 'page' | 'workspace' }
 
@@ -139,7 +142,7 @@ export function moveTargets(nodes: TreeResult['nodes'], from: string, t: Strings
   const top: TreeResult['nodes'] = []
   for (const n of nodes) {
     if (n.id === from || n.kind === 'database') continue
-    if (n.parent && known.has(n.parent)) inside.set(n.parent, [...(inside.get(n.parent) ?? []), n])
+    if (n.parent && known.has(n.parent)) inside.get(n.parent)?.push(n) ?? inside.set(n.parent, [n])
     else top.push(n)
   }
   const node = (n: TreeResult['nodes'][number]): TreeNode => ({
@@ -162,7 +165,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const navigate = useNavigate()
   const id = params.id ?? ''
   const askedThread = /[?&]thread=([A-Za-z0-9-]{1,64})/.exec(usePath())?.[1] ?? null
-  const view = useReadAction<PageViewResult>(app, 'pageView', id ? { id } : null, { collections: WATCHED })
+  const view = useLiveRead<PageViewResult>('pageView', id ? { id } : null, WATCHED, (data, c) => pageViewTouches(id, { slug: data.page.slug, pages: [...data.path.map((p) => p.id), ...data.backlinks.map((p) => p.id), ...Object.values(data.links).map((p) => p.id)] })(c))
   const [menus, setMenus] = useState(false)
   const [wanted, setWanted] = useState<{ page: string } & Needs>({ page: id, databases: false, dates: false })
   const written = needsOf(view.data?.page.id === id ? view.data.page.body : '')
@@ -170,58 +173,67 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const want = (need: keyof Needs) => setWanted((now) => ({ ...(now.page === id ? now : { databases: false, dates: false }), page: id, [need]: true }))
   const basics = useReadAction<PageBasicsResult>(app, 'pageBasics', id && !view.data ? { id } : null, { collections: [] }).data
   const customEmoji = useReadAction<{ emoji: CustomEmoji[] }>(app, 'customEmoji', {}, { collections: ['emoji'] })
-  const coverFromLink = useAction(app, 'coverFromLink')
-  const translate = useAction<{ id: string; mode: 'copy' | 'replace' }>(app, 'translatePage')
-  const turnIntoWiki = useAction(app, 'turnIntoWiki')
-  const setOwner = useAction(app, 'setPageOwner')
-  const verifyPage = useAction(app, 'verifyPage')
-  const unverifyPage = useAction(app, 'unverifyPage')
+  const coverFromLink = useCall('coverFromLink')
+  const translate = useCall<{ id: string; mode: 'copy' | 'replace' }>('translatePage')
+  const turnIntoWiki = useCall('turnIntoWiki')
+  const setOwner = useCall('setPageOwner')
+  const verifyPage = useCall('verifyPage')
+  const unverifyPage = useCall('unverifyPage')
   const [translating, setTranslating] = useState<Translating | null>(null)
   const [undo, setUndo] = useState(0)
   const [versionsOpen, setVersionsOpen] = useState<{ start: string | null } | null>(null)
-  const edit = useAction(app, 'editPage')
-  const archive = useAction(app, 'archivePage')
-  const revert = useAction(app, 'revertPage')
-  const loadRevision = useAction<RevisionResult>(app, 'revision')
-  const share = useAction(app, 'sharePage')
-  const hideInSearch = useAction(app, 'setHideInSearch')
-  const requestEdit = useAction(app, 'requestEditAccess')
-  const setAccess = useAction(app, 'setSpaceAccess')
-  const turnIntoSpace = useAction<{ id: string }>(app, 'turnIntoSpace')
+  const edit = useCall('editPage')
+  const archive = useCall('archivePage')
+  const revert = useCall('revertPage')
+  const loadRevision = useCall<RevisionResult>('revision')
+  const share = useCall('sharePage')
+  const hideInSearch = useCall('setHideInSearch')
+  const requestEdit = useCall('requestEditAccess')
+  const setAccess = useCall('setSpaceAccess')
+  const turnIntoSpace = useCall<{ id: string }>('turnIntoSpace')
   const [spaceSettings, setSpaceSettings] = useState<string | null>(null)
-  const setInherit = useAction<PageViewResult['sharing']>(app, 'setInherit')
-  const invite = useAction<PageViewResult['sharing'] & { invited: { id: string; name: string; guest: boolean } }>(app, 'inviteToPage')
+  const setInherit = useCall<PageViewResult['sharing']>('setInherit')
+  const invite = useCall<PageViewResult['sharing'] & { invited: { id: string; name: string; guest: boolean } }>('inviteToPage')
   const [sharingHelp, setSharingHelp] = useState(false)
-  const rename = useAction(app, 'renamePage')
-  const restore = useAction(app, 'restorePage')
-  const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
-  const createPage = useAction<{ id: string; slug: string }>(app, 'createPage')
-  const placePages = useAction(app, 'placePages')
-  const addComment = useAction(app, 'addComment')
-  const reactToWords = useAction(app, 'reactToWords')
-  const reactToComment = useAction(app, 'reactToComment')
-  const importPage = useAction<{ id: string }>(app, 'importPage')
-  const setLook = useAction(app, 'setPageLook')
-  const setOptions = useAction(app, 'setPageOptions')
-  const duplicate = useAction<{ id: string }>(app, 'duplicatePage')
-  const favorite = useAction(app, 'favorite')
-  const move = useAction(app, 'movePage')
-  const moveBlocks = useAction<{ page: string }>(app, 'moveBlocks')
-  const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
-  const reminders = useReadAction<{ reminders: { mention: string; remind: string; due: boolean }[] }>(app, 'reminders', id && wants.dates ? { page: id } : null, { collections: ['reminders'] })
-  const setReminder = useAction(app, 'setReminder')
-  const previews = useReadAction<{ databases: InlineDatabase[] }>(app, 'databasePreviews', id && wants.databases ? { page: id } : null, { collections: ['pages', 'cells', 'views'] })
+  const rename = useCall('renamePage')
+  const restore = useCall('restorePage')
+  const createDatabase = useCall<{ id: string }>('createDatabase')
+  const createPage = useCall<{ id: string; slug: string }>('createPage')
+  const placePages = useCall('placePages')
+  const addComment = useCall('addComment')
+  const reactToWords = useCall('reactToWords')
+  const reactToComment = useCall('reactToComment')
+  const importPage = useCall<{ id: string }>('importPage')
+  const setLook = useCall('setPageLook')
+  const setOptions = useCall('setPageOptions')
+  const duplicate = useCall<{ id: string }>('duplicatePage')
+  const favorite = useCall('favorite')
+  const move = useCall('movePage')
+  const moveBlocks = useCall<{ page: string }>('moveBlocks')
+  const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'], touches: aboutPages([id]) })
+  const reminders = useReadAction<{ reminders: { mention: string; remind: string; due: boolean }[] }>(app, 'reminders', id && wants.dates ? { page: id } : null, { collections: ['reminders'], touches: aboutPages([id]) })
+  const setReminder = useCall('setReminder')
+  const [seen, setSeen] = useState<{ page: string; databases: string[]; linked: string[] }>({ page: id, databases: [], linked: [] })
+  const seenHere = seen.page === id ? seen : { databases: [], linked: [] }
+  const seeDatabases = (databases: string[], linked: string[]) =>
+    setSeen((now) => {
+      const base = now.page === id ? now : { page: id, databases: [], linked: [] }
+      const more = (have: string[], add: string[]) => [...new Set([...have, ...add])].slice(0, 50)
+      return { page: id, databases: more(base.databases, databases), linked: more(base.linked, linked) }
+    })
+  const previews = useLiveRead<{ databases: InlineDatabase[] }>('databasePreviews', id && wants.databases ? { page: id, ...(seenHere.databases.length ? { databases: seenHere.databases } : {}), ...(seenHere.linked.length ? { linked: seenHere.linked } : {}) } : null, ['pages', 'cells', 'views'], (data, c) => (c.collection === 'pages' && recordText(c.record, 'parent') === id) || aboutDatabases(data.databases.map((d) => d.id))(c))
   const latest = useRef({ previews, reminders })
   latest.current = { previews, reminders }
   const [needed, setNeeded] = useState<{ page: string; block: string }[]>([])
-  const synced = useReadAction<{ synced: SyncedView[] }>(app, 'syncedBlocks', id ? { page: id, extra: needed } : null, { collections: ['pages'] })
-  const templates = useReadAction<{ templates: (TemplateChoice & { space: string | null })[] }>(app, 'templates', menus ? {} : null, { collections: ['pages'] })
-  const fromTemplate = useAction<{ id: string }>(app, 'fromTemplate')
-  const fromStarter = useAction<{ id: string }>(app, 'fromStarter')
-  const setTemplate = useAction(app, 'setTemplate')
-  const exportPages = useAction<Exported>(app, 'exportPages')
-  const exportPdf = useAction<PdfExport>(app, 'exportPdf')
-  const pageComments = useAction<{ comments: ExportComment[] }>(app, 'comments')
+  const side = useLiveRead<PageSideResult>('pageSide', id ? { page: id, extra: needed } : null, ['pages', 'suggestions', 'pageViews'], (data, c) =>
+    c.collection === 'pageViews' ? othersVisiting(id, myId)(c) : c.id === id || aboutPages([id, ...data.synced.map((v) => v.page)])(c),
+  )
+  const templates = useLiveRead<{ templates: (TemplateChoice & { space: string | null })[] }>('templates', menus ? {} : null, ['pages'], (data, c) => templateTouches(data.templates)(c))
+  const fromTemplate = useCall<{ id: string }>('fromTemplate')
+  const fromStarter = useCall<{ id: string }>('fromStarter')
+  const setTemplate = useCall('setTemplate')
+  const exportPages = useCall<Exported>('exportPages')
+  const exportPdf = useCall<PdfExport>('exportPdf')
   const [printing, setPrinting] = useState<{ id: string; name: string } | null>(null)
   const printed = useReadAction<PdfExport>(app, 'pdfExport', printing ? { id: printing.id } : null, { collections: ['pdfExports'] })
   const notion = useNotionImport()
@@ -238,23 +250,23 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const openView = dbView.page === id && dbView.view ? dbView.view : (params.block ?? null)
   const [linking, setLinking] = useState<string | null>(null)
   const [newDb, setNewDb] = useState<{ block: string | null } | null>(null)
-  const linkView = useAction(app, 'createView')
+  const linkView = useCall('createView')
   const quickDatabase = useQuickDatabase(t, id, async (made) => {
     await latest.current.previews.refresh().catch(() => null)
     setMade(made)
   }, (block) => setFailed((now) => [...now, block]))
-  const followPage = useAction(app, 'follow')
+  const followPage = useCall('follow')
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const [aboutProperty, setAboutProperty] = useState<{ property: string; at: number } | null>(null)
   const [thread, setThread] = useState<string | null>(null)
   const [focus, setFocus] = useState<{ block: string; at: number } | null>(null)
-  const members = usePeople(app)
   const presence = usePresence(app, id ? { collection: 'pages', id } : null)
+  const members = usePeople(app, menus ? {} : { ids: [...new Set([...personMentions(view.data?.page.body ?? ''), ...(view.data?.edited?.by ? [view.data.edited.by] : []), ...presence.here, ...(side.data?.visitors ?? []).map((v) => v.person)])] })
   const myId = useMe(app).user?.id ?? null
   const [madeLink, setMadeLink] = useState<string | null>(null)
   const [linkLevel, setLinkLevel] = useState<LinkLevel>('read')
-  const createLink = useAction<{ url: string }>(app, 'createShareLink')
-  const revokeLink = useAction(app, 'revokeShareLink')
+  const createLink = useCall<{ url: string }>('createShareLink')
+  const revokeLink = useCall('revokeShareLink')
   const [links, setLinks] = useState<ShareLinkRow[] | null>(null)
   const { dialog, confirm } = useConfirm(t)
   const [draft, setDraft] = useState<{ title: string; summary: string; body: string } | null>(null)
@@ -269,6 +281,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [inviteMention, setInviteMention] = useState<InviteMention | null>(null)
   const [movedBlocks, setMovedBlocks] = useState<{ blocks: string[]; at: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
+  const pastOf = useReadAction<PageHistoryResult>(app, 'pageHistory', id && (panel === 'details' || panel === 'history') ? { page: id } : null, { collections: ['revisions', 'attachments'], touches: aboutPages([id]) })
   const [rowTab, setRowTab] = useState<{ page: string; tab: string } | null>(null)
   const [findAsk, setFindAsk] = useState(0)
   const [presentAsk, setPresentAsk] = useState(0)
@@ -277,15 +290,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const client = useClient(app)
   const shell = useShellContext()
   const phone = shell.formFactor === 'phone'
-  const open = useAction(app, 'openPage')
-  const addToBrain = useAction<{ status: 'added' | 'none' }>(app, 'addToBrain')
-  const attach = useAction<{ id: string }>(app, 'attachAsset')
-  const previewLink = useAction<LinkCard>(app, 'previewLink')
+  const open = useCall('openPage')
+  const addToBrain = useCall<{ status: 'added' | 'none' }>('addToBrain')
+  const attach = useCall<{ id: string }>('attachAsset')
+  const previewLink = useCall<LinkCard>('previewLink')
   const [cards, setCards] = useState<LinkCard[]>([])
   const [cloudFiles, setCloudFiles] = useState<CloudCard[]>([])
   const askedCloud = useRef(new Set<string>())
   const askedCards = useRef(new Set<string>())
-  const treeRead = useReadAction<TreeResult>(app, 'tree', {}, { collections: ['pages', 'views'] })
+  const favorites = useLiveRead<PagesResult>('favorites', {}, ['favorites', 'pages'], (data, c) => c.collection === 'favorites' || aboutPages(data.pages.map((p) => p.id))(c))
+  const treeRead = useLiveRead<TreeResult>('tree', {}, ['pages', 'views'], (data, c) => treeTouches(data.nodes)(c))
   const tree = treeRead.data
   const [versions, setVersions] = useState<FileVersion[] | null>(null)
   const [restoring, setRestoring] = useState<{ page: string; file: FileRef; at: number } | null>(null)
@@ -299,9 +313,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const reads = !data || data.page.kind === 'space' || data.page.kind === 'database' || data.page.status !== 'active'
   const content = data?.page.content ?? null
   const writes = (data?.access ?? (basics?.id === id ? basics.access : null))?.write === true
-  const visitors = useReadAction<{ people: { person: string; at: string }[] }>(app, 'pageVisitors', id && writes ? { page: id } : null, { collections: ['pageViews'], touches: othersVisiting(id, myId) })
-  const suggesting = useSuggesting(id, data?.page ?? null, data?.access ?? null, myId)
-  const extras = useEditorExtras(id, data?.page ?? null, menus)
+  const suggesting = useSuggesting(data?.page ?? null, data?.access ?? null, myId, { data: side.data, refresh: side.refresh })
+  const extras = useEditorExtras(data?.page ?? null, menus, { data: side.data, refresh: side.refresh })
   const assets = data?.assets
   const assetIds = (assets ?? []).map((a) => a.id).join()
   const nodes = tree?.nodes ?? []
@@ -400,9 +413,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   useEffect(() => {
     madeNow.delete(id)
   }, [id])
+  const pageChoices = useMemo(() => nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, slug: n.slug, title: n.title, icon: n.icon })), [nodes, id])
+  const peopleChoices = useMemo(() => members.people.map((p) => ({ id: p.id, name: p.name })), [members.people])
   const editorProps = useMemo<EditorProps>(
     () => ({
-      pages: nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, slug: n.slug, title: n.title, icon: n.icon })),
+      pages: pageChoices,
       restore: asked ? { file: asked.file.id, at: asked.at } : null,
       head: { title: known?.title ?? '', icon: shownLook?.icon ?? null, iconImage: shownLook?.iconImage?.id ?? null, cover: shownLook?.cover?.id ?? null, coverY: shownLook?.coverY ?? null, emoji: (customEmoji.data?.emoji ?? []).map((e) => ({ id: e.id, name: e.name, file: e.file.id })), mayChange: writes && known?.locked === false, fresh: justMade },
       undo,
@@ -420,14 +435,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       unplaced: writes ? data?.children.filter((c) => c.unplaced).map((c) => ({ id: c.id, title: c.title })) : [],
       failed,
       aiInsert,
-      people: members.people.map((p) => ({ id: p.id, name: p.name })),
+      people: peopleChoices,
       reminders: reminders.data?.reminders ?? [],
       threads: threadCounts(comments.data?.comments ?? []),
       wordReactions: (comments.data?.onWords ?? []).map((w) => ({ id: w.id, block: w.block, quote: { quote: w.quote ?? '', at: w.offset, endBlock: w.endBlock, endQuote: w.endQuote, span: w.span }, reactions: w.reactions.map(({ emoji, count, mine }) => ({ emoji, count, mine })) })),
       focus,
       moved: movedBlocks,
       page: id,
-      synced: synced.data?.synced ?? [],
+      synced: (side.data?.synced ?? []) as SyncedView[],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
       cards,
       cloudFiles,
@@ -437,7 +452,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       ...extras.props,
       trail: data ? [...data.path, { id: data.page.id, title: data.page.title }].map((p) => ({ id: p.id, title: p.title, icon: nodes.find((n) => n.id === p.id)?.icon ?? null })) : [],
     }),
-    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, known?.title, shownLook?.icon, shownLook?.iconImage?.id, shownLook?.cover?.id, writes, justMade, known?.fullWidth, known?.smallText, known?.font, known?.floatingToc, known?.inlineComments, known?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, shownLook?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor, extras.props],
+    [data?.path, data?.page.id, data?.page.title, side.data, templates.data, pageChoices, id, asked, known?.title, shownLook?.icon, shownLook?.iconImage?.id, shownLook?.cover?.id, writes, justMade, known?.fullWidth, known?.smallText, known?.font, known?.floatingToc, known?.inlineComments, known?.locked, previews.data, made, turned, data?.children, failed, aiInsert, peopleChoices, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, shownLook?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor, extras.props],
   )
   const emojiFiles = (customEmoji.data?.emoji ?? []).map((e) => e.file)
   const editorFiles = useMemo(() => [...(assets ?? []), ...emojiFiles, ...(asked ? [asked.file] : [])], [assetIds, asked, emojiFiles.map((f) => f.id).join()])
@@ -473,7 +488,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const onEarly = (message: EditorMessage) => {
     if (message.type === 'menus') return setMenus(true)
-    if (message.type === 'databases') return want('databases')
+    if (message.type === 'databases') {
+      seeDatabases(message.databases ?? [], message.linked ?? [])
+      return want('databases')
+    }
     earlyMessages.current.push({ page: id, message })
   }
 
@@ -481,8 +499,17 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     const early = !view.error && basicsHere && basicsHere.status === 'active' && basicsHere.kind !== 'space' && basicsHere.kind !== 'database' ? basicsHere.content : null
     if (early && pinned.current?.page !== id) pinned.current = { page: id, file: early, fresh }
     const opening = early && pinned.current?.page === id ? pinned.current.file : null
+    const database = !view.error && basicsHere?.status === 'active' && basicsHere.kind === 'database' ? basicsHere.id : null
+    const earlyRun = async (call: () => Promise<unknown>, done?: string) => {
+      try {
+        await call()
+        if (done) void notify(done)
+      } catch (err) {
+        void notify(errorText(err, t))
+      }
+    }
     return (
-      <Page title={t.page} width={opening ? 'full' : undefined} actions={opening ? <></> : undefined}>
+      <Page title={t.page} width={opening || database ? 'full' : undefined} actions={opening ? <></> : undefined}>
         <QuickFind />
         {view.error && id && isNoAccess(view.error) ? <NoAccess page={id} /> : view.error ? <Banner tone="danger">{errorText(view.error, t)}</Banner> : null}
         {opening ? (
@@ -501,12 +528,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             onOpened={(opened) => setWritable(opened.writable)}
           />
         ) : null}
+        {database ? <SourcedDatabase database={database} run={earlyRun} viewId={openView} onViewId={(to) => setDbView({ page: database, view: to })} onTabs={setTabs} /> : null}
       </Page>
     )
   }
   const active = page.status === 'active'
+  const favored = (favorites.data?.pages ?? []).some((p) => p.id === page.id)
   const others = presence.here.filter((p) => p !== myId)
-  const lately = (visitors.data?.people ?? []).filter((v) => !others.includes(v.person))
+  const lately = (side.data?.visitors ?? []).filter((v) => !others.includes(v.person))
   const lockedHere = page.locked && unlockedFor !== page.id
   const lockable = active && page.kind !== 'space' && page.kind !== 'database'
   const space = page.kind === 'space'
@@ -552,7 +581,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const onEditor = (message: EditorMessage) => {
     if (message.type === 'menus') return setMenus(true)
-    if (message.type === 'databases') return want('databases')
+    if (message.type === 'databases') {
+      seeDatabases(message.databases ?? [], message.linked ?? [])
+      return want('databases')
+    }
     if (message.type === 'createDatabase' || message.type === 'linkView' || message.type === 'tableToDatabase') want('databases')
     if (message.type === 'setReminder') want('dates')
     if (suggesting.message(message)) return
@@ -762,15 +794,21 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }
 
   const shaped = async (exported: Exported, choice: Exporting): Promise<Exported> => {
+    const { withComments, withoutFiles } = await import('../exporting')
     const bare = choice.files ? exported : withoutFiles(exported)
     if (!choice.comments) return bare
-    const found = new Map<string, ExportComment[]>()
-    for (const p of bare.pages.slice(0, COMMENTED_PAGES)) found.set(p.id, (await pageComments.run({ page: p.id }).catch(() => ({ comments: [] }))).comments)
-    return withComments(bare, found, { heading: t.comments, someone: t.someone, name: (id) => members.name(id), date })
+    const pages = bare.pages.slice(0, COMMENTED_PAGES)
+    const read: { comments: ExportComment[] }[] = []
+    for (let i = 0; i < pages.length; i += COMMENTS_AT_ONCE) read.push(...(await Promise.all(pages.slice(i, i + COMMENTS_AT_ONCE).map((p) => client.action<{ comments: ExportComment[] }>('comments', { page: p.id }).catch(() => ({ comments: [] }))))))
+    const found = new Map<string, ExportComment[]>(pages.map((p, i) => [p.id, read[i]!.comments]))
+    const authors = [...new Set([...found.values()].flat().flatMap((c) => (c.author ? [c.author] : [])))]
+    const named = new Map((authors.length ? await client.people({ ids: authors }).catch(() => []) : []).map((p) => [p.id, p.name]))
+    return withComments(bare, found, { heading: t.comments, someone: t.someone, name: (id) => named.get(id) ?? members.name(id), date })
   }
 
   const startPdf = async (choice: Exporting) => {
     const exported = await shaped(await exportPages.run({ page: page.id, children: choice.children, fileIds: true }), choice)
+    const { fileName, printable } = await import('../exporting')
     const doc = await printable(exported, (source) => renderDiagram(source, false))
     const name = fileName(page.title)
     const source = await client.files.upload(new Blob([doc.html], { type: 'text/html' }), { collection: 'pdfExports', field: 'source', name: `${name}.html` })
@@ -788,6 +826,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         return
       }
       const exported = await shaped(await exportPages.run({ page: page.id, children: exporting.children }), exporting)
+      const { pack } = await import('../exporting')
       const packed = await pack(exported, exporting.format, async (file) => new Uint8Array(await (await client.files.download(file)).arrayBuffer()), (source) => renderDiagram(source, false))
       const target = await saveFileDialog({ name: packed.name, title: t.exportTitle })
       if (!target) return
@@ -1195,9 +1234,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       )}
       {space ? null : (
         <Section title={t.attachments}>
-          {data.attachments.length ? (
+          {pastOf.data?.attachments.length ? (
             <Stack>
-              {data.attachments.map((a) => (
+              {pastOf.data.attachments.map((a) => (
                 <FileLink key={a.id} file={{ id: a.file, name: a.name, size: 0, contentType: 'application/octet-stream' }} label={a.name} />
               ))}
             </Stack>
@@ -1236,9 +1275,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         </Section>
       ) : null}
       <Section title={t.history}>
-        {data.revisions.length ? (
+        {pastOf.data?.revisions.length ? (
           <List>
-            {data.revisions.map((r) => (
+            {pastOf.data.revisions.map((r) => (
               <ListItem
                 key={r.id}
                 icon="history"
@@ -1333,7 +1372,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           ))}
         </Stack>
       ) : null}
-      <Toggle icon="star" label={data.favorite ? t.unfavorite : t.favorite} pressed={data.favorite} onChange={(on) => void run(() => favorite.run({ page: page.id, on }))} />
+      <Toggle icon="star" label={favored ? t.unfavorite : t.favorite} pressed={favored} onChange={(on) => void run(async () => {
+        await favorite.run({ page: page.id, on })
+        await favorites.refresh()
+      })} />
       {active ? <Menu icon="bell" tooltip={t.notifyMe} variant={data.following ? 'secondary' : 'ghost'} items={notifyItems} onSelect={more} /> : null}
       <Menu label={t.more} items={pageMenu} onSelect={more} search={t.searchActions} footer={space ? undefined : pageFooter} />
     </>

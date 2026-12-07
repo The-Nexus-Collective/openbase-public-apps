@@ -345,28 +345,32 @@ export function mentionedIn(body: string): string[] {
 
 export async function tellMentioned(ctx: Ctx, page: PageState, by: string | null): Promise<string[]> {
   if (page.status !== 'active') return []
-  await tellTeams(ctx, page, by)
   const named = mentionedIn(page.body)
     .filter((p) => p !== by)
     .slice(0, MENTIONS_READ)
-  if (!named.length) return []
   const col = ctx.db.collection('mentions')
-  const told = new Set<string>()
-  for (const part of chunks(named, BATCH)) {
-    for (const row of await col.list({ where: { page: page.id, person: { in: part } }, limit: BATCH })) told.add(row.person as string)
-  }
+  const [, listed, name] = await Promise.all([
+    tellTeams(ctx, page, by),
+    Promise.all(chunks(named, BATCH).map((part) => col.list({ where: { page: page.id, person: { in: part } }, limit: BATCH }))),
+    named.length ? nameOf(ctx, by) : null,
+  ])
+  if (!named.length) return []
+  const told = new Set(listed.flat().map((row) => row.person as string))
   const fresh = named.filter((p) => !told.has(p))
   const members = (await Promise.all(fresh.map(async (p) => ((await isPerson(ctx, p)) ? p : null)))).filter((p): p is string => p !== null).slice(0, MENTIONS_TOLD)
-  const to: string[] = []
-  for (const person of members) {
-    const made = await col.insert({ page: page.id, person }).catch((err) => {
-      if (isConflict(err)) return null
-      throw err
-    })
-    if (made) to.push(person)
-  }
+  const made = await Promise.all(
+    members.map((person) =>
+      col.insert({ page: page.id, person }).then(
+        () => person,
+        (err: unknown) => {
+          if (isConflict(err)) return null
+          throw err
+        },
+      ),
+    ),
+  )
+  const to = made.filter((p): p is string => p !== null)
   if (!to.length) return []
-  const name = await nameOf(ctx, by)
   await ctx.notify({
     to,
     record: { collection: 'pages', id: page.id },
@@ -388,10 +392,8 @@ async function followedPages(ctx: Ctx): Promise<PageState[]> {
   const out: PageState[] = []
   for (let offset = 0; offset < UPDATES_FOLLOWS && out.length < UPDATES_PAGES; offset += UPDATES_PAGES) {
     const rows = await ctx.db.collection('follows').list({ where: { person: ctx.user.id, on: true }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: UPDATES_PAGES, offset })
-    for (const part of chunks(rows, BATCH)) {
-      const pages = await pagesByIds(ctx, part.map((r) => r.page as string))
-      out.push(...pages.filter((p): p is PageState => p !== null && p.status === 'active'))
-    }
+    const pages = await pagesByIds(ctx, rows.map((r) => r.page as string))
+    out.push(...pages.filter((p): p is PageState => p !== null && p.status === 'active'))
     if (rows.length < UPDATES_PAGES) break
   }
   return out.slice(0, UPDATES_PAGES)
@@ -402,11 +404,15 @@ export async function updatesOf(ctx: Ctx): Promise<{ updates: Update[]; followin
   const byId = new Map(pages.map((p) => [p.id, { id: p.id, title: p.title, icon: p.icon }]))
   const me = ctx.user.id
   const out: Update[] = []
-  for (const ids of chunks([...byId.keys()], BATCH)) {
-    const [edits, comments] = await Promise.all([
-      ctx.db.collection('edits').list({ where: { page: { in: ids } }, orderBy: { field: 'at', direction: 'desc' }, limit: UPDATES_MAX * 2 }),
-      ctx.db.collection('comments').list({ where: { page: { in: ids } }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: UPDATES_MAX * 2 }),
-    ])
+  const read = await Promise.all(
+    chunks([...byId.keys()], BATCH).map((ids) =>
+      Promise.all([
+        ctx.db.collection('edits').list({ where: { page: { in: ids } }, orderBy: { field: 'at', direction: 'desc' }, limit: UPDATES_MAX * 2 }),
+        ctx.db.collection('comments').list({ where: { page: { in: ids } }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: UPDATES_MAX * 2 }),
+      ]),
+    ),
+  )
+  for (const [edits, comments] of read) {
     for (const e of edits) if (e.by !== me) out.push({ kind: 'change', id: e.id, page: byId.get(e.page as string)!, by: (e.by as string | null) ?? null, at: e.at as string })
     for (const c of comments) if (c.author !== me && c.onWords !== true) out.push({ kind: 'comment', id: c.id, page: byId.get(c.page as string)!, by: (c.author as string | null) ?? null, at: c.createdAt, text: String(c.text).slice(0, 300), thread: (c.thread as string | null) ?? null })
   }

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, EmptyState, List, ListItem, notify, PeopleField, Select, Stack, Switch, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { Strings } from '../i18n'
 import { errorText } from '../shared'
 
@@ -17,14 +18,14 @@ const ACCESS: Access[] = ['full', 'edit', 'comment', 'view', 'none']
 
 export function SpaceSettings({ t, space, onClose }: { t: Strings; space: string | null; onClose: () => void }) {
   const people = usePeople(app)
-  const data = useReadAction<Members>(app, 'spaceMembers', space ? { id: space } : null, { collections: ['spaceMembers', 'pages'] })
-  const setType = useAction(app, 'setSpaceType')
-  const setAccess = useAction(app, 'setSpaceAccess')
-  const setMember = useAction(app, 'setSpaceMember')
-  const leave = useAction(app, 'leaveSpace')
-  const join = useAction(app, 'joinSpace')
-  const rules = useReadAction<Rules>(app, 'spaceRules', space ? { id: space } : null, { collections: ['pages'] })
-  const setRules = useAction(app, 'setSpaceRules')
+  const data = useReadAction<Members>(app, 'spaceMembers', space ? { id: space } : null, { collections: ['spaceMembers', 'pages'], touches: (c) => c.id === space || !c.record || c.record.space === space })
+  const setType = useCall('setSpaceType')
+  const setAccess = useCall('setSpaceAccess')
+  const setMember = useCall('setSpaceMember')
+  const leave = useCall('leaveSpace')
+  const join = useCall('joinSpace')
+  const rules = useReadAction<Rules>(app, 'spaceRules', space ? { id: space } : null, { collections: ['pages'], touches: (c) => c.id === space })
+  const setRules = useCall('setSpaceRules')
   const [adding, setAdding] = useState<string[]>([])
   const [role, setRole] = useState<Role>('member')
 

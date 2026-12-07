@@ -51,6 +51,37 @@ describe('rows past the first window', () => {
     const result = await scan({ inMemory: true, scanMax: 8, read: async (offset, limit) => ({ read: ROWS.slice(offset, offset + limit).length, kept: ROWS.slice(offset, offset + limit) }) })
     expect(result).toMatchObject({ matching: 8, truncated: true })
   })
+
+  it('asks for the rest of the window and the count together once the first page is full', async () => {
+    let open = 0
+    let most = 0
+    let done = 0
+    let doneWhenCounted = -1
+    const result = await scan({
+      window: 12,
+      read: async (offset, limit) => {
+        open += 1
+        most = Math.max(most, open)
+        await Promise.resolve()
+        open -= 1
+        done += 1
+        const batch = ROWS.slice(offset, offset + limit)
+        return { read: batch.length, kept: batch }
+      },
+      count: async () => {
+        doneWhenCounted = done
+        return ROWS.length
+      },
+    })
+    expect(result).toMatchObject({ rows: ROWS.slice(0, 12), matching: 23, more: true })
+    expect(most).toBe(2)
+    expect(doneWhenCounted).toBe(1)
+  })
+
+  it('stops at the first short page of a wave', async () => {
+    const result = await scan({ window: 40, keep: (n) => n < 10 })
+    expect(result).toMatchObject({ rows: ROWS.slice(0, 10), matching: 10, more: false })
+  })
 })
 
 const employee = as('employee')

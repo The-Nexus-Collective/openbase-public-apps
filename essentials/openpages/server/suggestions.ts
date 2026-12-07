@@ -208,16 +208,6 @@ export const suggestBlockChangeAction = defineAction(
   async (input, ctx) => suggestBlockChange(ctx, { page: input.page, block: input.block, change: input.change }),
 )
 
-export const pendingSuggestionsAction = defineAction(
-  app,
-  {
-    description: 'The suggestions on a page that wait for someone who may edit it: the block, who suggested, the block as it was and as suggested, and for a whole block its `change` (moved, turned, added or removed).',
-    effect: 'read',
-    input: { page: f.ref('pages', { required: true }) },
-  },
-  async (input, ctx) => pendingSuggestions(ctx, input.page),
-)
-
 export const settleSuggestionsAction = defineAction(
   app,
   {

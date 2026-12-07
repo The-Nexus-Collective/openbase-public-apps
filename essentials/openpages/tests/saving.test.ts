@@ -44,7 +44,7 @@ class Relay {
   }
 }
 
-function member(relay: Relay, stored: string[], seed?: Uint8Array, shape: { id?: number; ready?: () => boolean; slow?: number } = {}) {
+function member(relay: Relay, stored: string[], seed?: Uint8Array, shape: { id?: number; ready?: () => boolean; slow?: number; changed?: () => void } = {}) {
   const doc = new Y.Doc()
   if (shape.id) doc.clientID = shape.id
   if (seed) Y.applyUpdate(doc, seed)
@@ -62,7 +62,7 @@ function member(relay: Relay, stored: string[], seed?: Uint8Array, shape: { id?:
       stored.push(new TextDecoder().decode(bytes))
       return true
     },
-    changed: () => {},
+    changed: () => shape.changed?.(),
   })
   line.open()
   return { doc, text, line, provider, saving }
@@ -86,6 +86,21 @@ describe('saving in a room', () => {
     await settle(12_000)
     return { relay, stored, a, b, c }
   }
+
+  it('tells the shell once that the text changed, and again only after a save caught up', async () => {
+    const relay = new Relay()
+    const stored: string[] = []
+    let told = 0
+    const a = member(relay, stored, undefined, { changed: () => told++ })
+    await settle(6_000)
+    for (const word of ['one', ' two', ' three']) a.text.insert(a.text.length, word)
+    expect(told).toBe(1)
+    await settle(6_000)
+    expect(stored.at(-1)).toBe('one two three')
+    a.text.insert(a.text.length, ' four')
+    a.text.insert(a.text.length, ' five')
+    expect(told).toBe(2)
+  })
 
   it('stores a change once, whoever made it', async () => {
     const { stored, a, b, c } = await three()

@@ -54,6 +54,18 @@ describe('relations limited to one page and showing linked properties', () => {
     const found = await employee.action<Choices>('relationChoices', { database: clients, browse: false, ids: [acme], properties: [city.id] })
     expect(found.rows).toEqual([expect.objectContaining({ id: acme, title: 'Acme', cells: ['Oslo'] })])
   })
+  it('gives the first rows to pick for each relation with the view, only to someone who may change the database', async () => {
+    const { deals, clients, acme, globex } = await linked()
+    await employee.action('sharePage', { id: deals, viewers: [people.colleague.id] })
+    const [mine, theirs, plain] = await Promise.all([
+      employee.action<{ relationChoices: Record<string, Choices> }>('queryView', { database: deals, choices: true }),
+      as('colleague').action<{ relationChoices: Record<string, Choices> }>('queryView', { database: deals, choices: true }),
+      employee.action<{ relationChoices: Record<string, Choices> }>('queryView', { database: deals }),
+    ])
+    expect(mine.relationChoices[clients]!.rows.map((r) => r.id).sort()).toEqual([acme, globex].sort())
+    expect(theirs.relationChoices).toEqual({})
+    expect(plain.relationChoices).toEqual({})
+  })
 })
 
 describe('URL property', () => {

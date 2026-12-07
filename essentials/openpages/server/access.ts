@@ -31,9 +31,8 @@ export async function designsDatabase(ctx: Ctx, database: PageState): Promise<bo
   if (ctx.user.app || ctx.user.role === 'visitor') return true
   const r = await ctx.db.collection('pages').get(database.id)
   if (!r) return false
-  const places = await placesOf(ctx, r)
   if (!(r.rowEditors ?? []).length && !(r.rowEditorTeams ?? []).length) return true
-  const me = await ctx.access.me()
+  const [places, me] = await Promise.all([placesOf(ctx, r), ctx.access.me()])
   if (places.some((p) => grantsDesign(p, me, p.id === r.id))) return true
   const space = places.find((p) => p.kind === 'space')
   if (!space || me.userId === null) return false

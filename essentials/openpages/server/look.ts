@@ -246,6 +246,12 @@ export async function visit(ctx: Ctx, id: string, now = Date.now()): Promise<voi
   await Promise.all([noted(), recordView(ctx, page, view.workspace && record.viewHistory !== false, view.row, now)])
 }
 
+export async function lastOpened(ctx: Ctx): Promise<string | null> {
+  const rows = await ctx.db.collection('visits').list({ where: { person: ctx.user.id }, orderBy: { field: 'at', direction: 'desc' }, limit: LISTED })
+  const pages = await pagesByIds(ctx, rows.map((r) => r.page))
+  return pages.find((page) => page?.status === 'active')?.id ?? null
+}
+
 export async function recentOf(ctx: Ctx): Promise<PageLink[]> {
   const rows = await ctx.db.collection('visits').list({ where: { person: ctx.user.id }, orderBy: { field: 'at', direction: 'desc' }, limit: VISITS_READ })
   const out: PageLink[] = []

@@ -5,9 +5,8 @@ type PageView = {
   page: { id: string; slug: string; title: string; status: string }
   backlinks: { slug: string }[]
   links: Record<string, { id: string; title: string; status: string }>
-  attachments: unknown[]
-  revisions: { number: number; kind: string; actorKind: string; actor: string | null }[]
 }
+type History = { attachments: unknown[]; revisions: { number: number; kind: string; actorKind: string; actor: string | null }[] }
 type Revision = { number: number; kind: string; title: string; summary: string; body: string }
 
 let place: string
@@ -27,8 +26,8 @@ describe('the actions behind the screens', () => {
   it('shows an earlier revision with its columns side by side', async () => {
     const page = await newPage('Floor Plan', '::::columns\n:::column\nNorth wing\n:::\n:::column\nSouth wing\n:::\n::::')
     await client.action('editPage', { id: page.id, body: 'One wing now.' })
-    const view = await client.action<PageView>('pageView', { id: page.id })
-    const before = await client.action<Revision>('revision', { page: page.id, number: view.revisions[0]!.number })
+    const past = await client.action<History>('pageHistory', { page: page.id })
+    const before = await client.action<Revision>('revision', { page: page.id, number: past.revisions[0]!.number })
     expect(before.body).toBe('::::columns\n:::column\nNorth wing\n:::\n:::column\nSouth wing\n:::\n::::')
   })
 
@@ -44,19 +43,21 @@ describe('the actions behind the screens', () => {
     ])
     await client.action('editPage', { id: page.id, body: '## Overview\n\nThe printer moved to the second floor.' })
 
-    const [view, first] = await Promise.all([
+    const [view, past, first] = await Promise.all([
       as('member').action<PageView>('pageView', { id: page.id }),
+      as('member').action<History>('pageHistory', { page: page.id }),
       client.action<Revision>('revision', { page: page.id, number: 2 }),
       expect(client.action('revision', { page: page.id, number: 99 })).rejects.toMatchObject({ status: expect.any(Number) }),
     ])
     expect(view.page).toMatchObject({ id: page.id, slug: 'print-room', status: 'active' })
     expect(view.links).toEqual({})
-    expect(view.revisions.map((r) => [r.number, r.kind])).toEqual([
+    expect(view).not.toHaveProperty('revisions')
+    expect(past.revisions.map((r) => [r.number, r.kind])).toEqual([
       [2, 'manual_edit'],
       [1, 'manual_edit'],
       [0, 'create'],
     ])
-    expect(view.revisions[0]).toMatchObject({ actorKind: 'user', actor: people.admin.id })
+    expect(past.revisions[0]).toMatchObject({ actorKind: 'user', actor: people.admin.id })
 
     expect(first).toMatchObject({ number: 2, kind: 'manual_edit', title: 'Print Room' })
     expect(first.body).toContain('[[boiler-room]]')
@@ -65,5 +66,16 @@ describe('the actions behind the screens', () => {
     const [restored, linked] = await Promise.all([client.action<PageView>('pageView', { id: page.id }), client.action<PageView>('pageView', { id: boiler.id })])
     expect(restored.links['boiler-room']).toMatchObject({ title: 'Boiler Room', status: 'active' })
     expect(linked.backlinks.map((b) => b.slug)).toContain('print-room')
+  })
+
+  it('names the pages the editor says the page links to, before its text is read out of the content', async () => {
+    const [shed, page] = await Promise.all([newPage('Bike Shed', 'Bikes go here.'), newPage('Parking', 'Cars go here.')])
+    const [given, saved] = await Promise.all([
+      client.action<PageView>('pageView', { id: page.id, links: [shed.slug, 'no-such-page-at-all'] }),
+      client.action<PageView>('pageView', { id: page.id }),
+      expect(client.action('pageView', { id: page.id, links: shed.slug })).resolves.toMatchObject({ links: {} }),
+    ])
+    expect(given.links).toEqual({ [shed.slug]: { id: shed.id, title: 'Bike Shed', status: 'active' } })
+    expect(saved.links).toEqual({})
   })
 })

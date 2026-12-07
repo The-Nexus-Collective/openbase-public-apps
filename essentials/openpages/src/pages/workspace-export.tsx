@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
+import { useClient, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, notify, Progress, saveFileDialog, Section, Select, Stack, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { Exported } from '../../server/exporting'
 import type { WorkspaceExport } from '../../server/workspace-export'
 import { renderDiagram } from '../canvas/mermaid'
-import { joinParts, pack } from '../exporting'
 import { fill, useDate, useStrings } from '../i18n'
 
 type Format = 'markdown' | 'html'
@@ -15,7 +15,7 @@ export function WorkspaceExportSection() {
   const date = useDate()
   const client = useClient(app)
   const state = useReadAction<WorkspaceExport | null>(app, 'workspaceExport', {}, { collections: ['workspaceExports', 'exportParts'] })
-  const start = useAction<WorkspaceExport>(app, 'exportWorkspace')
+  const start = useCall<WorkspaceExport>('exportWorkspace')
   const [format, setFormat] = useState<Format>('markdown')
   const [saving, setSaving] = useState(false)
   const last = state.data ?? null
@@ -35,6 +35,7 @@ export function WorkspaceExportSection() {
     try {
       const parts: Exported[] = []
       for (const id of done.parts) parts.push(JSON.parse(new TextDecoder().decode(await download(id))) as Exported)
+      const { joinParts, pack } = await import('../exporting')
       const packed = await pack(joinParts(parts), format, download, (source) => renderDiagram(source, false))
       const target = await saveFileDialog({ name: packed.name, title: t.exportWorkspaceTitle })
       if (!target) return

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FileRef, FileVersion } from '@openbase/app-sdk'
-import { useAction, useClient, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { useClient, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Button, Canvas, Dialog, EmptyState, List, ListItem, Menu, notify, Pane, Select, Split, Stack, Text, TextField, Toggle } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { useCall } from '../call'
 import type { PageVersion, VersionDiff } from '../../server/versions'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import { fill, useDate, useStrings } from '../i18n'
 import { errorText } from '../shared'
+import { aboutPages } from '../live-touches'
 
 export const VERSION_GROUPS = ['1m', '15m', '1h', 'bookmarks'] as const
 export type VersionGroup = (typeof VERSION_GROUPS)[number]
@@ -34,8 +36,8 @@ export function VersionHistory(props: { open: boolean; page: string; start: stri
   const t = useStrings()
   const date = useDate()
   const client = useClient(app)
-  const history = useReadAction<{ versions: PageVersion[] }>(app, 'versionHistory', props.open ? { page: props.page } : null, { collections: ['versionNames', 'pages'] })
-  const name = useAction(app, 'nameVersion')
+  const history = useReadAction<{ versions: PageVersion[] }>(app, 'versionHistory', props.open ? { page: props.page } : null, { collections: ['versionNames', 'pages'], touches: aboutPages([props.page]) })
+  const name = useCall('nameVersion')
   const [group, setGroup] = useState<VersionGroup>('15m')
   const [chosen, setChosen] = useState<string | null>(null)
   const [step, setStep] = useState(0)
@@ -47,7 +49,7 @@ export function VersionHistory(props: { open: boolean; page: string; start: stri
   const rows = useMemo(() => groupVersions(versions, group), [versions, group])
   const selected = chosen ?? props.start ?? rows[0]?.id ?? null
   const comparedTo = against && against !== selected ? against : null
-  const diff = useReadAction<VersionDiff>(app, 'versionDiff', props.open && selected ? { page: props.page, file: selected, ...(comparedTo ? { before: comparedTo } : {}) } : null, { collections: ['pages'] })
+  const diff = useReadAction<VersionDiff>(app, 'versionDiff', props.open && selected ? { page: props.page, file: selected, ...(comparedTo ? { before: comparedTo } : {}) } : null, { collections: ['pages'], touches: (c) => c.id === props.page })
   const people = usePeople(app, { ids: [...new Set(versions.map((v) => v.by).filter((b): b is string => Boolean(b)))] })
 
   useEffect(() => {

@@ -1,7 +1,8 @@
-import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, EmptyState, FileField, Grid, List, ListItem, Page, Section, Select, Stack, Stat, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import { useState } from 'react'
 import app, { SITE_ICON_TYPES } from '../../openbase.app'
+import { useCall } from '../call'
 import type { PublicPagesResult } from '../../server/index'
 import type { SiteState } from '../../server/site'
 import { fill, useDate, useStrings } from '../i18n'
@@ -16,17 +17,17 @@ export function PublishedAdminPage() {
   const people = usePeople(app)
   const overview = useReadAction<PublicPagesResult>(app, 'publicPages', {}, { collections: ['publications', 'published', 'forms', 'linkShares'] })
   const rules = useReadAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings', {}, { collections: ['settings'] })
-  const unpublish = useAction(app, 'unpublishPage')
-  const save = useAction(app, 'setPublishSettings')
+  const unpublish = useCall('unpublishPage')
+  const save = useCall('setPublishSettings')
   const exporting = useReadAction<{ membersExport: boolean; accessRequests: boolean; admin: boolean }>(app, 'exportSettings', {}, { collections: ['settings'] })
-  const saveExport = useAction(app, 'setExportSettings')
-  const saveRequests = useAction(app, 'setAccessRequests')
+  const saveExport = useCall('setExportSettings')
+  const saveRequests = useCall('setAccessRequests')
   const site = useReadAction<SiteState>(app, 'site', {}, { collections: ['site'] })
-  const setDomain = useAction(app, 'setSiteDomain')
-  const checkDomain = useAction(app, 'checkSiteDomain')
-  const saveSite = useAction(app, 'setSite')
-  const saveNav = useAction(app, 'setSiteNav')
-  const saveIcon = useAction(app, 'setSiteIcon')
+  const setDomain = useCall('setSiteDomain')
+  const checkDomain = useCall('checkSiteDomain')
+  const saveSite = useCall('setSite')
+  const saveNav = useCall('setSiteNav')
+  const saveIcon = useCall('setSiteIcon')
   const [link, setLink] = useState({ label: '', url: '' })
   const [domain, setDomainText] = useState('')
   const [banner, setBanner] = useState<{ text: string; link: string } | null>(null)

@@ -7,6 +7,7 @@ const SHARED = ['viewers', 'commenters', 'contributors', 'editors'] as const
 const TEAMS = ['viewerTeams', 'commenterTeams', 'contributorTeams', 'editorTeams'] as const
 const PAGE = 500
 const MAX_SPACES = 2000
+const IDS_IN = 50
 
 export type SpaceRow = { id: string; title: string; icon: string | null; description: string; access: SpaceAccess; people: number; teams: number; company: boolean; type: SpaceType; role: SpaceRole | null; manage: boolean; readable: boolean }
 
@@ -24,12 +25,20 @@ const accessOf = (r: { membersEdit?: boolean | null; membersContribute?: boolean
   r.membersEdit === true ? 'full' : r.membersContribute === true ? 'edit' : r.membersComment === true ? 'comment' : r.membersView === true ? 'view' : 'none'
 
 export async function spacesOf(ctx: Ctx): Promise<{ spaces: SpaceRow[]; admin: boolean; create: boolean; membersCreate: boolean }> {
-  const admin = (await ctx.access.me()).isAdmin
-  const rows = await every((offset) => ctx.db.collection('pages').list({ where: { kind: 'space', status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: PAGE, offset }))
-  const members = await every((offset) => ctx.db.collection('spaceMembers').list({ limit: PAGE, offset }))
+  const [me, rows, cards, [s], create] = await Promise.all([
+    ctx.access.me(),
+    every((offset) => ctx.db.collection('pages').list({ where: { kind: 'space', status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: PAGE, offset })),
+    every((offset) => ctx.db.collection('spaceCards').list({ limit: PAGE, offset })),
+    ctx.db.collection('settings').list({ limit: 1 }),
+    mayCreateSpaces(ctx),
+  ])
+  const admin = me.isAdmin
+  const shared = rows.filter((r) => (r.privateOf ?? []).length === 0)
+  const ids = shared.map((r) => r.id)
+  const parts = Array.from({ length: Math.ceil(ids.length / IDS_IN) }, (_, i) => ids.slice(i * IDS_IN, (i + 1) * IDS_IN))
+  const members = (await Promise.all(parts.map((part) => every((offset) => ctx.db.collection('spaceMembers').list({ where: { space: { in: part } }, limit: PAGE, offset }))))).flat()
   const roles = new Map(members.filter((m) => m.person === ctx.user.id).map((m) => [m.space, m.role]))
-  const spaces: SpaceRow[] = rows
-    .filter((r) => (r.privateOf ?? []).length === 0)
+  const spaces: SpaceRow[] = shared
     .map((r) => {
       const role = roles.get(r.id) ?? null
       return {
@@ -48,12 +57,11 @@ export async function spacesOf(ctx: Ctx): Promise<{ spaces: SpaceRow[]; admin: b
       }
     })
   const seen = new Set(spaces.map((s) => s.id))
-  for (const c of await every((offset) => ctx.db.collection('spaceCards').list({ limit: PAGE, offset }))) {
+  for (const c of cards) {
     if (seen.has(c.space)) continue
     spaces.push({ id: c.space, title: c.title, icon: c.icon ?? null, description: c.description ?? '', access: 'none', people: 0, teams: 0, company: false, type: c.open === true ? 'open' : 'closed', role: null, manage: false, readable: false })
   }
-  const [s] = await ctx.db.collection('settings').list({ limit: 1 })
-  return { spaces, admin, create: await mayCreateSpaces(ctx), membersCreate: s?.membersCreateSpaces === true }
+  return { spaces, admin, create, membersCreate: s?.membersCreateSpaces === true }
 }
 
 export async function describeSpace(ctx: Ctx, page: PageState, description: string): Promise<{ id: string; description: string }> {

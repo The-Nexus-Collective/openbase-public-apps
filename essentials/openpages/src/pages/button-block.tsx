@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, Stack, Text, TextField, notify, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
-import app, { type ButtonSpec } from '../../openbase.app'
+import { type ButtonSpec } from '../../openbase.app'
+import { useCall } from '../call'
 import type { TreeResult } from '../../server/index'
 import type { ButtonMessage, ButtonPress, ButtonProps } from '../canvas/action-button'
 import { localDay } from '../canvas/dates'
@@ -9,6 +9,7 @@ import { editorWordsFor } from '../canvas/words-editor'
 import { useStrings } from '../i18n'
 import { mailFailureText } from './automations'
 import { ButtonExtras, extrasDraft, extrasSpec, type ExtrasDraft } from './button-steps'
+import { treeTouches, useLiveRead } from '../live-touches'
 
 type Done = { mailFailed: string | null }
 
@@ -17,14 +18,14 @@ export function useButtonBlock(page: string) {
   const words = editorWordsFor(locale)
   const t = useStrings()
   const navigate = useNavigate()
-  const press = useAction<Done>(app, 'pressBlockButton')
-  const fromTemplate = useAction<{ id: string }>(app, 'fromTemplate')
+  const press = useCall<Done>('pressBlockButton')
+  const fromTemplate = useCall<{ id: string }>('fromTemplate')
   const [asking, setAsking] = useState<{ press: ButtonPress; answers: Record<string, string> } | null>(null)
   const [setting, setSetting] = useState<{ block: string; draft: ExtrasDraft } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [go, setGo] = useState<ButtonProps['buttonGo']>(null)
   const [set, setSet] = useState<ButtonProps['buttonSet']>(null)
-  const tree = useReadAction<TreeResult>(app, 'tree', setting ? {} : null, { collections: ['pages'] })
+  const tree = useLiveRead<TreeResult>('tree', setting ? {} : null, ['pages'], (data, c) => treeTouches(data.nodes)(c))
   const databases = (tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.title || t.untitled }))
 
   const run = async (p: ButtonPress, answers: Record<string, string> | null) => {

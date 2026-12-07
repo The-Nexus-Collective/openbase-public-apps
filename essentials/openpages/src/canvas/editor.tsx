@@ -46,6 +46,7 @@ import { knownBlocks, newerInBlocks, newerInDoc, newerInUpdate, readableDoc } fr
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
 import { batched } from './batch'
+import { frameTask } from './frame'
 import { InlineContext, ReuseContext, placeUnsynced, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
 import { markQuotes, selectionAnchor, type QuoteMark, type TextAnchor } from './anchors'
 import { boundOf, spanAt, spanOf } from './spans'
@@ -145,7 +146,7 @@ export type EditorMessage =
   | { type: 'fromTemplate'; template: string }
   | { type: 'syncedNeeded'; refs: { page: string; block: string }[] }
   | { type: 'menus' }
-  | { type: 'databases' }
+  | { type: 'databases'; databases?: string[]; linked?: string[] }
   | { type: 'createDatabase'; block: string; view?: NewView; full?: boolean }
   | { type: 'linkView'; block: string }
   | { type: 'createSubpage'; block: string }
@@ -290,11 +291,13 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }
   })
   const [shown] = useState(() => {
-    let told = false
-    return () => {
-      if (told) return
-      told = true
-      host.current.emit({ type: 'databases' })
+    const told = new Set<string>()
+    const tell = batched<{ id: string; linked: boolean }>((dbs) => host.current.emit({ type: 'databases', databases: dbs.filter((d) => !d.linked).map((d) => d.id), linked: dbs.filter((d) => d.linked).map((d) => d.id) }))
+    return (db: { id: string; linked: boolean }) => {
+      const key = `${db.linked ? 'l' : 'd'}:${db.id}`
+      if (told.has(key)) return
+      told.add(key)
+      tell(db)
     }
   })
   const [need] = useState(() => batched<{ page: string; block: string }>((refs) => host.current.emit({ type: 'syncedNeeded', refs })))
@@ -1179,18 +1182,19 @@ function ThreadMarks({ frame, editor, threads, inline, label, onOpen }: { frame:
       unmark()
       if (inline) unmark = markQuotes(root, threads.map((t) => ({ block: t.block, quotes: t.quotes ?? [] })), (span) => spanRange(editor, span))
       const base = root.getBoundingClientRect().top
-      setMarks(
-        threads.flatMap((t) => {
-          const node = [t.block, ...(t.quotes ?? []).flatMap((q) => (q.endBlock ? [q.endBlock] : []))].map((id) => root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(id)}"]`)).find(Boolean)
-          return node ? [{ block: t.block, count: t.count, top: node.getBoundingClientRect().top - base }] : []
-        }),
-      )
+      const next = threads.flatMap((t) => {
+        const node = [t.block, ...(t.quotes ?? []).flatMap((q) => (q.endBlock ? [q.endBlock] : []))].map((id) => root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(id)}"]`)).find(Boolean)
+        return node ? [{ block: t.block, count: t.count, top: node.getBoundingClientRect().top - base }] : []
+      })
+      setMarks((now) => (now.length === next.length && now.every((m, i) => m.block === next[i]!.block && m.count === next[i]!.count && m.top === next[i]!.top) ? now : next))
     }
     place()
-    const stop = editor.onChange(place)
-    const observer = new ResizeObserver(place)
+    const later = frameTask(place)
+    const stop = editor.onChange(later.ask)
+    const observer = new ResizeObserver(later.ask)
     if (frame.current) observer.observe(frame.current)
     return () => {
+      later.stop()
       stop?.()
       observer.disconnect()
       unmark()
@@ -1241,21 +1245,22 @@ export function WordReactions({ frame, editor, places, threads, inline, label, o
       if (inline) unmark = markQuotes(root, places.map((p) => ({ block: p.block, quotes: [p.quote] })), (span) => spanRange(editor, span), 'word-reaction')
       const base = root.getBoundingClientRect().top
       const rows = new Map<string, number>(threads.map((t) => [t.block, 1]))
-      setPlaced(
-        places.flatMap((p) => {
-          const node = root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(p.block)}"]`)
-          if (!node) return []
-          const row = rows.get(p.block) ?? 0
-          rows.set(p.block, row + 1)
-          return [{ id: p.id, top: node.getBoundingClientRect().top - base + row * 26, reactions: p.reactions }]
-        }),
-      )
+      const next = places.flatMap((p) => {
+        const node = root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(p.block)}"]`)
+        if (!node) return []
+        const row = rows.get(p.block) ?? 0
+        rows.set(p.block, row + 1)
+        return [{ id: p.id, top: node.getBoundingClientRect().top - base + row * 26, reactions: p.reactions }]
+      })
+      setPlaced((now) => (now.length === next.length && now.every((m, i) => m.id === next[i]!.id && m.top === next[i]!.top && m.reactions === next[i]!.reactions) ? now : next))
     }
     place()
-    const stop = editor.onChange(place)
-    const observer = new ResizeObserver(place)
+    const later = frameTask(place)
+    const stop = editor.onChange(later.ask)
+    const observer = new ResizeObserver(later.ask)
     if (frame.current) observer.observe(frame.current)
     return () => {
+      later.stop()
       stop?.()
       observer.disconnect()
       unmark()

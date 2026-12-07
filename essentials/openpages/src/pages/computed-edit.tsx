@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, Select, Stack } from '@openbase/app-sdk/ui'
 import app, { ROLLUP_AGGREGATES, type DatabaseProperty } from '../../openbase.app'
+import { useCall } from '../call'
 import { fill, useStrings, type Strings } from '../i18n'
 import { FormulaEditor } from './formula-editor'
 import type { PreviewRow } from './formula-preview'
@@ -16,13 +17,13 @@ export function ComputedDialog({ database, property, properties, row, onClose, r
 
 function Editor({ database, p, properties, row, onClose, run }: { database: string; p: DatabaseProperty; properties: DatabaseProperty[]; row: PreviewRow | null; onClose: () => void; run: Run }) {
   const t = useStrings()
-  const change = useAction(app, 'changeProperty')
+  const change = useCall('changeProperty')
   const [formula, setFormula] = useState(p.formula ?? '')
   const [relation, setRelation] = useState(p.rollup?.relation ?? '')
   const [of, setOf] = useState(p.rollup?.property ?? '')
   const [aggregate, setAggregate] = useState<string>(p.rollup?.aggregate ?? 'count')
   const target = properties.find((x) => x.id === relation)?.relation ?? null
-  const targetProps = useReadAction<{ properties: { id: string; name: string; type: string }[] }>(app, 'databaseProperties', p.type === 'rollup' && target ? { database: target } : null, { collections: ['pages'] })
+  const targetProps = useReadAction<{ properties: { id: string; name: string; type: string }[] }>(app, 'databaseProperties', p.type === 'rollup' && target ? { database: target } : null, { collections: ['pages'], touches: (c) => c.id === target })
   const ready = p.type === 'formula' ? !!formula.trim() : !!relation && !!of
   const save = () =>
     void run(async () => {
