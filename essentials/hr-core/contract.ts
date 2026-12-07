@@ -7,6 +7,7 @@ import { GENDERS, PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKIN
 import { NATIONAL_ID_TYPES } from './shared/national-ids'
 import { ASKABLE_DETAILS } from './shared/payroll-details'
 import { MAX_CHECKUP_LENGTH, MAX_CHECKUPS } from './shared/legal-facts'
+import { PL_DISABILITY_CLASSES } from './shared/disability'
 
 /**
  * The contracts HR Core defines and holds (ADR 0007). Global names: HR Core is
@@ -331,6 +332,19 @@ export const employmentContract: ContractDefinition = {
       optional: true,
       apps: true,
     },
+    extraLeave: {
+      description:
+        'Whether the employment’s person is owed extra leave for a disability on `on`, and from when (`since`): Germany a degree of 50 or more (§ 208 SGB IX), not equal status alone (§ 151 (3)), from its recognition; Poland a moderate or severe degree, one year after its recognition (art. 19 of the act on vocational rehabilitation); elsewhere never. Never the degree or the class. For Leave’s extra days. Apps acting as themselves only once HR names them for facts from health data; among people HR of the person with the personal-details right.',
+      input: { type: 'object', properties: { employment: { type: 'string', ref: 'employment@1' }, on: { type: 'string', format: 'date' } }, required: ['employment', 'on'] },
+      output: {
+        type: 'object',
+        properties: { employment: { type: 'string', ref: 'employment@1' }, entitled: { type: 'boolean' }, since: { type: ['string', 'null'], format: 'date' } },
+        required: ['employment', 'entitled', 'since'],
+      },
+      target: 'employment',
+      optional: true,
+      apps: true,
+    },
     polishRetention: {
       description:
         'How long the employee documentation of the employment is kept in Poland (art. 94 pkt 9b KP, PL32): `years` 10, or 50 for an employment begun before 1999, or 1999–2018 unless HR marked the ZUS OSW statement and RIA reports filed; null when the legal entity is not in Poland. `deleteFrom` the first day it may be destroyed once the employment ended: after that period from the end of the exit year and the month in which the former employee may collect it (art. 94⁷ KP), 1 February; null while it runs. For apps keeping their own records of it (working time, leave, pay). Apps acting as themselves call it for employments HR lets them read; among people whoever may read the employment.',
@@ -617,6 +631,8 @@ export const personalDetailsContract: ContractDefinition = {
     disabilityDegree: { type: 'number' },
     disabilityEqualStatus: { type: 'boolean' },
     disabilityValidUntil: { type: 'date' },
+    disabilitySince: { type: 'date' },
+    disabilityClassPl: { type: 'enum', values: [...PL_DISABILITY_CLASSES] },
   },
   actions: {},
 }

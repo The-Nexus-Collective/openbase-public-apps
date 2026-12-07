@@ -33,6 +33,7 @@ import { asksLeaveSeniority, showsStatutoryLeave } from '../../shared/countries'
 import { CONTRACT_KINDS, contractKindOf, EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType, PL_EXIT_BASIS, PL_EXIT_MODES, PL_MODE_OF_EXIT, type PlExitMode } from '../../shared/exits'
 import { plNoticeGiven } from '../../shared/statement'
 import { nationalIdTypesFor, type NationalIdType } from '../../shared/national-ids'
+import { PL_DISABILITY_CLASSES } from '../../shared/disability'
 import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
@@ -959,6 +960,7 @@ type DetailKey =
   | 'birthCountry'
   | 'workPermitValidUntil'
   | 'disabilityValidUntil'
+  | 'disabilitySince'
 
 function DetailsView({ data }: { data: Overview }) {
   const { t, locale } = useT()
@@ -1072,6 +1074,18 @@ function DetailsView({ data }: { data: Overview }) {
             onChange={editable ? (v) => run({ disabilityEqualStatus: v === 'true' }) : undefined}
           />
           {field(t('validUntil'), 'disabilityValidUntil', 'date')}
+          {field(t('disabilitySince'), 'disabilitySince', 'date')}
+          {data.employments.some((e) => e.legalEntityCountry === 'PL') || d?.disabilityClassPl ? (
+            <Property
+              label={t('disabilityClassPl')}
+              type="select"
+              value={masked.has('disabilityClassPl') ? '' : (d?.disabilityClassPl ?? '')}
+              placeholder={masked.has('disabilityClassPl') ? t('hidden') : undefined}
+              options={PL_DISABILITY_CLASSES.map((c) => ({ value: c, label: t(`disabilityClassPl_${c}`) }))}
+              readOnly={!editable || masked.has('disabilityClassPl')}
+              onChange={editable ? (v) => run({ disabilityClassPl: typeof v === 'string' && v ? v : null }) : undefined}
+            />
+          ) : null}
         </Properties>
       </Section>
       {data.changes.length ? (

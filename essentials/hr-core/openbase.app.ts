@@ -2,6 +2,7 @@ import { importCollections } from '@openbase/app-sdk/import'
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONTRACTS } from './contract'
 import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_MODES, PROBATION_OUTCOMES } from './shared/exits'
+import { PL_DISABILITY_CLASSES } from './shared/disability'
 import { REMINDER_DATES } from './shared/reminders'
 import { COPY_FORMS, DOCUMENT_SOURCES, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
 import { KEEPING_STATUSES } from './shared/kept-teams'
@@ -545,6 +546,8 @@ export const personalDetails = defineCollection({
     disabilityDegree: f.number({ min: 20, max: 100, sensitive: 'health', label: 'Degree of disability', description: 'GdB, 20 to 100; 50 or more is a severe disability.' }),
     disabilityEqualStatus: f.boolean({ sensitive: 'health', label: 'Equal status', description: 'Treated as severely disabled by decision of the employment agency (§ 2 (3) SGB IX).' }),
     disabilityValidUntil: f.date({ sensitive: 'health', label: 'Disability valid until' }),
+    disabilitySince: f.date({ sensitive: 'health', label: 'Disability recognised on', description: 'The day the degree of disability was recognised, as the decision states it.' }),
+    disabilityClassPl: f.enum(PL_DISABILITY_CLASSES, { sensitive: 'health', label: 'Degree of disability (Poland)', description: 'mild, moderate or severe (lekki, umiarkowany, znaczny), for someone employed in Poland.' }),
     shareBirthday: f.boolean({ label: 'Share birthday', description: 'The person agrees that colleagues see day and month of their birthday; only the person turns it on.' }),
     privateHr: privateHr(),
   },
@@ -767,6 +770,8 @@ export const readerGrants = defineCollection({
     apps: f.apps({ label: 'Apps', description: 'Up to 20 apps of the workspace.' }),
     // Never on by default: pay is read by an app as itself only once HR names it here.
     payApps: f.apps({ label: 'Apps that read pay', description: 'Up to 20 apps that read base pay and pay components as themselves, e.g. Payroll data for its nightly checks.' }),
+    // Never on by default: what follows from health data reaches an app only once HR names it here.
+    healthApps: f.apps({ label: 'Apps that ask facts from health data', description: 'Up to 20 apps that ask yes-or-no facts drawn from health data as themselves, e.g. Leave for the extra leave of a disability; never the data itself.' }),
   },
 })
 
@@ -1148,7 +1153,7 @@ export default defineApp({
           jobDescription: 'jobDescription',
           collectiveAgreement: 'collectiveAgreement',
         },
-        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor', jobFacts: 'jobFactsFor', polishRetention: 'polishRetentionFor' },
+        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor', jobFacts: 'jobFactsFor', polishRetention: 'polishRetentionFor', extraLeave: 'extraLeaveFor' },
         // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
@@ -1234,6 +1239,8 @@ export default defineApp({
           disabilityDegree: 'disabilityDegree',
           disabilityEqualStatus: 'disabilityEqualStatus',
           disabilityValidUntil: 'disabilityValidUntil',
+          disabilitySince: 'disabilitySince',
+          disabilityClassPl: 'disabilityClassPl',
         },
         actions: {},
       },

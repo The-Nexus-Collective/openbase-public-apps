@@ -6,7 +6,7 @@ import { dokExport } from './dok-export'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
 import { hrImport } from './import'
-import { readerApps, saveReaderApps, savePayApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
+import { readerApps, saveReaderApps, savePayApps, saveHealthApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, followAccount, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
 import { deletePerson, dropErased, reducePerson, retentionOverview } from './retention'
@@ -24,7 +24,7 @@ import { approvalApproved, approvalRejected, personProposals, proposalChanged, p
 import { essentialTerms } from './statement'
 import { refreshGenderFigures, saveFigureSettings } from './gender'
 import { ageBands } from './age'
-import { fixedTermsFor, jobFactsFor, missingPersonalDetails, polishRetentionFor, reachesAge, severeDisabilityOn, workPermitOn } from './payroll-details'
+import { fixedTermsFor, extraLeaveFor, jobFactsFor, missingPersonalDetails, polishRetentionFor, reachesAge, severeDisabilityOn, workPermitOn } from './payroll-details'
 import { sendSaturdayHolidays } from './saturday-holidays'
 import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
 
@@ -279,6 +279,7 @@ export default createWorker(app, {
     fixedTermsFor,
     jobFactsFor,
     polishRetentionFor,
+    extraLeaveFor,
     disabilityList,
     deleteLegalEntity,
     saveCostCenter,
@@ -312,6 +313,7 @@ export default createWorker(app, {
     readerApps,
     saveReaderApps,
     savePayApps,
+    saveHealthApps,
     workspaceTeams,
     sendTeamsToWorkspace,
     importWorkspaceTeams,

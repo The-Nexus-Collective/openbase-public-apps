@@ -18,7 +18,7 @@ const MAX_LINES = 20
 const MAX_SOURCES = 20
 const MAX_OBSERVERS = 50
 
-const DATE_KEYS = new Set(['validFrom', 'until', 'dateOfBirth', 'workPermitValidUntil', 'disabilityValidUntil'])
+const DATE_KEYS = new Set(['validFrom', 'until', 'dateOfBirth', 'workPermitValidUntil', 'disabilityValidUntil', 'disabilitySince'])
 const PEOPLE_KEYS = new Set(['manager', 'dottedLineManager'])
 /** Inputs that only carry how a change is applied, never something an approver decides on. */
 const HIDDEN_KEYS = new Set(['template', 'rotation', 'keepsSplit', 'split'])

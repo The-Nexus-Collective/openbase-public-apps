@@ -21,7 +21,7 @@ export type ProposalState = (typeof PROPOSAL_STATES)[number]
 export const CONTACT_FIELDS = ['displayName', 'workPhone'] as const
 
 /** Personal details whose values never leave HR Core in a request: approvers see that they change, not to what. */
-export const HEALTH_FIELDS = ['disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil'] as const
+export const HEALTH_FIELDS = ['disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil', 'disabilitySince', 'disabilityClassPl'] as const
 
 /** The national identifier never leaves HR Core in a request either: approvers see that it changes. */
 export const IDENTIFIER_FIELDS = ['nationalIdType', 'nationalId'] as const

@@ -15,6 +15,7 @@ import { holidayBook } from './holidays'
 import { payGrant } from './pay'
 import { coveredTeams, grantedApps, insertTeam, refreshCoveredTeams, refreshTeamHr } from './sync'
 import { checkCostCenter, conflict, existing, forbidden, invalid, isHr, listAll, notFound, patchOf, requireHr, trimmed, type Ctx, type Rec } from './model'
+import { healthGrant } from './payroll-details'
 
 function checkCountry(country: string | null | undefined): string | null {
   const c = trimmed(country)?.toUpperCase() ?? null
@@ -397,13 +398,13 @@ export const readerApps = defineAction(
   app,
   {
     description:
-      'The apps HR lets read people, employments and teams as themselves (`granted`), those HR lets read pay (`payGranted`), and every app of the workspace with the contracts it asks for, so HR sees which want people or pay. HR of the workspace only.',
+      'The apps HR lets read people, employments and teams as themselves (`granted`), those HR lets read pay (`payGranted`), those HR lets ask facts from health data (`healthGranted`), and every app of the workspace with the contracts it asks for, so HR sees which want people or pay. HR of the workspace only.',
     effect: 'read',
   },
   async (_input, ctx) => {
     await requireHr(ctx)
-    const [granted, pay, apps] = await Promise.all([grantedApps(ctx), payGrant(ctx), ctx.apps.list()])
-    return { granted, payGranted: pay.apps, apps: apps.map((a) => ({ id: a.id, name: a.name, asks: a.asks })) }
+    const [granted, pay, health, apps] = await Promise.all([grantedApps(ctx), payGrant(ctx), healthGrant(ctx), ctx.apps.list()])
+    return { granted, payGranted: pay.apps, healthGranted: health, apps: apps.map((a) => ({ id: a.id, name: a.name, asks: a.asks })) }
   },
 )
 
@@ -451,6 +452,24 @@ export const savePayApps = defineAction(
     const saved = grant ? await ctx.db.collection('readerGrants').update(grant.id, { payApps: apps }) : await ctx.db.collection('readerGrants').insert({ apps: [], payApps: apps })
     await refreshTeamHr(ctx)
     return { apps: [...(saved.payApps ?? [])] }
+  },
+)
+
+export const saveHealthApps = defineAction(
+  app,
+  {
+    title: 'Let apps ask facts from health data',
+    description:
+      'Sets which other apps of the workspace ask yes-or-no facts drawn from health data as themselves (up to 20), e.g. Leave asking whether a person is owed extra leave for a disability (employment@1 extraLeave). None by default; they never read the data itself, and only for people HR also lets them read. HR of the workspace only; every change is in the history.',
+    effect: 'write',
+    input: { apps: f.apps({ label: 'Apps' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const apps = await workspaceApps(ctx, input.apps)
+    const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
+    const saved = grant ? await ctx.db.collection('readerGrants').update(grant.id, { healthApps: apps }) : await ctx.db.collection('readerGrants').insert({ apps: [], healthApps: apps })
+    return { apps: [...(saved.healthApps ?? [])] }
   },
 )
 

@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { ageReachedOn } from '../shared/age-bands'
 import { contractKindOf, fixedTermsOf } from '../shared/exits'
 import { cleanCheckups, sameJobTitle } from '../shared/legal-facts'
+import { extraLeaveOf, SEVERE_DEGREE } from '../shared/disability'
 import { afterPolishFile, polishFileYears } from '../shared/retention'
 import { ASKABLE_DETAILS, missingOf, REACHES_AGE_MONTHS, wholeMonthsIssue, type AskableDetail } from '../shared/payroll-details'
 import { forbidden, hrOfPerson, hrScope, invalid, listAll, notFound, type Ctx, type Rec } from './model'
@@ -94,7 +95,6 @@ export const workPermitOn = defineAction(
 )
 
 /** A degree from which a disability is severe (§ 2 (2) SGB IX), unless the employment agency gave equal status. */
-const SEVERE_DEGREE = 50
 
 export const severeDisabilityOn = defineAction(
   app,
@@ -181,3 +181,31 @@ export const polishRetentionFor = defineAction(
     return { employment: e.id, years, deleteFrom: e.exitDate ? afterPolishFile(e.exitDate, years) : null }
   },
 )
+
+export const extraLeaveFor = defineAction(
+  app,
+  {
+    description:
+      'Whether an employment’s person is owed extra leave for a disability on `on`, and from when: Germany a degree of 50 or more, not equal status alone (§ 208, § 151 (3) SGB IX), from its recognition; Poland a moderate or severe degree, one year after its recognition (art. 19 of the act on vocational rehabilitation); elsewhere never. Yes or no and a date, never the degree or the class. For Leave; apps acting as themselves once HR names them for facts from health data, among people HR of the person with the personal-details right.',
+    effect: 'read',
+    api: true,
+    input: { employment: f.ref('employments', { required: true, label: 'Employment' }), on: f.date({ required: true, label: 'On' }) },
+  },
+  async (input, ctx) => {
+    const e = await ctx.db.collection('employments').get(input.employment)
+    if (!e) throw notFound('Employment')
+    if (ctx.user.app) {
+      requireReader(ctx, e)
+      if (!(await healthGrant(ctx)).includes(ctx.user.app.id)) throw forbidden(`${ctx.user.app.name} may not ask facts from health data: HR names the apps that may in HR Core`)
+    } else if (!(await hrOfPerson(ctx, await hrScope(ctx), e.employee, 'personalDetails'))) throw forbidden('Only HR of this person with the personal-details right asks')
+    const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: e.employee }, limit: 1 })
+    const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+    return { employment: e.id, ...extraLeaveOf(entity?.country ?? null, details ?? null, input.on) }
+  },
+)
+
+/** The apps HR lets ask yes-or-no facts drawn from health data as themselves. */
+export async function healthGrant(ctx: Ctx): Promise<string[]> {
+  const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
+  return [...(grant?.healthApps ?? [])].sort()
+}

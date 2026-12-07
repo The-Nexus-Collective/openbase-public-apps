@@ -194,8 +194,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: sendToSign, signings.document
 - **R100** What was sent to sign is read by HR of the person and whoever sent it; only the sender withdraws it. Before sending, HR of the person looks at the document as it would go out: the signing app makes it with the values the sender may read, and HR Core keeps a copy only the sender reads, opened by the app the workspace opens PDFs with. A new preview of the same person and template replaces it; it is deleted once that is sent, with the person whoever made it, and once older than an hour, at the latest the next night. Nothing is sent and nobody is told.
   - Enforced by: cancelSigning, personSignings, previewSigning, refreshSigningPreview, signingPreviews.access, signings.access
-- **R101** Only HR of the workspace lets other apps read pay (base pay and pay components) as themselves, e.g. Payroll data checking pay at night outside a person’s session; no app reads pay until HR names it, and naming an app that reads people does not. HR Core names those apps on every pay record, new ones included; an app HR takes away is never written back, also when upkeep that read the list before runs later. The apps read only what the pay contracts share, never notes.
-  - Enforced by: savePayApps, readerApps, readerGrants.payApps, payEntries.payApps, payComponents.payApps, payEntries.access, payComponents.access
+- **R101** Only HR of the workspace lets other apps read pay (base pay and pay components) as themselves, e.g. Payroll data checking pay at night outside a person’s session; no app reads pay until HR names it, and naming an app that reads people does not. HR Core names those apps on every pay record, new ones included; an app HR takes away is never written back, also when upkeep that read the list before runs later. The apps read only what the pay contracts share, never notes. Likewise only HR of the workspace names the apps that ask yes-or-no facts drawn from health data as themselves, e.g. Leave asking whether someone is owed extra leave for a disability (employment@1 extraLeave: Germany a degree of 50 or more, never equal status alone; Poland moderate or severe one year after recognition): never the degree, the class or other health data, and only for people they may read.
+  - Enforced by: savePayApps, readerApps, readerGrants.payApps, payEntries.payApps, payComponents.payApps, payEntries.access, payComponents.access, saveHealthApps, readerGrants.healthApps, extraLeaveFor
 - **R102** Other apps, Payroll data first, read birth name, the name prefix and suffix kept apart as DATEV asks (von, Freiherr), birth data, gender, nationality, the national identifier, the private address and the disability (degree, equal status, valid until) through personal-details@1, and names with the title through employee@1. Only as the person or HR with the personal-details right: an app reading as itself gets none of it, and an HR team without the right gets nothing. Every read of personal details is logged, never a value. Apps checking on their own ask only narrow questions that carry no value: which named fields are missing (never the disability), and whether an age is reached on the first day of whole calendar months or within them. For packs they also ask whether a work permit is needed and valid on a day; only HR with that right asks whether the person counts as severely disabled on a day.
   - Enforced by: personalDetails.access, personalDetails.nationalId, personalDetails.disabilityEqualStatus, employees.title, savePersonalDetails, missingPersonalDetails, reachesAge, workPermitOn, severeDisabilityOn
 - **R103** Other apps file documents into a person’s file through employee@1 (a signed contract, a payslip, a certificate, a reference), always as the person who runs them, under a system category, with the same rights as filing in HR Core: HR of the person (health data only with the personal-details right), or the person themself where the category lets them upload, and then HR is asked to review it. HR Core keeps a copy of the bytes with their SHA-256, so the file stays whatever the other app does later. An app acting as itself files nothing.
@@ -1972,6 +1972,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The app and HR ask how long each employment’s documentation is kept, before and after HR marks ZUS OSW and RIA filed
 - Then 50 years until it is marked, then 10, with 1 February after the collection month as the first day it may go once ended; null outside Poland; the app gets an answer only once HR lets it read people
 - Covers: polishRetentionFor
+
+### S278 (R101)
+
+- Given Someone at a Polish legal entity with a moderate degree recognised on 1 June 2025, someone at a German one with a degree of 30 and equal status, later 50, and an app
+- When HR and the app ask whether they are owed extra leave on 1 July 2026, the app before and after HR names it for facts from health data
+- Then Poland yes from 1 June 2026, Germany no with equal status alone and yes from the recognition at 50; never the degree or class; the app gets an answer only once HR lets it read people and names it
+- Covers: extraLeaveFor, saveHealthApps, savePersonalDetails
+
+### S279 (R101) - refused
+
+- Given Someone at a Polish legal entity
+- When A member, the person, a colleague and a manager ask about extra leave, and a member names an app
+- Then All are refused
+- Covers: extraLeaveFor, saveHealthApps
 
 ## Shared data
 

@@ -16,6 +16,7 @@ import { storedWeeks } from './time'
 import { tellPerson } from './tell'
 import { createProposal, orgChangesNeedApproval, selfModeOf } from './proposals'
 import { CONTACT_FIELDS } from '../shared/proposals'
+import { PL_DISABILITY_CLASSES } from '../shared/disability'
 
 const REF_HELP = 'The record’s id, or its ref from a contract call.'
 const ref = (label: string, what: string) => f.string({ maxLength: 200, label, description: `${what}. ${REF_HELP}` })
@@ -897,6 +898,8 @@ export const savePersonalDetails = defineAction(
       disabilityDegree: f.number({ min: 20, max: 100, label: 'Degree of disability' }),
       disabilityEqualStatus: f.boolean({ label: 'Equal status' }),
       disabilityValidUntil: f.date({ label: 'Disability valid until' }),
+      disabilitySince: f.date({ label: 'Disability recognised on' }),
+      disabilityClassPl: f.enum(PL_DISABILITY_CLASSES, { label: 'Degree of disability (Poland)', description: 'mild, moderate or severe; null clears it.' }),
       shareBirthday: f.boolean({ label: 'Share birthday', description: 'Colleagues see day and month. Only the person turns it on; HR may turn it off.' }),
       language: f.string({ maxLength: 10, label: 'Language', description: 'The person’s language, in which approvers read a proposal; default English.' }),
     },
@@ -936,7 +939,7 @@ function detailsPatch(input: Record<string, unknown> & { dateOfBirth?: string | 
     const v = trimmed(input[k] as string | null | undefined)?.toUpperCase()
     if (v && !COUNTRY.test(v)) throw invalid('A country is its two-letter ISO code', [`${k}: e.g. DE, AT, PL`])
   }
-  const patch: Record<string, unknown> = patchOf(input, ['dateOfBirth', 'gender', 'nationality', 'privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'workPermitValidUntil', 'disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil', 'shareBirthday', 'birthName', 'namePrefix', 'nameSuffix', 'birthPlace', 'birthCountry', ...ADDRESS])
+  const patch: Record<string, unknown> = patchOf(input, ['dateOfBirth', 'gender', 'nationality', 'privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'workPermitValidUntil', 'disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil', 'disabilitySince', 'disabilityClassPl', 'shareBirthday', 'birthName', 'namePrefix', 'nameSuffix', 'birthPlace', 'birthCountry', ...ADDRESS])
   for (const k of TEXTS) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
   for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) if (typeof patch[k] === 'string') patch[k] = (patch[k] as string).toUpperCase()
   return patch
