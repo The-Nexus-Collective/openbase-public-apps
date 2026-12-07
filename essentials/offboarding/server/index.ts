@@ -5,6 +5,7 @@ import { addRunStep, applyTemplate, cancelRun, changeTemplate, closeRun, closeRu
 import { daily, digest, mailTimer } from './notices'
 import { recordConsent, recordDismissal, recordHearing, stopChecks } from './dismissal'
 import { countryRules, seedCountryPack } from './packs'
+import { askReference, onReferenceCancelled, onReferenceIssued } from './reference'
 import { documentDrawn, documentsOf, draftDocument, fileExitDocument, issueDocument, recordDelivery, saveDocument, seedDocuments } from './documents'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
@@ -37,6 +38,7 @@ export default createWorker(app, {
     recordDelivery,
     documentsOf,
     seedCountryPack,
+    askReference,
     countryRules,
     closeRun,
     editRunStep,
@@ -58,5 +60,5 @@ export default createWorker(app, {
     myTasks,
     exportRuns,
   },
-  triggers: { onLeaving, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn },
+  triggers: { onLeaving, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn, onReferenceIssued, onReferenceCancelled },
 })

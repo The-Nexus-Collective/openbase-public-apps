@@ -8,7 +8,7 @@ import { DOCUMENT_DELIVERY, DOCUMENT_LANGUAGE, LOCALES } from '../shared/offboar
 import { strings, type Key } from '../shared/strings'
 import { employeeOf, employmentOf, formats, nameOf, quietly, type Employment } from './hr'
 import { conflict, invalid, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
-import { refreshRun, today } from './runs'
+import { again, refreshRun, today, updateStep } from './runs'
 
 type Lang = (typeof LOCALES)[number]
 type Value = string | number | null
@@ -295,15 +295,26 @@ export const issueDocument = defineAction(
     if (missing.length) throw invalid('Fill these fields first', missing)
     const lang = had.language as Lang
     const run = await ctx.db.collection('runs').get(had.run)
-    const job = await ctx.files.renderPdf({
-      html: documentHtml(doc, content, lang, today()),
-      page: { size: 'A4', margin: '20mm' },
-      name: `${strings.for(lang)(docText(doc.kind, 'title'))} ${run?.name ?? ''}`.trim().slice(0, 150),
-      into: { collection: 'documents', field: 'pdf' },
-      trigger: 'documentDrawn',
-      data: { document: had.id },
+    // The document is marked as being drawn before the job starts: a quick job's trigger must find it so.
+    const rendering = await ctx.db.collection('documents').update(had.id, { state: 'rendering', job: null, error: null }, { expectedVersion: had.version })
+    let job: { id: string }
+    try {
+      job = await ctx.files.renderPdf({
+        html: documentHtml(doc, content, lang, today()),
+        page: { size: 'A4', margin: '20mm' },
+        name: `${strings.for(lang)(docText(doc.kind, 'title'))} ${run?.name ?? ''}`.trim().slice(0, 150),
+        into: { collection: 'documents', field: 'pdf' },
+        trigger: 'documentDrawn',
+        data: { document: had.id },
+      })
+    } catch (err) {
+      await ctx.db.collection('documents').update(rendering.id, { state: had.state, error: null }, { expectedVersion: rendering.version })
+      throw err
+    }
+    await again(async () => {
+      const fresh = await ctx.db.collection('documents').get(had.id)
+      if (fresh?.state === 'rendering' && !fresh.job) await ctx.db.collection('documents').update(fresh.id, { job: job.id }, { expectedVersion: fresh.version })
     })
-    await ctx.db.collection('documents').update(had.id, { state: 'rendering', job: job.id, error: null }, { expectedVersion: had.version })
     return { id: had.id, job: job.id }
   },
 )
@@ -315,16 +326,21 @@ export const issueDocument = defineAction(
 export const documentDrawn = defineTrigger(app, { on: { files: true }, as: 'actor', description: 'Files an issued exit document in the personnel file' }, async (event, ctx) => {
   if (event.kind !== 'files') return
   const id = (event.data as { document?: string } | null)?.document
-  const had = id ? await ctx.db.collection('documents').get(id) : null
-  if (!had || had.state !== 'rendering') return
-  if (event.status !== 'done' || !event.file) {
-    await ctx.db.collection('documents').update(had.id, { state: 'failed', job: null, error: String(event.error ?? 'failed').slice(0, 500) }, { expectedVersion: had.version })
-    return
-  }
-  const issued = await ctx.db.collection('documents').update(had.id, { state: 'issued', pdf: event.file as never, job: null, issuedOn: today(), issuedBy: ctx.user.id }, { expectedVersion: had.version })
+  if (!id) return
+  // issueDocument may still be noting the job: read the document again on a conflict.
+  const issued = await again(async () => {
+    const had = await ctx.db.collection('documents').get(id)
+    if (!had || had.state !== 'rendering') return null
+    if (event.status !== 'done' || !event.file) {
+      await ctx.db.collection('documents').update(had.id, { state: 'failed', job: null, error: String(event.error ?? 'failed').slice(0, 500) }, { expectedVersion: had.version })
+      return null
+    }
+    return ctx.db.collection('documents').update(had.id, { state: 'issued', pdf: event.file as never, job: null, issuedOn: today(), issuedBy: ctx.user.id }, { expectedVersion: had.version })
+  })
+  if (!issued) return
   await fileDocument(ctx, issued)
   const step = issued.step ? await ctx.db.collection('steps').get(issued.step) : null
-  if (step?.state === 'open') await ctx.db.collection('steps').update(step.id, { state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString() }, { expectedVersion: step.version })
+  if (step?.state === 'open') await updateStep(ctx, step.id, (s) => (s.state === 'open' ? { state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString() } : null))
   if (step) await refreshRun(ctx, step.run)
 })
 

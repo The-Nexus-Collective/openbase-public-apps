@@ -403,5 +403,14 @@
   "legal_common_exitInterview_heldOn": "Geführt am",
   "legal_common_exitInterview_note": "Notiz (nur HR liest sie)",
   "legal_de_OD29_property_damage": "Schäden oder fehlende Gegenstände",
-  "legal_pl_OP29_property_damage": "Schäden oder fehlende Gegenstände"
+  "legal_pl_OP29_property_damage": "Schäden oder fehlende Gegenstände",
+  "legal_common_reference": "Arbeitszeugnis",
+  "legal_common_reference_text": "Das Zeugnis oder eine polnische Opinia, wenn die App Zeugnisse nicht genutzt wird",
+  "legal_common_reference_handedOver": "Der Person übergeben",
+  "askReference": "Zeugnis bei der App Zeugnisse anfordern",
+  "referenceHint": "Mit der App Zeugnisse wird das Endzeugnis dort entworfen, unterschrieben und abgelegt; dieser Schritt ist erledigt, sobald es ausgestellt ist. Ohne sie schreibst du das Zeugnis oder die polnische Opinia hier.",
+  "referenceAsked": "Bei der App Zeugnisse angefordert: Dieser Schritt ist erledigt, sobald das Zeugnis dort ausgestellt ist.",
+  "noReferencesApp": "Die App Zeugnisse ist nicht installiert oder hat die Anfrage nicht angenommen: Schreibe das Zeugnis hier.",
+  "referenceCancelledTitle": "Das Zeugnis für {name} wurde in der App Zeugnisse abgebrochen",
+  "referenceCancelledBody": "Fordere es erneut an oder schreibe das Zeugnis im Schritt."
 }

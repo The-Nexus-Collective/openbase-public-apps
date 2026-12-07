@@ -66,6 +66,14 @@ direction words (`shared/offboarding.ts`):
   Managers and anyone else see only the steps that name them, as responsible
   people or as recipients of a mail step, with the values the step copied
   (O5). The run is never hidden again. Only HR closes or cancels a run.
+- **Steps finished at the same moment**: each step's trigger counts the run
+  again, may send a mail that waits for earlier steps and may close the run;
+  HR may close or cancel the run in that moment too. On a version conflict
+  each reads the record again (`again` and `endRun` in `server/runs.ts`), so
+  the mail is marked done once and the run ends once, with no failed trigger
+  run (S45, S47–S49). A run that ended meanwhile is final and left as it is.
+  Another template's steps are written before the old open steps go, so the
+  run never looks finished in between (S50).
 - **Changes** (O8): HR Core's `changed` moves open deadlines when the exit or
   the last working day moves and gives the manager's steps to a new manager.
   When HR Core no longer records the exit, the run is marked withdrawn and HR
@@ -180,7 +188,15 @@ no notice, no notice at all, no permit needed per HR Core's `workPermit`) is
 kept as skipped with the reason; a step whose fact is not known stays open
 for HR. Deadlines come from the dated values of the pack's `values.json`.
 
-Coming in the next step of OPEN-204: the reference step and the References app.
+## The reference step (O12, O27)
+
+Every country template has a reference step. Where the optional
+[References](../references/README.md) app is installed, HR asks it for the
+final reference (`askReference`, `reference@1` `request`, in HR's own call):
+References drafts, prints and files it, and the step is done when its
+`issued` event arrives; a `cancelled` one is forgotten and HR is told.
+Without References, and for a Polish *opinia* (no statutory reference in
+Poland, OP31), HR writes the text into the step.
 
 ## Roles
 

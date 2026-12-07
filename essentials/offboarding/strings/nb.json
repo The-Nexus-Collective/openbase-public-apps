@@ -403,5 +403,14 @@
   "legal_common_exitInterview_heldOn": "Holdt",
   "legal_common_exitInterview_note": "Notat (bare HR leser det)",
   "legal_de_OD29_property_damage": "Skader eller manglende ting",
-  "legal_pl_OP29_property_damage": "Skader eller manglende ting"
+  "legal_pl_OP29_property_damage": "Skader eller manglende ting",
+  "legal_common_reference": "Attest",
+  "legal_common_reference_text": "Attesten, eller en polsk opinia, når Attester ikke brukes",
+  "legal_common_reference_handedOver": "Overlevert til personen",
+  "askReference": "Be Attester om attesten",
+  "referenceHint": "Med Attester skrives, signeres og arkiveres sluttattesten der; dette steget er ferdig når den er utstedt. Uten appen skriver du attesten eller den polske opinia her.",
+  "referenceAsked": "Bestilt i Attester: dette steget er ferdig når attesten er utstedt der.",
+  "noReferencesApp": "Attester er ikke installert eller tok ikke imot forespørselen: skriv attesten her.",
+  "referenceCancelledTitle": "Attesten for {name} ble avbrutt i Attester",
+  "referenceCancelledBody": "Be om den på nytt eller skriv attesten i steget."
 }

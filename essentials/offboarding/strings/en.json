@@ -403,5 +403,14 @@
   "legal_common_exitInterview_heldOn": "Held on",
   "legal_common_exitInterview_note": "Note (only HR reads it)",
   "legal_de_OD29_property_damage": "Damage or missing items",
-  "legal_pl_OP29_property_damage": "Damage or missing items"
+  "legal_pl_OP29_property_damage": "Damage or missing items",
+  "legal_common_reference": "Job reference",
+  "legal_common_reference_text": "The reference, or a Polish opinia, when References is not used",
+  "legal_common_reference_handedOver": "Handed over to the person",
+  "askReference": "Ask References for the reference",
+  "referenceHint": "With the References app, the final reference is drafted, signed and filed there; this step is done when it is issued. Without it, write the reference or the Polish opinia here.",
+  "referenceAsked": "Asked of References: this step is done when the reference is issued there.",
+  "noReferencesApp": "The References app is not installed or did not take the request: write the reference here.",
+  "referenceCancelledTitle": "The reference for {name} was cancelled in References",
+  "referenceCancelledBody": "Ask for it again or write the reference in the step."
 }

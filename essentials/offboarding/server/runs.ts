@@ -105,12 +105,14 @@ export async function stepsOf(ctx: Ctx, run: string): Promise<StepRec[]> {
 /**
  * Changes a run from its latest version: triggers of one run (a step done, HR
  * Core's change, the night) may meet, and the version check refuses the later
- * write; it reads the run again and tries once more, up to three times.
+ * write; it reads the run again and tries once more, up to three times. A run
+ * closed or cancelled meanwhile is final and stays as it is.
  */
 export async function updateRun(ctx: Ctx, id: string, change: (run: RunRec) => Record<string, unknown> | null): Promise<RunRec | null> {
   for (let attempt = 0; ; attempt++) {
     const run = await ctx.db.collection('runs').get(id)
     if (!run) return null
+    if (run.state !== 'open') return run
     const data = change(run)
     if (!data) return run
     try {
@@ -128,9 +130,47 @@ export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null
   const updated = await updateRun(ctx, runId, (run) => (run.total === p.total && run.finished === p.done + p.skipped && run.late === p.late ? null : { total: p.total, finished: p.done + p.skipped, late: p.late }))
   if (!updated) return null
   if (updated.state === 'open' && p.total > 0 && p.open === 0) {
-    return ctx.db.collection('runs').transition(updated.id, 'close', { expectedVersion: updated.version, data: { closedAt: new Date().toISOString(), closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null } })
+    // Steps finished at the same moment each try to close the run: read it again on a conflict; one closes it.
+    return (await endRun(ctx, runId, 'close', { closedAt: new Date().toISOString(), closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null })) ?? ctx.db.collection('runs').get(runId)
   }
   return updated
+}
+
+/** Does `work` again on a version conflict, up to three times: triggers of one run (steps done at once) may meet. */
+export async function again<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await work()
+    } catch (err) {
+      if (!(err instanceof OpenBaseError && err.status === 409) || attempt >= 2) throw err
+    }
+  }
+}
+
+/**
+ * Closes or cancels an open run, reading it again on a version conflict: a step's trigger may be counting the run
+ * at that moment. Answers null when the run is no longer open.
+ */
+export async function endRun(ctx: Ctx, runId: string, to: 'close' | 'cancel', data: { closedAt: string; closedBy: string | null; reason: string | null }): Promise<RunRec | null> {
+  return again(async () => {
+    const fresh = await ctx.db.collection('runs').get(runId)
+    if (!fresh || fresh.state !== 'open') return null
+    return ctx.db.collection('runs').transition(fresh.id, to, { expectedVersion: fresh.version, data })
+  })
+}
+
+/**
+ * Changes a step from its latest version, reading it again on a conflict: triggers of one run and the people working
+ * on it may meet. Answers null when the step is gone.
+ */
+export async function updateStep(ctx: Ctx, id: string, change: (step: StepRec) => Record<string, unknown> | null): Promise<StepRec | null> {
+  return again(async () => {
+    const s = await ctx.db.collection('steps').get(id)
+    if (!s) return null
+    const data = change(s)
+    if (!data) return s
+    return ctx.db.collection('steps').update(s.id, data as never, { expectedVersion: s.version })
+  })
 }
 
 /** Writes one copied step of a run with the people its roles stand for. */
@@ -264,8 +304,8 @@ export async function resyncSteps(ctx: Ctx, run: RunRec, exit?: Pick<Exit, 'dott
     const change = { due, people: who.people, teams: who.teams, readers: stepReadersOf(s.mail as Mail | null, people), values }
     const same = due === s.due && JSON.stringify([s.people, s.teams, s.readers, s.values]) === JSON.stringify([change.people, change.teams, change.readers, change.values])
     if (same) continue
-    const saved = await ctx.db.collection('steps').update(s.id, change, { expectedVersion: s.version })
-    if (due !== s.due) await scheduleMail(ctx, saved)
+    const saved = await updateStep(ctx, s.id, (fresh) => (fresh.state === 'open' ? change : null))
+    if (saved && due !== s.due) await scheduleMail(ctx, saved)
   }
   await refreshRun(ctx, run.id)
 }

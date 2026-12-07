@@ -254,7 +254,7 @@ describe('runs (O7, O8, O9, O19)', () => {
     expect(await hr.collection('runs').get(run.id)).toMatchObject({ state: 'closed', reason: 'Handled in person', closedBy: people.admin.id })
   })
 
-  it('[S24] another template replaces the open steps of a run; finished steps stay', async () => {
+  it('[S24] [S50] another template replaces the open steps of a run; finished steps stay, and the run never looks finished in between', async () => {
     const { run, core } = await leaving()
     const d = await detail(run.id)
     await hr.action('completeStep', { step: stepByKey(d, 'laptop').id, answers: { serial: 'X9' } })

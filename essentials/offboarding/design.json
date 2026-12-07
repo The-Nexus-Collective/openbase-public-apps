@@ -1,5 +1,5 @@
 {
-  "summary": "Offboarding takes a company's exits from the moment HR Core records one to the last papers. It shares one step engine with Onboarding (O1): a step library, groups and templates with responsible people and deadlines from the exit, the last working day or the notice; template rules pick a template (O7), runs copy its steps (O9), a setup check names gaps. A run starts on HR Core's leaving event or by hand. Exits are confidential (O19): only HR (offboarding) sees runs; the leaver sees theirs once HR shows it, before that their steps sit with HR and mails to them wait; managers and others see only the steps that name them. HR records the notice day; a withdrawn exit marks the run for HR to cancel; after the exit the leaver's steps return to HR. Mails, reminders and a Monday digest follow the template (O14). Before a dismissal is sent (OD18–OD20, OP19): the works council or union heard and its period passed, the authority's consent for severe disability, maternity or parental leave protection (facts read in HR's own call from HR Core and Leave, never stored, unknown facts only with HR's reason), blocking steps done; the notice only on paper; its receipt starts the three weeks to sue. In Poland HR sees the notice period and its end (OP20). Exit documents (O12): the DE leave certificate, the PL work certificate and retention notice, drafted from HR Core, Leave's exit figures, the working time and, on request, pay; HR fills what no app holds; drawn as PDF, filed in the personnel file (Poland part C); never held back. German and Polish packs add the legal steps at the end with dated values, hand-overs to Payroll data and the steps every exit has, with a template per country; a fact that rules a step out skips it with the reason. A later step adds the reference step.",
+  "summary": "Offboarding takes a company's exits from the moment HR Core records one to the last papers. It shares one step engine with Onboarding (O1): a step library, groups and templates with responsible people and deadlines from the exit, the last working day or the notice; template rules pick a template (O7), runs copy its steps (O9), a setup check names gaps. A run starts on HR Core's leaving event or by hand. Exits are confidential (O19): only HR (offboarding) sees runs; the leaver sees theirs once HR shows it, before that their steps sit with HR and mails to them wait; managers and others see only the steps that name them. HR records the notice day; a withdrawn exit marks the run for HR to cancel; after the exit the leaver's steps return to HR. Mails, reminders and a Monday digest follow the template (O14). Before a dismissal is sent (OD18–OD20, OP19): the works council or union heard and its period passed, the authority's consent for severe disability, maternity or parental leave protection (facts read in HR's own call from HR Core and Leave, never stored, unknown facts only with HR's reason), blocking steps done; the notice only on paper; its receipt starts the three weeks to sue. In Poland HR sees the notice period and its end (OP20). Exit documents (O12): the DE leave certificate, the PL work certificate and retention notice, drafted from HR Core, Leave's exit figures, the working time and, on request, pay; HR fills what no app holds; drawn as PDF, filed in the personnel file (Poland part C); never held back. German and Polish packs add the legal steps at the end with dated values, hand-overs to Payroll data and the steps every exit has, with a template per country; a fact that rules a step out skips it with the reason. The reference step asks the References app for the final reference through reference@1 and is done when it is issued; otherwise HR writes it, or a Polish opinia, into the step.",
   "collections": {
     "library": {
       "label": "Step library",
@@ -917,6 +917,10 @@
     "countryRules": {
       "effect": "read",
       "description": "The countries with legal steps, whether a lawyer reviewed them and whether they are in the library."
+    },
+    "askReference": {
+      "effect": "write",
+      "description": "Asks the References app for the final reference through reference@1 request, in HR’s own call; the step is done when it is issued. HR (offboarding) only."
     }
   },
   "contracts": {
@@ -944,6 +948,9 @@
       },
       "pay-component@1": {
         "for": "the pay components on the last day, with the base pay, for the Polish work certificate on request (OP24)"
+      },
+      "reference@1": {
+        "for": "asking References for the final reference at an exit (O27); its issued and cancelled events complete or reopen the reference step"
       }
     }
   },
@@ -1188,6 +1195,15 @@
       "enforcedBy": [
         "stopChecks",
         "recordHearing"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "Every country template has a reference step. HR asks the References app for the final reference through reference@1 in their own call; the step remembers it and is done when References issues it; a cancelled one is forgotten and HR told. Without References (and for a Polish opinia, OP31) HR writes the text into the step.",
+      "enforcedBy": [
+        "askReference",
+        "seedCountryPack",
+        "completeStep"
       ]
     }
   ],
@@ -1682,6 +1698,87 @@
       "given": "a Polish notice by the employer of an indefinite contract since 2020 at a legal entity with a union",
       "when": "HR checks it, records the union heard six days ago, and opens the run",
       "then": "the union check is open, the notice period is 3 months; after the hearing it is ok; the run has the notice step, the certificate, the retention notice and the payroll hand-over"
+    },
+    {
+      "id": "S41",
+      "rule": "R28",
+      "covers": [
+        "askReference",
+        "seedCountryPack",
+        "startOffboarding"
+      ],
+      "expect": "refused",
+      "given": "a German exit started with the pack’s template and References holding reference@1",
+      "when": "the manager and then HR ask References for the reference, and References issues it",
+      "then": "the manager is refused; HR’s ask is taken and the step remembers it; once issued the step is done"
+    },
+    {
+      "id": "S42",
+      "rule": "R28",
+      "covers": [
+        "askReference",
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a reference step HR asked References for",
+      "when": "References cancels it, then refuses a new ask, and HR completes the step with the text",
+      "then": "the step forgets the reference and HR is told; the ask answers not taken; the step is done with the text"
+    },
+    {
+      "id": "S45",
+      "rule": "R12",
+      "covers": [
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a run with two open steps",
+      "when": "HR completes both at the same moment",
+      "then": "the run is closed exactly once and no trigger run fails"
+    },
+    {
+      "id": "S47",
+      "rule": "R12",
+      "covers": [
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a run of four steps and a mail waiting for all of them",
+      "when": "HR completes the four steps at the same moment",
+      "then": "the mail is sent and marked done once, the run closes exactly once, and no trigger run fails"
+    },
+    {
+      "id": "S48",
+      "rule": "R12",
+      "covers": [
+        "closeRun"
+      ],
+      "expect": "allowed",
+      "given": "a run of twelve open steps",
+      "when": "HR Core moves the exit and HR closes the run, each changing every step at once",
+      "then": "the run is closed and no trigger run fails"
+    },
+    {
+      "id": "S49",
+      "rule": "R12",
+      "covers": [
+        "closeRun",
+        "cancelRun"
+      ],
+      "expect": "allowed",
+      "given": "two runs of six steps",
+      "when": "HR finishes five steps of each at once and at the same moment closes one run and cancels the other",
+      "then": "one run is closed and the other cancelled, each with its reason, and no trigger run fails"
+    },
+    {
+      "id": "S50",
+      "rule": "R12",
+      "covers": [
+        "changeTemplate"
+      ],
+      "expect": "allowed",
+      "given": "a run with one step just done and the others open",
+      "when": "HR gives it another template while that step's trigger still counts the run",
+      "then": "the new template's steps are written before the old open steps go, so the run never looks finished and stays open"
     }
   ],
   "answers": {},

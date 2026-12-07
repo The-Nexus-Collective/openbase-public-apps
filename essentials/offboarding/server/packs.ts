@@ -16,7 +16,7 @@ const texts = (key: string): Texts => strings.byLanguage(key as Key)
 export function libraryStepOf(step: LegalStep | Handover, country = step.code.slice(0, 2).toUpperCase()): Omit<LibraryStep, 'id'> & { country: string; seed: string | null } {
   const legal = 'when' in step
   const items: Item[] = step.items.map((i) => ({ key: i.key, type: i.type, label: texts(legalKey(step.code, i.key)), ...(i.required ? { required: true } : {}), ...(i.file ? { target: i.file } : {}) }))
-  return { kind: legal ? 'legal' : 'general', name: texts(legalKey(step.code)), items, ...(legal ? { legal: step.code } : {}), country, seed: legal ? null : step.code.startsWith('common.') ? `${country}:${step.code}` : step.code }
+  return { kind: legal ? 'legal' : 'kind' in step && step.kind ? step.kind : 'general', name: texts(legalKey(step.code)), items, ...(legal ? { legal: step.code } : {}), country, seed: legal ? null : step.code.startsWith('common.') ? `${country}:${step.code}` : step.code }
 }
 
 export const stepByCode = new Map(LEGAL_STEPS.map((s) => [s.code, s]))

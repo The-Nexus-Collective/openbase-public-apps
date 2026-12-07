@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, EmptyState, FileField, FileLink, Page, Property, Properties, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, EmptyState, FileField, FileLink, Page, Property, Properties, Select, Stack, Text, TextField, notify } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { Item } from '../../engine'
@@ -53,6 +53,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
   const complete = useAction(app, 'completeStep')
   const send = useAction(app, 'sendMail')
   const upload = useAction(app, 'attachUpload')
+  const askRef = useAction<{ asked: boolean }>(app, 'askReference')
   const { hr } = useAccess()
   const [draft, setDraft] = useState<Record<string, string | boolean | null>>({})
   const step = res.data?.step
@@ -76,6 +77,16 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason}</Banner>}
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
         {step.kind === 'document' && hr && <DocumentPanel step={step.id} />}
+        {step.kind === 'reference' && hr && !locked && (
+          step.answers.reference ? (
+            <Banner tone="info">{t('referenceAsked')}</Banner>
+          ) : (
+            <Stack gap="xs">
+              <Text tone="muted">{t('referenceHint')}</Text>
+              <Button variant="secondary" onPress={() => void attempt(t, async () => { const out = await askRef.run({ step: step.id }); if (out && !out.asked) void notify({ message: t('noReferencesApp'), tone: 'warning' }) })}>{t('askReference')}</Button>
+            </Stack>
+          )
+        )}
         {step.items.map((item) => (
           <ItemField
             key={item.key}

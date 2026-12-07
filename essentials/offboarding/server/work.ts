@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { invalidAnswers, missingAnswers, waitingFor, type Answers, type Item, type Mail } from '../engine'
 import { conflict, invalid, isHr, requireHr } from './model'
 import { sendStepMail } from './notices'
-import { requireStep, requireWork, stepsOf, toRunStep } from './runs'
+import { requireStep, requireWork, stepsOf, toRunStep, updateStep } from './runs'
 
 const merge = (had: unknown, add: Answers) => {
   const out: Answers = { ...((had ?? {}) as Answers) }
@@ -81,7 +81,8 @@ export const sendMail = defineAction(
     const run = (await ctx.db.collection('runs').get(step.run)) ?? { person: null, supervisor: null, released: false, values: step.values ?? {} }
     const sent = await sendStepMail(ctx, step, run)
     if (sent.problem && !sent.notified) return sent
-    await ctx.db.collection('steps').update(step.id, { state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString(), sentAt: new Date().toISOString() }, { expectedVersion: step.version })
+    // The mail is out: the step is marked done from its latest version, whatever changed it meanwhile.
+    await updateStep(ctx, step.id, (s) => (s.state === 'open' ? { state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString(), sentAt: new Date().toISOString() } : null))
     return sent
   },
 )

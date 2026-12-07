@@ -116,7 +116,7 @@ export type LegalStep = {
 }
 
 /** A step a pack adds that is no legal duty of Offboarding itself: hand-overs to Payroll data. Not required in templates. */
-export type Handover = Omit<LegalStep, 'obligation' | 'when' | 'form'> & { obligations: readonly string[] }
+export type Handover = Omit<LegalStep, 'obligation' | 'when' | 'form'> & { obligations: readonly string[]; /** A step kind of the app other than general, e.g. `reference`. */ kind?: 'reference' }
 
 /** A notice period and the day it ends (Poland, OP20). */
 export type NoticePeriod = { n: number; unit: 'workingDays' | 'weeks' | 'months'; end: Day }
@@ -180,5 +180,7 @@ export const legalKey = (code: string, item?: string) => `legal_${code.replace(/
 export const COMMON_STEPS: readonly Handover[] = [
   { code: 'common.finalMeeting', obligations: [], items: [{ key: 'heldOn', type: 'date', required: true }, { key: 'notes', type: 'textField' }], responsible: [{ role: 'manager' }], deadline: { anchor: 'lastWorkingDay', offset: -3, unit: 'workingDays' } },
   { code: 'common.accounts', obligations: [], items: [{ key: 'closed', type: 'checkbox', required: true }, { key: 'systems', type: 'textField' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'lastWorkingDay', offset: 0, unit: 'days' } },
+  // O12, O27: asks References for the final reference where it is installed; otherwise, and for a Polish opinia (OP31), its text here.
+  { code: 'common.reference', kind: 'reference', obligations: [], items: [{ key: 'text', type: 'textField' }, { key: 'handedOver', type: 'checkbox' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'exit', offset: 0, unit: 'days' } },
   { code: 'common.exitInterview', obligations: [], items: [{ key: 'heldOn', type: 'date', required: true }, { key: 'note', type: 'textField' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'lastWorkingDay', offset: -5, unit: 'workingDays' } },
 ]

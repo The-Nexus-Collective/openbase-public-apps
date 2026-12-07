@@ -4,7 +4,7 @@ import { digestFor, fillPlaceholders, reminderDue, resolveOne, textFor, type Mai
 import { LOCALES } from '../shared/offboarding'
 import { strings, type Key } from '../shared/strings'
 import { listAll, type Ctx } from './model'
-import { hrPeople, leaverOf, peopleOf, refreshRun, toRunStep, today, type RunRec, type StepRec } from './runs'
+import { again, hrPeople, leaverOf, peopleOf, refreshRun, toRunStep, today, updateStep, type RunRec, type StepRec } from './runs'
 
 type Lang = (typeof LOCALES)[number]
 
@@ -98,8 +98,12 @@ export async function finishMail(ctx: Ctx, step: StepRec, run: RunRec): Promise<
     })
     return
   }
-  const fresh = await ctx.db.collection('steps').get(step.id)
-  if (fresh?.state === 'open') await ctx.db.collection('steps').update(fresh.id, { state: 'done', doneAt: new Date().toISOString(), sentAt: new Date().toISOString(), doneBy: null }, { expectedVersion: fresh.version })
+  // Steps finished at the same moment may each send this mail (the idempotency key sends it once): read the step
+  // again on a conflict; one marks it done.
+  await again(async () => {
+    const fresh = await ctx.db.collection('steps').get(step.id)
+    if (fresh?.state === 'open') await ctx.db.collection('steps').update(fresh.id, { state: 'done', doneAt: new Date().toISOString(), sentAt: new Date().toISOString(), doneBy: null }, { expectedVersion: fresh.version })
+  })
 }
 
 /** A mail step "on due date": its timer fired (§3). */
@@ -137,7 +141,7 @@ export async function remindAll(ctx: Ctx, day = today()): Promise<number> {
         path: `/steps/${step.id}`,
         record: { collection: 'steps', id: step.id },
       })
-      await ctx.db.collection('steps').update(step.id, { remindedOn: day }, { expectedVersion: step.version })
+      await updateStep(ctx, step.id, () => ({ remindedOn: day }))
       sent++
     }
     await refreshRun(ctx, run.id)
