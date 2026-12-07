@@ -329,13 +329,15 @@ struct ProfileLink<Label: View>: View {
     }
 }
 
-/// A card beside the view it lies behind, up for as long as `shown` says. SwiftUI's own popover
-/// closes on a click anywhere else and keeps that click, so a click on the name under its open
+/// A card beside (or above) the view it lies behind, up for as long as `shown` says. SwiftUI's own
+/// popover closes on a click anywhere else and keeps that click, so a click on the name under its open
 /// card would only close the card; this one leaves every click to the window.
 private struct HoverCard<Card: View>: NSViewRepresentable {
     let shown: Bool
     /// Names the view for the tour, which clicks it as the person would.
     let mark: String?
+    /// The side of the view the card comes out of.
+    var edge: NSRectEdge = .maxX
     @ViewBuilder let card: () -> Card
 
     final class Coordinator {
@@ -358,7 +360,7 @@ private struct HoverCard<Card: View>: NSViewRepresentable {
         let popover = context.coordinator.popover
         if shown {
             context.coordinator.host.rootView = AnyView(card())
-            if !popover.isShown, view.window != nil { popover.show(relativeTo: view.bounds, of: view, preferredEdge: .maxX) }
+            if !popover.isShown, view.window != nil { popover.show(relativeTo: view.bounds, of: view, preferredEdge: edge) }
         } else if popover.isShown {
             popover.close()
         }
@@ -1080,29 +1082,79 @@ func smileySymbol(_ scheme: ColorScheme) -> String {
 }
 
 struct Reactions: View {
-    @Environment(AppModel.self) private var model
     let message: MessageView
 
     var body: some View {
         FlowLayout(spacing: 4) {
             ForEach(message.reactions, id: \.emoji) { r in
-                Button { model.engine.react(message: message.id, emoji: r.emoji) } label: {
-                    HStack(spacing: 4) {
-                        Text(r.emoji)
-                        Text("\(r.count)").font(.caption.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
-                    }
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(r.mine ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05), in: Capsule())
-                    .overlay(Capsule().strokeBorder(r.mine ? Color.accentColor.opacity(0.7) : Color.clear))
-                }
-                .buttonStyle(Springy())
-                .help(r.people)
-                .transition(Motion.pop(0.6))
+                ReactionChip(message: message.id, reaction: r)
+                    .transition(Motion.pop(0.6))
             }
         }
         .animation(.snappy(duration: 0.18), value: message.reactions)
         .padding(.top, 2)
+    }
+}
+
+/// One reaction under a message: a click adds or takes back the own one, the pointer resting on
+/// it shows who gave it, as in Slack. A card and not a tooltip: the reaction's tooltip never came
+/// up under the row's own (its date), and a tooltip comes only after a long wait.
+private struct ReactionChip: View {
+    @Environment(AppModel.self) private var model
+    let message: String
+    let reaction: ReactionView
+    @State private var shown = false
+    @State private var wait: Task<Void, Never>?
+
+    var body: some View {
+        Button { model.engine.react(message: message, emoji: reaction.emoji) } label: {
+            HStack(spacing: 4) {
+                Text(reaction.emoji)
+                Text("\(reaction.count)").font(.caption.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(reaction.mine ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05), in: Capsule())
+            .overlay(Capsule().strokeBorder(reaction.mine ? Color.accentColor.opacity(0.7) : Color.clear))
+        }
+        .buttonStyle(Springy())
+        .background(HoverCard(shown: shown, mark: nil, edge: .maxY) { Reacted(reaction: reaction) })
+        .onHover { inside in
+            wait?.cancel()
+            guard inside else {
+                shown = false
+                return
+            }
+            wait = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                if !Task.isCancelled { shown = true }
+            }
+        }
+        .onDisappear { wait?.cancel() }
+        .accessibilityValue(reaction.people)
+        .onReceive(NotificationCenter.default.publisher(for: .tourReaction)) { note in
+            if note.object as? String == "\(message) \(reaction.emoji)" { shown.toggle() }
+        }
+    }
+}
+
+/// Who gave a reaction: the reaction large, the names under it.
+private struct Reacted: View {
+    let reaction: ReactionView
+
+    var body: some View {
+        VStack(spacing: 6) {
+            // A reaction may be a few words; only a single emoji is drawn large.
+            Text(reaction.emoji)
+                .font(reaction.emoji.count == 1 ? .system(size: 34) : .system(size: 15, weight: .semibold))
+            Text(reaction.people)
+                .font(.callout)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 240)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 }
 

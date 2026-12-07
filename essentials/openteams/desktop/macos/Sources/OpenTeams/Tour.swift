@@ -23,6 +23,18 @@ enum Tour {
             model.engine.open(channel: "c-produkt")
             try? await Task.sleep(for: .seconds(3))
             shot("02-channel", folder)
+            // Who gave a reaction, on the newest message, which is in view: the tour's own 👍 next to
+            // the others', taken back afterwards.
+            if let m = model.conversation?.messages.last {
+                model.engine.react(message: m.id, emoji: "👍")
+                try? await Task.sleep(for: .seconds(1))
+                NotificationCenter.default.post(name: .tourReaction, object: "\(m.id) 👍")
+                try? await Task.sleep(for: .seconds(1))
+                shot("02d-reacted", folder)
+                NotificationCenter.default.post(name: .tourReaction, object: "\(m.id) 👍")
+                model.engine.react(message: m.id, emoji: "👍")
+                try? await Task.sleep(for: .seconds(0.8))
+            }
             model.place = .direct
             try? await Task.sleep(for: .seconds(1))
             shot("02a-dms", folder)
@@ -272,6 +284,8 @@ extension Notification.Name {
     static let tourPeople = Notification.Name("OpenTeamsTourPeople")
     static let tourAddPeople = Notification.Name("OpenTeamsTourAddPeople")
     static let tourProfile = Notification.Name("OpenTeamsTourProfile")
+    /// Who gave a reaction: the object is "MESSAGE EMOJI".
+    static let tourReaction = Notification.Name("OpenTeamsTourReaction")
     /// The account's popover: `false` shows it, `true` with "Set status", `nil` closes it.
     static let tourStatus = Notification.Name("OpenTeamsTourStatus")
 }
