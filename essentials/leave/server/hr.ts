@@ -53,6 +53,23 @@ export async function needsPermit(ctx: Ctx, employment: string, on: Day): Promis
   }
 }
 
+/**
+ * How long HR Core keeps a Polish employment's documentation (`employment@1` `polishRetention`, PL32, OP34): `years`
+ * 10 or 50, null outside Poland; `deleteFrom` the first day it may go, null while it runs. Null where HR Core does not
+ * answer: Leave then keeps to its own count and HR's flag `records-50-years`.
+ */
+export async function polishRetention(ctx: Ctx, employment: string): Promise<{ years: number | null; deleteFrom: Day | null } | null> {
+  try {
+    const res = await formats(ctx).call('employment@1', 'polishRetention', { employment })
+    if (res.status !== 'ok') return null
+    const years = typeof res.result.years === 'number' ? res.result.years : null
+    const deleteFrom = typeof res.result.deleteFrom === 'string' ? res.result.deleteFrom : null
+    return { years, deleteFrom }
+  } catch {
+    return null
+  }
+}
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 

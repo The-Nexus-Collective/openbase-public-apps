@@ -323,7 +323,11 @@ function maternity({ birth }: { facts: Facts; birth: { expected: Day; actual: Da
   }
 }
 
-/** PL32, PQ8: every leave record ten years after the end of the year the employment ended; 50 for older hires. */
+/**
+ * PL32, PQ8: every leave record ten years after the end of the year the employment ended; 50 for older hires, with
+ * the flag `records-50-years`. The server sets the flag from HR Core's `polishRetention` and never deletes before HR
+ * Core's first day of destruction (OP34); HR's own flag still forces 50.
+ */
 function retention({ facts, date }: { record: string; facts: Facts; date: Day }): Day | null {
   if (!facts.exit) return null
   const years = values.get<number>(flagOn(facts, 'records-50-years', facts.start) ? 'pl.records.retentionYearsLong' : 'pl.records.retentionYears', date < '2019-01-01' ? '2019-01-01' : date)

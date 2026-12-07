@@ -1,12 +1,12 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { addDays, maxDay, minDay, round, yearOf, type Day, type Span } from '../rules/core'
+import { addDays, maxDay, minDay, round, yearOf, type Day, type Facts, type Span } from '../rules/core'
 import { leaveYearOf } from '../shared/account'
 import { noticesDue, ruleKey } from '../shared/duties'
 import { strings, type Key } from '../shared/strings'
 import { countedFrom, OPEN_AHEAD_DAYS, periodOf, recounted, tell } from './absences'
 import { sameDays, totalOf, type CountedDay } from '../shared/counting'
 import { accountLines, longAbsences, ownSickness, stateOf, syncAccount, yearsOf, type AccountState } from './account'
-import { needsPermit, payrollInsurance, type Employment } from './hr'
+import { needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
 import { listAll, type Ctx, type Rec } from './model'
 
 const BELOW_ALLOWED = 'core.L20.below-allowed'
@@ -210,14 +210,30 @@ async function reductionsFor(ctx: Ctx, state: AccountState, person: string): Pro
 }
 
 /** Records past the date the pack keeps them to, unless HR keeps them, are deleted for good (L24, PQ8). */
+/**
+ * The pack's retention, with HR Core's answer for a Polish employment that ended (PL32, OP34): 50 years there count
+ * as HR's flag `records-50-years`, which still forces 50 where HR set it; and nothing goes before the first day
+ * HR Core lets the documentation go (after the month the person may collect it).
+ */
+async function retentionOf(ctx: Ctx, state: AccountState): Promise<(record: string, date: Day) => Day | null> {
+  const answer = state.facts.exit ? await polishRetention(ctx, state.employment.ref) : null
+  const facts: Facts = answer?.years === 50 ? { ...state.facts, flags: [...state.facts.flags, { kind: 'records-50-years', from: state.facts.start, to: null }] } : state.facts
+  const notBefore = answer?.deleteFrom ? addDays(answer.deleteFrom, -1) : null
+  return (record, date) => {
+    const until = state.pack.retention({ record, facts, date })
+    return until && notBefore && until < notBefore ? notBefore : until
+  }
+}
+
 async function retentionFor(ctx: Ctx, state: AccountState): Promise<number> {
   const today = state.today
+  const untilOf = await retentionOf(ctx, state)
   let purged = 0
   const absences = ctx.db.collection('absences')
   for (const a of state.absences) {
     if (a.kept) continue
     const record = ownSickness(state.types, a) ? 'sickness' : 'absence'
-    const until = state.pack.retention({ record, facts: state.facts, date: a.endDate })
+    const until = untilOf(record, a.endDate)
     if (!until || until >= today) continue
     await absences.delete(a.id)
     purged += await absences.purge(a.id)
@@ -226,14 +242,14 @@ async function retentionFor(ctx: Ctx, state: AccountState): Promise<number> {
   for (const c of await listAll(ctx, 'certificates', { employment: state.employment.ref })) {
     if (c.kept) continue
     const a = state.absences.find((x) => x.id === c.absence)
-    const until = state.pack.retention({ record: 'certificate', facts: state.facts, date: a?.endDate ?? c.receivedOn ?? today })
+    const until = untilOf('certificate', a?.endDate ?? c.receivedOn ?? today)
     if (!until || until >= today) continue
     await certificates.delete(c.id)
     purged += await certificates.purge(c.id)
   }
   const births = ctx.db.collection('births')
   for (const b of await listAll(ctx, 'births', { employment: state.employment.ref })) {
-    const until = state.pack.retention({ record: 'absence', facts: state.facts, date: b.periodTo ?? today })
+    const until = untilOf('absence', b.periodTo ?? today)
     if (!until || until >= today) continue
     await births.delete(b.id)
     purged += await births.purge(b.id)
