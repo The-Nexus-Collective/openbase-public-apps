@@ -93,6 +93,12 @@ async function setupMailbox(adm: Client, address: string, senderName: string, ca
   return mbx!
 }
 
+/**
+ * W5-5 walks every reply class through both inbound paths. 5 to 10 s locally,
+ * but past the default 60 s on the platform (publish run of 2026-12-07).
+ */
+const EVERY_INBOUND_CLASS_MS = 180_000
+
 describe('W5 pure helpers: drafter prompts, reply rules and return-date parsing', () => {
   it('builds dossier-grounded prompts, validates usedFactIndices and rejects past call times', () => {
     const now = new Date('2026-12-02T12:00:00Z')
@@ -1556,7 +1562,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     expect(crashReceiptAfter?.completedAt).toBeTruthy()
     expect(crashReceiptAfter?.dealId).toContain('50000000-0000-4000-8000-000000000099')
     expect(enrCrash.id).toBeTruthy()
-  })
+  }, EVERY_INBOUND_CLASS_MS)
 
   it('[W5-6] mail:received trigger adapter hands off to app-run processInboundTimer under the provider-independent canonical receipt key', async () => {
     const timersSet: Array<{ trigger: string; key: string; data: Record<string, unknown> }> = []

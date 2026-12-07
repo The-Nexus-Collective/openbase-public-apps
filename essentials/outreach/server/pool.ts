@@ -324,9 +324,16 @@ function extractInboxKitMessage(body: string): string {
   return body.trim()
 }
 
+/**
+ * Not a 502: Cloudflare replaces the body of a 502 or 504 with its own page, so
+ * the person would never read what InboxKit said. Not 403 or 409 either: those
+ * mean a revoked connection here (`isConnectorRevokedError`).
+ */
+const INBOXKIT_REFUSED = 422
+
 function inboxkitUnauthorizedError(status: InboxKitRequestStatus): OpenBaseError {
   return new OpenBaseError(
-    502,
+    INBOXKIT_REFUSED,
     'inboxkit_unauthorized',
     `InboxKit refused the API key (401). Connect InboxKit again via the assistant’s secure key card or Settings → Connections → REST API (base URL ${status.baseUrl}, auth style bearer, test path ${INBOXKIT_PROVIDER.testPath}) and grant it to Outreach.`,
   )
@@ -372,7 +379,7 @@ async function inboxkitRequest(
   if (!options?.allowErrorStatus && res.status >= 400) {
     const rawMsg = extractInboxKitMessage(res.body)
     const detail = rawMsg ? `: ${rawMsg.slice(0, 200)}` : ''
-    throw new OpenBaseError(502, 'upstream_error', `InboxKit ${options?.label ?? path} failed with status ${res.status}${detail}.`)
+    throw new OpenBaseError(INBOXKIT_REFUSED, 'upstream_error', `InboxKit ${options?.label ?? path} failed with status ${res.status}${detail}.`)
   }
   return res
 }
@@ -490,7 +497,7 @@ export async function initiateInboxKitClientIdRequest(
       /(already\s+(exists?|in\s+progress|pending|queued|processing|requested|initiated|authorized|authorised|added)|request\s+already|in\s+progress)/i.test(rawMsg)
     if (alreadyExists) return true
     const detail = rawMsg ? `: ${rawMsg.slice(0, 200)}` : ''
-    throw new OpenBaseError(502, 'upstream_error', `InboxKit OAuth initiation failed with status ${res.status}${detail}.`)
+    throw new OpenBaseError(INBOXKIT_REFUSED, 'upstream_error', `InboxKit OAuth initiation failed with status ${res.status}${detail}.`)
   }
   return true
 }
