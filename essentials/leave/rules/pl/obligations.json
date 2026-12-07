@@ -332,5 +332,13 @@
     "functions": [
       "exitFigures"
     ]
+  },
+  {
+    "id": "OP15",
+    "title": "Foreigners on a permit: tell the voivode within 7 days of a break in work longer than 2 months (the long-absence part; start and exit are Onboarding's and Offboarding's)",
+    "carriedBy": "pack",
+    "functions": [
+      "permitBreaks"
+    ]
   }
 ]

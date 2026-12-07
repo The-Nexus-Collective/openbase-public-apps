@@ -1,0 +1,35 @@
+{
+  "id": "op15-permit-break",
+  "obligations": [
+    "OP15"
+  ],
+  "title": "A break in work from 2 February: beyond 2 months on 2 April, the voivode told by 9 April; a shorter break brings nothing",
+  "fn": "permitBreaks",
+  "facts": {},
+  "input": {
+    "spans": [
+      {
+        "from": "2026-02-02",
+        "to": "2026-04-10"
+      },
+      {
+        "from": "2026-05-04",
+        "to": "2026-06-30"
+      }
+    ],
+    "on": "2026-12-01"
+  },
+  "expect": [
+    {
+      "rule": "pl.OP15.permit-break",
+      "severity": "warning",
+      "to": "hr",
+      "on": "2026-04-02",
+      "data": {
+        "from": "2026-02-02",
+        "months": 2,
+        "due": "2026-04-09"
+      }
+    }
+  ]
+}

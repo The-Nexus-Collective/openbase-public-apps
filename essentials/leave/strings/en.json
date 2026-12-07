@@ -198,6 +198,7 @@
   "rule_pl-PL11-no-plan": "Nothing of {year} is in the leave plan yet",
   "rule_pl-PL27-employer-days": "Sick days paid by the employer this year",
   "rule_pl-PL27-zus-pays": "After {days} sick days this year ZUS pays the sickness benefit",
+  "rule_pl-OP15-permit-break": "Check whether the voivode must be told: {name} has been away from work since {from}, more than {months} months (if they work in Poland on a work permit). Deadline: {due}",
   "plan": "Leave plan",
   "planned": "In the leave plan",
   "noPlan": "Nothing planned yet",

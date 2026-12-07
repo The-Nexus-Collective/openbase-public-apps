@@ -198,6 +198,7 @@
   "rule_pl-PL11-no-plan": "Ingenting fra {year} er i ferieplanen ennå",
   "rule_pl-PL27-employer-days": "Sykedager arbeidsgiveren betaler i år",
   "rule_pl-PL27-zus-pays": "Etter {days} sykedager i år betaler ZUS sykepengene",
+  "rule_pl-OP15-permit-break": "Sjekk om voivoden må varsles: {name} har vært borte fra arbeidet siden {from}, i mer enn {months} måneder (ved arbeidstillatelse i Polen). Frist: {due}",
   "plan": "Ferieplan",
   "planned": "I ferieplanen",
   "noPlan": "Ingenting planlagt ennå",

@@ -1,13 +1,13 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { addDays, maxDay, minDay, round, yearOf, type Day } from '../rules/core'
+import { addDays, maxDay, minDay, round, yearOf, type Day, type Span } from '../rules/core'
 import { leaveYearOf } from '../shared/account'
 import { noticesDue, ruleKey } from '../shared/duties'
 import { strings, type Key } from '../shared/strings'
 import { countedFrom, OPEN_AHEAD_DAYS, periodOf, recounted, tell } from './absences'
 import { sameDays, totalOf, type CountedDay } from '../shared/counting'
 import { accountLines, longAbsences, ownSickness, stateOf, syncAccount, yearsOf, type AccountState } from './account'
-import { payrollInsurance, type Employment } from './hr'
-import { listAll, type Ctx } from './model'
+import { needsPermit, payrollInsurance, type Employment } from './hr'
+import { listAll, type Ctx, type Rec } from './model'
 
 const BELOW_ALLOWED = 'core.L20.below-allowed'
 
@@ -86,6 +86,37 @@ async function remindCertificates(ctx: Ctx, state: AccountState, person: string)
     if (c.kind === 'eau' && (await payrollInsurance(ctx, state.employment.ref, a.startDate)) === 'statutory') continue
     await tell(ctx, [person], a, 'notifyCertificateDue', { period: periodOf(a) })
     await certificates.update(c.id, { remindedOn: state.today })
+  }
+}
+
+/** The approved absences that take the person away from work, joined where one follows the next without a day between. */
+function awaySpans(state: AccountState): Span[] {
+  const spans: Span[] = []
+  const away = state.absences.filter((a) => a.state === 'approved' && a.away !== 'no').sort((a, b) => a.startDate.localeCompare(b.startDate))
+  for (const a of away) {
+    const last = spans[spans.length - 1]
+    if (last && a.startDate <= addDays(last.to, 1)) last.to = maxDay(last.to, a.endDate)
+    else spans.push({ from: a.startDate, to: a.endDate })
+  }
+  return spans
+}
+
+/**
+ * HR hears once of each break in work the pack names for a person who needs a work permit (PL: OP15), to check
+ * whether the authority must be told by the deadline: Leave cannot know whether vacation or sickness counts as
+ * stopping work in the law's sense, and a needless notice to the authority could hurt the person.
+ */
+async function permitBreaksFor(ctx: Ctx, state: AccountState, person: string, sent: readonly Rec<'notices'>[]): Promise<void> {
+  if (!state.pack.permitBreaks) return
+  const exit = state.employment.exit
+  const due = state.pack.permitBreaks({ facts: state.facts, spans: awaySpans(state), on: state.today })
+    .filter((f) => f.on && (!exit || f.on <= exit) && !sent.some((n) => n.rule === f.rule && n.due === f.on))
+  let hr: string[] | null = null
+  for (const f of due) {
+    const on = f.on!
+    if (!(await needsPermit(ctx, state.employment.ref, on))) continue
+    const vars = { name: (await ctx.people.get(person))?.name ?? '', ...Object.fromEntries(Object.entries(f.data).map(([k, v]) => [k, String(v)])) }
+    await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx)), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
   }
 }
 
@@ -251,6 +282,8 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
     const vars = { name: (await ctx.people.get(person))?.name ?? '', date: on, ...Object.fromEntries(Object.entries(f.data).map(([k, v]) => [k, String(v)])) }
     await send(ctx, { state, person, to: await healthPeople(ctx), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
   }
+
+  await permitBreaksFor(ctx, state, person, sent)
 
   // HR hears once a leave year when the balance goes further below zero than the policy allows (L20).
   const { available, negativeAllowed } = accountLines(state)

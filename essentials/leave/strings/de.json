@@ -198,6 +198,7 @@
   "rule_pl-PL11-no-plan": "Aus {year} ist noch nichts im Urlaubsplan",
   "rule_pl-PL27-employer-days": "Vom Arbeitgeber bezahlte Krankheitstage in diesem Jahr",
   "rule_pl-PL27-zus-pays": "Nach {days} Krankheitstagen in diesem Jahr zahlt die ZUS das Krankengeld",
+  "rule_pl-OP15-permit-break": "Prüfe, ob der Woiwode informiert werden muss: {name} ist seit {from} länger als {months} Monate nicht bei der Arbeit (bei einer Arbeitserlaubnis in Polen). Frist: {due}",
   "plan": "Urlaubsplan",
   "planned": "Im Urlaubsplan",
   "noPlan": "Noch nichts geplant",

@@ -529,6 +529,58 @@
       "checked": "secondary",
       "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141",
       "note": "The request day itself is not recorded; the window before the start is taken as 21 days."
+    },
+    {
+      "key": "pl.foreigners.permitBreakMonths",
+      "value": 3,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": "2025-05-31",
+      "source": "Art. 88i ust. 7 of the act of 20 April 2004 on employment promotion (repealed for work permits on 1 June 2025)",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU200409901001",
+      "note": "from memory of the old act, not read in its text; in force earlier, start not checked"
+    },
+    {
+      "key": "pl.foreigners.notifyPermitEventsDays",
+      "value": 7,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": "2025-05-31",
+      "source": "Art. 88i ust. 7 of the act of 20 April 2004 on employment promotion (repealed for work permits on 1 June 2025)",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU200409901001",
+      "note": "from memory of the old act, not read in its text; in force earlier, start not checked"
+    },
+    {
+      "key": "pl.foreigners.permitBreakMonths",
+      "value": 2,
+      "unit": "months",
+      "validFrom": "2025-06-01",
+      "validUntil": null,
+      "source": "Art. 19–20 of the act of 20 March 2025 on entrusting work to foreigners",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/621/ogl",
+      "note": "from onboarding/obligations-pl.md OP15, not read in the act's text; whether leave and sickness count as stopping work is not verified"
+    },
+    {
+      "key": "pl.foreigners.notifyPermitEventsDays",
+      "value": 7,
+      "unit": "days",
+      "validFrom": "2025-06-01",
+      "validUntil": null,
+      "source": "Art. 19–20 of the act of 20 March 2025 on entrusting work to foreigners",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/621/ogl",
+      "note": "from onboarding/obligations-pl.md OP15, not read in the act's text; counted from the first day beyond the 2 months"
     }
   ],
   "rooms": [

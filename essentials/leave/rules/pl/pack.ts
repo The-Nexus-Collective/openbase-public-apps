@@ -203,6 +203,25 @@ function sickness({ facts, sick, on }: { facts: Facts; sick: readonly { span: Sp
   }
 }
 
+/**
+ * OP15 (art. 19–20 of the act of 20 March 2025 on entrusting work to foreigners): on the permit route the employer
+ * tells the voivode within 7 days when the person stopped work for more than 2 months (3 under the act before;
+ * a break counts by the rule in force on its first day). Whether leave and sickness count as stopping work is
+ * our reading, not verified (OP15).
+ */
+function permitBreaks({ spans, on }: { facts: Facts; spans: readonly Span[]; on: Day }): Finding[] {
+  const out: Finding[] = []
+  for (const span of spans) {
+    if (span.from < plPack.firstDay) continue
+    const months = values.get<number>('pl.foreigners.permitBreakMonths', span.from)
+    const beyond = addMonths(span.from, months)
+    if (span.to < beyond || on < beyond) continue
+    const due = addDays(beyond, values.get<number>('pl.foreigners.notifyPermitEventsDays', beyond))
+    out.push({ rule: 'pl.OP15.permit-break', severity: 'warning', to: 'hr', on: beyond, data: { from: span.from, months, due } })
+  }
+  return out
+}
+
 function yearChecks({ facts, year, bookings }: { facts: Facts; year: number; bookings: readonly (Booking & { planned?: boolean })[] }): Finding[] {
   const y = yearSpan(year)
   const out: Finding[] = []
@@ -372,6 +391,7 @@ export const plPack: LeavePack = {
     'pl.PL23.maternity',
     'pl.PL23.leave-after',
     'pl.PL23.expected-only',
+    'pl.OP15.permit-break',
   ],
   unit,
   entitlement,
@@ -382,5 +402,6 @@ export const plPack: LeavePack = {
   exitFigures,
   retention,
   maternity,
+  permitBreaks,
 }
 

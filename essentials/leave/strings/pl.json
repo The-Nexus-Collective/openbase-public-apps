@@ -198,6 +198,7 @@
   "rule_pl-PL11-no-plan": "Nic z {year} nie ma jeszcze w planie urlopów",
   "rule_pl-PL27-employer-days": "Dni choroby opłacone przez pracodawcę w tym roku",
   "rule_pl-PL27-zus-pays": "Po {days} dniach choroby w tym roku zasiłek chorobowy wypłaca ZUS",
+  "rule_pl-OP15-permit-break": "Sprawdź, czy trzeba powiadomić wojewodę: {name} nie wykonuje pracy od {from}, dłużej niż {months} miesiące (przy zezwoleniu na pracę). Termin: {due}",
   "plan": "Plan urlopów",
   "planned": "W planie urlopów",
   "noPlan": "Nic jeszcze nie zaplanowano",

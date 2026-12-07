@@ -40,6 +40,19 @@ export async function payrollInsurance(ctx: Ctx, employment: string, on: Day): P
   return kind === 'statutory' || kind === 'private' || kind === 'other' ? kind : null
 }
 
+/**
+ * Whether HR Core says the person of an employment needs a work or residence permit on a day (`employment@1`
+ * `workPermit`, never its kind). False where HR Core does not offer it or refuses: Leave then does not tell HR.
+ */
+export async function needsPermit(ctx: Ctx, employment: string, on: Day): Promise<boolean> {
+  try {
+    const res = await formats(ctx).call('employment@1', 'workPermit', { employment, on })
+    return res.status === 'ok' && res.result.needed === true
+  } catch {
+    return false
+  }
+}
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 

@@ -2386,6 +2386,14 @@
       "enforcedBy": [
         "payrollProtection"
       ]
+    },
+    {
+      "id": "R46",
+      "text": "In Poland, when a person whose employment HR Core says needs a work permit has been away from work longer than the dated period (2 months, approved absences joined day to day; work elsewhere does not count), HR for leave hears once to check whether the voivode must be told, with the deadline (7 days, OP15). Leave does not decide that the authority must be told: whether vacation and sickness count as stopping work is HR's call. Only the yes or no about the permit is read, never its kind. Not checked by a lawyer.",
+      "enforcedBy": [
+        "recalculate",
+        "notices.access"
+      ]
     }
   ],
   "scenarios": [
@@ -3341,6 +3349,17 @@
       "given": "parental leave booked for a colleague",
       "when": "HR asks eleven weeks and six weeks before it starts, and an HR person without the sick details asks",
       "then": "eleven weeks before the answer is null, six weeks before it protects until the leave ends; without the sick details maternity is null"
+    },
+    {
+      "id": "S81",
+      "rule": "R46",
+      "covers": [
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "a Polish company where HR Core says every employment needs a work permit; the manager on parental leave from 2 February to 13 March and again from 14 March to 10 April 2026",
+      "when": "HR recalculates the manager's account twice",
+      "then": "HR gets one notice, from 2 April, to check whether the voivode must be told, deadline 9 April; a colleague reads none (a break of up to 2 months brings nothing: the pack's scenario op15-permit-break)"
     }
   ],
   "confirmed": true

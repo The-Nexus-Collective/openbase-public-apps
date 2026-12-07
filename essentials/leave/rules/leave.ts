@@ -128,6 +128,13 @@ export type LeavePack = PackBase & {
 
   /** At the end of an employment: days paid in lieu and the figures the certificate carries. */
   exitFigures(input: { facts: Facts; year: number; left: number; bookings: readonly Booking[] }): ExitFigures
+
+  /**
+   * Breaks in work long enough that an authority must hear of them when the person needs a work permit (PL: OP15).
+   * `spans` are the person's approved absences away from work, joined where one follows the next without a day
+   * between. Leave tells HR only for people HR Core says need a permit on the finding's day.
+   */
+  permitBreaks?(input: { facts: Facts; spans: readonly Span[]; on: Day }): readonly Finding[]
 }
 
 /** What HR enters about a birth (L16): health data, HR only. */
@@ -151,4 +158,4 @@ export type Birth = {
 export type Maternity = { span: Span; protectedUntil: Day | null; rule: string; keys: readonly string[]; notes: readonly string[] }
 
 /** The names of a Leave pack's rule functions, for the obligations and scenario checks. */
-export const LEAVE_FUNCTIONS = ['unit', 'entitlement', 'reductions', 'afterYear', 'sickness', 'yearChecks', 'exitFigures', 'retention', 'maternity'] as const
+export const LEAVE_FUNCTIONS = ['unit', 'entitlement', 'reductions', 'afterYear', 'sickness', 'yearChecks', 'exitFigures', 'retention', 'maternity', 'permitBreaks'] as const
