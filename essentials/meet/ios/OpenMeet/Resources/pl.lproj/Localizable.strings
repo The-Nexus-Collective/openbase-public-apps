@@ -1,10 +1,13 @@
 /* OpenMeet for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
+"%1$@ · %2$@" = "%1$@ · %2$@";
 "%1$@, %2$@" = "%1$@, %2$@";
 "%@ (you)" = "%@ (ty)";
 "%@ is sharing the screen" = "%@ udostępnia ekran";
 "A host did not let you in." = "Gospodarz nie wpuścił cię.";
 "Account" = "Konto";
+"All workspaces" = "Wszystkie obszary robocze";
+"As set in the system" = "Jak w systemie";
 "Ask again" = "Zapytaj ponownie";
 "Asking to join" = "Proszą o dołączenie";
 "By phone" = "Przez telefon";
@@ -50,6 +53,7 @@
 "Loudspeaker" = "Głośnik";
 "Lower hand" = "Opuść rękę";
 "May be recorded" = "Można nagrywać";
+"Meeting" = "Spotkanie";
 "Message" = "Wiadomość";
 "Microphone" = "Mikrofon";
 "Minimize" = "Minimalizuj";
@@ -69,14 +73,18 @@
 "React" = "Zareaguj";
 "Ready to join" = "Gotowy do dołączenia";
 "Recording" = "Nagrywanie";
+"Refresh" = "Odśwież";
 "Remove" = "Usuń";
+"Search" = "Szukaj";
 "Send" = "Wyślij";
 "Settings" = "Ustawienia";
 "Share the guest link" = "Udostępnij link dla gości";
 "Share the meeting link" = "Udostępnij link do spotkania";
+"Show the call" = "Pokaż rozmowę";
 "Sign in with OpenBase.one" = "Zaloguj się przez OpenBase.one";
 "Sign out" = "Wyloguj się";
 "Signing in …" = "Logowanie …";
+"Speaker" = "Głośnik";
 "Speaking" = "Mówi";
 "Start a meeting or join one with its code." = "Rozpocznij spotkanie lub dołącz do niego za pomocą kodu.";
 "Start now" = "Rozpocznij teraz";
@@ -95,7 +103,11 @@
 "Waiting for a host to let you in …" = "Czekanie, aż gospodarz cię wpuści …";
 "Waiting to come in" = "Czekają na wejście";
 "Welcome to OpenMeet" = "Witamy w OpenMeet";
+"Without access to the microphone the others cannot hear you. Allow it in the system's privacy settings." = "Bez dostępu do mikrofonu inni cię nie usłyszą. Zezwól na niego w ustawieniach prywatności systemu.";
 "Workspace" = "Przestrzeń robocza";
+"Workspaces" = "Obszary robocze";
 "You" = "Ty";
+"You and your workspaces" = "Ty i twoje obszary robocze";
+"Your camera is off" = "Twoja kamera jest wyłączona";
 "Your meetings" = "Twoje spotkania";
 "abc-defg-hij or a link" = "abc-defg-hij lub link";

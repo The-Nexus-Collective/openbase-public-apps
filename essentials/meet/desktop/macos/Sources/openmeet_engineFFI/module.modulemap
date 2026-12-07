@@ -1,0 +1,5 @@
+module openmeet_engineFFI {
+    header "openmeet_engineFFI.h"
+    link "openmeet_engine"
+    export *
+}

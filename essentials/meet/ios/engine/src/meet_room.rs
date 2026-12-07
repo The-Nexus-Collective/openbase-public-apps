@@ -66,6 +66,13 @@ pub struct DeviceView {
     pub name: String,
 }
 
+/// The microphones and speakers the person may pick before going in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct MeetingDevices {
+    pub microphones: Vec<DeviceView>,
+    pub speakers: Vec<DeviceView>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ScreenSourceView {
     pub id: u64,

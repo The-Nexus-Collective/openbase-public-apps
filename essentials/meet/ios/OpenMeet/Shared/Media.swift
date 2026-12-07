@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
-import UIKit
 
+#if os(iOS)
 /// The phone's sound while a call runs: speech in and out, Bluetooth and the loudspeaker allowed,
 /// and kept going when the screen locks (background audio). Off again once it ended.
 @MainActor
@@ -31,12 +31,16 @@ final class CallAudio {
         try? AVAudioSession.sharedInstance().overrideOutputAudioPort(on ? .speaker : .none)
     }
 }
+#endif
 
-/// The front camera while the person's camera is on in a call: its frames go to the engine,
-/// which sends them to the others and shows them in the person's own tile.
+/// The camera while the person's camera is on in a call (the front one on the phone, the
+/// system's choice on the Mac): its frames go to the engine, which sends them to the others and
+/// shows them in the person's own tile.
 @MainActor
 final class Camera {
     static let shared = Camera()
+    /// The camera the person picked before going in (the Mac); nil is the system's choice.
+    var deviceID: String?
     private var capture: Capture?
     private var asked = false
 
@@ -66,7 +70,7 @@ final class Camera {
     }
 
     private func start(_ engine: Engine) {
-        let capture = Capture(engine: engine)
+        let capture = Capture(engine: engine, deviceID: deviceID)
         if capture.start() {
             self.capture = capture
         } else {
@@ -79,19 +83,32 @@ final class Camera {
 /// second.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let engine: Engine
+    private let deviceID: String?
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "openmeet.camera")
     private var last = CMTime.zero
 
-    init(engine: Engine) {
+    init(engine: Engine, deviceID: String?) {
         self.engine = engine
+        self.deviceID = deviceID
+    }
+
+    private var device: AVCaptureDevice? {
+        #if os(iOS)
+        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
+        #else
+        deviceID.flatMap(AVCaptureDevice.init(uniqueID:)) ?? AVCaptureDevice.default(for: .video)
+        #endif
     }
 
     func start() -> Bool {
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
-              let input = try? AVCaptureDeviceInput(device: device) else { return false }
+        guard let device, let input = try? AVCaptureDeviceInput(device: device) else { return false }
         session.beginConfiguration()
+        #if os(iOS)
         session.sessionPreset = .vga640x480
+        #else
+        session.sessionPreset = session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .high
+        #endif
         let output = AVCaptureVideoDataOutput()
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.alwaysDiscardsLateVideoFrames = true
@@ -102,9 +119,11 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         session.addInput(input)
         session.addOutput(output)
+        #if os(iOS)
         if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
             connection.videoRotationAngle = 90
         }
+        #endif
         session.commitConfiguration()
         queue.async { self.session.startRunning() }
         return true
@@ -132,16 +151,17 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 /// A video of the call (someone's camera or screen), drawn from the engine's newest frames.
 struct VideoTile: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.displayScale) private var displayScale
     let key: String
     var fill = true
-    @State private var image: UIImage?
+    @State private var image: Image?
 
     var body: some View {
         GeometryReader { box in
             ZStack {
                 Color.black
                 if let image {
-                    Image(uiImage: image)
+                    image
                         .resizable()
                         .aspectRatio(contentMode: fill ? .fill : .fit)
                         .frame(width: box.size.width, height: box.size.height)
@@ -154,9 +174,8 @@ struct VideoTile: View {
 
     private func draw(_ size: CGSize) async {
         let engine = model.engine
-        let scale = UITraitCollection.current.displayScale
-        let width = UInt32(max(64, size.width * scale))
-        let height = UInt32(max(64, size.height * scale))
+        let width = UInt32(max(64, size.width * displayScale))
+        let height = UInt32(max(64, size.height * displayScale))
         var serial: UInt64 = 0
         while !Task.isCancelled {
             let after = serial
@@ -169,7 +188,7 @@ struct VideoTile: View {
         }
     }
 
-    private static func picture(_ frame: VideoFrame) -> UIImage? {
+    private static func picture(_ frame: VideoFrame) -> Image? {
         guard frame.width > 0, frame.height > 0, let provider = CGDataProvider(data: frame.bgra as CFData) else { return nil }
         let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         guard let cgImage = CGImage(
@@ -185,13 +204,13 @@ struct VideoTile: View {
             shouldInterpolate: true,
             intent: .defaultIntent
         ) else { return nil }
-        let orientation: UIImage.Orientation = switch frame.rotation {
+        let orientation: Image.Orientation = switch frame.rotation {
         case 90: .right
         case 180: .down
         case 270: .left
         default: .up
         }
-        return UIImage(cgImage: cgImage, scale: 1, orientation: orientation)
+        return Image(decorative: cgImage, scale: 1, orientation: orientation)
     }
 }
 

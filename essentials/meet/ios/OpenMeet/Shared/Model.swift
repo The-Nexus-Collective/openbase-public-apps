@@ -1,7 +1,12 @@
 import AuthenticationServices
+import AVFoundation
 import Observation
 import SwiftUI
+#if os(iOS)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// The engine's views on the main thread. The engine tells which views changed; only those are
 /// read again, and only what differs is assigned, so SwiftUI redraws no more than changed.
@@ -29,6 +34,11 @@ final class AppModel {
     var showsCall = false
     var showsNew = false
     var showsJoin = false
+    /// The workspace whose meetings show alone; nil shows those of every workspace. Only the
+    /// Mac's rail sets it.
+    var onlyWorkspace: String? = UserDefaults.standard.string(forKey: "workspace") {
+        didSet { UserDefaults.standard.set(onlyWorkspace, forKey: "workspace") }
+    }
 
     init() {
         demo = Host.demo
@@ -47,12 +57,16 @@ final class AppModel {
         for topic in topics {
             switch topic {
             case .account:
+                #if os(iOS)
                 let wasReady = account.phase == .ready
                 assign(\.account, engine.account())
                 if account.phase == .ready && !wasReady && !demo {
                     Host.relaxKeychain()
                     Push.shared.start(self)
                 }
+                #else
+                assign(\.account, engine.account())
+                #endif
             case .home:
                 assign(\.home, engine.home())
             case .room:
@@ -67,7 +81,9 @@ final class AppModel {
                 let now = engine.meeting()
                 assign(\.meeting, now)
                 if let now, let before, now.handsRaised > before.handsRaised { HandSound.play() }
+                #if os(iOS)
                 CallAudio.shared.follow(now)
+                #endif
                 Camera.shared.follow(now, engine: engine)
                 if now != nil && !had { showsCall = true }
                 if now == nil { showsCall = false }
@@ -107,7 +123,29 @@ final class AppModel {
         if meeting != nil { showsCall = true }
     }
 
+    /// Goes into the call with what the person chose. The system asks for the microphone first,
+    /// so a refusal is told rather than leaving the others hearing nothing.
+    /// The Mac names the microphone and speaker the person picked; nil leaves the system's.
+    func enterCall(microphone: Bool, camera: Bool, microphoneDevice: String? = nil, speakerDevice: String? = nil) {
+        Task { @MainActor in
+            var allowed = true
+            if microphone && !demo { allowed = await AVCaptureDevice.requestAccess(for: .audio) }
+            if microphone && !allowed {
+                say(L("Without access to the microphone the others cannot hear you. Allow it in the system's privacy settings."))
+            }
+            engine.joinMeeting(choice: JoinChoice(microphone: microphone && allowed, camera: camera, microphoneDevice: microphoneDevice, speakerDevice: speakerDevice))
+        }
+    }
+
     var workspaces: [WorkspaceView] { account.workspaces.filter { $0.state == .ready } }
+
+    /// `onlyWorkspace` while the account still has it; nil when every workspace shows.
+    var shownWorkspace: String? {
+        guard let id = onlyWorkspace, workspaces.contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
+
+    private func shows(_ workspace: String) -> Bool { shownWorkspace.map { $0 == workspace } ?? true }
 
     var multipleWorkspaces: Bool { account.workspaces.filter { $0.state != .unavailable }.count > 1 }
 
@@ -115,15 +153,19 @@ final class AppModel {
         account.workspaces.first { $0.id == id }?.name ?? id
     }
 
-    var live: [MeetingRowView] { home.meetings.filter(\.live) }
+    var live: [MeetingRowView] { home.meetings.filter { $0.live && shows($0.workspace) } }
 
-    var others: [MeetingRowView] { home.meetings.filter { !$0.live } }
+    var others: [MeetingRowView] { home.meetings.filter { !$0.live && shows($0.workspace) } }
+
+    var upcoming: [UpcomingView] { home.upcoming.filter { shows($0.workspace) } }
 
     // MARK: Lifecycle
 
     func cameToFront() {
         engine.wake()
+        #if os(iOS)
         if !demo { Host.relaxKeychain() }
+        #endif
     }
 
     // MARK: Sign-in
@@ -161,7 +203,7 @@ final class Bridge: Listener, @unchecked Sendable {
     func openUrl(url: String) {
         DispatchQueue.main.async {
             guard let link = URL(string: url) else { return }
-            MainActor.assumeIsolated { UIApplication.shared.open(link) }
+            MainActor.assumeIsolated { Platform.open(link) }
         }
     }
 }
@@ -170,8 +212,12 @@ final class Bridge: Listener, @unchecked Sendable {
 final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         MainActor.assumeIsolated {
+            #if os(iOS)
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             return scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first.map { UIWindow(windowScene: $0) } ?? UIWindow()
+            #else
+            return NSApp.keyWindow ?? NSApp.windows.first ?? NSWindow()
+            #endif
         }
     }
 }

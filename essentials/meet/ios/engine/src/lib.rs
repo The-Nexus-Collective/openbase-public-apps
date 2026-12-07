@@ -1,8 +1,8 @@
-//! OpenMeet's engine for the iPhone and iPad app: the account shared by every OpenBase.one app on
-//! the phone, the meetings of every workspace the person belongs to in one list, getting in by a
-//! code, and the call itself, which runs in the app with the same room protocol as the browser
-//! and OpenTeams. The app (SwiftUI) calls the same [`Engine`] through UniFFI and only draws what
-//! it computed.
+//! OpenMeet's engine for the iPhone and iPad app and the Mac program (`../../desktop`): the
+//! account shared by every OpenBase.one app on the device, the meetings of every workspace the
+//! person belongs to in one list, getting in by a code, and the call itself, which runs in the app
+//! with the same room protocol as the browser and OpenTeams. The apps (SwiftUI) call the same
+//! [`Engine`] through UniFFI and only draw what it computed.
 //!
 //! The engine talks to OpenMeet in each workspace exactly as its screens in the browser do (its
 //! actions), as the person: what they may not see never reaches the phone. Only the phone joins
@@ -36,7 +36,7 @@ use serde_json::{Value, json};
 
 use crate::core::{Command, Input, Meet, Shared};
 use crate::meet::{Act, JoinChoice, MeetingView, REACTIONS};
-use crate::meet_room::VideoFrame;
+use crate::meet_room::{MeetingDevices, VideoFrame};
 use crate::view::{AccountView, EnterView, HomeView, Phase, RoomChange, RoomView};
 
 uniffi::setup_scaffolding!();
@@ -298,6 +298,12 @@ impl Engine {
     /// Goes into the call with what the person chose.
     pub fn join_meeting(&self, choice: JoinChoice) {
         self.send(Command::Meet(Meet::Begin(choice)));
+    }
+
+    /// The microphones and speakers to pick before going in; none without calls in the app.
+    pub fn meeting_devices(&self) -> MeetingDevices {
+        let (microphones, speakers) = self.shared.connector.as_ref().map(|connector| connector.devices()).unwrap_or_default();
+        MeetingDevices { microphones, speakers }
     }
 
     /// Asks the hosts again after they said no.

@@ -1,10 +1,13 @@
 /* OpenMeet for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
+"%1$@ · %2$@" = "%1$@ · %2$@";
 "%1$@, %2$@" = "%1$@, %2$@";
 "%@ (you)" = "%@ (deg)";
 "%@ is sharing the screen" = "%@ deler skjermen";
 "A host did not let you in." = "En vert slapp deg ikke inn.";
 "Account" = "Konto";
+"All workspaces" = "Alle arbeidsområder";
+"As set in the system" = "Som i systemet";
 "Ask again" = "Spør igjen";
 "Asking to join" = "Ber om å bli med";
 "By phone" = "Via telefon";
@@ -50,6 +53,7 @@
 "Loudspeaker" = "Høyttaler";
 "Lower hand" = "Senk hånden";
 "May be recorded" = "Kan tas opp";
+"Meeting" = "Møte";
 "Message" = "Melding";
 "Microphone" = "Mikrofon";
 "Minimize" = "Minimer";
@@ -69,14 +73,18 @@
 "React" = "Reager";
 "Ready to join" = "Klar til å bli med";
 "Recording" = "Opptak";
+"Refresh" = "Oppdater";
 "Remove" = "Fjern";
+"Search" = "Søk";
 "Send" = "Send";
 "Settings" = "Innstillinger";
 "Share the guest link" = "Del gjestelenken";
 "Share the meeting link" = "Del møtelenken";
+"Show the call" = "Vis samtalen";
 "Sign in with OpenBase.one" = "Logg inn med OpenBase.one";
 "Sign out" = "Logg ut";
 "Signing in …" = "Logger inn …";
+"Speaker" = "Høyttaler";
 "Speaking" = "Snakker";
 "Start a meeting or join one with its code." = "Start et møte eller bli med i et med koden.";
 "Start now" = "Start nå";
@@ -95,7 +103,11 @@
 "Waiting for a host to let you in …" = "Venter på at en vert slipper deg inn …";
 "Waiting to come in" = "Venter på å komme inn";
 "Welcome to OpenMeet" = "Velkommen til OpenMeet";
+"Without access to the microphone the others cannot hear you. Allow it in the system's privacy settings." = "Uten tilgang til mikrofonen hører ikke de andre deg. Tillat det i systemets personverninnstillinger.";
 "Workspace" = "Arbeidsområde";
+"Workspaces" = "Arbeidsområder";
 "You" = "Du";
+"You and your workspaces" = "Du og arbeidsområdene dine";
+"Your camera is off" = "Kameraet ditt er av";
 "Your meetings" = "Møtene dine";
 "abc-defg-hij or a link" = "abc-defg-hij eller en lenke";

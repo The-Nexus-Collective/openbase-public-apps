@@ -50,6 +50,13 @@ fn the_meetings_of_every_workspace_in_one_list_running_ones_first() {
 }
 
 #[test]
+fn the_microphones_and_speakers_to_pick_before_going_in() {
+    let devices = demo().meeting_devices();
+    assert_eq!(devices.microphones.len(), 2);
+    assert_eq!(devices.speakers[1].name, "Jabra Evolve2 65");
+}
+
+#[test]
 fn a_code_gets_the_person_into_a_meeting_after_the_app_let_them_in() {
     let engine = demo();
     loaded(&engine);

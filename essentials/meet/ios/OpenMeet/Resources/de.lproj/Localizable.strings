@@ -1,10 +1,13 @@
 /* OpenMeet for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
+"%1$@ · %2$@" = "%1$@ · %2$@";
 "%1$@, %2$@" = "%1$@, %2$@";
 "%@ (you)" = "%@ (du)";
 "%@ is sharing the screen" = "%@ teilt den Bildschirm";
 "A host did not let you in." = "Ein Host hat dich nicht hereingelassen.";
 "Account" = "Konto";
+"All workspaces" = "Alle Workspaces";
+"As set in the system" = "Wie im System";
 "Ask again" = "Erneut fragen";
 "Asking to join" = "Möchten teilnehmen";
 "By phone" = "Per Telefon";
@@ -50,6 +53,7 @@
 "Loudspeaker" = "Lautsprecher";
 "Lower hand" = "Hand senken";
 "May be recorded" = "Darf aufgezeichnet werden";
+"Meeting" = "Meeting";
 "Message" = "Nachricht";
 "Microphone" = "Mikrofon";
 "Minimize" = "Minimieren";
@@ -69,14 +73,18 @@
 "React" = "Reagieren";
 "Ready to join" = "Bereit zum Teilnehmen";
 "Recording" = "Aufnahme";
+"Refresh" = "Aktualisieren";
 "Remove" = "Entfernen";
+"Search" = "Suchen";
 "Send" = "Senden";
 "Settings" = "Einstellungen";
 "Share the guest link" = "Gastlink teilen";
 "Share the meeting link" = "Meeting-Link teilen";
+"Show the call" = "Anruf anzeigen";
 "Sign in with OpenBase.one" = "Mit OpenBase.one anmelden";
 "Sign out" = "Abmelden";
 "Signing in …" = "Anmelden …";
+"Speaker" = "Lautsprecher";
 "Speaking" = "Spricht";
 "Start a meeting or join one with its code." = "Starte ein Meeting oder nimm mit seinem Code teil.";
 "Start now" = "Jetzt starten";
@@ -95,7 +103,11 @@
 "Waiting for a host to let you in …" = "Warte, bis ein Host dich hereinlässt …";
 "Waiting to come in" = "Warten auf Einlass";
 "Welcome to OpenMeet" = "Willkommen bei OpenMeet";
+"Without access to the microphone the others cannot hear you. Allow it in the system's privacy settings." = "Ohne Zugriff auf das Mikrofon hören dich die anderen nicht. Erlaube ihn in den Datenschutzeinstellungen des Systems.";
 "Workspace" = "Workspace";
+"Workspaces" = "Workspaces";
 "You" = "Du";
+"You and your workspaces" = "Du und deine Workspaces";
+"Your camera is off" = "Deine Kamera ist aus";
 "Your meetings" = "Deine Meetings";
 "abc-defg-hij or a link" = "abc-defg-hij oder ein Link";

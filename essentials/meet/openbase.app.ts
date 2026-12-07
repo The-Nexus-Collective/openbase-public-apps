@@ -75,6 +75,7 @@ export default defineApp({
   icon: 'video',
   color: 'green',
   category: 'communication',
+  desktop: { name: 'OpenMeet', program: true, targets: ['macos-universal'] },
   services: ['meetings', 'calendars', 'contacts', 'mailboxes'],
   collections: { rooms, members, requests, prefs },
   contracts: {
