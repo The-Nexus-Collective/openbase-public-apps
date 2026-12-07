@@ -5,7 +5,7 @@ import { copyStep, dueDate, legalOpen, parseDeadline, parseResponsible, resolveR
 import { ANCHORS, EXTRA_ROLES } from '../shared/onboarding'
 import { conflict, forbidden, invalid, isHr, isPerson, notFound, requireHr, type Ctx } from './model'
 import { loadSetup } from './setup'
-import { endRun, peopleOf, readersOf, refreshRun, scheduleMail, startRun, stepsOf, syncRun, toRunStep, updateRun, writeStep, type RunRec } from './runs'
+import { again, endRun, peopleOf, readersOf, refreshRun, scheduleMail, startRun, stepsOf, syncRun, toRunStep, updateRun, writeStep, type RunRec } from './runs'
 
 async function requireRun(ctx: Ctx, id: string): Promise<RunRec> {
   const run = await ctx.db.collection('runs').get(id)
@@ -46,7 +46,9 @@ export const closeRun = defineAction(
     const legal = legalOpen((await stepsOf(ctx, run.id)).map(toRunStep))
     const reason = input.reason?.trim() || null
     if (legal.length && !reason) throw invalid('Legal steps are still open: say why the run closes without them', legal)
-    return { id: (await endRun(ctx, run, 'close', { closedBy: ctx.user.id, reason })).id }
+    const closed = await endRun(ctx, run, 'close', { closedBy: ctx.user.id, reason })
+    if (!closed) throw conflict('The run is already closed')
+    return { id: closed.id }
   },
 )
 
@@ -157,7 +159,7 @@ export const applyTemplate = defineAction(
     if (total.legal.length && !input.reason?.trim() && !input.dryRun) throw invalid('Legal steps would be removed: say why', total.legal)
     for (const { run, steps, change } of plans) {
       if (!change.add.length && !change.update.length && !change.remove.length) {
-        if (!input.dryRun) await ctx.db.collection('runs').update(run.id, { templateRevision: template.revision }, { expectedVersion: run.version })
+        if (!input.dryRun) await updateRun(ctx, run.id, () => ({ templateRevision: template.revision }))
         continue
       }
       total.runs++
@@ -172,12 +174,17 @@ export const applyTemplate = defineAction(
         const had = byKey.get(s.key)
         if (!had) continue
         const who = resolveResponsible(s.responsible, people)
-        const saved = await ctx.db.collection('steps').update(
-          had.id,
-          { step: s.step, kind: s.kind as typeof had.kind, name: s.name, items: s.items, mail: s.mail ?? null, legal: s.legal ?? null, responsible: s.responsible, people: who.people, teams: who.teams, deadline: s.deadline, due: s.due, after: s.after ?? [], blocks: s.blocks ?? false },
-          { expectedVersion: had.version },
-        )
-        await scheduleMail(ctx, saved)
+        // A trigger may write the step meanwhile (a reminder, a mail sent): read it again on a conflict; one finished meanwhile stays.
+        const saved = await again(async () => {
+          const fresh = await ctx.db.collection('steps').get(had.id)
+          if (!fresh || fresh.state !== 'open') return null
+          return ctx.db.collection('steps').update(
+            fresh.id,
+            { step: s.step, kind: s.kind as typeof fresh.kind, name: s.name, items: s.items, mail: s.mail ?? null, legal: s.legal ?? null, responsible: s.responsible, people: who.people, teams: who.teams, deadline: s.deadline, due: s.due, after: s.after ?? [], blocks: s.blocks ?? false },
+            { expectedVersion: fresh.version },
+          )
+        })
+        if (saved) await scheduleMail(ctx, saved)
       }
       for (const key of change.remove) {
         const had = byKey.get(key)
@@ -186,8 +193,8 @@ export const applyTemplate = defineAction(
         for (const u of await ctx.db.collection('uploads').list({ where: { step: had.id }, limit: 100 })) await ctx.db.collection('uploads').delete(u.id)
         await ctx.db.collection('steps').delete(had.id)
       }
-      const fresh = await requireRun(ctx, run.id)
-      await ctx.db.collection('runs').update(fresh.id, { templateRevision: template.revision, ...(change.legal.length ? { reason: input.reason?.trim() ?? null } : {}) }, { expectedVersion: fresh.version })
+      // Steps' triggers count the run meanwhile: updateRun reads it again on a conflict.
+      await updateRun(ctx, run.id, () => ({ templateRevision: template.revision, ...(change.legal.length ? { reason: input.reason?.trim() ?? null } : {}) }))
       await refreshRun(ctx, run.id)
     }
     return total
@@ -219,6 +226,10 @@ export const changeTemplate = defineAction(
     if (change.legal.length && !input.reason?.trim()) throw invalid('Legal steps would be removed: say why', change.legal)
     const people = await peopleOf(ctx, run)
     const byKey = new Map(steps.map((s) => [s.key, s]))
+    // The new steps are written before the old ones go: a step's trigger counting the run in between must never find
+    // only finished steps and close it.
+    const fresh = [...change.update, ...change.add]
+    for (const [i, s] of fresh.entries()) await writeStep(ctx, run, s, steps.length + i, people)
     for (const key of [...change.remove, ...change.update.map((s) => s.key)]) {
       const had = byKey.get(key)
       if (!had) continue
@@ -226,8 +237,6 @@ export const changeTemplate = defineAction(
       for (const u of await ctx.db.collection('uploads').list({ where: { step: had.id }, limit: 100 })) await ctx.db.collection('uploads').delete(u.id)
       await ctx.db.collection('steps').delete(had.id)
     }
-    const fresh = [...change.update, ...change.add]
-    for (const [i, s] of fresh.entries()) await writeStep(ctx, run, s, steps.length + i, people)
     await updateRun(ctx, run.id, () => ({ template: template.id, templateRevision: template.revision, ...(change.legal.length ? { reason: input.reason?.trim() ?? null } : {}) }))
     await refreshRun(ctx, run.id)
     return { added: fresh.length, removed: change.remove.length + change.update.length }
@@ -276,8 +285,8 @@ export const closeRuns = defineAction(
         refused.push(id)
         continue
       }
-      await endRun(ctx, run, 'close', { closedBy: ctx.user.id, reason })
-      closed.push(id)
+      if (await endRun(ctx, run, 'close', { closedBy: ctx.user.id, reason })) closed.push(id)
+      else refused.push(id)
     }
     return { closed, refused }
   },

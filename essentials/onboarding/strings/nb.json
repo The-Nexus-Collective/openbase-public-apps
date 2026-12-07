@@ -229,6 +229,7 @@
   "legal_de_OD13_privacy": "Personverninformasjon overlevert",
   "legal_de_OD13_privacy_handedOver": "Personen har fått informasjonen",
   "legal_de_OD14_postings": "Lovpålagte oppslag gjort tilgjengelige",
+  "legal_de_OD14_postings_which": "Oppslag som gjelder",
   "legal_de_OD14_postings_available": "Personen vet hvor de finnes",
   "legal_de_OD14_postings_where": "Hvor",
   "legal_de_OD16_leaveCertificate": "Feriebekreftelse fra forrige arbeidsgiver",
@@ -262,6 +263,7 @@
   "legal_pl_OP8_firstDay_duties": "Oppgaver og arbeidsmåte forklart",
   "legal_pl_OP8_firstDay_equalTreatment": "Regler om likebehandling gjort tilgjengelige",
   "legal_pl_OP9_monitoring": "Informasjon om overvåking eller edruskapskontroll",
+  "legal_pl_OP9_monitoring_terms": "Hva nyansatte får vite",
   "legal_pl_OP9_monitoring_informed": "Personen er informert",
   "legal_pl_OP10_data": "Erklæring om personopplysninger (art. 22¹ KP)",
   "legal_pl_OP10_data_statement": "Opplysninger gitt i HR Core",
@@ -463,5 +465,11 @@
   "example_feedback_on": "Samtale den",
   "example_feedback_note": "Hva gikk bra, hva kan bli bedre",
   "addExamples": "Legg til eksempelmal",
-  "addExamplesHint": "Steg og en mal for onboarding på kontoret å starte fra; lovpålagte steg kommer med et lands pakke."
+  "addExamplesHint": "Steg og en mal for onboarding på kontoret å starte fra; lovpålagte steg kommer med et lands pakke.",
+  "posting_agg": "Likebehandlingsloven (AGG) med klageinstansen",
+  "posting_arbzg": "Arbeidstidsloven (ArbZG) og arbeidstidsreglene som gjelder",
+  "posting_muschg": "Mødrevernloven (MuSchG)",
+  "posting_jarbschg": "Loven om vern av unge arbeidstakere (JArbSchG)",
+  "postingsNone": "HR Core oppgir ingen oppslag for denne juridiske enheten.",
+  "fact_checkups": "jobben har ingen arbeidsmedisinske kontroller"
 }

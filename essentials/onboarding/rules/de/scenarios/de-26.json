@@ -1,0 +1,25 @@
+{
+  "id": "de-26",
+  "obligations": [
+    "OD9"
+  ],
+  "title": "Without the job in HR Core’s list, HR decides on check-ups",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "de.OD9.checkups",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false,
+      "checkups": null
+    }
+  },
+  "expect": null
+}

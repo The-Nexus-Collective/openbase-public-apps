@@ -229,6 +229,7 @@
   "legal_de_OD13_privacy": "Datenschutzinformation ausgehändigt",
   "legal_de_OD13_privacy_handedOver": "Die Person hat die Information erhalten",
   "legal_de_OD14_postings": "Aushangpflichtige Gesetze bereitgestellt",
+  "legal_de_OD14_postings_which": "Geltende Aushänge",
   "legal_de_OD14_postings_available": "Die Person weiß, wo sie sie findet",
   "legal_de_OD14_postings_where": "Wo",
   "legal_de_OD16_leaveCertificate": "Urlaubsbescheinigung des vorigen Arbeitgebers",
@@ -262,6 +263,7 @@
   "legal_pl_OP8_firstDay_duties": "Aufgaben und Arbeitsweise erklärt",
   "legal_pl_OP8_firstDay_equalTreatment": "Regeln zur Gleichbehandlung bereitgestellt",
   "legal_pl_OP9_monitoring": "Information über Überwachung oder Nüchternheitskontrollen",
+  "legal_pl_OP9_monitoring_terms": "Was neue Beschäftigte erfahren",
   "legal_pl_OP9_monitoring_informed": "Die Person wurde informiert",
   "legal_pl_OP10_data": "Erklärung zu persönlichen Daten (Art. 22¹ KP)",
   "legal_pl_OP10_data_statement": "Angaben in HR Core gemacht",
@@ -463,5 +465,11 @@
   "example_feedback_on": "Gespräch am",
   "example_feedback_note": "Was gut lief, was besser werden soll",
   "addExamples": "Beispielvorlage hinzufügen",
-  "addExamplesHint": "Schritte und eine Vorlage für ein Onboarding im Büro als Ausgangspunkt; rechtliche Schritte kommen mit dem Paket eines Landes."
+  "addExamplesHint": "Schritte und eine Vorlage für ein Onboarding im Büro als Ausgangspunkt; rechtliche Schritte kommen mit dem Paket eines Landes.",
+  "posting_agg": "Allgemeines Gleichbehandlungsgesetz (AGG) mit der Beschwerdestelle",
+  "posting_arbzg": "Arbeitszeitgesetz (ArbZG) und die geltenden Arbeitszeitregelungen",
+  "posting_muschg": "Mutterschutzgesetz (MuSchG)",
+  "posting_jarbschg": "Jugendarbeitsschutzgesetz (JArbSchG)",
+  "postingsNone": "HR Core nennt für diese Gesellschaft keinen Aushang.",
+  "fact_checkups": "die Tätigkeit hat keine arbeitsmedizinische Vorsorge"
 }

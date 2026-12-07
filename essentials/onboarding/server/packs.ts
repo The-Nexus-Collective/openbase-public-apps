@@ -1,10 +1,11 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import type { Item, LibraryStep, Required, Texts } from '../engine'
+import type { Item, LibraryStep, Required, RunStep, Texts } from '../engine'
 import { countryCode, rulesState } from '../rules/core'
-import { legalKey, type Handover, type HireFacts, type LegalStep, type OnboardingPack } from '../rules/onboarding'
+import { legalKey, POSTINGS, type Handover, type HireDetails, type HireFacts, type LegalStep, type OnboardingPack } from '../rules/onboarding'
 import { LEGAL_STEPS, onboardingPackFor, PACKS } from '../rules/registry'
+import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
 import { formats, quietly, type Employment } from './hr'
 import { invalid, isHr, listAll, requireHr, type Ctx } from './model'
@@ -108,10 +109,12 @@ export const countryRules = defineAction(
  * The narrow facts the legal steps' conditions read when a run starts (O18), each a yes or no from HR Core:
  * a fixed term (a contract end, or the contract kind), whether the person is under 18 on the start (`ageBands`,
  * never the birth date), whether they need a work or residence permit (`workPermit`, never its kind), whether the
- * legal entity is in a § 2a SchwarzArbG sector, and whether a fixed term goes beyond the pack's limits on fixed-term
-contracts (`fixedTerms`, counts only). A fact HR Core does not give stays unknown, and HR decides the step.
+ * legal entity is in a § 2a SchwarzArbG sector or uses monitoring, whether the job is food work or has
+ * occupational check-ups (`jobFacts`), and whether a fixed term goes beyond the pack's limits on fixed-term
+ * contracts (`fixedTerms`, counts only). A fact HR Core does not give stays unknown, and HR decides the step.
+ * Besides the facts, what steps show: the job's check-up occasions, the monitoring information, the postings.
  */
-export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | 'startDate' | 'relationship' | 'contractEndDate' | 'contractKind' | 'legalEntity'>): Promise<HireFacts> {
+export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | 'startDate' | 'relationship' | 'contractEndDate' | 'contractKind' | 'legalEntity'>): Promise<{ facts: HireFacts; details: HireDetails }> {
   const start = employment.startDate
   const call = (action: string, input: Record<string, unknown>) => quietly(() => formats(ctx).call('employment@1', action, input), { status: 'none' as const })
   let minor: boolean | null = null
@@ -122,8 +125,14 @@ export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | '
     if (bands?.length) minor = bands[0]?.under !== null && bands[0]?.under !== undefined
     if (permit.status === 'ok' && typeof permit.result.needed === 'boolean') foreigner = permit.result.needed
   }
+  const job = await call('jobFacts', { employment: employment.ref })
+  const foodWork = job.status === 'ok' && typeof job.result.foodWork === 'boolean' ? job.result.foodWork : null
+  const occasions = job.status === 'ok' && Array.isArray(job.result.checkups) ? job.result.checkups.filter((c): c is string => typeof c === 'string') : []
+  const checkups = job.status === 'ok' && job.result.checkupsSet === true ? occasions.length > 0 : null
   const entity = employment.legalEntity ? await quietly(() => formats(ctx).get(employment.legalEntity as string), null) : null
-  const sector = typeof entity?.undeclaredWorkSector === 'boolean' ? entity.undeclaredWorkSector : null
+  const flag = (v: unknown) => (typeof v === 'boolean' ? v : null)
+  const sector = flag(entity?.undeclaredWorkSector)
+  const monitoring = flag(entity?.monitoring)
   const fixedTerm = !!employment.contractEndDate || employment.contractKind === 'fixed-term'
   const limits = onboardingPackFor(typeof entity?.country === 'string' ? entity.country : null).fixedTermLimits?.(start ?? today())
   let beyondFixedTermLimits: boolean | null = fixedTerm ? null : false
@@ -134,7 +143,36 @@ export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | '
     // HR Core gives the total length in days only, so the months limit is counted in average days (365.25 / 12).
     if (typeof contracts === 'number' && typeof days === 'number') beyondFixedTermLimits = contracts > limits.contracts || days > Math.floor((limits.months * 365.25) / 12)
   }
-  return { start: start ?? today(), relationship: employment.relationship, fixedTerm, minor, foreigner, sector, foodWork: null, monitoring: null, leads: null, beyondFixedTermLimits }
+  const postings = Array.isArray(entity?.postings) ? (entity.postings as unknown[]).filter((p): p is string => typeof p === 'string' && (POSTINGS as readonly string[]).includes(p)) : null
+  return {
+    facts: { start: start ?? today(), relationship: employment.relationship, fixedTerm, minor, foreigner, sector, foodWork, monitoring, leads: null, beyondFixedTermLimits, checkups },
+    details: {
+      checkups: occasions,
+      monitoringTerms: typeof entity?.monitoringTerms === 'string' && entity.monitoringTerms ? entity.monitoringTerms : null,
+      postings,
+      postingsUrl: typeof entity?.postingsUrl === 'string' && entity.postingsUrl.startsWith('https://') ? entity.postingsUrl : null,
+    },
+  }
+}
+
+/**
+ * A legal step as the person's run shows it (O10): the job's check-up occasions as the reason of OD9, what new hires
+ * are told about monitoring under OP9, which postings apply and where under OD14. The texts are HR Core's, written
+ * once by HR; the posting names are the app's, in every language.
+ */
+export function withDetails(step: RunStep, details: HireDetails): RunStep {
+  const all = (text: string): Texts => Object.fromEntries(LOCALES.map((l) => [l, text]))
+  if (step.legal === 'de.OD9.checkups' && details.checkups.length) return { ...step, answers: { ...(step.answers ?? {}), reason: details.checkups.join(', ').slice(0, 2000) } }
+  if (step.legal === 'pl.OP9.monitoring' && details.monitoringTerms) return { ...step, items: step.items.map((i) => (i.key === 'terms' ? { ...i, body: all(details.monitoringTerms as string) } : i)) }
+  if (step.legal === 'de.OD14.postings' && (details.postings || details.postingsUrl)) {
+    const which = details.postings ? Object.fromEntries(LOCALES.map((l) => [l, details.postings!.length ? details.postings!.map((p) => strings.for(l)(`posting_${p}` as Key)).join('\n') : strings.for(l)('postingsNone')])) : null
+    return {
+      ...step,
+      items: step.items.map((i) => (i.key === 'which' && which ? { ...i, body: which } : i)),
+      answers: { ...(step.answers ?? {}), ...(details.postingsUrl ? { where: details.postingsUrl } : {}) },
+    }
+  }
+  return step
 }
 
 /** Why a legal step does not apply, as a reason code a screen shows in the reader's language. */

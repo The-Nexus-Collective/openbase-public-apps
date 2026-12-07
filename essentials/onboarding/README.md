@@ -115,9 +115,13 @@ fixed term (a contract end or `contractKind`), under 18 on the start
 entity in a § 2a sector (`undeclaredWorkSector`, which also asks for the
 statement on paper, OD2), and for Poland a fixed term beyond 33 months or
 three contracts with the same employer (`fixedTerms`, counted against the
-pack's dated limits; then the labour inspector notice applies, OP2). A step
-whose fact HR Core does not give (food work, monitoring, leading others, or
-no answer) stays open and HR decides. Uploads into a Polish file name their
+pack's dated limits; then the labour inspector notice applies, OP2). The job
+title list (`jobFacts`) says whether the job is food work (OD11, OP4) and has
+check-ups (OD9, its occasions fill the reason); the legal entity whether it
+uses monitoring (OP9, its information shown in the step) and which statutory
+postings apply and where (OD14). A step whose fact HR Core does not give
+(leading others, a job not in the list, or no answer) stays open and HR
+decides. Uploads into a Polish file name their
 part where it is not the category's default (BHP certificates in part B).
 Not reviewed by a lawyer yet: HR sees that (CP1).
 

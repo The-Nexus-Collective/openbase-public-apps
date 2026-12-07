@@ -168,3 +168,48 @@ describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD1
     await settle()
   })
 })
+
+describe('HR Core’s job and employer facts decide and fill legal steps (OD9, OD11, OD14, OP4, OP9)', () => {
+  const runOf = async (employment: string) => (await hr.collection('runs').list({ where: { employment }, limit: 5 }))[0]!
+  type Full = { id: string; legal: string | null; state: string; reason: string | null; answers: Record<string, unknown>; items: { key: string; body?: Record<string, string> }[] }
+
+  it('[S64] a German job with check-ups and food work gets both steps, the occasions as the reason; the postings that apply and where they hang fill the postings step; a job without them skips them', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+    const core = await hrCore([{ start: day(25) }], { entity: { postings: ['agg', 'arbzg'], postingsUrl: 'https://intranet.acme.test/aushang' } })
+    const employment = core.refs[0]!
+    await fakeHolder('employment@1', { records: core.records, answers: { jobFacts: { result: { employment, foodWork: true, checkupsSet: true, checkups: ['Bildschirmarbeit', 'Nachtarbeit'] } } } })
+    await hr.action('startOnboarding', { employment, template: seeded.template })
+    const d = await hr.action<{ steps: Full[] }>('getRun', { run: (await runOf(employment)).id })
+    const of = (code: string) => d.steps.find((s) => s.legal === code)!
+    expect(of('de.OD9.checkups')).toMatchObject({ state: 'open', answers: { reason: 'Bildschirmarbeit, Nachtarbeit' } })
+    expect(of('de.OD11.foodWork')).toMatchObject({ state: 'open' })
+    expect(of('de.OD14.postings')).toMatchObject({ answers: { where: 'https://intranet.acme.test/aushang' } })
+    expect(of('de.OD14.postings').items.find((i) => i.key === 'which')?.body?.de).toBe('Allgemeines Gleichbehandlungsgesetz (AGG) mit der Beschwerdestelle\nArbeitszeitgesetz (ArbZG) und die geltenden Arbeitszeitregelungen')
+    const other = await hrCore([{ start: day(25) }])
+    const plain = other.refs[0]!
+    await fakeHolder('employment@1', { records: other.records, answers: { jobFacts: { result: { employment: plain, foodWork: false, checkupsSet: true, checkups: [] } } } })
+    await hr.action('startOnboarding', { employment: plain, template: seeded.template })
+    const e = await hr.action<{ steps: Full[] }>('getRun', { run: (await runOf(plain)).id })
+    expect(e.steps.find((s) => s.legal === 'de.OD9.checkups')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:checkups' })
+    expect(e.steps.find((s) => s.legal === 'de.OD11.foodWork')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:foodWork' })
+    await settle()
+  })
+
+  it('[S65] a Polish employer with monitoring shows new hires its information before work; a sanitary job needs the certificate; without monitoring the step is skipped', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'PL' })
+    const core = await hrCore([{ start: day(15), country: 'PL' }], { plEntity: { monitoring: true, monitoringTerms: 'Kamery w magazynie, bez nagrań dźwięku.' } })
+    const employment = core.refs[0]!
+    await fakeHolder('employment@1', { records: core.records, answers: { jobFacts: { result: { employment, foodWork: true, checkupsSet: false, checkups: [] } } } })
+    await hr.action('startOnboarding', { employment, template: seeded.template })
+    const d = await hr.action<{ steps: Full[] }>('getRun', { run: (await runOf(employment)).id })
+    const op9 = d.steps.find((s) => s.legal === 'pl.OP9.monitoring')!
+    expect(op9.state).toBe('open')
+    expect(op9.items.find((i) => i.key === 'terms')?.body?.pl).toBe('Kamery w magazynie, bez nagrań dźwięku.')
+    expect(d.steps.find((s) => s.legal === 'pl.OP4.sanitary')).toMatchObject({ state: 'open' })
+    const other = await hrCore([{ start: day(15), country: 'PL' }], { plEntity: { monitoring: false } })
+    await hr.action('startOnboarding', { employment: other.refs[0]!, template: seeded.template })
+    const e = await hr.action<{ steps: Full[] }>('getRun', { run: (await runOf(other.refs[0]!)).id })
+    expect(e.steps.find((s) => s.legal === 'pl.OP9.monitoring')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:monitoring' })
+    await settle()
+  })
+})

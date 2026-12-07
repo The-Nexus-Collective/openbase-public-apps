@@ -229,6 +229,7 @@
   "legal_de_OD13_privacy": "Data protection information handed over",
   "legal_de_OD13_privacy_handedOver": "The person received the information",
   "legal_de_OD14_postings": "Statutory postings made available",
+  "legal_de_OD14_postings_which": "Postings that apply",
   "legal_de_OD14_postings_available": "The person knows where to find them",
   "legal_de_OD14_postings_where": "Where",
   "legal_de_OD16_leaveCertificate": "Previous employer's leave certificate",
@@ -262,6 +263,7 @@
   "legal_pl_OP8_firstDay_duties": "Duties and way of work explained",
   "legal_pl_OP8_firstDay_equalTreatment": "Equal-treatment rules made available",
   "legal_pl_OP9_monitoring": "Information on monitoring or sobriety checks",
+  "legal_pl_OP9_monitoring_terms": "What new hires are told",
   "legal_pl_OP9_monitoring_informed": "The person was informed",
   "legal_pl_OP10_data": "Personal data statement (art. 22¹ KP)",
   "legal_pl_OP10_data_statement": "Details given in HR Core",
@@ -463,5 +465,11 @@
   "example_feedback_on": "Talked on",
   "example_feedback_note": "What went well, what to improve",
   "addExamples": "Add example template",
-  "addExamplesHint": "Steps and a template for an office onboarding to start from; legal steps come with a country's pack."
+  "addExamplesHint": "Steps and a template for an office onboarding to start from; legal steps come with a country's pack.",
+  "posting_agg": "General Equal Treatment Act (AGG), with the complaints office",
+  "posting_arbzg": "Working Hours Act (ArbZG) and the working-time rules that apply",
+  "posting_muschg": "Maternity Protection Act (MuSchG)",
+  "posting_jarbschg": "Youth Employment Protection Act (JArbSchG)",
+  "postingsNone": "HR Core names no statutory posting for this legal entity.",
+  "fact_checkups": "the job has no occupational check-ups"
 }

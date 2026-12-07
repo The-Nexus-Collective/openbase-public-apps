@@ -233,6 +233,7 @@
   "legal_de_OD13_privacy": "Informacja o ochronie danych przekazana",
   "legal_de_OD13_privacy_handedOver": "Osoba otrzymała informację",
   "legal_de_OD14_postings": "Udostępnione obowiązkowe ogłoszenia",
+  "legal_de_OD14_postings_which": "Obowiązujące obwieszczenia",
   "legal_de_OD14_postings_available": "Osoba wie, gdzie je znaleźć",
   "legal_de_OD14_postings_where": "Gdzie",
   "legal_de_OD16_leaveCertificate": "Zaświadczenie o urlopie od poprzedniego pracodawcy",
@@ -266,6 +267,7 @@
   "legal_pl_OP8_firstDay_duties": "Wyjaśniono obowiązki i sposób pracy",
   "legal_pl_OP8_firstDay_equalTreatment": "Udostępniono przepisy o równym traktowaniu",
   "legal_pl_OP9_monitoring": "Informacja o monitoringu lub kontroli trzeźwości",
+  "legal_pl_OP9_monitoring_terms": "Informacja dla nowych pracowników",
   "legal_pl_OP9_monitoring_informed": "Osoba została poinformowana",
   "legal_pl_OP10_data": "Oświadczenie o danych osobowych (art. 22¹ KP)",
   "legal_pl_OP10_data_statement": "Dane podane w HR Core",
@@ -467,5 +469,11 @@
   "example_feedback_on": "Rozmowa dnia",
   "example_feedback_note": "Co poszło dobrze, co poprawić",
   "addExamples": "Dodaj przykładowy szablon",
-  "addExamplesHint": "Kroki i szablon onboardingu w biurze na start; kroki prawne przychodzą z pakietem kraju."
+  "addExamplesHint": "Kroki i szablon onboardingu w biurze na start; kroki prawne przychodzą z pakietem kraju.",
+  "posting_agg": "Ustawa o równym traktowaniu (AGG) wraz z punktem skarg",
+  "posting_arbzg": "Ustawa o czasie pracy (ArbZG) i obowiązujące zasady czasu pracy",
+  "posting_muschg": "Ustawa o ochronie macierzyństwa (MuSchG)",
+  "posting_jarbschg": "Ustawa o ochronie pracy młodocianych (JArbSchG)",
+  "postingsNone": "HR Core nie wskazuje dla tego podmiotu żadnego obwieszczenia.",
+  "fact_checkups": "stanowisko nie wymaga badań okresowych"
 }

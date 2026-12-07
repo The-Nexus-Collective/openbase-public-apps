@@ -870,10 +870,10 @@
         "for": "the new hire's name, account and work email, the manager's account, and filing uploads into the personnel file (file); the account invitation with a welcome (invite)"
       },
       "employment@1": {
-        "for": "the hire that starts a run, its start, legal entity, relationship, location, team and managers, and its changes and end; the peers of a team in a welcome"
+        "for": "the hire that starts a run, its start, legal entity, relationship, location, team and managers, and its changes and end; the peers of a team in a welcome; the job's facts for legal steps (jobFacts: food work, check-ups)"
       },
       "legal-entity@1": {
-        "for": "the legal entity's name and the country that picks the template rules and the country pack"
+        "for": "the legal entity's name and the country that picks the template rules and the country pack; the facts and texts of the legal steps (§ 2a sector, monitoring and its information, statutory postings)"
       },
       "location@1": {
         "for": "the workplace's name shown in steps and mails"
@@ -1219,6 +1219,13 @@
       "text": "The example office onboarding is a starting point in every language: its template has no rules, so it starts no run by itself, and it holds no legal step (those come with a country's pack, O10); adding it again updates the same steps and template.",
       "enforcedBy": [
         "seedExamples"
+      ]
+    },
+    {
+      "id": "R41",
+      "text": "HR Core's job title list and legal entity decide legal steps and fill them, never anything about the person: food work (OD11, OP4) and check-ups (OD9, with the job's occasions as the reason), monitoring with what new hires are told (OP9), the statutory postings that apply and where they hang (OD14). Without the fact, HR decides.",
+      "enforcedBy": [
+        "startOnboarding"
       ]
     }
   ],
@@ -1952,6 +1959,50 @@
       "given": "an empty setup",
       "when": "the manager adds the example template",
       "then": "refused; HR adds it twice and gets one template, complete in every language, that starts a run only when HR picks it"
+    },
+    {
+      "id": "S64",
+      "rule": "R41",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a German job with food work and two check-up occasions at an employer posting AGG and ArbZG, and a job with neither",
+      "when": "HR starts their onboardings",
+      "then": "the first gets OD9 with the occasions as the reason, OD11, and the postings with where they hang; the second has OD9 and OD11 skipped with the reason"
+    },
+    {
+      "id": "S65",
+      "rule": "R41",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employer with monitoring and its information, a food job, and an employer without monitoring",
+      "when": "HR starts their onboardings",
+      "then": "the first gets OP9 showing the information and OP4; the second has OP9 skipped"
+    },
+    {
+      "id": "S71",
+      "rule": "R30",
+      "covers": [
+        "closeRun"
+      ],
+      "expect": "allowed",
+      "given": "runs whose steps were just finished, their triggers still counting them",
+      "when": "HR closes some and HR Core ends the employments of the others at that moment",
+      "then": "each run is closed or cancelled exactly once with its reason, a run already final is left alone, and no trigger run fails"
+    },
+    {
+      "id": "S72",
+      "rule": "R30",
+      "covers": [
+        "changeTemplate"
+      ],
+      "expect": "allowed",
+      "given": "runs of two open steps, one just finished and its trigger counting the run",
+      "when": "HR gives each run another template at that moment",
+      "then": "the new steps are written before the old open ones go, so every run stays open with the finished step and the new one, and no trigger run fails"
     }
   ],
   "answers": {},

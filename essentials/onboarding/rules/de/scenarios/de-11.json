@@ -3,7 +3,7 @@
   "obligations": [
     "OD9"
   ],
-  "title": "Check-ups depend on the job: HR decides",
+  "title": "Mandatory check-ups apply when HR Core lists them for the job",
   "fn": "applies",
   "facts": {},
   "input": {
@@ -17,8 +17,9 @@
       "sector": false,
       "foodWork": false,
       "monitoring": false,
-      "leads": false
+      "leads": false,
+      "checkups": true
     }
   },
-  "expect": null
+  "expect": true
 }

@@ -26,9 +26,20 @@ export type HireFacts = {
   leads: boolean | null
   /** A fixed term beyond the pack's limits on fixed-term contracts with the same employer (PL art. 25¹ KP), from HR Core's `fixedTerms`. */
   beyondFixedTermLimits: boolean | null
+  /** The job has occupational check-ups (DE ArbMedVV), from HR Core's job title list. */
+  checkups: boolean | null
 }
 
-export const FACT_KEYS = ['fixedTerm', 'minor', 'foreigner', 'sector', 'foodWork', 'monitoring', 'leads', 'beyondFixedTermLimits'] as const
+export const FACT_KEYS = ['fixedTerm', 'minor', 'foreigner', 'sector', 'foodWork', 'monitoring', 'leads', 'beyondFixedTermLimits', 'checkups'] as const
+
+/**
+ * What a step shows besides yes-or-no facts, from HR Core: the job's check-up occasions (OD9), what new hires are told
+ * about monitoring (OP9), which statutory postings apply and where they hang (OD14). Never about the person.
+ */
+export type HireDetails = { checkups: string[]; monitoringTerms: string | null; postings: string[] | null; postingsUrl: string | null }
+
+/** Germany's statutory postings (OD14). */
+export const POSTINGS = ['agg', 'arbzg', 'muschg', 'jarbschg'] as const
 export type FactKey = (typeof FACT_KEYS)[number]
 
 /**

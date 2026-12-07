@@ -23,7 +23,7 @@ import { onboardingPackFor } from '../rules/registry'
 import { copyDocuments, followDetails } from './extras'
 import { eraseGuestAddress } from './guest-address'
 import { hireOf, isGuest, type Hire } from './hr'
-import { hireFacts, notApplying, stepByCode } from './packs'
+import { hireFacts, notApplying, stepByCode, withDetails } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { loadSetup } from './setup'
 
@@ -85,12 +85,14 @@ export async function stepsOf(ctx: Ctx, run: string): Promise<StepRec[]> {
 /**
  * Changes a run from its latest version: triggers of one run (a step done, HR
  * Core's change, the night) may meet, and the version check refuses the later
- * write; it reads the run again and tries once more, up to three times.
+ * write; it reads the run again and tries once more, up to three times. A run
+ * closed or cancelled meanwhile is final and stays as it is.
  */
 export async function updateRun(ctx: Ctx, id: string, change: (run: RunRec) => Record<string, unknown> | null): Promise<RunRec | null> {
   for (let attempt = 0; ; attempt++) {
     const run = await ctx.db.collection('runs').get(id)
     if (!run) return null
+    if (run.state !== 'open') return run
     const data = change(run)
     if (!data) return run
     try {
@@ -108,7 +110,8 @@ export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null
   const updated = await updateRun(ctx, runId, (run) => (run.total === p.total && run.finished === p.done + p.skipped && run.late === p.late ? null : { total: p.total, finished: p.done + p.skipped, late: p.late }))
   if (!updated) return null
   if (updated.state === 'open' && p.total > 0 && p.open === 0) {
-    return endRun(ctx, updated, 'close', { closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null })
+    // Steps finished at the same moment each try to close the run; one closes it.
+    return (await endRun(ctx, updated, 'close', { closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null })) ?? ctx.db.collection('runs').get(runId)
   }
   return updated
 }
@@ -148,17 +151,18 @@ export async function endAccess(ctx: Ctx, run: RunRec): Promise<RunRec> {
 }
 
 /**
- * Closes or cancels a run: final, so it never changes again; its mail timers stop and its access ends first. Nothing
- * when another trigger closed it in the meantime. Answers the run as it is now.
+ * Closes or cancels a run: final, so it never changes again; its mail timers stop and its access ends first. A step's
+ * trigger may be counting the run at that moment: it reads the run again on a conflict. Answers null when the run
+ * was no longer open, closed by another trigger or by HR.
  */
-export async function endRun(ctx: Ctx, run: RunRec, transition: 'close' | 'cancel', data: { closedBy: string | null; reason: string | null }): Promise<RunRec> {
+export async function endRun(ctx: Ctx, run: RunRec, transition: 'close' | 'cancel', data: { closedBy: string | null; reason: string | null }): Promise<RunRec | null> {
   for (const s of await stepsOf(ctx, run.id)) {
     await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${s.id}` })
     if (s.kind === 'welcome') await ctx.timers.cancel({ trigger: 'welcomeTimer', key: `welcome:${s.id}` })
   }
   return again(async () => {
     const fresh = await ctx.db.collection('runs').get(run.id)
-    if (!fresh || fresh.state !== 'open') return fresh ?? run
+    if (!fresh || fresh.state !== 'open') return null
     const ready = await endAccess(ctx, fresh)
     return ctx.db.collection('runs').transition(ready.id, transition, { expectedVersion: ready.version, data: { closedAt: new Date().toISOString(), ...data } })
   })
@@ -243,11 +247,11 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
   const people = await peopleOf(ctx, { ...run, dottedLineManager: hire.dottedLineManager })
   // A legal step whose condition the hire's facts rule out is kept as skipped with the reason (O10).
   const pack = onboardingPackFor(hire.facts.country)
-  const facts = await hireFacts(ctx, hire.employment)
+  const { facts, details } = await hireFacts(ctx, hire.employment)
   const steps = copyTemplate(template, setup.library, hire.anchors).map((step): RunStep => {
     const def = step.legal ? stepByCode.get(step.legal) : undefined
     const reason = def ? notApplying(def, facts, pack) : null
-    return reason ? { ...step, state: 'skipped', reason } : step
+    return reason ? { ...step, state: 'skipped', reason } : withDetails(step, details)
   })
   for (const [i, step] of steps.entries()) await writeStep(ctx, run, step, i, people)
   await followDetails(ctx, run)
