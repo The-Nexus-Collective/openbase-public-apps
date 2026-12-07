@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import type { Item, LibraryStep, Required, RunStep, Texts } from '../engine'
 import { countryCode, rulesState } from '../rules/core'
-import { legalKey, POSTINGS, type Handover, type HireDetails, type HireFacts, type LegalStep, type OnboardingPack } from '../rules/onboarding'
+import { legalKey, POSTINGS, type Handover, type HireDetails, type HireFacts, type LegalStep, type OnboardingPack, type TimeBasis, type WorkingTime } from '../rules/onboarding'
 import { LEGAL_STEPS, onboardingPackFor, PACKS } from '../rules/registry'
 import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
@@ -143,6 +143,7 @@ export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | '
     // HR Core gives the total length in days only, so the months limit is counted in average days (365.25 / 12).
     if (typeof contracts === 'number' && typeof days === 'number') beyondFixedTermLimits = contracts > limits.contracts || days > Math.floor((limits.months * 365.25) / 12)
   }
+  const time = employment.legalEntity ? await workingTime(ctx, employment.legalEntity, start ?? today()) : null
   const postings = Array.isArray(entity?.postings) ? (entity.postings as unknown[]).filter((p): p is string => typeof p === 'string' && (POSTINGS as readonly string[]).includes(p)) : null
   return {
     facts: { start: start ?? today(), relationship: employment.relationship, fixedTerm, minor, foreigner, sector, foodWork, monitoring, leads: null, beyondFixedTermLimits, checkups },
@@ -151,19 +152,64 @@ export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | '
       monitoringTerms: typeof entity?.monitoringTerms === 'string' && entity.monitoringTerms ? entity.monitoringTerms : null,
       postings,
       postingsUrl: typeof entity?.postingsUrl === 'string' && entity.postingsUrl.startsWith('https://') ? entity.postingsUrl : null,
+      time,
     },
   }
 }
 
+const CLOCK = /^\d{2}:\d{2}$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * The legal entity's night time and settlement period on a day, from Time (`time-settings@1`), for the Polish
+ * information on conditions (OP17). Null when Time is not installed or HR has not let Onboarding ask (Time, Settings).
+ */
+export async function workingTime(ctx: Ctx, legalEntity: string, on: string): Promise<WorkingTime | null> {
+  const res = await quietly(() => formats(ctx).call('time-settings@1', 'settings', { legalEntity, on }), { status: 'none' as const })
+  if (res.status !== 'ok') return null
+  const r = res.result as Record<string, unknown>
+  const origin = (v: Record<string, unknown>): TimeBasis | null => (typeof v.basis === 'string' ? { basis: v.basis, reference: typeof v.reference === 'string' && v.reference ? v.reference : null } : null)
+  const n = (r.nightWindow ?? null) as Record<string, unknown> | null
+  const p = (r.period ?? null) as Record<string, unknown> | null
+  const nb = n && typeof n === 'object' ? origin(n) : null
+  const pb = p && typeof p === 'object' ? origin(p) : null
+  const nightWindow = n && nb && typeof n.from === 'string' && CLOCK.test(n.from) && typeof n.to === 'string' && CLOCK.test(n.to) ? { from: n.from, to: n.to, ...nb } : null
+  const period = p && pb && typeof p.months === 'number' && typeof p.from === 'string' && DAY.test(p.from) && typeof p.to === 'string' && DAY.test(p.to) ? { months: p.months, from: p.from, to: p.to, ...pb } : null
+  return nightWindow || period ? { nightWindow, period } : null
+}
+
+const BASES = ['law', 'default', 'company', 'collective-agreement', 'works-agreement', 'work-regulations'] as const
+const dayIn = (day: string, lang: string) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+
+/** What HR checks the statement of terms against (OP17): Time's night time and settlement period, with where each comes from. */
+export function workingTimeText(time: WorkingTime): Texts {
+  return Object.fromEntries(
+    LOCALES.map((l) => {
+      const t = strings.for(l)
+      const basis = (b: TimeBasis) => {
+        const name = t(`timeBasis_${(BASES as readonly string[]).includes(b.basis) ? b.basis.replace(/-/g, '_') : 'company'}` as Key)
+        return b.reference ? t('timeBasisReference', { basis: name, reference: b.reference }) : name
+      }
+      const lines = [
+        time.nightWindow ? t('timeNight', { from: time.nightWindow.from, to: time.nightWindow.to, basis: basis(time.nightWindow) }) : null,
+        time.period ? t('timePeriod', { from: dayIn(time.period.from, l), to: dayIn(time.period.to, l), months: time.period.months, basis: basis(time.period) }) : null,
+      ]
+      return [l, lines.filter((x): x is string => !!x).join('\n')]
+    }),
+  )
+}
+
 /**
  * A legal step as the person's run shows it (O10): the job's check-up occasions as the reason of OD9, what new hires
- * are told about monitoring under OP9, which postings apply and where under OD14. The texts are HR Core's, written
- * once by HR; the posting names are the app's, in every language.
+ * are told about monitoring under OP9, which postings apply and where under OD14, the night time and settlement period
+ * under OP17. The texts are HR Core's, written once by HR; the posting names and Time's values are put in the app's
+ * words, in every language.
  */
 export function withDetails(step: RunStep, details: HireDetails): RunStep {
   const all = (text: string): Texts => Object.fromEntries(LOCALES.map((l) => [l, text]))
   if (step.legal === 'de.OD9.checkups' && details.checkups.length) return { ...step, answers: { ...(step.answers ?? {}), reason: details.checkups.join(', ').slice(0, 2000) } }
   if (step.legal === 'pl.OP9.monitoring' && details.monitoringTerms) return { ...step, items: step.items.map((i) => (i.key === 'terms' ? { ...i, body: all(details.monitoringTerms as string) } : i)) }
+  if (step.legal === 'pl.OP17.conditions' && details.time) return { ...step, items: step.items.map((i) => (i.key === 'time' ? { ...i, body: workingTimeText(details.time as WorkingTime) } : i)) }
   if (step.legal === 'de.OD14.postings' && (details.postings || details.postingsUrl)) {
     const which = details.postings ? Object.fromEntries(LOCALES.map((l) => [l, details.postings!.length ? details.postings!.map((p) => strings.for(l)(`posting_${p}` as Key)).join('\n') : strings.for(l)('postingsNone')])) : null
     return {

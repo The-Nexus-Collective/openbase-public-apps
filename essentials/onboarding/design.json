@@ -1449,7 +1449,7 @@
     },
     {
       "id": "R41",
-      "text": "HR Core's job title list and legal entity decide legal steps and fill them, never anything about the person: food work (OD11, OP4) and check-ups (OD9, with the job's occasions as the reason), monitoring with what new hires are told (OP9), the statutory postings that apply and where they hang (OD14). Without the fact, HR decides.",
+      "text": "HR Core's job title list and legal entity decide legal steps and fill them, never anything about the person: food work (OD11, OP4) and check-ups (OD9, with the job's occasions as the reason), monitoring with what new hires are told (OP9), the statutory postings that apply and where they hang (OD14). Time's night time and settlement period, with where each comes from, fill the Polish information on conditions (OP17) once Time lets Onboarding ask. Without the fact, HR decides.",
       "enforcedBy": [
         "startOnboarding"
       ]
@@ -2313,6 +2313,17 @@
       "given": "runs of two open steps, one just finished and its trigger counting the run",
       "when": "HR gives each run another template at that moment",
       "then": "the new steps are written before the old open ones go, so every run stays open with the finished step and the new one, and no trigger run fails"
+    },
+    {
+      "id": "S73",
+      "rule": "R41",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a Polish hire whose legal entity's night time rests on its work regulations and whose settlement period is still Time's default, and a hire where Time has not named Onboarding",
+      "when": "HR starts their onboardings",
+      "then": "the first OP17 step states the night time and the settlement period with where each comes from, in every language; the second keeps the text on where to let Onboarding ask"
     }
   ],
   "answers": {},

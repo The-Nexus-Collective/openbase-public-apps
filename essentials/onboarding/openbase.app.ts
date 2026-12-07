@@ -127,7 +127,7 @@ export default defineApp({
   collections: { ...engine, guestAddresses, connections, stepEvents, exports },
   contracts: {
     defines: CONTRACTS,
-    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1'],
+    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1', 'time-settings@1'],
     holds: {
       'onboarding-step@1': {
         collection: 'stepEvents',

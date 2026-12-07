@@ -152,6 +152,11 @@ due (`added` in the pack, `server/added.ts`):
   or `recordPreviousLeave` (also Polish on-demand and art. 188 days), records
   the previous employer's figures through Leave's `absence-payroll@1`
   `previousEmployer`, as the HR person.
+- **Time** (OP17): the Polish information on conditions states the night
+  time and the settlement period Time counts with on the start day, and where
+  each comes from, through Time's `time-settings@1` `settings`. Time answers
+  only once a Time admin ticks Onboarding under Settings, "Apps that ask the
+  working-time values"; until then the step says so.
 - **Payroll data** (O4, OD6, OD15, OP16): each pack adds two hand-over steps:
   the new hire enters their payroll data in Payroll data itself, as its own
   proposals, and confirms it here; HR confirms the registrations.

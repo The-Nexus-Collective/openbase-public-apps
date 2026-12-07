@@ -478,5 +478,15 @@
   "postingsNone": "HR Core oppgir ingen oppslag for denne juridiske enheten.",
   "fact_checkups": "jobben har ingen arbeidsmedisinske kontroller",
   "stepReaders": "Apper som leser onboardingsteg",
-  "stepReadersHint": "De får vite når et steg tildeles, går over fristen, fullføres eller hoppes over, og til hvem; aldri svarene. Ingen som standard."
+  "stepReadersHint": "De får vite når et steg tildeles, går over fristen, fullføres eller hoppes over, og til hvem; aldri svarene. Ingen som standard.",
+  "legal_pl_OP17_conditions_time": "Nattetid og oppgjørsperiode: Time viser dem her når en Time-administrator krysser av Onboarding under Time › Innstillinger › «Apper som spør etter arbeidstidsverdiene». Til da hentes de fra arbeidsreglementet til den juridiske enheten.",
+  "timeNight": "Nattetid: {from}–{to} ({basis})",
+  "timePeriod": "Oppgjørsperiode: {from} – {to}, lengde i måneder: {months} ({basis})",
+  "timeBasisReference": "{basis}: {reference}",
+  "timeBasis_law": "etter loven",
+  "timeBasis_default": "Times standard; den juridiske enheten har ikke satt noe ennå, så sjekk det før redegjørelsen",
+  "timeBasis_company": "satt av den juridiske enheten",
+  "timeBasis_collective_agreement": "tariffavtale",
+  "timeBasis_works_agreement": "virksomhetsavtale",
+  "timeBasis_work_regulations": "arbeidsreglement"
 }

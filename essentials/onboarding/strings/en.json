@@ -478,5 +478,15 @@
   "postingsNone": "HR Core names no statutory posting for this legal entity.",
   "fact_checkups": "the job has no occupational check-ups",
   "stepReaders": "Apps that read onboarding steps",
-  "stepReadersHint": "They hear when a step is given, falls overdue, is done or skipped, and to whom; never the answers. None by default."
+  "stepReadersHint": "They hear when a step is given, falls overdue, is done or skipped, and to whom; never the answers. None by default.",
+  "legal_pl_OP17_conditions_time": "Night time and settlement period: Time states them here once a Time admin ticks Onboarding under Time › Settings › “Apps that ask the working-time values”. Until then, take them from the legal entity’s work regulations.",
+  "timeNight": "Night time: {from}–{to} ({basis})",
+  "timePeriod": "Settlement period: {from} – {to}, length in months: {months} ({basis})",
+  "timeBasisReference": "{basis}: {reference}",
+  "timeBasis_law": "by law",
+  "timeBasis_default": "Time’s default; the legal entity has set none yet, so check it before the statement",
+  "timeBasis_company": "set by the legal entity",
+  "timeBasis_collective_agreement": "collective agreement",
+  "timeBasis_works_agreement": "works agreement",
+  "timeBasis_work_regulations": "work regulations"
 }

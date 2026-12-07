@@ -36,7 +36,11 @@ export const FACT_KEYS = ['fixedTerm', 'minor', 'foreigner', 'sector', 'foodWork
  * What a step shows besides yes-or-no facts, from HR Core: the job's check-up occasions (OD9), what new hires are told
  * about monitoring (OP9), which statutory postings apply and where they hang (OD14). Never about the person.
  */
-export type HireDetails = { checkups: string[]; monitoringTerms: string | null; postings: string[] | null; postingsUrl: string | null }
+/** Where a working-time value comes from, as Time says it (`time-settings@1`): the law, Time's default, or a setting and its agreement. */
+export type TimeBasis = { basis: string; reference: string | null }
+/** The legal entity's night time and settlement period on the start day, as Time counts with them; null when Time does not share them. */
+export type WorkingTime = { nightWindow: ({ from: string; to: string } & TimeBasis) | null; period: ({ months: number; from: string; to: string } & TimeBasis) | null }
+export type HireDetails = { checkups: string[]; monitoringTerms: string | null; postings: string[] | null; postingsUrl: string | null; time: WorkingTime | null }
 
 /** Germany's statutory postings (OD14). */
 export const POSTINGS = ['agg', 'arbzg', 'muschg', 'jarbschg'] as const

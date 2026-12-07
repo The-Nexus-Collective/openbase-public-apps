@@ -215,3 +215,44 @@ describe('HR Core’s job and employer facts decide and fill legal steps (OD9, O
     await settle()
   })
 })
+
+describe('working-time values from Time (OP17)', () => {
+  type Full = { legal: string | null; items: { key: string; body?: Record<string, string> }[] }
+  const timeOf = async (employment: string) => {
+    const [run] = await hr.collection('runs').list({ where: { employment }, limit: 1 })
+    const d = await hr.action<{ steps: Full[] }>('getRun', { run: run!.id })
+    return d.steps.find((s) => s.legal === 'pl.OP17.conditions')!.items.find((i) => i.key === 'time')!
+  }
+
+  it('[S73] the Polish information on conditions shows the night time and settlement period Time counts with, and where each comes from; without Time’s answer it says where to let Onboarding ask', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'PL' })
+    const core = await hrCore([{ start: day(15), country: 'PL' }])
+    const employment = core.refs[0]!
+    await fakeHolder('time-settings@1', {
+      records: [{ legalEntity: core.pl, validFrom: '2026-01-01' }],
+      answers: {
+        settings: {
+          result: {
+            on: day(15),
+            country: 'PL',
+            nightWindow: { from: '21:00', to: '05:00', basis: 'work-regulations', validFrom: '2026-01-01', reference: 'Regulamin pracy z 2026-01-01' },
+            period: { months: 4, startMonth: 1, from: '2027-01-01', to: '2027-04-30', basis: 'default', source: 'art. 129 § 1 KP' },
+          },
+        },
+      },
+    })
+    await hr.action('startOnboarding', { employment, template: seeded.template })
+    const shown = await timeOf(employment)
+    expect(shown.body?.pl).toContain('Pora nocna: 21:00–05:00 (regulamin pracy: Regulamin pracy z 2026-01-01)')
+    expect(shown.body?.pl).toContain('długość w miesiącach: 4 (domyślne ustawienie Time')
+    expect(shown.body?.en).toContain('Night time: 21:00–05:00 (work regulations: Regulamin pracy z 2026-01-01)')
+    for (const l of ['en', 'de', 'pl', 'nb']) expect(shown.body?.[l]?.split('\n')).toHaveLength(2)
+
+    // Time does not let Onboarding ask (no app is named by default): the step keeps its text on where to tick it.
+    const other = await hrCore([{ start: day(15), country: 'PL' }])
+    await fakeHolder('time-settings@1', { answers: { settings: { error: { status: 403, message: 'Not named' } } } })
+    await hr.action('startOnboarding', { employment: other.refs[0]!, template: seeded.template })
+    expect((await timeOf(other.refs[0]!)).body).toBeUndefined()
+    await settle()
+  })
+})

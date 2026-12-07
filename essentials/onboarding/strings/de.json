@@ -478,5 +478,15 @@
   "postingsNone": "HR Core nennt für diese Gesellschaft keinen Aushang.",
   "fact_checkups": "die Tätigkeit hat keine arbeitsmedizinische Vorsorge",
   "stepReaders": "Apps, die Onboarding-Schritte lesen",
-  "stepReadersHint": "Sie erfahren, wann ein Schritt vergeben, überfällig, erledigt oder übersprungen ist und an wen; nie die Antworten. Standardmäßig keine."
+  "stepReadersHint": "Sie erfahren, wann ein Schritt vergeben, überfällig, erledigt oder übersprungen ist und an wen; nie die Antworten. Standardmäßig keine.",
+  "legal_pl_OP17_conditions_time": "Nachtzeit und Abrechnungszeitraum: Time nennt sie hier, sobald jemand mit Adminrechten in Time Onboarding unter Time › Einstellungen › „Apps, die die Arbeitszeitwerte abfragen“ ankreuzt. Bis dahin aus der Arbeitsordnung der Gesellschaft.",
+  "timeNight": "Nachtzeit: {from}–{to} ({basis})",
+  "timePeriod": "Abrechnungszeitraum: {from} – {to}, Länge in Monaten: {months} ({basis})",
+  "timeBasisReference": "{basis}: {reference}",
+  "timeBasis_law": "gesetzlich",
+  "timeBasis_default": "Vorgabe von Time; die Gesellschaft hat noch nichts festgelegt, also vor dem Nachweis prüfen",
+  "timeBasis_company": "von der Gesellschaft festgelegt",
+  "timeBasis_collective_agreement": "Tarifvertrag",
+  "timeBasis_works_agreement": "Betriebsvereinbarung",
+  "timeBasis_work_regulations": "Arbeitsordnung"
 }

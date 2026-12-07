@@ -482,5 +482,15 @@
   "postingsNone": "HR Core nie wskazuje dla tego podmiotu żadnego obwieszczenia.",
   "fact_checkups": "stanowisko nie wymaga badań okresowych",
   "stepReaders": "Aplikacje czytające kroki onboardingu",
-  "stepReadersHint": "Dowiadują się, kiedy krok zostaje przydzielony, jest po terminie, wykonany lub pominięty i komu; nigdy odpowiedzi. Domyślnie żadna."
+  "stepReadersHint": "Dowiadują się, kiedy krok zostaje przydzielony, jest po terminie, wykonany lub pominięty i komu; nigdy odpowiedzi. Domyślnie żadna.",
+  "legal_pl_OP17_conditions_time": "Pora nocna i okres rozliczeniowy: Time poda je tutaj, gdy administrator Time zaznaczy Onboarding w Time › Ustawienia › „Aplikacje odczytujące ustawienia czasu pracy”. Do tego czasu weź je z regulaminu pracy podmiotu.",
+  "timeNight": "Pora nocna: {from}–{to} ({basis})",
+  "timePeriod": "Okres rozliczeniowy: {from} – {to}, długość w miesiącach: {months} ({basis})",
+  "timeBasisReference": "{basis}: {reference}",
+  "timeBasis_law": "z mocy prawa",
+  "timeBasis_default": "domyślne ustawienie Time; podmiot jeszcze niczego nie ustalił, więc sprawdź to przed informacją",
+  "timeBasis_company": "ustalone przez podmiot",
+  "timeBasis_collective_agreement": "układ zbiorowy pracy",
+  "timeBasis_works_agreement": "porozumienie zakładowe",
+  "timeBasis_work_regulations": "regulamin pracy"
 }
