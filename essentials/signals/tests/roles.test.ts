@@ -12,8 +12,7 @@ describe('who holds the Signals Analyst role', () => {
     await admin.revokeRole(ROLE, TEST_PEOPLE.manager.id)
     expect((await admin.me()).access.roles).toContain(ROLE)
     const before = (await lead.me()).access
-    expect(before.isManager).toBe(true)
-    expect(before.reports.length).toBeGreaterThan(0)
+    expect(before.reports).toContain(TEST_PEOPLE.employee.id)
     expect(before.roles).not.toContain(ROLE)
     expect(await admin.roleMembers(ROLE)).not.toContainEqual({ role: ROLE, userId: TEST_PEOPLE.manager.id })
     await admin.assignRole(ROLE, TEST_PEOPLE.manager.id)

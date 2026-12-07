@@ -31,7 +31,7 @@ export function useAccess(): { hr: boolean; manager: boolean; me: string | null;
   const { user, access } = useMe(app)
   return {
     hr: Boolean(access?.isAdmin || access?.roles.includes('leaveAdmin')),
-    manager: Boolean(access?.isManager || access?.reports.length),
+    manager: Boolean(access?.reports.length),
     me: user?.id ?? null,
     reports: access?.reports ?? [],
   }

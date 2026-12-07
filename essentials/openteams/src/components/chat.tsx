@@ -46,7 +46,7 @@ function ProfileDialog({ person, name, me, onClose }: { person: string | undefin
   const { byId } = usePeople(app, { ids: person ? [person] : [] })
   const known = person ? byId.get(person) : undefined
   const reachable = { online: t('online'), away: t('away'), busy: t('busy'), offline: t('offline') }[known?.availability ?? 'offline']
-  const role = known && (known.role === 'admin' ? t('roleAdmin') : known.role === 'manager' ? t('roleManager') : t('roleMember'))
+  const role = known && (known.role === 'admin' ? t('roleAdmin') : t('roleMember'))
   return (
     <Dialog
       open={!!person}
