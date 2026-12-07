@@ -1,4 +1,4 @@
-import { createSettings, type Facts, type Flag, type PlannedDay, type SettingRow, type Value, type WorkingTime } from '../rules/core'
+import { addDays, createSettings, type Facts, type Flag, type PlannedDay, type SettingRow, type Value, type WorkingTime } from '../rules/core'
 import { timePackFor } from '../rules/registry'
 import type { TimePack } from '../rules/time'
 import { ageFlags, type AgeBand } from '../shared/age'
@@ -71,6 +71,34 @@ export async function contextOf(ctx: Ctx, reader: ContractReader, person: string
     settings: createSettings(settingRows(rows)),
   }
   return { facts, pack: timePackFor(country), country }
+}
+
+/**
+ * How long HR Core keeps a Polish employment's documentation (`employment@1` `polishRetention`, PL32, OP34): `years`
+ * 10 or 50, null outside Poland; `deleteFrom` the first day it may go. Null where HR Core does not answer: Time then
+ * keeps to its own ten years and HR's flag `records-50-years`.
+ */
+export async function polishRetentionOf(ctx: Ctx, employment: string | null): Promise<{ years: number | null; deleteFrom: string | null } | null> {
+  if (!employment) return null
+  const formats = ctx.formats as unknown as { call(format: string, action: string, input: unknown): Promise<{ status: string; result?: unknown }> }
+  const res = await quietly(() => formats.call('employment@1', 'polishRetention', { employment }), { status: 'none' })
+  if (res.status !== 'ok') return null
+  const r = (res.result ?? {}) as { years?: unknown; deleteFrom?: unknown }
+  return { years: typeof r.years === 'number' ? r.years : null, deleteFrom: typeof r.deleteFrom === 'string' ? r.deleteFrom : null }
+}
+
+/**
+ * Until which day a record is kept: the pack's retention, with HR Core's answer for a Polish employment (PL32,
+ * OP34). Its 50 years count as HR's flag `records-50-years`, which still forces 50 where HR set it, and nothing
+ * goes before HR Core's first day of destruction.
+ */
+export function retentionWith(pack: TimePack, facts: Facts, answer: { years: number | null; deleteFrom: string | null } | null): (record: string, date: string) => string | null {
+  const withAnswer: Facts = answer?.years === 50 ? { ...facts, flags: [...facts.flags, { kind: 'records-50-years', from: facts.start, to: null }] } : facts
+  const notBefore = answer?.deleteFrom ? addDays(answer.deleteFrom, -1) : null
+  return (record, date) => {
+    const until = pack.retention({ record, facts: withAnswer, date })
+    return until && notBefore && until < notBefore ? notBefore : until
+  }
 }
 
 /** HR Core's age bands of an employment around today: the year Time computes in, from 300 days back to 65 ahead (`employment@1.ageBands`). */

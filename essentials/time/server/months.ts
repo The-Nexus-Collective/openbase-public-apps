@@ -9,7 +9,7 @@ import { localDay } from '../shared/time'
 import { balanceOf, bySupplement, normsOf, openOvertime, type Norms, type ShownFinding } from './account'
 import { owedOf } from './days'
 import { settingsFor, settingsRows } from './entries'
-import { absentOf, contextOf, planOf } from './facts'
+import { absentOf, contextOf, planOf, polishRetentionOf, retentionWith } from './facts'
 import { conflict, hrTeamFor, invalid, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { trustBased } from './weeks'
 
@@ -286,21 +286,26 @@ export const exportMonth = defineAction(
  * Every night: entries past the country's retention are deleted for good
  * (T17: two years after their year in Germany; PQ8: ten years after the
  * employment's last year in Poland), unless HR holds the person's records.
- * Without country rules nothing is deleted. The account's bookings are a
- * journal and stay.
+ * In Poland HR Core's `polishRetention` decides: its 50 years count as HR's
+ * flag `records-50-years`, which still forces 50 where HR set it, and nothing
+ * goes before HR Core's first day of destruction (PL32, OP34). Without
+ * country rules nothing is deleted. The account's bookings are a journal and
+ * stay.
  */
 export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries and workdays past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
   const now = today()
   const old = await ctx.db.collection('entries').list({ where: { workday: { lt: addDays(now, -365 * 2) } }, orderBy: { field: 'workday', direction: 'asc' }, limit: 200 })
   if (!old.length) return
   const held = new Set((await ctx.db.collection('holds').list({ limit: 500 })).filter((h) => !h.until || h.until >= now).map((h) => h.person))
-  const contexts = new Map<string, Awaited<ReturnType<typeof contextOf>>>()
+  const contexts = new Map<string, (record: string, date: string) => string | null>()
   for (const e of old) {
     if (held.has(e.person)) continue
     const key = `${e.person}:${e.employment ?? '-'}`
-    if (!contexts.has(key)) contexts.set(key, await contextOf(ctx, reader(ctx), e.person, e.employment ?? null, e.legalEntity ?? null))
-    const c = contexts.get(key)!
-    const keep = c.pack.retention({ record: 'entry', facts: c.facts, date: e.workday })
+    if (!contexts.has(key)) {
+      const c = await contextOf(ctx, reader(ctx), e.person, e.employment ?? null, e.legalEntity ?? null)
+      contexts.set(key, retentionWith(c.pack, c.facts, c.facts.exit ? await polishRetentionOf(ctx, e.employment ?? null) : null))
+    }
+    const keep = contexts.get(key)!('entry', e.workday)
     if (!keep || keep >= now) continue
     try {
       await ctx.db.collection('entries').delete(e.id)

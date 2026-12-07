@@ -1995,7 +1995,7 @@
     },
     {
       "id": "R32",
-      "text": "Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8).",
+      "text": "Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.",
       "enforcedBy": [
         "holdRecords",
         "holds.access"
@@ -3511,6 +3511,15 @@
       "given": "Payroll data answers for a legal entity in a § 2a sector, once for pay below and once above the MiLoDokV threshold",
       "when": "Time asks whether records are required",
       "then": "they are required below the threshold and not above it; another employment that needs them still counts"
+    },
+    {
+      "id": "S124",
+      "rule": "R32",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a Polish employment that ended in June 2015 and an entry of March 2015",
+      "when": "HR Core answers nothing, 50 years, 10 years with 1 February 2026, or nothing usable; and HR set the 50-year flag while HR Core answers 10",
+      "then": "kept until 31 December 2025, 2065, 31 January 2026, 2025, and 2065"
     }
   ],
   "answers": {},

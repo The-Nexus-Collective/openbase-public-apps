@@ -360,10 +360,13 @@ export const plPack: TimePack = {
     { key: 'pl.time.unpaidBreak', kind: 'number' },
   ],
   // Ten years after the end of the year the employment ended; 50 for older hires without the ZUS statements (PQ8).
+  // The values start in 2019, when the ten years came in; an employment that ended earlier reads them as of then,
+  // as Leave's pack does (it falls under the 50 years anyway, which HR Core's answer or the flag gives).
   retention: ({ facts }) => {
     if (!facts.exit) return null
-    const key = flagged(facts.flags, 'records-50-years', facts.exit) ? 'pl.records.retentionYearsLong' : 'pl.records.retentionYears'
-    return `${yearOf(facts.exit) + v<number>(key, facts.exit)}-12-31`
+    const on = facts.exit < '2019-01-01' ? '2019-01-01' : facts.exit
+    const key = flagged(facts.flags, 'records-50-years', on) ? 'pl.records.retentionYearsLong' : 'pl.records.retentionYears'
+    return `${yearOf(facts.exit) + v<number>(key, on)}-12-31`
   },
   // Hours are offered, never required, for the task-based system, managers who run the workplace and flat-rate people (PQ14); absences are always recorded by Leave.
   recording: ({ facts, on }) => (flagged(facts.flags, 'exempt-from-hour-records', on) ? 'offered' : 'start-end'),

@@ -87,8 +87,10 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   month's totals of their reports on Team.
 - **Retention** (T17, PQ8): every night entries and workdays past the
   pack's retention are deleted for good (Germany: two years after their
-  year; Poland: ten years after the employment's last year, 50 with the
-  flag); HR holds a person's records during a dispute. Without country
+  year; Poland: 10 or 50 years after the employment's last year as HR
+  Core's `employment@1` `polishRetention` answers, and nothing before its
+  first day of destruction; HR's flag `records-50-years` still forces 50;
+  ten years when HR Core does not answer); HR holds a person's records during a dispute. Without country
   rules nothing is deleted. Overtime account bookings are kept beyond
   that (Till, 2026-12-03): the bookings are journal entries and the
   platform never deletes them, while the retention job deletes the time
