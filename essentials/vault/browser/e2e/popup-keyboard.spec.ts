@@ -49,9 +49,10 @@ test('Vault search stays visible while the list scrolls', async ({ openPopup }) 
   await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
   const search = popup.getByRole('searchbox', { name: 'Search all vaults' })
   await expect(popup.getByRole('button', { name: /Travel card/ })).toBeVisible()
-  const scrollTop = await popup.locator('main.popup').evaluate((main) => {
-    main.scrollTop = main.scrollHeight
-    return main.scrollTop
+  const scrollTop = await popup.evaluate(() => {
+    const page = document.scrollingElement!
+    page.scrollTop = page.scrollHeight
+    return page.scrollTop
   })
   expect(scrollTop).toBeGreaterThan(0)
   await expect(search).toBeInViewport({ ratio: 1 })
