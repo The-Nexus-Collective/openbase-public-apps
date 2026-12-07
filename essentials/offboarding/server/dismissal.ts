@@ -8,7 +8,8 @@ import { DELIVERY, HEARING_ANSWERS, HEARING_KINDS, CONSENT_KINDS } from '../shar
 import { employmentOf, formats, nameOf, quietly } from './hr'
 import { BY_EMPLOYER } from './packs'
 import { conflict, invalid, notFound, requireHr, type Ctx } from './model'
-import { resyncSteps, stepsOf, toRunStep, today, updateRun, type RunRec } from './runs'
+import { resyncSteps, stepsOf, toRunStep, updateRun, type RunRec } from './runs'
+import { runDay } from './zones'
 
 
 async function requireRun(ctx: Ctx, id: string): Promise<RunRec> {
@@ -62,7 +63,7 @@ export const stopChecks = defineAction(
   async (input, ctx) => {
     await requireHr(ctx)
     const run = await requireRun(ctx, input.run)
-    const on = input.on ?? today()
+    const on = input.on ?? (await runDay(ctx, run))
     const { checks, blocking } = await checksOf(ctx, run, on)
     const pack = offboardingPackFor(run.country)
     const e = await employmentOf(ctx, run.employment)

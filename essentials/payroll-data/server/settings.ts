@@ -6,6 +6,7 @@ import { PRORATION, RELATIONSHIPS, VARIABLE_ITEMS } from '../shared/settings'
 import { isDay, rulesState, unverified } from '../rules/core'
 import { payrollPackFor } from '../rules/registry'
 import { invalid, reader, requireAdmin, requireAnyPayroll, hasRole, scopeOf, teamsOf } from './model'
+import { todayOfCompany, zonesOf } from './zones'
 
 export const saveSettings = defineAction(
   app,
@@ -72,6 +73,7 @@ export const legalEntityList = defineAction(
     await requireAnyPayroll(ctx)
     const all = await hasRole(ctx, 'payroll')
     const mine = all ? [] : (await teamsOf(ctx)).payroll
+    const zones = await zonesOf(ctx)
     return {
       items: await Promise.all(
         (await legalEntities(reader(ctx))).filter((e) => all || mine.includes(e.ref)).map(async (e) => {
@@ -79,7 +81,7 @@ export const legalEntityList = defineAction(
           // Locations with a company number of their own (DE establishments) are chosen from HR Core's locations of the legal entity.
           const found = await quietly(() => reader(ctx).list('location@1', { where: { legalEntity: e.ref }, limit: 100 }), { items: [] })
           const locations = found.items.filter((l) => l.format === 'location@1').map((l) => ({ ref: l.ref, name: text(l.name) ?? '' }))
-          return { ...e, rules: rulesState(pack, e.country), categories: pack.categories.map((c) => c.key), employerFields: pack.employer, locations }
+          return { ...e, timeZone: zones.ofLegalEntity(e.ref), rules: rulesState(pack, e.country), categories: pack.categories.map((c) => c.key), employerFields: pack.employer, locations }
         }),
       ),
     }
@@ -97,17 +99,17 @@ export const lawValues = defineAction(
       country: f.string({ required: true, maxLength: 2, label: 'Country', description: 'ISO 3166-1 alpha-2, e.g. DE or PL.' }),
       on: f.date({ label: 'On' }),
     },
-    output: { items: f.json({ required: true }), reviewed: f.boolean({ required: true }), unverified: f.number({ required: true }) },
+    output: { items: f.json({ required: true }), reviewed: f.boolean({ required: true }), unverified: f.number({ required: true }), on: f.string({ required: true, description: 'The day the values are in force on.' }) },
   },
   async (input, ctx) => {
     await requireAnyPayroll(ctx)
-    const on = input.on ?? new Date().toISOString().slice(0, 10)
+    const on = input.on ?? (await todayOfCompany(ctx))
     if (!isDay(on)) throw invalid('on: a day as YYYY-MM-DD')
     const pack = payrollPackFor(input.country)
     const items = pack.values
       .filter((v) => v.validFrom <= on && (v.validUntil === null || on <= v.validUntil))
       .map(({ key, value, unit, validFrom, validUntil, source, url, checked, note }) => ({ key, value, unit, validFrom, validUntil, source, url: url ?? null, checked, note: note ?? null }))
       .sort((a, b) => a.key.localeCompare(b.key))
-    return { items, reviewed: pack.reviewed !== null, unverified: unverified(pack).length }
+    return { items, reviewed: pack.reviewed !== null, unverified: unverified(pack).length, on }
   },
 )

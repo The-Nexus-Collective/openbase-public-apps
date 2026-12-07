@@ -3,9 +3,10 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { inEffect } from '../shared/dates'
 import type { ChartPerson, ChartPlaceholder, ChartTeam } from '../shared/org-tree'
-import { conflict, existing, forbidden, invalid, isHr, listAll, notFound, requireHr, today, trimmed, type Ctx, type Rec } from './model'
+import { conflict, existing, forbidden, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 import { nameOf } from './people'
 import { refreshCoveredTeams, refreshTeamHr } from './sync'
+import { companyDay } from './zones'
 
 /** The teams as they stand on `date`: today's, with the planned changes up to that day applied in their order. */
 function teamsOn(teams: readonly Rec<'teams'>[], changes: readonly Rec<'teamChanges'>[], date: string): ChartTeam[] {
@@ -38,7 +39,7 @@ export const orgChart = defineAction(
     input: { date: f.date({ label: 'On', description: 'YYYY-MM-DD; default today. Another day: HR of the whole company only.' }) },
   },
   async (input, ctx) => {
-    const day = today()
+    const day = await companyDay(ctx)
     const date = input.date ?? day
     const hr = await isHr(ctx)
     if (date !== day && !hr) throw forbidden('Only HR of the whole company sees the org chart on another day')
@@ -151,7 +152,7 @@ export const planTeamChange = defineAction(
   },
   async (input, ctx) => {
     await requireHr(ctx)
-    if (input.validFrom <= today()) throw invalid('A planned change starts after today; change the team itself for today', ['validFrom: after today'])
+    if (input.validFrom <= (await companyDay(ctx))) throw invalid('A planned change starts after today; change the team itself for today', ['validFrom: after today'])
     const team = await ctx.db.collection('teams').get(input.team)
     if (!team) throw notFound('Team')
     const [teams, changes] = await Promise.all([listAll(ctx, 'teams'), listAll(ctx, 'teamChanges', { applied: false })])

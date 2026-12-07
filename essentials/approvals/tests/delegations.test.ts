@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { FALLBACK_ZONE, localDay } from '../shared/day'
 import { addDays } from '../shared/rules'
 import { admin, allowCaller, as, ask, CALLER, people, person, policy, settle, told, trailOf } from './helpers'
 
 beforeAll(allowCaller)
 
-const today = new Date().toISOString().slice(0, 10)
+// No HR Core holder here, so the approvers' days count in the fallback zone.
+const today = localDay(FALLBACK_ZONE)
 type Delegation = { id: string }
 
 describe('delegations', () => {

@@ -1,14 +1,15 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { checkSetting, createValues, isDay, round, SETTING_BASES, type Value } from '../rules/core'
+import { checkSetting, createValues, isDay, round, SETTING_BASES, yearOf, type Value } from '../rules/core'
 import { CATEGORIES } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, isCompanyKey, PARTS, ROUNDINGS } from '../shared/catalog'
 import { queueSync, typesOf } from './absences'
 import { accountLines, stateOf } from './account'
 import { accountOf, countryOf, factsOf, formats, getEmployment } from './hr'
-import { conflict, invalid, listAll, notFound, requireHr, today, type Ctx } from './model'
+import { conflict, invalid, listAll, notFound, requireHr, type Ctx } from './model'
+import { dayOf, entityDay } from './zones'
 
 /** Figures about a person Leave reads: how many children (§ 45 SGB V; children themselves stay in Payroll data). */
 const FIGURES = ['children']
@@ -145,9 +146,15 @@ async function policyData(ctx: Ctx, input: PolicyInput) {
   }
 }
 
+/** Today where a policy applies: the person's day for one person's policy, else the legal entity's (the company's for `*`). */
+async function policyDay(ctx: Ctx, scope: { legalEntity: string; employment?: string | null }): Promise<string> {
+  const employment = scope.employment ? await getEmployment(ctx, scope.employment) : null
+  return employment ? dayOf(ctx, employment) : entityDay(ctx, scope.legalEntity)
+}
+
 /** A policy applies from the next leave year on once its scope has one: a year already counted stays as it was. */
 async function checkFromYear(ctx: Ctx, data: { type: string; legalEntity: string; employment: string | null; fromYear: number }, id: string | null): Promise<void> {
-  const next = new Date().getUTCFullYear() + 1
+  const next = yearOf(await policyDay(ctx, data)) + 1
   if (data.fromYear >= next) return
   const same = (await listAll(ctx, 'policies', { type: data.type, legalEntity: data.legalEntity })).filter((p) => (p.employment ?? null) === data.employment && p.id !== id)
   if (same.length) throw conflict('A policy changes from the next leave year on', [`fromYear: ${next} or later`])
@@ -264,7 +271,7 @@ export const deletePolicy = defineAction(
     const policies = ctx.db.collection('policies')
     const p = await policies.get(input.policy)
     if (!p) throw notFound('Policy')
-    if (p.fromYear <= new Date().getUTCFullYear()) throw conflict('This policy has applied: archive it instead', ['archivePolicy'])
+    if (p.fromYear <= yearOf(await policyDay(ctx, p))) throw conflict('This policy has applied: archive it instead', ['archivePolicy'])
     await policies.delete(p.id)
     return { deleted: true }
   },
@@ -379,7 +386,7 @@ export const adjustAccount = defineAction(
       throw invalid('An adjustment changes the account', ['amount: not 0'])
     }
     const [made] = await ctx.db.collection('ledger').post([
-      { person, employment: employment.ref, account: ANNUAL, year: input.year, part: input.part, kind: 'adjustment', amount, unit: state.unit.unit, label: input.label?.trim() || (input.setTo !== undefined && input.setTo !== null ? 'set' : 'adjustment'), note: input.note.trim(), rule: null, keys: null, absence: null, on: input.on ?? today() },
+      { person, employment: employment.ref, account: ANNUAL, year: input.year, part: input.part, kind: 'adjustment', amount, unit: state.unit.unit, label: input.label?.trim() || (input.setTo !== undefined && input.setTo !== null ? 'set' : 'adjustment'), note: input.note.trim(), rule: null, keys: null, absence: null, on: input.on ?? state.today },
     ])
     return { id: made!.id, amount }
   },

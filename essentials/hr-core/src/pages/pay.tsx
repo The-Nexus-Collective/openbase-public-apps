@@ -3,7 +3,7 @@ import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, EmptyState, FileLink, Form, List, ListItem, Section, Select, Skeleton, Stack, Stat, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { COMPONENT_KINDS, type PayForManagers, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES, type ComponentKind, type PayInterval, type PayReason, type Recurrence } from '../../shared/pay'
-import { attempt, formatDate, formatMoney, formatPercent, formatShare, todayLocal, type Rec } from '../hr'
+import { attempt, formatDate, formatMoney, formatPercent, formatShare, usePersonDay, type Rec } from '../hr'
 import { useT, type T } from '../i18n'
 
 type Money = { amount: string; currency: string }
@@ -38,6 +38,7 @@ export function perInterval(m: Money, interval: PayInterval, locale: string, t: 
 
 /** `onDocuments` opens the person's file, where all payslips are. */
 export function PersonPay({ employee, onDocuments }: { employee: string; onDocuments?: () => void }) {
+  const personToday = usePersonDay(employee)
   const { t, locale } = useT()
   const { data, loading } = useReadAction<PersonPayData>(app, 'personPay', { employee }, { collections: PAY_COLLECTIONS })
   const [chosen, setChosen] = useState('')
@@ -47,7 +48,7 @@ export function PersonPay({ employee, onDocuments }: { employee: string; onDocum
   if (loading && !data) return <Skeleton lines={6} />
   if (!data?.employments.length) return <EmptyState icon="briefcase" title={t('noEmployment')} />
   const employment = data.employments.find((e) => e.id === chosen) ?? data.employments[0]!
-  const today = todayLocal()
+  const today = personToday
   const componentItem = (c: Component) => (
     <ListItem
       key={c.id}
@@ -145,12 +146,13 @@ export function PersonPay({ employee, onDocuments }: { employee: string; onDocum
       ) : null}
       {employment.canEdit ? (
         <>
-          <BasePayDialog open={dialog?.kind === 'base'} employment={employment} onClose={() => setDialog(null)} />
+          <BasePayDialog open={dialog?.kind === 'base'} today={today} employment={employment} onClose={() => setDialog(null)} />
           <ComponentDialog
             open={dialog?.kind === 'component'}
             once={dialog?.kind === 'component' ? dialog.once : false}
             component={dialog?.kind === 'component' ? dialog.component : null}
             employment={employment}
+            today={today}
             onClose={() => setDialog(null)}
           />
         </>
@@ -217,7 +219,7 @@ function amountOf(text: string): string | null {
   return normal && Number.isFinite(n) && n > 0 ? n.toFixed(2) : null
 }
 
-function BasePayDialog({ open, employment, onClose }: { open: boolean; employment: EmploymentPay; onClose: () => void }) {
+function BasePayDialog({ open, today, employment, onClose }: { open: boolean; today: string; employment: EmploymentPay; onClose: () => void }) {
   const { t } = useT()
   const setPay = useAction(app, 'setPay')
   const [validFrom, setValidFrom] = useState('')
@@ -230,7 +232,7 @@ function BasePayDialog({ open, employment, onClose }: { open: boolean; employmen
   useEffect(() => {
     if (!open) return
     const now = employment.current
-    setValidFrom(todayLocal())
+    setValidFrom(today)
     setAmount('')
     setCurrency(now?.amount.currency ?? employment.currency)
     setInterval(now?.interval ?? 'month')
@@ -295,7 +297,7 @@ function typedPercent(text: string): number | null {
   return text.trim() && Number.isFinite(n) && n >= MIN_PERCENT && n <= MAX_PERCENT && Math.round(n * 100) === n * 100 ? n : null
 }
 
-function ComponentDialog({ open, once, component, employment, onClose }: { open: boolean; once: boolean; component: Component | null; employment: EmploymentPay; onClose: () => void }) {
+function ComponentDialog({ open, once, component, employment, today, onClose }: { open: boolean; once: boolean; component: Component | null; employment: EmploymentPay; today: string; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'savePayComponent')
   const [kind, setKind] = useState<ComponentKind>(once ? 'bonus' : 'allowance')
@@ -317,7 +319,7 @@ function ComponentDialog({ open, once, component, employment, onClose }: { open:
     setPercent(typeof component?.percent === 'number' ? String(component.percent) : '')
     setCurrency(component?.amount.currency ?? employment.current?.amount.currency ?? employment.currency)
     setRecurrence(component?.recurrence ?? (once ? 'once' : 'monthly'))
-    setValidFrom(component?.validFrom ?? todayLocal())
+    setValidFrom(component?.validFrom ?? today)
     setValidTo(component?.validTo ?? '')
     setNote(component?.note ?? '')
   }, [open])

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import app from '../openbase.app'
 import type { Ctx } from '../server/model'
 import { runDaily } from '../server/sync'
+import { localDay, zonesFrom } from '../shared/zones'
 import { day, hire, hr, settle, stateOf, unique } from './helpers'
 
 type Row = Record<string, unknown> & { id: string }
@@ -58,9 +59,9 @@ describe('the daily schedule', () => {
     }
     const ctx = memoryCtx(data)
 
-    expect(await runDaily(ctx, '2030-02-28')).toEqual({ assignments: 0, employments: 0, people: 0, managers: 0 })
+    expect(await runDaily(ctx, { of: () => '2030-02-28' })).toEqual({ assignments: 0, employments: 0, people: 0, managers: 0 })
 
-    const first = await runDaily(ctx, '2030-03-01')
+    const first = await runDaily(ctx, { of: () => '2030-03-01' })
     expect(first).toMatchObject({ assignments: 2, employments: 2, people: 2 })
     const by = (name: string, id: string) => data[name]!.find((r) => r.id === id)!
     expect(by('employments', 'e1')).toMatchObject({ state: 'active', manager: 'p2', jobTitle: 'Junior' })
@@ -70,7 +71,35 @@ describe('the daily schedule', () => {
     expect(by('employees', 'p3').state).toBe('former')
     expect(by('employees', 'p1').managers).toEqual(['acc-2'])
 
-    expect(await runDaily(ctx, '2030-03-01')).toEqual({ assignments: 0, employments: 0, people: 0, managers: 0 })
+    expect(await runDaily(ctx, { of: () => '2030-03-01' })).toEqual({ assignments: 0, employments: 0, people: 0, managers: 0 })
+  })
+
+  it('[S28] each person starts on their own day: in New York still the day before while Berlin has the next', async () => {
+    const data: Record<string, Row[]> = {
+      employees: [
+        { id: 'p1', firstName: 'A', lastName: 'A', account: 'acc-1', state: 'joining', managers: [] },
+        { id: 'p2', firstName: 'B', lastName: 'B', account: 'acc-2', state: 'joining', managers: [] },
+      ],
+      employments: [
+        { id: 'e1', employee: 'p1', legalEntity: 'gmbh', startDate: '2030-03-01', state: 'hired', manager: null, team: null, location: 'berlin', jobTitle: null, costCenter: null },
+        { id: 'e2', employee: 'p2', legalEntity: 'inc', startDate: '2030-03-01', state: 'hired', manager: null, team: null, location: 'nyc', jobTitle: null, costCenter: null },
+      ],
+      orgAssignments: [],
+    }
+    const zones = zonesFrom(
+      [{ id: 'gmbh', createdAt: '2020-01-01T00:00:00Z' }, { id: 'inc', createdAt: '2021-01-01T00:00:00Z' }],
+      [
+        { id: 'berlin', legalEntity: 'gmbh', timeZone: 'Europe/Berlin', createdAt: '2020-01-01T00:00:00Z' },
+        { id: 'nyc', legalEntity: 'inc', timeZone: 'America/New_York', createdAt: '2021-01-01T00:00:00Z' },
+      ],
+    )
+    const ctx = memoryCtx(data)
+    const at = (iso: string) => ({ of: (e: { location?: string | null; legalEntity?: string | null }) => localDay(zones.ofEmployment(e), new Date(iso)) })
+    await runDaily(ctx, at('2030-03-01T03:00:00Z'))
+    const state = (id: string) => data.employments!.find((r) => r.id === id)!.state
+    expect([state('e1'), state('e2')]).toEqual(['active', 'hired'])
+    await runDaily(ctx, at('2030-03-01T05:15:00Z'))
+    expect([state('e1'), state('e2')]).toEqual(['active', 'active'])
   })
 
   it('[S28] fired on the platform, it runs as the app and leaves every state as its dates say', async () => {

@@ -2,11 +2,12 @@ import { OpenBaseError, f } from '@openbase/app-sdk'
 import { defineAction } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { bookOf, changes, CHANGE_KINDS, DIMENSIONS, overview, snapshot, trend, type ChangeKind, type Dimension, type Filter } from '../shared/analytics'
-import { isDate, monthsBetween, todayUtc } from '../shared/dates'
+import { isDate, monthsBetween } from '../shared/dates'
 import { AHEAD, DEFAULT_AHEAD, upcomingBirthdays, type Ahead } from '../shared/birthdays'
 import { GENDER_GROUPINGS, genderReport } from '../shared/gender'
 import { cleanSettings, genderGroupingOf, PERIODS, periodOf, REPORT_KINDS, TEMPLATES, type ReportKind, type ReportSettings, type TemplateKey } from '../shared/reports'
 import { readBirthdays, readDataset, readGenderFigures, type Ctx } from './read'
+import { companyToday } from './zones'
 
 const invalid = (message: string, issues?: string[]) => new OpenBaseError(400, 'invalid', message, issues)
 
@@ -30,8 +31,9 @@ type FilterIn = { team?: string | null; location?: string | null; legalEntity?: 
 
 const filterOf = (input: FilterIn): Filter => cleanSettings({ filter: input }).filter ?? {}
 
-function dayOf(date: string | null | undefined): string {
-  if (date === null || date === undefined) return todayUtc()
+/** The day asked for, else today in the company's zone. */
+async function dayOf(ctx: Ctx, date: string | null | undefined): Promise<string> {
+  if (date === null || date === undefined) return companyToday(ctx)
   if (!isDate(date)) throw invalid('Invalid day', ['date: YYYY-MM-DD'])
   return date
 }
@@ -51,12 +53,13 @@ function kindsOf(raw: unknown): ChangeKind[] {
   return raw.length ? [...new Set(raw as ChangeKind[])] : [...CHANGE_KINDS]
 }
 
-/** Runs one report kind over the records the person may read at HR Core. */
-async function run(ctx: Ctx, kind: ReportKind, settings: ReportSettings, today: string) {
+/** Runs one report kind over the records the person may read at HR Core, as of `day` (default today in the company's zone). */
+async function run(ctx: Ctx, kind: ReportKind, settings: ReportSettings, day?: string) {
   if (kind === 'gender') {
     const { records, names } = await readGenderFigures(ctx)
     return genderReport(records, genderGroupingOf(settings.groupBy), names)
   }
+  const today = day ?? (await companyToday(ctx))
   if (kind === 'birthdays') return birthdaysOf(ctx, today, settings.ahead ?? DEFAULT_AHEAD, settings.filter ?? {})
   const book = bookOf(await readDataset(ctx))
   const filter = settings.filter ?? {}
@@ -83,8 +86,7 @@ export const analyticsOverview = defineAction(
     input: { date: f.date({ label: 'Day' }), ...filterInput },
   },
   async (input, ctx) => {
-    const date = dayOf(input.date)
-    const data = await readDataset(ctx)
+    const [date, data] = await Promise.all([dayOf(ctx, input.date), readDataset(ctx)])
     return { ...overview(bookOf(data), date, filterOf(input)), readable: data.employments.length }
   },
 )
@@ -118,7 +120,10 @@ export const headcountOn = defineAction(
     api: true,
     input: { date: f.date({ label: 'Day' }), groupBy: f.enum(DIMENSIONS, { label: 'Group by' }), ...filterInput },
   },
-  async (input, ctx) => run(ctx, 'snapshot', { date: dayOf(input.date), groupBy: (input.groupBy ?? null) as Dimension | null, filter: filterOf(input) }, todayUtc()),
+  async (input, ctx) => {
+    const date = await dayOf(ctx, input.date)
+    return run(ctx, 'snapshot', { date, groupBy: (input.groupBy ?? null) as Dimension | null, filter: filterOf(input) }, date)
+  },
 )
 
 export const turnoverOver = defineAction(
@@ -131,7 +136,7 @@ export const turnoverOver = defineAction(
     api: true,
     input: { ...periodInput, ...filterInput },
   },
-  async (input, ctx) => run(ctx, 'trend', { ...cleanSettings(input), filter: filterOf(input) }, todayUtc()),
+  async (input, ctx) => run(ctx, 'trend', { ...cleanSettings(input), filter: filterOf(input) }),
 )
 
 export const changeReport = defineAction(
@@ -143,7 +148,7 @@ export const changeReport = defineAction(
     api: true,
     input: { ...periodInput, kinds: f.json<ChangeKind[]>({ label: 'Kinds of change', description: `A list of kinds to keep to, e.g. ["jobTitle", "team"]; any of ${CHANGE_KINDS.join(', ')}. Without it, all.` }), ...filterInput },
   },
-  async (input, ctx) => run(ctx, 'changes', { ...cleanSettings(input), kinds: kindsOf(input.kinds), filter: filterOf(input) }, todayUtc()),
+  async (input, ctx) => run(ctx, 'changes', { ...cleanSettings(input), kinds: kindsOf(input.kinds), filter: filterOf(input) }),
 )
 
 export const birthdaysAhead = defineAction(
@@ -158,7 +163,7 @@ export const birthdaysAhead = defineAction(
   async (input, ctx) => {
     const ahead = input.ahead ?? DEFAULT_AHEAD
     if (!(AHEAD as readonly number[]).includes(ahead)) throw invalid('Invalid days ahead', [`ahead: ${AHEAD.join(', ')}`])
-    return run(ctx, 'birthdays', { ahead: ahead as Ahead, filter: filterOf(input) }, dayOf(input.date))
+    return run(ctx, 'birthdays', { ahead: ahead as Ahead, filter: filterOf(input) }, await dayOf(ctx, input.date))
   },
 )
 
@@ -171,7 +176,7 @@ export const genderFigures = defineAction(
     api: true,
     input: { groupBy: f.enum(GENDER_GROUPINGS, { label: 'Group by' }) },
   },
-  async (input, ctx) => run(ctx, 'gender', { groupBy: (input.groupBy ?? null) as Dimension | null }, todayUtc()),
+  async (input, ctx) => run(ctx, 'gender', { groupBy: (input.groupBy ?? null) as Dimension | null }),
 )
 
 export const runReport = defineAction(
@@ -184,7 +189,7 @@ export const runReport = defineAction(
     input: { report: f.ref('reports', { label: 'Report' }), template: f.string({ maxLength: 40, label: 'Template' }), date: f.date({ label: 'As of' }) },
   },
   async (input, ctx) => {
-    const today = dayOf(input.date)
+    const today = input.date === null || input.date === undefined ? undefined : await dayOf(ctx, input.date)
     let kind: ReportKind
     let settings: ReportSettings
     if (input.report) {

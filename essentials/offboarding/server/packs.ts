@@ -8,6 +8,7 @@ import { LEGAL_STEPS, offboardingPackFor, PACKS } from '../rules/registry'
 import { strings, type Key } from '../shared/strings'
 import { seedDocumentSteps } from './documents'
 import { formats, quietly, type Employment } from './hr'
+import { companyDay, employmentDay } from './zones'
 import { invalid, isHr, listAll, requireHr, type Ctx } from './model'
 
 const texts = (key: string): Texts => strings.byLanguage(key as Key)
@@ -47,7 +48,7 @@ const BY_NOTICE = new Set(['dismissal', 'resignation', 'notice-by-employer', 'no
  * Facts HR Core does not give stay unknown, and HR decides those steps.
  */
 export async function exitFacts(ctx: Ctx, e: Employment): Promise<ExitFacts> {
-  const on = e.exitDate ?? new Date().toISOString().slice(0, 10)
+  const on = e.exitDate ?? (await employmentDay(ctx, e))
   const res = await quietly(() => formats(ctx).call('employment@1', 'workPermit', { employment: e.ref, on }), { status: 'none' as const })
   const permit = res.status === 'ok' && typeof res.result.needed === 'boolean' ? res.result.needed : null
   const kinds = [e.exitType ?? '', e.exitMode ?? '']
@@ -86,7 +87,8 @@ export const seedCountryPack = defineAction(
       ids.set(step.code, saved.id)
     }
     const documents = await seedDocumentSteps(ctx, pack)
-    const today = new Date().toISOString().slice(0, 10)
+    // A template counts its dated values on the company's day.
+    const today = await companyDay(ctx)
     const legal = [...pack.steps, ...pack.handovers, ...COMMON_STEPS].map((s) => ({ key: s.code.replace(/\./g, '-'), step: ids.get(s.code) as string, responsible: [...s.responsible], deadline: pack.deadlineOf(s, today), ...(s.blocks ? { blocks: true } : {}) }))
     // Documents are due on the last day (the Polish certificate, OP23) or with it; nothing makes them wait.
     const docs = Object.entries(documents).map(([kind, step]) => ({ key: kind.replace(/\./g, '-'), step, responsible: [{ role: 'hr' as const }], deadline: { anchor: 'exit', offset: 0, unit: 'days' as const } }))

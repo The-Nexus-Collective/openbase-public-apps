@@ -16,8 +16,10 @@ export function RulesPage() {
   const { t, locale } = useT()
   const { payroll } = useRoles()
   const [country, setCountry] = useState('DE')
-  const [on, setOn] = useState(new Date().toISOString().slice(0, 10))
-  const res = useReadAction<{ items: Row[]; reviewed: boolean; unverified: number }>(app, 'lawValues', payroll ? { country, on } : null, { collections: [] })
+  // Empty asks for today as the server counts it, in the company's zone; the answer names the day.
+  const [typed, setOn] = useState<string | null>(null)
+  const res = useReadAction<{ items: Row[]; reviewed: boolean; unverified: number; on: string }>(app, 'lawValues', payroll ? { country, ...(typed ? { on: typed } : {}) } : null, { collections: [] })
+  const on = typed ?? res.data?.on ?? ''
   const items = res.data?.items ?? []
   return (
     <Page title={t('rules')} subtitle={t('rulesHint')} icon="scale">

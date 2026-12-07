@@ -2,19 +2,21 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays, asked, due, namesNobody, substitute, type PlannedStep } from '../shared/rules'
 import { delegationsFor, escalationOf, excluded, planOf, withoutLeavers } from './flow'
-import { nameOf, record, tell, today, unique, type Ctx, type Request } from './model'
+import { nameOf, record, tell, unique, type Ctx, type Request } from './model'
+import { requestToday } from './zones'
 
 /** Working days after the day a step started, up to and with `day`; 0 on the day itself. */
 async function workingDaysSince(ctx: Ctx, started: string, day: string, cache: Map<string, number>): Promise<number> {
   if (started >= day) return 0
-  const hit = cache.get(started)
+  const key = `${started}/${day}`
+  const hit = cache.get(key)
   if (hit !== undefined) return hit
   const days = (await ctx.calendar.workingDays({ from: addDays(started, 1), to: day })).days
-  cache.set(started, days)
+  cache.set(key, days)
   return days
 }
 
-/** One pending request on one day: new substitutes, then a reminder or the escalation. */
+/** One pending request on its day (`requestToday`): new substitutes, then a reminder or the escalation. */
 export async function follow(ctx: Ctx, req: Request, day: string, cache: Map<string, number>): Promise<void> {
   const plan = planOf(req)
   const index = (req.step ?? 0) - 1
@@ -31,7 +33,7 @@ export async function follow(ctx: Ctx, req: Request, day: string, cache: Map<str
   if (left.gone.length && !forced) {
     await record(ctx, req.id, 'reassigned', { step: n, people: step.approvers })
   }
-  const subs = substitute(step, await delegationsFor(ctx, step.approvers, req.callerApp?.[0] ?? null, day), exclude)
+  const subs = substitute(step, await delegationsFor(ctx, step.approvers, req.callerApp?.[0] ?? null), exclude)
   step = subs.step
   for (const s of subs.added) {
     await record(ctx, req.id, 'substitute', { step: n, people: [s.person], forPerson: s.for })
@@ -69,11 +71,10 @@ export const daily = defineTrigger(
     description: 'Asks again from a step’s sources when an approver left the workspace, adds substitutes whose delegation starts today, reminds approvers of late steps on working days and escalates steps past their deadline',
   },
   async (_event, ctx) => {
-    const day = today()
     const cache = new Map<string, number>()
     for (let offset = 0; ; offset += 200) {
       const page = await ctx.db.collection('requests').list({ where: { state: 'pending' }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 200, offset })
-      for (const req of page) await follow(ctx, req, day, cache)
+      for (const req of page) await follow(ctx, req, await requestToday(ctx, req), cache)
       if (page.length < 200) return
     }
   },

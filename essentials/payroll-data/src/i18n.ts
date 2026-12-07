@@ -25,7 +25,7 @@ export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolea
   }
 }
 
-export type TeamOf = { legalEntity: string; name: string; country: string | null; kind: 'payroll' | 'advisor' }
+export type TeamOf = { legalEntity: string; name: string; country: string | null; kind: 'payroll' | 'advisor'; timeZone: string }
 
 /**
  * What the signed-in person does here: payroll admin, payroll for every

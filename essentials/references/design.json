@@ -570,7 +570,10 @@
         "for": "type and length of the work: start, end, job title, job description, relationship, legal entity and manager; a manager change suggests an interim reference"
       },
       "legal-entity@1": {
-        "for": "the legal entity's name for the letterhead and the text"
+        "for": "the legal entity's name for the letterhead and the text, and the time zone its people's days count in where their location names none"
+      },
+      "location@1": {
+        "for": "the time zone of the person's work location, in which today counts: the date of issue printed, the reporting line and the signer's position on that day"
       }
     }
   },

@@ -51,9 +51,20 @@ States are never set by hand: only the app runs the transitions. Record
 triggers on employments move an employment and its person as soon as dates
 change, and keep each person's `managers` (everyone above them in the
 reporting lines), which lets managers read their reports. A daily schedule
-(00:15, Europe/Berlin) applies org entries that take effect, starts and ends
-employments on their dates and derives the persons' states. It also applies
-planned team changes and sends the reminders that are due.
+(00:15 in the platform's schedule zone, Europe/Berlin) applies org entries
+that take effect, starts and ends employments on their dates and derives the
+persons' states. It also applies planned team changes and sends the
+reminders that are due.
+
+Every "today" is counted in a time zone (`shared/zones.ts`, OPEN-209): a
+person's day in their work location's zone, else their legal entity's; a
+legal entity's day in its main location's (the oldest of its locations with
+a zone); the company's day in the default legal entity's (the oldest). Only
+when no location names a zone does Europe/Berlin count. Where a location's
+day turns at another hour than the daily run's, an hourly check
+(`zoneMidnight`) applies the dates for it. HR Core writes each legal
+entity's zone and which one is the default onto `legal-entity@1`
+(`timeZone`, `isDefault`), so the other HR apps count the same days.
 
 HR Core can keep the workspace's departments (ADR 0045, `keepsTeams`).
 After every change of a team, an employment's team or manager, or an

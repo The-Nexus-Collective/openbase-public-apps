@@ -5,18 +5,21 @@ import app from '../../openbase.app'
 import type { Filter, overview } from '../../shared/analytics'
 import { isDate } from '../../shared/dates'
 import { Filters, filterInput } from '../filters'
-import { localToday, numbers, relationshipLabel, valueLabel } from '../format'
+import { numbers, relationshipLabel, valueLabel } from '../format'
 import { useT } from '../i18n'
+import { useToday } from '../today'
 
 type Overview = ReturnType<typeof overview> & { readable: number }
 
 export function OverviewPage() {
   const { t, locale } = useT()
   const f = numbers(locale)
-  const [date, setDate] = useState(localToday())
+  const today = useToday()
+  // Empty means today: the server counts it in the company's zone.
+  const [date, setDate] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>({})
-  const { data, loading, error, refresh } = useReadAction<Overview>(app, 'analyticsOverview', { date, ...filterInput(filter) }, { collections: [] })
-  const day = <TextField type="date" size="sm" label={t('asOf')} value={date} onChange={(v) => isDate(v) && setDate(v)} />
+  const { data, loading, error, refresh } = useReadAction<Overview>(app, 'analyticsOverview', { ...(date ? { date } : {}), ...filterInput(filter) }, { collections: [] })
+  const day = <TextField type="date" size="sm" label={t('asOf')} value={date ?? today} onChange={(v) => isDate(v) && setDate(v)} />
   const refreshButton = <Button variant="ghost" icon="refresh" label={t('refresh')} onPress={() => void refresh()} />
 
   if (loading && !data) {

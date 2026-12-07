@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Card, Dialog, EmptyState, FileField, Heading, notify, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { localDay } from '../../shared/day'
 import { categoryKey } from '../../shared/strings'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
 import { areaKey, fieldKey } from '../fields'
@@ -19,12 +20,12 @@ export function missingText(t: ReturnType<typeof useT>['t'], missing: readonly s
 }
 
 /** HR files the payslip of a month with the day the person may read it (section 12). */
-function Payslip({ employment }: { employment: string }) {
+function Payslip({ employment, timeZone }: { employment: string; timeZone: string }) {
   const { t } = useT()
   const upload = useAction(app, 'uploadPayslip')
   const file = useAction(app, 'fileDocuments')
   const [month, setMonth] = useState('')
-  const [releaseOn, setReleaseOn] = useState(new Date().toISOString().slice(0, 10))
+  const [releaseOn, setReleaseOn] = useState(() => localDay(timeZone))
   return (
     <Card>
       <Stack gap="sm">
@@ -75,10 +76,10 @@ function PersonDialog({ employment, onClose }: { employment: string; onClose: ()
           {v.areas.map((a) => (
             <AreaCard key={a.area} view={a} onEdit={() => setEditing(a)} editLabel={t('edit')} />
           ))}
-          <Payslip employment={employment} />
+          <Payslip employment={employment} timeZone={v.timeZone} />
         </Stack>
       )}
-      {editing && <AreaDialog employment={employment} view={editing} self={false} onClose={() => setEditing(null)} />}
+      {editing && v && <AreaDialog employment={employment} timeZone={v.timeZone} view={editing} self={false} onClose={() => setEditing(null)} />}
     </Dialog>
   )
 }

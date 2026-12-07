@@ -14,9 +14,6 @@ export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden'
 export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
 export const conflict = (message: string) => new OpenBaseError(409, 'conflict', message)
 
-/** The day schedules and deadlines count in. */
-export const today = () => new Date().toISOString().slice(0, 10)
-
 export const unique = (ids: Iterable<string>) => [...new Set(ids)]
 
 export async function isAdmin(ctx: Ctx): Promise<boolean> {

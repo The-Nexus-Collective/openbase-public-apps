@@ -8,7 +8,7 @@ import type { FieldDef } from '../../rules/fields'
 import { MePage } from './me'
 import { ExportsPage } from './exports'
 
-export type Entity = LegalEntity & { rules: RulesState; categories: string[]; employerFields: FieldDef[]; locations: { ref: string; name: string }[] }
+export type Entity = LegalEntity & { timeZone: string; rules: RulesState; categories: string[]; employerFields: FieldDef[]; locations: { ref: string; name: string }[] }
 
 /** Until a lawyer reviewed a country's rules, HR sees that they are not reviewed (CP1). */
 export function ReviewBanner({ entities }: { entities: Entity[] }) {

@@ -4,9 +4,11 @@ import app from '../openbase.app'
 import { addDays } from '../shared/dates'
 import { COPY_DAYS, COPY_FORMS, FILE_PARTS, copyRequestNotice, type CopyForm } from '../shared/documents'
 import { fileHasParts } from './documents'
-import { conflict, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
+import { conflict, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, trimmed, type Ctx, type Rec } from './model'
 import { nameOf } from './people'
 import { companyHr } from './reminders'
+import type { PersonDay } from './zones'
+import { personDay } from './zones'
 
 type CopyRequest = Rec<'copyRequests'>
 
@@ -72,7 +74,7 @@ export const saveCopyRequest = defineAction(
     if (old && input.employee && input.employee !== old.employee) throw invalid('A request stays with its person', ['employee: as before'])
     const person = await requireFileHr(ctx, employee)
     if (!(await fileHasParts(ctx, person.id))) throw conflict('Copy requests are kept for the file of someone employed in Poland')
-    const receivedOn = input.receivedOn ?? old?.receivedOn ?? today()
+    const receivedOn = input.receivedOn ?? old?.receivedOn ?? (await personDay(ctx, person.id))
     const givenOn = input.givenOn === undefined ? (old?.givenOn ?? null) : input.givenOn
     const form = input.form === undefined ? (old?.form ?? null) : input.form
     if (givenOn && givenOn < receivedOn) throw invalid('A copy is given after the request came in', ['givenOn: on or after receivedOn'])
@@ -109,13 +111,13 @@ const TEXT = {
 } as const
 
 /** Tells HR of the person a week before an open copy request is due, and once when it is late. */
-export async function sendCopyRequestReminders(ctx: Ctx, day: string): Promise<number> {
-  const open = (await listAll(ctx, 'copyRequests')).filter((r) => copyRequestNotice(r, day))
+export async function sendCopyRequestReminders(ctx: Ctx, dayOf: PersonDay): Promise<number> {
+  const open = (await listAll(ctx, 'copyRequests')).filter((r) => copyRequestNotice(r, dayOf(r.employee)))
   if (!open.length) return 0
   const company = await companyHr(ctx)
   let sent = 0
   for (const r of open) {
-    const kind = copyRequestNotice(r, day)!
+    const kind = copyRequestNotice(r, dayOf(r.employee))!
     const person = await ctx.db.collection('employees').get(r.employee)
     if (!person) continue
     const to = [...new Set([...company, ...(r.hr ?? [])])]

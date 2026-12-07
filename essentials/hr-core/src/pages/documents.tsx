@@ -33,7 +33,7 @@ import app from '../../openbase.app'
 import { COPY_FORMS, DEFAULT_EXPIRY_NOTICE_DAYS, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, type CopyForm, type FilePart, type PersonAccess, type RetentionFrom, type SystemCategory } from '../../shared/documents'
 import { DOK_LETTERS, DOK_OUTSIDE, kindCode, kindFits, kindOf, kindParts } from '../../shared/dok'
 import { listOf } from '../../shared/views'
-import { attempt, formatDate, todayLocal, useHr, type Rec } from '../hr'
+import { attempt, formatDate, useHr, usePeopleDays, usePersonDay, type Rec } from '../hr'
 import { ViewNameDialog } from './people'
 import { useT, type T } from '../i18n'
 
@@ -104,10 +104,10 @@ function extensionOf(name: string): string {
 }
 
 /** Whether a document's valid-until date has passed or falls within the category's notice period, as a badge. */
-function ExpiryBadge({ validUntil, noticeDays }: { validUntil: string | null; noticeDays: number }) {
+function ExpiryBadge({ validUntil, noticeDays, today }: { validUntil: string | null; noticeDays: number; today: string }) {
   const { t, locale } = useT()
   if (!validUntil) return null
-  const day = todayLocal()
+  const day = today
   if (validUntil < day) return <Badge tone="danger">{t('expiredOn', { date: formatDate(validUntil, locale) })}</Badge>
   if (expiryNotices(validUntil, noticeDays).before <= day) return <Badge tone="warning">{t('expiresSoon', { date: formatDate(validUntil, locale) })}</Badge>
   return null
@@ -118,6 +118,7 @@ function ExpiryBadge({ validUntil, noticeDays }: { validUntil: string | null; no
 const csvCell = (v: string) => (/[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
 
 export function PersonDocuments({ employee, account = null }: { employee: string; account?: string | null }) {
+  const today = usePersonDay(employee)
   const { t, locale } = useT()
   const client = useClient(app)
   const { data, loading, error } = useReadAction<PersonnelFile>(app, 'personnelFile', { employee }, { collections: FILE_COLLECTIONS })
@@ -144,7 +145,7 @@ export function PersonDocuments({ employee, account = null }: { employee: string
 
   async function downloadAll() {
     if (!data?.documents.length) return
-    const target = await saveFileDialog({ name: `${safeName(`${t('personnelFile')} ${data.person.name}`)} ${todayLocal()}.zip` })
+    const target = await saveFileDialog({ name: `${safeName(`${t('personnelFile')} ${data.person.name}`)} ${today}.zip` })
     if (!target) return
     setZipping(true)
     const ok = await attempt(async () => {
@@ -211,7 +212,7 @@ export function PersonDocuments({ employee, account = null }: { employee: string
                     </Stack>
                     <Stack direction="horizontal" gap="sm" align="center">
                       {data.parts && data.manage && !kindOfDoc(d) ? <Badge tone="warning">{t('dokKindMissing')}</Badge> : null}
-                      <ExpiryBadge validUntil={d.validUntil} noticeDays={byCategory.get(d.category)?.expiryNoticeDays ?? DEFAULT_EXPIRY_NOTICE_DAYS} />
+                      <ExpiryBadge today={today} validUntil={d.validUntil} noticeDays={byCategory.get(d.category)?.expiryNoticeDays ?? DEFAULT_EXPIRY_NOTICE_DAYS} />
                       {d.canReview ? (
                         <>
                           <Button size="sm" variant="primary" icon="check" loading={review.loading} onPress={() => void attempt(() => review.run({ document: d.id, accept: true }))}>
@@ -312,11 +313,12 @@ type CopyRequestView = { id: string; receivedOn: string; dueOn: string; requeste
 
 /** Requests for a copy of a Polish file (OP34): due 30 days after they came in, open until HR marks them given. */
 function CopyRequests({ employee }: { employee: string }) {
+  const today = usePersonDay(employee)
   const { t, locale } = useT()
   const { data } = useReadAction<{ requests: CopyRequestView[] }>(app, 'copyRequestList', { employee }, { collections: ['copyRequests'] })
   const [editing, setEditing] = useState<CopyRequestView | 'new' | null>(null)
   const requests = data?.requests ?? []
-  const day = todayLocal()
+  const day = today
   const partsOf = (r: CopyRequestView) => (r.parts.length ? r.parts.map((p) => p.toUpperCase()).join(', ') : t('copyWholeFile'))
   return (
     <Section
@@ -352,9 +354,10 @@ function CopyRequests({ employee }: { employee: string }) {
 }
 
 function CopyRequestDialog({ employee, request, onClose }: { employee: string; request: CopyRequestView | null; onClose: () => void }) {
+  const today = usePersonDay(employee)
   const { t } = useT()
   const save = useAction(app, 'saveCopyRequest')
-  const [receivedOn, setReceivedOn] = useState(request?.receivedOn ?? todayLocal())
+  const [receivedOn, setReceivedOn] = useState(request?.receivedOn ?? today)
   const [requester, setRequester] = useState(request?.requester ?? '')
   const [parts, setParts] = useState<FilePart[]>((request?.parts ?? []).filter((p): p is FilePart => (FILE_PARTS as readonly string[]).includes(p)))
   const [note, setNote] = useState(request?.note ?? '')
@@ -419,6 +422,7 @@ const DOK_SELECTION = [...FILE_PARTS, 'records'] as const
  * all in one ZIP. HR seals it with a qualified seal outside HR Core.
  */
 function DokExportDialog({ employee, personName, onClose }: { employee: string; personName: string; onClose: () => void }) {
+  const today = usePersonDay(employee)
   const { t } = useT()
   const client = useClient(app)
   const run = useAction(app, 'dokExport')
@@ -427,7 +431,7 @@ function DokExportDialog({ employee, personName, onClose }: { employee: string; 
   const [idNumber, setIdNumber] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit() {
-    const target = await saveFileDialog({ name: `${safeName(`${t('dokExportFile')} ${personName}`)} ${todayLocal()}.zip` })
+    const target = await saveFileDialog({ name: `${safeName(`${t('dokExportFile')} ${personName}`)} ${today}.zip` })
     if (!target) return
     setBusy(true)
     const ok = await attempt(async () => {
@@ -521,11 +525,12 @@ type HoldView = { id: string; noticedOn: string; endedOn: string | null; toldOn:
 
 /** Proceedings a Polish file is or may be evidence in: the file stays until they ended and the former employee was told they may collect it. */
 function FileHolds({ employee }: { employee: string }) {
+  const today = usePersonDay(employee)
   const { t, locale } = useT()
   const { data } = useReadAction<{ holds: HoldView[] }>(app, 'fileHoldList', { employee }, { collections: ['fileHolds'] })
   const [editing, setEditing] = useState<HoldView | 'new' | null>(null)
   const holds = data?.holds ?? []
-  const day = todayLocal()
+  const day = today
   const stateOf = (h: HoldView) =>
     !h.endedOn ? t('holdRunning') : !h.toldOn ? (h.tellFrom && h.tellFrom <= day ? t('holdTellNow') : t('holdTellFrom', { date: formatDate(h.tellFrom!, locale) })) : t('holdKeptUntil', { date: formatDate(h.keptUntil!, locale) })
   return (
@@ -560,9 +565,10 @@ function FileHolds({ employee }: { employee: string }) {
 }
 
 function FileHoldDialog({ employee, hold, onClose }: { employee: string; hold: HoldView | null; onClose: () => void }) {
+  const today = usePersonDay(employee)
   const { t } = useT()
   const save = useAction(app, 'saveFileHold')
-  const [noticedOn, setNoticedOn] = useState(hold?.noticedOn ?? todayLocal())
+  const [noticedOn, setNoticedOn] = useState(hold?.noticedOn ?? today)
   const [endedOn, setEndedOn] = useState(hold?.endedOn ?? '')
   const [toldOn, setToldOn] = useState(hold?.toldOn ?? '')
   const [note, setNote] = useState(hold?.note ?? '')
@@ -613,10 +619,11 @@ function PartSelect({ value, fallback, onChange }: { value: FilePart | ''; fallb
 }
 
 function AddDocumentDialog({ employee, categories, manage, parts, onClose }: { employee: string; categories: CategoryView[]; manage: boolean; parts: boolean; onClose: () => void }) {
+  const today = usePersonDay(employee)
   const { t } = useT()
   const add = useAction(app, 'addDocument')
   const [file, setFile] = useState<FileRef | null>(null)
-  const [form, setForm] = useState({ category: categories[0]?.id ?? '', title: '', date: todayLocal(), validUntil: '', comment: '', acknowledge: false, notify: true, part: '' as FilePart | '', kind: '' })
+  const [form, setForm] = useState({ category: categories[0]?.id ?? '', title: '', date: today, validUntil: '', comment: '', acknowledge: false, notify: true, part: '' as FilePart | '', kind: '' })
   const defaultPart = categories.find((c) => c.id === form.category)?.part ?? null
   const kindPart = (form.part || defaultPart || null) as FilePart | null
   const system = (categories.find((c) => c.id === form.category)?.system ?? null) as SystemCategory | null
@@ -857,6 +864,7 @@ export function DocumentsPage() {
 const EMPTY_TEXT = { all: 'noDocuments', toReview: 'noneToReview', expiring: 'noneExpiring', unconfirmed: 'noneWaiting' } as const
 
 function DocumentTable({ state, onChange }: { state: TableState; onChange: (patch: Partial<TableState>) => void }) {
+  const dayOf = usePeopleDays()
   const { t, locale } = useT()
   const navigate = useNavigate()
   const { filter, category, query, from, until } = state
@@ -901,7 +909,7 @@ function DocumentTable({ state, onChange }: { state: TableState; onChange: (patc
             category: categoryName(t, byId.get(d.category)),
             date: formatDate(d.date, locale),
             validUntil: d.validUntil ? formatDate(d.validUntil, locale) : '',
-            state: [d.toReview ? t('toReview') : null, d.validUntil && d.validUntil < todayLocal() ? t('expiredOn', { date: formatDate(d.validUntil, locale) }) : null, d.acknowledge ? (d.acknowledgedAt ? t('readOn', { date: formatDate(d.acknowledgedAt.slice(0, 10), locale) }) : t('waitingForConfirmation')) : null]
+            state: [d.toReview ? t('toReview') : null, d.validUntil && d.validUntil < dayOf(d.employee) ? t('expiredOn', { date: formatDate(d.validUntil, locale) }) : null, d.acknowledge ? (d.acknowledgedAt ? t('readOn', { date: formatDate(d.acknowledgedAt.slice(0, 10), locale) }) : t('waitingForConfirmation')) : null]
               .filter(Boolean)
               .join(' · '),
           }))}

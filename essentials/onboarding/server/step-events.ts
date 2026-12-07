@@ -2,7 +2,8 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { listAll, notFound, requireHr, type Ctx, type Rec } from './model'
-import { again, today, type StepRec } from './runs'
+import { again, type StepRec } from './runs'
+import { runDay } from './zones'
 
 type Held = Rec<'stepEvents'>
 type State = Held['state']
@@ -33,6 +34,7 @@ export async function syncStepEvent(ctx: Ctx, step: StepRec, readers?: string[])
   const run = await ctx.db.collection('runs').get(step.run)
   if (!run) return
   const wanted = readers ?? (await readersNow(ctx))
+  const day = await runDay(ctx, run)
   const fields = { employee: run.employee, employment: run.employment, key: step.key, step: step.step ?? null, kind: step.kind as Held['kind'], legal: step.legal ?? null, due: step.due ?? null, people: step.people ?? [], readers: wanted }
   await again(async () => {
     const store = ctx.db.collection('stepEvents')
@@ -40,7 +42,7 @@ export async function syncStepEvent(ctx: Ctx, step: StepRec, readers?: string[])
     let current: Held = had ?? (await store.insert({ source: step.id, ...fields, state: 'assigned' }))
     const changed = had && (['employee', 'employment', 'key', 'step', 'kind', 'legal', 'due'] as const).some((k) => (had[k] ?? null) !== (fields[k] ?? null))
     if (had && (changed || !same(had.people, fields.people) || !same(had.readers, wanted))) current = await store.update(current.id, fields, { expectedVersion: current.version })
-    for (const t of ROUTE[current.state]?.[stateOf(step, today())] ?? []) current = await store.transition(current.id, t, { expectedVersion: current.version })
+    for (const t of ROUTE[current.state]?.[stateOf(step, day)] ?? []) current = await store.transition(current.id, t, { expectedVersion: current.version })
   })
 }
 

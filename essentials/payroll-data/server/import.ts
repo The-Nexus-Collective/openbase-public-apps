@@ -6,8 +6,9 @@ import { strings, type Key } from '../shared/strings'
 import { AREAS, checkValues, type Area, type FieldDef, type Values } from '../rules/fields'
 import { neutralPack } from '../rules/neutral'
 import { PACKS } from '../rules/registry'
-import { rowsOf, subjectOf, today, writeArea } from './master'
+import { rowsOf, subjectOf, writeArea } from './master'
 import { canPayroll, forbidden, invalid, reader, requireAnyPayroll, type Collections, type Ctx } from './model'
+import { todayOfEmployment } from './zones'
 
 type Target = ImportTarget<Collections>
 type Lookup = ImportLookup<Collections>
@@ -76,7 +77,7 @@ async function prepare(ctx: Ctx, employment: string | undefined, values: Readonl
   if (!employment) throw invalid('No employment for this person in HR Core')
   const s = await subjectOf(ctx, employment)
   if (!(await canPayroll(ctx, s.entity.ref))) throw forbidden('Only payroll of this legal entity imports its master data')
-  const validFrom = typeof values.validFrom === 'string' ? values.validFrom : today()
+  const validFrom = typeof values.validFrom === 'string' ? values.validFrom : await todayOfEmployment(ctx, s.employment)
   const byArea = new Map<Area, Values>()
   const issues: string[] = []
   for (const [key, v] of Object.entries(values)) {

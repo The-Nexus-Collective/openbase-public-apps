@@ -3,8 +3,9 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { approve, asked, reassign, substitute, type PlannedStep } from '../shared/rules'
 import { announce, delegationsFor, excluded, planOf, start, tellResult } from './flow'
-import { conflict, forbidden, invalid, nameOf, notFound, record, requireAdmin, tell, today, unique } from './model'
+import { conflict, forbidden, invalid, nameOf, notFound, record, requireAdmin, tell, unique } from './model'
 import { memberSet } from './people'
+import { requestToday } from './zones'
 
 export const decide = defineAction(
   app,
@@ -89,9 +90,9 @@ export const reassignStep = defineAction(
     const members = await memberSet(ctx, input.people)
     const people = unique(input.people).filter((p) => !exclude.includes(p) && members.has(p))
     if (!people.length) throw invalid('Name someone who may decide', ['people: members other than the requester and the person it is about'])
-    const base: PlannedStep = { ...reassign(step, people), escalated: false, startedOn: today() }
+    const base: PlannedStep = { ...reassign(step, people), escalated: false, startedOn: await requestToday(ctx, req) }
     delete base.remindedFor
-    const subs = substitute(base, await delegationsFor(ctx, people, req.callerApp?.[0] ?? null, today()), exclude)
+    const subs = substitute(base, await delegationsFor(ctx, people, req.callerApp?.[0] ?? null), exclude)
     const now = asked(subs.step)
     const updated = await requests.update(req.id, { plan: plan.map((s, i) => (i === index ? subs.step : s)), approvers: now, asked: unique([...(req.asked ?? []), ...now]) })
     const note = input.note?.trim() || null

@@ -4,8 +4,9 @@ import app from '../openbase.app'
 import { quietly } from '../shared/hr'
 import { strings, type Key } from '../shared/strings'
 import { AREAS, type Values } from '../rules/fields'
-import { checkChange, isSelf, subjectOf, today, writeArea } from './master'
+import { checkChange, isSelf, subjectOf, writeArea } from './master'
 import { canPayroll, conflict, forbidden, hasRole, notFound, requireAnyPayroll, scopeOf, teamsOf, type Ctx, type Rec } from './model'
+import { todayOfEmployment } from './zones'
 
 type Line = { label: string; value: string; confidential?: boolean }
 type Step = { mode: 'all' | 'any'; sources: { type: 'person'; person: string }[] }
@@ -143,7 +144,7 @@ export const proposeChange = defineAction(
   async (input, ctx) => {
     const s = await subjectOf(ctx, input.employment)
     if (!isSelf(ctx, s)) throw forbidden('Each person proposes changes to their own payroll data only')
-    const validFrom = input.validFrom ?? today()
+    const validFrom = input.validFrom ?? (await todayOfEmployment(ctx, s.employment))
     const changes = checkChange(s, input.area, validFrom, input.changes, true)
     const p = await ctx.db.collection('proposals').insert({
       person: ctx.user.id,

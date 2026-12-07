@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import type { Colour } from '../../shared/catalog'
 import { teamsUnder, teamTree, type Team } from '../../shared/teams'
+import { localDay } from '../../shared/day'
 import { EmptyState, Page, Select, Stack, Timeline } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays, addMonths, firstOfMonth, lastOfMonth } from '../../rules/core/dates'
-import { typeName, useAccess, useT } from '../i18n'
+import { typeName, useAccess, useT, useZones } from '../i18n'
 
 /**
  * Who is away (L11): every member sees that someone is away, a half day, and the types HR shows; the manager
@@ -17,10 +18,8 @@ export function CalendarPage() {
   const { me, reports } = useAccess()
   const [show, setShow] = useState('all')
   const [department, setDepartment] = useState('all')
-  const [range] = useState(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    return { from: addDays(firstOfMonth(today), -7), to: lastOfMonth(addMonths(today, 2)) }
-  })
+  const today = localDay(useZones().mine)
+  const range = useMemo(() => ({ from: addDays(firstOfMonth(today), -7), to: lastOfMonth(addMonths(today, 2)) }), [today])
   const { items, loading } = useCollection(app, 'absences', {
     where: { state: { in: ['requested', 'approved'] }, startDate: { lte: range.to }, endDate: { gte: range.from } },
     orderBy: { field: 'startDate', direction: 'asc' },

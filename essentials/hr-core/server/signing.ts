@@ -5,8 +5,10 @@ import { inEffect } from '../shared/dates'
 import { proposalLanguage, VALUES } from '../shared/proposal-text'
 import { categoryOf, fileDocument, hrFor, personOf } from './documents'
 import type { SigningState } from '../shared/signing'
-import { forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, teamMembers, today, type Ctx, type HrScope, type Rec } from './model'
+import { forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, teamMembers, type Ctx, type HrScope, type Rec } from './model'
 import { nameOf } from './people'
+import { personDay, zonesOf } from './zones'
+import { localDay } from '../shared/zones'
 
 /**
  * Sending documents to sign (ADR 0015). Templates live in the signing app,
@@ -86,7 +88,7 @@ function text(value: unknown, field: string, language: string): string | null {
 }
 
 /** A value of a field the workspace added, as text in the template's language: choices by their label, people by name, yes or no in words. */
-async function customText(ctx: Ctx, c: CustomField, value: unknown, language: string): Promise<string | null> {
+async function customText(ctx: Ctx, c: CustomField, value: unknown, language: string, timeZone: string): Promise<string | null> {
   if (value === null || value === undefined || value === '') return null
   switch (c.type) {
     case 'boolean':
@@ -94,7 +96,7 @@ async function customText(ctx: Ctx, c: CustomField, value: unknown, language: st
     case 'date':
       return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? longDate(value, language) : null
     case 'datetime':
-      return typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Berlin' }).format(new Date(value)) : null
+      return typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(value)) : null
     case 'enum': {
       const options = customFieldOptions(c)
       const label = (v: unknown) => {
@@ -130,7 +132,8 @@ async function readable<K extends 'legalEntities' | 'locations' | 'teams' | 'emp
  * (`employee.forkliftLicence`).
  */
 export async function valuesFor(ctx: Ctx, e: Rec<'employments'>, language: string, fields?: SigningFields): Promise<Record<string, string>> {
-  const day = today()
+  const zone = (await zonesOf(ctx)).ofEmployment(e)
+  const day = localDay(zone)
   const person = await readable(ctx, 'employees', e.employee)
   const entity = await readable(ctx, 'legalEntities', e.legalEntity)
   const location = await readable(ctx, 'locations', e.location)
@@ -169,7 +172,7 @@ export async function valuesFor(ctx: Ctx, e: Rec<'employments'>, language: strin
       const key = `${source}.${c.key}`
       // A masked value arrives without itself and is named in `masked`; it never reaches the document.
       if (key in out || (KNOWN_KEYS as readonly string[]).includes(key) || isMasked(record, `$${c.key}`)) continue
-      const value = await customText(ctx, c, record[`$${c.key}`], language)
+      const value = await customText(ctx, c, record[`$${c.key}`], language, zone)
       if (value !== null) out[key] = value
     }
   }
@@ -595,7 +598,7 @@ async function fileSigned(ctx: Ctx, s: Rec<'signings'>, item: Record<string, unk
     const stored = (await ctx.files.upload({ collection: 'personnelDocuments', field: 'file', name: file.name, contentType: file.contentType ?? 'application/pdf' }, bytes)) as FileRef
     const person = await personOf(ctx, s.employee)
     const category = await categoryOf(ctx, s.category)
-    const doc = await fileDocument(ctx, person, category, { title: s.title, date: today(), file: stored, acknowledge: false, source: 'app' })
+    const doc = await fileDocument(ctx, person, category, { title: s.title, date: await personDay(ctx, person.id), file: stored, acknowledge: false, source: 'app' })
     await ctx.db.collection('signings').update(s.id, { state: 'filed', document: doc.id, note: null })
   } catch {
     await ctx.db.collection('signings').update(s.id, { state: 'failed' })

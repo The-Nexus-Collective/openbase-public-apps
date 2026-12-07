@@ -8,7 +8,8 @@ import { DOCUMENT_DELIVERY, DOCUMENT_LANGUAGE, LOCALES } from '../shared/offboar
 import { strings, type Key } from '../shared/strings'
 import { employeeOf, employmentOf, formats, nameOf, quietly, type Employment } from './hr'
 import { conflict, invalid, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
-import { again, refreshRun, today, updateStep } from './runs'
+import { again, refreshRun, updateStep } from './runs'
+import { runDay } from './zones'
 
 type Lang = (typeof LOCALES)[number]
 type Value = string | number | null
@@ -295,12 +296,13 @@ export const issueDocument = defineAction(
     if (missing.length) throw invalid('Fill these fields first', missing)
     const lang = had.language as Lang
     const run = await ctx.db.collection('runs').get(had.run)
+    const day = await runDay(ctx, run ?? {})
     // The document is marked as being drawn before the job starts: a quick job's trigger must find it so.
     const rendering = await ctx.db.collection('documents').update(had.id, { state: 'rendering', job: null, error: null }, { expectedVersion: had.version })
     let job: { id: string }
     try {
       job = await ctx.files.renderPdf({
-        html: documentHtml(doc, content, lang, today()),
+        html: documentHtml(doc, content, lang, day),
         page: { size: 'A4', margin: '20mm' },
         name: `${strings.for(lang)(docText(doc.kind, 'title'))} ${run?.name ?? ''}`.trim().slice(0, 150),
         into: { collection: 'documents', field: 'pdf' },
@@ -335,7 +337,8 @@ export const documentDrawn = defineTrigger(app, { on: { files: true }, as: 'acto
       await ctx.db.collection('documents').update(had.id, { state: 'failed', job: null, error: String(event.error ?? 'failed').slice(0, 500) }, { expectedVersion: had.version })
       return null
     }
-    return ctx.db.collection('documents').update(had.id, { state: 'issued', pdf: event.file as never, job: null, issuedOn: today(), issuedBy: ctx.user.id }, { expectedVersion: had.version })
+    const issuedOn = await runDay(ctx, (await ctx.db.collection('runs').get(had.run)) ?? {})
+    return ctx.db.collection('documents').update(had.id, { state: 'issued', pdf: event.file as never, job: null, issuedOn, issuedBy: ctx.user.id }, { expectedVersion: had.version })
   })
   if (!issued) return
   await fileDocument(ctx, issued)
@@ -353,7 +356,8 @@ export async function fileDocument(ctx: Ctx, r: Rec<'documents'>): Promise<boole
   const document = await quietly(() => ctx.files.grant({ collection: 'documents', id: r.id, field: 'pdf' }), null)
   if (!document) return false
   const title = strings.for(r.language as Lang)(docText(doc.kind, 'title')).slice(0, 200)
-  const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document, category: doc.category, ...(doc.part ? { part: doc.part } : {}), title, date: r.issuedOn ?? today(), notify: false }), null)
+  const date = r.issuedOn ?? (await runDay(ctx, run))
+  const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document, category: doc.category, ...(doc.part ? { part: doc.part } : {}), title, date, notify: false }), null)
   const filed = res?.status === 'ok' && typeof res.result.id === 'string' ? res.result.id : null
   if (!filed) return false
   const fresh = await ctx.db.collection('documents').get(r.id)

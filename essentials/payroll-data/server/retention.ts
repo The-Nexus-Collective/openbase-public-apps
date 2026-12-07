@@ -2,11 +2,13 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { employmentByRef } from '../shared/hr'
+import { localDay } from '../shared/day'
 import { dayOfFigures, expired, type Kept, type PolishRetention } from '../shared/retention'
 import { payrollPackFor } from '../rules/registry'
-import { legalEntityByRef, today } from './master'
+import { legalEntityByRef } from './master'
 import { invalid, reader, requireAdmin, type Ctx } from './model'
 import { factsOf } from './sources'
+import { zonesOf } from './zones'
 
 /**
  * Every night, records past their retention are deleted for good, per record
@@ -25,9 +27,8 @@ export const purge = defineTrigger(
 )
 
 export async function purgeOnce(ctx: Ctx): Promise<number> {
-  const day = today()
-  const holds = (await ctx.db.collection('holds').list({ limit: 1000 })).filter((h) => !h.until || h.until >= day)
-  const held = new Set(holds.map((h) => h.employment))
+  const zones = await zonesOf(ctx)
+  const holds = await ctx.db.collection('holds').list({ limit: 1000 })
   const employments = new Set<string>()
   for (const r of await ctx.db.collection('records').list({ limit: 5000 })) employments.add(r.employment)
   for (const r of await ctx.db.collection('figures').list({ limit: 5000 })) employments.add(r.employment)
@@ -37,6 +38,9 @@ export async function purgeOnce(ctx: Ctx): Promise<number> {
     if (!e?.legalEntity) continue
     const entity = await legalEntityByRef(ctx, e.legalEntity)
     if (!entity) continue
+    // Retention runs out on the legal entity's day; a hold lasts through its last day there too.
+    const day = localDay(zones.ofLegalEntity(entity.ref))
+    const held = holds.some((h) => h.employment === ref && (!h.until || h.until >= day))
     const pack = payrollPackFor(entity.country)
     const records = await ctx.db.collection('records').list({ where: { employment: ref }, limit: 1000 })
     const facts = await factsOf(ctx, e, entity, records)
@@ -50,7 +54,7 @@ export async function purgeOnce(ctx: Ctx): Promise<number> {
       ...figures.map((r) => ({ id: r.id, class: 'close' as const, date: dayOfFigures(r.forMonth), collection: 'figures' as const })),
     ]
     const hrCore = facts.exit ? await polishRetentionOf(ctx, ref) : null
-    const gone = new Set(expired({ pack, facts, today: day, held: held.has(ref), rows, hrCore }))
+    const gone = new Set(expired({ pack, facts, today: day, held, rows, hrCore }))
     for (const r of rows) {
       if (!gone.has(r.id)) continue
       await (ctx.db.collection(r.collection) as unknown as { delete(id: string): Promise<unknown> }).delete(r.id)
@@ -60,7 +64,8 @@ export async function purgeOnce(ctx: Ctx): Promise<number> {
   // Exports are tax vouchers of their legal entity: kept by the date they were made.
   for (const x of await ctx.db.collection('exports').list({ limit: 5000 })) {
     const pack = payrollPackFor(x.country)
-    if (expired({ pack, facts: { exit: null } as never, today: day, held: false, rows: [{ id: x.id, class: 'export', date: x.createdAt.slice(0, 10) }] }).length) {
+    const zone = zones.ofLegalEntity(x.legalEntity)
+    if (expired({ pack, facts: { exit: null } as never, today: localDay(zone), held: false, rows: [{ id: x.id, class: 'export', date: localDay(zone, new Date(x.createdAt)) }] }).length) {
       await ctx.db.collection('exports').delete(x.id)
       deleted++
     }

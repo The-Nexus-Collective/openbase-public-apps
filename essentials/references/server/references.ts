@@ -6,12 +6,12 @@ import { CATEGORIES, DELIVERY, GRADES, REFERENCE_KINDS, REFERENCE_STATES, REFERE
 import { strings } from '../shared/strings'
 import { formats, quietly, reportingLine, titleOf, workOf, type Work } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
+import { todayOfEmployment } from './zones'
 
 export type RefRec = Rec<'references'>
 type Assessment = { grades: Partial<Record<Category, number | null>>; notes: Partial<Record<Category, string>> }
 type Values = Record<string, string | null>
 
-export const today = () => new Date().toISOString().slice(0, 10)
 const PACK = PACKS.DE as ModulePack
 
 /** HR for references: the holders of the role and the workspace admins, who hold it by default. */
@@ -155,7 +155,7 @@ export const updateReference = defineAction(
     const { id: _id, ...rest } = input
     const data: Record<string, unknown> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
     // A new signer brings their position from HR Core (Z4); a position HR types wins, and one HR Core lacks stays empty.
-    if (input.signer !== undefined && input.signerTitle === undefined && input.signer !== r.signer) data.signerTitle = input.signer ? await titleOf(ctx, input.signer, today()) : null
+    if (input.signer !== undefined && input.signerTitle === undefined && input.signer !== r.signer) data.signerTitle = input.signer ? await titleOf(ctx, input.signer, await todayOfEmployment(ctx, await workOf(ctx, r.employment))) : null
     return { id: (await drafting(ctx, r, data)).id }
   },
 )
@@ -174,7 +174,7 @@ export const signerChoices = defineAction(
     await requireHr(ctx)
     const r = await requireRef(ctx, input.id)
     const work = await workOf(ctx, r.employment)
-    const line = await reportingLine(ctx, work?.managerRef ?? null, today())
+    const line = await reportingLine(ctx, work?.managerRef ?? null, await todayOfEmployment(ctx, work))
     const people = await Promise.all(line.map((s) => ctx.people.get(s.person)))
     return { items: line.map((s, i) => ({ person: s.person, name: people[i]?.name ?? '', title: s.title })) }
   },
@@ -388,7 +388,7 @@ export const printReference = defineAction(
     const r = await requireRef(ctx, input.id)
     if (r.state !== 'final') throw conflict('Only a final reference is printed')
     const signer = r.signer ? ((await ctx.people.get(r.signer))?.name ?? '') : ''
-    const on = input.on ?? r.issuedOn ?? today()
+    const on = input.on ?? r.issuedOn ?? (await todayOfEmployment(ctx, await workOf(ctx, r.employment)))
     const job = await ctx.files.renderPdf({ html: referenceHtml(r, signer, on), page: { size: 'A4', margin: '25mm' }, name: `${r.name ?? 'Reference'}`.slice(0, 150), into: { collection: 'references', field: 'pdf' }, trigger: 'referencePrinted', data: { reference: r.id, on } })
     return { job: job.id }
   },

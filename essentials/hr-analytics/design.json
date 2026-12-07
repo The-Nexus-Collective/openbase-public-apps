@@ -68,6 +68,10 @@
       "effect": "read",
       "description": "The teams with the team they belong to, locations, legal entities and relationships the caller may read at HR Core, to filter and group by."
     },
+    "dayZones": {
+      "effect": "read",
+      "description": "The time zone the company’s days count in, as HR Core names it (its default legal entity’s), so screens show the same today as the reports."
+    },
     "headcountOn": {
       "effect": "read",
       "description": "Who worked here on one day in the team, location and job of that day: headcount, FTE, the figures per group of one dimension and one row per employment; with pay the caller may read, the yearly and full-time pay, group medians and a summary per currency. Also callable with an API key."
@@ -125,7 +129,7 @@
         "for": "Location names, to group and filter."
       },
       "legal-entity@1": {
-        "for": "Names of the companies of the group, to group and filter."
+        "for": "Names of the companies of the group, to group and filter, and the time zone of the default one, in which the company’s today counts."
       },
       "birthday@1": {
         "for": "Day and month of the birthdays people share, to list the next ones of the people the reader may read."
@@ -281,6 +285,16 @@
       "text": "By cost centre share, each person counts in each of their cost centres as their share of org-assignment@1’s split (60 % counts as 0.6), one cost centre at 100 % without a split, divided across their employments counted that day, so the groups add up to the headcount. FTE and yearly base pay go the same way, pay only from compensation@1 the reader may read. Grouping by cost centre stays the largest share, whole people.",
       "enforcedBy": [
         "headcountOn",
+        "runReport"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "A report without a day counts as of today in the company’s time zone, that of HR Core’s default legal entity (Europe/Berlin when HR Core names none): the day of a headcount, the end of a relative timeframe and the start of the birthdays window. Whether someone works here on a day is asked about that day. Screens show the same today.",
+      "enforcedBy": [
+        "dayZones",
+        "headcountOn",
+        "birthdaysAhead",
         "runReport"
       ]
     }
@@ -583,6 +597,27 @@
       "when": "HR Analytics groups them by cost centre share",
       "then": "A 0.5, B 0.25 and C 0.25 people and FTE, no pay and no pay cost",
       "covers": []
+    },
+    {
+      "id": "S31",
+      "rule": "R20",
+      "covers": [
+        "dayZones",
+        "headcountOn",
+        "birthdaysAhead",
+        "runReport"
+      ],
+      "given": "HR Core’s default legal entity in Kiritimati and another legal entity in Pago Pago, a day behind it",
+      "when": "HR asks for the day zones, the headcount and the birthdays without a day, and the turnover template",
+      "then": "the company counts in Kiritimati, the headcount and the birthdays are as of today there, not in Pago Pago, and the timeframe ends in this month there"
+    },
+    {
+      "id": "S32",
+      "rule": "R20",
+      "covers": [],
+      "given": "the company in Berlin and a person at a location in New York, at 03:00 UTC on 8 December 2026",
+      "when": "the company’s today and the person’s day are worked out",
+      "then": "the company’s today is 8 December and the person’s 7 December; the report asks whether the person works here on 8 December"
     }
   ],
   "answers": {},

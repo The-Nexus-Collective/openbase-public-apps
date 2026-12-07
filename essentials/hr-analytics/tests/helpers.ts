@@ -25,6 +25,8 @@ export const ACCOUNTS = [101, 102, 103, 104, 105, 106, 107].map(id)
  * - Fay works in Sales from February to June 2026 and is let go.
  * - Gil works in Engineering, but HR Core does not let the tests read him.
  *
+ * The GmbH is the default legal entity: the company's days count in Berlin.
+ *
  * Cost centres: Ada on 4100, split 60 % 4100 and 40 % 4200 since June 2025;
  * Bo on 4100; Eli and Fay on 4200; Dee on none.
  *
@@ -38,7 +40,7 @@ export const ACCOUNTS = [101, 102, 103, 104, 105, 106, 107].map(id)
  * - Fay earns 4,000 EUR a month. Gil's pay is as unreadable as Gil.
  */
 export async function company() {
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE' }, { name: 'Acme Ltd', country: 'GB' }] })
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', timeZone: 'Europe/Berlin', isDefault: true }, { name: 'Acme Ltd', country: 'GB', timeZone: 'Europe/London' }] })
   const [gmbh, ltd] = entities.refs as [string, string]
   const teams = await fakeHolder('team@1', {
     records: [
@@ -48,7 +50,7 @@ export async function company() {
     ],
   })
   const [engineering, platform, sales] = teams.refs as [string, string, string]
-  const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }, { name: 'London', country: 'GB' }] })
+  const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE', timeZone: 'Europe/Berlin' }, { name: 'London', country: 'GB', timeZone: 'Europe/London' }] })
   const [berlin, london] = locations.refs as [string, string]
   const persons = await fakeHolder('employee@1', {
     records: ['Ada Lovelace', 'Bo Berg', 'Cy Chen', 'Dee Dunn', 'Eli Ek', 'Fay Fox', 'Gil Gray'].map((n, i) => {

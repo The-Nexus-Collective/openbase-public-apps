@@ -20,18 +20,17 @@ import {
   type Texts,
 } from '../engine'
 import { onboardingPackFor } from '../rules/registry'
+import { atLocalTime } from '../shared/day'
 import { copyDocuments, followDetails } from './extras'
 import { eraseGuestAddress } from './guest-address'
 import { hireOf, isGuest, leaversAmong, type Hire } from './hr'
 import { hireFacts, notApplying, stepByCode, withDetails } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { loadSetup } from './setup'
+import { runDay, zoneOfRun, zonesOf } from './zones'
 
 export type RunRec = Rec<'runs'>
 export type StepRec = Rec<'steps'>
-
-/** The day schedules and deadlines count in. */
-export const today = () => new Date().toISOString().slice(0, 10)
 
 export const toRunStep = (r: StepRec): RunStep => ({
   key: r.key,
@@ -117,7 +116,7 @@ export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null
     const run = await ctx.db.collection('runs').get(runId)
     if (!run) return null
     if (run.state !== 'open') return run
-    const p = progress((await stepsOf(ctx, runId)).map(toRunStep), today())
+    const p = progress((await stepsOf(ctx, runId)).map(toRunStep), await runDay(ctx, run))
     let updated = run
     if (run.total !== p.total || run.finished !== p.done + p.skipped || run.late !== p.late) {
       try {
@@ -219,7 +218,7 @@ export async function writeStep(ctx: Ctx, run: RunRec, step: RunStep, position: 
   return made
 }
 
-/** A mail sent "on due date" waits for a timer on that day (§3); a day in the past sends at once. */
+/** A mail sent "on due date" waits for a timer on that day at the person's 08:00 (§3); a day in the past sends at once. */
 export async function scheduleMail(ctx: Ctx, step: StepRec): Promise<void> {
   const mail = step.mail as Mail | null
   const key = `mail:${step.id}`
@@ -227,7 +226,9 @@ export async function scheduleMail(ctx: Ctx, step: StepRec): Promise<void> {
     await ctx.timers.cancel({ trigger: 'mailTimer', key })
     return
   }
-  await ctx.timers.set({ trigger: 'mailTimer', key, at: `${step.due}T07:00:00.000Z`, data: { step: step.id } })
+  const run = await ctx.db.collection('runs').get(step.run)
+  const zone = zoneOfRun(await zonesOf(ctx), run ?? {})
+  await ctx.timers.set({ trigger: 'mailTimer', key, at: atLocalTime(step.due, '08:00', zone), data: { step: step.id } })
 }
 
 /**
@@ -235,10 +236,10 @@ export async function scheduleMail(ctx: Ctx, step: StepRec): Promise<void> {
  * rules match (O7), its steps copied (O9). Nothing when the employment already
  * has an open run, HR Core does not give it, or no template fits.
  */
-export async function startRun(ctx: Ctx, employment: string, templateId: string | null, hiredOn = today()): Promise<RunRec | null> {
+export async function startRun(ctx: Ctx, employment: string, templateId: string | null): Promise<RunRec | null> {
   const [open] = await ctx.db.collection('runs').list({ where: { employment, state: 'open' }, limit: 1 })
   if (open) return open
-  const hire = await hireOf(ctx, employment, hiredOn)
+  const hire = await hireOf(ctx, employment, null)
   if (!hire) return null
   const setup = await loadSetup(ctx)
   const template = templateId ? setup.templates.find((t) => t.id === templateId && !t.archived) : pickTemplate(setup.templates, hire.facts)
@@ -285,7 +286,8 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
  */
 export async function syncRun(ctx: Ctx, run: RunRec): Promise<void> {
   if (run.state !== 'open') return
-  const hire = await hireOf(ctx, run.employment, String((run.anchors as Anchors | null)?.hired ?? today()))
+  const hired = (run.anchors as Anchors | null)?.hired
+  const hire = await hireOf(ctx, run.employment, typeof hired === 'string' ? hired : null)
   if (!hire) return
   const anchors = hire.anchors
   // A guest invited before the start stays the person until HR Core names their account (O3); then the account,

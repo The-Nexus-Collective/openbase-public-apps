@@ -1,9 +1,11 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { FALLBACK_ZONE } from '../shared/day'
 import { TEAM_KINDS } from '../shared/settings'
 import { legalEntityByRef } from './master'
 import { hasRole, invalid, notFound, requireAdmin, scopeOf, type Ctx } from './model'
+import { zonesOf } from './zones'
 
 /** The collections whose records belong to one legal entity: their `team` (and where they have one `advisors`) follow its teams. */
 const SCOPED = ['settings', 'records', 'proposals', 'employers', 'closes', 'figures', 'reviews', 'answers', 'exports', 'mappings', 'payslips'] as const
@@ -90,7 +92,8 @@ export const myAccess = defineAction(
     const admin = !ctx.user.app && (me.isAdmin || me.roles.includes('payrollAdmin'))
     const payroll = await hasRole(ctx, 'payroll')
     const rows = ctx.user.app ? [] : await ctx.db.collection('teams').list({ where: { people: ctx.user.id }, limit: 200 })
-    return { admin, payroll, teams: rows.map((r) => ({ legalEntity: r.legalEntity, name: r.name ?? '', country: r.country ?? null, kind: r.kind })) }
+    const zones = rows.length ? await zonesOf(ctx) : null
+    return { admin, payroll, teams: rows.map((r) => ({ legalEntity: r.legalEntity, name: r.name ?? '', country: r.country ?? null, kind: r.kind, timeZone: zones?.ofLegalEntity(r.legalEntity) ?? FALLBACK_ZONE })) }
   },
 )
 

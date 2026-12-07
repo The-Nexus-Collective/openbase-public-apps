@@ -9,7 +9,7 @@ import { BulkDialog } from '../components/bulk'
 import { InviteDialog } from '../components/invite'
 import { SendManyDialog } from '../components/send-many'
 import { HireDialog } from '../components/hire'
-import { PEOPLE_COLLECTIONS, attempt, formatDate, todayLocal, useChoices, type PeopleResult, type PersonRow, type Rec } from '../hr'
+import { PEOPLE_COLLECTIONS, attempt, formatDate, useChoices, useCompanyDay, usePeopleDays, type PeopleResult, type PersonRow, type Rec } from '../hr'
 import { disabilityCsv, peopleCsv, type DisabilityRow } from '../export'
 import { useT } from '../i18n'
 import { ACCOUNT_STATUSES, type AccountStatus } from '../../shared/accounts'
@@ -75,6 +75,7 @@ function addressOf(view: ViewState, viewId: string | null): string {
 }
 
 export function PeoplePage() {
+  const today = useCompanyDay()
   const { t, locale } = useT()
   const navigate = useNavigate()
   const path = usePath()
@@ -176,7 +177,7 @@ export function PeoplePage() {
 
   // The rows the list shows, filters included, into a file in the person's drive.
   async function exportRows(rows: readonly PersonRow[]) {
-    const name = `${t('people')} ${new Date().toISOString().slice(0, 10)}.csv`
+    const name = `${t('people')} ${today}.csv`
     const target = await saveFileDialog({ name })
     if (!target) return
     const ids = new Set<string>()
@@ -198,7 +199,7 @@ export function PeoplePage() {
   // The list for the yearly notice under § 163 SGB IX: health data, so only for HR with the personal-details right.
   async function exportDisability() {
     // Before April the list is for the past year, which the report is due for by 31 March.
-    const year = disabilityListYear(todayLocal())
+    const year = disabilityListYear(today)
     const target = await saveFileDialog({ name: `${t('disabilityReport')} ${year}.csv` })
     if (!target) return
     const ok = await attempt(async () => {
@@ -511,22 +512,22 @@ export function ViewNameDialog({ open, onClose, onSave }: { open: boolean; onClo
 
 /** Work anniversaries in the next 30 days among the people the viewer sees, counted from the seniority date. */
 function Anniversaries({ rows }: { rows: readonly PersonRow[] }) {
+  const dayOf = usePeopleDays()
   const { t, locale } = useT()
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const upcoming = rows
     .filter((p) => p.since && !isGone(p.state))
     .map((p) => {
+      const today = new Date(`${dayOf(p.id)}T00:00:00Z`)
       const [y, m, d] = p.since!.split('-').map(Number) as [number, number, number]
-      let next = new Date(today.getFullYear(), m - 1, d)
-      if (next < today) next = new Date(today.getFullYear() + 1, m - 1, d)
-      return { p, next, years: next.getFullYear() - y, days: Math.round((next.getTime() - today.getTime()) / 86_400_000) }
+      let next = new Date(Date.UTC(today.getUTCFullYear(), m - 1, d))
+      if (next < today) next = new Date(Date.UTC(today.getUTCFullYear() + 1, m - 1, d))
+      return { p, next, years: next.getUTCFullYear() - y, days: Math.round((next.getTime() - today.getTime()) / 86_400_000) }
     })
     .filter((a) => a.years >= 1 && a.days <= 30)
     .sort((a, b) => a.days - b.days)
     .slice(0, 8)
   if (!upcoming.length) return null
-  const day = (d: Date) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(d)
+  const day = (d: Date) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d)
   const years = (n: number) => new Intl.NumberFormat(locale, { style: 'unit', unit: 'year', unitDisplay: 'long' }).format(n)
   return (
     <Section title={t('anniversariesTitle')}>
@@ -546,22 +547,22 @@ function Anniversaries({ rows }: { rows: readonly PersonRow[] }) {
 }
 
 function Birthdays() {
+  const companyToday = useCompanyDay()
   const { t, locale } = useT()
   const shown = useCollection(app, 'birthdays', { limit: 500 })
-  const now = new Date()
+  const today = new Date(`${companyToday}T00:00:00Z`)
   const upcoming = shown.items
     .map((b) => {
       const [m, d] = b.monthDay.split('-').map(Number) as [number, number]
-      let next = new Date(now.getFullYear(), m - 1, d)
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-      if (next < today) next = new Date(now.getFullYear() + 1, m - 1, d)
+      let next = new Date(Date.UTC(today.getUTCFullYear(), m - 1, d))
+      if (next < today) next = new Date(Date.UTC(today.getUTCFullYear() + 1, m - 1, d))
       return { ...b, next, days: Math.round((next.getTime() - today.getTime()) / 86_400_000) }
     })
     .filter((b) => b.days <= 30)
     .sort((a, b) => a.days - b.days)
     .slice(0, 8)
   if (!upcoming.length) return null
-  const day = (d: Date) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(d)
+  const day = (d: Date) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d)
   return (
     <Section title={t('birthdaysTitle')}>
       <List>

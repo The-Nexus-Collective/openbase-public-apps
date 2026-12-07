@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Checkbox, Dialog, EmptyState, Form, Page, PeopleField, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { localDay } from '../../shared/day'
 import { DEFAULTS, PRORATION, RELATIONSHIPS, settingsOn, VARIABLE_ITEMS, type Proration, type Settings, type VariableItems } from '../../shared/settings'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, RULES_TEXT, useRoles, useT } from '../i18n'
@@ -9,7 +10,6 @@ import type { Values } from '../../rules/fields'
 import { changedOf, FieldsForm } from '../fields'
 import { ReviewBanner, type Entity } from './home'
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
 const relKey = (r: string) => `relationship_${r.replace(/-/g, '_')}` as Key
 const variableKey = (v: VariableItems) => `variable_${v.replace(/-/g, '_')}` as Key
 const prorationKey = (p: Proration) => `proration_${p.replace(/-/g, '_')}` as Key
@@ -17,7 +17,7 @@ const prorationKey = (p: Proration) => `proration_${p.replace(/-/g, '_')}` as Ke
 function SettingsDialog({ entity, current, onClose }: { entity: Entity; current: Settings; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveSettings')
-  const [validFrom, setValidFrom] = useState(todayIso())
+  const [validFrom, setValidFrom] = useState(() => localDay(entity.timeZone))
   const [notOnPayroll, setNotOnPayroll] = useState<string[]>(current.notOnPayroll)
   const [variableItems, setVariableItems] = useState<VariableItems>(current.variableItems)
   const [payDay, setPayDay] = useState(current.payDay ? String(current.payDay) : '')
@@ -75,7 +75,7 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
 function EmployerDialog({ entity, current, onClose }: { entity: Entity; current: Values; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveEmployer')
-  const [validFrom, setValidFrom] = useState(todayIso())
+  const [validFrom, setValidFrom] = useState(() => localDay(entity.timeZone))
   const [values, setValues] = useState<Values>(current)
   const [note, setNote] = useState('')
   async function submit() {
@@ -149,7 +149,7 @@ export function SettingsPage() {
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   const { items: rows } = useCollection(app, 'settings', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
   const entities = listed.data?.items ?? []
-  const day = todayIso()
+  const dayOf = (ref: string) => localDay(entities.find((e) => e.ref === ref)?.timeZone)
   const open = entities.find((e) => e.ref === editing)
   return (
     <Page title={t('settings')} subtitle={t('settingsHint')} icon="settings">
@@ -166,6 +166,7 @@ export function SettingsPage() {
               { key: 'validFrom', label: t('validFrom'), width: 'sm' },
             ]}
             rows={entities.map((e) => {
+              const day = localDay(e.timeZone)
               const s = settingsOn(rows, e.ref, day)
               const since = rows.filter((r) => r.legalEntity === e.ref && r.validFrom <= day).map((r) => r.validFrom).sort().pop()
               return {
@@ -192,12 +193,12 @@ export function SettingsPage() {
       {employer && entities.find((e) => e.ref === employer) && (
         <EmployerDialog
           entity={entities.find((e) => e.ref === employer)!}
-          current={(employers.filter((r) => r.legalEntity === employer && r.validFrom <= day).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]?.values ?? {}) as Values}
+          current={(employers.filter((r) => r.legalEntity === employer && r.validFrom <= dayOf(employer)).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]?.values ?? {}) as Values}
           onClose={() => setEmployer(null)}
         />
       )}
       {teamFor && entities.find((e) => e.ref === teamFor) && <TeamDialog entity={entities.find((e) => e.ref === teamFor)!} onClose={() => setTeamFor(null)} />}
-      {open && <SettingsDialog entity={open} current={settingsOn(rows, open.ref, day) ?? DEFAULTS} onClose={() => setEditing(null)} />}
+      {open && <SettingsDialog entity={open} current={settingsOn(rows, open.ref, localDay(open.timeZone)) ?? DEFAULTS} onClose={() => setEditing(null)} />}
     </Page>
   )
 }

@@ -1,8 +1,9 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { KIND, MAX_STEPS, parseSources, parseSteps, type Source } from '../shared/rules'
-import { conflict, forbidden, invalid, isAdmin, notFound, requireAdmin, today, unique, type Ctx } from './model'
+import { addDays, KIND, MAX_STEPS, parseSources, parseSteps, type Source } from '../shared/rules'
+import { conflict, forbidden, invalid, isAdmin, notFound, requireAdmin, unique, type Ctx } from './model'
+import { todayOf } from './zones'
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -148,7 +149,7 @@ export const saveDelegation = defineAction(
     const from = old?.from ?? input.from ?? ctx.user.id
     if (from !== ctx.user.id && !admin) throw forbidden('Only approval admins set a delegation for someone else')
     const to = input.to ?? old?.to
-    const startsOn = input.startsOn ?? old?.startsOn ?? today()
+    const startsOn = input.startsOn ?? old?.startsOn ?? (await todayOf(ctx, from))
     const endsOn = input.endsOn ?? old?.endsOn
     const rawApps = input.apps === undefined ? (old?.apps ?? []) : (input.apps ?? [])
     const issues: string[] = []
@@ -176,12 +177,12 @@ export const endDelegation = defineAction(
     const d = await delegations.get(input.delegation)
     if (!d) throw notFound('Delegation')
     if (d.from !== ctx.user.id && !(await isAdmin(ctx))) throw forbidden('Only the approver or an approval admin ends this delegation')
-    const day = today()
+    const day = await todayOf(ctx, d.from)
     if (d.startsOn >= day) {
       await delegations.delete(d.id)
       return { removed: d.id }
     }
-    const yesterday = new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+    const yesterday = addDays(day, -1)
     await delegations.update(d.id, { endsOn: d.endsOn < yesterday ? d.endsOn : yesterday })
     return { ended: d.id }
   },

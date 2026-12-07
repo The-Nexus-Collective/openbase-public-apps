@@ -3,7 +3,7 @@ import { contractApprovers, type ContractReader } from '../shared/sources'
 import { unique, type Ctx } from './model'
 
 /** `ctx.formats` for contracts the SDK does not type: the app reads them as its manifest asks. */
-const reader = (ctx: Ctx): ContractReader => ctx.formats as unknown as ContractReader
+export const reader = (ctx: Ctx): ContractReader => ctx.formats as unknown as ContractReader
 
 /** The people of `ids` who are members of the workspace now: not guests, not people who left. */
 export async function memberSet(ctx: Ctx, ids: string[]): Promise<Set<string>> {

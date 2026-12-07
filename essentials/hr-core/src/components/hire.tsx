@@ -4,7 +4,7 @@ import { Button, Dialog, Disclosure, Form, PersonSelect, Select, Stack, Switch, 
 import app from '../../openbase.app'
 import { addDays, addMonths } from '../../shared/dates'
 import { RELATIONSHIPS, WORK_MODES, type WorkMode } from '../../shared/hr'
-import { attempt, todayLocal, useChoices } from '../hr'
+import { attempt, useChoices, useCompanyDay } from '../hr'
 import { JobTitleField } from './fields'
 import { useT, type Language } from '../i18n'
 
@@ -41,6 +41,7 @@ const EMPTY = {
 const LANGUAGES: readonly Language[] = ['en', 'de', 'pl', 'nb']
 
 export function HireDialog({ open, onClose, onHired, employee }: Props) {
+  const today = useCompanyDay()
   const { t, lang } = useT()
   const hire = useAction<{ id: string; employee: string; invite?: string }>(app, 'hire')
   // ADR 0063: the new person's Openbase account is invited with the hire, in their language.
@@ -51,7 +52,7 @@ export function HireDialog({ open, onClose, onHired, employee }: Props) {
   const [withReason, setWithReason] = useState(false)
   useEffect(() => {
     if (!open) return
-    setForm({ ...EMPTY, startDate: todayLocal(), template: choices.templates.find((x) => x.isDefault)?.id ?? '' })
+    setForm({ ...EMPTY, startDate: today, template: choices.templates.find((x) => x.isDefault)?.id ?? '' })
     setWithReason(false)
     setInvite(true)
     setInviteLanguage(lang)

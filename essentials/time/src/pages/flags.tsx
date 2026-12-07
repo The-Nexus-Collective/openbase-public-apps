@@ -5,9 +5,9 @@ import app from '../../openbase.app'
 import { FLAG_KINDS } from '../../rules/registry'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { useToday } from '../day'
 import { Table } from '../table'
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
 const kindKey = (kind: string) => `flag_${kind.replace(/-/g, '_')}` as Key
 
 function FlagDialog({ onClose }: { onClose: () => void }) {
@@ -15,7 +15,9 @@ function FlagDialog({ onClose }: { onClose: () => void }) {
   const set = useAction(app, 'setFlag')
   const [person, setPerson] = useState('')
   const [kind, setKind] = useState(FLAG_KINDS[0] ?? '')
-  const [from, setFrom] = useState(todayIso())
+  const day = useToday('company')
+  const [picked, setFrom] = useState<string | null>(null)
+  const from = picked ?? day
   const [to, setTo] = useState('')
   async function submit() {
     if (await attempt(t, () => set.run({ person, kind, from, ...(to ? { to } : {}) }))) onClose()
@@ -52,6 +54,7 @@ function FlagDialog({ onClose }: { onClose: () => void }) {
 /** HR's list of flags (T7): who falls under stricter rules, from when, never why. */
 export function FlagsPage() {
   const { t, locale } = useT()
+  const day = useToday('company')
   const { admin } = useTimeAdmin()
   const [open, setOpen] = useState(false)
   const end = useAction(app, 'endFlag')
@@ -80,7 +83,7 @@ export function FlagsPage() {
           rows={items.map((f) => ({ id: f.id, person: f.person, kind: t(kindKey(f.kind)), from: formatDate(f.from, locale), to: formatDate(f.to, locale) }))}
           rowActions={admin ? [{ id: 'end', label: t('endFlag'), icon: 'x' }] : []}
           onRowAction={(detail) => {
-            if (detail.actionId === 'end') void attempt(t, () => end.run({ id: detail.rowId, to: todayIso() }))
+            if (detail.actionId === 'end') void attempt(t, () => end.run({ id: detail.rowId, to: day }))
           }}
         />
       ) : (

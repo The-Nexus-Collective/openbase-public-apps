@@ -7,7 +7,7 @@ import { COMPONENT_KINDS, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, 
 import { FILE_PARTS, SYSTEM_CATEGORIES } from '../shared/documents'
 import { customFieldOptions, type CustomField } from '@openbase/app-sdk'
 import { IMPORT_LABELS as L } from '../shared/import-labels'
-import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, notFound, today, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
+import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, notFound, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
 import { assign, planHire, updateEmployment, updatePerson, writeHire, type HireInput } from './people'
 import { deleteLocation, deleteTeam, saveCostCenter, saveJobTitle, saveLocation, saveTeam } from './org'
 import { removeEverything } from './retention'
@@ -15,6 +15,7 @@ import { setWorkingTime } from './time'
 import { removePayComponent, savePayComponent, setPay } from './pay'
 import { addDocument, removeDocument } from './documents'
 import { applyAssignments } from './sync'
+import { dayOf, daysOf } from './zones'
 
 type Target = ImportTarget<Collections>
 type Lookup = ImportLookup<Collections>
@@ -287,7 +288,7 @@ export const people: Target = {
     let message: string | undefined
     if (m.employment && Object.keys(org).length) {
       // The file says how things are now: the entry in effect today is corrected; history comes with dated rows of their own.
-      const current = inEffect(await listAll(ctx, 'orgAssignments', { employment: m.employment.id }), today())
+      const current = inEffect(await listAll(ctx, 'orgAssignments', { employment: m.employment.id }), await dayOf(ctx, m.employment))
       const result = (await assign({ employment: m.employment.id, validFrom: current?.validFrom ?? m.employment.startDate, ...org } as Parameters<typeof assign>[0], ctx)) as { proposal?: unknown }
       if (result && 'proposal' in result && result.proposal) message = 'The org change waits for approval, as the legal entity asks'
     }
@@ -514,7 +515,7 @@ function dated(opts: {
     const day = str(row.values.validFrom)!
     if (day < e.startDate || (e.exitDate && day > e.exitDate)) throw invalid('The date lies outside the employment', [`validFrom: between ${e.startDate} and ${e.exitDate ?? 'its end'}`])
     const [had] = (await ctx.db.collection(opts.collection).list({ where: { employment: e.id, validFrom: day }, limit: 1 })) as unknown as (Record<string, unknown> & { id: string })[]
-    if (had && day > today()) throw conflict(`A change is already planned for ${day}: cancel it first, or change it from another day`)
+    if (had && day > (await dayOf(ctx, e))) throw conflict(`A change is already planned for ${day}: cancel it first, or change it from another day`)
     return { e, had: had ?? null, day }
   }
   return {
@@ -587,7 +588,7 @@ async function removeImportedEntries(records: readonly WrittenRecord[], ctx: Ctx
     })
     if (collection === 'orgAssignments') {
       const now = await ctx.db.collection('employments').get(e.id)
-      if (now) await applyAssignments(ctx, [now], today())
+      if (now) await applyAssignments(ctx, [now], await daysOf(ctx))
     }
   }
 }

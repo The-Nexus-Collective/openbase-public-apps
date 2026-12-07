@@ -1851,10 +1851,10 @@
         "for": "personnel number, legal entity, relationship, start, exit and cost centre of each employment paid through payroll"
       },
       "legal-entity@1": {
-        "for": "the legal entities payroll is prepared for, and the country that picks the country rule pack"
+        "for": "the legal entities payroll is prepared for, the country that picks the country rule pack, and the time zone a legal entity’s days count in"
       },
       "location@1": {
-        "for": "the establishment an employment belongs to"
+        "for": "the establishment an employment belongs to, and its time zone, in which the person’s days count"
       },
       "working-time@1": {
         "for": "weekly hours and FTE, for the minimum-wage check and the pro rata hint"

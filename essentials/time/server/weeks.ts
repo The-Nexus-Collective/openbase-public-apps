@@ -5,11 +5,12 @@ import { addDays, weekday } from '../rules/core'
 import { quietly, text } from '../shared/hr'
 import { COUNTING, EXCEPTION_KINDS, type Exception } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
-import { localDay } from '../shared/time'
+import { today } from '../shared/day'
 import { absentOf, type Context } from './facts'
 import { weekAttributes } from '../shared/conditions'
 import { settingsFor } from './entries'
 import { conflict, forbidden, hrTeamFor, invalid, notFound, type Ctx, type Rec } from './model'
+import { zoneOfEmployment } from './zones'
 
 type Week = Rec<'weeks'>
 
@@ -125,7 +126,7 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
   const askedAt = new Date().toISOString()
   const now = await ctx.db.collection('weeks').transition(fresh.id, 'ask', { expectedVersion: fresh.version, data: { approval, askedAt } })
   // A week nobody decides in the legal entity's days expires (§10); asking again moves the timer.
-  const expiry = (await settingsFor(ctx, week.person, week.legalEntity ?? null, localDay(Date.now(), 'Europe/Berlin'))).approvalExpiryDays
+  const expiry = (await settingsFor(ctx, week.person, week.legalEntity ?? null, today(await zoneOfEmployment(ctx, week.employment, week.legalEntity)))).approvalExpiryDays
   if (expiry > 0) await ctx.timers.set({ trigger: 'expireWeek', key: `expire:${week.id}`, at: new Date(Date.parse(askedAt) + expiry * 86_400_000), data: { week: week.id, askedAt } })
   // A policy that needs no approval answers at once.
   const state = asked.result?.state
@@ -140,11 +141,10 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
  * Approvals the week waits for the manager or HR in Time.
  */
 export const askApprovals = defineTrigger(app, { on: { schedule: 'daily', at: '06:30' }, as: 'app', description: 'Asks Approvals about the exceptions of each finished week, and at once about changes after the edit window (T10).' }, async (_event, ctx) => {
-  const today = localDay(Date.now(), 'Europe/Berlin')
   const open = await ctx.db.collection('weeks').list({ where: { state: 'open' }, limit: 200 })
   for (const week of open) {
     const late = exceptionsOf(week.reasons).some((e) => e.kind === 'late-change')
-    if (late || addDays(week.week, 6) < today) await askFor(ctx, week)
+    if (late || addDays(week.week, 6) < today(await zoneOfEmployment(ctx, week.employment, week.legalEntity))) await askFor(ctx, week)
   }
 })
 

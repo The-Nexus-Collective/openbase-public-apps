@@ -4,7 +4,8 @@ import app from '../openbase.app'
 import { inEffect } from '../shared/dates'
 import { contractKindOf } from '../shared/exits'
 import { FORM_ITEMS, PL_NORM, plNoticeOf, statementFormOf, type StatementItem } from '../shared/statement'
-import { forbidden, hrOf, hrScope, listAll, notFound, today, type Ctx, type Rec } from './model'
+import { forbidden, hrOf, hrScope, listAll, notFound, type Ctx, type Rec } from './model'
+import { dayOf } from './zones'
 
 /**
  * The written statement of the essential terms of an employment (§ 2 NachwG,
@@ -55,7 +56,8 @@ export const essentialTerms = defineAction(
     if (!e) throw notFound('Employment')
     const scope = await hrScope(ctx)
     if (!hrOf(scope, e)) throw forbidden('Only HR of this person writes the statement of the essential terms')
-    const day = input.on ?? (e.startDate > today() ? e.startDate : today())
+    const today = await dayOf(ctx, e)
+    const day = input.on ?? (e.startDate > today ? e.startDate : today)
     const [person, entity, location] = await Promise.all([readable(ctx, 'employees', e.employee), readable(ctx, 'legalEntities', e.legalEntity), readable(ctx, 'locations', e.location)])
     if (!person) throw notFound('Person')
     const time = inEffect(await listAll(ctx, 'workingTimes', { employment: e.id }), day)

@@ -2,10 +2,12 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, daysBetween, type Responsible, type Texts } from '../engine'
+import { localDay } from '../shared/day'
 import { formats, quietly } from './hr'
 import { listAll, requireHr } from './model'
-import { today } from './runs'
+import { zoneOfRun, zonesOf } from './zones'
 
+const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
 const startOf = (r: { anchors?: unknown }) => ((r.anchors ?? {}) as Record<string, string | null>).start ?? null
 
 /** HR's start page (§8): how many onboardings run, how many are late, before or after the start, and starting soon. */
@@ -21,19 +23,19 @@ export const overview = defineAction(
     output: { open: f.number({ required: true }), late: f.number({ required: true }), onTrack: f.number({ required: true }), beforeStart: f.number({ required: true }), firstWeeks: f.number({ required: true }), startingSoon: f.number({ required: true }), closedRecently: f.number({ required: true }) },
   },
   async (_input, ctx) => {
-    const day = today()
-    const runs = await listAll(ctx, 'runs', {})
+    const zones = await zonesOf(ctx)
+    // Each run counts in its person's day.
+    const runs = (await listAll(ctx, 'runs', {})).map((r) => { const zone = zoneOfRun(zones, r); return { ...r, zone, day: localDay(zone), start: startOf(r) } })
     const open = runs.filter((r) => r.state === 'open')
     const late = open.filter((r) => (r.late ?? 0) > 0).length
-    const start = (r: (typeof runs)[number]) => startOf(r)
     return {
       open: open.length,
       late,
       onTrack: open.length - late,
-      beforeStart: open.filter((r) => (start(r) ?? '9999') > day).length,
-      firstWeeks: open.filter((r) => (start(r) ?? '9999') <= day).length,
-      startingSoon: open.filter((r) => start(r) && start(r)! > day && start(r)! <= addDays(day, 14)).length,
-      closedRecently: runs.filter((r) => r.state === 'closed' && (r.closedAt ?? '').slice(0, 10) >= addDays(day, -30)).length,
+      beforeStart: open.filter((r) => (r.start ?? '9999') > r.day).length,
+      firstWeeks: open.filter((r) => (r.start ?? '9999') <= r.day).length,
+      startingSoon: open.filter((r) => r.start && r.start > r.day && r.start <= addDays(r.day, 14)).length,
+      closedRecently: runs.filter((r) => r.state === 'closed' && !!r.closedAt && localDay(r.zone, new Date(r.closedAt)) >= addDays(r.day, -30)).length,
     }
   },
 )
@@ -57,8 +59,8 @@ export const stepReport = defineAction(
   },
   async (input, ctx) => {
     await requireHr(ctx)
-    const day = today()
-    const runs = (await listAll(ctx, 'runs', input.template ? { template: input.template } : {})).filter((r) => !input.from || r.createdAt.slice(0, 10) >= input.from)
+    const zones = await zonesOf(ctx)
+    const runs = (await listAll(ctx, 'runs', input.template ? { template: input.template } : {})).map((r) => { const zone = zoneOfRun(zones, r); return { ...r, zone, day: localDay(zone) } }).filter((r) => !input.from || localDay(r.zone, new Date(r.createdAt)) >= input.from)
     const byRun = new Map(runs.map((r) => [r.id, r]))
     const rows = new Map<string, StepRow & { days: number[] }>()
     const groups = new Map<string, number>()
@@ -71,13 +73,13 @@ export const stepReport = defineAction(
       row.total++
       if (s.state === 'done') {
         row.done++
-        const doneOn = (s.doneAt ?? '').slice(0, 10)
+        const doneOn = s.doneAt ? localDay(run.zone, new Date(s.doneAt)) : ''
         if (s.due && doneOn > s.due) row.doneLate++
-        if (doneOn) row.days.push(Math.max(0, daysBetween(s.createdAt.slice(0, 10), doneOn)))
+        if (doneOn) row.days.push(Math.max(0, daysBetween(localDay(run.zone, new Date(s.createdAt)), doneOn)))
       } else if (s.state === 'skipped') row.skipped++
       else {
         row.open++
-        if (run.state === 'open' && s.due && s.due < day) {
+        if (run.state === 'open' && s.due && s.due < run.day) {
           row.late++
           for (const r of (s.responsible ?? []) as Responsible[]) if (r.role === 'group') groups.set(r.ref, (groups.get(r.ref) ?? 0) + 1)
           for (const p of s.people ?? []) people.set(p, (people.get(p) ?? 0) + 1)
@@ -109,7 +111,7 @@ export const hiresWithoutRun = defineAction(
   },
   async (_input, ctx) => {
     await requireHr(ctx)
-    const from = addDays(today(), -30)
+    const zones = await zonesOf(ctx)
     const have = new Set((await listAll(ctx, 'runs', {})).map((r) => r.employment))
     const items: { employment: string; name: string; startDate: string; legalEntity: string | null }[] = []
     let cursor: string | undefined
@@ -117,6 +119,7 @@ export const hiresWithoutRun = defineAction(
       const res = await quietly(() => formats(ctx).list('employment@1', { limit: 100, ...(cursor ? { cursor } : {}) }), { items: [], next: null })
       for (const e of res.items) {
         const start = typeof e.startDate === 'string' ? e.startDate : null
+        const from = addDays(localDay(zones.ofEmployment({ location: text(e.location), legalEntity: text(e.legalEntity) })), -30)
         if (!start || start < from || e.exitDate || have.has(e.ref)) continue
         const who = typeof e.employee === 'string' ? await quietly(() => formats(ctx).get(e.employee as string), null) : null
         const name = who ? (typeof who.displayName === 'string' && who.displayName ? who.displayName : `${String(who.firstName ?? '')} ${String(who.lastName ?? '')}`.trim()) : ''

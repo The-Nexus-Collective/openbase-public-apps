@@ -3,8 +3,10 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { STATEMENT_ITEMS, type StatementItem } from '../shared/statement'
 import { NACHWG_SINCE, needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
-import { conflict, forbidden, hrOfPerson, hrScope, invalid, listAll, notFound, teamMembers, today, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hrOfPerson, hrScope, invalid, listAll, notFound, teamMembers, type Ctx, type Rec } from './model'
 import { companyHr } from './reminders'
+import type { PersonDay } from './zones'
+import { dayOf } from './zones'
 
 type TermChange = Rec<'termChanges'>
 
@@ -76,8 +78,9 @@ export const recordStatementRequest = defineAction(
     await requireTermsHr(ctx, e)
     if ((await countryOf(ctx, e)) !== 'DE') throw conflict('§ 5 NachwG applies to employments in Germany')
     if (e.startDate >= NACHWG_SINCE) throw conflict('An employment begun since 1 August 2022 has its statement by § 2 NachwG already; give it from the person page')
-    const receivedOn = input.receivedOn ?? today()
-    if (receivedOn > today()) throw invalid('A request comes in today or earlier', ['receivedOn: today or earlier'])
+    const today = await dayOf(ctx, e)
+    const receivedOn = input.receivedOn ?? today
+    if (receivedOn > today) throw invalid('A request comes in today or earlier', ['receivedOn: today or earlier'])
     const made = await ctx.db.collection('termChanges').insert({ employment: e.id, employee: e.employee, kind: 'request', receivedOn, ...requestDue(receivedOn), hr: (await teamMembers(ctx, [e])).team })
     return { change: view(made) }
   },
@@ -95,7 +98,7 @@ export const markStatementGiven = defineAction(
   async (input, ctx) => {
     const e = await employmentOf(ctx, input.employment)
     await requireTermsHr(ctx, e)
-    const on = input.on ?? today()
+    const on = input.on ?? (await dayOf(ctx, e))
     const open = (await listAll(ctx, 'termChanges', { employment: e.id })).filter((r) => !r.statedOn)
     for (const r of open) await ctx.db.collection('termChanges').update(r.id, { statedOn: on })
     return { closed: open.length }
@@ -118,13 +121,13 @@ const TEXT = {
 } as const
 
 /** Tells HR of the person about statements owed: a change a week before it takes effect, a request at once, and each once when late. */
-export async function sendTermChangeReminders(ctx: Ctx, day: string): Promise<number> {
-  const due = (await listAll(ctx, 'termChanges')).filter((r) => termChangeNotice(r, day))
+export async function sendTermChangeReminders(ctx: Ctx, dayOf: PersonDay): Promise<number> {
+  const due = (await listAll(ctx, 'termChanges')).filter((r) => termChangeNotice(r, dayOf(r.employee)))
   if (!due.length) return 0
   const company = await companyHr(ctx)
   let sent = 0
   for (const r of due) {
-    const when = termChangeNotice(r, day)!
+    const when = termChangeNotice(r, dayOf(r.employee))!
     const person = await ctx.db.collection('employees').get(r.employee)
     if (!person) continue
     const to = [...new Set([...company, ...(r.hr ?? [])])].filter((id) => id !== person.account)

@@ -3,6 +3,7 @@ import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Checkbox, Dialog, EmptyState, Page, PersonSelect, Progress, Section, SegmentedControl, Stack, Table, Text, TextField, notify, saveFileDialog, useNavigate } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
+import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
 import type { RunDetail, RunView, StepView } from '../views'
@@ -80,13 +81,13 @@ export function StepsTable({ steps }: { steps: StepView[] }) {
 }
 
 /** HR invites the new hire as a guest of their run before the start (O3); a guest run says since when. */
-export function GuestInvite({ run }: { run: Pick<RunView, 'id' | 'state' | 'person' | 'guest' | 'invitedAt'> }) {
+export function GuestInvite({ run }: { run: Pick<RunView, 'id' | 'state' | 'person' | 'guest' | 'invitedAt' | 'zone'> }) {
   const { t, date } = useT()
   const invite = useAction(app, 'inviteAsGuest')
   if (run.state !== 'open' || (run.person && !run.guest)) return null
   const press = () => void attempt(t, async () => { await invite.run({ run: run.id }); void notify({ message: t('guestInvited'), tone: 'success' }) })
   return run.guest ? (
-    <Banner tone="info" title={run.invitedAt ? t('guestSince', { date: date(run.invitedAt.slice(0, 10)) }) : t('guestInvited')}>
+    <Banner tone="info" title={run.invitedAt ? t('guestSince', { date: date(localDay(run.zone, new Date(run.invitedAt))) }) : t('guestInvited')}>
       <Button variant="ghost" icon="send" onPress={press}>{t('inviteAgain')}</Button>
     </Banner>
   ) : (

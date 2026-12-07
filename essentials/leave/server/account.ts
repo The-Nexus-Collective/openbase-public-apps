@@ -20,7 +20,8 @@ import { pauseSeniority } from '../shared/seniority'
 import { ANNUAL, typeOfAbsence, typesFor, type Part, type TypeDef } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { factsOf, type Employment } from './hr'
-import { listAll, today, type Absence, type Ctx, type Rec } from './model'
+import { listAll, type Absence, type Ctx, type Rec } from './model'
+import { dayOf } from './zones'
 
 /** Everything one employment's account is worked out from. */
 export type AccountState = {
@@ -36,7 +37,7 @@ export type AccountState = {
   notices: NoticeSent[]
   sick: SickSpan[]
   reductions: Rec<'reductions'>[]
-  /** The day the account is looked at; today, or a fixed day in tests of the rules. */
+  /** The day the account is looked at: the person's today in their location's zone, or a fixed day in tests of the rules. */
   today: Day
 }
 
@@ -45,7 +46,8 @@ const daysOf = (a: Pick<Absence, 'days'>): CountedDay[] => (Array.isArray(a.days
 export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): Promise<AccountState> {
   let f = facts ?? (await factsOf(ctx, employment))
   const pack = leavePackFor(f.country)
-  const [rows, absences, policies, typeRows, sent, certificates, reductions] = await Promise.all([
+  const [today, rows, absences, policies, typeRows, sent, certificates, reductions] = await Promise.all([
+    dayOf(ctx, employment),
     listAll(ctx, 'ledger', { employment: employment.ref, account: ANNUAL }),
     listAll(ctx, 'absences', { employment: employment.ref }),
     listAll(ctx, 'policies', {}),
@@ -60,7 +62,7 @@ export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): 
     f = { ...f, leaveSeniority: pauseSeniority(f.leaveSeniority, paused, pack.seniorityPausedBy.thresholdYears) }
   }
   const certificate = new Map(certificates.map((c) => [c.absence, c]))
-  const on = today() < f.start ? f.start : today()
+  const on = today < f.start ? f.start : today
   return {
     employment,
     facts: f,
@@ -90,7 +92,7 @@ export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): 
         return { id: a.id, span: { from: a.startDate, to: a.endDate }, certificate: c?.state ?? 'none', ...(c?.followsIllness ? { followsIllness: c.followsIllness } : {}) }
       }),
     reductions,
-    today: today(),
+    today,
   }
 }
 

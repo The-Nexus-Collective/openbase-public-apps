@@ -5,19 +5,19 @@ import { addDays, addMonths, lastOfMonth } from '../rules/core'
 import { legalEntities, quietly, text } from '../shared/hr'
 import { settingsOn } from '../shared/settings'
 import { strings, type Key } from '../shared/strings'
-import { localDay } from '../shared/time'
+import { today } from '../shared/day'
 import { balanceOf, bySupplement, normsOf, openOvertime, type Norms, type ShownFinding } from './account'
 import { owedOf } from './days'
 import { settingsFor, settingsRows } from './entries'
 import { absentOf, contextOf, planOf, polishRetentionOf, retentionWith } from './facts'
 import { conflict, hrTeamFor, invalid, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { trustBased } from './weeks'
+import { zonesOf } from './zones'
 
 type Month = Rec<'months'>
 
 export const monthKey = (person: string, employment: string | null, month: string) => `${person}:${employment ?? '-'}:${month}`
 const round = (n: number) => Math.round(n * 100) / 100
-const today = () => localDay(Date.now(), 'Europe/Berlin')
 
 export type Totals = {
   target: number | null
@@ -154,12 +154,16 @@ export const closeDue = (month: string, closeDay: number): string => addDays(add
 
 /**
  * Every morning: months before the current one close by themselves on the
- * legal entity's close day (default the 10th) of the following month (T3).
+ * legal entity's close day (default the 10th) of the following month (T3),
+ * both counted on the legal entity's day.
  */
 export const closeMonths = defineTrigger(app, { on: { schedule: 'daily', at: '05:00' }, as: 'app', description: 'Closes the months before the current one on the legal entity’s close day of the following month (T3).' }, async (_event, ctx) => {
-  const now = today()
-  const open = await ctx.db.collection('months').list({ where: { state: 'open', month: { lt: now.slice(0, 7) } }, orderBy: { field: 'month', direction: 'asc' }, limit: 200 })
+  const zones = await zonesOf(ctx)
+  // A legal entity ahead of the company's zone may already be in the next month: the current one is read too.
+  const open = await ctx.db.collection('months').list({ where: { state: 'open', month: { lte: today(zones.company).slice(0, 7) } }, orderBy: { field: 'month', direction: 'asc' }, limit: 200 })
   for (const m of open) {
+    const now = today(zones.ofLegalEntity(m.legalEntity))
+    if (m.month >= now.slice(0, 7)) continue
     const s = settingsOn(await settingsRows(ctx, m.legalEntity ?? null), m.legalEntity ?? '', addMonths(`${m.month}-01`, 1))
     if (now >= closeDue(m.month, s.closeDay)) await close(ctx, m, null, null)
   }
@@ -179,7 +183,7 @@ export const closeMonth = defineAction(
     const m = await ctx.db.collection('months').get(input.month)
     if (!m) throw notFound('Month')
     if (m.state !== 'open') throw conflict('This month is closed already')
-    if (m.month >= today().slice(0, 7)) throw invalid('Only a month that is over closes', ['month: before the current one'])
+    if (m.month >= today((await zonesOf(ctx)).ofLegalEntity(m.legalEntity)).slice(0, 7)) throw invalid('Only a month that is over closes', ['month: before the current one'])
     const done = await close(ctx, m, ctx.user.id, input.reason?.trim() || null)
     return { id: done.id, state: done.state }
   },
@@ -293,19 +297,19 @@ export const exportMonth = defineAction(
  * stay.
  */
 export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries and workdays past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
-  const now = today()
-  const old = await ctx.db.collection('entries').list({ where: { workday: { lt: addDays(now, -365 * 2) } }, orderBy: { field: 'workday', direction: 'asc' }, limit: 200 })
+  const old = await ctx.db.collection('entries').list({ where: { workday: { lt: addDays(today((await zonesOf(ctx)).company), -365 * 2) } }, orderBy: { field: 'workday', direction: 'asc' }, limit: 200 })
   if (!old.length) return
-  const held = new Set((await ctx.db.collection('holds').list({ limit: 500 })).filter((h) => !h.until || h.until >= now).map((h) => h.person))
-  const contexts = new Map<string, (record: string, date: string) => string | null>()
+  const holds = await ctx.db.collection('holds').list({ limit: 500 })
+  const contexts = new Map<string, { keep: (record: string, date: string) => string | null; now: string }>()
   for (const e of old) {
-    if (held.has(e.person)) continue
     const key = `${e.person}:${e.employment ?? '-'}`
     if (!contexts.has(key)) {
       const c = await contextOf(ctx, reader(ctx), e.person, e.employment ?? null, e.legalEntity ?? null)
-      contexts.set(key, retentionWith(c.pack, c.facts, c.facts.exit ? await polishRetentionOf(ctx, e.employment ?? null) : null))
+      contexts.set(key, { keep: retentionWith(c.pack, c.facts, c.facts.exit ? await polishRetentionOf(ctx, e.employment ?? null) : null), now: today(c.zone) })
     }
-    const keep = contexts.get(key)!('entry', e.workday)
+    const { keep: keepOf, now } = contexts.get(key)!
+    if (holds.some((h) => h.person === e.person && (!h.until || h.until >= now))) continue
+    const keep = keepOf('entry', e.workday)
     if (!keep || keep >= now) continue
     try {
       await ctx.db.collection('entries').delete(e.id)

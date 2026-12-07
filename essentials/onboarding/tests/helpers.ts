@@ -1,5 +1,7 @@
 import { createTestClient, TEST_PEOPLE, type TestPersona } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
+import { addDays } from '../engine'
+import { localDay } from '../shared/day'
 
 /** Every test file shares one environment: names carry a run-unique part where it matters. */
 export const hr = createTestClient(app)
@@ -13,7 +15,8 @@ let n = 0
 /** A name no other test uses. */
 export const unique = (s: string) => `${s} ${++n}-${Math.random().toString(36).slice(2, 7)}`
 
-export const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+/** A day from today as the app counts it: the fake HR Core names no zone, so Europe/Berlin. */
+export const day = (offset: number) => addDays(localDay(null), offset)
 
 /**
  * Runs every waiting trigger. Test files run side by side on the platform, so another file's triggers may still be

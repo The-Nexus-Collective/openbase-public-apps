@@ -8,6 +8,7 @@ import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
 import { conflict, covers, listAll, nextPersonnelNumber, patchAll, placeOf, type Check, type Ctx, type Patch, type Rec } from './model'
 import { sendWorkspaceTeams } from './workspace-teams'
 import { sendWorkspaceGroups } from './workspace-groups'
+import { dayOf, personDaysOf, type Days } from './zones'
 
 /**
  * What HR Core derives instead of letting anyone set it: the states of
@@ -55,8 +56,8 @@ export async function syncEmployee(ctx: Ctx, person: Rec<'employees'>, employmen
   for (const step of employeeSteps(person.state as EmployeeState, target)) await ctx.db.collection('employees').transition(person.id, step)
 }
 
-/** Copies the org assignment valid today onto each running employment where it differs. */
-export async function applyAssignments(ctx: Ctx, employments: readonly Rec<'employments'>[], today: string): Promise<number> {
+/** Copies the org assignment valid on each person's day onto each running employment where it differs. */
+export async function applyAssignments(ctx: Ctx, employments: readonly Rec<'employments'>[], days: Pick<Days, 'of'>): Promise<number> {
   const running = employments.filter((e) => e.state !== 'left')
   if (!running.length) return 0
   const entries = running.length === 1 ? await listAll(ctx, 'orgAssignments', { employment: running[0]!.id }) : await listAll(ctx, 'orgAssignments')
@@ -64,7 +65,7 @@ export async function applyAssignments(ctx: Ctx, employments: readonly Rec<'empl
   for (const a of entries) byEmployment.set(a.employment, [...(byEmployment.get(a.employment) ?? []), a])
   let changed = 0
   for (const e of running) {
-    const current = inEffect(byEmployment.get(e.id) ?? [], today)
+    const current = inEffect(byEmployment.get(e.id) ?? [], days.of(e))
     if (!current) continue
     const patch: Record<string, unknown> = {}
     for (const k of ORG_FIELDS) if ((current[k] ?? null) !== (e[k] ?? null)) patch[k] = current[k] ?? null
@@ -287,9 +288,10 @@ export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employee
 }
 
 /** After one employment changed: its state, its person's state and the reporting lines. */
-export async function afterEmploymentChange(ctx: Ctx, id: string, today: string): Promise<void> {
+export async function afterEmploymentChange(ctx: Ctx, id: string): Promise<void> {
   const found = await ctx.db.collection('employments').get(id)
   if (!found) return
+  const today = await dayOf(ctx, found)
   const e = await settleDates(ctx, await numberEmployment(ctx, found), today)
   await syncEmployment(ctx, e, today)
   const person = await ctx.db.collection('employees').get(e.employee)
@@ -330,13 +332,14 @@ export async function numberEmployment(ctx: Ctx, e: Rec<'employments'>): Promise
 
 export type DailyResult = { assignments: number; employments: number; people: number; managers: number }
 
-/** The daily run: entries that take effect today, states whose dates came, and the reporting lines. */
-export async function runDaily(ctx: Ctx, today: string): Promise<DailyResult> {
+/** The daily run: entries that take effect on each person's day, states whose dates came, and the reporting lines. */
+export async function runDaily(ctx: Ctx, days: Pick<Days, 'of'>): Promise<DailyResult> {
   const all = await listAll(ctx, 'employments')
-  const assignments = await applyAssignments(ctx, all, today)
+  const assignments = await applyAssignments(ctx, all, days)
   let moved = 0
   const after: Rec<'employments'>[] = []
   for (const found of all) {
+    const today = days.of(found)
     const e = found.state === 'left' ? found : await settleDates(ctx, found, today)
     const target = employmentTarget(e, today)
     if (e.state === 'left' || target === e.state) {
@@ -390,9 +393,9 @@ async function hrPeople(ctx: Ctx): Promise<string[]> {
  * probation. The key names the date, so each reminder reaches a person once and
  * a moved date is told again; a run that missed a day catches up.
  */
-export async function sendReminders(ctx: Ctx, today: string): Promise<number> {
+export async function sendReminders(ctx: Ctx, days: Days): Promise<number> {
   const running = await listAll(ctx, 'employments', { state: { in: ['hired', 'active', 'leaving'] } })
-  const due = running.flatMap((e) => dueReminders(e, today).map((r) => ({ e, ...r })))
+  const due = running.flatMap((e) => dueReminders(e, days.of(e)).map((r) => ({ e, ...r })))
   if (!due.length) return 0
   const hr = await hrPeople(ctx)
   let sent = 0
@@ -434,9 +437,12 @@ export async function applyPersonalChange(ctx: Ctx, change: Rec<'personalChanges
   await ctx.db.collection('personalChanges').update(change.id, { applied: true })
 }
 
-/** The daily run applies the changes of name and address whose day has come, oldest first. */
-export async function applyPersonalChanges(ctx: Ctx, today: string): Promise<number> {
-  const due = (await listAll(ctx, 'personalChanges', { applied: false })).filter((c) => c.validFrom <= today).sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+/** The daily run applies the changes of name and address whose day has come for the person, oldest first. */
+export async function applyPersonalChanges(ctx: Ctx, days: Days): Promise<number> {
+  const pending = await listAll(ctx, 'personalChanges', { applied: false })
+  if (!pending.length) return 0
+  const dayOfPerson = await personDaysOf(ctx, days)
+  const due = pending.filter((c) => c.validFrom <= dayOfPerson(c.employee)).sort((a, b) => a.validFrom.localeCompare(b.validFrom))
   for (const c of due) await applyPersonalChange(ctx, c)
   return due.length
 }
@@ -451,8 +457,12 @@ const PERMIT_TEXT: Record<'en' | 'de' | 'pl' | 'nb', (name: string, date: string
 }
 
 /** Tells HR, and only HR, three months before a work permit of someone still employed runs out. */
-export async function sendPermitReminders(ctx: Ctx, today: string): Promise<number> {
-  const details = (await listAll(ctx, 'personalDetails')).filter((d) => d.workPermitValidUntil && today >= addDays(d.workPermitValidUntil, -PERMIT_DAYS) && today <= d.workPermitValidUntil)
+export async function sendPermitReminders(ctx: Ctx, days: Days): Promise<number> {
+  const dayOfPerson = await personDaysOf(ctx, days)
+  const details = (await listAll(ctx, 'personalDetails')).filter((d) => {
+    const today = dayOfPerson(d.employee)
+    return d.workPermitValidUntil && today >= addDays(d.workPermitValidUntil, -PERMIT_DAYS) && today <= d.workPermitValidUntil
+  })
   if (!details.length) return 0
   const hr = await hrPeople(ctx)
   let sent = 0

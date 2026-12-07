@@ -3,6 +3,7 @@ import { useAction } from '@openbase/app-sdk/react'
 import { Button, Card, Dialog, Form, Heading, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import type { FieldDef, Values } from '../rules/fields'
+import { localDay } from '../shared/day'
 import { changedOf, FieldsForm, areaKey, fieldKey, formatField } from './fields'
 import { attempt, formatDate, useT } from './i18n'
 
@@ -11,20 +12,20 @@ export type EmploymentView = {
   employment: { ref: string; personnelNumber: string | null; relationship: string | null; startDate: string | null; exitDate: string | null }
   person: { ref: string | null; name: string; account: string | null }
   legalEntity: { ref: string; name: string; country: string | null }
+  /** The zone the person's days count in, as the server names it. */
+  timeZone: string
   areas: AreaView[]
   missing: string[]
   proposals: { id: string; area: string; validFrom: string; changes: Values; approval: string | null; createdAt: string }[]
 }
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
-
 /** Edits one area: HR saves directly, the person proposes (P10). */
-export function AreaDialog({ employment, view, self, onClose }: { employment: string; view: AreaView; self: boolean; onClose: () => void }) {
+export function AreaDialog({ employment, timeZone, view, self, onClose }: { employment: string; timeZone: string; view: AreaView; self: boolean; onClose: () => void }) {
   const { t, locale } = useT()
   const save = useAction(app, 'saveMasterData')
   const propose = useAction(app, 'proposeChange')
   const [values, setValues] = useState<Values>(view.values)
-  const [validFrom, setValidFrom] = useState(todayIso())
+  const [validFrom, setValidFrom] = useState(() => localDay(timeZone))
   const [note, setNote] = useState('')
   async function submit() {
     const changes = changedOf(view.values, values)

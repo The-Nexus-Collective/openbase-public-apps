@@ -4,6 +4,7 @@ import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Stack, Stat,
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { addDays, workedMinutes } from '../../shared/time'
+import { useToday } from '../day'
 import { attempt, deviceZone, formatDate, formatHours, formatTime, useT, weekStart } from '../i18n'
 import { EntryDialog, type Editable } from './entry-dialog'
 import { WeekWarnings } from './warnings'
@@ -11,7 +12,6 @@ import { Balances } from './account'
 import { WeekDays } from './week-days'
 import { Table } from '../table'
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
 
 export function ClockCard({ me }: { me: string }) {
   const { t, locale } = useT()
@@ -44,7 +44,9 @@ export function HomePage() {
   const { t, locale } = useT()
   const { user } = useMe(app)
   const me = user?.id ?? null
-  const [week, setWeek] = useState(weekStart(todayIso()))
+  const day = useToday('mine')
+  const [picked, setWeek] = useState<string | null>(null)
+  const week = picked ?? weekStart(day)
   const [editing, setEditing] = useState<Editable | 'new' | null>(null)
   const withdraw = useAction(app, 'withdrawEntry')
   const exportSheet = useAction(app, 'exportTimesheet')
@@ -139,7 +141,7 @@ export function HomePage() {
           <EmptyState icon="clock" title={t('noEntries')} description={t('noEntriesHint')} />
         )}
       </Stack>
-      {editing && <EntryDialog entry={editing === 'new' ? null : editing} day={todayIso()} onClose={() => setEditing(null)} />}
+      {editing && <EntryDialog entry={editing === 'new' ? null : editing} day={day} onClose={() => setEditing(null)} />}
     </Page>
   )
 }

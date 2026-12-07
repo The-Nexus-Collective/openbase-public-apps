@@ -6,7 +6,8 @@ import { ANCHORS, EXTRA_ROLES } from '../shared/offboarding'
 import { conflict, invalid, notFound, requireHr, type Ctx } from './model'
 import { finishMail } from './notices'
 import { loadSetup } from './setup'
-import { endRun, peopleOf, readersOf, refreshRun, resyncSteps, scheduleMail, startRun, stepsOf, toRunStep, today, updateRun, writeStep, type RunRec } from './runs'
+import { endRun, peopleOf, readersOf, refreshRun, resyncSteps, scheduleMail, startRun, stepsOf, toRunStep, updateRun, writeStep, type RunRec } from './runs'
+import { runDay } from './zones'
 
 async function requireRun(ctx: Ctx, id: string): Promise<RunRec> {
   const run = await ctx.db.collection('runs').get(id)
@@ -285,9 +286,10 @@ export const releaseRun = defineAction(
     if (!updated) throw notFound('Run')
     await resyncSteps(ctx, updated)
     // Mails to the leaver that fell due before the release go out now; later ones keep their timers.
+    const today = await runDay(ctx, updated)
     for (const s of await stepsOf(ctx, updated.id)) {
       const mail = s.mail as Mail | null
-      if (s.state === 'open' && mail?.mode === 'onDue' && s.due && s.due <= today() && mail.to.some((r) => r.role === 'person')) await finishMail(ctx, s, updated)
+      if (s.state === 'open' && mail?.mode === 'onDue' && s.due && s.due <= today && mail.to.some((r) => r.role === 'person')) await finishMail(ctx, s, updated)
     }
     return { id: updated.id, released: true }
   },

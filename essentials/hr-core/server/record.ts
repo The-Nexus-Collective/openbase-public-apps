@@ -1,8 +1,9 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { conflict, forbidden, hasRight, teamMembers, hrOf, hrOfPerson, hrScope, invalid, listAll, notFound, requireAnyHr, requireHrOfPerson, today } from './model'
+import { conflict, forbidden, hasRight, teamMembers, hrOf, hrOfPerson, hrScope, invalid, listAll, notFound, requireAnyHr, requireHrOfPerson } from './model'
 import { removeEverything } from './retention'
+import { companyDay, daysOf, personDay } from './zones'
 
 export const addNote = defineAction(
   app,
@@ -82,7 +83,7 @@ export const personData = defineAction(
       return rest
     }
     return {
-      madeOn: today(),
+      madeOn: await personDay(ctx, person.id),
       person: plain(person),
       employments: employments.map((e) => ({
         ...plain(e),
@@ -116,7 +117,8 @@ export const removeHire = defineAction(
     if (!person) throw notFound('Person')
     await requireHrOfPerson(ctx, person.id, 'deletion')
     const employments = await listAll(ctx, 'employments', { employee: person.id })
-    if (employments.some((e) => e.state !== 'hired' || e.startDate <= today())) {
+    const days = await daysOf(ctx)
+    if (employments.some((e) => e.state !== 'hired' || e.startDate <= days.of(e))) {
       throw conflict('This person has worked here: their record stays until the retention period allows deleting it')
     }
     await removeEverything(ctx, person.id)
@@ -144,7 +146,7 @@ export const disabilityList = defineAction(
     const scope = await requireAnyHr(ctx)
     if (!hasRight(scope, 'personalDetails')) throw forbidden('Only HR with the personal-details right sees health data')
     if (!hasRight(scope, 'export')) throw forbidden('Only HR with the export right exports this list')
-    const year = input.year ?? Number(today().slice(0, 4))
+    const year = input.year ?? Number((await companyDay(ctx)).slice(0, 4))
     const [first, last] = [`${year}-01-01`, `${year}-12-31`]
     const details = (await listAll(ctx, 'personalDetails')).filter((d) => (d.disabilityDegree ?? 0) >= 50 || d.disabilityEqualStatus)
     const entities = new Map((await listAll(ctx, 'legalEntities')).map((l) => [l.id, l.name]))

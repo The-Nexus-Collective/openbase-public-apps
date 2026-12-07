@@ -1,12 +1,12 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { quietly } from '../shared/hr'
+import { employmentByRef, quietly } from '../shared/hr'
 import { strings, type Key } from '../shared/strings'
 
 type T = ReturnType<typeof strings.for>
-import { today } from './master'
-import { invalid, requirePayrollFor, type Ctx } from './model'
+import { invalid, reader, requirePayrollFor, type Ctx } from './model'
+import { todayOfEmployment, todayOfLegalEntity } from './zones'
 
 type Formats = { call(contract: string, action: string, input: Record<string, unknown>): Promise<{ status: string; result: Record<string, unknown> }> }
 
@@ -48,7 +48,10 @@ export const proofTitle = (t: T, area: string, from: string) => t('proofTitle', 
 /** The documents of one employment that wait for the personnel file: proofs of master data, and payslips once released. */
 export async function fileWaiting(ctx: Ctx, employment: string): Promise<{ filed: number; waiting: number }> {
   const records = (await ctx.db.collection('records').list({ where: { employment, filed: null }, limit: 500 })).filter((r) => r.document)
-  const payslips = (await ctx.db.collection('payslips').list({ where: { employment, filed: null }, limit: 500 })).filter((p) => p.file && p.releaseOn <= today())
+  const waiting = (await ctx.db.collection('payslips').list({ where: { employment, filed: null }, limit: 500 })).filter((p) => p.file)
+  const job = waiting.length ? await employmentByRef(reader(ctx), employment) : null
+  const today = job ? await todayOfEmployment(ctx, job) : await todayOfLegalEntity(ctx, waiting[0]?.legalEntity)
+  const payslips = waiting.filter((p) => p.releaseOn <= today)
   let filed = 0
   for (const r of records) if (await fileIntoPersonnelFile(ctx, { collection: 'records', id: r.id, field: 'document' }, { employee: r.employee, person: r.person ?? null, title: (t) => proofTitle(t, r.area, r.validFrom), date: r.validFrom, notify: false })) filed++
   for (const p of payslips) if (await fileIntoPersonnelFile(ctx, { collection: 'payslips', id: p.id, field: 'file' }, { employee: p.employee ?? '', person: p.person, title: (t) => t('payslipOf', { month: p.month }), date: p.releaseOn, notify: false })) filed++

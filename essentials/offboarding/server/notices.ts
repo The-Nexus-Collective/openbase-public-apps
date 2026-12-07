@@ -4,7 +4,8 @@ import { digestFor, fillPlaceholders, reminderDue, resolveOne, textFor, type Mai
 import { LOCALES } from '../shared/offboarding'
 import { strings, type Key } from '../shared/strings'
 import { listAll, type Ctx } from './model'
-import { again, hrPeople, leaverOf, peopleOf, refreshRun, toRunStep, today, updateStep, type RunRec, type StepRec } from './runs'
+import { again, hrPeople, leaverOf, peopleOf, refreshRun, toRunStep, updateStep, type RunRec, type StepRec } from './runs'
+import { companyDay, runDay, type RunPlace } from './zones'
 
 type Lang = (typeof LOCALES)[number]
 
@@ -33,13 +34,14 @@ export function mailIn(mail: Mail, values: Record<string, unknown>, lang: string
  * person's code sends from their mailbox, the app from a shared mailbox an
  * admin gave it. Answers what went out and what could not.
  */
-export async function sendStepMail(ctx: Ctx, step: StepRec, run: { person?: string | null; supervisor?: string | null; released?: boolean | null; anchors?: unknown; values?: unknown }): Promise<{ mailed: number; notified: number; problem: string | null }> {
+export async function sendStepMail(ctx: Ctx, step: StepRec, run: RunPlace & { person?: string | null; supervisor?: string | null; released?: boolean | null; anchors?: unknown; values?: unknown }): Promise<{ mailed: number; notified: number; problem: string | null }> {
   const mail = step.mail as Mail | null
   if (!mail) return { mailed: 0, notified: 0, problem: 'no-mail' }
   const values = (step.values ?? run.values ?? {}) as Record<string, unknown>
   // HR and triggers read the run; a responsible person who may not see it learns from the step's copied values (stepValuesOf).
-  const fromStep = typeof values.account === 'string' && !(typeof values.exitDate === 'string' && values.exitDate < today()) ? values.account : null
-  const leaver = run.anchors ? leaverOf(run) : fromStep
+  const day = await runDay(ctx, run)
+  const fromStep = typeof values.account === 'string' && !(typeof values.exitDate === 'string' && values.exitDate < day) ? values.account : null
+  const leaver = run.anchors ? leaverOf(run, day) : fromStep
   // A mail that names the leaver waits whole until HR released the run, so nobody hears of the exit before the person does (O19).
   if (mail.to.some((r) => r.role === 'person') && !leaver) return { mailed: 0, notified: 0, problem: run.released ? 'person-left' : 'not-released' }
   const people = await peopleOf(ctx, run)
@@ -92,7 +94,7 @@ export async function finishMail(ctx: Ctx, step: StepRec, run: RunRec): Promise<
     await ctx.notify({
       to: await hrPeople(ctx),
       ...texts('mailFailedTitle', (l) => ({ step: textFor(step.name as Texts, l), name: run.name ?? '' }), (`mailFailed_${sent.problem.replace(/-/g, '_')}` as Key)),
-      key: `mail-failed:${step.id}:${today()}`,
+      key: `mail-failed:${step.id}:${await runDay(ctx, run)}`,
       path: `/runs/${run.id}`,
       record: { collection: 'runs', id: run.id },
     })
@@ -120,12 +122,14 @@ export const mailTimer = defineTrigger(app, { on: { timer: true }, as: 'app', de
 /**
  * Every morning (O14): a reminder per open step that is due soon or overdue,
  * to the people responsible and their teams, in their language; the late
- * counts of open runs. Legal steps are reminded until they are done.
+ * counts of open runs. Legal steps are reminded until they are done. Each run
+ * counts on its person's day.
  */
-export async function remindAll(ctx: Ctx, day = today()): Promise<number> {
+export async function remindAll(ctx: Ctx): Promise<number> {
   const runs = await listAll(ctx, 'runs', { state: 'open' })
   let sent = 0
   for (const run of runs) {
+    const day = await runDay(ctx, run)
     const reminders = (run.reminders ?? undefined) as Reminders | undefined
     for (const step of await listAll(ctx, 'steps', { run: run.id, state: 'open' })) {
       const s = toRunStep(step)
@@ -170,7 +174,9 @@ export async function dropExports(ctx: Ctx, now = new Date()): Promise<number> {
  * week and those overdue, overdue alone too, as one notification in their
  * language. Overdue steps leave it after three months, legal steps never.
  */
-export async function sendDigests(ctx: Ctx, day = today()): Promise<number> {
+export async function sendDigests(ctx: Ctx): Promise<number> {
+  // One digest per person, over many people's runs: it counts on the company's day.
+  const day = await companyDay(ctx)
   const runs = new Map((await listAll(ctx, 'runs', { state: 'open' })).map((r) => [r.id, r]))
   const byPerson = new Map<string, StepRec[]>()
   for (const step of await listAll(ctx, 'steps', { state: 'open' })) {

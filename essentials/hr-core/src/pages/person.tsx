@@ -46,13 +46,14 @@ import { StatementDialog } from '../components/statement'
 import { PersonDocuments } from './documents'
 import { PayChangeFields, PersonPay, payDraftOf, payDraftReady, payInputOf, useEditablePay, type PayDraft } from './pay'
 import { ProposalHistory, Proposals, useProposals } from '../components/proposals'
-import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, formatDate, formatHours, formatPercent, todayLocal, useChoices, type EmploymentView, type Overview } from '../hr'
+import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, formatDate, formatHours, formatPercent, useChoices, useEmploymentDay, usePeopleDays, usePersonDay, type EmploymentView, type Overview } from '../hr'
 import { pluralKey, useT, type T } from '../i18n'
 
 /** HR Core's own tabs, or another app's view (`ext:…`). */
 type View = 'overview' | 'employments' | 'time' | 'pay' | 'details' | 'documents' | 'notes' | 'reminders' | 'history' | `ext:${string}`
 
 export function PersonPage({ params }: { params: Record<string, string> }) {
+  const personToday = usePersonDay(params.id ?? '')
   const { t } = useT()
   const id = params.id ?? ''
   const { data, loading, error } = useReadAction<Overview>(app, 'personOverview', id ? { employee: id } : null, { collections: PERSON_COLLECTIONS })
@@ -96,7 +97,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
     ...(hr ? [{ value: 'history', label: t('history') }] : []),
   ]
   // A hire that never started may be deleted; once someone worked here, retention decides.
-  const today = todayLocal()
+  const today = personToday
   const neverStarted = data.employments.length > 0 && data.employments.every((e) => e.state === 'hired' && e.startDate > today)
   // The statement of the essential terms is for the employment that runs, else the one shown.
   const statementOf = running ?? current
@@ -161,7 +162,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
       <NameDialog open={dialog === 'name'} person={person} onClose={() => setDialog(null)} />
       <HireDialog open={dialog === 'hire'} employee={{ id: person.id, name: person.name }} onClose={() => setDialog(null)} onHired={() => setView('employments')} />
       {statementOf ? <StatementDialog open={dialog === 'statement'} employment={statementOf.id} employee={person.id} onClose={() => setDialog(null)} /> : null}
-      {statementOf && dialog === 'request' ? <StatementRequestDialog employment={statementOf.id} onClose={() => setDialog(null)} /> : null}
+      {statementOf && dialog === 'request' ? <StatementRequestDialog today={today} employment={statementOf.id} onClose={() => setDialog(null)} /> : null}
       {running ? (
         <>
           <AssignDialog open={dialog === 'assign'} employment={running} onClose={() => setDialog(null)} />
@@ -174,6 +175,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
 }
 
 function OverviewView({ data, current, onExit }: { data: Overview; current: EmploymentView | null; onExit: () => void }) {
+  const personToday = usePersonDay(data.person.id)
   const { t, locale, lang } = useT()
   const update = useAction(app, 'updatePerson')
   const remove = useAction(app, 'removeAssignment')
@@ -185,7 +187,7 @@ function OverviewView({ data, current, onExit }: { data: Overview; current: Empl
     void attemptChange(() => update.run({ employee: person.id, [field]: typeof value === 'string' ? value.trim() || null : value, ...(hr ? {} : { language: lang }) }), t('proposal_sent'))
   // The person changes how they are called and their work phone as their legal entity lets them; HR Core applies it or asks Approvals.
   const ownContact = !hr && data.self && proposals.modes !== null && proposals.modes.contact !== 'hr'
-  const today = todayLocal()
+  const today = personToday
   return (
     <Stack gap="lg">
       {!hr && !data.self ? <Banner tone="info">{t('managerView')}</Banner> : null}
@@ -278,8 +280,7 @@ type Milestone = { date: string; icon: 'briefcase' | 'arrow-right' | 'users' | '
  * changes of job title, team and location, of working time and of name, as
  * HR Core keeps them dated. Planned ones are left out until their day.
  */
-function milestonesOf(data: Overview, t: T, locale: string): Milestone[] {
-  const today = todayLocal()
+function milestonesOf(data: Overview, t: T, locale: string, today: string): Milestone[] {
   const out: Milestone[] = []
   const employments = [...data.employments].sort((a, b) => a.startDate.localeCompare(b.startDate))
   employments.forEach((e, i) => {
@@ -308,8 +309,9 @@ function milestonesOf(data: Overview, t: T, locale: string): Milestone[] {
 }
 
 function Timeline({ data }: { data: Overview }) {
+  const today = usePersonDay(data.person.id)
   const { t, locale } = useT()
-  const items = milestonesOf(data, t, locale)
+  const items = milestonesOf(data, t, locale, today)
   if (items.length < 2) return null
   return (
     <Section title={t('timeline')} description={t('timelineHint')}>
@@ -559,6 +561,7 @@ function EmploymentPanel({ employment: e, sameEmployer, hr, onClose }: { employm
 }
 
 function AssignDialog({ open, employment, onClose }: { open: boolean; employment: EmploymentView; onClose: () => void }) {
+  const today = useEmploymentDay(employment)
   const { t, lang } = useT()
   const assign = useAction(app, 'assign')
   const choices = useChoices()
@@ -585,7 +588,7 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
   }, [pay?.id, pay?.current?.id])
   useEffect(() => {
     if (open) {
-      setForm({ ...initial, validFrom: todayLocal() })
+      setForm({ ...initial, validFrom: today })
       setUntil('')
       setSplit(initialSplit.length ? initialSplit : null)
       setPayDraft(payDraftOf(pay))
@@ -773,6 +776,7 @@ function ExitDialog({ open, employment, sameEmployer, onClose }: { open: boolean
 const DAY_KEYS = { hoursMon: 'mon', hoursTue: 'tue', hoursWed: 'wed', hoursThu: 'thu', hoursFri: 'fri', hoursSat: 'sat', hoursSun: 'sun' } as const
 
 function WorkingTimeDialog({ open, employment, onClose, propose = false }: { open: boolean; employment: EmploymentView; onClose: () => void; propose?: boolean }) {
+  const today = useEmploymentDay(employment)
   const { t, lang } = useT()
   const setTime = useAction(app, 'setWorkingTime')
   const proposeTime = useAction(app, 'proposeWorkingTime')
@@ -784,7 +788,7 @@ function WorkingTimeDialog({ open, employment, onClose, propose = false }: { ope
   const [leave, setLeave] = useState('')
   useEffect(() => {
     if (!open) return
-    setValidFrom(todayLocal())
+    setValidFrom(today)
     setTemplate('')
     setKind('')
     setHours({})
@@ -817,7 +821,7 @@ function WorkingTimeDialog({ open, employment, onClose, propose = false }: { ope
     >
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
-          <TextField label={t('validFrom')} type="date" value={validFrom} {...(propose ? { min: todayLocal() } : {})} onChange={setValidFrom} required />
+          <TextField label={t('validFrom')} type="date" value={validFrom} {...(propose ? { min: today } : {})} onChange={setValidFrom} required />
           <Select label={t('template')} value={template} placeholder={choices.templates.length ? t('keepAsIs') : t('noTemplatesYet')} options={choices.templateOptions} onChange={setTemplate} />
           <Select label={t('kind')} value={kind} placeholder={t('keepAsIs')} options={WORKING_TIME_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} onChange={setKind} />
           {WEEKDAYS.map((d) => (
@@ -833,17 +837,18 @@ function WorkingTimeDialog({ open, employment, onClose, propose = false }: { ope
 type Planned = { date: string; hours: number; scheduled: number; reason: PlannedReason; holiday?: string; companyDay?: string }
 
 function TimeView({ data, onChange }: { data: Overview; onChange: () => void }) {
+  const personToday = usePersonDay(data.person.id)
   const { t, locale, lang } = useT()
   const remove = useAction(app, 'removeWorkingTime')
   const proposals = useProposals(data.person.id)
   const [proposing, setProposing] = useState(false)
   const [chosen, setChosen] = useState(data.current ?? data.employments[0]?.id ?? '')
-  const [day, setDay] = useState(todayLocal())
+  const [day, setDay] = useState(personToday)
   const employment = data.employments.find((e) => e.id === chosen) ?? null
   const planned = useReadAction<Planned>(app, 'plannedHours', employment && day ? { employment: employment.id, date: day } : null, {
     collections: ['workingTimes', 'companyDays', 'locations', 'orgAssignments', 'employments'],
   })
-  const today = todayLocal()
+  const today = personToday
   if (!employment) return <EmptyState icon="clock" title={t('noEmployment')} />
   const reason = planned.data ? t(`reason_${planned.data.reason}`) + (planned.data.holiday ? ` · ${planned.data.holiday}` : planned.data.companyDay ? ` · ${planned.data.companyDay}` : '') : ''
   return (
@@ -967,6 +972,7 @@ type DetailKey =
   | 'disabilitySince'
 
 function DetailsView({ data }: { data: Overview }) {
+  const personToday = usePersonDay(data.person.id)
   const { t, locale } = useT()
   const save = useAction(app, 'savePersonalDetails')
   const remove = useAction(app, 'removePersonalChange')
@@ -987,7 +993,7 @@ function DetailsView({ data }: { data: Overview }) {
       onChange={editable ? (v) => run({ [key]: typeof v === 'string' ? v.trim() || null : null }) : undefined}
     />
   )
-  const today = todayLocal()
+  const today = personToday
   // The identifier follows the countries of the person's legal entities; one that has none shows nothing (a German entity never sees PESEL).
   const offered = nationalIdTypesFor(data.employments.map((e) => e.legalEntityCountry))
   const kept = (d?.nationalIdType ?? null) as NationalIdType | null
@@ -1115,12 +1121,13 @@ function DetailsView({ data }: { data: Overview }) {
 }
 
 function AddressDialog({ open, employee, onClose }: { open: boolean; employee: string; onClose: () => void }) {
+  const today = usePersonDay(employee)
   const { t, lang } = useT()
   const save = useAction(app, 'savePersonalDetails')
   const empty = { validFrom: '', street: '', postalCode: '', city: '', country: 'DE' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
-    if (open) setForm({ ...empty, validFrom: todayLocal() })
+    if (open) setForm({ ...empty, validFrom: today })
   }, [open])
   const set = (k: keyof typeof empty) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
   async function submit() {
@@ -1169,11 +1176,12 @@ function AddressDialog({ open, employee, onClose }: { open: boolean; employee: s
 }
 
 function NameDialog({ open, person, onClose }: { open: boolean; person: Overview['person']; onClose: () => void }) {
+  const today = usePersonDay(person.id)
   const { t } = useT()
   const update = useAction(app, 'updatePerson')
   const [form, setForm] = useState({ validFrom: '', firstName: '', lastName: '' })
   useEffect(() => {
-    if (open) setForm({ validFrom: todayLocal(), firstName: person.firstName, lastName: person.lastName })
+    if (open) setForm({ validFrom: today, firstName: person.firstName, lastName: person.lastName })
     // The form starts from the name as it is when the dialog opens.
   }, [open])
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
@@ -1218,11 +1226,12 @@ function tenureText(from: string, to: string, t: T): string {
 
 /** Saves a copy of a person's data (GDPR Art. 15) into the viewer's files. */
 function useCopyOfData() {
+  const dayOf = usePeopleDays()
   const { t } = useT()
   const client = useClient(app)
   const read = useAction(app, 'personData')
   return async (person: { id: string; name: string }) => {
-    const target = await saveFileDialog({ name: `${t('copyOfData')} ${person.name} ${todayLocal()}.json` })
+    const target = await saveFileDialog({ name: `${t('copyOfData')} ${person.name} ${dayOf(person.id)}.json` })
     if (!target) return
     const ok = await attempt(async () => {
       const data = await read.run({ employee: person.id })
@@ -1302,13 +1311,14 @@ type Owed = { id: string; employment: string; kind: 'change' | 'request'; items:
 
 /** Statements of the terms HR owes the person (§ 3 and § 5 NachwG, art. 29 § 3² KP): what changed and by when, with the way to write the statement. */
 function StatementsOwed({ employee, onWrite }: { employee: string; onWrite: () => void }) {
+  const today = usePersonDay(employee)
   const { t, locale } = useT()
   const { data } = useReadAction<{ changes: Owed[] }>(app, 'termChangeList', { employee }, { collections: ['termChanges'] })
   const mark = useAction(app, 'markStatementGiven')
   const open = (data?.changes ?? []).filter((c) => !c.statedOn)
   if (!open.length) return null
   const first = [...open].sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0]!
-  const late = first.dueOn < todayLocal()
+  const late = first.dueOn < today
   const items = [...new Set(open.flatMap((c) => c.items))].map((i) => t((i === 'collectiveAgreement' ? 'st_collective' : `st_${i}`) as never)).join(', ')
   return (
     <Banner tone={late ? 'danger' : 'warning'} title={open.some((c) => c.kind === 'request') ? t('tc_requested', { date: formatDate(first.dueOn, locale) }) : t('tc_owed', { date: formatDate(first.dueOn, locale) })}>
@@ -1328,10 +1338,10 @@ function StatementsOwed({ employee, onWrite }: { employee: string; onWrite: () =
 }
 
 /** § 5 NachwG: someone employed since before August 2022 asks for the statement of their terms. */
-function StatementRequestDialog({ employment, onClose }: { employment: string; onClose: () => void }) {
+function StatementRequestDialog({ today, employment, onClose }: { today: string; employment: string; onClose: () => void }) {
   const { t } = useT()
   const record = useAction(app, 'recordStatementRequest')
-  const [receivedOn, setReceivedOn] = useState(todayLocal())
+  const [receivedOn, setReceivedOn] = useState(today)
   async function submit() {
     if (await attempt(() => record.run({ employment, receivedOn }))) onClose()
   }
@@ -1352,7 +1362,7 @@ function StatementRequestDialog({ employment, onClose }: { employment: string; o
       }
     >
       <Form onSubmit={() => void submit()}>
-        <TextField label={t('tc_receivedOn')} type="date" value={receivedOn} max={todayLocal()} onChange={setReceivedOn} required />
+        <TextField label={t('tc_receivedOn')} type="date" value={receivedOn} max={today} onChange={setReceivedOn} required />
       </Form>
     </Dialog>
   )

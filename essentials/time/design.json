@@ -1,5 +1,5 @@
 {
-  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11). Policies for groups inside a legal entity set the clock, an own or read-only timesheet, an overtime account or none, and whether managers correct time; HR assigns them from a day, until a day or for good.",
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the employment's time zone (the location's, else the legal entity's, else the company's), or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11). Policies for groups inside a legal entity set the clock, an own or read-only timesheet, an overtime account or none, and whether managers correct time; HR assigns them from a day, until a day or for good.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -219,7 +219,7 @@
           "type": "string",
           "maxLength": 60,
           "label": "Time zone",
-          "description": "The time zone the workday was counted in: the location’s, else the device’s."
+          "description": "The time zone the workday was counted in: the location’s, else the legal entity’s, else the company’s; the device’s only where HR Core names none."
         },
         "source": {
           "type": "enum",
@@ -1580,6 +1580,10 @@
       "effect": "write",
       "description": "Takes a timesheet PDF into its export once it is drawn (§15): answers running, done or failed. The person, their manager or HR."
     },
+    "dayZones": {
+      "effect": "read",
+      "description": "The time zones the screens count today in, as the server does: `company` for days of no one person (the default legal entity’s zone), `mine` for the calling person’s own days (their running employment’s location, else its legal entity, else the company). The device zone counts only where HR Core names none."
+    },
     "decideWeek": {
       "effect": "write",
       "description": "Approves or rejects the exceptions of a person’s week in Time, while no Approvals app decides it (T10): the person’s manager or HR. Approved changes after the edit window count; rejected ones count for nothing. Rule breaks stay recorded either way."
@@ -1614,7 +1618,7 @@
     },
     "legalEntityList": {
       "effect": "read",
-      "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set."
+      "description": "The legal entities HR Core shares with the caller, each with its name, country, the time zone its days count in, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set."
     },
     "legalEntityValues": {
       "effect": "read",
@@ -1698,10 +1702,10 @@
         "for": "the employments a person records time for, with legal entity, location, manager and personnel number"
       },
       "legal-entity@1": {
-        "for": "the legal entities settings belong to, and the country that picks the country rule pack"
+        "for": "the legal entities settings belong to, the country that picks the country rule pack, and the time zone their days count in (the default legal entity's for the company)"
       },
       "location@1": {
-        "for": "the time zone a workday is counted in"
+        "for": "the time zone a person's workday is counted in"
       },
       "working-time@1": {
         "for": "target hours per day (plannedHours, personDays) and the working-time kind, e.g. trust-based"
@@ -1775,7 +1779,7 @@
     },
     {
       "id": "R6",
-      "text": "One clock runs per person: clocking in while a clock runs is refused, also when two clock-ins arrive at once. Clocking out turns the clock into an entry of the person's running employment in HR Core, with the location's time zone.",
+      "text": "One clock runs per person: clocking in while a clock runs is refused, also when two clock-ins arrive at once. Clocking out turns the clock into an entry of the person's running employment in HR Core, with that employment's time zone.",
       "enforcedBy": [
         "clockIn",
         "clockOut",
@@ -1792,10 +1796,11 @@
     },
     {
       "id": "R8",
-      "text": "An entry counts for the day it starts on in its time zone, or for the workday of the entry before when it starts less than the workday split after that one ended (T4).",
+      "text": "An entry counts for the day it starts on in its employment's time zone, or for the workday of the entry before when it starts less than the workday split after that one ended (T4). The zone is the one HR Core names: the location's, else the legal entity's, else the company's (the default legal entity's); the device's only where HR Core names none, and Europe/Berlin where nothing does. A person's today (edit window, reminders, balances) counts in the same zone, a legal entity's months and settings in the legal entity's, and the screens show the server's day.",
       "enforcedBy": [
         "saveEntry",
-        "clockOut"
+        "clockOut",
+        "dayZones"
       ]
     },
     {
@@ -3520,6 +3525,29 @@
       "given": "a Polish employment that ended in June 2015 and an entry of March 2015",
       "when": "HR Core answers nothing, 50 years, 10 years with 1 February 2026, or nothing usable; and HR set the 50-year flag while HR Core answers 10",
       "then": "kept until 31 December 2025, 2065, 31 January 2026, 2025, and 2065"
+    },
+    {
+      "id": "S125",
+      "rule": "R8",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee at a location in New York, a colleague at a location without a zone of a legal entity in Tokyo, and a manager of a legal entity without a zone, in a company whose default legal entity is in São Paulo",
+      "when": "HR records half an hour for each at 03:07, 20:07 and 01:07 UTC, and the device says Asia/Kolkata",
+      "then": "they count on New York's day before, Tokyo's day after and São Paulo's day before, each entry with that zone; the device's zone is not used"
+    },
+    {
+      "id": "S126",
+      "rule": "R8",
+      "covers": [
+        "dayZones",
+        "legalEntityList"
+      ],
+      "expect": "allowed",
+      "given": "the same company, and a member without an employment in HR Core",
+      "when": "the employee and the member open Time, and HR lists the legal entities",
+      "then": "the employee's today counts in New York, the member's and the company's in São Paulo; each legal entity shows its zone, one without its own the company's"
     }
   ],
   "answers": {},

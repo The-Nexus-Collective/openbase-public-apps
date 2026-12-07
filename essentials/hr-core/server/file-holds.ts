@@ -5,7 +5,9 @@ import { destroyBy, destroyNotice, holdEnd, tellFrom } from '../shared/retention
 import { fileHasParts } from './documents'
 import { companyHr, dateIn, type Lang } from './reminders'
 import { dueOf } from './retention'
-import { conflict, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
+import { conflict, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, trimmed, type Ctx, type Rec } from './model'
+import type { PersonDay } from './zones'
+import { personDay } from './zones'
 
 type Hold = Rec<'fileHolds'>
 
@@ -58,7 +60,7 @@ export const saveFileHold = defineAction(
     if (old && input.employee && input.employee !== old.employee) throw invalid('A hold stays with its person', ['employee: as before'])
     const person = await requireFileHr(ctx, employee)
     if (!(await fileHasParts(ctx, person.id))) throw conflict('Proceedings hold only the file of someone employed in Poland here; mark documents to keep for others')
-    const noticedOn = input.noticedOn ?? old?.noticedOn ?? today()
+    const noticedOn = input.noticedOn ?? old?.noticedOn ?? (await personDay(ctx, person.id))
     const endedOn = input.endedOn === undefined ? (old?.endedOn ?? null) : input.endedOn
     const toldOn = input.toldOn === undefined ? (old?.toldOn ?? null) : input.toldOn
     if (endedOn && endedOn < noticedOn) throw invalid('Proceedings end after HR learned of them', ['endedOn: on or after noticedOn'])
@@ -103,10 +105,10 @@ const LANGS = ['de', 'pl', 'nb'] as const
  * when the 12 months open after the collection month, a month before they
  * close, and once they have closed (art. 94⁷ § 1 KP).
  */
-export async function sendFileReminders(ctx: Ctx, day: string): Promise<number> {
+export async function sendFileReminders(ctx: Ctx, dayOf: PersonDay): Promise<number> {
   const company = await companyHr(ctx)
   let sent = 0
-  const tell = (await listAll(ctx, 'fileHolds')).filter((h) => h.endedOn && !h.toldOn && day >= tellFrom(h.endedOn))
+  const tell = (await listAll(ctx, 'fileHolds')).filter((h) => h.endedOn && !h.toldOn && dayOf(h.employee) >= tellFrom(h.endedOn))
   for (const h of tell) {
     const person = await ctx.db.collection('employees').get(h.employee)
     const to = [...new Set([...company, ...(h.hr ?? [])])]
@@ -119,7 +121,7 @@ export async function sendFileReminders(ctx: Ctx, day: string): Promise<number> 
   for (const person of await listAll(ctx, 'employees', { state: { in: ['former', 'reduced'] } })) {
     const due = await dueOf(ctx, person, entities)
     if (!due || !due.polish || due.held) continue
-    const when = destroyNotice(due.deleteFrom, day)
+    const when = destroyNotice(due.deleteFrom, dayOf(person.id))
     if (!when || !company.length) continue
     const by = destroyBy(due.deleteFrom)
     const name = `${person.firstName} ${person.lastName}`

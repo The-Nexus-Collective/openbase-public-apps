@@ -70,15 +70,20 @@ export function employmentOf(item: ContractItem): Employment {
 /** Whether an employment runs on a day: started, and not yet past its exit. */
 export const runsOn = (e: Employment, day: string): boolean => (!e.startDate || e.startDate <= day) && (!e.exitDate || e.exitDate >= day)
 
-/** The employments of an Openbase account that run on a day, through the employee records naming the account. */
-export async function employmentsOfPerson(reader: ContractReader, person: string, day: string): Promise<Employment[]> {
+/** Every employment of an Openbase account that has not ended in HR Core, through the employee records naming the account. */
+export async function employmentsOfAccount(reader: ContractReader, person: string): Promise<Employment[]> {
   const employees = (await quietly(() => reader.list('employee@1', { where: { account: person }, limit: 5 }), { items: [] })).items
   const out: Employment[] = []
   for (const employee of employees) {
     const found = (await quietly(() => reader.list('employment@1', { where: { employee: employee.ref }, limit: 20 }), { items: [] })).items
-    out.push(...found.filter((i) => i.format === 'employment@1' && i.state !== 'left').map(employmentOf).filter((e) => runsOn(e, day)))
+    out.push(...found.filter((i) => i.format === 'employment@1' && i.state !== 'left').map(employmentOf))
   }
   return out
+}
+
+/** The employments of an Openbase account that run on a day. */
+export async function employmentsOfPerson(reader: ContractReader, person: string, day: string): Promise<Employment[]> {
+  return (await employmentsOfAccount(reader, person)).filter((e) => runsOn(e, day))
 }
 
 /** The Openbase account of an employee ref, e.g. an employment's manager. */
@@ -86,11 +91,4 @@ export async function accountOf(reader: ContractReader, employeeRef: string | nu
   if (!employeeRef) return null
   const e = await quietly(() => reader.get(employeeRef), null)
   return e?.format === 'employee@1' ? text(e.account) : null
-}
-
-/** The IANA time zone of a location, which a workday is counted in. */
-export async function timeZoneOf(reader: ContractReader, location: string | null): Promise<string | null> {
-  if (!location) return null
-  const l = await quietly(() => reader.get(location), null)
-  return l?.format === 'location@1' ? text(l.timeZone) : null
 }

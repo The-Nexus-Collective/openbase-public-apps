@@ -6,8 +6,8 @@ import { FILE_CATEGORIES, FILE_PARTS, type FileCategory, type FilePart } from '.
 import { formats, quietly } from './hr'
 import { conflict, invalid, isHr, notFound, requireHr, type Ctx } from './model'
 import type { StepRec } from './runs'
+import { runDay } from './zones'
 
-const today = () => new Date().toISOString().slice(0, 10)
 const targetOf = (item: Item | undefined) => (item?.target ?? '').split('/')
 const categoryOf = (item: Item | undefined): FileCategory => ((FILE_CATEGORIES as readonly string[]).includes(targetOf(item)[0] ?? '') ? (targetOf(item)[0] as FileCategory) : 'other')
 const partOf = (item: Item | undefined): FilePart | null => ((FILE_PARTS as readonly string[]).includes(targetOf(item)[1] ?? '') ? (targetOf(item)[1] as FilePart) : null)
@@ -26,6 +26,7 @@ export async function fileStepUploads(ctx: Ctx, step: StepRec): Promise<{ filed:
   if (!uploads.length) return { filed: 0, waiting: 0 }
   const who = run.person ? await quietly(() => ctx.people.get(run.person as string), null) : null
   const lang = who?.locale ?? 'en'
+  const day = await runDay(ctx, run)
   const items = (step.items ?? []) as Item[]
   let filed = 0
   for (const u of uploads) {
@@ -34,7 +35,7 @@ export async function fileStepUploads(ctx: Ctx, step: StepRec): Promise<{ filed:
     if (!document) continue
     const title = `${textFor(step.name as Texts, lang)}: ${textFor(item?.label, lang)}`.slice(0, 200)
     const part = partOf(item)
-    const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document, category: categoryOf(item), title, date: today(), notify: false, ...(part ? { part } : {}) }), null)
+    const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document, category: categoryOf(item), title, date: day, notify: false, ...(part ? { part } : {}) }), null)
     const id = res?.status === 'ok' && typeof res.result.id === 'string' ? res.result.id : null
     if (!id) continue
     await ctx.db.collection('uploads').update(u.id, { filed: id }, { expectedVersion: u.version })

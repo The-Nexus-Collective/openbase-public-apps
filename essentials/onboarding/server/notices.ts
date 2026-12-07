@@ -7,7 +7,8 @@ import { followDetails } from './extras'
 import { syncStepEvents } from './step-events'
 import { guestAddressOf } from './guest-address'
 import { listAll, type Ctx } from './model'
-import { again, hrPeople, peopleOf, refreshRun, toRunStep, today, type RunRec, type StepRec } from './runs'
+import { again, hrPeople, peopleOf, refreshRun, toRunStep, type RunRec, type StepRec } from './runs'
+import { companyDay, runDay } from './zones'
 
 type Lang = (typeof LOCALES)[number]
 
@@ -101,7 +102,7 @@ export async function finishMail(ctx: Ctx, step: StepRec, run: RunRec): Promise<
     await ctx.notify({
       to: await hrPeople(ctx),
       ...texts('mailFailedTitle', (l) => ({ step: textFor(step.name as Texts, l), name: run.name ?? '' }), (`mailFailed_${sent.problem.replace('-', '_')}` as Key)),
-      key: `mail-failed:${step.id}:${today()}`,
+      key: `mail-failed:${step.id}:${await runDay(ctx, run)}`,
       path: `/runs/${run.id}`,
       record: { collection: 'runs', id: run.id },
     })
@@ -129,12 +130,14 @@ export const mailTimer = defineTrigger(app, { on: { timer: true }, as: 'app', de
 /**
  * Every morning (O14): a reminder per open step that is due soon or overdue,
  * to the people responsible and their teams, in their language; the late
- * counts of open runs. Legal steps are reminded until they are done.
+ * counts of open runs. Legal steps are reminded until they are done. Each run
+ * counts on its person's day.
  */
-export async function remindAll(ctx: Ctx, day = today()): Promise<number> {
+export async function remindAll(ctx: Ctx): Promise<number> {
   const runs = await listAll(ctx, 'runs', { state: 'open' })
   let sent = 0
   for (const run of runs) {
+    const day = await runDay(ctx, run)
     const reminders = (run.reminders ?? undefined) as Reminders | undefined
     for (const step of await listAll(ctx, 'steps', { run: run.id, state: 'open' })) {
       const s = toRunStep(step)
@@ -150,7 +153,7 @@ export async function remindAll(ctx: Ctx, day = today()): Promise<number> {
         path: `/steps/${step.id}`,
         record: { collection: 'steps', id: step.id },
       })
-      if (run.guest && run.person && (step.people ?? []).includes(run.person)) await mailGuestReminder(ctx, run, step, kind, due)
+      if (run.guest && run.person && (step.people ?? []).includes(run.person)) await mailGuestReminder(ctx, run, step, kind, due, day)
       await ctx.db.collection('steps').update(step.id, { remindedOn: day }, { expectedVersion: step.version })
       sent++
     }
@@ -160,13 +163,13 @@ export async function remindAll(ctx: Ctx, day = today()): Promise<number> {
 }
 
 /** A guest gets no notifications (ADR 0021): their reminder goes to the private email kept while they are a guest. */
-async function mailGuestReminder(ctx: Ctx, run: RunRec, step: StepRec, kind: 'before' | 'overdue', due: string): Promise<void> {
+async function mailGuestReminder(ctx: Ctx, run: RunRec, step: StepRec, kind: 'before' | 'overdue', due: string, day: string): Promise<void> {
   const { address, lang } = await personAddress(ctx, run, {})
   if (!address) return
   const t = strings.for(lang as Lang)
   const subject = t(kind === 'before' ? 'reminderBefore' : 'reminderOverdue', { step: textFor(step.name as Texts, lang), name: run.name ?? '', date: dayIn(due, lang) }).slice(0, 300)
   try {
-    await ctx.mail.send({ to: [address], subject, text: t('reminderMailBody'), idempotencyKey: `remind:${step.id}:${today()}` })
+    await ctx.mail.send({ to: [address], subject, text: t('reminderMailBody'), idempotencyKey: `remind:${step.id}:${day}` })
   } catch {
     // No shared mailbox: the guest misses this reminder, as members miss mails then; HR hears of it from the mail steps.
   }
@@ -197,7 +200,9 @@ export async function dropExports(ctx: Ctx, now = new Date()): Promise<number> {
  * language; a guest before the start gets it by mail at the private email
  * (§12.1). Overdue steps leave it after three months, legal steps never.
  */
-export async function sendDigests(ctx: Ctx, day = today()): Promise<number> {
+export async function sendDigests(ctx: Ctx): Promise<number> {
+  // One digest per person, over many people's runs: it counts on the company's day.
+  const day = await companyDay(ctx)
   const runs = new Map((await listAll(ctx, 'runs', { state: 'open' })).map((r) => [r.id, r]))
   const byPerson = new Map<string, StepRec[]>()
   for (const step of await listAll(ctx, 'steps', { state: 'open' })) {

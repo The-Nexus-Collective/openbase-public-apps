@@ -1,8 +1,9 @@
-import { useMe } from '@openbase/app-sdk/react'
+import { useMe, useReadAction } from '@openbase/app-sdk/react'
 import { notify, useStrings } from '@openbase/app-sdk/ui'
 import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { typeKey } from '../shared/catalog'
+import { FALLBACK_ZONE } from '../shared/day'
 import { formatDate, formatNumber } from '../shared/format'
 import { strings, type Key } from '../shared/strings'
 
@@ -38,6 +39,12 @@ export function useAccess(): { hr: boolean; manager: boolean; me: string | null;
     me: user?.id ?? null,
     reports: access?.reports ?? [],
   }
+}
+
+/** The zones the server counts today in (dayZones): the company's and the signed-in person's; the fallback while they load. */
+export function useZones(): { company: string; mine: string } {
+  const data = useReadAction<{ company: string; mine: string }>(app, 'dayZones', {}, { collections: [] }).data
+  return { company: data?.company ?? FALLBACK_ZONE, mine: data?.mine ?? FALLBACK_ZONE }
 }
 
 /** A type's name: the company type's own, else Leave's in the person's language. */

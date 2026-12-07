@@ -3,7 +3,7 @@ import { useAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, Form, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { WORK_MODES } from '../../shared/hr'
-import { attempt, todayLocal, useChoices } from '../hr'
+import { attempt, useChoices, useCompanyDay } from '../hr'
 import { useT } from '../i18n'
 
 /** A choice that leaves the value of each person as it is. */
@@ -17,6 +17,7 @@ type OrgKey = 'team' | 'manager' | 'dottedLineManager' | 'location' | 'workMode'
  * and changes nobody when one of them cannot be changed.
  */
 export function BulkDialog({ open, employments, onClose, onDone }: { open: 'org' | 'time' | null; employments: string[]; onClose: () => void; onDone: () => void }) {
+  const today = useCompanyDay()
   const { t } = useT()
   const choices = useChoices()
   const bulkAssign = useAction(app, 'bulkAssign')
@@ -30,7 +31,7 @@ export function BulkDialog({ open, employments, onClose, onDone }: { open: 'org'
   useEffect(() => {
     if (!open) return
     setValues(blank)
-    setValidFrom(todayLocal())
+    setValidFrom(today)
     setFromStart(false)
     setUntil('')
     setTemplate(choices.templates.find((x) => x.isDefault)?.id ?? '')

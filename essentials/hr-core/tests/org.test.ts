@@ -34,8 +34,10 @@ describe('teams, locations and legal entities', () => {
   })
 
   it('[S25] HR keeps locations with their address, holiday calendar and the legal entity running them, and removes unused ones', async () => {
-    const place = await hr.action<{ id: string; timeZone: string; holidayCalendar: string }>('saveLocation', { name: unique('Leipzig'), country: 'de', holidayCalendar: 'de-sn' })
-    expect(place).toMatchObject({ timeZone: 'Europe/Berlin', holidayCalendar: 'DE-SN' })
+    const place = await hr.action<{ id: string; timeZone?: string | null; holidayCalendar: string }>('saveLocation', { name: unique('Leipzig'), country: 'de', holidayCalendar: 'de-sn' })
+    expect(place).toMatchObject({ holidayCalendar: 'DE-SN' })
+    // Without a time zone of its own, its people's days count in the legal entity's.
+    expect(place.timeZone ?? null).toBeNull()
     const moved = await hr.action<{ holidayCalendar: string; name: string }>('saveLocation', { location: place.id, name: 'Dresden' })
     expect(moved).toMatchObject({ name: 'Dresden', holidayCalendar: 'DE-SN' })
     const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Acme Polska sp. z o.o.'), country: 'PL' })

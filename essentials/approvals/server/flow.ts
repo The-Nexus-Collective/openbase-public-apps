@@ -1,15 +1,20 @@
-import { asked, goneFrom, namesNobody, readPlan, reassign, substitute, type PlannedStep } from '../shared/rules'
-import { approvalAdmins, nameOf, record, tell, today, unique, type Ctx, type Request } from './model'
+import { addDays, asked, goneFrom, namesNobody, readPlan, reassign, substitute, type PlannedStep } from '../shared/rules'
+import { approvalAdmins, nameOf, record, tell, unique, type Ctx, type Request } from './model'
 import { memberSet, resolveAll } from './people'
+import { requestToday, todayOf } from './zones'
 
-/** The delegations running on `day` from any of `approvers`, for the calling app. */
-export async function delegationsFor(ctx: Ctx, approvers: string[], app: string | null, day: string): Promise<{ from: string; to: string }[]> {
+/** The delegations running today from any of `approvers`, for the calling app; each approver's today is their own. */
+export async function delegationsFor(ctx: Ctx, approvers: string[], app: string | null): Promise<{ from: string; to: string }[]> {
   if (!approvers.length) return []
-  const rows = await ctx.db.collection('delegations').list({ where: { from: { in: approvers.slice(0, 50) }, startsOn: { lte: day }, endsOn: { gte: day } }, limit: 500 })
+  // Every zone's day is within one day of UTC's, so this finds every delegation that may run before the approvers' own days are read.
+  const utc = new Date().toISOString().slice(0, 10)
+  const rows = await ctx.db.collection('delegations').list({ where: { from: { in: approvers.slice(0, 50) }, startsOn: { lte: addDays(utc, 1) }, endsOn: { gte: addDays(utc, -1) } }, limit: 500 })
+  const days = new Map(await Promise.all(unique(rows.map((d) => d.from)).map(async (p) => [p, await todayOf(ctx, p)] as const)))
   return rows
     .filter((d) => {
+      const day = days.get(d.from) ?? ''
       const apps = Array.isArray(d.apps) ? (d.apps as unknown[]) : []
-      return !apps.length || (app !== null && apps.includes(app))
+      return d.startsOn <= day && d.endsOn >= day && (!apps.length || (app !== null && apps.includes(app)))
     })
     .map((d) => ({ from: d.from, to: d.to }))
 }
@@ -43,17 +48,16 @@ export async function withoutLeavers(ctx: Ctx, req: Request, step: PlannedStep):
 type Changes = { plan: PlannedStep[]; step: number; approvers: string[]; asked: string[] }
 
 /**
- * Starts step `index` (0-based): substitutes from delegations running today,
+ * Starts step `index` (0-based) on the request's day: substitutes from delegations running today,
  * and at once the escalation when the step names nobody. Answers the fields
  * to write; the trail and the notifications follow `announce`.
  */
 export async function start(ctx: Ctx, req: Request, plan: PlannedStep[], index: number): Promise<{ changes: Changes; news: News }> {
   const exclude = excluded(req)
-  const day = today()
-  let step: PlannedStep = { ...plan[index]!, startedOn: day, covered: [], substitutes: {}, escalated: false }
+  let step: PlannedStep = { ...plan[index]!, startedOn: await requestToday(ctx, req), covered: [], substitutes: {}, escalated: false }
   step = (await withoutLeavers(ctx, req, step)).step
   const app = req.callerApp?.[0] ?? null
-  const subs = substitute(step, await delegationsFor(ctx, step.approvers, app, day), exclude)
+  const subs = substitute(step, await delegationsFor(ctx, step.approvers, app), exclude)
   step = subs.step
   let escalated: string[] = []
   if (namesNobody(step)) {

@@ -1,7 +1,7 @@
 import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import { APP_ACTOR_ID, type RecordOf, type Where } from '@openbase/app-sdk'
 import type app from '../openbase.app'
-import { inEffect, todayIn } from '../shared/dates'
+import { inEffect } from '../shared/dates'
 import { DEFAULT_FULL_TIME, ownId } from '../shared/hr'
 
 export type Collections = (typeof app)['collections']
@@ -12,8 +12,6 @@ export const invalid = (message: string, issues?: string[]) => new OpenBaseError
 export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden', message)
 export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
 export const conflict = (message: string) => new OpenBaseError(409, 'conflict', message)
-
-export const today = () => todayIn('Europe/Berlin')
 
 /** Every record of a collection the caller may read, page by page. */
 export async function listAll<K extends keyof Collections & string>(ctx: Ctx, name: K, where?: Where): Promise<Rec<K>[]> {

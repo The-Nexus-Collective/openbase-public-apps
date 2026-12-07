@@ -6,12 +6,12 @@ import { followDetails } from './extras'
 import { syncStepEvent } from './step-events'
 import { listAll, type Ctx } from './model'
 import { finishMail } from './notices'
-import { endRun, refreshRun, startRun, stepsOf, syncRun, toRunStep, today } from './runs'
+import { endRun, refreshRun, startRun, stepsOf, syncRun, toRunStep } from './runs'
 
 /** HR Core recorded a hire (O8): the run starts with the first template whose rules match (O7). */
 export const onHired = defineTrigger(app, { on: { contract: 'employment@1', event: 'hired' }, as: 'app', description: 'Starts the onboarding of a new hire' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
-  await startRun(ctx, event.ref, null, today())
+  await startRun(ctx, event.ref, null)
 })
 
 /** A moved start, a new manager or another job title reaches the open run (O8). */

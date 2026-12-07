@@ -6,11 +6,13 @@ import type { Entry, OvertimeLine } from '../rules/time'
 import { quietly, text } from '../shared/hr'
 import { creditedHours, perWeek } from '../shared/account'
 import type { Settings } from '../shared/settings'
-import { DAY, localDay, localTime } from '../shared/time'
+import { today } from '../shared/day'
+import { DAY, localTime } from '../shared/time'
 import { absentOf, contextOf, planOf, type Context } from './facts'
 import { conflict, forbidden, hrTeamFor, invalid, isPayroll, isTimeAdmin, notFound, reader, requirePayroll, requireTimeAdmin, scopesOf, type Ctx, type Rec } from './model'
 import { settingsFor } from './entries'
 import { trustBased } from './weeks'
+import { zoneOfEmployment, zoneOfPerson } from './zones'
 
 type Booking = Rec<'account'>
 
@@ -160,8 +162,6 @@ function settleMonthsOf(c: Context, on: string): { months: number } | null {
   return { months: row.value }
 }
 
-const today = () => localDay(Date.now(), 'Europe/Berlin')
-
 /**
  * Hours off per overtime hour (T13): the country rules' ratio where the law
  * sets one (Poland: 1 at the person's request, 1.5 set by the employer),
@@ -212,7 +212,7 @@ export const accountBalance = defineAction(
     if (!person) throw notFound('Employment')
     if (ctx.user.app) await requireCaller(ctx)
     else if (person !== ctx.user.id && !(await ctx.access.me()).reports.includes(person) && !(await isTimeAdmin(ctx)) && !(await isPayroll(ctx)) && !(await scopesOf(ctx)).size) throw forbidden('Only the person, their manager and HR read this account')
-    const on = input.on ?? today()
+    const on = input.on ?? today(await zoneOfEmployment(ctx, input.employment, null))
     const b = await balanceOf(ctx, person, input.employment, on)
     if (input.hours === undefined || input.hours === null) return { hours: b.hours, floor: b.floor }
     // The same price draw would charge (T13, PL36), so a leave app checks what will be booked.
@@ -243,7 +243,7 @@ export const drawTimeOff = defineAction(
     if (!person) throw notFound('Employment')
     const rows = standing(await ctx.db.collection('account').list({ where: { employment: input.employment, source: input.source }, limit: 50 }))
     const drawn = rows.find((r) => r.kind === 'time-off')
-    const before = await balanceOf(ctx, person, input.employment, today())
+    const before = await balanceOf(ctx, person, input.employment, today(await zoneOfEmployment(ctx, input.employment, null)))
     if (drawn) return { id: drawn.id, balance: before.hours }
     if (!before.account) throw conflict('This person has no overtime account')
     const factor = await timeOffFactor(ctx, person, input.employment, input.date, input.by ?? 'person')
@@ -351,11 +351,11 @@ export const myBalances = defineAction(
     const items: (Balance & { person: string; employment: string })[] = []
     for (const person of wanted) {
       if (person !== ctx.user.id && !me.reports.includes(person) && !hr) continue
-      const rows = await ctx.db.collection('entries').list({ where: { person, workday: { gte: addDays(today(), -62) } }, limit: 200 })
+      const rows = await ctx.db.collection('entries').list({ where: { person, workday: { gte: addDays(today(await zoneOfPerson(ctx, person)), -62) } }, limit: 200 })
       const booked = await ctx.db.collection('account').list({ where: { person }, limit: 200 })
       const jobs = [...new Set([...rows.map((e) => e.employment), ...booked.map((b) => b.employment)].filter((e): e is string => Boolean(e)))]
       for (const employment of jobs) {
-        const b = await balanceOf(ctx, person, employment, today())
+        const b = await balanceOf(ctx, person, employment, today(await zoneOfEmployment(ctx, employment, null)))
         if (!b.account) continue
         // Findings for HR (a flag's consequences, a legal cap) reach the person and HR, never the manager.
         const findings = person === ctx.user.id || hr ? b.findings : b.findings.filter((f) => f.to !== 'hr')

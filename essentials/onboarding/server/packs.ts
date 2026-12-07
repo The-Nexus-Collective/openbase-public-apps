@@ -9,8 +9,8 @@ import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
 import { formats, quietly, type Employment } from './hr'
 import { invalid, isHr, listAll, requireHr, type Ctx } from './model'
+import { companyDay, employmentDay } from './zones'
 
-const today = () => new Date().toISOString().slice(0, 10)
 const texts = (key: string): Texts => strings.byLanguage(key as Key)
 
 /** A pack's legal or hand-over step as a library step: names and labels in every language from the app's strings. */
@@ -76,7 +76,8 @@ export const seedCountryPack = defineAction(
       const saved = had ? await rows.update(had.id, { ...data, archived: false }, { expectedVersion: had.version }) : await rows.insert({ ...data, archived: false })
       ids.set(step.code, saved.id)
     }
-    const on = today()
+    // A template counts its dated values on the company's day.
+    const on = await companyDay(ctx)
     // Steps the app adds itself when they fall due (OD3, repeats) are in the library only, never in the template.
     const steps = [...pack.steps.filter((s) => !s.added), ...pack.handovers].map((s) => ({ key: s.code.replace(/\./g, '-'), step: ids.get(s.code) as string, responsible: [...s.responsible], deadline: pack.deadlineOf(s, on), ...(s.blocks ? { blocks: true } : {}) }))
     const templates = ctx.db.collection('templates')
@@ -114,8 +115,9 @@ export const countryRules = defineAction(
  * contracts (`fixedTerms`, counts only). A fact HR Core does not give stays unknown, and HR decides the step.
  * Besides the facts, what steps show: the job's check-up occasions, the monitoring information, the postings.
  */
-export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | 'startDate' | 'relationship' | 'contractEndDate' | 'contractKind' | 'legalEntity'>): Promise<{ facts: HireFacts; details: HireDetails }> {
+export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | 'startDate' | 'relationship' | 'contractEndDate' | 'contractKind' | 'legalEntity' | 'location'>): Promise<{ facts: HireFacts; details: HireDetails }> {
   const start = employment.startDate
+  const on = start ?? (await employmentDay(ctx, employment))
   const call = (action: string, input: Record<string, unknown>) => quietly(() => formats(ctx).call('employment@1', action, input), { status: 'none' as const })
   let minor: boolean | null = null
   let foreigner: boolean | null = null
@@ -134,7 +136,7 @@ export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | '
   const sector = flag(entity?.undeclaredWorkSector)
   const monitoring = flag(entity?.monitoring)
   const fixedTerm = !!employment.contractEndDate || employment.contractKind === 'fixed-term'
-  const limits = onboardingPackFor(typeof entity?.country === 'string' ? entity.country : null).fixedTermLimits?.(start ?? today())
+  const limits = onboardingPackFor(typeof entity?.country === 'string' ? entity.country : null).fixedTermLimits?.(on)
   let beyondFixedTermLimits: boolean | null = fixedTerm ? null : false
   if (fixedTerm && limits) {
     const terms = await call('fixedTerms', { employment: employment.ref })
@@ -143,10 +145,10 @@ export async function hireFacts(ctx: Ctx, employment: Pick<Employment, 'ref' | '
     // HR Core gives the total length in days only, so the months limit is counted in average days (365.25 / 12).
     if (typeof contracts === 'number' && typeof days === 'number') beyondFixedTermLimits = contracts > limits.contracts || days > Math.floor((limits.months * 365.25) / 12)
   }
-  const time = employment.legalEntity ? await workingTime(ctx, employment.legalEntity, start ?? today()) : null
+  const time = employment.legalEntity ? await workingTime(ctx, employment.legalEntity, on) : null
   const postings = Array.isArray(entity?.postings) ? (entity.postings as unknown[]).filter((p): p is string => typeof p === 'string' && (POSTINGS as readonly string[]).includes(p)) : null
   return {
-    facts: { start: start ?? today(), relationship: employment.relationship, fixedTerm, minor, foreigner, sector, foodWork, monitoring, leads: null, beyondFixedTermLimits, checkups },
+    facts: { start: on, relationship: employment.relationship, fixedTerm, minor, foreigner, sector, foodWork, monitoring, leads: null, beyondFixedTermLimits, checkups },
     details: {
       checkups: occasions,
       monitoringTerms: typeof entity?.monitoringTerms === 'string' && entity.monitoringTerms ? entity.monitoringTerms : null,

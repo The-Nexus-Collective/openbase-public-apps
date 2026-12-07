@@ -3,10 +3,12 @@ import app from '../openbase.app'
 import { addDays, addMonths, DEFAULT_REMINDERS, type Item, type RunStep, type Texts } from '../engine'
 import type { LegalStep, OnboardingPack } from '../rules/onboarding'
 import { LEGAL_STEPS, onboardingPackFor } from '../rules/registry'
+import { localDay } from '../shared/day'
 import { employmentOf, hireOf } from './hr'
 import { listAll, type Ctx } from './model'
 import { libraryStepOf, stepByCode } from './packs'
-import { peopleOf, readersOf, refreshRun, stepsOf, today, writeStep, type RunRec, type StepRec } from './runs'
+import { peopleOf, readersOf, refreshRun, stepsOf, writeStep, type RunRec, type StepRec } from './runs'
+import { companyDay, employmentDay, zoneOfRun, zonesOf } from './zones'
 
 /** A repeated step joins the person's runs this many days before it is due, so reminders reach them in time. */
 const AHEAD_DAYS = 30
@@ -40,8 +42,8 @@ export async function addPackStep(ctx: Ctx, run: RunRec, def: LegalStep, due: st
   return made
 }
 
-async function setRepeat(ctx: Ctx, employment: string, code: string, due: string): Promise<void> {
-  const at = addDays(due, -AHEAD_DAYS) < addDays(today(), TIMER_REACH_DAYS) ? addDays(due, -AHEAD_DAYS) : addDays(today(), TIMER_REACH_DAYS)
+async function setRepeat(ctx: Ctx, employment: string, code: string, due: string, today: string): Promise<void> {
+  const at = addDays(due, -AHEAD_DAYS) < addDays(today, TIMER_REACH_DAYS) ? addDays(due, -AHEAD_DAYS) : addDays(today, TIMER_REACH_DAYS)
   await ctx.timers.set({ trigger: 'repeatTimer', key: repeatKey(employment, code), at: `${at}T06:00:00.000Z`, data: { employment, code, due } })
 }
 
@@ -56,8 +58,9 @@ export async function scheduleRepeat(ctx: Ctx, step: StepRec): Promise<void> {
   const run = await ctx.db.collection('runs').get(step.run)
   if (!run) return
   const given = def.repeat.from ? (step.answers as Record<string, unknown> | null)?.[def.repeat.from] : null
-  const from = typeof given === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(given) ? given : (step.doneAt ?? new Date().toISOString()).slice(0, 10)
-  await setRepeat(ctx, run.employment, next.code, addMonths(from, offsetOf(onboardingPackFor(run.country), next, from)))
+  const zone = zoneOfRun(await zonesOf(ctx), run)
+  const from = typeof given === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(given) ? given : step.doneAt ? localDay(zone, new Date(step.doneAt)) : localDay(zone)
+  await setRepeat(ctx, run.employment, next.code, addMonths(from, offsetOf(onboardingPackFor(run.country), next, from)), localDay(zone))
 }
 
 /** Stops the repeats of an employment: it ended, or the person's records went (O20). */
@@ -67,7 +70,7 @@ export async function cancelRepeats(ctx: Ctx, employment: string): Promise<void>
 
 /** A run for a repeat after the onboarding closed: the same person and employment, no template, closed once its step is done. */
 async function repeatRun(ctx: Ctx, employment: string): Promise<RunRec | null> {
-  const hire = await hireOf(ctx, employment, today())
+  const hire = await hireOf(ctx, employment, null)
   if (!hire) return null
   const base = {
     person: hire.employee.account,
@@ -94,8 +97,9 @@ export const repeatTimer = defineTrigger(app, { on: { timer: true }, as: 'app', 
   const { employment, code, due } = (event.data ?? {}) as { employment?: string; code?: string; due?: string }
   const def = code ? stepByCode.get(code) : undefined
   if (!employment || !def || !due) return
-  if (addDays(due, -AHEAD_DAYS) > addDays(today(), 1)) return setRepeat(ctx, employment, def.code, due)
   const e = await employmentOf(ctx, employment)
+  const today = e ? await employmentDay(ctx, e) : await companyDay(ctx)
+  if (addDays(due, -AHEAD_DAYS) > addDays(today, 1)) return setRepeat(ctx, employment, def.code, due, today)
   if (!e || e.state === 'left' || (e.exitDate && e.exitDate < due)) return
   const [open] = await listAll(ctx, 'runs', { employment, state: 'open' })
   const run = open ?? (await repeatRun(ctx, employment))

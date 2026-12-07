@@ -26,7 +26,7 @@ import { bookCompanyLeave } from './company-leave'
 import { leaveImport } from './import'
 import { allowPayrollApp, payrollApps, payrollBalance, payrollExit, payrollMonth, payrollProtection, savePreviousEmployer } from './payroll'
 import { countryRules } from './rules'
-import { absentDays, absentOn, account, getAbsence, holidays, listAbsences, teams } from './reads'
+import { absentDays, absentOn, account, dayZones, getAbsence, holidays, listAbsences, teams } from './reads'
 import { daily } from './schedule'
 
 export default createWorker(app, {
@@ -75,6 +75,7 @@ export default createWorker(app, {
     getAbsence,
     holidays,
     teams,
+    dayZones,
     findings,
     saveBirth,
     bookCompanyLeave,

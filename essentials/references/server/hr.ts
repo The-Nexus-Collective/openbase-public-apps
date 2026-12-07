@@ -4,7 +4,7 @@ import type { Ctx } from './model'
  * What References reads from HR Core (ADR 0007) through `ctx.formats`, as the caller. Without HR Core, or when the
  * caller may not read a record, it finds nothing.
  */
-const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+export const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 
 export type Item = Record<string, unknown> & { ref: string; format?: string; state?: string | null }
 type Loose = {
@@ -33,6 +33,8 @@ export type Work = {
   lastName: string
   legalEntity: string | null
   legalEntityName: string | null
+  /** The work location (location@1), whose time zone the person's days count in. */
+  location: string | null
   manager: string | null
   managerRef: string | null
   start: string | null
@@ -66,6 +68,7 @@ export async function workOf(ctx: Ctx, employment: string): Promise<Work | null>
     lastName,
     legalEntity: text(r.legalEntity),
     legalEntityName: text((entity as Record<string, unknown> | null)?.name),
+    location: text(r.location),
     manager: text((manager as Record<string, unknown> | null)?.account),
     managerRef,
     start: text(r.startDate),

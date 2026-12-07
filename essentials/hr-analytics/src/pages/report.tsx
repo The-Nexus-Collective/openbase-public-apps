@@ -45,8 +45,9 @@ import {
   type TrendResult,
 } from '../csv'
 import { Filters, filterInput } from '../filters'
-import { birthdayLabel, changeLabel, describeChange, exitLabel, genderCount, localToday, numbers, reasonLabel, relationshipLabel, valueLabel } from '../format'
+import { birthdayLabel, changeLabel, describeChange, exitLabel, genderCount, numbers, reasonLabel, relationshipLabel, valueLabel } from '../format'
 import { useT, type Key, type T } from '../i18n'
+import { useToday } from '../today'
 
 const ACTION: Record<ReportKind, string> = { snapshot: 'headcountOn', trend: 'turnoverOver', changes: 'changeReport', birthdays: 'birthdaysAhead', gender: 'genderFigures' }
 
@@ -54,15 +55,15 @@ type Base = { kind: ReportKind; settings: ReportSettings; template: TemplateKey 
 
 const isTemplate = (id: string): id is TemplateKey => Object.hasOwn(TEMPLATES, id)
 
-/** What a report asks the server for: the day or the timeframe, grouping or kinds of change, and the filters. */
-function inputOf(kind: ReportKind, s: ReportSettings, today: string): Record<string, unknown> {
+/** What a report asks the server for: the day or the timeframe, grouping or kinds of change, and the filters; without a day the server takes today in the company's zone. */
+function inputOf(kind: ReportKind, s: ReportSettings): Record<string, unknown> {
   if (kind === 'gender') {
     const groupBy = genderGroupingOf(s.groupBy)
     return groupBy ? { groupBy } : {}
   }
   const filter = filterInput(s.filter ?? {})
-  if (kind === 'birthdays') return { date: today, ahead: s.ahead ?? DEFAULT_AHEAD, ...filter }
-  if (kind === 'snapshot') return { date: s.date ?? today, ...(s.groupBy ? { groupBy: s.groupBy } : {}), ...filter }
+  if (kind === 'birthdays') return { ahead: s.ahead ?? DEFAULT_AHEAD, ...filter }
+  if (kind === 'snapshot') return { ...(s.date ? { date: s.date } : {}), ...(s.groupBy ? { groupBy: s.groupBy } : {}), ...filter }
   const period = s.period ?? 'last12Months'
   const range = period === 'custom' ? { ...(s.from ? { from: s.from } : {}), ...(s.until ? { until: s.until } : {}) } : {}
   return { period, ...range, ...(kind === 'changes' && s.kinds?.length ? { kinds: s.kinds } : {}), ...filter }
@@ -93,7 +94,7 @@ function Report({ base }: { base: Base }) {
   const navigate = useNavigate()
   const client = useClient(app)
   const me = useMe(app).user?.id ?? null
-  const today = localToday()
+  const today = useToday()
   const [kind, setKind] = useState<ReportKind>(base.kind)
   const [settings, setSettings] = useState<ReportSettings>(base.settings)
   const [dialog, setDialog] = useState<null | 'save' | 'saveNew' | 'delete'>(null)
@@ -106,7 +107,7 @@ function Report({ base }: { base: Base }) {
     setSettings(base.settings)
   }, [baseKey])
 
-  const input = inputOf(kind, settings, today)
+  const input = inputOf(kind, settings)
   const { data, loading, error, refresh } = useReadAction<SnapshotResult | TrendResult | ChangesResult | BirthdaysResult | GenderResult>(app, ACTION[kind], input, { collections: [] })
   const result =
     data && 'people' in data && kind === 'snapshot'

@@ -2,7 +2,7 @@
 
 Design version 0, status: confirmed.
 
-Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11). Policies for groups inside a legal entity set the clock, an own or read-only timesheet, an overtime account or none, and whether managers correct time; HR assigns them from a day, until a day or for good.
+Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the employment's time zone (the location's, else the legal entity's, else the company's), or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11). Policies for groups inside a legal entity set the clock, an own or read-only timesheet, an overtime account or none, and whether managers correct time; HR assigns them from a day, until a day or for good.
 
 ## Rules
 
@@ -16,12 +16,12 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: legalEntityList
 - **R5** Every entry has a start and an end (T2): the end after the start, at most 24 hours later, neither in the future, and a break shorter than the entry; anything else is refused with what to fix.
   - Enforced by: saveEntry, clockOut, entries.end
-- **R6** One clock runs per person: clocking in while a clock runs is refused, also when two clock-ins arrive at once. Clocking out turns the clock into an entry of the person's running employment in HR Core, with the location's time zone.
+- **R6** One clock runs per person: clocking in while a clock runs is refused, also when two clock-ins arrive at once. Clocking out turns the clock into an entry of the person's running employment in HR Core, with that employment's time zone.
   - Enforced by: clockIn, clockOut, clocks.unique
 - **R7** People add, change and withdraw their own time within the edit window at once (T3). An older day needs a reason and waits for an approval; withdrawing one is for HR. HR records and changes anyone's time with a reason, and the entry shows who changed it; history keeps every old and new value.
   - Enforced by: saveEntry, withdrawEntry
-- **R8** An entry counts for the day it starts on in its time zone, or for the workday of the entry before when it starts less than the workday split after that one ended (T4).
-  - Enforced by: saveEntry, clockOut
+- **R8** An entry counts for the day it starts on in its employment's time zone, or for the workday of the entry before when it starts less than the workday split after that one ended (T4). The zone is the one HR Core names: the location's, else the legal entity's, else the company's (the default legal entity's); the device's only where HR Core names none, and Europe/Berlin where nothing does. A person's today (edit window, reminders, balances) counts in the same zone, a legal entity's months and settings in the legal entity's, and the screens show the server's day.
+  - Enforced by: saveEntry, clockOut, dayZones
 - **R9** Time of one person never overlaps: an entry overlapping another counting entry is refused.
   - Enforced by: saveEntry, clockOut
 - **R10** An entry is read by the person, the workspace manager of the person and HR (Time admins); colleagues do not read it (T18). A withdrawn or rejected entry stays readable but counts for nothing; entries are kept at least two years.
@@ -68,7 +68,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: months.access
 - **R31** HR exports a legal entity's month for payroll as a CSV file: personnel number, cost centre, target, worked and absent hours, overtime change and balance, hours paid out with factor, time off in lieu, warnings and hours per premium window, whether closed; headers in the exporter's language; only HR reads month exports (T15, T16).
   - Enforced by: exportMonth
-- **R32** Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8).
+- **R32** Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.
   - Enforced by: holdRecords, holds.access
 - **R33** Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year, all or those in one state; only the person, their manager and HR read them (§21).
   - Enforced by: listEntries, clockIn, saveEntry
@@ -952,6 +952,26 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When Time asks whether records are required
 - Then they are required below the threshold and not above it; another employment that needs them still counts
 
+### S124 (R32)
+
+- Given a Polish employment that ended in June 2015 and an entry of March 2015
+- When HR Core answers nothing, 50 years, 10 years with 1 February 2026, or nothing usable; and HR set the 50-year flag while HR Core answers 10
+- Then kept until 31 December 2025, 2065, 31 January 2026, 2025, and 2065
+
+### S125 (R8)
+
+- Given an employee at a location in New York, a colleague at a location without a zone of a legal entity in Tokyo, and a manager of a legal entity without a zone, in a company whose default legal entity is in São Paulo
+- When HR records half an hour for each at 03:07, 20:07 and 01:07 UTC, and the device says Asia/Kolkata
+- Then they count on New York's day before, Tokyo's day after and São Paulo's day before, each entry with that zone; the device's zone is not used
+- Covers: saveEntry
+
+### S126 (R8)
+
+- Given the same company, and a member without an employment in HR Core
+- When the employee and the member open Time, and HR lists the legal entities
+- Then the employee's today counts in New York, the member's and the company's in São Paulo; each legal entity shows its zone, one without its own the company's
+- Covers: dayZones, legalEntityList
+
 ## Shared data
 
 - Holds **overtime-account@1** in account, for Leave: its hour-based time off in lieu draws on Time's overtime account and is refused when it would overdraw (T13, L27)
@@ -959,8 +979,8 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Holds **time-settings@1** in settings, for HR Core: states the night window and settlement period on the Polish statement of terms (art. 29 § 3 KP); Onboarding (OP17). Both read them from Time instead of HR typing them twice
 - Asks for **employee@1**: finding a person's employee record by their Openbase account
 - Asks for **employment@1**: the employments a person records time for, with legal entity, location, manager and personnel number
-- Asks for **legal-entity@1**: the legal entities settings belong to, and the country that picks the country rule pack
-- Asks for **location@1**: the time zone a workday is counted in
+- Asks for **legal-entity@1**: the legal entities settings belong to, the country that picks the country rule pack, and the time zone their days count in (the default legal entity's for the company)
+- Asks for **location@1**: the time zone a person's workday is counted in
 - Asks for **working-time@1**: target hours per day (plannedHours, personDays) and the working-time kind, e.g. trust-based
 - Asks for **absence@1**: absent hours per day, which lower the target and mark work on an absence day as an exception (T12)
 - Asks for **approval@1**: asking once per person and week about exceptions; the decision arrives as its events (T10)

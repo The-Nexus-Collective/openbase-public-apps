@@ -2,13 +2,15 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { baseOn, monthly, type BasePay, type Component } from '../shared/close'
+import { employmentByRef } from '../shared/hr'
 import { valuesOn } from '../shared/master'
 import { addYears, isDay, type Day, type Money } from '../rules/core'
 import type { Child, Member } from '../rules/fields'
 import { TIME_RECORDS_REASONS } from '../rules/payroll'
-import { canPayroll, forbidden, hasRole, invalid, requireAdmin, type Ctx } from './model'
-import { rowsOf, subjectOf, today } from './master'
+import { canPayroll, forbidden, hasRole, invalid, reader, requireAdmin, type Ctx } from './model'
+import { rowsOf, subjectOf } from './master'
 import { basePayOf, componentOf, listAll } from './sources'
+import { todayOfCompany, todayOfEmployment } from './zones'
 
 /** Paid in money every month, so part of the regular monthly pay (§ 1 (1) sentence 2 MiLoDokV); benefits in kind are not payments. */
 const CASH_KINDS = new Set(['allowance', 'bonus', 'commission', 'special-payment', 'other'])
@@ -40,10 +42,14 @@ async function rowsFor(ctx: Ctx, employment: string) {
   return rowsOf(ctx, employment)
 }
 
-const dayOf = (on: string | null | undefined) => {
-  const day = on ?? today()
-  if (!isDay(day)) throw invalid('on: a day as YYYY-MM-DD')
-  return day
+/** The day asked about: today of the employment's person when empty. */
+async function dayOf(ctx: Ctx, employment: string, on: string | null | undefined): Promise<Day> {
+  if (on != null) {
+    if (!isDay(on)) throw invalid('on: a day as YYYY-MM-DD')
+    return on
+  }
+  const e = await employmentByRef(reader(ctx), employment)
+  return e ? todayOfEmployment(ctx, e) : todayOfCompany(ctx)
 }
 
 export const insuranceFact = defineAction(
@@ -56,7 +62,7 @@ export const insuranceFact = defineAction(
     output: { kind: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    const on = dayOf(input.on)
+    const on = await dayOf(ctx, input.employment, input.on)
     const rows = await rowsFor(ctx, input.employment)
     const kind = rows ? valuesOn(rows, 'insurance', on)?.values?.insuranceKind : undefined
     return { kind: kind === 'statutory' || kind === 'private' || kind === 'other' ? kind : 'unknown' }
@@ -77,7 +83,7 @@ export const childrenFact = defineAction(
     output: { known: f.boolean({ required: true }), count: f.number({ required: true }), singleParent: f.boolean({ required: true }) },
   },
   async (input, ctx) => {
-    const on = dayOf(input.on)
+    const on = await dayOf(ctx, input.employment, input.on)
     const rows = await rowsFor(ctx, input.employment)
     const family = rows ? valuesOn(rows, 'family', on)?.values : undefined
     if (!family) return { known: false, count: 0, singleParent: false }
@@ -98,7 +104,7 @@ export const minimumWageRecords = defineAction(
     output: { known: f.boolean({ required: true }), required: f.boolean({ required: true }), reason: f.enum(TIME_RECORDS_REASONS, { required: true }) },
   },
   async (input, ctx) => {
-    const on = dayOf(input.on)
+    const on = await dayOf(ctx, input.employment, input.on)
     const rows = await rowsFor(ctx, input.employment)
     if (!rows) return { known: false, required: false, reason: 'none' as const }
     const category = valuesOn(rows, 'category', on)?.values?.category

@@ -66,6 +66,13 @@ app hears the result through the contract's events.
   HR Core grants Approvals read on them once HR names it in "apps that read people" (`readerGrants`, `saveReaderApps`; `readerApps` on employees, employments and teams, PR #1024); until then manager and lead
   sources name nobody and those steps escalate. Without HR Core, named
   people and roles still work.
+- Asks for `legal-entity@1` and `location@1` (HR Core) for the time zone
+  days count in: a delegation's days are its approver's, a request's (the
+  day a step starts, reminders and the deadline) those of the person it is
+  about, each from their employment's location, else its legal entity; days of
+  nobody in particular the default legal entity's. Without a zone from HR Core
+  days count in Europe/Berlin, the zone the platform runs schedules in. The
+  delegations screen gets the zones from `dayZones`.
 - Not yet `absence@1`: Approvals asks for it once HR Leave defines it with
   `absentOn(person, date)` (ADR 0009, decision 7).
 

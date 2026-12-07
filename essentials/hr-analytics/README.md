@@ -21,7 +21,7 @@ Store. `design.json` holds its collection, actions, rules and scenarios.
 | `org-assignment@1` | Team, manager, location, job title, cost centre and work mode from a date on: the values of a past day, and each change. Defined by HR Core with this app as its first reader. |
 | `working-time@1` | FTE and weekly hours from a date on. |
 | `compensation@1` | Base pay from a date on: amount, month, year or hour, salaries a year, reason. Defined by HR Core with this app as its first reader. Only the person themself, HR with the pay right and the managers the legal entity lets read it; anyone else gets no records, so pay is simply absent for them. |
-| `team@1`, `location@1`, `legal-entity@1` | Names, and the teams inside a team. |
+| `team@1`, `location@1`, `legal-entity@1` | Names, and the teams inside a team. `timeZone` and `isDefault` of the legal entities name the company's zone: "today", the default timeframes and the birthdays window count in the default legal entity's zone (Europe/Berlin when HR Core names none); the screens read it from `dayZones`. |
 
 It reads them through the change feed (`ctx.formats.changes`), which has no
 depth limit, on every call. A hire is a start without another employment of

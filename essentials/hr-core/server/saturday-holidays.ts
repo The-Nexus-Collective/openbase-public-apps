@@ -3,6 +3,7 @@ import { addDays } from '../shared/dates'
 import { SATURDAY_TEXT, saturdayHolidaysDue, type NoticeLang } from '../shared/saturday-holidays'
 import { companyHr, dateIn } from './reminders'
 import { listAll, type Ctx } from './model'
+import type { Days } from './zones'
 
 const LANGS: readonly NoticeLang[] = ['en', 'de', 'pl', 'nb']
 
@@ -13,14 +14,14 @@ const LANGS: readonly NoticeLang[] = ['en', 'de', 'pl', 'nb']
  * entity, once per legal entity and date. Only legal entities that employ
  * someone; holidays from the OS calendar of the legal entity's country.
  */
-export async function sendSaturdayHolidays(ctx: Ctx, today: string): Promise<number> {
-  const entities = (await listAll(ctx, 'legalEntities')).filter((l) => owesDayForSaturdayHoliday(l.country) && (!l.dissolvedOn || l.dissolvedOn > today))
+export async function sendSaturdayHolidays(ctx: Ctx, days: Pick<Days, 'ofLegalEntity'>): Promise<number> {
+  const entities = (await listAll(ctx, 'legalEntities')).filter((l) => owesDayForSaturdayHoliday(l.country) && (!l.dissolvedOn || l.dissolvedOn > days.ofLegalEntity(l.id)))
   if (!entities.length) return 0
   const employing = new Set((await listAll(ctx, 'employments')).filter((e) => e.state !== 'left').map((e) => e.legalEntity))
   const active = entities.filter((l) => employing.has(l.id))
   if (!active.length) return 0
   const [hr, teams] = await Promise.all([companyHr(ctx), listAll(ctx, 'hrTeams')])
-  const years = [...new Set([today, addDays(today, 60)].map((d) => Number(d.slice(0, 4))))]
+  const years = [...new Set(active.flatMap((l) => [days.ofLegalEntity(l.id), addDays(days.ofLegalEntity(l.id), 60)]).map((d) => Number(d.slice(0, 4))))]
   const names = new Map<string, Map<string, Record<NoticeLang, string>>>()
   let sent = 0
   for (const entity of active) {
@@ -39,7 +40,7 @@ export async function sendSaturdayHolidays(ctx: Ctx, today: string): Promise<num
       names.set(country, byDate)
     }
     const byDate = names.get(country)!
-    const due = saturdayHolidaysDue([...byDate.keys()].map((date) => ({ date })), today)
+    const due = saturdayHolidaysDue([...byDate.keys()].map((date) => ({ date })), days.ofLegalEntity(entity.id))
     if (!due.length) continue
     const to = [...new Set([...hr, ...teams.filter((t) => (t.legalEntities ?? []).includes(entity.id)).flatMap((t) => t.people ?? [])])]
     if (!to.length) continue

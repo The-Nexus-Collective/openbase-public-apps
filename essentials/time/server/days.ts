@@ -2,6 +2,7 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays, type Finding, type PlannedDay } from '../rules/core'
 import { breakNeed, dailyWindowsHours, type Entry, type Workday } from '../rules/time'
+import { today } from '../shared/day'
 import { settle, type OwedDay } from '../shared/owed'
 import { COUNTING } from '../shared/states'
 import { localTime } from '../shared/time'
@@ -9,6 +10,7 @@ import { absentOf, contextOf, planOf, type Context } from './facts'
 import { hrTeamFor, reader, type Ctx, type Rec } from './model'
 import { ensureMonth } from './months'
 import { noteWeeks } from './weeks'
+import { zoneOfEmployment, zoneOfPerson, zonesOf } from './zones'
 
 export const owedOf = (v: unknown): OwedDay[] => (Array.isArray(v) ? (v as OwedDay[]).filter((o) => o && typeof o.rule === 'string') : [])
 
@@ -28,7 +30,7 @@ function owedFindings(owed: readonly OwedDay[]): StoredFinding[] {
  * on a free weekday or a day off from Leave, still open in their span, or
  * overdue once it is over; the workday shows the open and overdue ones.
  */
-export async function reviewOwed(ctx: Ctx, person: string, employment: string | null, from: string, to: string, today: string = new Date().toISOString().slice(0, 10)): Promise<void> {
+export async function reviewOwed(ctx: Ctx, person: string, employment: string | null, from: string, to: string, today: string): Promise<void> {
   const store = ctx.db.collection('days')
   const days = (await store.list({ where: { person, date: { gte: from, lte: to }, owedOpen: { gte: 0 } }, limit: 500 })).filter((d) => (d.employment ?? null) === employment && owedOf(d.owed).length)
   if (!days.length) return
@@ -46,16 +48,20 @@ export async function reviewOwed(ctx: Ctx, person: string, employment: string | 
   }
 }
 
-/** Every night, after the open days are computed again: days off owed whose span ended without one become overdue (G5, PL38). */
+/**
+ * Every night, after the open days are computed again: days off owed whose span ended without one become overdue
+ * (G5, PL38), each on its person's day in their employment's zone.
+ */
 export async function reviewOwedDays(ctx: Ctx): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10)
-  const open = await ctx.db.collection('days').list({ where: { owedOpen: { gte: 1 }, date: { gte: addDays(today, -120) } }, limit: 500 })
+  // One day of slack: a zone behind the company's may still be on the day before.
+  const open = await ctx.db.collection('days').list({ where: { owedOpen: { gte: 1 }, date: { gte: addDays(today((await zonesOf(ctx)).company), -121) } }, limit: 500 })
   const seen = new Set<string>()
   for (const d of open) {
     const key = `${d.person}:${d.employment ?? '-'}`
     if (seen.has(key)) continue
     seen.add(key)
-    await reviewOwed(ctx, d.person, d.employment ?? null, addDays(today, -120), today, today)
+    const now = today(await zoneOfEmployment(ctx, d.employment, d.legalEntity))
+    await reviewOwed(ctx, d.person, d.employment ?? null, addDays(now, -120), now, now)
   }
 }
 
@@ -141,7 +147,7 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
     else await store.insert({ key, ...data })
   }
   for (const d of mine) if (!seen.has(d.key) && !d.missing) await store.delete(d.id)
-  await reviewOwed(ctx, person, employment, addDays(from, -56), to)
+  await reviewOwed(ctx, person, employment, addDays(from, -56), to, today(c.zone))
   await noteWeeks(ctx, c, person, employment, c.facts.legalEntity || legalEntity, from, to)
 }
 
@@ -164,9 +170,9 @@ export const entryUpdated = defineTrigger(app, { on: { collection: 'entries', ev
 async function onFlag(ctx: Ctx, id: string): Promise<void> {
   const flag = await ctx.db.collection('flags').get(id)
   if (!flag) return
-  const today = new Date().toISOString().slice(0, 10)
-  const from = flag.from > addDays(today, -62) ? flag.from : addDays(today, -62)
-  const to = flag.to && flag.to < today ? flag.to : today
+  const now = today(flag.employment ? await zoneOfEmployment(ctx, flag.employment, null) : await zoneOfPerson(ctx, flag.person))
+  const from = flag.from > addDays(now, -62) ? flag.from : addDays(now, -62)
+  const to = flag.to && flag.to < now ? flag.to : now
   if (from > to) return
   const entries = await ctx.db.collection('entries').list({ where: { person: flag.person, workday: { gte: from, lte: to } }, limit: 500 })
   const jobs = new Map<string, { employment: string | null; legalEntity: string | null }>()

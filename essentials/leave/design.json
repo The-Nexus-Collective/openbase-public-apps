@@ -1896,6 +1896,10 @@
       "effect": "read",
       "description": "HR Core’s departments and teams (team@1) with the team each belongs to, for the team calendar’s filter. Every member reads them, as at HR Core; empty without HR Core."
     },
+    "dayZones": {
+      "effect": "read",
+      "description": "The time zones today counts in, so screens show the day the server counts: the company’s (its default legal entity’s, as HR Core names it) and the caller’s own (their running employment’s work location; the company’s without one). Every member reads them."
+    },
     "findings": {
       "effect": "read",
       "description": "What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read."
@@ -1988,7 +1992,10 @@
         "for": "start, exit, legal entity, manager, team and location of the employment an absence belongs to"
       },
       "legal-entity@1": {
-        "for": "the country, which picks the country pack of the leave rules"
+        "for": "the country, which picks the country pack of the leave rules, and the time zone the days of the company and of each legal entity count in"
+      },
+      "location@1": {
+        "for": "the time zone of a person's work location, which their days count in: today, the first day open for a request, the day a sick note came in"
       },
       "working-time@1": {
         "for": "the dated working time with its contractual leave days, and the planned hours of each day with holidays and company days"
@@ -2409,6 +2416,14 @@
         "recalculate",
         "adjustAccount",
         "ledger.access"
+      ]
+    },
+    {
+      "id": "R49",
+      "text": "Today and every day an instant falls on count in the time zone of the person's work location as HR Core names it, else their legal entity's; a day of no person counts in the legal entity's or the default legal entity's zone, and in Europe/Berlin (the zone the platform runs schedules in) only while HR Core names none. Screens show the day the server counts (OPEN-209).",
+      "enforcedBy": [
+        "dayZones",
+        "account"
       ]
     }
   ],
@@ -3475,6 +3490,17 @@
       "given": "two employments at HR Core, one of a person with an account and a display name, one of a person without an account",
       "when": "HR asks for the findings of each",
       "then": "each finding names the person as HR Core keeps them: the account and the display name, or no account and first and last name"
+    },
+    {
+      "id": "S91",
+      "rule": "R49",
+      "covers": [
+        "dayZones"
+      ],
+      "expect": "allowed",
+      "given": "a default legal entity in Lisbon, the employee with no location of their own and a colleague whose location is in New York",
+      "when": "each reads the zones today counts in",
+      "then": "the company counts in Lisbon; the employee's days count in Lisbon, the colleague's in New York"
     }
   ],
   "confirmed": true

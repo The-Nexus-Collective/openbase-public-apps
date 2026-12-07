@@ -383,6 +383,17 @@
           "format": "url",
           "label": "Where the postings are",
           "description": "A link where its people find the statutory postings, e.g. on the intranet."
+        },
+        "timeZone": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Time zone",
+          "description": "Derived: the time zone of its main location (the oldest of its locations with one), else that of the default legal entity."
+        },
+        "isDefault": {
+          "type": "boolean",
+          "label": "Default legal entity",
+          "description": "Derived: the oldest legal entity, which hires without a legal entity go to."
         }
       }
     },
@@ -4792,7 +4803,7 @@
     },
     {
       "id": "R2",
-      "text": "An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand. The person's Openbase access ends at the start of the day after the last day of their last employment, in the company's time zone, plus a delay HR of the whole company sets (0 to 30 days, default 0; Q19, ADR 0063). HR Core hands that instant to the workspace whenever HR records, changes or takes back an exit, moves a contract end, hires or changes the delay; the workspace keeps it and ends access on time even when HR Core is down. Records and own files stay for an admin unless HR hands them over to the line manager in the exit dialog. An end the workspace holds (many at once, or an admin's) waits for a second HR person with the exits right, never the one who handed it over.",
+      "text": "An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand. The person's Openbase access ends at the start of the day after the last day of their last employment, in the person's time zone, plus a delay HR of the whole company sets (0 to 30 days, default 0; Q19, ADR 0063). HR Core hands that instant to the workspace whenever HR records, changes or takes back an exit, moves a contract end, hires or changes the delay; the workspace keeps it and ends access on time even when HR Core is down. Records and own files stay for an admin unless HR hands them over to the line manager in the exit dialog. An end the workspace holds (many at once, or an admin's) waits for a second HR person with the exits right, never the one who handed it over.",
       "enforcedBy": [
         "employments.lifecycle",
         "endEmployment",
@@ -4821,7 +4832,7 @@
     },
     {
       "id": "R5",
-      "text": "Team, manager, location, job title and cost centre are dated entries. The employment shows the entry valid today; a future entry takes effect on its day; an entry from the same date corrects the earlier one; nobody is their own manager.",
+      "text": "Team, manager, location, job title and cost centre are dated entries. The employment shows the entry valid today; a future entry takes effect on its day; an entry from the same date corrects the earlier one; nobody is their own manager. Each day counts in the time zone of the person's work location, else of their legal entity's main location, else of the default legal entity's (OPEN-209); an hourly check applies a day that turns at another hour than the daily run.",
       "enforcedBy": [
         "assign"
       ]
@@ -6116,7 +6127,7 @@
       "rule": "R21",
       "given": "HR adds a location in Leipzig with the Saxon calendar and a Polish legal entity",
       "when": "HR renames it, gives it an address and the Polish entity as the one running it, then makes it a shared office, and deletes both",
-      "then": "calendar, country and address are kept, the time zone defaults to Europe/Berlin, the running entity is set and cleared again, an unknown entity is refused, and unused ones are deleted",
+      "then": "calendar, country and address are kept, a location without a time zone counts in its legal entity’s, the running entity is set and cleared again, an unknown entity is refused, and unused ones are deleted",
       "covers": [
         "saveLocation",
         "deleteLocation",

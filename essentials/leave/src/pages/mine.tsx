@@ -7,7 +7,7 @@ import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, use
 
 type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr'; perChild?: boolean; inHours?: boolean }
 type Line = { year: number; part: string; granted: number; taken: number; left: number; expiresOn: string | null }
-export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; lines: Line[]; pending: number; available: number; types: TypeInfo[] }
+export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; lines: Line[]; pending: number; available: number; types: TypeInfo[]; timeZone?: string }
 
 const TONE = { requested: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'neutral', cancelled: 'neutral' } as const
 

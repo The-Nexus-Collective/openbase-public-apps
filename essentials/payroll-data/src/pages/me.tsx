@@ -13,7 +13,7 @@ export function MePage() {
   const { t, locale } = useT()
   const res = useReadAction<{ items: EmploymentView[] }>(app, 'myPayrollData', {}, { collections: ['records', 'proposals'] })
   const withdraw = useAction(app, 'withdrawProposal')
-  const [editing, setEditing] = useState<{ employment: string; view: AreaView } | null>(null)
+  const [editing, setEditing] = useState<{ employment: string; timeZone: string; view: AreaView } | null>(null)
   const items = res.data?.items ?? []
   const { items: slips } = useCollection(app, 'payslips', { orderBy: { field: 'month', direction: 'desc' }, limit: 60 })
   return (
@@ -49,12 +49,12 @@ export function MePage() {
             {v.areas
               .filter((a) => a.fields.some((f) => f.self) || Object.keys(a.values).length)
               .map((a) => (
-                <AreaCard key={a.area} view={a} onEdit={a.fields.some((f) => f.self) ? () => setEditing({ employment: v.employment.ref, view: a }) : undefined} editLabel={t('proposeChange')} />
+                <AreaCard key={a.area} view={a} onEdit={a.fields.some((f) => f.self) ? () => setEditing({ employment: v.employment.ref, timeZone: v.timeZone, view: a }) : undefined} editLabel={t('proposeChange')} />
               ))}
           </Stack>
         ))}
       </Stack>
-      {editing && <AreaDialog employment={editing.employment} view={editing.view} self onClose={() => setEditing(null)} />}
+      {editing && <AreaDialog employment={editing.employment} timeZone={editing.timeZone} view={editing.view} self onClose={() => setEditing(null)} />}
     </Page>
   )
 }

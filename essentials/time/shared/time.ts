@@ -3,6 +3,10 @@
  * use the same functions, and the tests call them with plain data.
  */
 
+import { localDay } from './day'
+
+export { localDay }
+
 /** A calendar day, `YYYY-MM-DD`. */
 export type Day = string
 
@@ -13,16 +17,9 @@ const MINUTE = 60_000
 export const MAX_ENTRY_HOURS = 24
 export const MAX_BREAK_MINUTES = 720
 
-/** The calendar day an instant falls on in a time zone; an unknown zone counts in UTC. */
-export function localDay(instant: string | number | Date, timeZone: string | null | undefined): Day {
-  const at = new Date(instant)
-  try {
-    const parts = new Intl.DateTimeFormat(undefined, { timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', numberingSystem: 'latn' }).formatToParts(at)
-    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
-    return `${part('year')}-${part('month')}-${part('day')}`
-  } catch {
-    return at.toISOString().slice(0, 10)
-  }
+/** The month before the one `day` falls in, as `YYYY-MM`. */
+export function monthBefore(day: Day): string {
+  return addDays(`${day.slice(0, 7)}-01`, -1).slice(0, 7)
 }
 
 export function addDays(day: Day, n: number): Day {

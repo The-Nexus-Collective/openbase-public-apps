@@ -111,12 +111,6 @@ function money(locale: string, v: Money): string {
   return format ? format.format(n) : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n)} ${v.currency}`
 }
 
-/** Today in the person's own time zone, as `YYYY-MM-DD`. */
-export function localToday(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 /** Day and month of a birthday (`MM-DD`) in the person's language, never a year. */
 export function birthdayLabel(locale: string, monthDay: string): string {
   const [m, d] = monthDay.split('-').map(Number) as [number, number]

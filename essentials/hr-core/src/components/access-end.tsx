@@ -1,7 +1,7 @@
 import { useAction, useCollection } from '@openbase/app-sdk/react'
 import { Banner, Button, Section, Select, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { attempt } from '../hr'
+import { attempt, usePersonZone } from '../hr'
 import { useT } from '../i18n'
 
 const DELAYS = [0, 1, 2, 3, 5, 7, 14, 21, 30]
@@ -31,9 +31,10 @@ type Person = { id: string; accessEndsAt?: string | null; accessEndStatus?: 'end
 export function AccessEndBanner({ person, hr }: { person: Person; hr: boolean }) {
   const { t, locale } = useT()
   const confirm = useAction<{ results: { employee: string; status: string }[] }>(app, 'confirmAccessEnds')
+  const timeZone = usePersonZone(person.id)
   if (!person.accessEndStatus || !person.accessEndsAt) return null
-  // The end is the start of a day in the company's time zone; that day is what HR reads.
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'Europe/Berlin' }).format(new Date(person.accessEndsAt))
+  // The end is the start of a day where the person works; that day is what HR reads.
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(new Date(person.accessEndsAt))
   if (person.accessEndStatus === 'ended') return <Banner tone="info">{t('accessEnded', { date })}</Banner>
   if (person.accessEndStatus === 'ending') return <Banner tone="info">{t('accessEnds', { date })}</Banner>
   async function run() {

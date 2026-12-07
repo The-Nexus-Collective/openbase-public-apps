@@ -8,7 +8,7 @@ import { COUNTRY, EMAIL, LISTED_STATES, isGone, GENDERS, PHONE, RELATIONSHIPS, W
 import { NATIONAL_ID_TYPES, nationalIdIssue, nationalIdTypesFor, normalNationalId, type NationalIdType } from '../shared/national-ids'
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
-import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
+import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, trimmed, type Ctx, type Rec } from './model'
 import { INVITE_LANGUAGES, invitePeople } from './accounts'
 import { managerAccountOf, syncAccessEnd } from './access'
 import { applyAssignments, applyPersonalChange } from './sync'
@@ -20,6 +20,7 @@ import { CONTACT_FIELDS } from '../shared/proposals'
 import { PL_DISABILITY_CLASSES } from '../shared/disability'
 import { EMPLOYMENT_TERM_ITEMS, ORG_TERM_ITEMS } from '../shared/term-changes'
 import type { StatementItem } from '../shared/statement'
+import { dayOf, daysOf, personDay } from './zones'
 
 const REF_HELP = 'The record’s id, or its ref from a contract call.'
 const ref = (label: string, what: string) => f.string({ maxLength: 200, label, description: `${what}. ${REF_HELP}` })
@@ -358,7 +359,7 @@ export const updatePerson = defineAction(
         firstName: trimmed(input.firstName) ?? person.firstName,
         lastName: trimmed(input.lastName) ?? person.lastName,
       })
-      if (input.validFrom <= today()) await applyPersonalChange(ctx, change)
+      if (input.validFrom <= (await personDay(ctx, person.id))) await applyPersonalChange(ctx, change)
       const rest: Record<string, unknown> = { ...patchOf(input, ['displayName', 'account']), ...contact }
       if ('displayName' in rest) rest.displayName = trimmed(rest.displayName as string | null)
       const result = Object.keys(rest).length ? await ctx.db.collection('employees').update(person.id, rest as Partial<Rec<'employees'>>) : ((await ctx.db.collection('employees').get(person.id)) ?? person)
@@ -428,7 +429,7 @@ export const updateEmployment = defineAction(
     }
     const e = await requireRunning(ctx, input.employment)
     requireHrOf(scope, e)
-    const now = today()
+    const now = await dayOf(ctx, e)
     const started = e.state !== 'hired'
     if (input.relationship && input.relationship !== e.relationship && started) {
       throw conflict('The employment has started: a change of relationship is a new employment of the same person (hire with employee)')
@@ -456,7 +457,7 @@ export const updateEmployment = defineAction(
     if (input.probationEndDate !== undefined && input.probationOutcome === undefined && input.probationEndDate !== e.probationEndDate) patch.probationOutcome = null
     await checkNoOverlap(ctx, { id: e.id, employee: e.employee, legalEntity: e.legalEntity, startDate, exitDate: 'exitDate' in patch ? patch.exitDate : e.exitDate, contractEndDate: end })
     const updated = await ctx.db.collection('employments').update(e.id, asPatch(patch))
-    await noteTermChange(ctx, updated, termItemsOf(Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== ((e as Record<string, unknown>)[k] ?? null)), EMPLOYMENT_TERM_ITEMS), today())
+    await noteTermChange(ctx, updated, termItemsOf(Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== ((e as Record<string, unknown>)[k] ?? null)), EMPLOYMENT_TERM_ITEMS), await dayOf(ctx, updated))
     if (startDate !== e.startDate) {
       // The first dated entries started with the employment; they move with it.
       for (const name of ['orgAssignments', 'workingTimes'] as const) {
@@ -528,7 +529,7 @@ export const endEmployment = defineAction(
       regretted: input.regretted ?? null,
       ...(await plExitOf(ctx, e, input)),
     }
-    const outcome = probationOutcome({ ...e, ...exit }, today())
+    const outcome = probationOutcome({ ...e, ...exit }, await dayOf(ctx, e))
     const updated = await ctx.db.collection('employments').update(e.id, asPatch({ ...exit, ...(outcome === 'ended' || e.probationOutcome === 'ended' ? { probationOutcome: outcome } : {}) }))
     // ADR 0063: access ends the day after the last employment, plus HR's delay; the OS keeps the date.
     await syncAccessEnd(ctx, e.employee, { handoverTo: input.handOverToManager ? await managerAccountOf(ctx, e) : null })
@@ -551,7 +552,7 @@ export const takeBackExit = defineAction(
     const e = await requireRunning(ctx, input.employment)
     requireHrOf(scope, e, 'exits')
     if (!e.exitDate) throw conflict('No exit is recorded for this employment')
-    if (e.exitDate < today()) throw conflict('The employment has ended: hire the person again instead')
+    if (e.exitDate < (await dayOf(ctx, e))) throw conflict('The employment has ended: hire the person again instead')
     if (e.exitType === 'fixed-term-end' && e.contractEndDate === e.exitDate) {
       throw conflict('This exit follows the end of the fixed term: move the contract end (an extension) or clear it (a permanent contract) instead')
     }
@@ -685,7 +686,8 @@ export async function planOrgChange(ctx: Ctx, e: Rec<'employments'>, validFrom: 
     const after = await writeEntry(ctx, e, back, returning as OrgValues)
     await setShares(ctx, after.id, backShares)
   }
-  if (validFrom <= today()) await applyAssignments(ctx, [e], today())
+  const days = await daysOf(ctx)
+  if (validFrom <= days.of(e)) await applyAssignments(ctx, [e], days)
   await noteTermChange(ctx, e, termItemsOf(Object.keys(given), ORG_TERM_ITEMS), validFrom)
   await tellPerson(ctx, e.employee, 'org', `org:${entry.id}:${entry.version}`)
   return entry
@@ -738,7 +740,7 @@ export const assign = defineAction(
     // A change of pay alone leaves the org values as they are; without pay, an entry with nothing new still corrects the date's entry.
     const withOrg = !pay || Object.values(given).some((v) => v !== undefined)
     if (withOrg) {
-      const refusal = sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), input.validFrom, today())
+      const refusal = sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), input.validFrom, await dayOf(ctx, e))
       if (refusal) throw conflict(refusal)
     }
     const { values, split } = withOrg ? await orgValuesOf(ctx, e, input) : { values: {}, split: undefined }
@@ -797,7 +799,7 @@ async function bulkTargets(ctx: Ctx, ids: readonly string[], dateOf: (e: Rec<'em
     }
     const issue = orgDateIssue(e, dateOf(e), until)
     if (issue) issues.push(`${id}: ${issue}`)
-    const refusal = issue ? null : sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), dateOf(e), today())
+    const refusal = issue ? null : sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), dateOf(e), await dayOf(ctx, e))
     if (refusal) issues.push(`${id}: ${refusal}`)
     out.push(e)
   }
@@ -852,7 +854,7 @@ export const removeAssignment = defineAction(
     const of = await ctx.db.collection('employments').get(entry.employment)
     if (!of) throw notFound('Employment')
     requireHrOf(scope, of)
-    if (entry.validFrom <= today()) throw conflict('This change has taken effect and stays; correct it with a new change from the same date')
+    if (entry.validFrom <= (await dayOf(ctx, of))) throw conflict('This change has taken effect and stays; correct it with a new change from the same date')
     const entries = await listAll(ctx, 'orgAssignments', { employment: entry.employment })
     const before = [...entries].filter((x) => x.validFrom < entry.validFrom).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]
     await setShares(ctx, entry.id, [])
@@ -916,7 +918,7 @@ export const savePersonalDetails = defineAction(
     const hr = await hrOfPerson(ctx, await hrScope(ctx), person.id, 'personalDetails')
     if (!self && !hr) throw forbidden('Only the person themself and HR with the personal-details right change personal details')
     if (input.shareBirthday && !self) throw forbidden('Only the person themself agrees to share their birthday')
-    const patch = { ...detailsPatch(input), ...(await identifierPatch(ctx, person, input)) }
+    const patch = { ...detailsPatch(input, await personDay(ctx, person.id)), ...(await identifierPatch(ctx, person, input)) }
     if (self && !hr) {
       const mode = await selfModeOf(ctx, person.id, 'personalDetails')
       if (mode === 'hr') throw forbidden('HR changes your personal details; ask HR')
@@ -936,8 +938,8 @@ export const savePersonalDetails = defineAction(
 )
 
 /** The checked and normalised fields of a personal-details change; refuses what cannot be right. */
-function detailsPatch(input: Record<string, unknown> & { dateOfBirth?: string | null; privateEmail?: string | null; privatePhone?: string | null }): Record<string, unknown> {
-  if (input.dateOfBirth && (input.dateOfBirth > today() || input.dateOfBirth < '1900-01-01')) throw invalid('That date of birth cannot be right', ['dateOfBirth: between 1900-01-01 and today'])
+function detailsPatch(input: Record<string, unknown> & { dateOfBirth?: string | null; privateEmail?: string | null; privatePhone?: string | null }, today: string): Record<string, unknown> {
+  if (input.dateOfBirth && (input.dateOfBirth > today || input.dateOfBirth < '1900-01-01')) throw invalid('That date of birth cannot be right', ['dateOfBirth: between 1900-01-01 and today'])
   if (input.privateEmail && !EMAIL.test(input.privateEmail)) throw invalid('That is no email address', ['privateEmail: expected an address such as ada@example.com'])
   checkPhone('privatePhone', input.privatePhone)
   for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) {
@@ -1000,7 +1002,7 @@ export async function writeDetails(ctx: Ctx, person: Rec<'employees'>, given: Re
       country: value('privateCountry'),
     })
     for (const k of ADDRESS) delete patch[k]
-    if (validFrom <= today()) await applyPersonalChange(ctx, change)
+    if (validFrom <= (await personDay(ctx, person.id))) await applyPersonalChange(ctx, change)
   }
   if (!Object.keys(patch).length) return (await ctx.db.collection('personalDetails').get(current.id)) ?? current
   const saved = await ctx.db.collection('personalDetails').update(current.id, patch as Partial<Rec<'personalDetails'>>)
@@ -1158,7 +1160,8 @@ export const personOverview = defineAction(
       ? await Promise.all([listAll(ctx, 'orgAssignments', { employment: { in: ids.slice(0, 50) } }), listAll(ctx, 'workingTimes', { employment: { in: ids.slice(0, 50) } })])
       : [[], []]
     // The cost centre split of the entry each employment has today.
-    const nowIds = employments.map((e) => inEffect(assignments.filter((a) => a.employment === e.id), today())?.id).filter((x): x is string => Boolean(x))
+    const days = await daysOf(ctx)
+    const nowIds = employments.map((e) => inEffect(assignments.filter((a) => a.employment === e.id), days.of(e))?.id).filter((x): x is string => Boolean(x))
     const shares = nowIds.length ? await listAll(ctx, 'costShares', { assignment: { in: nowIds } }) : []
     const managerIds = [
       ...new Set([...employments.flatMap((e) => [e.manager, e.dottedLineManager]), ...assignments.flatMap((a) => [a.manager, a.dottedLineManager])].filter((m): m is string => Boolean(m))),
@@ -1180,7 +1183,7 @@ export const personOverview = defineAction(
     const [changes, notes] = await Promise.all([hr || self ? listAll(ctx, 'personalChanges', { employee: person.id }) : [], hr && canNotes ? listAll(ctx, 'notes', { employee: person.id }) : []])
     const canDelete = scope.all || employments.some((e) => hrOf(scope, e, 'deletion'))
     const payVisible = self || employments.some((e) => hrOf(scope, e, 'pay')) || (await someAsync(employments, (e) => managerSees(ctx, e)))
-    const payChanges = payVisible && ids.length ? payChangesOf(await listAll(ctx, 'payEntries', { employment: { in: ids.slice(0, 50) } })) : []
+    const payChanges = payVisible && ids.length ? payChangesOf(await listAll(ctx, 'payEntries', { employment: { in: ids.slice(0, 50) } }), (id) => days.of(employments.find((e) => e.id === id) ?? {})) : []
     const running = currentOf(employments.filter((e) => e.state !== 'left'))
     const directory = await listAll(ctx, 'directory')
     const card = (d: Rec<'directory'>) => ({ id: d.employee ?? null, name: d.name, jobTitle: d.jobTitle ?? null, account: d.account ?? null })
@@ -1204,7 +1207,7 @@ export const personOverview = defineAction(
             .sort((a, b) => b.validFrom.localeCompare(a.validFrom))
             .map((a) => ({ ...a, ...named(a) })),
           workingTimes: times.filter((w) => w.employment === e.id).sort((a, b) => b.validFrom.localeCompare(a.validFrom)),
-          costShares: shares.filter((c) => c.assignment === inEffect(assignments.filter((a) => a.employment === e.id), today())?.id).map((c) => ({ code: c.code, share: c.share })),
+          costShares: shares.filter((c) => c.assignment === inEffect(assignments.filter((a) => a.employment === e.id), days.of(e))?.id).map((c) => ({ code: c.code, share: c.share })),
           hr: hrOf(scope, e),
           exits: hrOf(scope, e, 'exits'),
           warnings: hrOf(scope, e) && e.state !== 'left' ? fixedTermWarnings(e, employments) : [],
@@ -1225,10 +1228,10 @@ export const personOverview = defineAction(
 )
 
 /** Base pay changes that took effect, for the timeline: the day, the change in percent where it compares, and the reason. */
-function payChangesOf(entries: readonly Rec<'payEntries'>[]): { date: string; percent: number | null; reason: string | null }[] {
+function payChangesOf(entries: readonly Rec<'payEntries'>[], dayOf: (employment: string | null | undefined) => string): { date: string; percent: number | null; reason: string | null }[] {
   const out: { date: string; percent: number | null; reason: string | null }[] = []
-  const day = today()
   for (const id of new Set(entries.map((x) => x.employment))) {
+    const day = dayOf(id)
     const mine = entries.filter((x) => x.employment === id).sort((a, b) => a.validFrom.localeCompare(b.validFrom))
     mine.forEach((x, i) => {
       if (i && x.validFrom <= day) out.push({ date: x.validFrom, percent: changePercent(mine[i - 1]!, x), reason: x.reason ?? null })

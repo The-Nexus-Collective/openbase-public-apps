@@ -4,10 +4,10 @@ import { Button, Checkbox, Dialog, EmptyState, Form, Page, PeopleField, Select, 
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { useToday } from '../day'
 import { Table } from '../table'
 
 type Policy = RecordOf<(typeof app)['collections']['policies']>
-const todayIso = () => new Date().toISOString().slice(0, 10)
 const NUMBERS = ['editDays', 'splitHours', 'coveredHours', 'lowerCap', 'upperCap', 'timeOffFactor'] as const
 const SWITCHES = ['clock', 'timesheet', 'account', 'managersCorrect', 'countDeficits', 'weekly'] as const
 
@@ -59,7 +59,9 @@ function AssignDialog({ policies, onClose }: { policies: Policy[]; onClose: () =
   const assign = useAction(app, 'assignPolicy')
   const [policy, setPolicy] = useState(policies[0]?.id ?? '')
   const [people, setPeople] = useState<string[]>([])
-  const [from, setFrom] = useState(todayIso())
+  const day = useToday('company')
+  const [picked, setFrom] = useState<string | null>(null)
+  const from = picked ?? day
   const [to, setTo] = useState('')
   async function submit() {
     if (await attempt(t, () => assign.run({ policy, people, from, ...(to ? { to } : {}) }))) onClose()
@@ -96,6 +98,7 @@ function AssignDialog({ policies, onClose }: { policies: Policy[]; onClose: () =
 /** HR's policies for groups inside a legal entity and who is assigned to them (§1, §3, §11). */
 export function PoliciesPage() {
   const { t, locale } = useT()
+  const day = useToday('company')
   const { admin } = useTimeAdmin()
   const [editing, setEditing] = useState<Policy | 'new' | null>(null)
   const [assigning, setAssigning] = useState(false)
@@ -151,7 +154,7 @@ export function PoliciesPage() {
             rows={assigned.map((a) => ({ id: a.id, person: a.person, policy: name.get(a.policy) ?? '', from: formatDate(a.from, locale), to: formatDate(a.to, locale) }))}
             rowActions={admin ? [{ id: 'end', label: t('endFlag'), icon: 'x' }] : []}
             onRowAction={(detail) => {
-              if (detail.actionId === 'end') void attempt(t, () => end.run({ id: detail.rowId, to: todayIso() }))
+              if (detail.actionId === 'end') void attempt(t, () => end.run({ id: detail.rowId, to: day }))
             }}
           />
         )}

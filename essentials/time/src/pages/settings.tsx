@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Checkbox, Dialog, EmptyState, Form, Page, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { today } from '../../shared/day'
 import { SETTING_BASES, type SettingBasis } from '../../rules/core'
 import type { Settable } from '../../rules/time'
 import type { LegalEntity } from '../../shared/hr'
@@ -13,9 +14,8 @@ import { SettingsReaders } from './settings-readers'
 import { WeekConditions } from './conditions'
 import { Table } from '../table'
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
 
-type Entity = LegalEntity & { rules: 'reviewed' | 'not-reviewed' | 'no-rules' | 'no-country'; settable: Settable[] }
+type Entity = LegalEntity & { timeZone: string; rules: 'reviewed' | 'not-reviewed' | 'no-rules' | 'no-country'; settable: Settable[] }
 type Window = { from: string; to: string }
 type LawValue = number | boolean | string | Window
 
@@ -50,7 +50,7 @@ function LawField({ item, value, onChange }: { item: Settable; value: LawValue |
 function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; current: Settings; row: { values?: unknown; basis?: string | null; reference?: string | null } | undefined; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveSettings')
-  const [validFrom, setValidFrom] = useState(todayIso())
+  const [validFrom, setValidFrom] = useState(today(entity.timeZone))
   const [closeDay, setCloseDay] = useState(String(current.closeDay))
   const [editDays, setEditDays] = useState(String(current.editDays))
   const [splitHours, setSplitHours] = useState(String(current.splitHours))
@@ -132,8 +132,8 @@ export function SettingsPage() {
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', {}, { collections: ['settings'] })
   const { items: rows } = useCollection(app, 'settings', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
   const entities = listed.data?.items ?? []
-  const day = todayIso()
   const table = entities.map((e) => {
+    const day = today(e.timeZone)
     const s = settingsOn(rows, e.ref, day)
     const since = rows.filter((r) => r.legalEntity === e.ref && r.validFrom <= day).map((r) => r.validFrom).sort().pop()
     return {
@@ -178,8 +178,8 @@ export function SettingsPage() {
       {open && (
         <SettingsDialog
           entity={open}
-          current={settingsOn(rows, open.ref, day) ?? DEFAULTS}
-          row={rows.filter((r) => r.legalEntity === open.ref && r.validFrom <= day).sort((a, b) => (a.validFrom < b.validFrom ? 1 : -1))[0]}
+          current={settingsOn(rows, open.ref, today(open.timeZone)) ?? DEFAULTS}
+          row={rows.filter((r) => r.legalEntity === open.ref && r.validFrom <= today(open.timeZone)).sort((a, b) => (a.validFrom < b.validFrom ? 1 : -1))[0]}
           onClose={() => setEditing(null)}
         />
       )}

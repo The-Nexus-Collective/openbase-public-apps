@@ -1,5 +1,6 @@
 import { addDays, leftAll, nextWorkingDay, type Anchors, type RunFacts } from '../engine'
 import type { Ctx } from './model'
+import { employmentDay } from './zones'
 
 /**
  * What Onboarding reads from HR Core (ADR 0007) through `ctx.formats`, as the
@@ -140,7 +141,8 @@ export async function workingDaysOf(ctx: Ctx, employment: string, start: string)
   return { firstWork: working ? (working.date as string) : nextWorkingDay(start, new Set(holidays)), holidays }
 }
 
-export async function hireOf(ctx: Ctx, ref: string, hiredOn: string): Promise<Hire | null> {
+/** The hire of an employment; `hiredOn` empty: today, in the person's zone. */
+export async function hireOf(ctx: Ctx, ref: string, hiredOn: string | null): Promise<Hire | null> {
   const employment = await employmentOf(ctx, ref)
   if (!employment?.employee) return null
   const employee = await employeeOf(ctx, employment.employee)
@@ -157,7 +159,7 @@ export async function hireOf(ctx: Ctx, ref: string, hiredOn: string): Promise<Hi
     employment,
     employee,
     facts: { legalEntity: employment.legalEntity, country: entity.country, relationship: employment.relationship, location: employment.location, team: employment.team },
-    anchors: { start, firstWork: work?.firstWork ?? null, hired: hiredOn },
+    anchors: { start, firstWork: work?.firstWork ?? null, hired: hiredOn ?? (await employmentDay(ctx, employment)) },
     holidays: work?.holidays ?? [],
     manager: manager?.account ?? null,
     dottedLineManager: dotted?.account ?? null,

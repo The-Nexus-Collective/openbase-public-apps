@@ -2,9 +2,11 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { blockingOpen, legalOpen, stepStatus, waitingFor, type Mail } from '../engine'
+import { localDay, type Zones } from '../shared/day'
 import { isHr, isPerson, listAll, notFound, type Ctx } from './model'
 import { formats, quietly } from './hr'
-import { stepsOf, toRunStep, today, type RunRec, type StepRec } from './runs'
+import { stepsOf, toRunStep, type RunRec, type StepRec } from './runs'
+import { zoneOfRun, zonesOf } from './zones'
 
 /** One step as screens show it: what the caller may do with it is decided again by the actions. */
 function stepView(s: StepRec, all: StepRec[], day: string) {
@@ -35,7 +37,8 @@ function stepView(s: StepRec, all: StepRec[], day: string) {
   }
 }
 
-function runView(r: RunRec) {
+/** A run as screens show it, with the zone its person's days count in. */
+function runView(r: RunRec, zones: Zones) {
   return {
     id: r.id,
     name: r.name ?? '',
@@ -59,6 +62,7 @@ function runView(r: RunRec) {
     values: r.values ?? {},
     reason: r.reason ?? null,
     closedAt: r.closedAt ?? null,
+    zone: zoneOfRun(zones, r),
   }
 }
 
@@ -78,16 +82,18 @@ export const listRuns = defineAction(
     if (input.template) where.template = input.template
     if (input.legalEntity) where.legalEntity = input.legalEntity
     const runs = (await listAll(ctx, 'runs', where)).filter((r) => !input.late || (r.late ?? 0) > 0)
-    const items = runs.map(runView).sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
+    const zones = await zonesOf(ctx)
+    const items = runs.map((r) => runView(r, zones)).sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
     return { items, hr: await isHr(ctx) }
   },
 )
 
 async function detail(ctx: Ctx, run: RunRec) {
   const steps = await stepsOf(ctx, run.id)
-  const day = today()
+  const zones = await zonesOf(ctx)
+  const day = localDay(zoneOfRun(zones, run))
   const all = steps.map(toRunStep)
-  return { run: runView(run), steps: steps.map((s) => stepView(s, steps, day)), blocking: blockingOpen(all), legal: legalOpen(all), readyToStart: blockingOpen(all).length === 0 }
+  return { run: runView(run, zones), steps: steps.map((s) => stepView(s, steps, day)), blocking: blockingOpen(all), legal: legalOpen(all), readyToStart: blockingOpen(all).length === 0 }
 }
 
 export const getRun = defineAction(
@@ -142,7 +148,10 @@ export const getStep = defineAction(
     const step = await ctx.db.collection('steps').get(input.step)
     if (!step) throw notFound('Step')
     const uploads = await ctx.db.collection('uploads').list({ where: { step: step.id }, limit: 100 })
-    return { step: stepView(step, await stepsOf(ctx, step.run), today()), uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null, filed: Boolean(u.filed) })) }
+    // A responsible person who may not read the run sees the step on the company's day.
+    const run = await ctx.db.collection('runs').get(step.run)
+    const day = localDay(zoneOfRun(await zonesOf(ctx), run ?? {}))
+    return { step: stepView(step, await stepsOf(ctx, step.run), day), uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null, filed: Boolean(u.filed) })) }
   },
 )
 
@@ -160,9 +169,12 @@ export const myTasks = defineAction(
     if (!isPerson(ctx)) return { steps: [], own: [] }
     const me = await ctx.access.me()
     const mine = (await listAll(ctx, 'steps', { state: 'open' })).filter((s) => (s.people ?? []).includes(ctx.user.id) || (s.teams ?? []).some((t) => (me.teams ?? []).includes(t)))
-    const day = today()
-    const steps = mine.map((s) => stepView(s, [], day)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'))
-    const own = (await listAll(ctx, 'runs', { person: ctx.user.id, state: 'open' })).map(runView)
+    const zones = await zonesOf(ctx)
+    // Each step counts on its person's day; a run the caller may not read, on the company's.
+    const days = new Map<string, string>()
+    for (const id of new Set(mine.map((s) => s.run))) days.set(id, localDay(zoneOfRun(zones, (await ctx.db.collection('runs').get(id)) ?? {})))
+    const steps = mine.map((s) => stepView(s, [], days.get(s.run) ?? localDay(zones.company))).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'))
+    const own = (await listAll(ctx, 'runs', { person: ctx.user.id, state: 'open' })).map((r) => runView(r, zones))
     return { steps, own }
   },
 )
@@ -191,7 +203,8 @@ export const exportRuns = defineAction(
   },
   async (input, ctx) => {
     const runs = await listAll(ctx, 'runs', input.state ? { state: input.state } : {})
-    const rows = [['name', 'start', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r); return [v.name, v.start, v.state, v.total, v.finished, v.late] })]
+    const zones = await zonesOf(ctx)
+    const rows = [['name', 'start', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r, zones); return [v.name, v.start, v.state, v.total, v.finished, v.late] })]
     // A file, not text in the answer: every run goes in, however many there are.
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: 'onboardings.csv', contentType: 'text/csv' }, new TextEncoder().encode(csvOf(rows)))
     const record = await ctx.db.collection('exports').insert({ file, rows: runs.length, requestedBy: ctx.user.id })

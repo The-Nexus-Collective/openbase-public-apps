@@ -4,7 +4,7 @@ import { Button, Dialog, Disclosure, EmptyState, Form, List, ListItem, Page, Sel
 import app from '../../openbase.app'
 import { companyDaysIn } from '../../shared/company-days'
 import { calendarOf, placeOf, type PublicHoliday } from '../../shared/holiday-calendar'
-import { attempt, formatDate, formatHours, useHr, type Rec } from '../hr'
+import { attempt, formatDate, formatHours, useCompanyDay, useHr, type Rec } from '../hr'
 import { useT } from '../i18n'
 
 type Places = { countries: { code: string; label: string; regions?: { code: string; name: string }[] }[] }
@@ -86,9 +86,10 @@ export function LocationsPage() {
   )
 }
 
-const EMPTY = { name: '', street: '', postalCode: '', city: '', country: 'DE', legalEntity: '', holidayCalendar: '', timeZone: 'Europe/Berlin', fullTimeHours: '', currency: '', latitude: '', longitude: '' }
+const EMPTY = { name: '', street: '', postalCode: '', city: '', country: 'DE', legalEntity: '', holidayCalendar: '', timeZone: '', fullTimeHours: '', currency: '', latitude: '', longitude: '' }
 
 function LocationDialog({ location, entities, onClose }: { location: Rec<'locations'> | 'new' | null; entities: readonly Rec<'legalEntities'>[]; onClose: () => void }) {
+  const today = useCompanyDay()
   const { t, locale } = useT()
   const save = useAction(app, 'saveLocation')
   const remove = useAction(app, 'deleteLocation')
@@ -105,7 +106,7 @@ function LocationDialog({ location, entities, onClose }: { location: Rec<'locati
       country: existing?.country ?? 'DE',
       legalEntity: existing?.legalEntity ?? '',
       holidayCalendar: existing?.holidayCalendar ?? '',
-      timeZone: existing?.timeZone ?? 'Europe/Berlin',
+      timeZone: existing?.timeZone ?? '',
       fullTimeHours: existing?.fullTimeHours ? String(existing.fullTimeHours) : '',
       currency: existing?.currency ?? '',
       latitude: existing?.latitude != null ? String(existing.latitude) : '',
@@ -115,7 +116,7 @@ function LocationDialog({ location, entities, onClose }: { location: Rec<'locati
     // Filled when another location is opened, not on every live update of the open one.
   }, [location === null ? null : (existing?.id ?? 'new')])
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
-  const year = new Date().getFullYear()
+  const year = Number(today.slice(0, 4))
   const holidays = useReadAction<{ holidays: PublicHoliday[] }>(app, 'publicHolidays', location && form.holidayCalendar ? { calendar: form.holidayCalendar, year } : null, { collections: [] })
   const country = form.country.trim().toUpperCase()
   const places = usePlaces([country])

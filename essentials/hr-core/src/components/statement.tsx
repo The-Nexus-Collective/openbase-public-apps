@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, List, ListItem, Skeleton, Stack, Text, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { attempt, todayLocal } from '../hr'
+import { attempt, usePersonDay } from '../hr'
 import { useT } from '../i18n'
 import { statementHtml, statementSections, statementTitle, type Statement } from '../statement'
 
@@ -15,6 +15,7 @@ type Category = { id: string; system: string | null; canAdd?: boolean }
  * into the personnel file, where the person confirms receiving it.
  */
 export function StatementDialog({ open, employment, employee, onClose }: { open: boolean; employment: string; employee: string; onClose: () => void }) {
+  const today = usePersonDay(employee)
   const { t, locale } = useT()
   const client = useClient(app)
   const { data, loading, error } = useReadAction<Statement>(app, 'essentialTerms', open ? { employment } : null, { collections: ['employments', 'workingTimes', 'payEntries', 'payComponents', 'legalEntities', 'locations'] })
@@ -23,7 +24,7 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
   const given = useAction(app, 'markStatementGiven')
   const [busy, setBusy] = useState(false)
   const contract = categories.data?.categories.find((c) => c.system === 'contract') ?? null
-  const fileName = (s: Statement) => `${statementTitle(s, t)} ${s.employee.name} ${todayLocal()}.html`.replace(/[\\/:*?"<>|]/g, '-')
+  const fileName = (s: Statement) => `${statementTitle(s, t)} ${s.employee.name} ${today}.html`.replace(/[\\/:*?"<>|]/g, '-')
   const blobOf = (s: Statement) => new Blob([statementHtml(s, t, locale)], { type: 'text/html;charset=utf-8' })
 
   async function save() {
@@ -39,7 +40,7 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
     setBusy(true)
     const ok = await attempt(async () => {
       const ref = await client.files.upload(blobOf(data), { collection: 'personnelDocuments', field: 'file', name: fileName(data) })
-      await addDocument.run({ employee, category: contract.id, title: statementTitle(data, t), date: todayLocal(), file: ref, acknowledge: true })
+      await addDocument.run({ employee, category: contract.id, title: statementTitle(data, t), date: today, file: ref, acknowledge: true })
       // Filed, the statement owed for changed terms or a request is given.
       await given.run({ employment })
     })

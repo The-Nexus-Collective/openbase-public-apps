@@ -5,13 +5,14 @@ import { sameDayRefusal } from '../shared/hr'
 import { APPROVAL_KINDS, HEALTH_FIELDS, IDENTIFIER_FIELDS, type ProposalReason } from '../shared/proposals'
 import { LABELS, PAY_PER, PAY_REASON_TEXT, TITLES, VALUES, fill, proposalLanguage, type ProposalLanguage } from '../shared/proposal-text'
 import { changePercent } from '../shared/pay'
-import { forbidden, hrOfPerson, hrScope, listAll, notFound, today, type Ctx, type Rec } from './model'
+import { forbidden, hrOfPerson, hrScope, listAll, notFound, type Ctx, type Rec } from './model'
 import { nameOf, orgDateIssue, planOrgChange, writeDetails } from './people'
 import { asApprovalsSees, selfModes } from './proposals'
 import { approvals, type Line, type Step } from './approvals'
 import { companyHr } from './reminders'
 import { writeWorkingTime } from './time'
 import { checkPayChange, writePay, type PayChange } from './pay'
+import { dayOf } from './zones'
 
 /** Approvals takes at most this many lines, sources and observers (approval@1). */
 const MAX_LINES = 20
@@ -164,7 +165,7 @@ export async function applyProposal(ctx: Ctx, p: Rec<'proposals'>, reason?: Prop
       const e = p.employment ? await ctx.db.collection('employments').get(p.employment) : null
       if (!e || e.state === 'left' || !p.validFrom) throw new Error('The employment has ended')
       const withOrg = p.area !== 'org' || Boolean((changes as OrgChanges).values)
-      const refusal = withOrg ? sameDayRefusal(await listAll(ctx, p.area === 'org' ? 'orgAssignments' : 'workingTimes', { employment: e.id }), p.validFrom, today()) : null
+      const refusal = withOrg ? sameDayRefusal(await listAll(ctx, p.area === 'org' ? 'orgAssignments' : 'workingTimes', { employment: e.id }), p.validFrom, await dayOf(ctx, e)) : null
       if (refusal) throw new Error(refusal)
       if (p.area === 'workingTime') {
         const template = typeof changes.template === 'string' ? await ctx.db.collection('workingTimeTemplates').get(changes.template) : null

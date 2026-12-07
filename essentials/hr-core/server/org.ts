@@ -16,6 +16,7 @@ import { payGrant } from './pay'
 import { coveredTeams, grantedApps, insertTeam, refreshCoveredTeams, refreshTeamHr } from './sync'
 import { checkCostCenter, conflict, existing, forbidden, invalid, isHr, listAll, notFound, patchOf, requireHr, trimmed, type Ctx, type Rec } from './model'
 import { healthGrant } from './payroll-details'
+import { refreshZones } from './zones'
 
 function checkCountry(country: string | null | undefined): string | null {
   const c = trimmed(country)?.toUpperCase() ?? null
@@ -137,7 +138,7 @@ export const saveLocation = defineAction(
       country: f.string({ maxLength: 2, label: 'Country', description: 'ISO code, e.g. DE.' }),
       legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'The company of the group running the location; null for a shared office.' }),
       holidayCalendar: f.string({ maxLength: HOLIDAY_CALENDAR_MAX, label: 'Public holidays', description: 'A country, DE, or a country and region, DE-BY.' }),
-      timeZone: f.string({ maxLength: 60, label: 'Time zone', description: 'IANA name, e.g. Europe/Berlin; default Europe/Berlin.' }),
+      timeZone: f.string({ maxLength: 60, label: 'Time zone', description: 'IANA name, e.g. Europe/Berlin; the days of the people working here count in it. Empty: the zone of the legal entity’s main location.' }),
       fullTimeHours: f.number({ min: 1, max: 80, label: 'Full time', description: 'Hours a week of a full-time job here, when it differs from the legal entity’s.' }),
       currency: f.string({ maxLength: 3, label: 'Currency', description: 'ISO 4217, e.g. CHF, when it differs from the legal entity’s; null to follow it.' }),
       latitude: f.number({ min: -90, max: 90, label: 'Latitude', description: 'e.g. 48.1374.' }),
@@ -183,7 +184,8 @@ export const saveLocation = defineAction(
     if (!current && !name) throw invalid('A location needs a name', ['name: required'])
     const saved = current
       ? await ctx.db.collection('locations').update(current.id, { ...values, ...(input.name !== undefined ? { name: name! } : {}) })
-      : await ctx.db.collection('locations').insert({ name: name!, ...values, timeZone: zone ?? 'Europe/Berlin' })
+      : await ctx.db.collection('locations').insert({ name: name!, ...values })
+    if (!current || zone !== undefined || input.legalEntity !== undefined) await refreshZones(ctx)
     if (calendar === 'DE-BY' && current?.holidayCalendar !== 'DE-BY') await addAssumptionDay(ctx, book, saved.id)
     return saved
   },
@@ -221,6 +223,7 @@ export const deleteLocation = defineAction(
       ctx.db.collection('companyDays').count({ location: l.id }),
     ])
     await ctx.db.collection('locations').delete(l.id)
+    await refreshZones(ctx)
     return { removed: l.id }
   },
 )
@@ -300,7 +303,9 @@ export const saveLegalEntity = defineAction(
     }
     const name = trimmed(input.name)
     if (!name) throw invalid('A legal entity needs a name', ['name: required'])
-    return ctx.db.collection('legalEntities').insert({ name, country: country ?? null, ...numbers })
+    const made = await ctx.db.collection('legalEntities').insert({ name, country: country ?? null, ...numbers })
+    await refreshZones(ctx)
+    return (await ctx.db.collection('legalEntities').get(made.id)) ?? made
   },
 )
 
@@ -318,6 +323,7 @@ export const deleteLegalEntity = defineAction(
     if (!l) throw notFound('Legal entity')
     await stillUsed(ctx, `The legal entity ${l.name}`, [ctx.db.collection('employments').count({ legalEntity: l.id }), ctx.db.collection('locations').count({ legalEntity: l.id })])
     await ctx.db.collection('legalEntities').delete(l.id)
+    await refreshZones(ctx)
     return { removed: l.id }
   },
 )

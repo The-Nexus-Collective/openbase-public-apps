@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useCollection, useMe } from '@openbase/app-sdk/react'
 import { Button, EmptyState, Heading, Page, Stack, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { addDays, workedMinutes } from '../../shared/time'
+import { addDays, monthBefore, workedMinutes } from '../../shared/time'
+import { useToday } from '../day'
 import { formatDate, formatHours, formatTime, useT, useTimeAdmin, weekStart } from '../i18n'
 import { WeekWarnings } from './warnings'
 import { WeeksToDecide } from './weeks'
@@ -10,13 +11,6 @@ import { Balances } from './account'
 import { MonthTable } from './months'
 import { Table } from '../table'
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
-const lastMonthOf = () => {
-  const d = new Date()
-  d.setUTCDate(1)
-  d.setUTCMonth(d.getUTCMonth() - 1)
-  return d.toISOString().slice(0, 7)
-}
 /** Matches no record: a manager without reports sees nothing. */
 const NOBODY = '00000000-0000-4000-8000-000000000000'
 
@@ -30,7 +24,9 @@ export function TeamPage() {
   const { access } = useMe(app)
   const { admin } = useTimeAdmin()
   const reports = (access?.reports ?? []).slice(0, 50)
-  const [week, setWeek] = useState(weekStart(todayIso()))
+  const day = useToday('company')
+  const [picked, setWeek] = useState<string | null>(null)
+  const week = picked ?? weekStart(day)
   const { items } = useCollection(app, 'entries', {
     where: { ...(admin ? {} : { person: { in: reports.length ? reports : [NOBODY] } }), workday: { gte: week, lte: addDays(week, 6) }, state: { in: ['confirmed', 'pending'] } },
     orderBy: { field: 'start', direction: 'asc' },
@@ -53,7 +49,7 @@ export function TeamPage() {
         {reports.length > 0 && (
           <Stack gap="sm">
             <Heading level={3}>{t('lastMonth')}</Heading>
-            <MonthTable people={reports} month={lastMonthOf()} admin={false} />
+            <MonthTable people={reports} month={monthBefore(day)} admin={false} />
           </Stack>
         )}
         <WeekWarnings people={admin ? null : reports} from={week} to={addDays(week, 6)} showPerson />

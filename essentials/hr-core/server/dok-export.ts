@@ -4,7 +4,8 @@ import app from '../openbase.app'
 import { COUNTRIES_WITH_PARTS, FILE_PARTS, type SystemCategory } from '../shared/documents'
 import { dokXml, kindOf } from '../shared/dok'
 import { fileHasParts, hrFor } from './documents'
-import { conflict, forbidden, hrOfPerson, listAll, notFound, requireAnyHr, today, type Ctx } from './model'
+import { conflict, forbidden, hrOfPerson, listAll, notFound, requireAnyHr, type Ctx } from './model'
+import { personDay } from './zones'
 
 const SELECTION = [...FILE_PARTS, 'records'] as const
 
@@ -55,7 +56,7 @@ export const dokExport = defineAction(
     const wanted = new Set<string>(input.parts?.length ? input.parts : SELECTION)
     const categories = new Map((await listAll(ctx, 'documentCategories')).map((c) => [c.id, c]))
     const docs = (await listAll(ctx, 'personnelDocuments', { employee: person.id })).filter((d) => wanted.has(d.part ?? 'records')).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
-    const exportedOn = today()
+    const exportedOn = await personDay(ctx, person.id)
     const employer = [polish.entity.name, polish.entity.legalForm].filter(Boolean).join(' ')
     const file = polish.employment.personnelNumber?.trim() || person.id
     const employee = { firstName: person.firstName, lastName: person.lastName, pesel, idDocument: pesel ? null : { type: idType!, number: idNumber! } }

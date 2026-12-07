@@ -4,10 +4,11 @@ import app from '../openbase.app'
 import { MONTH_FIGURES } from '../contract'
 import { addMonths } from '../rules/core'
 import { settingsOn } from '../shared/settings'
-import { localDay } from '../shared/time'
+import { today } from '../shared/day'
 import { settingsRows } from './entries'
 import { forbidden, invalid, isPayroll, notFound, requireTimeAdmin, scopesOf, type Ctx, type Rec } from './model'
 import { closeDue, type Totals } from './months'
+import { zonesOf } from './zones'
 
 type Month = Rec<'months'>
 type PayrollMonth = Rec<'payrollMonths'>
@@ -15,7 +16,6 @@ type Figures = Record<(typeof MONTH_FIGURES)[number], number | null> & { periodF
 
 const PAGE = 500
 const MAX_PAGES = 40
-const today = () => localDay(Date.now(), 'Europe/Berlin')
 const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 /** The hours of a closed month as `time-month@1` names them (T15); all empty while it is open. */
@@ -197,7 +197,7 @@ export const closedThrough = defineAction(
     if (ctx.user.app) {
       if (!(await readersNow(ctx)).includes(ctx.user.app.id)) throw forbidden('HR has not let this app read the months for payroll in HR Time')
     } else if (!(await isPayroll(ctx)) && !(await scopesOf(ctx)).has(legalEntity)) throw forbidden('Only HR reads the months for payroll')
-    const now = today()
+    const now = today((await zonesOf(ctx)).ofLegalEntity(legalEntity))
     const rows = await settingsRows(ctx, legalEntity)
     // The close day valid in the month after is the one the month closes on, as the morning close reads it.
     const closeDayOf = (month: string) => settingsOn(rows, legalEntity, addMonths(`${month}-01`, 1)).closeDay

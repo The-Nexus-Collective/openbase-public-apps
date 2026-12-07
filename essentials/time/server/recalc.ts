@@ -2,15 +2,15 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays, addMonths, lastOfMonth } from '../rules/core'
 import { text } from '../shared/hr'
-import { localDay } from '../shared/time'
+import { today } from '../shared/day'
 import { openOvertime } from './account'
 import { computeDays, reviewOwedDays } from './days'
 import { absentOf, contextOf, planOf } from './facts'
 import { reader, type Ctx, type Rec } from './model'
 import type { Totals } from './months'
+import { zoneOfEmployment, zonesOf } from './zones'
 
 const round = (n: number) => Math.round(n * 100) / 100
-const today = () => localDay(Date.now(), 'Europe/Berlin')
 
 /** How far back open time is computed again: the open months the close day can still reach. */
 const OPEN_DAYS = 45
@@ -86,12 +86,15 @@ export function driftOf(closed: Pick<Totals, 'target' | 'worked' | 'overtime'>, 
  * months HR sees what a change would alter, and reopens them if needed.
  */
 export const recompute = defineTrigger(app, { on: { schedule: 'daily', at: '04:30' }, as: 'app', description: 'Computes open days again for changes of working time, holidays and company days, lists what a change would alter in closed months (T14), and marks days off owed as given or overdue (G5, PL38).' }, async (_event, ctx) => {
-  const now = today()
-  const from = addDays(now, -OPEN_DAYS)
-  const recent = await ctx.db.collection('days').list({ where: { date: { gte: from } }, limit: 500 })
+  const now = today((await zonesOf(ctx)).company)
+  // One day of slack: a zone behind the company's may still be on the day before.
+  const recent = await ctx.db.collection('days').list({ where: { date: { gte: addDays(now, -OPEN_DAYS - 1) } }, limit: 500 })
   const jobs = new Map<string, { person: string; employment: string | null; legalEntity: string | null }>()
   for (const d of recent) jobs.set(`${d.person}:${d.employment ?? '-'}`, { person: d.person, employment: d.employment ?? null, legalEntity: d.legalEntity ?? null })
-  for (const j of jobs.values()) await computeDays(ctx, j.person, j.employment, j.legalEntity, from, addDays(now, -1))
+  for (const j of jobs.values()) {
+    const theirs = today(await zoneOfEmployment(ctx, j.employment, j.legalEntity))
+    await computeDays(ctx, j.person, j.employment, j.legalEntity, addDays(theirs, -OPEN_DAYS), addDays(theirs, -1))
+  }
   const closed = await ctx.db.collection('months').list({ where: { state: 'closed', month: { gte: addMonths(`${now.slice(0, 7)}-01`, -3).slice(0, 7) } }, limit: 200 })
   for (const m of closed) {
     const totals = (m.totals as Totals | null) ?? null

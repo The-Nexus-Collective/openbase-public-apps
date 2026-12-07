@@ -2,8 +2,10 @@ import { addDays, createSettings, type Facts, type Flag, type PlannedDay, type S
 import { timePackFor } from '../rules/registry'
 import type { TimePack } from '../rules/time'
 import { ageFlags, type AgeBand } from '../shared/age'
+import { today } from '../shared/day'
 import { quietly, text, type ContractReader } from '../shared/hr'
 import type { Ctx, Rec } from './model'
+import { zonesOf } from './zones'
 
 const KINDS = ['fixed', 'flexible', 'trust-based', 'shift'] as const
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
@@ -36,7 +38,8 @@ async function workingTimes(reader: ContractReader, employment: string): Promise
   })
 }
 
-export type Context = { facts: Facts; pack: TimePack; country: string | null }
+/** `zone` is the employment's: its location's, else its legal entity's, else the company's. */
+export type Context = { facts: Facts; pack: TimePack; country: string | null; zone: string }
 
 /**
  * What the pack needs about an employment: HR Core's facts, the flags HR set
@@ -47,11 +50,12 @@ export async function contextOf(ctx: Ctx, reader: ContractReader, person: string
   const entityRef = text(item?.legalEntity) ?? legalEntity
   const entity = entityRef ? await quietly(() => reader.get(entityRef), null) : null
   const country = text(entity?.country)?.toUpperCase() ?? null
+  const zone = (await zonesOf(ctx)).ofEmployment({ location: text(item?.location), legalEntity: entityRef })
   const [rows, flagRows, times, ages] = await Promise.all([
     entityRef ? ctx.db.collection('settings').list({ where: { legalEntity: entityRef }, limit: 500 }) : Promise.resolve([]),
     ctx.db.collection('flags').list({ where: { person }, limit: 200 }),
     employment ? workingTimes(reader, employment) : Promise.resolve([]),
-    employment ? ageBandsOf(ctx, employment) : Promise.resolve([]),
+    employment ? ageBandsOf(ctx, employment, today(zone)) : Promise.resolve([]),
   ])
   // HR's own flags stay: HR Core gives no bands while it has no date of birth (G13).
   const flags: Flag[] = [...flagRows.filter((f) => !f.employment || f.employment === employment).map((f) => ({ kind: f.kind, from: f.from, to: f.to ?? null })), ...ageFlags(ages)]
@@ -70,7 +74,7 @@ export async function contextOf(ctx: Ctx, reader: ContractReader, person: string
     previous: {},
     settings: createSettings(settingRows(rows)),
   }
-  return { facts, pack: timePackFor(country), country }
+  return { facts, pack: timePackFor(country), country, zone }
 }
 
 /**
@@ -102,10 +106,9 @@ export function retentionWith(pack: TimePack, facts: Facts, answer: { years: num
 }
 
 /** HR Core's age bands of an employment around today: the year Time computes in, from 300 days back to 65 ahead (`employment@1.ageBands`). */
-async function ageBandsOf(ctx: Ctx, employment: string): Promise<AgeBand[]> {
+async function ageBandsOf(ctx: Ctx, employment: string, on: string): Promise<AgeBand[]> {
   const formats = ctx.formats as unknown as { call(format: string, action: string, input: unknown): Promise<{ status: string; result?: unknown }> }
-  const today = new Date().toISOString().slice(0, 10)
-  const shift = (days: number) => new Date(Date.parse(`${today}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+  const shift = (days: number) => new Date(Date.parse(`${on}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
   const res = await quietly(() => formats.call('employment@1', 'ageBands', { employment, from: shift(-300), to: shift(65) }), { status: 'none' })
   const bands = res.status === 'ok' ? (res.result as { bands?: unknown })?.bands : null
   if (!Array.isArray(bands)) return []

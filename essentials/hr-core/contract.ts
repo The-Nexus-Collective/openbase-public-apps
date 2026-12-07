@@ -391,6 +391,11 @@ export const legalEntityContract: ContractDefinition = {
     postings: { type: 'list' },
     /** Where its people find the postings. */
     postingsUrl: { type: 'url' },
+    // Added while apps used legal-entity@1 in live (OPEN-209): the day of a person or of the company, where no location names one.
+    /** The IANA time zone its days are counted in: its main location's (the oldest of its locations with a time zone), else the default legal entity's. Empty when no location has one. */
+    timeZone: { type: 'string' },
+    /** The workspace's default legal entity (the oldest): hires without a legal entity go there, and its time zone counts the days that belong to no person and no other legal entity. */
+    isDefault: { type: 'boolean' },
   },
   actions: {},
 }

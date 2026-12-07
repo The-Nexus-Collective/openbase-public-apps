@@ -2,7 +2,8 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { workOf } from './hr'
 import { listAll, type Ctx } from './model'
-import { openReference, SUGGESTED, today } from './references'
+import { openReference, SUGGESTED } from './references'
+import { todayOfEmployment } from './zones'
 
 /**
  * A new manager is a legitimate reason for an interim reference (O26, Z5): when HR Core names another manager for
@@ -11,7 +12,7 @@ import { openReference, SUGGESTED, today } from './references'
 export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employment@1', event: 'changed' }, as: 'app', description: 'Suggests an interim reference when the manager changes' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
   const work = await workOf(ctx, event.ref)
-  if (!work || (work.end && work.end < today())) return
+  if (!work || (work.end && work.end < (await todayOfEmployment(ctx, work)))) return
   const rows = ctx.db.collection('managers')
   const [seen] = await rows.list({ where: { employment: work.employment }, limit: 1 })
   if (!seen) {

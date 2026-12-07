@@ -121,8 +121,8 @@ describe('retention and deletion', () => {
         }),
       },
     } as unknown as Ctx
-    expect(await dropErased(ctx, '2031-03-01')).toBe(0)
-    expect(await dropErased(ctx, '2031-03-02')).toBe(1)
+    expect(await dropErased(ctx, () => '2031-03-01')).toBe(0)
+    expect(await dropErased(ctx, () => '2031-03-02')).toBe(1)
     expect(rows.map((r) => r.id)).toEqual(['e2'])
   })
 

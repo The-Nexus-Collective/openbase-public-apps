@@ -553,6 +553,10 @@
     "callingApps": {
       "effect": "read",
       "description": "The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have."
+    },
+    "dayZones": {
+      "effect": "read",
+      "description": "The time zones days count in, as HR Core names them: the company’s, the caller’s own and those of the people asked for, so screens show the same day as the server."
     }
   },
   "contracts": {
@@ -571,6 +575,12 @@
       },
       "team@1": {
         "for": "the lead, co-lead and deputy lead of the subject’s team"
+      },
+      "legal-entity@1": {
+        "for": "the time zone of the legal entity of a person’s employment, and the company’s zone (the default legal entity’s), which count the days of delegations, steps, reminders and deadlines where no location names one"
+      },
+      "location@1": {
+        "for": "the time zone of the location of a person’s employment, which counts that person’s days: a delegation’s days are its approver’s, a request’s those of the person it is about"
       }
     }
   },
@@ -720,6 +730,16 @@
       "enforcedBy": [
         "request",
         "decide"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "Days count in the time zone of whom they belong to, as HR Core names it: a delegation’s in its approver’s, a request’s (the day a step starts, reminders, the deadline) in that of the person it is about; a person’s zone is their employment’s location’s, else its legal entity’s, else the default legal entity’s, and Europe/Berlin only when HR Core names none. Screens show the same day as the server.",
+      "enforcedBy": [
+        "saveDelegation",
+        "endDelegation",
+        "request",
+        "dayZones"
       ]
     }
   ],
@@ -1091,6 +1111,28 @@
       "given": "a decided request",
       "when": "a colleague who was never asked reads its trail",
       "then": "the colleague sees no entry of it, while an approval admin reads every entry"
+    },
+    {
+      "id": "S33",
+      "rule": "R19",
+      "covers": [
+        "dayZones",
+        "saveDelegation",
+        "endDelegation"
+      ],
+      "given": "HR Core with a default legal entity in Pago Pago and the member working at a location in Kiritimati, a day ahead of it",
+      "when": "the member asks for the day zones and sets a delegation without a first day, then ends it",
+      "then": "the company counts in Pago Pago and the member in Kiritimati; the delegation starts on the member’s today in Kiritimati and, not yet running there, is removed"
+    },
+    {
+      "id": "S34",
+      "rule": "R19",
+      "covers": [
+        "request"
+      ],
+      "given": "the same HR Core and a policy asking the manager",
+      "when": "the test app asks for an approval about the member",
+      "then": "the step starts on the member’s today in Kiritimati, not on the company’s"
     }
   ],
   "answers": {},

@@ -3,6 +3,7 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays } from '../shared/dates'
 import { invalid, listAll, requireAnyHr, requireHr, hrOfPerson, type Ctx, type Rec } from './model'
+import { zonesOf } from './zones'
 
 /**
  * The end of a person's Openbase access (ADR 0063, Q19): the start of the day
@@ -14,10 +15,9 @@ import { invalid, listAll, requireAnyHr, requireHr, hrOfPerson, type Ctx, type R
  */
 
 export const MAX_END_DELAY = 30
-const ZONE = 'Europe/Berlin'
 
-/** The instant a calendar day starts in the company's time zone. */
-export function startOfDayIn(date: string, timeZone = ZONE): string {
+/** The instant a calendar day starts in a time zone. */
+export function startOfDayIn(date: string, timeZone: string): string {
   const guess = new Date(`${date}T00:00:00Z`)
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(guess)
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value)
@@ -42,10 +42,14 @@ export async function endDelay(ctx: Ctx): Promise<number> {
   return s?.endDelayDays ?? 0
 }
 
-/** When the person's access should end, or null. */
+/** When the person's access should end, or null: the start of the day after, where their last employment counts its days. */
 export async function accessEndOf(ctx: Ctx, employee: string, delay?: number): Promise<string | null> {
-  const last = lastDayOf(await listAll(ctx, 'employments', { employee }))
-  return last ? startOfDayIn(addDays(last, 1 + (delay ?? (await endDelay(ctx))))) : null
+  const employments = await listAll(ctx, 'employments', { employee })
+  const last = lastDayOf(employments)
+  if (!last) return null
+  const ending = employments.find((e) => (e.exitDate ?? e.contractEndDate) === last) ?? employments[0]!
+  const zone = (await zonesOf(ctx)).ofEmployment(ending)
+  return startOfDayIn(addDays(last, 1 + (delay ?? (await endDelay(ctx)))), zone)
 }
 
 function notChosen(err: unknown): boolean {

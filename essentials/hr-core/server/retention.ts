@@ -4,7 +4,9 @@ import app from '../openbase.app'
 import { isGone } from '../shared/hr'
 import { DEFAULT_RETENTION_YEARS, holdEnd, polishFileYears, retentionOf } from '../shared/retention'
 import { reduceDocuments, removeAllDocuments } from './documents'
-import { conflict, forbidden, hasRight, hrOfPerson, listAll, notFound, requireAnyHr, requireHrOfPerson, today, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hasRight, hrOfPerson, listAll, notFound, requireAnyHr, requireHrOfPerson, type Ctx, type Rec } from './model'
+import type { PersonDay } from './zones'
+import { personDay } from './zones'
 
 const EXIT_DETAILS = ['exitType', 'noticeReceivedOn', 'exitReason', 'regretted'] as const
 
@@ -20,14 +22,15 @@ export async function dueOf(ctx: Ctx, person: Rec<'employees'>, entities: Map<st
   const years = Math.max(DEFAULT_RETENTION_YEARS, ...employments.map((e) => entities.get(e.legalEntity)?.retentionYears ?? DEFAULT_RETENTION_YEARS))
   // Poland keeps the whole file 10 or 50 years (PL32), whatever the legal entity's own period.
   const fileYears = Math.max(0, ...employments.filter((e) => entities.get(e.legalEntity)?.country === 'PL').map(polishFileYears))
-  const r = retentionOf(lastDay, today(), years, fileYears)
+  const today = await personDay(ctx, person.id)
+  const r = retentionOf(lastDay, today, years, fileYears)
   // Proceedings keep the whole file until they ended and the person was told (art. 94⁵ § 2 KP); nothing goes before.
   const holds = (await listAll(ctx, 'fileHolds', { employee: person.id })).map(holdEnd)
-  const held = holds.some((end) => end === null || end > today())
+  const held = holds.some((end) => end === null || end > today)
   const after = holds.filter((end): end is string => end !== null).sort().pop()
   const later = (d: string) => (after && after > d ? after : d)
   const dates = { reduceFrom: later(r.reduceFrom), deleteFrom: later(r.deleteFrom) }
-  const stage = held ? 'keep' : today() >= dates.deleteFrom ? 'delete' : today() >= dates.reduceFrom ? 'reduce' : 'keep'
+  const stage = held ? 'keep' : today >= dates.deleteFrom ? 'delete' : today >= dates.reduceFrom ? 'reduce' : 'keep'
   return { employee: person.id, name: `${person.firstName} ${person.lastName}`, lastDay, ...dates, stage, reducedOn: person.reducedOn ?? null, held, polish: fileYears > 0 }
 }
 
@@ -108,7 +111,7 @@ export const reducePerson = defineAction(
     for (const e of employments) {
       if (EXIT_DETAILS.some((k) => e[k] !== null && e[k] !== undefined)) await ctx.db.collection('employments').erase(e.id, { fields: [...EXIT_DETAILS] })
     }
-    await ctx.db.collection('employees').update(person.id, { ...personCleared, workEmail: null, displayName: null, account: null, managers: [], reducedOn: today() } as unknown as Partial<Rec<'employees'>>)
+    await ctx.db.collection('employees').update(person.id, { ...personCleared, workEmail: null, displayName: null, account: null, managers: [], reducedOn: await personDay(ctx, person.id) } as unknown as Partial<Rec<'employees'>>)
     // Last, so apps holding copies hear `employee@1` `reduced` only once the reduction is done.
     return person.state === 'reduced' ? ((await ctx.db.collection('employees').get(person.id)) ?? person) : ctx.db.collection('employees').transition(person.id, 'reduce')
   },
@@ -136,6 +139,7 @@ export const deletePerson = defineAction(
 
 /** Deletes a person and everything HR Core keeps about them. */
 export async function removeEverything(ctx: Ctx, employee: string): Promise<void> {
+  const erasedOn = await personDay(ctx, employee)
   // First, so a document HR marked to keep stops the deletion before anything is gone.
   await removeAllDocuments(ctx, employee)
   const employments = await listAll(ctx, 'employments', { employee })
@@ -157,15 +161,15 @@ export async function removeEverything(ctx: Ctx, employee: string): Promise<void
   // whom it named: the platform passes a contract event only for a record the app may read, and a deleted one it may not.
   const person = await ctx.db.collection('employees').get(employee)
   if (!person || person.state === 'erased') return
-  await ctx.db.collection('employees').update(employee, { title: null, displayName: null, workEmail: null, workPhone: null, account: null, accountInvite: null, accountGuest: null, managers: [], erasedOn: today() } as unknown as Partial<Rec<'employees'>>)
+  await ctx.db.collection('employees').update(employee, { title: null, displayName: null, workEmail: null, workPhone: null, account: null, accountInvite: null, accountGuest: null, managers: [], erasedOn } as unknown as Partial<Rec<'employees'>>)
   await ctx.db.collection('employees').transition(employee, 'erase')
 }
 
 /** Deletes the records erased before `day`: their apps have heard `erased` by then. */
-export async function dropErased(ctx: Ctx, day: string): Promise<number> {
+export async function dropErased(ctx: Ctx, dayOf: PersonDay): Promise<number> {
   let dropped = 0
   for (const p of await listAll(ctx, 'employees', { state: 'erased' })) {
-    if (p.erasedOn && p.erasedOn >= day) continue
+    if (p.erasedOn && p.erasedOn >= dayOf(p.id)) continue
     await ctx.db.collection('employees').delete(p.id)
     dropped++
   }

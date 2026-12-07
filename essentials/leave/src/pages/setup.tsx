@@ -4,8 +4,9 @@ import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section
 import app from '../../openbase.app'
 import { CATEGORIES } from '../../rules/leave'
 import { COLOURS, type TypeDef } from '../../shared/catalog'
+import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
-import { attempt, formatNumber, typeName, useAccess, useT } from '../i18n'
+import { attempt, formatNumber, typeName, useAccess, useT, useZones } from '../i18n'
 
 function NewType({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useT()
@@ -81,7 +82,9 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
   const [scope, setScope] = useState(policy?.employment ? 'person' : policy && policy.legalEntity !== '*' ? 'entity' : 'all')
   const [entity, setEntity] = useState(policy && policy.legalEntity !== '*' ? policy.legalEntity : '')
   const [person, setPerson] = useState(policy?.person ?? '')
-  const [fromYear, setFromYear] = useState(String(copy && policy ? policy.fromYear + 1 : (policy?.fromYear ?? new Date().getFullYear() + 1)))
+  const { company } = useZones()
+  const [chosenYear, setFromYear] = useState<string | null>(copy && policy ? String(policy.fromYear + 1) : policy ? String(policy.fromYear) : null)
+  const fromYear = chosenYear ?? String(Number(localDay(company).slice(0, 4)) + 1)
   const [extra, setExtra] = useState(policy?.extraDays != null ? String(policy.extraDays) : '')
   const [negative, setNegative] = useState(policy?.negativeDays != null ? String(policy.negativeDays) : '')
   const [expires, setExpires] = useState(policy?.contractualExpires ?? '')

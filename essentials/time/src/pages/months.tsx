@@ -3,6 +3,8 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Button, Checkbox, Dialog, EmptyState, FileLink, Form, Page, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
+import { today } from '../../shared/day'
+import { monthBefore } from '../../shared/time'
 import type { LegalEntity } from '../../shared/hr'
 import { attempt, useT, useTimeAdmin } from '../i18n'
 import { useHours } from './account'
@@ -11,13 +13,6 @@ import { Table } from '../table'
 type ReaderApp = { id: string; name: string; asks: boolean; allowed: boolean }
 
 type Totals = { target: number | null; worked: number; overtime: number; balance: number | null; paidOut: number; warnings: number }
-
-const lastMonth = () => {
-  const d = new Date()
-  d.setUTCDate(1)
-  d.setUTCMonth(d.getUTCMonth() - 1)
-  return d.toISOString().slice(0, 7)
-}
 
 /** A month's totals per person: HR's view with close, reopen and export (T3, T15); a manager's of their reports (T18). */
 export function MonthTable({ people, month, admin }: { people: string[] | null; month: string; admin: boolean }) {
@@ -86,12 +81,13 @@ export function MonthTable({ people, month, admin }: { people: string[] | null; 
 export function MonthsPage() {
   const { t } = useT()
   const { admin } = useTimeAdmin()
-  const [month, setMonth] = useState(lastMonth())
+  const [picked, setMonth] = useState<string | null>(null)
   const [entity, setEntity] = useState('')
   const run = useAction(app, 'exportMonth')
-  const listed = useReadAction<{ items: LegalEntity[] }>(app, 'legalEntityList', {}, { collections: ['settings'] })
+  const listed = useReadAction<{ items: (LegalEntity & { timeZone: string })[] }>(app, 'legalEntityList', {}, { collections: ['settings'] })
   const entities = listed.data?.items ?? []
   const chosen = entity || entities[0]?.ref || ''
+  const month = picked ?? monthBefore(today(entities.find((e) => e.ref === chosen)?.timeZone))
   const allow = useAction(app, 'allowMonthReader')
   const readers = useReadAction<{ items: ReaderApp[] }>(app, 'monthReaderApps', admin ? {} : null, { collections: ['connections'] })
   const offered = (readers.data?.items ?? []).filter((a) => a.asks || a.allowed)

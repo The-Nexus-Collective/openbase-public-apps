@@ -7,7 +7,8 @@ import { addDays } from '../shared/dates'
 import { kindFits } from '../shared/dok'
 import { afterPolishFile, holdEnd, polishFileYears } from '../shared/retention'
 import { companyHr, dateIn, type Lang } from './reminders'
-import { conflict, forbidden, hasRight, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, requireHr, teamMembers, today, type Ctx, type HrScope, type Rec } from './model'
+import { conflict, forbidden, hasRight, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, requireHr, teamMembers, type Ctx, type HrScope, type Rec } from './model'
+import { personDay, personDaysOf, type PersonDay } from './zones'
 
 export type Category = Rec<'documentCategories'>
 type Doc = Rec<'personnelDocuments'>
@@ -136,7 +137,7 @@ function checkedKind(kind: string | null | undefined, part: FilePart | null): st
 
 /** Whether proceedings hold the person's file today: one still open, or its person not told yet, or its end not reached. */
 async function heldFile(ctx: Ctx, employee: string): Promise<boolean> {
-  const day = today()
+  const day = await personDay(ctx, employee)
   return (await listAll(ctx, 'fileHolds', { employee })).some((h) => {
     const end = holdEnd(h)
     return end === null || end > day
@@ -402,7 +403,7 @@ export async function fileDocument(
 ): Promise<Doc> {
   const title = input.title.trim()
   if (!title) throw invalid('A document needs a title', ['title: required'])
-  const date = input.date ?? today()
+  const date = input.date ?? (await personDay(ctx, person.id))
   if (input.validUntil && input.validUntil < date) throw invalid('A document cannot expire before its own date', ['validUntil: on or after date'])
   const { bytes } = await ctx.files.read(input.file.id)
   const sha256 = hex(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))
@@ -565,7 +566,7 @@ export const documentList = defineAction(
     if (input.toReview) where.source = 'person'
     const q = input.query?.trim().toLowerCase()
     const all = await listAll(ctx, 'personnelDocuments', where as never)
-    const expiring = input.expiring ? await expiringIds(ctx, all, today()) : null
+    const expiring = input.expiring ? await expiringIds(ctx, all, await personDaysOf(ctx)) : null
     const docs = all
       .filter((d) => (!q || d.title.toLowerCase().includes(q)) && (!input.from || d.date >= input.from) && (!input.until || d.date <= input.until) && (!input.unconfirmed || !d.acknowledgedAt) && (!input.toReview || !d.reviewedAt) && (!expiring || expiring.has(d.id)))
       .sort((a, b) => (expiring ? String(a.validUntil).localeCompare(String(b.validUntil)) : 0) || b.date.localeCompare(a.date) || String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))
@@ -637,7 +638,7 @@ function renewed(doc: Doc, others: readonly Doc[]): boolean {
 }
 
 /** Ids of documents with a valid-until date inside their category's notice period or past it, not renewed, of people still here. */
-async function expiringIds(ctx: Ctx, docs: readonly Doc[], day: string): Promise<Set<string>> {
+async function expiringIds(ctx: Ctx, docs: readonly Doc[], dayOf: PersonDay): Promise<Set<string>> {
   const dated = docs.filter((d) => d.validUntil)
   if (!dated.length) return new Set()
   const categories = new Map((await listAll(ctx, 'documentCategories')).map((c) => [c.id, c]))
@@ -646,7 +647,7 @@ async function expiringIds(ctx: Ctx, docs: readonly Doc[], day: string): Promise
   for (const d of dated) {
     const c = categories.get(d.category)
     if (!c || renewed(d, siblings)) continue
-    if (expiryNotices(String(d.validUntil), settingsOf(c).expiryNoticeDays).before <= day) out.add(d.id)
+    if (expiryNotices(String(d.validUntil), settingsOf(c).expiryNoticeDays).before <= dayOf(d.employee)) out.add(d.id)
   }
   return out
 }
@@ -659,7 +660,7 @@ async function expiringIds(ctx: Ctx, docs: readonly Doc[], day: string): Promise
  * not for a document a later one of the same category renewed, nor for people
  * who left.
  */
-export async function sendDocumentExpiry(ctx: Ctx, day: string): Promise<number> {
+export async function sendDocumentExpiry(ctx: Ctx, dayOf: PersonDay): Promise<number> {
   const docs = (await listAll(ctx, 'personnelDocuments')).filter((d) => d.validUntil)
   if (!docs.length) return 0
   const categories = new Map((await listAll(ctx, 'documentCategories')).map((c) => [c.id, c]))
@@ -670,6 +671,7 @@ export async function sendDocumentExpiry(ctx: Ctx, day: string): Promise<number>
     if (!c || renewed(d, docs)) continue
     const validUntil = String(d.validUntil)
     const when = expiryNotices(validUntil, settingsOf(c).expiryNoticeDays)
+    const day = dayOf(d.employee)
     const kind = ([['after', when.after], ['before', when.before]] as const).find(([, on]) => on <= day && day <= addDays(on, 6))?.[0]
     if (!kind) continue
     if (kind === 'before' && day >= when.after) continue
@@ -698,7 +700,7 @@ export async function sendDocumentExpiry(ctx: Ctx, day: string): Promise<number>
 async function dueDocuments(ctx: Ctx, scope: HrScope): Promise<{ doc: Doc; deleteFrom: string; name: string }[]> {
   const categories = (await listAll(ctx, 'documentCategories')).filter((c) => c.retentionYears !== null && c.retentionYears !== undefined)
   if (!categories.length) return []
-  const day = today()
+  const dayOf = await personDaysOf(ctx)
   const out: { doc: Doc; deleteFrom: string; name: string }[] = []
   const people = new Map<string, { person: Rec<'employees'>; lastDay: string | null; until: string | null; allowed: boolean; held: boolean }>()
   for (const c of categories) {
@@ -714,7 +716,7 @@ async function dueDocuments(ctx: Ctx, scope: HrScope): Promise<{ doc: Doc; delet
       }
       if (!p.allowed || p.held) continue
       const deleteFrom = notBefore(documentDeleteFrom(settingsOf(c), d.date, p.lastDay), p.until)
-      if (deleteFrom && deleteFrom <= day) out.push({ doc: d, deleteFrom, name: `${p.person.firstName} ${p.person.lastName}` })
+      if (deleteFrom && deleteFrom <= dayOf(d.employee)) out.push({ doc: d, deleteFrom, name: `${p.person.firstName} ${p.person.lastName}` })
     }
   }
   return out.sort((a, b) => a.deleteFrom.localeCompare(b.deleteFrom))
@@ -836,7 +838,7 @@ export async function reduceDocuments(ctx: Ctx, person: Rec<'employees'>): Promi
   const categories = new Map((await listAll(ctx, 'documentCategories')).map((c) => [c.id, c]))
   const lastDay = await lastDayOf(ctx, person)
   const until = await polishFileUntil(ctx, person, lastDay)
-  const day = today()
+  const day = await personDay(ctx, person.id)
   // A Polish file loses nothing before its period has passed (PL32), nor while proceedings hold it.
   if ((until && until > day) || (await heldFile(ctx, person.id))) return
   for (const d of await listAll(ctx, 'personnelDocuments', { employee: person.id })) {

@@ -10,8 +10,7 @@ import type { PayrollPack } from '../rules/payroll'
 import { payrollPackFor } from '../rules/registry'
 import { canPayroll, forbidden, invalid, notFound, reader, requireAdmin, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
 import { fileIntoPersonnelFile, proofTitle } from './personnel-file'
-
-export const today = () => new Date().toISOString().slice(0, 10)
+import { todayOfEmployment, todayOfLegalEntity, zonesOf } from './zones'
 
 /** An employment with what Payroll data needs around it: the person, the legal entity and its country pack. */
 export type Subject = { employment: Employment; employee: Employee | null; entity: LegalEntity; pack: PayrollPack }
@@ -105,6 +104,7 @@ export function checkChange(s: Subject, area: string, validFrom: string, values:
 
 /** What the screens get for one employment: the fields of its country, the values in force per area and their history. */
 async function viewOf(ctx: Ctx, s: Subject, on: string, withHistory: boolean) {
+  const timeZone = (await zonesOf(ctx)).ofEmployment(s.employment)
   const rows = await rowsOf(ctx, s.employment.ref)
   const areas = AREAS.filter((a) => fieldsOf(s.pack, a).length).map((area) => {
     const now = valuesOn(rows, area, on)
@@ -137,6 +137,7 @@ async function viewOf(ctx: Ctx, s: Subject, on: string, withHistory: boolean) {
     employment: { ref: s.employment.ref, personnelNumber: s.employment.personnelNumber, relationship: s.employment.relationship, startDate: s.employment.startDate, exitDate: s.employment.exitDate },
     person: { ref: s.employee?.ref ?? null, name: s.employee?.name ?? '', account: s.employee?.account ?? null },
     legalEntity: { ref: s.entity.ref, name: s.entity.name, country: s.entity.country },
+    timeZone,
     areas,
     missing: missingOf(s.pack, rows, on),
     proposals: open,
@@ -157,7 +158,7 @@ export const masterData = defineAction(
   async (input, ctx) => {
     const s = await subjectOf(ctx, input.employment)
     await requireSelfOrPayroll(ctx, s)
-    return { data: await viewOf(ctx, s, input.on ?? today(), await canPayroll(ctx, s.entity.ref)) }
+    return { data: await viewOf(ctx, s, input.on ?? (await todayOfEmployment(ctx, s.employment)), await canPayroll(ctx, s.entity.ref)) }
   },
 )
 
@@ -183,7 +184,7 @@ export const saveMasterData = defineAction(
     await requirePayrollFor(ctx, s.entity.ref)
     const change = checkChange(s, input.area, input.validFrom, input.values, false)
     const row = await writeArea(ctx, s, input.area, input.validFrom, change, { source: 'hr', note: input.note ?? null, document: input.document })
-    return { id: row.id, missing: missingOf(s.pack, await rowsOf(ctx, s.employment.ref), today()) }
+    return { id: row.id, missing: missingOf(s.pack, await rowsOf(ctx, s.employment.ref), await todayOfEmployment(ctx, s.employment)) }
   },
 )
 
@@ -200,7 +201,7 @@ export const payrollPeople = defineAction(
   },
   async (input, ctx) => {
     await requirePayrollFor(ctx, input.legalEntity)
-    const on = input.on ?? today()
+    const on = input.on ?? (await todayOfLegalEntity(ctx, input.legalEntity))
     const entity = await legalEntityByRef(ctx, input.legalEntity)
     if (!entity) throw notFound('Legal entity')
     const pack = payrollPackFor(entity.country)
@@ -251,7 +252,7 @@ export const myPayrollData = defineAction(
       if (!entity) continue
       const s: Subject = { employment: e, employee: await employeeOf(reader(ctx), e.employee), entity, pack: payrollPackFor(entity.country) }
       if (!isSelf(ctx, s)) continue
-      items.push(await viewOf(ctx, s, today(), false))
+      items.push(await viewOf(ctx, s, await todayOfEmployment(ctx, e), false))
     }
     return { items }
   },

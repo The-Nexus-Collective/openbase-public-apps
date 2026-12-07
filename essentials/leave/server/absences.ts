@@ -11,7 +11,8 @@ import { strings, type Key } from '../shared/strings'
 import { accountLines, policyIn, shortfall, stateOf, syncAccount } from './account'
 import { runDuties } from './duties'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, payrollChildren, plannedDays, type Employment } from './hr'
-import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
+import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
+import { dayOf } from './zones'
 
 const OPEN = ['requested', 'approved'] as const
 
@@ -175,6 +176,14 @@ export type AbsenceInput = {
 /** How far ahead an open-ended absence runs until its last day is known. */
 export const OPEN_AHEAD_DAYS = 6
 
+/** The provisional last day of an open-ended absence: OPEN_AHEAD_DAYS past its first day or the person's today, whichever is later. */
+async function openEndOf(ctx: Ctx, input: { startDate: Day; endDate?: Day | null; person?: string | null; employment?: string | null }): Promise<Day> {
+  const list = await employmentsOf(ctx, input.person ?? ctx.user.id)
+  const employment = (input.employment ? list.find((e) => e.ref === input.employment) : null) ?? employmentOn(list, input.startDate)
+  const today = await dayOf(ctx, employment)
+  return maxDay(input.endDate ?? input.startDate, addDays(maxDay(input.startDate, today), OPEN_AHEAD_DAYS))
+}
+
 /**
  * Checks an absence by every rule and answers what to insert, reading only: the request action and the import's
  * dry run share it (ADR 0014), so both refuse the same.
@@ -299,7 +308,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
         warning = 'over-limit'
       }
     }
-    if (type.askAheadDays && !hr && input.startDate < addDays(today(), type.askAheadDays)) throw conflict(`Ask for this type ${type.askAheadDays} days ahead`, [`startDate: ${addDays(today(), type.askAheadDays)} or later`])
+    if (type.askAheadDays && !hr && input.startDate < addDays(state.today, type.askAheadDays)) throw conflict(`Ask for this type ${type.askAheadDays} days ahead`, [`startDate: ${addDays(state.today, type.askAheadDays)} or later`])
     // PL8: a part of a day only while less than a full day is left.
     if (state.unit.unit === 'hours' && state.unit.partDays === 'below-one-day' && half !== 'none' && type.counts === 'annual' && accountLines(state).available >= state.unit.hoursPerDay) {
       throw invalid('Leave is taken in whole days while a full day is left', ['half: none'])
@@ -363,7 +372,7 @@ export const requestAbsence = defineAction(
   },
   async (input, ctx) => {
     if (!input.endDate && !input.openEnd) throw invalid('The absence needs a last day, or an open end', ['endDate'])
-    const endDate = input.openEnd ? maxDay(input.endDate ?? input.startDate, addDays(maxDay(input.startDate, today()), OPEN_AHEAD_DAYS)) : input.endDate!
+    const endDate = input.openEnd ? await openEndOf(ctx, input) : input.endDate!
     const { data, amount, unit, warning } = await prepareAbsence({ ...input, endDate }, ctx)
     const made = await ctx.db.collection('absences').insert(data)
     return { id: made.id, state: made.state, amount, unit, warning }
@@ -465,7 +474,7 @@ export const editAbsence = defineAction(
     if (a.state !== 'requested') throw conflict('Only a request not decided yet is edited; cancel an approved absence and ask again')
     if (a.person !== ctx.user.id && a.bookedBy !== ctx.user.id && !(await isHr(ctx))) throw forbidden('The person who asked, or HR for leave, edits a request')
     if (!input.endDate && !input.openEnd) throw invalid('The absence needs a last day, or an open end', ['endDate'])
-    const endDate = input.openEnd ? maxDay(input.endDate ?? input.startDate, addDays(maxDay(input.startDate, today()), OPEN_AHEAD_DAYS)) : input.endDate!
+    const endDate = input.openEnd ? await openEndOf(ctx, { ...input, person: a.person, employment: a.employment }) : input.endDate!
     const { data, amount, unit, warning } = await prepareAbsence({ ...input, endDate, person: a.person, employment: a.employment, replaces: a.id }, ctx)
     const { person: _p, employment: _e, bookedBy: _b, state: _s, ...changes } = data
     const saved = await changeRequest(ctx, a, changes)

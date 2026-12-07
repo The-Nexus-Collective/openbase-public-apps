@@ -39,8 +39,8 @@ export function dateOf(year: number, month: number, day: number): string {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-/** Today in a time zone; the daily schedule runs in Europe/Berlin, so that is the default. */
-export function todayIn(timeZone = 'Europe/Berlin', now: Date = new Date()): string {
+/** The day `now` falls on in a time zone (shared/zones.ts says which). */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
   try {
     const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
     const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''

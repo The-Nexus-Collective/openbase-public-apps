@@ -4,8 +4,10 @@ import app from '../openbase.app'
 import { isGone } from '../shared/hr'
 import { PRIVATE_DATES, REMINDER_DATES, YEARLY_DATES, dueOccurrence, nextOccurrence, type Occurrence, type ReminderDate } from '../shared/reminders'
 import { addDays } from '../shared/dates'
-import { forbidden, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, today, trimmed, type Ctx, type HrScope, type Rec } from './model'
+import { forbidden, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, trimmed, type Ctx, type HrScope, type Rec } from './model'
 import { currentOf, nameOf } from './people'
+import type { PersonDay } from './zones'
+import { companyDay, personDay } from './zones'
 
 const MAX_PEOPLE = 20
 
@@ -97,7 +99,7 @@ export const saveReminder = defineAction(
       toManager,
       toPerson,
       people,
-      doneOn: input.done === undefined ? (old?.doneOn ?? null) : input.done ? today() : null,
+      doneOn: input.done === undefined ? (old?.doneOn ?? null) : input.done ? (employee ? await personDay(ctx, employee) : await companyDay(ctx)) : null,
       hr: await readersOf(ctx, employee, about),
     }
     return old ? ctx.db.collection('reminders').update(old.id, values) : ctx.db.collection('reminders').insert({ employee, ...values })
@@ -191,7 +193,6 @@ export const listReminders = defineAction(
   },
   async (input, ctx) => {
     const scope = await requireAnyHr(ctx)
-    const day = today()
     if (!input.employee) {
       if (!scope.all) throw forbidden('Only HR of the whole company sees the reminders for everyone')
       const rules = (await listAll(ctx, 'reminders', { employee: null })).map((r) => rowOf(r, null))
@@ -201,6 +202,7 @@ export const listReminders = defineAction(
     if (!person || !(await hrOfPerson(ctx, scope, person.id))) throw notFound('Person')
     const privateOk = await hrOfPerson(ctx, scope, person.id, 'personalDetails')
     const employments = await listAll(ctx, 'employments', { employee: person.id })
+    const day = await personDay(ctx, person.id)
     const current = currentOf(employments)
     const [details] = privateOk ? await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 }) : []
     const sources: Sources = { person, current, details: details ?? null }
@@ -284,7 +286,7 @@ export async function companyHr(ctx: Ctx): Promise<string[]> {
  * person; a birthday also the manager and named people once the person shares
  * it, a work permit never.
  */
-export async function sendHrReminders(ctx: Ctx, day: string): Promise<number> {
+export async function sendHrReminders(ctx: Ctx, dayOf: PersonDay): Promise<number> {
   const open = (await listAll(ctx, 'reminders')).filter((r) => !r.doneOn)
   if (!open.length) return 0
   const people = (await listAll(ctx, 'employees')).filter((p) => !isGone(p.state))
@@ -302,7 +304,7 @@ export async function sendHrReminders(ctx: Ctx, day: string): Promise<number> {
       const current = currentOf(employments.filter((e) => e.employee === person.id))
       if (!current || current.state === 'left') continue
       const d = details.get(person.id) ?? null
-      const occ = dueOccurrence(occurrenceInput(r, baseOf(r, { person, current, details: d })), day)
+      const occ = dueOccurrence(occurrenceInput(r, baseOf(r, { person, current, details: d })), dayOf(person.id))
       if (!occ) continue
       if (about === 'field' && !fields.has(r.field ?? '')) continue
       const shared = about === 'birthday' && Boolean(d?.shareBirthday)

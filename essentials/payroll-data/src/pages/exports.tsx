@@ -3,18 +3,15 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Button, Card, Checkbox, EmptyState, FileLink, Form, Heading, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
+import { addMonths, firstOfMonth } from '../../rules/core/dates'
+import { localDay } from '../../shared/day'
 import { MAPPING_TABLES, READABLE_PARTS, type MappingTable, type ReadablePart } from '../../shared/exports'
 import { EXPORT_KINDS } from '../../shared/settings'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, useRoles, useT } from '../i18n'
 import type { Entity } from './home'
 
-const lastMonth = () => {
-  const d = new Date()
-  d.setUTCDate(1)
-  d.setUTCMonth(d.getUTCMonth() - 1)
-  return d.toISOString().slice(0, 7)
-}
+const lastMonth = (timeZone: string | undefined) => addMonths(firstOfMonth(localDay(timeZone)), -1).slice(0, 7)
 
 function Mappings({ entity }: { entity: Entity }) {
   const { t } = useT()
@@ -64,7 +61,7 @@ function Parts({ entity }: { entity: Entity }) {
   const [parts, setParts] = useState<ReadablePart[]>([...READABLE_PARTS])
   return (
     <Card>
-      <Form onSubmit={() => void attempt(t, () => save.run({ legalEntity: entity.ref, validFrom: new Date().toISOString().slice(0, 10), parts }))}>
+      <Form onSubmit={() => void attempt(t, () => save.run({ legalEntity: entity.ref, validFrom: localDay(entity.timeZone), parts }))}>
         <Heading level={3}>{t('readableParts')}</Heading>
         <Text tone="muted">{t('readablePartsHint')}</Text>
         {READABLE_PARTS.map((p) => (
@@ -84,10 +81,11 @@ export function ExportsPage() {
   const { payroll, admin, advisorOf } = useRoles()
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   // An advisor, also a guest, does not read HR Core: their legal entities come from the teams naming them.
-  const entities = { data: { items: payroll ? (listed.data?.items ?? []) : advisorOf.map((a) => ({ ref: a.legalEntity, name: a.name, country: a.country, rules: 'no-rules', categories: [], employerFields: [], locations: [] }) as Entity) } }
+  const entities = { data: { items: payroll ? (listed.data?.items ?? []) : advisorOf.map((a) => ({ ref: a.legalEntity, name: a.name, country: a.country, timeZone: a.timeZone, rules: 'no-rules', categories: [], employerFields: [], locations: [] }) as Entity) } }
   const [chosen, setChosen] = useState<string | null>(null)
-  const [month, setMonth] = useState(lastMonth())
+  const [typed, setMonth] = useState<string | null>(null)
   const entity = (entities.data?.items ?? []).find((e) => e.ref === chosen) ?? entities.data?.items[0]
+  const month = typed ?? lastMonth(entity?.timeZone)
   const make = useAction(app, 'makeExport')
   const { items } = useCollection(app, 'exports', { where: entity ? { legalEntity: entity.ref } : undefined, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
   const kinds = EXPORT_KINDS.filter((k) => k !== 'datev-lodas' || entity?.country === 'DE')

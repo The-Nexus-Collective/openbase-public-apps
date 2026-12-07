@@ -1,13 +1,15 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { fillPlaceholders, parseMail, parseTexts, textFor, type Mail, type Texts } from '../engine'
+import { addDays, fillPlaceholders, parseMail, parseTexts, textFor, type Mail, type Texts } from '../engine'
+import { localDay } from '../shared/day'
 import { EXTRA_ROLES, LOCALES, WELCOME_CONTACTS, WELCOME_SECTIONS, type WelcomeSection } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
 import { employmentOf, formats, isGuest, quietly } from './hr'
 import { conflict, invalid, isHr, requireHr, type Ctx } from './model'
 import { dayIn, personAddress } from './notices'
-import { again, hrPeople, requireStep, requireWork, today, type RunRec, type StepRec } from './runs'
+import { again, hrPeople, requireStep, requireWork, type RunRec, type StepRec } from './runs'
+import { companyDay, runDay, zoneOfRun, zonesOf } from './zones'
 
 type Lang = (typeof LOCALES)[number]
 export type WelcomeMail = Mail & { sections?: WelcomeSection[] }
@@ -111,9 +113,9 @@ export function renderWelcome(mail: WelcomeMail, values: Record<string, unknown>
 }
 
 /** Example values for a preview in the step editor, in the reader's language. */
-function sampleValues(lang: Lang): Record<string, string> {
+function sampleValues(lang: Lang, today: string): Record<string, string> {
   const t = strings.for(lang)
-  const start = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)
+  const start = addDays(today, 14)
   return { firstName: t('sampleFirstName'), lastName: t('sampleLastName'), name: `${t('sampleFirstName')} ${t('sampleLastName')}`, startDate: start, jobTitle: t('sampleJobTitle'), location: t('sampleLocation'), workEmail: t('sampleEmail'), legalEntity: t('sampleLegalEntity'), manager: t('sampleManager') }
 }
 
@@ -140,7 +142,7 @@ export const previewWelcome = defineAction(
       if (!draft.value) throw invalid('The welcome is incomplete', draft.issues)
       const t = strings.for(lang)
       const facts: Facts = { location: { name: t('sampleLocation'), address: t('sampleAddress') }, team: t('sampleTeam'), peers: [t('samplePeer')], names: { manager: t('sampleManager'), buddy: t('sampleBuddy'), mentor: t('sampleBuddy') } }
-      return renderWelcome(draft.value, sampleValues(lang), facts, lang, { email: t('sampleEmail'), guest: false, has: false })
+      return renderWelcome(draft.value, sampleValues(lang, await companyDay(ctx)), facts, lang, { email: t('sampleEmail'), guest: false, has: false })
     }
     const { step, run } = await requireStep(ctx, input.step)
     await requireWork(ctx, step)
@@ -209,7 +211,8 @@ export const sendWelcome = defineAction(
     if (step.state !== 'open') throw conflict('The welcome was already sent or skipped')
     if (!run || run.state !== 'open') throw conflict('The onboarding is closed')
     if (input.at && input.at > new Date().toISOString()) {
-      if (input.at.slice(0, 10) > new Date(Date.now() + 390 * 86_400_000).toISOString().slice(0, 10)) throw invalid('at: within 390 days')
+      const zone = zoneOfRun(await zonesOf(ctx), run)
+      if (localDay(zone, new Date(input.at)) > addDays(localDay(zone), 390)) throw invalid('at: within 390 days')
       // As HR: the timer runs as the person who set it, so the invite is still HR's own call.
       await ctx.timers.set({ trigger: 'welcomeTimer', key: `welcome:${step.id}`, at: input.at, data: { step: step.id, language: input.language } })
       await ctx.db.collection('steps').update(step.id, { answers: { ...((step.answers ?? {}) as Record<string, unknown>), scheduledAt: input.at, language: input.language } }, { expectedVersion: step.version })
@@ -230,7 +233,7 @@ export const welcomeTimer = defineTrigger(app, { on: { timer: true }, as: 'actor
   if (!out.problem || out.problem === 'closed') return
   const run = await ctx.db.collection('runs').get(step.run)
   const one = (l: Lang) => ({ title: strings.for(l)('welcomeFailedTitle', { name: run?.name ?? '' }).slice(0, 200), body: strings.for(l)(`mailFailed_${out.problem!.replace('-', '_')}` as Key).slice(0, 4000) })
-  await ctx.notify({ to: await hrPeople(ctx), ...one('en'), translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, one(l)])), key: `welcome-failed:${step.id}:${today()}`, path: `/steps/${step.id}`, record: { collection: 'steps', id: step.id } })
+  await ctx.notify({ to: await hrPeople(ctx), ...one('en'), translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, one(l)])), key: `welcome-failed:${step.id}:${await runDay(ctx, run ?? {})}`, path: `/steps/${step.id}`, record: { collection: 'steps', id: step.id } })
 })
 
 /** Not sent any more: a skipped step or a run that ended. */

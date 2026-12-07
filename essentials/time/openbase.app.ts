@@ -74,7 +74,7 @@ const entries = defineCollection({
     end: f.datetime({ required: true, label: 'End' }),
     breakMinutes: f.number({ min: 0, max: MAX_BREAK_MINUTES, integer: true, label: 'Break (minutes)', description: 'Break taken inside the entry.' }),
     workday: f.date({ required: true, label: 'Workday', description: 'The day the entry counts for (T4).' }),
-    timeZone: f.string({ maxLength: 60, label: 'Time zone', description: 'The time zone the workday was counted in: the location’s, else the device’s.' }),
+    timeZone: f.string({ maxLength: 60, label: 'Time zone', description: 'The time zone the workday was counted in: the location’s, else the legal entity’s, else the company’s; the device’s only where HR Core names none.' }),
     source: f.enum(ENTRY_SOURCES, { required: true, label: 'Recorded by' }),
     state: f.enum(ENTRY_STATES, { required: true, label: 'State', description: 'confirmed counts; pending waits for an approval; rejected and withdrawn do not count.' }),
     note: f.text({ maxLength: 500, label: 'Note' }),

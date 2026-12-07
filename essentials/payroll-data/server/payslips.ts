@@ -1,13 +1,15 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { quietly } from '../shared/hr'
+import { employmentByRef, quietly } from '../shared/hr'
+import { localDay } from '../shared/day'
 import { strings } from '../shared/strings'
 import { isMonth } from '../shared/close'
 import { isDay } from '../rules/core'
-import { subjectOf, today } from './master'
-import { invalid, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
+import { subjectOf } from './master'
+import { invalid, reader, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
 import { fileWaiting } from './personnel-file'
+import { todayOfEmployment, zonesOf } from './zones'
 
 /** Makes a payslip readable to its person and tells them, in their language. */
 async function release(ctx: Ctx, p: Rec<'payslips'>): Promise<void> {
@@ -34,16 +36,18 @@ export const uploadPayslip = defineAction(
   },
   async (input, ctx) => {
     if (!isMonth(input.month)) throw invalid('month: YYYY-MM')
-    const releaseOn = input.releaseOn ?? today()
-    if (!isDay(releaseOn)) throw invalid('releaseOn: a day as YYYY-MM-DD')
+    if (input.releaseOn != null && !isDay(input.releaseOn)) throw invalid('releaseOn: a day as YYYY-MM-DD')
     const s = await subjectOf(ctx, input.employment)
     await requirePayrollFor(ctx, s.entity.ref)
+    // The release day is the person's: it comes in their work location's zone.
+    const today = await todayOfEmployment(ctx, s.employment)
+    const releaseOn = input.releaseOn ?? today
     if (!s.employee?.account) throw invalid('The person has no account to read the payslip with')
     const made = await ctx.db.collection('payslips').insert({ person: s.employee.account, employee: s.employee.ref, employment: s.employment.ref, legalEntity: s.entity.ref, month: input.month, file: input.file as never, releaseOn, team: (await scopeOf(ctx, s.entity.ref)).team })
-    if (releaseOn <= today()) await release(ctx, made)
+    if (releaseOn <= today) await release(ctx, made)
     await fileWaiting(ctx, s.employment.ref)
     const filed = Boolean((await ctx.db.collection('payslips').get(made.id))?.filed)
-    return { id: made.id, released: releaseOn <= today(), filed }
+    return { id: made.id, released: releaseOn <= today, filed }
   },
 )
 
@@ -51,7 +55,16 @@ export const releasePayslips = defineTrigger(
   app,
   { on: { schedule: 'daily', at: '06:00' }, as: 'app', description: 'Makes payslips readable to their person on their release day and tells them (section 12)' },
   async (_event, ctx) => {
-    const due = (await ctx.db.collection('payslips').list({ where: { reader: null }, limit: 1000 })).filter((p) => p.releaseOn <= today())
-    for (const p of due) await release(ctx, p)
+    const zones = await zonesOf(ctx)
+    const days = new Map<string, string>()
+    for (const p of await ctx.db.collection('payslips').list({ where: { reader: null }, limit: 1000 })) {
+      let day = days.get(p.employment)
+      if (!day) {
+        const e = await employmentByRef(reader(ctx), p.employment)
+        day = localDay(e ? zones.ofEmployment(e) : zones.ofLegalEntity(p.legalEntity))
+        days.set(p.employment, day)
+      }
+      if (p.releaseOn <= day) await release(ctx, p)
+    }
   },
 )

@@ -9,7 +9,8 @@ import { queueSync, tell } from './absences'
 import { accountLines, ownSickness, stateOf, yearsOf } from './account'
 import { accountOf, formats, getEmployment, personOf, type Employment } from './hr'
 import { exitOf, monthLines } from './payroll'
-import { conflict, invalid, isHealth, listAll, notFound, requireHealth, requireHr, today, type Absence, type Ctx } from './model'
+import { conflict, invalid, isHealth, listAll, notFound, requireHealth, requireHr, type Absence, type Ctx } from './model'
+import { dayOf } from './zones'
 
 /** The Openbase account of the employment's manager at HR Core, or null. */
 async function managerAccount(ctx: Ctx, employment: Employment): Promise<string | null> {
@@ -76,7 +77,7 @@ export const markCertificate = defineAction(
       absence: sick.id,
       state: input.state,
       reference: input.reference?.trim() || null,
-      receivedOn: input.state === 'received' ? (input.receivedOn ?? today()) : null,
+      receivedOn: input.state === 'received' ? (input.receivedOn ?? state.today) : null,
       followsIllness: input.followsIllness || null,
       ...(input.file ? { file: input.file } : {}),
     }
@@ -123,7 +124,8 @@ export const decideReduction = defineAction(
     const r = await ctx.db.collection('reductions').get(input.reduction)
     if (!r) throw notFound('Reduction')
     if (r.state !== 'open') throw conflict('This reduction is decided already')
-    const done = await ctx.db.collection('reductions').transition(r.id, input.decision, { data: { decidedBy: ctx.user.id, decidedOn: today() } })
+    const decidedOn = await dayOf(ctx, await getEmployment(ctx, r.employment))
+    const done = await ctx.db.collection('reductions').transition(r.id, input.decision, { data: { decidedBy: ctx.user.id, decidedOn } })
     if (input.decision === 'declare') await queueSync(ctx, r.employment)
     return { id: done.id, state: done.state }
   },
@@ -221,7 +223,7 @@ export const balanceExport = defineAction(
       const page = await formats(ctx).list('employment@1', { ...(input.legalEntity ? { where: { legalEntity: input.legalEntity } } : {}), limit: 100, ...(cursor ? { cursor } : {}) })
       for (const item of page.items) {
         const e = await getEmployment(ctx, item.ref)
-        if (!e || (e.exit && e.exit < today())) continue
+        if (!e || (e.exit && e.exit < (await dayOf(ctx, e)))) continue
         const person = await accountOf(ctx, e)
         if (!person) continue
         const state = await stateOf(ctx, e)
@@ -258,7 +260,7 @@ export const findings = defineAction(
       const page = await formats(ctx).list('employment@1', { limit: 100 })
       for (const item of page.items) {
         const e = await getEmployment(ctx, item.ref)
-        if (e && (!e.exit || e.exit >= `${yearOf(today()) - 1}-01-01`)) employments.push(e)
+        if (e && (!e.exit || e.exit >= `${yearOf(await dayOf(ctx, e)) - 1}-01-01`)) employments.push(e)
       }
     }
     // `person` is the account, null for people without one; `name` is HR Core's, so the desk names everyone.
@@ -274,20 +276,20 @@ export const findings = defineAction(
       const state = await stateOf(ctx, e)
       const rules = rulesState(state.pack, state.facts.country)
       if (rules !== 'reviewed') add(e, person, [{ rule: `core.rules.${rules}`, severity: rules === 'not-reviewed' ? 'info' : 'warning', to: 'hr', data: { country: state.facts.country ?? '' } }])
-      for (const c of certificates.filter((x) => x.employment === e.ref && x.dueFrom && x.dueFrom <= today())) add(e, person, [{ rule: 'core.L10.certificate-missing', severity: 'warning', to: 'hr', on: c.dueFrom!, data: { absence: c.absence } }])
+      for (const c of certificates.filter((x) => x.employment === e.ref && x.dueFrom && x.dueFrom <= state.today)) add(e, person, [{ rule: 'core.L10.certificate-missing', severity: 'warning', to: 'hr', on: c.dueFrom!, data: { absence: c.absence } }])
       for (const r of open.filter((x) => x.employment === e.ref)) add(e, person, [{ rule: 'core.L17.reduction-open', severity: 'info', to: 'hr', data: { year: r.year, amount: r.amount, reduction: r.id } }])
       const { lines } = accountLines(state)
       for (const year of yearsOf(state)) {
         const left = round(lines.filter((l) => l.year === year && l.part === 'statutory').reduce((s, l) => s + l.left, 0), 4)
         const after = state.pack.afterYear({ facts: state.facts, year, left, notices: state.notices, sick: state.sick })
-        add(e, person, after.deadlines.filter((d) => d.on <= today()).map((d) => ({ rule: d.rule, severity: 'warning' as const, to: 'hr' as const, on: d.on, data: { year, left } })))
+        add(e, person, after.deadlines.filter((d) => d.on <= state.today).map((d) => ({ rule: d.rule, severity: 'warning' as const, to: 'hr' as const, on: d.on, data: { year, left } })))
         const bookings = state.absences
           .filter((a) => a.state === 'approved' && (a.amount ?? 0) > 0 && yearOf(a.startDate) === year)
           .map((a) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, amount: a.amount ?? 0, days: ((a.days ?? []) as CountedDay[]).map((d) => ({ date: d.date, amount: d.amount })) }))
         // The planned days of a whole year are many calls to HR Core; the checks that need them run on the leave plan page.
         add(e, person, state.pack.yearChecks({ facts: state.facts, year, bookings, plan: [] }))
       }
-      if (health) add(e, person, state.pack.sickness({ facts: state.facts, sick: state.sick, on: today() }).findings)
+      if (health) add(e, person, state.pack.sickness({ facts: state.facts, sick: state.sick, on: state.today }).findings)
       const exit = e.exit
       if (exit) add(e, person, state.absences.filter((a) => a.state === 'approved' && a.startDate <= exit && a.endDate > exit).map((a) => ({ rule: 'core.exit.runs-over', severity: 'warning' as const, to: 'hr' as const, on: exit, data: { from: a.startDate, to: a.endDate } })))
     }

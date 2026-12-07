@@ -143,6 +143,9 @@ export const legalEntities = defineCollection({
     monitoringTerms: f.text({ maxLength: 10000, label: 'Information on monitoring', description: 'What new hires are told about the monitoring or sobriety checks: purpose, scope, how and when.' }),
     postings: f.json<string[]>({ label: 'Statutory postings', description: `Germany: the laws it makes available where people work, of ${POSTINGS.join(', ')} (AGG, ArbZG, MuSchG, JArbSchG). Empty: HR decides.` }),
     postingsUrl: f.string({ maxLength: 500, format: 'url', label: 'Where the postings are', description: 'A link where its people find the statutory postings, e.g. on the intranet.' }),
+    // Kept by HR Core from its locations (shared/zones.ts), never entered: other apps read the day of the company from it (legal-entity@1).
+    timeZone: f.string({ maxLength: 60, label: 'Time zone', description: 'Derived: the time zone of its main location (the oldest of its locations with one), else that of the default legal entity.' }),
+    isDefault: f.boolean({ label: 'Default legal entity', description: 'Derived: the oldest legal entity, which hires without a legal entity go to.' }),
   },
 })
 
@@ -1209,7 +1212,7 @@ export default defineApp({
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
       },
-      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn', undeclaredWorkSector: 'undeclaredWorkSector', worksCouncil: 'worksCouncil', monitoring: 'monitoring', monitoringTerms: 'monitoringTerms', postings: 'postings', postingsUrl: 'postingsUrl' }, actions: {} },
+      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn', undeclaredWorkSector: 'undeclaredWorkSector', worksCouncil: 'worksCouncil', monitoring: 'monitoring', monitoringTerms: 'monitoringTerms', postings: 'postings', postingsUrl: 'postingsUrl', timeZone: 'timeZone', isDefault: 'isDefault' }, actions: {} },
       'team@1': { collection: 'teams', fields: { name: 'name', kind: 'kind', parent: 'parent', lead: 'lead', coLead: 'coLead', deputyLead: 'deputyLead', code: 'code', costCenter: 'costCenter' }, actions: {} },
       'location@1': {
         collection: 'locations',

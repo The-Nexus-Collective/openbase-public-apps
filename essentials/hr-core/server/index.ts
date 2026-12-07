@@ -7,7 +7,8 @@ import { fileHoldList, saveFileHold, sendFileReminders } from './file-holds'
 import { copyRequestList, saveCopyRequest, sendCopyRequestReminders } from './copy-requests'
 import { dokExport } from './dok-export'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
-import { defaultLegalEntity, today, type Ctx } from './model'
+import { defaultLegalEntity, type Ctx } from './model'
+import { daysOf, personDaysOf, refreshZones, zoneTurnedDay } from './zones'
 import { hrImport } from './import'
 import { readerApps, saveReaderApps, savePayApps, saveHealthApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
@@ -54,7 +55,7 @@ const employmentCreated = defineTrigger(
   { on: { collection: 'employments', event: 'created' }, as: 'app', description: 'Moves a new employment and its person to the states their dates call for' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await followUp(ctx, 'employments', event.recordId, () => afterEmploymentChange(ctx, event.recordId, today()))
+    await followUp(ctx, 'employments', event.recordId, () => afterEmploymentChange(ctx, event.recordId))
     // The personnel file's categories exist before HR files the first document.
     await ensureCategories(ctx)
   },
@@ -64,7 +65,7 @@ const employmentUpdated = defineTrigger(
   app,
   { on: { collection: 'employments', event: 'updated' }, as: 'app', description: 'Follows changed dates, managers and org values with the states and the reporting lines' },
   async (event, ctx) => {
-    if (event.kind === 'record') await followUp(ctx, 'employments', event.recordId, () => afterEmploymentChange(ctx, event.recordId, today()))
+    if (event.kind === 'record') await followUp(ctx, 'employments', event.recordId, () => afterEmploymentChange(ctx, event.recordId))
   },
 )
 
@@ -197,29 +198,47 @@ const daily = defineTrigger(
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
+    await refreshZones(ctx)
     await ensureCategories(ctx)
-    const day = today()
-    await applyPersonalChanges(ctx, day)
-    await applyTeamChanges(ctx, day)
-    await runDaily(ctx, day)
+    const days = await daysOf(ctx)
+    const dayOfPerson = await personDaysOf(ctx, days)
+    await applyPersonalChanges(ctx, days)
+    await applyTeamChanges(ctx, days.company)
+    await runDaily(ctx, days)
     // Once a day even when nothing changed, so a write an admin rejected or a handover just chosen gets the current teams.
     await sendWorkspaceTeams(ctx, { force: true })
     await sendWorkspaceGroups(ctx, { force: true })
-    await sendReminders(ctx, day)
-    await sendPermitReminders(ctx, day)
-    await sendSaturdayHolidays(ctx, day)
-    await sendHrReminders(ctx, day)
-    await sendDocumentExpiry(ctx, day)
-    await sendTermChangeReminders(ctx, day)
-    await sendDisabilityReportReminder(ctx, day)
-    await sendFileReminders(ctx, day)
-    await sendCopyRequestReminders(ctx, day)
+    await sendReminders(ctx, days)
+    await sendPermitReminders(ctx, days)
+    await sendSaturdayHolidays(ctx, days)
+    await sendHrReminders(ctx, dayOfPerson)
+    await sendDocumentExpiry(ctx, dayOfPerson)
+    await sendTermChangeReminders(ctx, dayOfPerson)
+    await sendDisabilityReportReminder(ctx, days.company)
+    await sendFileReminders(ctx, dayOfPerson)
+    await sendCopyRequestReminders(ctx, dayOfPerson)
     await refreshBirthdays(ctx)
-    await refreshGenderFigures(ctx, day)
+    await refreshGenderFigures(ctx, days.company)
     await refreshPercentPay(ctx)
     await syncShareLists(ctx)
     await sweepPreviews(ctx)
-    await dropErased(ctx, day)
+    await dropErased(ctx, dayOfPerson)
+  },
+)
+
+/**
+ * The schedule runs at 00:15 in the platform's zone. People who work where
+ * the day turns at another hour get their changes, starts and ends when their
+ * own day turns: each hour checks whether a work location's day just turned.
+ */
+const zoneMidnight = defineTrigger(
+  app,
+  { on: { schedule: 'hourly', minute: 15 }, as: 'app', description: 'Applies changes due and starts and ends employments when the day turns at a work location in another time zone' },
+  async (_event, ctx) => {
+    if (!(await zoneTurnedDay(ctx))) return
+    const days = await daysOf(ctx)
+    await applyPersonalChanges(ctx, days)
+    await runDaily(ctx, days)
   },
 )
 
@@ -352,5 +371,5 @@ export default createWorker(app, {
     saveFigureSettings,
     ...hrImport.actions,
   },
-  triggers: { accountJoined, accountEnded, accountRestored, employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted, ...hrImport.triggers },
+  triggers: { accountJoined, accountEnded, accountRestored, employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, zoneMidnight, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted, ...hrImport.triggers },
 })

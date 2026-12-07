@@ -4,7 +4,9 @@ import app from '../openbase.app'
 import { strings } from '../shared/strings'
 import { periodOf } from './absences'
 import { healthPeople } from './duties'
-import { conflict, forbidden, notFound, today, type Ctx } from './model'
+import { getEmployment } from './hr'
+import { conflict, forbidden, notFound, type Ctx } from './model'
+import { dayOf } from './zones'
 
 /** HR (leave, health) hears that a sick note came in; the title names the person, never the sickness. */
 async function tellHealth(ctx: Ctx, certificate: string, vars: Record<string, string>): Promise<void> {
@@ -43,7 +45,9 @@ export const sendCertificate = defineAction(
     const certificates = ctx.db.collection('certificates')
     const [row] = await certificates.list({ where: { absence: sick.id }, limit: 1 })
     if (!row) throw conflict('HR Leave is still recording this sick period: try again in a minute')
-    const saved = await certificates.update(row.id, { file: input.file, sentOn: today() })
+    // The day it was sent is a stamp: when HR Core does not answer, the company's day stands in.
+    const sentOn = await dayOf(ctx, await getEmployment(ctx, sick.employment).catch(() => null))
+    const saved = await certificates.update(row.id, { file: input.file, sentOn })
     await tellHealth(ctx, saved.id, { name: (await ctx.people.get(sick.person))?.name ?? '', period: periodOf(sick) })
     return { id: saved.id }
   },

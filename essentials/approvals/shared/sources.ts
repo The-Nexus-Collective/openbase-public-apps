@@ -1,3 +1,4 @@
+import { zonesFrom, type Zones } from './day'
 import type { ContractSource } from './rules'
 
 /**
@@ -12,10 +13,10 @@ export type ContractItem = { ref: string; format: string; state: string | null }
 
 export type ContractReader = {
   get(ref: string): Promise<ContractItem | null>
-  list(format: string, query: { where?: Record<string, string>; limit?: number }): Promise<{ items: ContractItem[] }>
+  list(format: string, query: { where?: Record<string, string>; limit?: number; cursor?: string }): Promise<{ items: ContractItem[]; next?: string | null }>
 }
 
-export const ASKED_CONTRACTS = ['employee@1', 'employment@1', 'team@1'] as const
+export const ASKED_CONTRACTS = ['employee@1', 'employment@1', 'team@1', 'legal-entity@1', 'location@1'] as const
 
 const TEAM_FIELD: Record<Exclude<ContractSource, 'manager'>, string> = { teamLead: 'lead', teamCoLead: 'coLead', teamDeputyLead: 'deputyLead' }
 
@@ -25,7 +26,7 @@ async function quietly<T>(work: () => Promise<T>, empty: T): Promise<T> {
   try {
     return await work()
   } catch {
-    // A holder that refuses this read names nobody; the step then escalates.
+    // A holder that refuses this read names nobody, so the step escalates, and no time zone, so the next one counts.
     return empty
   }
 }
@@ -75,4 +76,37 @@ export async function contractApprovers(reader: ContractReader, source: Contract
     if (account && !people.includes(account)) people.push(account)
   }
   return people
+}
+
+/** Every record of a format the reader may read, in pages of 100; a refusal ends the reading with what came so far. */
+async function readAll(reader: ContractReader, format: string): Promise<ContractItem[]> {
+  const out: ContractItem[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < 50; page++) {
+    const res = await quietly(() => reader.list(format, { limit: 100, ...(cursor ? { cursor } : {}) }), { items: [], next: null })
+    out.push(...res.items.filter((i) => i.format === format))
+    if (!res.next) break
+    cursor = res.next
+  }
+  return out
+}
+
+/** The zones HR Core names: legal entities (dissolved ones too: their people still have days) and locations. */
+export async function readZones(reader: ContractReader): Promise<Zones> {
+  const [entities, locations] = await Promise.all([readAll(reader, 'legal-entity@1'), readAll(reader, 'location@1')])
+  return zonesFrom(
+    entities.map((e) => ({ ref: e.ref, timeZone: text(e.timeZone), isDefault: e.isDefault === true })),
+    new Map(locations.map((l) => [l.ref, text(l.timeZone)])),
+  )
+}
+
+/**
+ * The zone of a person's days: that of the employment `records` name, else
+ * of their running one (an active one before one that has not started);
+ * the company's when HR Core knows no employment of them.
+ */
+export async function zoneOfPerson(reader: ContractReader, zones: Zones, person: string, records: string[] = []): Promise<string> {
+  const found = await employmentsOf(reader, person, records)
+  const e = found.find((x) => x.state === 'active') ?? found[0]
+  return e ? zones.ofEmployment({ location: text(e.location), legalEntity: text(e.legalEntity) }) : zones.company
 }

@@ -3,10 +3,11 @@ import { useAction, useClient, useCollection, useReadAction, usePeople } from '@
 import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section, Select, Stack, Table, TextField, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { Finding } from '../../rules/core'
 import app from '../../openbase.app'
+import { localDay } from '../../shared/day'
 import { ruleKey } from '../../shared/duties'
 import { findingText } from '../../shared/findings'
 import type { Key } from '../../shared/strings'
-import { attempt, formatDate, formatNumber, useAccess, useT } from '../i18n'
+import { attempt, formatDate, formatNumber, useAccess, useT, useZones } from '../i18n'
 import { RequestDialog, type Account } from './mine'
 
 type Row = { personnelNumber: string; person: string; category: string; type: string; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
@@ -25,7 +26,9 @@ function csv(rows: (string | number)[][]): string {
 function Export() {
   const { t, locale } = useT()
   const client = useClient(app)
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  const { company } = useZones()
+  const [chosen, setMonth] = useState<string | null>(null)
+  const month = chosen ?? localDay(company).slice(0, 7)
   const run = useAction(app, 'monthExport')
   const balances = useAction(app, 'balanceExport')
   async function exportCsv() {
@@ -55,7 +58,7 @@ function Export() {
       [t('personnelNumber'), t('person'), t('year'), t('part'), t('granted'), t('taken'), t('left'), t('expires'), t('unit_days')],
       ...rows.map((r) => [r.personnelNumber, nameOf.get(r.person) ?? '', r.year, t(`part_${r.part}` as Key), formatNumber(r.granted, locale), formatNumber(r.taken, locale), formatNumber(r.left, locale), formatDate(r.expiresOn, locale), t(r.unit === 'hours' ? 'unit_hours' : 'unit_days')]),
     ])
-    const target = await saveFileDialog({ name: `leave-balances-${new Date().toISOString().slice(0, 10)}.csv` })
+    const target = await saveFileDialog({ name: `leave-balances-${localDay(company)}.csv` })
     if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
   }
   return (
@@ -110,7 +113,7 @@ function FollowsDialog({ absence, person, onClose }: { absence: string | null; p
 }
 
 /** Every entry of a person's account, newest first: grants, bookings, adjustments, expiries, reductions. */
-function Entries({ person }: { person: string }) {
+function Entries({ person, zone }: { person: string; zone: string }) {
   const { t, locale } = useT()
   const entries = useCollection(app, 'ledger', { where: { person }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 200 })
   const undo = useAction(app, 'undoAdjustment')
@@ -125,7 +128,7 @@ function Entries({ person }: { person: string }) {
     <>
       <Table
         columns={[{ key: 'year', label: t('year'), width: 'sm' }, { key: 'kind', label: t('entry') }, { key: 'amount', label: t('amount'), align: 'end' }, { key: 'what', label: t('note') }, { key: 'on', label: t('on'), width: 'sm' }]}
-        rows={list.map((e) => ({ id: e.id, year: String(e.year), kind: `${t(`kind_${e.kind}` as Key)} · ${t(`part_${e.part}` as Key)}`, amount: formatNumber(e.amount, locale), what: e.note ?? (e.rule ? t(ruleKey(e.rule) as Key) : ''), on: formatDate(e.on ?? e.createdAt?.slice(0, 10), locale) }))}
+        rows={list.map((e) => ({ id: e.id, year: String(e.year), kind: `${t(`kind_${e.kind}` as Key)} · ${t(`part_${e.part}` as Key)}`, amount: formatNumber(e.amount, locale), what: e.note ?? (e.rule ? t(ruleKey(e.rule) as Key) : ''), on: formatDate(e.on ?? (e.createdAt ? localDay(zone, new Date(e.createdAt)) : null), locale) }))}
         rowActions={[{ id: 'undo', label: t('takeBack'), icon: 'undo' }]}
         onRowAction={(d) => {
           if (undoable.has(d.rowId)) setTaking(d.rowId)
@@ -165,13 +168,16 @@ function PersonAccount() {
   const adjust = useAction(app, 'adjustAccount')
   const [adjusting, setAdjusting] = useState(false)
   const [booking, setBooking] = useState(false)
-  const [year, setYear] = useState(String(new Date().getFullYear()))
+  const { company } = useZones()
+  const [chosenYear, setYear] = useState<string | null>(null)
   const [part, setPart] = useState('statutory')
   const [amount, setAmount] = useState('')
   const [mode, setMode] = useState('add')
   const [on, setOn] = useState('')
   const [note, setNote] = useState('')
   const data = account.data
+  const zone = data?.timeZone ?? company
+  const year = chosenYear ?? localDay(zone).slice(0, 4)
   const unit = t(data?.unit === 'hours' ? 'unit_hours' : 'unit_days')
   async function submit() {
     if (!data?.employment) return
@@ -202,7 +208,7 @@ function PersonAccount() {
               {t('book')}
             </Button>
           </Stack>
-          <Entries person={person} />
+          <Entries person={person} zone={zone} />
           <RequestDialog open={booking} account={data} person={person} onClose={() => setBooking(false)} />
         </>
       )}

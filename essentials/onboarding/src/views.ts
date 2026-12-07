@@ -49,6 +49,8 @@ export type RunView = {
   values: Record<string, string | null>
   reason: string | null
   closedAt: string | null
+  /** The time zone the person's days count in, as the server counts them. */
+  zone: string
 }
 
 export type RunDetail = { run: RunView; steps: StepView[]; blocking: string[]; legal: string[]; readyToStart: boolean }

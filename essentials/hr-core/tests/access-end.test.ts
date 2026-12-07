@@ -8,9 +8,11 @@ describe('the end of Openbase access after the last employment (ADR 0063)', () =
     expect(lastDayOf([{ exitDate: '2027-03-31' }, {}])).toBeNull()
     expect(lastDayOf([])).toBeNull()
     // Winter and summer time in Berlin: midnight is 23:00 and 22:00 UTC the day before.
-    expect(startOfDayIn('2027-01-01')).toBe('2026-12-31T23:00:00.000Z')
-    expect(startOfDayIn('2027-07-01')).toBe('2027-06-30T22:00:00.000Z')
-    expect(startOfDayIn('2027-03-28')).toBe('2027-03-27T23:00:00.000Z')
+    expect(startOfDayIn('2027-01-01', 'Europe/Berlin')).toBe('2026-12-31T23:00:00.000Z')
+    expect(startOfDayIn('2027-07-01', 'Europe/Berlin')).toBe('2027-06-30T22:00:00.000Z')
+    expect(startOfDayIn('2027-03-28', 'Europe/Berlin')).toBe('2027-03-27T23:00:00.000Z')
+    // Someone working in New York keeps access until midnight there.
+    expect(startOfDayIn('2027-01-01', 'America/New_York')).toBe('2027-01-01T05:00:00.000Z')
   })
 
   it('[S211] an exit of someone without an account changes no access; only HR of the whole company sets the delay', async () => {

@@ -1,7 +1,9 @@
+import { useMemo } from 'react'
 import { useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { notify, type SelectOption, type Tone } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { countingEmployment, localDay, zonesFrom, type Zones } from '../shared/zones'
 import type { FixedTermWarning } from '../shared/exits'
 import type { DataIssue, EmployeeState, EmploymentState } from '../shared/hr'
 import type { AccountStatus } from '../shared/accounts'
@@ -188,6 +190,7 @@ export function teamPaths(teams: readonly { id: string; name: string; parent?: s
 
 /** Teams, locations, legal entities, templates and people as choices for pickers. */
 export function useChoices() {
+  const zones = useZones()
   const teams = useCollection(app, 'teams', { orderBy: { field: 'name' }, limit: 500 })
   const locations = useCollection(app, 'locations', { orderBy: { field: 'name' }, limit: 500 })
   const entities = useCollection(app, 'legalEntities', { orderBy: { field: 'createdAt' }, limit: 500 })
@@ -212,7 +215,7 @@ export function useChoices() {
     hireEntities: entities.items.filter((e) => {
       const limits = people.data?.hrLimits
       // A dissolved legal entity hires nobody any more.
-      if (e.dissolvedOn && e.dissolvedOn <= todayLocal()) return false
+      if (e.dissolvedOn && e.dissolvedOn <= todayLocal(zones.ofLegalEntity(e.id))) return false
       return !limits || limits.locations.length > 0 || limits.teams.length > 0 || limits.legalEntities.includes(e.id)
     }),
     templateOptions: opt(templates.items),
@@ -220,8 +223,59 @@ export function useChoices() {
   }
 }
 
-/** Today in the person's time zone as YYYY-MM-DD, for date fields. */
-export function todayLocal(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+/** Which zone counts which day (shared/zones.ts), from the same locations and legal entities the server reads. */
+export function useZones(): Zones {
+  const locations = useCollection(app, 'locations', { orderBy: { field: 'name' }, limit: 500 })
+  const entities = useCollection(app, 'legalEntities', { orderBy: { field: 'createdAt' }, limit: 500 })
+  return useMemo(
+    () =>
+      zonesFrom(
+        entities.items.map((e) => ({ id: e.id, createdAt: String(e.createdAt ?? '') })),
+        locations.items.map((l) => ({ id: l.id, legalEntity: l.legalEntity ?? null, timeZone: l.timeZone ?? null, createdAt: String(l.createdAt ?? '') })),
+      ),
+    [entities.items, locations.items],
+  )
+}
+
+/** Today for the company, as the server counts it. */
+export function useCompanyDay(): string {
+  return todayLocal(useZones().company)
+}
+
+/** The zone the person's days count in: their work location's; the company's while their employments load or none is readable. */
+export function usePersonZone(employee: string | null | undefined): string {
+  const zones = useZones()
+  const { items } = useCollection(app, 'employments', { where: { employee: employee ?? '' }, limit: 20 })
+  const e = employee ? countingEmployment(items) : undefined
+  return e ? zones.ofEmployment(e) : zones.company
+}
+
+/** Today where the person works, as the server counts it. */
+export function usePersonDay(employee: string | null | undefined): string {
+  return todayLocal(usePersonZone(employee))
+}
+
+/** Today where an employment's person works, as the server counts it. */
+export function useEmploymentDay(employment: { location?: string | null; legalEntity?: string | null } | null | undefined): string {
+  const zones = useZones()
+  return todayLocal(employment ? zones.ofEmployment(employment) : zones.company)
+}
+
+/** Each person's day today, for a list over many people; the company's for someone without a readable employment. */
+export function usePeopleDays(): (employee: string | null | undefined) => string {
+  const zones = useZones()
+  const { items } = useCollection(app, 'employments', { limit: 500 })
+  return useMemo(() => {
+    const by = new Map<string, Rec<'employments'>[]>()
+    for (const e of items) by.set(e.employee, [...(by.get(e.employee) ?? []), e])
+    return (employee) => {
+      const e = employee ? countingEmployment(by.get(employee) ?? []) : undefined
+      return todayLocal(e ? zones.ofEmployment(e) : zones.company)
+    }
+  }, [zones, items])
+}
+
+/** Today as YYYY-MM-DD in a time zone: the company's (`useZones().company`) or a person's (`dayZone` of their overview), as the server counts it. */
+export function todayLocal(timeZone: string): string {
+  return localDay(timeZone)
 }

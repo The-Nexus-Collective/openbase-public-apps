@@ -7,9 +7,10 @@ import { HOLIDAY_CALENDAR_MAX } from '../shared/holiday-calendar'
 import { DAY_RULES, MAX_WEEKS, sameDayRefusal, WEEKDAYS, WORKING_TIME_KINDS, fteOf, placeEntry, rotationIssues, rotationOf, weekFigures, weekIndex, weekdayField, weeksOf, type PlannedReason, type RotationInput, type WeekHours } from '../shared/hr'
 import { holidayBook } from './holidays'
 import { tellPerson } from './tell'
-import { conflict, forbidden, fullTimeFor, invalid, listAll, notFound, patchOf, requireAnyHr, requireHr, requireHrOf, today, trimmed, type Ctx, type Rec } from './model'
+import { conflict, forbidden, fullTimeFor, invalid, listAll, notFound, patchOf, requireAnyHr, requireHr, requireHrOf, trimmed, type Ctx, type Rec } from './model'
 import { createProposal, selfModeOf } from './proposals'
 import { noteTermChange } from './term-changes'
+import { dayOf } from './zones'
 
 const hourInput = (day: string) => f.number({ min: 0, max: 24, label: day, description: `Target hours on ${day}, e.g. 8 or 4.5.` })
 const weekInputs = {
@@ -77,7 +78,7 @@ export const setWorkingTime = defineAction(
     if (input.validFrom < e.startDate || (e.exitDate && input.validFrom > e.exitDate)) {
       throw invalid('The date lies outside the employment', [`validFrom: between ${e.startDate} and ${e.exitDate ?? 'its end'}`])
     }
-    const refusal = sameDayRefusal(await listAll(ctx, 'workingTimes', { employment: e.id }), input.validFrom, today())
+    const refusal = sameDayRefusal(await listAll(ctx, 'workingTimes', { employment: e.id }), input.validFrom, await dayOf(ctx, e))
     if (refusal) throw conflict(refusal)
     const template = input.template ? await ctx.db.collection('workingTimeTemplates').get(input.template) : null
     if (input.template && !template) throw notFound('Working-time template')
@@ -154,10 +155,11 @@ export const proposeWorkingTime = defineAction(
     const person = await ctx.db.collection('employees').get(e.employee)
     if (!person?.account || person.account !== ctx.user.id) throw forbidden('You propose only your own working time; HR changes it for others')
     if (e.state === 'left') throw invalid('This employment has ended')
-    if (input.validFrom < today() || input.validFrom < e.startDate || (e.exitDate && input.validFrom > e.exitDate)) {
-      throw invalid('Pick a day from today on, within the employment', [`validFrom: between ${today() > e.startDate ? today() : e.startDate} and ${e.exitDate ?? 'its end'}`])
+    const today = await dayOf(ctx, e)
+    if (input.validFrom < today || input.validFrom < e.startDate || (e.exitDate && input.validFrom > e.exitDate)) {
+      throw invalid('Pick a day from today on, within the employment', [`validFrom: between ${today > e.startDate ? today : e.startDate} and ${e.exitDate ?? 'its end'}`])
     }
-    const refusal = sameDayRefusal(await listAll(ctx, 'workingTimes', { employment: e.id }), input.validFrom, today())
+    const refusal = sameDayRefusal(await listAll(ctx, 'workingTimes', { employment: e.id }), input.validFrom, today)
     if (refusal) throw conflict(refusal)
     if (input.template && !(await ctx.db.collection('workingTimeTemplates').get(input.template))) throw notFound('Working-time template')
     const issues = rotationIssues(input.rotation)
@@ -203,7 +205,7 @@ export const bulkWorkingTime = defineAction(
       const from = input.fromStart ? e.startDate : input.validFrom!
       if (from < e.startDate || (e.exitDate && from > e.exitDate)) issues.push(`${id}: validFrom between ${e.startDate} and ${e.exitDate ?? 'its end'}`)
       else {
-        const refusal = sameDayRefusal(await listAll(ctx, 'workingTimes', { employment: e.id }), from, today())
+        const refusal = sameDayRefusal(await listAll(ctx, 'workingTimes', { employment: e.id }), from, await dayOf(ctx, e))
         if (refusal) issues.push(`${id}: ${refusal}`)
       }
       targets.push(e)
@@ -229,7 +231,7 @@ export const removeWorkingTime = defineAction(
     const of = await ctx.db.collection('employments').get(entry.employment)
     if (!of) throw notFound('Employment')
     requireHrOf(scope, of)
-    if (entry.validFrom <= today()) throw conflict('This working time has started and stays; correct it with a new entry from the same date')
+    if (entry.validFrom <= (await dayOf(ctx, of))) throw conflict('This working time has started and stays; correct it with a new entry from the same date')
     const entries = await listAll(ctx, 'workingTimes', { employment: entry.employment })
     const before = entries.filter((x) => x.validFrom < entry.validFrom).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]
     await replaceWeeks(ctx, 'workingTimeWeeks', { field: 'workingTime', id: entry.id }, [])

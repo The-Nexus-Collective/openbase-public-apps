@@ -7,8 +7,9 @@ import type { CountedDay } from '../shared/counting'
 import type { Team } from '../shared/teams'
 import { typesOf } from './absences'
 import { accountLines, stateOf } from './account'
-import { employmentOn, employmentsOf, formats, plannedDays } from './hr'
-import { forbidden, invalid, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
+import { employmentsOf, formats, plannedDays } from './hr'
+import { forbidden, invalid, isHr, isPerson, listAll, manages, notFound, type Absence, type Ctx } from './model'
+import { dayOf, runningEmployment, zonesOf } from './zones'
 
 /** An app calling absence@1 as itself must be allowed under Connected apps. */
 async function checkCaller(ctx: Ctx): Promise<void> {
@@ -43,14 +44,15 @@ export const account = defineAction(
       pending: f.number(),
       available: f.number(),
       types: f.json(),
+      timeZone: f.string({ description: 'The time zone the person’s days count in: their work location’s, as HR Core names it.' }),
     },
   },
   async (input, ctx) => {
     const person = input.person ?? ctx.user.id
     if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR for leave read a leave account')
     const list = await employmentsOf(ctx, person)
-    const employment = input.employment ? list.find((e) => e.ref === input.employment) : (employmentOn(list, today()) ?? list[list.length - 1])
-    if (!employment) return { employment: null, unit: null, rules: 'no-employment', country: null, lines: [], pending: 0, available: 0, types: [] }
+    const employment = input.employment ? list.find((e) => e.ref === input.employment) : ((await runningEmployment(ctx, list)) ?? list[list.length - 1])
+    if (!employment) return { employment: null, unit: null, rules: 'no-employment', country: null, lines: [], pending: 0, available: 0, types: [], timeZone: (await zonesOf(ctx)).company }
     const state = await stateOf(ctx, employment)
     const { lines, pending, available } = accountLines(state)
     const types = (await typesOf(ctx, state.facts.country)).filter((t) => t.active && offeredIn(t, employment.legalEntity)).map((t) => ({ key: t.key, name: t.name, counts: t.counts, approval: t.approval, away: t.away, halfDays: t.halfDays, health: t.health, source: t.source, ...(t.bookedBy ? { bookedBy: t.bookedBy } : {}), ...(t.limit?.per === 'child' ? { perChild: true } : {}), ...(t.limit?.choose ? { inHours: true } : {}) }))
@@ -63,6 +65,7 @@ export const account = defineAction(
       pending,
       available,
       types,
+      timeZone: (await zonesOf(ctx)).ofEmployment(employment),
     }
   },
 )
@@ -195,9 +198,9 @@ export const holidays = defineAction(
   async (input, ctx) => {
     const person = input.person ?? ctx.user.id
     if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR for leave read these days')
-    const employment = employmentOn(await employmentsOf(ctx, person), today())
+    const employment = await runningEmployment(ctx, await employmentsOf(ctx, person))
     if (!employment) return { days: [] }
-    const from = today()
+    const from = await dayOf(ctx, employment)
     const to = employment.exit && employment.exit < addDays(from, HOLIDAYS_AHEAD_DAYS) ? employment.exit : addDays(from, HOLIDAYS_AHEAD_DAYS)
     if (to < from) return { days: [] }
     const plan = await plannedDays(ctx, employment.ref, from, to)
@@ -205,6 +208,23 @@ export const holidays = defineAction(
       .filter((d) => d.reason === 'holiday' || d.reason === 'company-day')
       .map((d) => ({ date: d.date, kind: d.reason, name: d.holiday ?? null, half: d.scheduled > 0 && d.hours > 0 && d.hours < d.scheduled }))
     return { days }
+  },
+)
+
+export const dayZones = defineAction(
+  app,
+  {
+    description:
+      'The time zones today counts in, so screens show the day the server counts: the company’s (its default legal entity’s, as HR Core names it) and the caller’s own (their running employment’s work location; the company’s without one). Every member reads them.',
+    effect: 'read',
+    input: {},
+    output: { company: f.string({ required: true }), mine: f.string({ required: true }) },
+  },
+  async (_input, ctx) => {
+    const zones = await zonesOf(ctx)
+    // Only a hint for a screen's defaults: without an employment HR Core lets the caller read, the company's day stands in.
+    const employment = isPerson(ctx) ? await runningEmployment(ctx, await employmentsOf(ctx, ctx.user.id).catch(() => [])) : null
+    return { company: zones.company, mine: employment ? zones.ofEmployment(employment) : zones.company }
   },
 )
 

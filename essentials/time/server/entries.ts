@@ -1,12 +1,14 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { accountOf, employmentsOfPerson, legalEntities, quietly, text, timeZoneOf, type Employment } from '../shared/hr'
+import { accountOf, legalEntities, quietly, text, type Employment } from '../shared/hr'
 import { assignmentOn, settingsOn, withPolicy, type PolicyRow, type Settings, type SettingsRow } from '../shared/settings'
 import { COUNTING } from '../shared/states'
+import { today } from '../shared/day'
 import { addDays, entryIssues, inEditWindow, localDay, MAX_ENTRY_HOURS, overlaps, placeAll, type Day } from '../shared/time'
 import { conflict, forbidden, hrTeamFor, invalid, isTimeAdmin, notFound, reader, scopesOf, type Ctx, type Rec } from './model'
 import { requireOpen } from './months'
+import { runningAt, zoneOfEmployment, zonesOf } from './zones'
 
 type Entry = Rec<'entries'>
 
@@ -14,24 +16,14 @@ type Entry = Rec<'entries'>
 export type Recording = {
   employment: Employment | null
   legalEntity: string | null
-  timeZone: string | null
+  /** The employment's zone (location, else legal entity, else company); the device's only where HR Core names none. */
+  timeZone: string
+  /** The day the instant falls on in that zone. */
+  day: Day
   settings: Settings
   manager: string | null
   /** Trust-based working time on the day: recorded, never approved (T6). */
   trustBased: boolean
-}
-
-const ZONE = /^[A-Za-z][A-Za-z0-9_+\-/]{0,59}$/
-
-/** A time zone the device sent, if it names one this runtime knows. */
-function knownZone(zone: string | null | undefined): string | null {
-  if (!zone || !ZONE.test(zone)) return null
-  try {
-    new Intl.DateTimeFormat(undefined, { timeZone: zone })
-    return zone
-  } catch {
-    return null
-  }
 }
 
 export async function settingsRows(ctx: Ctx, legalEntity: string | null): Promise<SettingsRow[]> {
@@ -52,22 +44,26 @@ export async function settingsFor(ctx: Ctx, person: string, legalEntity: string 
 }
 
 /**
- * The recording context of a person on a day. With several running
- * employments the caller names one; HR Core missing or silent gives none,
- * and the time is still recorded (the duty to record never waits for HR).
+ * The recording context of a person at an instant: each employment runs on
+ * its own day, in its own zone. With several running employments the caller
+ * names one; HR Core missing or silent gives none, and the time is still
+ * recorded (the duty to record never waits for HR). The device's zone counts
+ * only where HR Core names no zone at all, before the fallback.
  */
-export async function recordingFor(ctx: Ctx, person: string, day: Day, wanted: string | null | undefined, deviceZone: string | null | undefined): Promise<Recording> {
+export async function recordingFor(ctx: Ctx, person: string, at: string, wanted: string | null | undefined, deviceZone: string | null | undefined): Promise<Recording> {
   const r = reader(ctx)
-  const running = await employmentsOfPerson(r, person, day)
-  if (wanted && !running.some((e) => e.ref === wanted)) throw invalid('This employment does not run on that day', ['employment: one of the person’s running employments'])
-  const employment = (wanted ? running.find((e) => e.ref === wanted) : running[0]) ?? null
+  const running = await runningAt(ctx, person, at, deviceZone)
+  if (wanted && !running.some((e) => e.employment.ref === wanted)) throw invalid('This employment does not run on that day', ['employment: one of the person’s running employments'])
+  const chosen = (wanted ? running.find((e) => e.employment.ref === wanted) : running[0]) ?? null
+  const employment = chosen?.employment ?? null
   const legalEntity = employment?.legalEntity ?? null
-  const timeZone = (await timeZoneOf(r, employment?.location ?? null)) ?? knownZone(deviceZone)
+  const timeZone = chosen?.zone ?? (await zonesOf(ctx)).ofEmployment({}, deviceZone)
+  const day = localDay(at, timeZone)
   const settings = await settingsFor(ctx, person, legalEntity, day)
   const manager = await accountOf(r, employment?.manager ?? null)
   const times = employment ? (await quietly(() => r.list('working-time@1', { where: { employment: employment.ref }, limit: 50 }), { items: [] })).items : []
   const trustBased = times.some((w) => text(w.kind) === 'trust-based' && (text(w.validFrom) ?? '') <= day && (!text(w.validTo) || day <= (text(w.validTo) ?? '')))
-  return { employment, legalEntity, timeZone, settings, manager, trustBased }
+  return { employment, legalEntity, timeZone, day, settings, manager, trustBased }
 }
 
 type Who = { self: boolean; hr: boolean; manager: boolean; scoped: Set<string> }
@@ -114,7 +110,7 @@ async function around(ctx: Ctx, person: string, day: Day): Promise<Entry[]> {
  * answers its workday (T4) and moves neighbours whose workday changed with it.
  */
 async function place(ctx: Ctx, person: string, entry: { id: string; start: string; end: string }, rec: Recording): Promise<Day> {
-  const near = (await around(ctx, person, localDay(entry.start, rec.timeZone))).filter((e) => e.id !== entry.id)
+  const near = (await around(ctx, person, rec.day)).filter((e) => e.id !== entry.id)
   const clash = near.find((e) => overlaps(e, entry))
   if (clash) throw conflict('This time overlaps another entry of the same person')
   const workdays = placeAll([...near, entry], rec.settings.splitHours, rec.timeZone)
@@ -125,8 +121,6 @@ async function place(ctx: Ctx, person: string, entry: { id: string; start: strin
   return workdays.get(entry.id) ?? localDay(entry.start, rec.timeZone)
 }
 
-const today = (rec: Recording) => localDay(Date.now(), rec.timeZone)
-
 /**
  * The state a change by the caller leads to (T3): inside the edit window the
  * person's own change counts at once; outside it, it waits for an approval
@@ -134,7 +128,7 @@ const today = (rec: Recording) => localDay(Date.now(), rec.timeZone)
  * touch someone else's time or a day outside the window.
  */
 function stateOf(days: Day[], rec: Recording, who: { self: boolean; hr: boolean }, reason: string | null): 'confirmed' | 'pending' {
-  const inside = days.every((d) => inEditWindow(d, today(rec), rec.settings.editDays))
+  const inside = days.every((d) => inEditWindow(d, today(rec.timeZone), rec.settings.editDays))
   if (who.hr && (!who.self || !inside)) {
     if (!reason) throw invalid('Say why you change this entry', ['reason: required when HR changes someone else’s time or a day outside the edit window'])
     return 'confirmed'
@@ -157,7 +151,7 @@ export const clockIn = defineAction(
     effect: 'write',
     input: {
       employment: f.string({ maxLength: 200, label: 'Employment', description: 'The employment@1 ref, when the person has several.' }),
-      timeZone: f.string({ maxLength: 60, label: 'Device time zone', description: 'Used when HR Core knows no time zone for the location.' }),
+      timeZone: f.string({ maxLength: 60, label: 'Device time zone', description: 'Used only when HR Core names no time zone at all: not for the location, the legal entity or the company.' }),
       note: f.text({ maxLength: 500, label: 'Note' }),
     },
     output: { id: f.string({ required: true }), start: f.string({ required: true }) },
@@ -169,7 +163,7 @@ export const clockIn = defineAction(
     const [running] = await clocks.list({ where: { person }, limit: 1 })
     if (running) throw conflict('You are already clocked in')
     const now = new Date().toISOString()
-    const rec = await recordingFor(ctx, person, localDay(now, knownZone(input.timeZone)), input.employment, input.timeZone)
+    const rec = await recordingFor(ctx, person, now, input.employment, input.timeZone)
     if (!rec.settings.clock) throw forbidden('Your policy has no clock: add your time on the timesheet')
     const made = await clocks.insert({
       person,
@@ -220,7 +214,7 @@ async function stopClock(ctx: Ctx, person: string, who: Who, input: { end?: stri
   }
   const issues = entryIssues({ start: clock.start, end, breakMinutes: input.breakMinutes ?? 0 }, now)
   if (issues.length) throw invalid('The time is not complete', issues)
-  const rec = await recordingFor(ctx, person, localDay(clock.start, clock.timeZone), clock.employment, clock.timeZone)
+  const rec = await recordingFor(ctx, person, clock.start, clock.employment, clock.timeZone)
   const workday = await place(ctx, person, { id: 'new', start: clock.start, end }, rec)
   await requireOpen(ctx, person, clock.employment ?? null, [workday])
   const state = stateOf([workday], rec, { self: who.self, hr: who.hr }, null)
@@ -274,7 +268,7 @@ export const saveEntry = defineAction(
     const who = await requireFor(ctx, person)
     const issues = entryIssues({ start: input.start, end: input.end, breakMinutes: input.breakMinutes ?? 0 })
     if (issues.length) throw invalid('The entry is not complete', issues)
-    const rec = await recordingFor(ctx, person, localDay(input.start, existing?.timeZone ?? knownZone(input.timeZone)), input.employment ?? existing?.employment, input.timeZone)
+    const rec = await recordingFor(ctx, person, input.start, input.employment ?? existing?.employment, input.timeZone ?? existing?.timeZone)
     const as = actingAs(who, rec)
     // Editing one's time while the clock runs stops the clock first, as an entry until now (§4).
     if (who.self) await stopClock(ctx, person, who, {})
@@ -324,7 +318,7 @@ export const withdrawEntry = defineAction(
     const who = await requireFor(ctx, entry.person)
     if (!COUNTING.includes(entry.state)) return { id: entry.id, state: entry.state }
     await requireOpen(ctx, entry.person, entry.employment ?? null, [entry.workday])
-    const zoneToday = localDay(Date.now(), entry.timeZone)
+    const zoneToday = today(await zoneOfEmployment(ctx, entry.employment, entry.legalEntity, entry.timeZone))
     const settings = await settingsFor(ctx, entry.person, entry.legalEntity ?? null, entry.workday)
     const as = actingAs(who, { settings, legalEntity: entry.legalEntity ?? null })
     const inside = inEditWindow(entry.workday, zoneToday, settings.editDays)
@@ -346,10 +340,8 @@ export const myEmployments = defineAction(
   },
   async (_input, ctx) => {
     if (ctx.user.app) return { items: [] }
-    const r = reader(ctx)
-    const day = localDay(Date.now(), null)
-    const [running, entities] = await Promise.all([employmentsOfPerson(r, ctx.user.id, day), legalEntities(r)])
+    const [running, entities] = await Promise.all([runningAt(ctx, ctx.user.id, new Date()), legalEntities(reader(ctx))])
     const name = new Map(entities.map((e) => [e.ref, e.name]))
-    return { items: running.map((e) => ({ ref: e.ref, legalEntity: e.legalEntity, name: (e.legalEntity && name.get(e.legalEntity)) || '' })) }
+    return { items: running.map(({ employment: e }) => ({ ref: e.ref, legalEntity: e.legalEntity, name: (e.legalEntity && name.get(e.legalEntity)) || '' })) }
   },
 )

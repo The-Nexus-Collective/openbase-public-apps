@@ -9,7 +9,8 @@ import { strings } from '../shared/strings'
 import { guestAddressOf } from './guest-address'
 import { formats, quietly } from './hr'
 import { conflict, invalid, listAll, requireHr, type Ctx } from './model'
-import { again, hrPeople, refreshRun, requireStep, requireWork, today, type RunRec, type StepRec } from './runs'
+import { again, hrPeople, refreshRun, requireStep, requireWork, type RunRec, type StepRec } from './runs'
+import { runDay } from './zones'
 
 /** The OpenSignature template a sign step uses: its document item names it (O11). */
 const templateOf = (items: unknown) => ((items ?? []) as Item[]).find((i) => i.type === 'document' && i.key === 'template')?.target ?? null
@@ -112,7 +113,8 @@ export const onSigned = defineTrigger(app, { on: { contract: 'signature-request@
     const run = await ctx.db.collection('runs').get(s.run)
     let filed: string | null = null
     if (run && typeof request?.signed === 'string') {
-      const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document: request.signed, category: 'contract', ...(run.country === 'PL' ? { part: 'b' } : {}), title: textFor(s.name as Texts, 'en').slice(0, 200), date: today(), notify: false }), null)
+      const day = await runDay(ctx, run)
+      const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document: request.signed, category: 'contract', ...(run.country === 'PL' ? { part: 'b' } : {}), title: textFor(s.name as Texts, 'en').slice(0, 200), date: day, notify: false }), null)
       filed = res?.status === 'ok' && typeof res.result.id === 'string' ? res.result.id : null
     }
     await again(async () => {

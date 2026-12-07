@@ -51,7 +51,3 @@ export function yearsBetween(from: string, on: string): number {
   const days = (Date.parse(`${on}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000
   return days / 365.25
 }
-
-export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10)
-}

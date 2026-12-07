@@ -7,6 +7,7 @@ import { timePackFor } from '../rules/registry'
 import type { TimePack } from '../rules/time'
 import { LIMITS } from '../shared/settings'
 import { invalid, reader, requireSetup } from './model'
+import { zonesOf } from './zones'
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -143,15 +144,18 @@ export const saveSettings = defineAction(
 export const legalEntityList = defineAction(
   app,
   {
-    description: 'The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set.',
+    description: 'The legal entities HR Core shares with the caller, each with its name, country, the time zone its days count in, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
   },
-  async (_input, ctx) => ({
-    items: (await legalEntities(reader(ctx))).map((e) => {
-      const pack = timePackFor(e.country)
-      return { ...e, rules: rulesState(pack, e.country), settable: pack.settable }
-    }),
-  }),
+  async (_input, ctx) => {
+    const [entities, zones] = await Promise.all([legalEntities(reader(ctx)), zonesOf(ctx)])
+    return {
+      items: entities.map((e) => {
+        const pack = timePackFor(e.country)
+        return { ...e, timeZone: zones.ofLegalEntity(e.ref), rules: rulesState(pack, e.country), settable: pack.settable }
+      }),
+    }
+  },
 )

@@ -24,13 +24,12 @@ import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from
 import { notifyHr } from './notices'
 import { loadSetup } from './setup'
 import { offboardingPackFor } from '../rules/registry'
+import { atLocalTime } from '../shared/day'
 import { exitFacts, notApplying, stepByCode } from './packs'
+import { runDay, zoneOfRun, zonesOf, type RunPlace } from './zones'
 
 export type RunRec = Rec<'runs'>
 export type StepRec = Rec<'steps'>
-
-/** The day schedules and deadlines count in. */
-export const today = () => new Date().toISOString().slice(0, 10)
 
 export const toRunStep = (r: StepRec): RunStep => ({
   key: r.key,
@@ -56,14 +55,15 @@ export async function hrPeople(ctx: Ctx): Promise<string[]> {
   return [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
 }
 
-type RunRoles = { person?: string | null; supervisor?: string | null; released?: boolean | null; anchors?: unknown }
+type RunRoles = RunPlace & { person?: string | null; supervisor?: string | null; released?: boolean | null; anchors?: unknown }
 
 /**
- * The leaver as their run sees them (O19): nobody until HR released the run,
- * and nobody after the exit, when their access ends and notices to them stop
- * (§15.3). Their steps fall to HR meanwhile, so none is left without someone.
+ * The leaver as their run sees them on `day`, their own (O19): nobody until HR
+ * released the run, and nobody after the exit, when their access ends and
+ * notices to them stop (§15.3). Their steps fall to HR meanwhile, so none is
+ * left without someone.
  */
-export function leaverOf(run: RunRoles, day = today()): string | null {
+export function leaverOf(run: RunRoles, day: string): string | null {
   if (!run.released || !run.person) return null
   const exit = (run.anchors as Anchors | null)?.exit
   return typeof exit === 'string' && exit < day ? null : run.person
@@ -75,7 +75,7 @@ export async function peopleOf(ctx: Ctx, run: RunRoles & { dottedLineManager?: s
   // People who left stay in a group until HR edits it; a step never goes to them, and a group of only leavers goes to HR.
   const gone = await leaversAmong(ctx, groups.flatMap((g) => g.members ?? []))
   return {
-    person: leaverOf(run),
+    person: leaverOf(run, await runDay(ctx, run)),
     manager: run.supervisor ?? null,
     dottedLineManager: run.dottedLineManager ?? null,
     hr: hr ?? (await hrPeople(ctx)),
@@ -94,9 +94,9 @@ export function stepReadersOf(mail: Mail | null | undefined, people: RunPeople):
 
 /**
  * What a step shows of the person (O5), plus `account`: the leaver's account while they take part (released, before
- * the exit), else null. A responsible person who may not read the run learns from it whether a mail to the leaver may go.
+ * the exit on `day`), else null. A responsible person who may not read the run learns from it whether a mail to the leaver may go.
  */
-export const stepValuesOf = (run: RunRoles & { values?: unknown }, values?: Record<string, string | null>): Record<string, string | null> => ({ ...(values ?? ((run.values ?? {}) as Record<string, string | null>)), account: leaverOf(run) })
+export const stepValuesOf = (run: RunRoles & { values?: unknown }, day: string, values?: Record<string, string | null>): Record<string, string | null> => ({ ...(values ?? ((run.values ?? {}) as Record<string, string | null>)), account: leaverOf(run, day) })
 
 /** The anchors of a run: HR Core's exit and last working day, and the notice day HR recorded on the run. */
 export const anchorsOf = (exit: Pick<Exit, 'anchors'>, run: { noticeOn?: string | null }): Anchors => ({ ...exit.anchors, notice: run.noticeOn ?? null })
@@ -134,7 +134,7 @@ export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null
     const run = await ctx.db.collection('runs').get(runId)
     if (!run) return null
     if (run.state !== 'open') return run
-    const p = progress((await stepsOf(ctx, runId)).map(toRunStep), today())
+    const p = progress((await stepsOf(ctx, runId)).map(toRunStep), await runDay(ctx, run))
     let updated = run
     if (run.total !== p.total || run.finished !== p.done + p.skipped || run.late !== p.late) {
       try {
@@ -212,7 +212,7 @@ export async function writeStep(ctx: Ctx, run: RunRec, step: RunStep, position: 
     blocks: step.blocks ?? false,
     state: step.state,
     answers: step.answers ?? {},
-    values: stepValuesOf(run),
+    values: stepValuesOf(run, await runDay(ctx, run)),
     reason: step.reason ?? null,
     own,
   })
@@ -220,7 +220,7 @@ export async function writeStep(ctx: Ctx, run: RunRec, step: RunStep, position: 
   return made
 }
 
-/** A mail sent "on due date" waits for a timer on that day (§3); a day in the past sends at once. */
+/** A mail sent "on due date" waits for a timer on that day at the person's 08:00 (§3); a day in the past sends at once. */
 export async function scheduleMail(ctx: Ctx, step: StepRec): Promise<void> {
   const mail = step.mail as Mail | null
   const key = `mail:${step.id}`
@@ -228,7 +228,9 @@ export async function scheduleMail(ctx: Ctx, step: StepRec): Promise<void> {
     await ctx.timers.cancel({ trigger: 'mailTimer', key })
     return
   }
-  await ctx.timers.set({ trigger: 'mailTimer', key, at: `${step.due}T07:00:00.000Z`, data: { step: step.id } })
+  const run = await ctx.db.collection('runs').get(step.run)
+  const zone = zoneOfRun(await zonesOf(ctx), run ?? {})
+  await ctx.timers.set({ trigger: 'mailTimer', key, at: atLocalTime(step.due, '08:00', zone), data: { step: step.id } })
 }
 
 /**
@@ -310,7 +312,7 @@ export async function syncRun(ctx: Ctx, run: RunRec): Promise<void> {
 export async function resyncSteps(ctx: Ctx, run: RunRec, exit?: Pick<Exit, 'dottedLineManager' | 'values'>): Promise<void> {
   const people = await peopleOf(ctx, { ...run, dottedLineManager: exit?.dottedLineManager ?? null })
   const anchors = (run.anchors ?? {}) as Anchors
-  const values = stepValuesOf(run, exit?.values)
+  const values = stepValuesOf(run, await runDay(ctx, run), exit?.values)
   const steps = await stepsOf(ctx, run.id)
   const moved = new Map(moveDeadlines(steps.map(toRunStep), anchors).map((m) => [m.key, m.to]))
   for (const s of steps) {

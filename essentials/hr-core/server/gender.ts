@@ -17,7 +17,8 @@ import {
   type Row,
 } from '../shared/gender-figures'
 import { yearlyOf, type PayInterval } from '../shared/pay'
-import { invalid, listAll, requireHr, today, type Ctx, type Rec } from './model'
+import { invalid, listAll, requireHr, type Ctx, type Rec } from './model'
+import { companyDay } from './zones'
 
 /** The minimum group size the workspace set, or the default. */
 export async function minimumOf(ctx: Ctx): Promise<number> {
@@ -185,7 +186,7 @@ export const saveFigureSettings = defineAction(
     const [settings] = await ctx.db.collection('figureSettings').list({ limit: 1 })
     if (settings) await ctx.db.collection('figureSettings').update(settings.id, { minGroupSize: input.minGroupSize })
     else await ctx.db.collection('figureSettings').insert({ minGroupSize: input.minGroupSize })
-    const { groups } = await refreshGenderFigures(ctx, today())
+    const { groups } = await refreshGenderFigures(ctx, await companyDay(ctx))
     return { minGroupSize: input.minGroupSize, groups }
   },
 )

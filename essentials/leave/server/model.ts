@@ -12,9 +12,6 @@ export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden'
 export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
 export const conflict = (message: string, issues?: string[]) => new OpenBaseError(409, 'conflict', message, issues)
 
-/** The day schedules and requests count in. */
-export const today = () => new Date().toISOString().slice(0, 10)
-
 /** Whether a person acts, not the app or a schedule. */
 export function isPerson(ctx: Ctx): boolean {
   return !ctx.user.app && ctx.user.id !== APP_ACTOR_ID

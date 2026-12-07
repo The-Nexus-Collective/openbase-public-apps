@@ -121,7 +121,7 @@ export default defineApp({
   collections: { modules, references, managers },
   contracts: {
     defines: CONTRACTS,
-    asks: ['employee@1', 'employment@1', 'legal-entity@1'],
+    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1'],
     holds: {
       'reference@1': {
         collection: 'references',

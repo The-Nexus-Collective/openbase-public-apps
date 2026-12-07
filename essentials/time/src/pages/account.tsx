@@ -4,13 +4,13 @@ import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Select,
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, findingText, formatDate, useT, useTimeAdmin, type ShownFinding } from '../i18n'
+import { useToday } from '../day'
 import { Table } from '../table'
 
 type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null; upcoming?: number; findings?: ShownFinding[] }
 type MonthLine = { id: string; month: string; state: 'open' | 'closed'; target: number | null; worked: number; overtime: number }
 type DrawingApp = { id: string; name: string; asks: boolean; allowed: boolean }
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
 const KINDS = ['opening', 'adjustment', 'payout'] as const
 const kindKey = (k: string) => `booking_${k.replace(/-/g, '_')}` as Key
 
@@ -96,7 +96,9 @@ function BookDialog({ person, employments, onClose }: { person: string; employme
   const [kind, setKind] = useState<(typeof KINDS)[number]>('opening')
   const [amount, setAmount] = useState('')
   const [factor, setFactor] = useState('1')
-  const [date, setDate] = useState(todayIso())
+  const day = useToday('company')
+  const [picked, setDate] = useState<string | null>(null)
+  const date = picked ?? day
   const [note, setNote] = useState('')
   async function submit() {
     const ok = await attempt(t, () => book.run({ person, employment, kind, hours: Number(amount), date, note, ...(kind === 'payout' ? { factor: Number(factor) } : {}) }))

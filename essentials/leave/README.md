@@ -62,7 +62,12 @@ Till releases it. What it does and why is in
   `employment@1`, `legal-entity@1` (the country picks the pack) and
   `working-time@1` (contractual days, and each day's planned hours from
   `personDays`; until HR Core offers it on the contract, from
-  `plannedHours` per day, at most 93 days per request). For the nightly
+  `plannedHours` per day, at most 93 days per request). A person's day
+  (today, the first day open for a request, the day a sick note came in)
+  counts in the time zone of their work location (`location@1`), else their
+  legal entity's (`legal-entity@1` `timeZone`); a day of no person counts in
+  the default legal entity's zone, and in Europe/Berlin only while HR Core
+  names none. The nightly sync gives each employment its own day. For the nightly
   sync HR names HR Leave among HR Core's apps that read people. To book the
   extra leave for a disability on its own (LD20, PL17), HR also names HR Leave
   among HR Core's apps that ask facts from health data (none by default):

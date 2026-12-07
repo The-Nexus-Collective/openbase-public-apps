@@ -4,8 +4,9 @@ import app from '../openbase.app'
 import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
 import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, dueDayOf, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, monthlyBaseOf, PAY_INTERVALS, PAY_REASONS, percentOf, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
-import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, today, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
+import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
 import { noteTermChange } from './term-changes'
+import { dayOf, daysOf } from './zones'
 
 /** Who reads one employment's pay besides HR of the workspace: the person's account, the HR team members with the pay right and the managers its legal entity lets read it. */
 export type PayReaders = { account: string | null; payHr: string[]; payManagers: string[] }
@@ -165,7 +166,7 @@ export async function checkPayChange(ctx: Ctx, e: Rec<'employments'>, validFrom:
   withinEmployment(e, validFrom, 'validFrom')
   const amount = checkMoney(pay.amount, 'amount')
   if (pay.interval !== 'month' && pay.paymentsPerYear) throw invalid('Salaries a year are for a monthly salary only', ['paymentsPerYear: leave it out for a yearly salary or an hourly wage'])
-  const refusal = sameDayRefusal(await listAll(ctx, 'payEntries', { employment: e.id }), validFrom, today())
+  const refusal = sameDayRefusal(await listAll(ctx, 'payEntries', { employment: e.id }), validFrom, await dayOf(ctx, e))
   if (refusal) throw conflict(refusal)
   return { ...pay, amount }
 }
@@ -218,10 +219,13 @@ async function monthlyBaseOn(ctx: Ctx, employment: string, day: string): Promise
  * gone keeps its last amount.
  */
 export async function refreshPercentPay(ctx: Ctx, employment?: string): Promise<void> {
-  const day = today()
   const parts = (await listAll(ctx, 'payComponents', employment ? { employment } : undefined)).filter((c) => typeof c.percent === 'number' && c.employment)
+  if (!parts.length) return
+  const days = await daysOf(ctx)
+  const employments = new Map((employment ? [await ctx.db.collection('employments').get(employment)].filter((e): e is Rec<'employments'> => Boolean(e)) : await listAll(ctx, 'employments')).map((e) => [e.id, e]))
   for (const c of parts) {
-    const base = await monthlyBaseOn(ctx, c.employment!, dueDayOf(c, day))
+    const e = employments.get(c.employment!)
+    const base = await monthlyBaseOn(ctx, c.employment!, dueDayOf(c, e ? days.of(e) : days.company))
     if (!base) continue
     const amount = percentOf(base, c.percent!)
     if (amount.amount !== c.amount.amount || amount.currency !== c.amount.currency) await ctx.db.collection('payComponents').update(c.id, { amount })
@@ -272,8 +276,8 @@ export const removePay = defineAction(
   async (input, ctx) => {
     const entry = await ctx.db.collection('payEntries').get(input.entry)
     if (!entry?.employment) throw notFound('Base pay entry')
-    await payEmployment(ctx, entry.employment)
-    if (entry.validFrom <= today()) throw conflict('This base pay has started and stays; correct it with a new entry from the same date')
+    const { e } = await payEmployment(ctx, entry.employment)
+    if (entry.validFrom <= (await dayOf(ctx, e))) throw conflict('This base pay has started and stays; correct it with a new entry from the same date')
     const entries = await listAll(ctx, 'payEntries', { employment: entry.employment })
     const before = entries.filter((x) => x.validFrom < entry.validFrom).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]
     await ctx.db.atomic({
@@ -328,7 +332,7 @@ export const savePayComponent = defineAction(
     let amount: Money
     if (percent === null) amount = checkMoney(rawAmount!, 'amount')
     else {
-      const base = await monthlyBaseOn(ctx, e.id, dueDayOf({ recurrence: recurrence!, validFrom: validFrom!, validTo }, today()))
+      const base = await monthlyBaseOn(ctx, e.id, dueDayOf({ recurrence: recurrence!, validFrom: validFrom!, validTo }, await dayOf(ctx, e)))
       if (!base) throw conflict('A percent counts from base pay, and this employment has none on that day (or no weekly hours for an hourly wage)')
       amount = percentOf(base, percent)
     }
@@ -408,10 +412,11 @@ export const personPay = defineAction(
     const [entries, components, times] = ids.length
       ? await Promise.all([listAll(ctx, 'payEntries', { employment: { in: ids } }), listAll(ctx, 'payComponents', { employment: { in: ids } }), listAll(ctx, 'workingTimes', { employment: { in: ids } })])
       : [[], [], []]
-    const day = today()
+    const days = await daysOf(ctx)
     const out = []
     const entities = new Map((await listAll(ctx, 'legalEntities')).map((l) => [l.id, l]))
     for (const e of [...employments].filter((x) => ids.includes(x.id)).sort((a, b) => b.startDate.localeCompare(a.startDate))) {
+      const day = days.of(e)
       const mine = entries.filter((x) => x.employment === e.id).sort((a, b) => a.validFrom.localeCompare(b.validFrom))
       const work = times.filter((w) => w.employment === e.id)
       const hoursOn = (date: string) => inEffect(work, date)?.weeklyHours ?? null

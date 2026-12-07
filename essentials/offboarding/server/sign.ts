@@ -8,6 +8,7 @@ import { employmentOf, formats, quietly } from './hr'
 import { conflict, invalid, listAll, requireHr, type Ctx } from './model'
 import { notifyHr } from './notices'
 import { refreshRun, requireStep, requireWork, updateStep } from './runs'
+import { runDay } from './zones'
 
 /** The OpenSignature template a sign step uses: its document item names it (O11). */
 const templateOf = (items: unknown) => ((items ?? []) as Item[]).find((i) => i.type === 'document' && i.key === 'template')?.target ?? null
@@ -96,7 +97,8 @@ export const onSigned = defineTrigger(app, { on: { contract: 'signature-request@
     const run = await ctx.db.collection('runs').get(s.run)
     let filed: string | null = null
     if (run && typeof request?.signed === 'string') {
-      const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document: request.signed, category: 'contract', ...(run.country === 'PL' ? { part: 'c' } : {}), title: textFor(s.name as Texts, 'en').slice(0, 200), date: new Date().toISOString().slice(0, 10), notify: false }), null)
+      const day = await runDay(ctx, run)
+      const res = await quietly(() => formats(ctx).call('employee@1', 'file', { employee: run.employee, document: request.signed, category: 'contract', ...(run.country === 'PL' ? { part: 'c' } : {}), title: textFor(s.name as Texts, 'en').slice(0, 200), date: day, notify: false }), null)
       filed = res?.status === 'ok' && typeof res.result.id === 'string' ? res.result.id : null
     }
     await updateStep(ctx, s.id, (fresh) => (fresh.state === 'open' ? { state: 'done', doneAt: new Date().toISOString(), doneBy: null, answers: { ...((fresh.answers ?? {}) as Answers), ...(filed ? { filed } : {}) } } : null))

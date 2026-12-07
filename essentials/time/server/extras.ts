@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { addDays, createValues } from '../rules/core'
 import { ENTRY_STATES } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
+import { today } from '../shared/day'
 import { DAY, localTime, workedMinutes } from '../shared/time'
 import { absentOf, contextOf, planOf } from './facts'
 import { employmentsOfPerson } from '../shared/hr'
@@ -117,8 +118,8 @@ export const workingTimeRules = defineAction(
   },
   async (input, ctx) => {
     if (!(await mayRead(ctx, input.person))) throw forbidden('Only the person, their manager and HR read these rules')
-    const on = input.on ?? new Date().toISOString().slice(0, 10)
     const c = await contextOf(ctx, reader(ctx), input.person, input.employment, null)
+    const on = input.on ?? today(c.zone)
     const day = { date: on, start: `${on}T08:00`, end: `${on}T16:00`, entries: [], workedMinutes: 480, breakMinutes: 0, parts: [] }
     const breaks = c.pack.breaks({ facts: c.facts, day })
     const values = createValues(c.pack.values)

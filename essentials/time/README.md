@@ -14,7 +14,8 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   entries with hours, and adding, changing or withdrawing time with start,
   end and a break (T2). Within the edit window a change counts at once;
   older days need a reason and wait for an approval (T3). An entry counts for
-  the day it starts on in the location's time zone, or for the workday of
+  the day it starts on in the employment's time zone (the location's, else
+  the legal entity's, else the company's), or for the workday of
   the entry before when it follows within the workday split (T4). Entries
   are never deleted: a mistake is withdrawn, history keeps every change, and
   the collection keeps them at least two years.

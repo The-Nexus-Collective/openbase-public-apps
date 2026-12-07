@@ -5,10 +5,12 @@ import { SICK_DETAILS } from '../contract'
 import { addDays, createValues, intersect, isDay, lastOfMonth, round, yearOf, type Day } from '../rules/core'
 import { typeOfAbsence } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
+import { localDay } from '../shared/day'
 import { accountLines, balanceOn, ownSickness, stateOf, type AccountState } from './account'
 import { queueSync } from './absences'
 import { accountOf, formats, getEmployment, type Employment } from './hr'
-import { conflict, forbidden, invalid, isHealth, listAll, notFound, requireHealth, requireHr, today, type Absence, type Ctx } from './model'
+import { conflict, forbidden, invalid, isHealth, listAll, notFound, requireHealth, requireHr, type Absence, type Ctx } from './model'
+import { zonesOf } from './zones'
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
@@ -175,7 +177,7 @@ export async function exitOf(
   health: boolean,
 ): Promise<{ year: number; unit: 'days' | 'hours'; left: number; inLieu: number; figures: Record<string, number>; sickDetails: boolean }> {
   const state = await stateOf(ctx, employment)
-  const last = employment.exit ?? today()
+  const last = employment.exit ?? state.today
   const year = yearOf(last)
   const { lines } = accountLines(state)
   const left = round(lines.filter((l) => l.year <= year).reduce((s, l) => s + l.left, 0), 4)
@@ -345,7 +347,8 @@ export async function protectionOn(ctx: Ctx, employment: Employment, on: Day, he
   let maternityUntil: Day | null = null
   if (health) {
     // A pregnancy HR recorded (expected birth only) protects from the record on; after the birth until `protectedUntil`.
-    const births = (await listAll(ctx, 'births', { employment: employment.ref })).filter((b) => b.createdAt.slice(0, 10) <= on)
+    const zone = (await zonesOf(ctx)).ofEmployment(employment)
+    const births = (await listAll(ctx, 'births', { employment: employment.ref })).filter((b) => localDay(zone, new Date(b.createdAt)) <= on)
     const ends = births.map((b) => b.protectedUntil ?? (b.actualBirth ? null : (b.periodTo ?? b.expectedBirth))).filter((d): d is string => !!d && d >= on)
     const pregnant = births.some((b) => !b.actualBirth && !b.protectedUntil)
     maternity = pregnant || ends.length > 0

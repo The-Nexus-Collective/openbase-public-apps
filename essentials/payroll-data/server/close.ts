@@ -8,10 +8,11 @@ import { blocked, checklist, corrections, figuresOf, firstOf, isMonth, lastOf, s
 import { addDays } from '../rules/core'
 import { checkValues, type Values } from '../rules/fields'
 import { payrollPackFor } from '../rules/registry'
-import { legalEntityByRef, today } from './master'
+import { legalEntityByRef } from './master'
 import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
 import { payrollPeople } from './proposals'
 import { collect, personalGaps, type Collected } from './sources'
+import { todayOfLegalEntity } from './zones'
 
 /** How many closed months back a close looks for changes that came later (P8). */
 const CORRECTION_MONTHS = 3
@@ -355,7 +356,7 @@ export const closeMonth = defineAction(
     await requirePayrollFor(ctx, input.legalEntity)
     const month = checkMonth(input.month)
     const entity = await entityOf(ctx, input.legalEntity)
-    if (lastOf(month) > addDays(today(), 31)) throw invalid('month: at most the coming month can be closed')
+    if (lastOf(month) > addDays(await todayOfLegalEntity(ctx, entity.ref), 31)) throw invalid('month: at most the coming month can be closed')
     let c = await closeOf(ctx, entity.ref, month)
     if (c && c.state !== 'open') throw conflict('This month is closed or waits for approval')
     const view = await live(ctx, entity, month)
@@ -448,7 +449,7 @@ export const closeList = defineAction(
   async (input, ctx) => {
     if (!(await canPayroll(ctx, input.legalEntity)) && !(await isAdvisor(ctx, input.legalEntity))) throw forbidden('Only payroll and the advisors of this legal entity read its months')
     const rows = await ctx.db.collection('closes').list({ where: { legalEntity: input.legalEntity }, limit: 500 })
-    const now = today().slice(0, 7)
+    const now = (await todayOfLegalEntity(ctx, input.legalEntity)).slice(0, 7)
     const items = []
     for (let i = 0; i < 13; i++) {
       const month = shiftMonth(now, -i)
@@ -495,11 +496,11 @@ export const remindClose = defineTrigger(
   app,
   { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'On the reminder day a legal entity set, tells the payroll roles that last month is not closed yet (section 9), how many people lack personal details the country needs and, in Poland, how many turn 26 in it; through HR Core’s employment@1 questions, never a value' },
   async (_event, ctx) => {
-    const day = today()
     const rows = await ctx.db.collection('settings').list({ limit: 2000 })
     const entities = [...new Set(rows.map((r) => r.legalEntity))]
     const to = await payrollPeople(ctx)
     for (const le of entities) {
+      const day = await todayOfLegalEntity(ctx, le)
       const s = settingsOn(rows, le, day)
       if (s.reminderDay !== Number(day.slice(8, 10))) continue
       const month = shiftMonth(day.slice(0, 7), -1)

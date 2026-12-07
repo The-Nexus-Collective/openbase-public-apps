@@ -1,5 +1,6 @@
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { FALLBACK_ZONE, localDay } from '../shared/day'
 import { as, hr, hrCore, id, people, settle } from './helpers'
 
 type Row = { employment: string; name: string; checks: { rule: string; level: string; passed?: { reason: string } }[]; blocked: boolean; monthlyBase: { amount: number; currency: string } | null; corrections: number }
@@ -192,7 +193,7 @@ describe('the month close (P7, P8)', () => {
     const { items } = await hr.action<{ items: { month: string; state: string }[] }>('closeList', { legalEntity: job.de })
     expect(items).toHaveLength(13)
     expect(items.find((m) => m.month === '2026-09')?.state).toBe('closed')
-    const today = new Date().toISOString().slice(0, 10)
+    const today = localDay(FALLBACK_ZONE)
     await hr.action('saveSettings', { legalEntity: job.nl, validFrom: '2026-01-01', reminderDay: Math.min(28, Number(today.slice(8, 10))), notOnPayroll: ['contractor'] })
     await hr.triggers.fire('remindClose')
     await settle()
@@ -201,7 +202,7 @@ describe('the month close (P7, P8)', () => {
   })
 
   it('on the reminder day HR hears how many people lack personal details and, in Poland, turn 26, through HR Core’s questions and never a value', async () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = localDay(FALLBACK_ZONE)
     if (Number(today.slice(8, 10)) > 28) return
     for (const legalEntity of [job.de, job.pl]) await hr.action('saveSettings', { legalEntity, validFrom: `${today.slice(0, 7)}-01`, reminderDay: Number(today.slice(8, 10)) })
     await hr.triggers.fire('remindClose')

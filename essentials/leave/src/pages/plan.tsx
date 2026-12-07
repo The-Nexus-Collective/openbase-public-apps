@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { useClient, useCollection, usePeople } from '@openbase/app-sdk/react'
 import { Button, EmptyState, Page, Stack, Table, TextField, saveFileDialog } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
-import { formatDate, periodText, typeName, useAccess, useT } from '../i18n'
+import { formatDate, periodText, typeName, useAccess, useT, useZones } from '../i18n'
 
 const cell = (v: string) => {
   const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
@@ -18,7 +19,9 @@ export function PlanPage() {
   const { t, locale } = useT()
   const { hr } = useAccess()
   const client = useClient(app)
-  const [year, setYear] = useState(String(new Date().getFullYear() + 1))
+  const { company } = useZones()
+  const [chosen, setYear] = useState<string | null>(null)
+  const year = chosen ?? String(Number(localDay(company).slice(0, 4)) + 1)
   const { items } = useCollection(app, 'absences', { where: { planned: true, startDate: { gte: `${year}-01-01`, lte: `${year}-12-31` }, state: { in: ['requested', 'approved'] } }, orderBy: { field: 'startDate', direction: 'asc' }, limit: 500 })
   const { name } = usePeople(app, { ids: [...new Set(items.map((a) => a.person))] })
   if (!hr) return <Page title={t('plan')} icon="calendar"><EmptyState icon="lock" title={t('errorForbidden')} /></Page>

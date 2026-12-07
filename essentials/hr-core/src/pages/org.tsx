@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { RELATIONSHIPS } from '../../shared/hr'
 import { allCards, peopleChart, spotlight, teamChart, type ChartPerson, type ChartPlaceholder, type ChartTeam } from '../../shared/org-tree'
 import type { ChartMessage, ChartProps } from '../canvas/chart'
-import { PEOPLE_COLLECTIONS, attempt, bytesOfDataUrl, formatDate, teamPaths, todayLocal, useChoices, type PeopleResult } from '../hr'
+import { PEOPLE_COLLECTIONS, attempt, bytesOfDataUrl, formatDate, teamPaths, useChoices, useCompanyDay, type PeopleResult } from '../hr'
 import { useT } from '../i18n'
 
 type Planned = { id: string; team: string; validFrom: string; name: string; parent: string | null; lead: string | null }
@@ -31,6 +31,7 @@ function pathOf(s: ChartState): string {
 }
 
 export function OrgPage() {
+  const today = useCompanyDay()
   const { t, locale } = useT()
   const navigate = useNavigate()
   const path = usePath()
@@ -91,7 +92,7 @@ export function OrgPage() {
       void notify({ message: t('exportFailed'), tone: 'danger' })
       return
     }
-    const target = await saveFileDialog({ name: `${t('orgChart')} ${data?.date ?? todayLocal()}.png` })
+    const target = await saveFileDialog({ name: `${t('orgChart')} ${data?.date ?? today}.png` })
     if (!target) return
     const blob = new Blob([bytesOfDataUrl(m.png)], { type: 'image/png' })
     if (await attempt(() => client.files.save(blob, target))) void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
@@ -147,7 +148,7 @@ export function OrgPage() {
             items={(['jobTitle', 'team', 'location'] as const).map((k) => ({ id: k, label: t(k), checked: fields.has(k) }))}
             onSelect={(k) => change({ fields: [...(['jobTitle', 'team', 'location'] as const)].filter((x) => (x === k ? !fields.has(x) : fields.has(x))).join(',') })}
           />
-          {data?.hr ? <TextField label={t('chartOn')} type="date" value={state.date || data.date} onChange={(d) => change({ date: d && d !== todayLocal() ? d : '' })} /> : null}
+          {data?.hr ? <TextField label={t('chartOn')} type="date" value={state.date || data.date} onChange={(d) => change({ date: d && d !== today ? d : '' })} /> : null}
         </FilterBar>
         {state.date && data ? <Banner tone="info" title={t('chartOnDate', { date: formatDate(data.date, locale) })} /> : null}
         {focused ? (
@@ -288,6 +289,7 @@ function PlaceholderDialog({ placeholder, teams, people, onClose }: { placeholde
 }
 
 function TeamChangeDialog({ open, teams, onClose }: { open: boolean; teams: readonly ChartTeam[]; onClose: () => void }) {
+  const today = useCompanyDay()
   const { t } = useT()
   const plan = useAction(app, 'planTeamChange')
   const choices = useChoices()
@@ -315,7 +317,7 @@ function TeamChangeDialog({ open, teams, onClose }: { open: boolean; teams: read
       actions={
         <>
           <Button onPress={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={!form.team || !form.validFrom || form.validFrom <= todayLocal() || !form.name.trim()} loading={plan.loading}>
+          <Button variant="primary" type="submit" disabled={!form.team || !form.validFrom || form.validFrom <= today || !form.name.trim()} loading={plan.loading}>
             {t('save')}
           </Button>
         </>

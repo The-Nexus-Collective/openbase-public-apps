@@ -4,12 +4,12 @@ import app from '../openbase.app'
 import { createSettings, type DatedValue, type Facts, type SettingBasis, type Value } from '../rules/core'
 import { timePackFor } from '../rules/registry'
 import { quietly, text } from '../shared/hr'
-import { localDay } from '../shared/time'
+import { today } from '../shared/day'
 import { settingRows } from './facts'
 import { forbidden, invalid, notFound, reader, requireTimeAdmin, scopesOf, type Ctx, type Rec } from './model'
+import { zonesOf } from './zones'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-const today = () => localDay(Date.now(), 'Europe/Berlin')
 
 type Basis = 'law' | 'default' | SettingBasis
 type Origin = { basis: Basis; validFrom?: string; reference?: string; source?: string }
@@ -83,7 +83,7 @@ export const legalEntityValues = defineAction(
   async (input, ctx) => {
     const legalEntity = input.legalEntity.trim()
     if (!legalEntity) throw invalid('Name a legal entity', ['legalEntity: required'])
-    const on = input.on ?? today()
+    const on = input.on ?? today((await zonesOf(ctx)).ofLegalEntity(legalEntity))
     if (!DAY.test(on)) throw invalid('Name a day', ['on: a day as YYYY-MM-DD'])
     if (ctx.user.app) {
       if (!(await readersNow(ctx)).includes(ctx.user.app.id)) throw forbidden('HR has not let this app ask the working-time values in HR Time')

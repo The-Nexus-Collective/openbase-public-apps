@@ -8,13 +8,13 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
 
 - **R1** A person and each of their employments are separate records. A rehire, a move to another legal entity of the group or a change of relationship after the start is a new employment of the same person, linked to the one before.
   - Enforced by: hire, updateEmployment
-- **R2** An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand. The person's Openbase access ends at the start of the day after the last day of their last employment, in the company's time zone, plus a delay HR of the whole company sets (0 to 30 days, default 0; Q19, ADR 0063). HR Core hands that instant to the workspace whenever HR records, changes or takes back an exit, moves a contract end, hires or changes the delay; the workspace keeps it and ends access on time even when HR Core is down. Records and own files stay for an admin unless HR hands them over to the line manager in the exit dialog. An end the workspace holds (many at once, or an admin's) waits for a second HR person with the exits right, never the one who handed it over.
+- **R2** An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand. The person's Openbase access ends at the start of the day after the last day of their last employment, in the person's time zone, plus a delay HR of the whole company sets (0 to 30 days, default 0; Q19, ADR 0063). HR Core hands that instant to the workspace whenever HR records, changes or takes back an exit, moves a contract end, hires or changes the delay; the workspace keeps it and ends access on time even when HR Core is down. Records and own files stay for an admin unless HR hands them over to the line manager in the exit dialog. An end the workspace holds (many at once, or an admin's) waits for a second HR person with the exits right, never the one who handed it over.
   - Enforced by: employments.lifecycle, endEmployment, takeBackExit, updateEmployment, hire, saveAccessSettings, confirmAccessEnds
 - **R3** A person's state is derived from all their employments: joining while only future ones exist, active while one runs, departing while every running one is leaving, former when none is left. A move within the group keeps the person active; a rehire makes a former person joining again.
   - Enforced by: employees.lifecycle
 - **R4** The end, the last working day, the contract end and the probation end are never before the start; the last working day is not after the end, and notice is not received after it.
   - Enforced by: hire, updateEmployment, endEmployment
-- **R5** Team, manager, location, job title and cost centre are dated entries. The employment shows the entry valid today; a future entry takes effect on its day; an entry from the same date corrects the earlier one; nobody is their own manager.
+- **R5** Team, manager, location, job title and cost centre are dated entries. The employment shows the entry valid today; a future entry takes effect on its day; an entry from the same date corrects the earlier one; nobody is their own manager. Each day counts in the time zone of the person's work location, else of their legal entity's main location, else of the default legal entity's (OPEN-209); an hourly check applies a day that turns at another hour than the daily run.
   - Enforced by: assign
 - **R6** Working time is a dated entry per employment with hours per weekday, its kind and the leave days a year. The planned hours of a day are the hours of that weekday, none before the start or after the exit.
   - Enforced by: setWorkingTime, plannedHours
@@ -395,7 +395,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given HR adds a location in Leipzig with the Saxon calendar and a Polish legal entity
 - When HR renames it, gives it an address and the Polish entity as the one running it, then makes it a shared office, and deletes both
-- Then calendar, country and address are kept, the time zone defaults to Europe/Berlin, the running entity is set and cleared again, an unknown entity is refused, and unused ones are deleted
+- Then calendar, country and address are kept, a location without a time zone counts in its legal entity’s, the running entity is set and cleared again, an unknown entity is refused, and unused ones are deleted
 - Covers: saveLocation, deleteLocation, saveLegalEntity, deleteLegalEntity
 
 ### S26 (R16) - refused
