@@ -282,6 +282,8 @@ export const comments = defineCollection({
   },
 })
 
+export const ATTACHMENT_MAX_MB = 1024
+
 export const attachments = defineCollection({
   label: 'Attachments',
   classification: 'personal',
@@ -289,7 +291,7 @@ export const attachments = defineCollection({
   unique: [['source']],
   fields: {
     task: f.ref('tasks', { required: true, label: 'Task' }),
-    file: f.file({ maxSizeMb: 1024, label: 'File' }),
+    file: f.file({ maxSizeMb: ATTACHMENT_MAX_MB, label: 'File' }),
     source: f.string({ maxLength: 80, label: 'Where it came from, e.g. the Jira attachment it was copied from' }),
   },
 })

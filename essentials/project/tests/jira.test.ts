@@ -252,12 +252,12 @@ describe('jira import', () => {
     expect(files.map((f) => f.file?.name)).toEqual(['trace.log'])
   })
 
-  it('[S34] an attachment over 25 MB is skipped and counted, the others are still copied', async () => {
+  it('[S34] an attachment over the field limit is skipped and counted, the others are still copied', async () => {
     const project = newKey()
     const { a, started } = await imported(project, (site) => {
       const [search, answer] = withComments(project)(site)
       const found = JSON.parse((search as { body: string }).body) as { issues: { fields: { attachment: unknown[] } }[] }
-      found.issues[0]!.fields.attachment.unshift({ id: '500', filename: 'video.mp4', content: `${site}/rest/api/3/attachment/content/500`, size: 30 * 1024 * 1024 })
+      found.issues[0]!.fields.attachment.unshift({ id: '500', filename: 'recording.mov', content: `${site}/rest/api/3/attachment/content/500`, size: 2 * 1024 * 1024 * 1024 })
       return [{ ...search!, body: JSON.stringify(found) }, answer!]
     })
     expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ imported: 1, failed: 1, left: 1, done: false })

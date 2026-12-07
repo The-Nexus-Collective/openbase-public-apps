@@ -1,6 +1,6 @@
 import { defineAction, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import { f, type AppDefinition } from '@openbase/app-sdk'
-import app from '../openbase.app'
+import app, { ATTACHMENT_MAX_MB } from '../openbase.app'
 import { adfToMarkdown, categoryOf, cycleFrom, ISSUE_FIELDS, MEDIA_ORIGIN, mentionedUsers, numberOf, priorityOf, siteOf, sprintOf, sprintsOf, stableId, type JiraComment, type JiraIssue, type JiraSprint, type JiraUser } from '../shared/jira'
 import { CATEGORIES, DEFAULT_STAGES, KEY, MAX_ESTIMATES, MAX_STAGES, mentionsIn, rankAfter, type Category, type Cycle, type Estimate, type Space, type Stage, type Task } from '../shared/project'
 
@@ -10,7 +10,7 @@ type Import = { id: string; version: number; project: string; name: string; spac
 
 const BATCH = 50
 const FILES = 5
-const MAX_FILE_BYTES = 25 * 1024 * 1024
+const MAX_FILE_BYTES = ATTACHMENT_MAX_MB * 1024 * 1024
 const LABEL_MAX = 40
 
 const invalid = (message: string) => new OpenBaseError(400, 'invalid', message)
