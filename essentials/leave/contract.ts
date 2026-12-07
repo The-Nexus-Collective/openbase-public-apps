@@ -210,6 +210,7 @@ export const absencePayrollContract: ContractDefinition = {
     protection: {
       description:
         'Whether the person of an employment is protected against dismissal on `on` because of maternity (pregnancy, birth, the period after it; DE § 17 MuSchG, PL art. 177 KP) or parental leave (from the request until its end; DE § 18 BEEG, PL art. 186⁸ KP), and until when. `maternity` is null for a reader without the sick details (health data); `parental` is null where the window before the leave depends on the child’s age. Never the birth, the child or the leave itself. For a stop check before a dismissal. People with Leave’s HR right.',
+      optional: true,
       input: { type: 'object', properties: { employment: employmentRef, on: date }, required: ['employment', 'on'] },
       output: {
         type: 'object',
