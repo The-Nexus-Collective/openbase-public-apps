@@ -846,6 +846,18 @@
     "mailSenders": {
       "effect": "read",
       "description": "The shared mailboxes a mail step may be sent from. HR (onboarding) only."
+    },
+    "overview": {
+      "effect": "read",
+      "description": "Counts of the onboardings the caller may see: open, late, on track, before the start, in the first weeks, starting within 14 days, closed in 30 days."
+    },
+    "stepReport": {
+      "effect": "read",
+      "description": "Per template step how often it ran, done, skipped, open, late now, done late and the average days to done, and the late steps by group and person. HR (onboarding) only."
+    },
+    "hiresWithoutRun": {
+      "effect": "read",
+      "description": "HR Core's employments starting from 30 days ago on without an exit and without an onboarding, to start them at once. HR (onboarding) only."
     }
   },
   "contracts": {
@@ -1179,6 +1191,23 @@
       "enforcedBy": [
         "saveStep",
         "sendMail"
+      ]
+    },
+    {
+      "id": "R38",
+      "text": "HR's start page counts the onboardings the reader may see (open, late, on track, before the start, starting soon, in the first weeks, finished lately); the step report, only for HR, shows per template step how often it ran, is late now, was done late and took how long, and who holds the late steps by group and person.",
+      "enforcedBy": [
+        "overview",
+        "stepReport"
+      ]
+    },
+    {
+      "id": "R39",
+      "text": "HR starts onboardings in bulk from HR Core's new hires without one, picked from a list, with a template or the first that matches; a template keeps its own reminder days set in the editor (O14).",
+      "enforcedBy": [
+        "hiresWithoutRun",
+        "startOnboardings",
+        "saveTemplate"
       ]
     }
   ],
@@ -1867,6 +1896,40 @@
       "given": "a mail to the manager waiting for a kit step, naming {{kit.serial}} and a shared mailbox",
       "when": "HR completes the kit step with the serial",
       "then": "the manager's notification carries the serial; the mailbox is kept; only HR lists the mailboxes"
+    },
+    {
+      "id": "S60",
+      "rule": "R38",
+      "covers": [
+        "overview"
+      ],
+      "expect": "allowed",
+      "given": "a new run starting in five days with a late step",
+      "when": "HR, the manager and a colleague open the start page",
+      "then": "HR's counts grow by one open, late, before-start and starting-soon run; the manager and the colleague count only what they see"
+    },
+    {
+      "id": "S61",
+      "rule": "R38",
+      "covers": [
+        "stepReport"
+      ],
+      "expect": "refused",
+      "given": "a run with a group's step late and HR's step done after its due day",
+      "when": "the manager asks for the step report",
+      "then": "refused; HR's report shows the late step, the step done late with its days, and the late step under its group"
+    },
+    {
+      "id": "S62",
+      "rule": "R39",
+      "covers": [
+        "hiresWithoutRun",
+        "startOnboardings"
+      ],
+      "expect": "refused",
+      "given": "two new hires in HR Core without an onboarding",
+      "when": "the manager asks for the list",
+      "then": "refused; HR sees both, starts both with a template, and they leave the list"
     }
   ],
   "answers": {},

@@ -151,6 +151,20 @@ due (`added` in the pack, `server/added.ts`):
   the new hire enters their payroll data in Payroll data itself, as its own
   proposals, and confirms it here; HR confirms the registrations.
 
+## HR's screens
+
+- **Start page**: tiles count the onboardings the reader may see (`overview`):
+  running and on track, with late steps, before the start and starting within
+  14 days, in the first weeks, finished in 30 days; then the list.
+- **Start onboardings** (`/start`): HR Core's new hires without an onboarding
+  (`hiresWithoutRun`), picked in a list and started with a template or the
+  first that matches (`startOnboardings`).
+- **Reports** (`/reports`, HR only): per template step how often it ran, is
+  late now, was done late and the days to done; the late steps by group and
+  by person (`stepReport`).
+- **Reminders**: the template editor sets the first reminder and the repeat
+  per template (O14).
+
 ## Items and mails
 
 - **Document for download**: HR adds the file of a document item to the

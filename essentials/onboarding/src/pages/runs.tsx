@@ -6,6 +6,7 @@ import type { Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
 import type { RunDetail, RunView, StepView } from '../views'
 import { STATUS_TONE } from '../views'
+import { OverviewTiles } from './reports'
 
 /** The onboardings the reader may see (§8, O13): HR all, managers their reports'. */
 export function RunsPage() {
@@ -20,6 +21,7 @@ export function RunsPage() {
   return (
     <Page title={t('onboardings')} icon="clipboard-check">
       <Stack gap="md">
+        {res.data?.hr && <OverviewTiles />}
         <Stack direction="horizontal" gap="md" align="center" wrap>
           <SegmentedControl value={state} onChange={(v) => setState(v as typeof state)} options={(['open', 'closed', 'cancelled'] as const).map((s) => ({ value: s, label: t(`run_${s}` as Key) }))} />
           <Checkbox label={t('lateOnly')} checked={lateOnly} onChange={setLateOnly} />

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page, PeopleField, Section, SegmentedControl, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { DEADLINE_UNITS, ITEM_TYPES, MAIL_MODES, type Deadline, type Item, type Mail, type Problem, type Responsible, type TemplateRule, type TemplateStep, type Texts } from '../../engine'
+import { DEADLINE_UNITS, DEFAULT_REMINDERS, ITEM_TYPES, MAIL_MODES, type Deadline, type Item, type Mail, type Problem, type Reminders, type Responsible, type TemplateRule, type TemplateStep, type Texts } from '../../engine'
 import { ANCHORS, DETAIL_FIELDS, EXTRA_ROLES, KINDS, LOCALES, WELCOME_CONTACTS, type WelcomeSection } from '../../shared/onboarding'
 import { problemKey, type Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
@@ -191,7 +191,7 @@ function ResponsibleSelect({ label, value, onChange }: { label: string; value: R
   return <Select label={label} value={value[0] ? encode(value[0]) : ''} options={options} onChange={(v) => onChange([decode(v)])} />
 }
 
-type TemplateDraft = { id?: string; name: Texts; rules: TemplateRule[]; steps: TemplateStep[] }
+type TemplateDraft = { id?: string; name: Texts; rules: TemplateRule[]; steps: TemplateStep[]; reminders?: Reminders }
 
 function TemplateDialog({ draft, onClose }: { draft: TemplateDraft; onClose: () => void }) {
   const { t, tx } = useT()
@@ -213,11 +213,15 @@ function TemplateDialog({ draft, onClose }: { draft: TemplateDraft; onClose: () 
       size="xl"
       title={d.id ? t('editTemplate') : t('newTemplate')}
       onClose={onClose}
-      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), name: d.name, rules: d.rules, steps: d.steps }); onClose() })}>{t('save')}</Button>}
+      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), name: d.name, rules: d.rules, steps: d.steps, reminders: d.reminders ?? DEFAULT_REMINDERS }); onClose() })}>{t('save')}</Button>}
     >
       <Stack gap="sm">
         <LanguageSwitch value={lang} onChange={setLang} />
         <TextField label={t('name')} value={d.name[lang] ?? ''} onChange={(v) => setD({ ...d, name: setText(d.name, lang, v) })} />
+        <Stack direction="horizontal" gap="sm" wrap>
+          <TextField label={t('reminderLead')} description={t('reminderLeadHint')} type="number" min="0" max="60" value={String((d.reminders ?? DEFAULT_REMINDERS).lead)} onChange={(v) => setD({ ...d, reminders: { ...(d.reminders ?? DEFAULT_REMINDERS), lead: Math.max(0, Math.min(60, Math.round(Number(v) || 0))) } })} />
+          <TextField label={t('reminderEvery')} description={t('reminderEveryHint')} type="number" min="1" max="60" value={String((d.reminders ?? DEFAULT_REMINDERS).every)} onChange={(v) => setD({ ...d, reminders: { ...(d.reminders ?? DEFAULT_REMINDERS), every: Math.max(1, Math.min(60, Math.round(Number(v) || 1))) } })} />
+        </Stack>
         <Stack direction="horizontal" gap="sm" wrap>
           <TextField label={t('ruleCountry')} description={t('ruleCountryHint')} value={rule.country ?? ''} onChange={(v) => setD({ ...d, rules: v.trim() || rule.relationship ? [{ ...rule, country: v.trim().toUpperCase() || null }] : [] })} />
           <Select label={t('ruleRelationship')} value={rule.relationship ?? ''} options={[{ value: '', label: t('any') }, ...['employee', 'managing-director', 'apprentice', 'intern', 'working-student', 'contractor'].map((r) => ({ value: r, label: t(`rel_${r.replace('-', '_')}` as Key) }))]} onChange={(v) => setD({ ...d, rules: v || rule.country ? [{ ...rule, relationship: v || null }] : [] })} />
@@ -330,7 +334,7 @@ export function SetupPage() {
               onRowAction={({ rowId, actionId }) => {
                 const x = templates.items.find((y) => y.id === rowId)
                 if (!x) return
-                if (actionId === 'edit') setTemplate({ id: x.id, name: (x.name ?? {}) as Texts, rules: (x.rules ?? []) as TemplateRule[], steps: (x.steps ?? []) as TemplateStep[] })
+                if (actionId === 'edit') setTemplate({ id: x.id, name: (x.name ?? {}) as Texts, rules: (x.rules ?? []) as TemplateRule[], steps: (x.steps ?? []) as TemplateStep[], reminders: (x.reminders ?? undefined) as Reminders | undefined })
                 if (actionId === 'copy') void attempt(t, () => copy.run({ id: x.id }))
                 if (actionId === 'apply') void attempt(t, () => apply.run({ template: x.id }))
                 if (actionId === 'archive') void attempt(t, () => archive.run({ id: x.id, archived: !x.archived }))
