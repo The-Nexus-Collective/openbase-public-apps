@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { isGone } from '../shared/hr'
 import { COUNTRIES_WITH_PARTS, DEFAULT_EXPIRY_NOTICE_DAYS, DOCUMENT_SOURCES, documentDeleteFrom, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, SYSTEM_PARTS, type CategorySettings, type FilePart } from '../shared/documents'
 import { addDays } from '../shared/dates'
+import { kindFits } from '../shared/dok'
 import { afterPolishFile, polishFileYears } from '../shared/retention'
 import { companyHr, dateIn, type Lang } from './reminders'
 import { conflict, forbidden, hasRight, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, requireHr, teamMembers, today, type Ctx, type HrScope, type Rec } from './model'
@@ -125,6 +126,14 @@ async function polishFileUntil(ctx: Ctx, person: Rec<'employees'>, lastDay: stri
   return years ? afterPolishFile(lastDay, years) : null
 }
 
+/** A kind given for a document of `part`, refused when it does not fit; empty is the default. */
+function checkedKind(kind: string | null | undefined, part: FilePart | null): string | null {
+  const k = kind?.trim()
+  if (!k) return null
+  if (!kindFits(k, part)) throw invalid('This kind does not belong to the part of the file', [`kind: ${part ? `a code of part ${part.toUpperCase()}` : 'a § 6 code (6pkt1a–6pkt4)'}`])
+  return k
+}
+
 /** A document's own deletion day, never before its Polish file may lose documents. */
 const notBefore = (from: string | null, until: string | null): string | null => (from && until && until > from ? until : from)
 
@@ -214,6 +223,7 @@ const documentView = (d: Doc, deleteFrom: string | null) => ({
   title: d.title,
   date: d.date,
   part: d.part ?? null,
+  kind: d.kind ?? null,
   comment: d.comment ?? null,
   file: d.file,
   sha256: d.sha256,
@@ -304,6 +314,7 @@ export const addDocument = defineAction(
       acknowledge: f.boolean({ label: 'Ask to confirm reading' }),
       notify: f.boolean({ label: 'Tell the person', description: 'Default true when the person sees the category.' }),
       part: f.enum(FILE_PARTS, { label: 'Part of the file', description: 'Poland: a to e (A recruitment and medical checks, B course of the employment, C its end, D penalties, E sobriety checks); left out, the category’s default part in a Polish file.' }),
+      kind: f.string({ maxLength: 8, label: 'Kind in a Polish file', description: 'The code of § 3 or § 6 of the regulation on employee documentation for its part, e.g. Bb; left out, the default.' }),
     },
   },
   async (input, ctx) => {
@@ -378,7 +389,7 @@ export async function fileDocument(
   ctx: Ctx,
   person: Rec<'employees'>,
   category: Category,
-  input: { title: string; date?: string | null; comment?: string | null; file: FileRef; validUntil?: string | null; acknowledge: boolean; notify?: boolean | null; source: (typeof DOCUMENT_SOURCES)[number]; part?: FilePart | null },
+  input: { title: string; date?: string | null; comment?: string | null; file: FileRef; validUntil?: string | null; acknowledge: boolean; notify?: boolean | null; source: (typeof DOCUMENT_SOURCES)[number]; part?: FilePart | null; kind?: string | null },
 ): Promise<Doc> {
   const title = input.title.trim()
   if (!title) throw invalid('A document needs a title', ['title: required'])
@@ -389,6 +400,7 @@ export async function fileDocument(
   const members = await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))
   // A part given wins; otherwise a Polish file takes the category's default part, other files none.
   const part = input.part !== undefined && input.part !== null ? input.part : (await fileHasParts(ctx, person.id)) ? defaultPartOf(category) : null
+  const kind = checkedKind(input.kind, part)
   const doc = await ctx.db.collection('personnelDocuments').insert({
     employee: person.id,
     category: category.id,
@@ -399,6 +411,7 @@ export async function fileDocument(
     sha256,
     validUntil: input.validUntil ?? null,
     part,
+    kind,
     addedBy: ctx.user.id,
     source: input.source,
     acknowledge: input.acknowledge,
@@ -428,6 +441,7 @@ export const updateDocument = defineAction(
       keep: f.boolean({ label: 'Keep' }),
       keepReason: f.string({ maxLength: 300, label: 'Why it is kept' }),
       part: f.enum(FILE_PARTS, { label: 'Part of the file', description: 'Poland: a to e; null takes it out of the parts.' }),
+      kind: f.string({ maxLength: 8, label: 'Kind in a Polish file', description: 'The code of § 3 or § 6 of the regulation on employee documentation for its part, e.g. Bb; null: the default.' }),
     },
   },
   async (input, ctx) => {
@@ -451,6 +465,9 @@ export const updateDocument = defineAction(
     if (validUntil && validUntil < (input.date ?? doc.date)) throw invalid('A document cannot expire before its own date', ['validUntil: on or after date'])
     if (input.comment !== undefined) patch.comment = input.comment?.trim() || null
     if (input.part !== undefined) patch.part = input.part
+    // A kind that no longer fits a new part falls back to the default; one given must fit.
+    if (input.kind !== undefined) patch.kind = checkedKind(input.kind, (input.part !== undefined ? input.part : doc.part) ?? null)
+    else if (input.part !== undefined && doc.kind && !kindFits(doc.kind, input.part ?? null)) patch.kind = null
     if (to.id !== from.id) {
       patch.category = to.id
       patch.readers = readersOf(to, person)

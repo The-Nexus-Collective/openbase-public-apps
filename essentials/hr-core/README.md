@@ -148,7 +148,15 @@ upload, then HR reviews it). An app acting as itself files nothing. Polish file 
 part A to E, by default its category's (contracts B, references C, ID,
 qualifications and health A; pay and others outside the parts); HR changes a
 category's or a document's part, `file` takes `part`, and the file shows and
-downloads in its parts, with an index of every document and its SHA-256.
+downloads in its parts, with an index of every document and its SHA-256. Each
+document there also has its kind as the regulation on employee documentation
+codes it (`kind`: the letter of § 3 in parts B, C and E, a sub-part number,
+or a § 6 code outside the parts; by default A, D1 or the system category's,
+e.g. Bb for a contract). HR with the personal-details right exports the file
+or some parts for a copy or a move (`dokExport`, §§ 13–14 and § 18 ust. 2):
+each document in its own file with an XML file of its metadata, valid
+against the ministry's `aktaPracownicze.xsd` 6.0, all in one ZIP that HR
+seals outside HR Core.
 
 A document may carry a valid-until date (a work permit, a first-aid
 certificate). Its readers are reminded the category's notice days before it

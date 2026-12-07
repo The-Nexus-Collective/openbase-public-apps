@@ -652,6 +652,7 @@ export const personnelDocuments = defineCollection({
     reviewedAt: f.datetime({ label: 'Reviewed on', description: 'When HR accepted a document the person added themself.' }),
     reviewedBy: f.person({ label: 'Reviewed by' }),
     part: f.enum(FILE_PARTS, { label: 'Part of the file', description: 'Poland: a recruitment and medical checks, b start and course of the employment, c its end, d disciplinary penalties, e sobriety checks (art. 94 pkt 9a KP); empty outside the parts.' }),
+    kind: f.string({ maxLength: 8, label: 'Kind in a Polish file', description: 'The code of the regulation on employee documentation: the part, a sub-part number and for B, C and E the letter of § 3 (Bb the employment contract), or a § 6 code outside the parts (6pkt3 the pay card); empty: the part’s or the category’s default.' }),
     readers: f.people({ label: 'Who reads it besides HR', description: 'The person and their managers, as the category allows; kept by HR Core.' }),
     hr: f.people({ label: 'HR who see it', description: 'Members of the HR teams covering the person, only those with the personal-details right for health data; kept by HR Core.' }),
   },

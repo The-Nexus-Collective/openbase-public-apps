@@ -2,6 +2,7 @@ import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
 import { cancelSigning, dropPersonPreviews, personSignings, previewSigning, refreshSigningPreview, sendToSign, sendToSignMany, signingCompleted, signingPlan, signingTemplates, sweepPreviews } from './signing'
 import app from '../openbase.app'
 import { copyRequestList, saveCopyRequest, sendCopyRequestReminders } from './copy-requests'
+import { dokExport } from './dok-export'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
 import { hrImport } from './import'
@@ -221,6 +222,7 @@ export default createWorker(app, {
     hire,
     copyRequestList,
     saveCopyRequest,
+    dokExport,
     inviteAccounts,
     inviteFromApp,
     guestInvitedFor,

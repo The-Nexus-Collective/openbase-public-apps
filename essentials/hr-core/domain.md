@@ -150,8 +150,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: saveReaderApps, readerApps, employees.readerApps, employments.readerApps, teams.readerApps
 - **R76** HR Core keeps the workspace’s departments once a workspace admin chooses it: after every change of a team, an employment’s team or line manager, or an account, and once a day, it sends every team with the accounts of the people working in it or in a team inside it, its lead, co-lead and deputy lead, and each person’s line manager, never the dotted line. People without an account, who do not work here today, or who are no members of the workspace stay out. HR sees whether the departments follow, wait for an admin or are not chosen yet. HR Core keeps groups in the workspace the same way once an admin lets it (ADR 0062): HR names each group and narrows who is in it by legal entity, location, team with the teams inside it, job title and relationship, an empty choice meaning any; everyone working here today whose employment matches every choice is in it. Which app roles a group holds, workspace admins decide; members can neither define nor send groups.
   - Enforced by: sendTeamsToWorkspace, workspaceTeams, importWorkspaceTeams, teamKeeping.writes, saveWorkspaceGroup, deleteWorkspaceGroup, sendGroupsToWorkspace, workspaceGroupKeeping, workspaceGroups.writes, groupKeeping.writes
-- **R77** Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents. A file of someone employed in Poland keeps its documents in parts A to E (art. 94 pkt 9a KP): by default the part of their category (contracts B, references C, ID, qualifications and health A), outside the parts for pay and other categories without one; HR sets a category’s part and moves a document to another part, also when another app files it.
-  - Enforced by: saveDocumentCategory, deleteDocumentCategory, documentCategoryList, documentCategories.access, personnelDocuments.part, documentCategories.part, updateDocument
+- **R77** Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents. A file of someone employed in Poland keeps its documents in parts A to E (art. 94 pkt 9a KP): by default the part of their category (contracts B, references C, ID, qualifications and health A), outside the parts for pay and other categories without one; HR sets a category’s part and moves a document to another part, also when another app files it. Each document there has the kind the regulation on employee documentation codes, by default its part’s or category’s; HR with the personal-details right exports it or parts: each document with XML metadata after the ministry’s specification, in one ZIP (§§ 13–14).
+  - Enforced by: saveDocumentCategory, deleteDocumentCategory, documentCategoryList, documentCategories.access, personnelDocuments.part, documentCategories.part, updateDocument, personnelDocuments.kind, dokExport
 - **R78** A document is read by HR of the person and, as its category says, by the person and by their managers; a health category only by HR with the personal-details right and never by managers. HR Core names them on the document and renames them when the category, the person’s account, their managers or the HR teams change, so the platform enforces it.
   - Enforced by: personnelDocuments.access, personnelDocuments.readers, personnelDocuments.hr, personnelFile
 - **R79** HR of the person files documents; the person adds documents only to categories that let them upload, and deletes those they added only until HR has reviewed them. Each document keeps the SHA-256 of its file, and the file never changes: a new file is a new document. Every change and deletion stays in the revision-safe history.
@@ -1951,6 +1951,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When A member, the person and a colleague try to read or record one
 - Then All are refused and read nothing
 - Covers: saveCopyRequest, copyRequestList
+
+### S275 (R77)
+
+- Given A Polish file with an employment contract and a letter about remote work in part B, the person’s PESEL, later none
+- When HR sets the letter’s kind, moves it to part C and exports the file and part C, once with a passport instead
+- Then The contract is Bb by default; the export names the letter until it has a kind and refuses one of another part; each document comes with XML metadata of the ministry’s specification (namespace, PESEL or the identity document, id, date, kind); a German file is not exported this way
+- Covers: dokExport, updateDocument, addDocument
+
+### S276 (R77) - refused
+
+- Given A Polish file
+- When A member, the person and a colleague try to export it
+- Then All are refused
+- Covers: dokExport
 
 ## Shared data
 

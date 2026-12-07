@@ -3176,6 +3176,12 @@
           ],
           "label": "Part of the file",
           "description": "Poland: a recruitment and medical checks, b start and course of the employment, c its end, d disciplinary penalties, e sobriety checks (art. 94 pkt 9a KP); empty outside the parts."
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 8,
+          "label": "Kind in a Polish file",
+          "description": "The code of the regulation on employee documentation: the part, a sub-part number and for B, C and E the letter of § 3 (Bb the employment contract), or a § 6 code outside the parts (6pkt3 the pay card); empty: the part’s or the category’s default."
         }
       }
     },
@@ -4297,6 +4303,10 @@
       "effect": "read",
       "description": "The documents of one person the caller may read, with their categories, whether the caller may add to each and whether they manage the file."
     },
+    "dokExport": {
+      "effect": "read",
+      "description": "The documents of a Polish personnel file, or of the parts asked for (a to e, records for what is outside the parts), for a copy or a move to another system as §§ 13–14 and § 18 ust. 2 of the regulation on employee documentation set it: each with a file name and its XML metadata after the ministry’s specification (aktaPracownicze.xsd 6.0): the file’s id, the export day, the employer, name and PESEL (else the identity document given), the document’s id, date, title and kind. HR of the person with "
+    },
     "copyRequestList": {
       "effect": "read",
       "description": "The requests for a copy of one person’s Polish personnel file, newest first, each with when it came in, when it is due (30 days after), who asked, the parts asked for and when and how it was given. HR of the person."
@@ -5290,7 +5300,7 @@
     },
     {
       "id": "R77",
-      "text": "Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents. A file of someone employed in Poland keeps its documents in parts A to E (art. 94 pkt 9a KP): by default the part of their category (contracts B, references C, ID, qualifications and health A), outside the parts for pay and other categories without one; HR sets a category’s part and moves a document to another part, also when another app files it.",
+      "text": "Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents. A file of someone employed in Poland keeps its documents in parts A to E (art. 94 pkt 9a KP): by default the part of their category (contracts B, references C, ID, qualifications and health A), outside the parts for pay and other categories without one; HR sets a category’s part and moves a document to another part, also when another app files it. Each document there has the kind the regulation on employee documentation codes, by default its part’s or category’s; HR with the personal-details right exports it or parts: each document with XML metadata after the ministry’s specification, in one ZIP (§§ 13–14).",
       "enforcedBy": [
         "saveDocumentCategory",
         "deleteDocumentCategory",
@@ -5298,7 +5308,9 @@
         "documentCategories.access",
         "personnelDocuments.part",
         "documentCategories.part",
-        "updateDocument"
+        "updateDocument",
+        "personnelDocuments.kind",
+        "dokExport"
       ]
     },
     {
@@ -8385,6 +8397,29 @@
       "covers": [
         "saveCopyRequest",
         "copyRequestList"
+      ]
+    },
+    {
+      "id": "S275",
+      "rule": "R77",
+      "given": "A Polish file with an employment contract and a letter about remote work in part B, the person’s PESEL, later none",
+      "when": "HR sets the letter’s kind, moves it to part C and exports the file and part C, once with a passport instead",
+      "then": "The contract is Bb by default; the export names the letter until it has a kind and refuses one of another part; each document comes with XML metadata of the ministry’s specification (namespace, PESEL or the identity document, id, date, kind); a German file is not exported this way",
+      "covers": [
+        "dokExport",
+        "updateDocument",
+        "addDocument"
+      ]
+    },
+    {
+      "id": "S276",
+      "rule": "R77",
+      "expect": "refused",
+      "given": "A Polish file",
+      "when": "A member, the person and a colleague try to export it",
+      "then": "All are refused",
+      "covers": [
+        "dokExport"
       ]
     }
   ],
