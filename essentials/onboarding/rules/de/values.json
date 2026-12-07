@@ -49,18 +49,6 @@
       "url": "https://www.gesetze-im-internet.de/nachwg/__2.html"
     },
     {
-      "key": "de.onboarding.OD3-days",
-      "value": 0,
-      "unit": "days",
-      "validFrom": "2023-01-01",
-      "validUntil": null,
-      "country": "DE",
-      "source": "§ 3 NachwG: a change of an essential term is stated in the same form at the latest on the day it takes effect; Onboarding counts from the day HR Core records it",
-      "basis": "law",
-      "checked": "primary",
-      "url": "https://www.gesetze-im-internet.de/nachwg/__3.html"
-    },
-    {
       "key": "de.onboarding.OD4-before-days",
       "value": 0,
       "unit": "days",

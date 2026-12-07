@@ -13,7 +13,7 @@ const AHEAD_DAYS = 30
 /** Timers reach at most 400 days ahead; a repeat further out sets its timer again when this one runs. */
 const TIMER_REACH_DAYS = 390
 
-/** The pack's offset of a step on a day: the days after a change (OD3), the months between repeats. */
+/** The pack's offset of a step on a day: the months between repeats. */
 const offsetOf = (pack: OnboardingPack, def: LegalStep, on: string) => {
   const d = pack.deadlineOf(def, on)
   return 'offset' in d ? d.offset : 0
@@ -24,7 +24,7 @@ const REPEATS = LEGAL_STEPS.filter((s) => s.added === 'repeat')
 export const repeatKey = (employment: string, code: string) => `repeat:${employment.replace(/[^A-Za-z0-9_./-]/g, '_')}:${code}`
 
 /**
- * Adds a pack's step the app adds itself (O10: OD3, the repeats) to an open run, due on `due`: as the library has it
+ * Adds a pack's step the app adds itself (O10: the repeats) to an open run, due on `due`: as the library has it
  * once HR added the pack, else as the pack names it. Nothing when the run already has it open or for that day.
  */
 export async function addPackStep(ctx: Ctx, run: RunRec, def: LegalStep, due: string): Promise<StepRec | null> {
@@ -38,23 +38,6 @@ export async function addPackStep(ctx: Ctx, run: RunRec, def: LegalStep, due: st
   const made = await writeStep(ctx, run, step, Math.max(-1, ...steps.map((s) => s.position ?? 0)) + 1, await peopleOf(ctx, run))
   await refreshRun(ctx, run.id)
   return made
-}
-
-/**
- * HR Core changed an item of the statement of terms (OD3): once the statement was handed over, the run gets a step to
- * hand over the change in the same form, due the day it is recorded. A run started before the fingerprint was kept
- * sees no change the first time.
- */
-export async function followTerms(ctx: Ctx, runId: string, before: string | null | undefined): Promise<void> {
-  const run = await ctx.db.collection('runs').get(runId)
-  if (!run || run.state !== 'open' || !before || !run.terms || before === run.terms) return
-  const pack = onboardingPackFor(run.country)
-  const steps = await stepsOf(ctx, run.id)
-  for (const def of pack.steps.filter((s) => s.added === 'termsChanged')) {
-    if (!steps.some((s) => s.state === 'done' && s.legal && def.onceDone?.includes(s.legal))) continue
-    const on = today()
-    await addPackStep(ctx, run, def, addDays(on, offsetOf(pack, def, on)))
-  }
 }
 
 async function setRepeat(ctx: Ctx, employment: string, code: string, due: string): Promise<void> {
@@ -100,7 +83,6 @@ async function repeatRun(ctx: Ctx, employment: string): Promise<RunRec | null> {
     supervisor: hire.manager,
     buddy: null,
     mentor: null,
-    terms: hire.employment.terms,
     repeat: true,
   }
   return ctx.db.collection('runs').insert({ ...base, readers: readersOf(base), state: 'open', total: 0, finished: 0, late: 0 })

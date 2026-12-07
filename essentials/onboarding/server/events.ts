@@ -1,7 +1,7 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { waitingFor, type Mail } from '../engine'
-import { cancelRepeats, followTerms, scheduleRepeat } from './added'
+import { cancelRepeats, scheduleRepeat } from './added'
 import { followDetails } from './extras'
 import { syncStepEvent } from './step-events'
 import { listAll, type Ctx } from './model'
@@ -19,7 +19,6 @@ export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employm
   if (event.kind !== 'contract' || !event.ref) return
   for (const run of await listAll(ctx, 'runs', { employment: event.ref, state: 'open' })) {
     await syncRun(ctx, run)
-    await followTerms(ctx, run.id, run.terms)
     await followDetails(ctx, run)
   }
 })

@@ -20,11 +20,8 @@
   {
     "id": "OD3",
     "title": "Changes to the terms in the same form, at the latest when they take effect",
-    "carriedBy": "pack",
-    "functions": [
-      "applies",
-      "deadlineOf"
-    ]
+    "carriedBy": "hr-core",
+    "reason": "HR Core records a statement owed whenever an essential term changes after the start, due the day it takes effect, and the § 5 request; its person page shows it with \"Write statement\" and \"Mark as given\" (OPEN-207). Onboarding's statement step points HR there."
   },
   {
     "id": "OD4",

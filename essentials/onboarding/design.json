@@ -379,12 +379,6 @@
           "label": "Invited as a guest",
           "description": "When HR last invited the person as a guest (O3)."
         },
-        "terms": {
-          "type": "string",
-          "maxLength": 16,
-          "label": "Terms seen",
-          "description": "A fingerprint of the statement items HR Core gave last, to see a change (OD3); never the items themselves."
-        },
         "repeat": {
           "type": "boolean",
           "label": "Repeat",
@@ -1386,7 +1380,7 @@
     },
     {
       "id": "R32",
-      "text": "Once the statement of terms is handed over, a term HR Core changes while the onboarding is open adds one step to hand over the change in the same form, due the day it is recorded (OD3). Onboarding keeps only a fingerprint of the terms, never the terms.",
+      "text": "A changed term is HR Core's to follow (OD3): HR Core records the statement owed, due the day the change takes effect, and the § 5 request on the person page. Onboarding adds no step for it and keeps nothing of the terms; its first statement step tells HR where to find it.",
       "enforcedBy": [
         "completeStep"
       ]
@@ -2063,9 +2057,9 @@
         "completeStep"
       ],
       "expect": "allowed",
-      "given": "a German run whose statement of terms was handed over",
-      "when": "HR Core changes the job title",
-      "then": "one step to hand over the change is added, due today; a change before the statement was handed over adds none"
+      "given": "a German run",
+      "when": "HR Core changes the job title before and after the statement of terms was handed over",
+      "then": "no step is added either time; the first statement step tells HR that HR Core's person page shows a statement owed"
     },
     {
       "id": "S50",

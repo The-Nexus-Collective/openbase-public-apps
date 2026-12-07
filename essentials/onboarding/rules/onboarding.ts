@@ -72,13 +72,10 @@ export type LegalStep = {
   /** Written form needs paper and a wet signature, text form a receipt, `confirm` a read confirmation (O11). */
   form?: 'paper' | 'text' | 'confirm'
   /**
-   * Not in templates: the app adds the step to the person's runs when it is due. `termsChanged`: HR Core changed an
-   * item of the statement of terms after it was handed over (OD3), due the day the change is recorded plus the
-   * offset. `repeat`: the step named by another step's `repeat` falls due again; its offset is the interval.
+   * Not in templates: the app adds the step to the person's runs when it is due. `repeat`: the step named by
+   * another step's `repeat` falls due again; its offset is the interval.
    */
-  added?: 'termsChanged' | 'repeat'
-  /** For `termsChanged`: added only once one of these steps is done, the statement it changes handed over. */
-  onceDone?: readonly string[]
+  added?: 'repeat'
   /** The `repeat` step that falls due again once this one is done, counted from the date item `from` (else the day it was done). */
   repeat?: { step: string; from?: string }
 }

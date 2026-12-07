@@ -109,7 +109,7 @@ describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD1
     await settle()
   })
 
-  it('[S49] a term HR Core changes after the statement was handed over adds a step to hand over the change, due that day', async () => {
+  it('[S49] a term HR Core changes adds no step: HR Core’s person page shows the statement owed, and the first statement step says so', async () => {
     const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
     const core = await hrCore([{ start: day(25) }])
     const employment = core.refs[0]!
@@ -121,12 +121,13 @@ describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD1
       await settle()
       return hr.action<Detail>('getRun', { run: run.id })
     }
-    expect((await change('Senior Engineer')).steps.some((s) => s.legal === 'de.OD3.change')).toBe(false)
-    await hr.action('completeStep', { step: legalOf(await hr.action<Detail>('getRun', { run: run.id }), 'de.OD1.first').id, answers: { handedOver: true, on: day(0) } })
+    const first = legalOf(await change('Senior Engineer'), 'de.OD1.first')
+    await hr.action('completeStep', { step: first.id, answers: { handedOver: true, on: day(0) } })
     await settle()
     const d = await change('Lead Engineer')
-    expect(legalOf(d, 'de.OD3.change')).toMatchObject({ state: 'open', due: day(0) })
-    expect(d.steps.filter((s) => s.legal === 'de.OD3.change')).toHaveLength(1)
+    expect(d.steps.some((s) => s.legal === 'de.OD3.change')).toBe(false)
+    const [lib] = await hr.collection('library').list({ where: { legal: 'de.OD1.first', archived: false }, limit: 1 })
+    expect((lib!.items as { key: string; type: string }[]).find((i) => i.key === 'changes')).toMatchObject({ type: 'text' })
   })
 
   it('[S50] the yearly safety instruction falls due again a year after it was given: in the open run, or in a run of its own once the onboarding closed', async () => {

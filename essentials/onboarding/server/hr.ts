@@ -62,19 +62,7 @@ export type Employment = {
   contractKind: string | null
   jobTitle: string | null
   exitDate: string | null
-  /** A fingerprint of the items of the statement of terms the contract carries (OD3); never the items themselves. */
-  terms: string
   state: string | null
-}
-
-/** The employment's items of the statement of terms (§ 2 NachwG) that `employment@1` carries. */
-const TERM_FIELDS = ['legalEntity', 'startDate', 'contractEndDate', 'probationEndDate', 'location', 'jobTitle', 'jobDescription', 'collectiveAgreement', 'workMode'] as const
-
-/** FNV-1a: enough to see that something changed, without keeping what it was. */
-export function fingerprint(s: string): string {
-  let h = 0x811c9dc5
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0
-  return h.toString(16).padStart(8, '0')
 }
 
 export type Employee = { ref: string; firstName: string; lastName: string; name: string; account: string | null; workEmail: string | null }
@@ -97,7 +85,6 @@ export async function employmentOf(ctx: Ctx, ref: string): Promise<Employment | 
     contractKind: text(r.contractKind),
     jobTitle: text(r.jobTitle),
     exitDate: text(r.exitDate),
-    terms: fingerprint(JSON.stringify(TERM_FIELDS.map((k) => r[k] ?? null))),
     state: text(item.state ?? null),
   }
 }

@@ -129,11 +129,10 @@ Not reviewed by a lawyer yet: HR sees that (CP1).
 Some legal steps are never in a template; the app adds them when they fall
 due (`added` in the pack, `server/added.ts`):
 
-- **A changed term** (OD3): the run keeps a fingerprint of the statement
-  items `employment@1` carries (never the items). Once one of the statement
-  steps (OD1) is done, a change HR Core reports adds one step to hand over
-  the change in the same form, due that day. Pay and working time are not on
-  `employment@1`; HR Core's statement covers their changes.
+- **A changed term** (OD3) is HR Core's: HR Core records a statement owed
+  whenever an essential term changes after the start, due the day it takes
+  effect, and the § 5 request; its person page shows it. Onboarding keeps
+  nothing of the terms; its first statement step tells HR where to look.
 - **Repeats** (OD8 yearly, OD11 every two years): when the step is done, a
   timer counts the interval from the day it was given. Thirty days before
   the repeat is due, it joins the employment's open run, or a run of its own
