@@ -17,6 +17,8 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
     const legal = await hr.collection('library').list({ where: { country: 'DE' }, limit: 100 })
     expect(legal.filter((s) => s.legal)).toHaveLength(seeded.steps)
     expect(legal.find((s) => s.legal === 'de.OD8.instruction')).toMatchObject({ kind: 'legal', name: { en: 'Safety instruction before the first work', de: 'Sicherheitsunterweisung vor der ersten Arbeit' } })
+    // The statement is written and filed in HR Core; the step says where (OD1, OD3, OP17).
+    expect((legal.find((s) => s.legal === 'de.OD1.first')!.items as { key: string; type: string }[])[0]).toMatchObject({ key: 'how', type: 'text' })
     const core = await hrCore([{ start: day(20) }])
     await fakeHolder('employment@1', { records: [{ ...core.records[0]!, contractEndDate: day(400) }] })
     await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
