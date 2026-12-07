@@ -2,8 +2,8 @@ import { round, type Day, type Facts, type Span } from '../rules/core'
 import type { AfterYear, LeavePack, NoticeSent, SickSpan } from '../rules/leave'
 import type { CountedDay } from './counting'
 
-/** The string key of a pack's rule code: `de.LD6.notice` → `rule_de-LD6-notice`. */
-export const ruleKey = (code: string) => `rule_${code.replace(/[^A-Za-z0-9-]/g, '-')}`
+/** The string key of a pack's rule code: `de.LD6.notice` → `rule_de-LD6-notice`; a ledger's `pl.PL16.reduction#<id>` names its rule too. */
+export const ruleKey = (code: string) => `rule_${code.split('#')[0]!.replace(/[^A-Za-z0-9-]/g, '-')}`
 
 export type DueNotice = { year: number; rule: string; to: 'person' | 'hr'; due: Day; expiresOn: Day | null }
 

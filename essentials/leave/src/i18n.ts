@@ -3,7 +3,10 @@ import { notify, useStrings } from '@openbase/app-sdk/ui'
 import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { typeKey } from '../shared/catalog'
+import { formatDate, formatNumber } from '../shared/format'
 import { strings, type Key } from '../shared/strings'
+
+export { formatDate, formatNumber }
 
 export function useT() {
   const { t, locale } = useStrings(strings)
@@ -35,16 +38,6 @@ export function useAccess(): { hr: boolean; manager: boolean; me: string | null;
     me: user?.id ?? null,
     reports: access?.reports ?? [],
   }
-}
-
-export function formatDate(iso: string | null | undefined, locale: string): string {
-  if (!iso) return ''
-  const d = iso.length === 10 ? new Date(`${iso}T12:00:00Z`) : new Date(iso)
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(iso.length === 10 ? { timeZone: 'UTC' } : {}) }).format(d)
-}
-
-export function formatNumber(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n)
 }
 
 /** A type's name: the company type's own, else Leave's in the person's language. */

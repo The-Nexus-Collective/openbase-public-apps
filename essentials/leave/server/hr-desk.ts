@@ -7,7 +7,7 @@ import type { CountedDay } from '../shared/counting'
 import { giveBack, restore } from '../shared/duties'
 import { queueSync, tell } from './absences'
 import { accountLines, ownSickness, stateOf, yearsOf } from './account'
-import { accountOf, formats, getEmployment, type Employment } from './hr'
+import { accountOf, formats, getEmployment, personOf, type Employment } from './hr'
 import { exitOf, monthLines } from './payroll'
 import { conflict, invalid, isHealth, listAll, notFound, requireHealth, requireHr, today, type Absence, type Ctx } from './model'
 
@@ -241,7 +241,7 @@ export const findings = defineAction(
   app,
   {
     description:
-      'What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read.',
+      'What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. Each names the person: `person` their account, null for people without one, and `name` as HR Core keeps it. One employment, or every one HR Core lets the caller read.',
     effect: 'read',
     api: true,
     input: { employment: f.string({ maxLength: 300, label: 'Employment' }) },
@@ -261,14 +261,16 @@ export const findings = defineAction(
         if (e && (!e.exit || e.exit >= `${yearOf(today()) - 1}-01-01`)) employments.push(e)
       }
     }
-    const out: (Finding & { employment: string; person: string | null })[] = []
-    const add = (e: Employment, person: string | null, list: readonly Finding[]) => out.push(...list.filter((x) => x.to === 'hr' || x.to === 'manager').map((x) => ({ ...x, employment: e.ref, person })))
+    // `person` is the account, null for people without one; `name` is HR Core's, so the desk names everyone.
+    const out: (Finding & { employment: string; person: string | null; name: string })[] = []
+    const add = (e: Employment, who: { account: string | null; name: string }, list: readonly Finding[]) =>
+      out.push(...list.filter((x) => x.to === 'hr' || x.to === 'manager').map((x) => ({ ...x, employment: e.ref, person: who.account, name: who.name })))
     // Sick notes and the duties around sickness are health data: only for HR (leave, health).
     const health = await isHealth(ctx)
     const certificates = health ? await listAll(ctx, 'certificates', { state: 'expected' }) : []
     const open = await listAll(ctx, 'reductions', { state: 'open' })
     for (const e of employments) {
-      const person = await accountOf(ctx, e)
+      const person = await personOf(ctx, e)
       const state = await stateOf(ctx, e)
       const rules = rulesState(state.pack, state.facts.country)
       if (rules !== 'reviewed') add(e, person, [{ rule: `core.rules.${rules}`, severity: rules === 'not-reviewed' ? 'info' : 'warning', to: 'hr', data: { country: state.facts.country ?? '' } }])

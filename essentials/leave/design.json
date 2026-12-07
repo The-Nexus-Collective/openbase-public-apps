@@ -3433,6 +3433,48 @@
       "given": "a Polish employment HR Core says is owed extra leave from 1 March this year",
       "when": "HR recalculates",
       "then": "one entry of 80 hours (10 days of 8 hours) on this year's statutory part, pl.PL17.extra"
+    },
+    {
+      "id": "S87",
+      "rule": "R16",
+      "covers": [
+        "findings"
+      ],
+      "expect": "allowed",
+      "given": "a German employment with leave from last year left and no notice sent before it expires (de.LD6.not-told)",
+      "when": "HR reads the finding on the HR desk in English, German, Polish and Norwegian",
+      "then": "it names the person and the year in each language, with no placeholder left"
+    },
+    {
+      "id": "S88",
+      "rule": "R16",
+      "covers": [
+        "findings"
+      ],
+      "expect": "allowed",
+      "given": "every finding the HR desk shows, with the data its rule gives",
+      "when": "HR reads them in every language",
+      "then": "each placeholder is filled; days and numbers are written the way the reader's language writes them, the year as a year"
+    },
+    {
+      "id": "S89",
+      "rule": "R16",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a declared statutory reduction posted to the account",
+      "when": "HR reads the account's entries",
+      "then": "the entry reads as its rule, not as a raw key"
+    },
+    {
+      "id": "S90",
+      "rule": "R16",
+      "covers": [
+        "findings"
+      ],
+      "expect": "allowed",
+      "given": "two employments at HR Core, one of a person with an account and a display name, one of a person without an account",
+      "when": "HR asks for the findings of each",
+      "then": "each finding names the person as HR Core keeps them: the account and the display name, or no account and first and last name"
     }
   ],
   "confirmed": true

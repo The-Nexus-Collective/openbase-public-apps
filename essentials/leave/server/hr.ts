@@ -152,10 +152,16 @@ export async function getEmployment(ctx: Ctx, ref: string): Promise<Employment |
   return e ? employmentOf(e) : null
 }
 
+/** The Openbase account of an employment's person, or null when they have none, and their name as HR Core keeps it. */
+export async function personOf(ctx: Ctx, employment: Employment): Promise<{ account: string | null; name: string }> {
+  const p = employment.employee ? await formats(ctx).get(employment.employee) : null
+  const name = str(p?.displayName) ?? [str(p?.firstName), str(p?.lastName)].filter(Boolean).join(' ')
+  return { account: str(p?.account), name }
+}
+
 /** The Openbase account of an employment's person, or null when they have none. */
 export async function accountOf(ctx: Ctx, employment: Employment): Promise<string | null> {
-  const p = employment.employee ? await formats(ctx).get(employment.employee) : null
-  return str(p?.account)
+  return (await personOf(ctx, employment)).account
 }
 
 export async function countryOf(ctx: Ctx, legalEntity: string): Promise<string | null> {

@@ -4,8 +4,9 @@ import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect,
 import type { Finding } from '../../rules/core'
 import app from '../../openbase.app'
 import { ruleKey } from '../../shared/duties'
+import { findingText } from '../../shared/findings'
 import type { Key } from '../../shared/strings'
-import { attempt, formatDate, formatNumber, useAccess, useT, type T } from '../i18n'
+import { attempt, formatDate, formatNumber, useAccess, useT } from '../i18n'
 import { RequestDialog, type Account } from './mine'
 
 type Row = { personnelNumber: string; person: string; category: string; type: string; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
@@ -20,8 +21,6 @@ function csv(rows: (string | number)[][]): string {
   }
   return `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`
 }
-
-const findingText = (t: T, f: Finding) => t(ruleKey(f.rule) as Key, Object.fromEntries(Object.entries(f.data).map(([k, v]) => [k, String(v)])))
 
 function Export() {
   const { t, locale } = useT()
@@ -372,7 +371,7 @@ function Maternity() {
 export function HrPage() {
   const { t, locale } = useT()
   const { hr } = useAccess()
-  const found = useReadAction<{ findings: (Finding & { employment: string; person: string | null })[] }>(app, 'findings', hr ? {} : null, { collections: ['absences', 'certificates', 'reductions', 'notices'] })
+  const found = useReadAction<{ findings: (Finding & { employment: string; person: string | null; name: string })[] }>(app, 'findings', hr ? {} : null, { collections: ['absences', 'certificates', 'reductions', 'notices'] })
   const notes = useCollection(app, 'certificates', { where: { state: 'expected' }, orderBy: { field: 'dueFrom', direction: 'asc' }, limit: 200 })
   const open = useCollection(app, 'reductions', { where: { state: 'open' }, limit: 200 })
   const mark = useAction(app, 'markCertificate')
@@ -387,7 +386,11 @@ export function HrPage() {
         {list.length ? (
           <Table
             columns={[{ key: 'person', label: t('person') }, { key: 'what', label: t('findings') }, { key: 'on', label: t('dueFrom'), width: 'sm' }]}
-            rows={list.map((f, i) => ({ id: String(i), person: f.person ? name(f.person) : '', what: findingText(t, f), on: f.on ? formatDate(f.on, locale) : '' }))}
+            rows={list.map((f, i) => {
+              // HR Core's name first: it names people without an account and those who left the workspace.
+              const who = f.name || (f.person ? name(f.person) : '')
+              return { id: String(i), person: who, what: findingText(t, locale, f, who), on: f.on ? formatDate(f.on, locale) : '' }
+            })}
           />
         ) : (
           <EmptyState icon="check-circle" title={t('noFindings')} description={t('noFindingsHint')} />
