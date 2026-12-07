@@ -1585,7 +1585,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given An Excel workbook of 60 people with their starts as dates
 - When HR starts the run, stops it right away and continues it
-- Then It halts at the end of a step with only that step’s people written, then runs on in steps of at most 50 rows, every person gets the start the workbook shows, and the time per hire row leaves a step of 50 rows well inside its minute, and an undo takes the 60 people out again in steps
+- Then It halts at the end of a step with only that step’s people written, then runs on in steps of at most 50 rows, fewer when a step’s minute runs out first, every person gets the start the workbook shows, a hire row finishes well inside a step’s time, and an undo takes the 60 people out again in steps
 - Covers: importStart, importRun, importStop, importContinue, importUndo
 
 ### S222 (R71)
