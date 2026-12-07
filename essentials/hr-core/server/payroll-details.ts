@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { ageReachedOn } from '../shared/age-bands'
 import { contractKindOf, fixedTermsOf } from '../shared/exits'
 import { cleanCheckups, sameJobTitle } from '../shared/legal-facts'
+import { afterPolishFile, polishFileYears } from '../shared/retention'
 import { ASKABLE_DETAILS, missingOf, REACHES_AGE_MONTHS, wholeMonthsIssue, type AskableDetail } from '../shared/payroll-details'
 import { forbidden, hrOfPerson, hrScope, invalid, listAll, notFound, type Ctx, type Rec } from './model'
 import { requireReader } from './time'
@@ -158,5 +159,25 @@ export const jobFactsFor = defineAction(
     const job = title ? (await listAll(ctx, 'jobTitles')).find((j) => sameJobTitle(j.name, title)) : undefined
     const checkups = Array.isArray(job?.checkups) ? cleanCheckups(job.checkups.filter((c): c is string => typeof c === 'string')) : null
     return { employment: e.id, foodWork: job?.foodWork ?? null, checkupsSet: checkups !== null, checkups: checkups ?? [] }
+  },
+)
+
+export const polishRetentionFor = defineAction(
+  app,
+  {
+    description:
+      'How long the employee documentation of an employment is kept in Poland (PL32): 10 years, or 50 for an employment begun before 1999, or 1999–2018 unless HR marked the ZUS OSW and RIA reports filed; null outside Poland. With the first day it may go once the employment ended: 1 February after the period and the collection month (art. 94⁷ KP). For apps keeping their own records of it; apps acting as themselves for employments HR lets them read, among people whoever may read the employment.',
+    effect: 'read',
+    api: true,
+    input: { employment: f.ref('employments', { required: true, label: 'Employment' }) },
+  },
+  async (input, ctx) => {
+    const e = await ctx.db.collection('employments').get(input.employment)
+    if (!e) throw notFound('Employment')
+    if (ctx.user.app) requireReader(ctx, e)
+    const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+    if (entity?.country !== 'PL') return { employment: e.id, years: null, deleteFrom: null }
+    const years = polishFileYears(e)
+    return { employment: e.id, years, deleteFrom: e.exitDate ? afterPolishFile(e.exitDate, years) : null }
   },
 )

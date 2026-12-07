@@ -204,8 +204,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: inviteFromApp, privateEmailOf, guestInvitedFor
 - **R105** Before the start a future employee is a guest at their private email (O3); on or before day one HR of the person with the personal-details right turns them into an employee, finding the guest the inviting app named or else by the private email: the guest becomes a member who signs in with the work email under the same account, so everything shared with the guest stays theirs, and the private email no longer signs in. HR gets the code for the first sign-in once or has it mailed to the private email. On the workspace’s own domain it happens at once; otherwise once the person confirms a code sent to the work email, and then HR Core links the account.
   - Enforced by: turnIntoEmployee, employees.accountGuest
-- **R106** Onboarding’s legal packs read facts of the job and the employer, never of the person: per job title whether it is food work (§ 42 IfSG, the Polish sanitary-epidemiological certificate) and its occupational check-ups (ArbMedVV), through employment@1 for an employment whose title is in the list; per legal entity Polish monitoring or sobriety checks with what new hires are told, and which German statutory postings apply with a https link to them, through legal-entity@1. A value HR left open stays open, so the pack leaves that step to HR instead of skipping it.
-  - Enforced by: jobFactsFor, saveJobTitle, saveLegalEntity, jobTitles.foodWork, jobTitles.checkups, legalEntities.monitoring, legalEntities.postings
+- **R106** Onboarding’s legal packs read facts of the job and the employer, never of the person: per job title whether it is food work (§ 42 IfSG, the Polish sanitary-epidemiological certificate) and its occupational check-ups (ArbMedVV), through employment@1 for an employment whose title is in the list; per legal entity Polish monitoring or sobriety checks with what new hires are told, and which German statutory postings apply with a https link to them, through legal-entity@1. A value HR left open stays open, so the pack leaves that step to HR instead of skipping it. Apps keeping their own records of a Polish employment (working time, leave, pay) read how long it is kept, 10 or 50 years, and from when it may go (employment@1 polishRetention, PL32), for employments HR lets them read.
+  - Enforced by: jobFactsFor, saveJobTitle, saveLegalEntity, jobTitles.foodWork, jobTitles.checkups, legalEntities.monitoring, legalEntities.postings, polishRetentionFor
 
 ## Scenarios
 
@@ -1965,6 +1965,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When A member, the person and a colleague try to export it
 - Then All are refused
 - Covers: dokExport
+
+### S277 (R106)
+
+- Given Employments at a Polish legal entity begun in 2010 (ended in March 2026) and in 2020, one at a German one, and an app HR does or does not let read people
+- When The app and HR ask how long each employment’s documentation is kept, before and after HR marks ZUS OSW and RIA filed
+- Then 50 years until it is marked, then 10, with 1 February after the collection month as the first day it may go once ended; null outside Poland; the app gets an answer only once HR lets it read people
+- Covers: polishRetentionFor
 
 ## Shared data
 
