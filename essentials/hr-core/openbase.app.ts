@@ -690,6 +690,29 @@ export const termChanges = defineCollection({
 })
 
 /**
+ * Proceedings a Polish file is or may be evidence in (art. 94⁵ § 2 KP, as
+ * read here): from when HR learned of them, when they ended with a final
+ * decision, and when HR told the former employee they may collect the file.
+ * While one is open, or its person was not told yet, nothing of the file
+ * goes. Only HR of the person reads them (`hr`).
+ */
+export const fileHolds = defineCollection({
+  label: 'Proceedings holding a file',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:hr'], write: [...HR, 'field:hr'] },
+  fields: {
+    // Deleting the person removes them first, which a hold refuses while it holds.
+    employee: f.ref('employees', { required: true, onDelete: 'restrict', label: 'Person' }),
+    noticedOn: f.date({ required: true, label: 'Learned of it on' }),
+    endedOn: f.date({ label: 'Ended on', description: 'The day the proceedings ended with a final decision; empty while they run.' }),
+    toldOn: f.date({ label: 'Told about collecting on', description: 'When HR told the former employee they may collect the file within 30 days.' }),
+    note: f.text({ maxLength: 1000, label: 'Note', description: 'Which proceedings, e.g. the court and the case number.' }),
+    hr: f.people({ label: 'HR who see it', description: 'Members of the HR teams covering the person; kept by HR Core.' }),
+  },
+})
+
+/**
  * Reminders HR sets up about one person, or for everyone who works here: on a
  * date, or days before or after a date HR Core keeps (birthday, work
  * anniversary, start, end of a fixed term, last day, end of probation, work
@@ -1140,7 +1163,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, ...importCollections() },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],

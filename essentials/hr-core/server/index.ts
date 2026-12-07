@@ -3,6 +3,7 @@ import { cancelSigning, dropPersonPreviews, personSignings, previewSigning, refr
 import app from '../openbase.app'
 import { markStatementGiven, recordStatementRequest, sendTermChangeReminders, termChangeList } from './term-changes'
 import { sendDisabilityReportReminder } from './sgb9-report'
+import { fileHoldList, saveFileHold, sendFileReminders } from './file-holds'
 import { copyRequestList, saveCopyRequest, sendCopyRequestReminders } from './copy-requests'
 import { dokExport } from './dok-export'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
@@ -211,6 +212,7 @@ const daily = defineTrigger(
     await sendDocumentExpiry(ctx, day)
     await sendTermChangeReminders(ctx, day)
     await sendDisabilityReportReminder(ctx, day)
+    await sendFileReminders(ctx, day)
     await sendCopyRequestReminders(ctx, day)
     await refreshBirthdays(ctx)
     await refreshGenderFigures(ctx, day)
@@ -227,6 +229,8 @@ export default createWorker(app, {
     termChangeList,
     recordStatementRequest,
     markStatementGiven,
+    fileHoldList,
+    saveFileHold,
     copyRequestList,
     saveCopyRequest,
     dokExport,

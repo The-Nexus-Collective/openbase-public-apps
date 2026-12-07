@@ -2,16 +2,16 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f, type CustomField } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { isGone } from '../shared/hr'
-import { DEFAULT_RETENTION_YEARS, polishFileYears, retentionOf } from '../shared/retention'
+import { DEFAULT_RETENTION_YEARS, holdEnd, polishFileYears, retentionOf } from '../shared/retention'
 import { reduceDocuments, removeAllDocuments } from './documents'
 import { conflict, forbidden, hasRight, hrOfPerson, listAll, notFound, requireAnyHr, requireHrOfPerson, today, type Ctx, type Rec } from './model'
 
 const EXIT_DETAILS = ['exitType', 'noticeReceivedOn', 'exitReason', 'regretted'] as const
 
-type Due = { employee: string; name: string; lastDay: string; reduceFrom: string; deleteFrom: string; stage: 'keep' | 'reduce' | 'delete'; reducedOn: string | null }
+type Due = { employee: string; name: string; lastDay: string; reduceFrom: string; deleteFrom: string; stage: 'keep' | 'reduce' | 'delete'; reducedOn: string | null; held: boolean; polish: boolean }
 
 /** Where a former person stands: the last day of their last employment and the longest retention period of the legal entities they worked for. */
-async function dueOf(ctx: Ctx, person: Rec<'employees'>, entities: Map<string, Rec<'legalEntities'>>): Promise<Due | null> {
+export async function dueOf(ctx: Ctx, person: Rec<'employees'>, entities: Map<string, Rec<'legalEntities'>>): Promise<Due | null> {
   if (!isGone(person.state)) return null
   const employments = await listAll(ctx, 'employments', { employee: person.id })
   const ends = employments.map((e) => e.exitDate).filter((d): d is string => Boolean(d)).sort()
@@ -21,7 +21,14 @@ async function dueOf(ctx: Ctx, person: Rec<'employees'>, entities: Map<string, R
   // Poland keeps the whole file 10 or 50 years (PL32), whatever the legal entity's own period.
   const fileYears = Math.max(0, ...employments.filter((e) => entities.get(e.legalEntity)?.country === 'PL').map(polishFileYears))
   const r = retentionOf(lastDay, today(), years, fileYears)
-  return { employee: person.id, name: `${person.firstName} ${person.lastName}`, lastDay, ...r, reducedOn: person.reducedOn ?? null }
+  // Proceedings keep the whole file until they ended and the person was told (art. 94⁵ § 2 KP); nothing goes before.
+  const holds = (await listAll(ctx, 'fileHolds', { employee: person.id })).map(holdEnd)
+  const held = holds.some((end) => end === null || end > today())
+  const after = holds.filter((end): end is string => end !== null).sort().pop()
+  const later = (d: string) => (after && after > d ? after : d)
+  const dates = { reduceFrom: later(r.reduceFrom), deleteFrom: later(r.deleteFrom) }
+  const stage = held ? 'keep' : today() >= dates.deleteFrom ? 'delete' : today() >= dates.reduceFrom ? 'reduce' : 'keep'
+  return { employee: person.id, name: `${person.firstName} ${person.lastName}`, lastDay, ...dates, stage, reducedOn: person.reducedOn ?? null, held, polish: fileYears > 0 }
 }
 
 /**
@@ -77,6 +84,7 @@ export const reducePerson = defineAction(
     if (!person) throw notFound('Person')
     await requireHrOfPerson(ctx, person.id, 'deletion')
     const due = await dueOf(ctx, person, await entitiesOf(ctx))
+    if (due?.held) throw conflict('Proceedings hold this file: it is kept until they ended and the person was told they may collect it')
     if (!due || due.stage === 'keep') throw conflict(`The record is kept until ${due?.reduceFrom ?? 'the person has left'}`)
     // First, so a custom value HR may not change stops the reduction before anything is deleted.
     const custom = await ctx.customFields.list()
@@ -119,6 +127,7 @@ export const deletePerson = defineAction(
     if (!person) throw notFound('Person')
     await requireHrOfPerson(ctx, person.id, 'deletion')
     const due = await dueOf(ctx, person, await entitiesOf(ctx))
+    if (due?.held) throw conflict('Proceedings hold this file: it is kept until they ended and the person was told they may collect it')
     if (!due || due.stage !== 'delete') throw conflict(`The small record is kept until ${due?.deleteFrom ?? 'ten years after the person left'}`)
     await removeEverything(ctx, person.id)
     return { removed: person.id }
@@ -143,7 +152,7 @@ export async function removeEverything(ctx: Ctx, employee: string): Promise<void
   }
   // Later employments name earlier ones as `previous`; delete the newest first.
   for (const e of [...employments].sort((a, b) => b.startDate.localeCompare(a.startDate))) await ctx.db.collection('employments').delete(e.id)
-  for (const name of ['personalDetails', 'personalChanges', 'notes', 'reminders', 'copyRequests', 'proposals', 'signings', 'signingPreviews'] as const) for (const x of await listAll(ctx, name, { employee })) await ctx.db.collection(name).delete(x.id)
+  for (const name of ['personalDetails', 'personalChanges', 'notes', 'reminders', 'copyRequests', 'fileHolds', 'proposals', 'signings', 'signingPreviews'] as const) for (const x of await listAll(ctx, name, { employee })) await ctx.db.collection(name).delete(x.id)
   // The record itself goes with the next daily run (dropErased). Until then it keeps only the name, so apps hearing `employee@1` `erased` can still read
   // whom it named: the platform passes a contract event only for a record the app may read, and a deleted one it may not.
   const person = await ctx.db.collection('employees').get(employee)

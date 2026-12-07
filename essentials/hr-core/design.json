@@ -3279,6 +3279,58 @@
         }
       }
     },
+    "fileHolds": {
+      "label": "Proceedings holding a file",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Person"
+        },
+        "noticedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Learned of it on"
+        },
+        "endedOn": {
+          "type": "date",
+          "label": "Ended on",
+          "description": "The day the proceedings ended with a final decision; empty while they run."
+        },
+        "toldOn": {
+          "type": "date",
+          "label": "Told about collecting on",
+          "description": "When HR told the former employee they may collect the file within 30 days."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note",
+          "description": "Which proceedings, e.g. the court and the case number."
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "Members of the HR teams covering the person; kept by HR Core."
+        }
+      }
+    },
     "termChanges": {
       "label": "Statements owed",
       "classification": "personal",
@@ -4415,6 +4467,14 @@
       "effect": "read",
       "description": "The requests for a copy of one person’s Polish personnel file, newest first, each with when it came in, when it is due (30 days after), who asked, the parts asked for and when and how it was given. HR of the person."
     },
+    "fileHoldList": {
+      "effect": "read",
+      "description": "Proceedings a person’s Polish file is or may be evidence in: when HR learned of them, when they ended, when the former employee was told they may collect the file, from when HR tells them (12 months after the end) and until when the file is kept. HR of the person."
+    },
+    "saveFileHold": {
+      "effect": "write",
+      "description": "Records proceedings a person’s Polish file is or may be evidence in, or changes them when `hold` is given: when HR learned of them, when they ended with a final decision, and when HR told the former employee they may collect the file within 30 days. While they run, and until 12 months after they ended and the person was told, nothing of the file is reduced, deleted or drops documents (art. 94⁵ § 2 KP, as read here); HR is reminded when to tell. Fields left out keep their value. HR of the person;"
+    },
     "saveCopyRequest": {
       "effect": "write",
       "description": "Records a request for a copy of a Polish personnel file, in full or of some parts, from the person, a former employee or after their death a family member who proved they may (§ 16 ust. 2, § 18 ust. 3 [DOK], OP34), or changes one when `request` is given. It is due 30 days after it came in; HR of the person is reminded a week before and once it is late, until it is marked given (`givenOn` with `form`: electronic, printout or originals). Fields left out keep their value. HR of the person; only fil"
@@ -5473,11 +5533,14 @@
     },
     {
       "id": "R81",
-      "text": "A category may keep its documents for a period of its own, counted from the end of the year the person left or of the document’s year. HR with the deletion right sees which documents are due and deletes them; a document marked keep (e.g. for a legal dispute) is never due and is not deleted.",
+      "text": "A category may keep its documents for a period of its own, counted from the end of the year the person left or of the document’s year. HR with the deletion right sees which documents are due and deletes them; a document marked keep (e.g. for a legal dispute) is never due and is not deleted. Proceedings HR records for a Polish file keep all of it until 12 months after they ended and HR told the former employee they may collect it within 30 days (art. 94⁵ § 2 KP); HR is reminded when to tell, and when a Polish file may be destroyed, a month before the 12 months after the collection month close, and once they closed.",
       "enforcedBy": [
         "documentsDue",
         "deleteDueDocuments",
-        "removeDocument"
+        "removeDocument",
+        "saveFileHold",
+        "fileHoldList",
+        "fileHolds.access"
       ]
     },
     {
@@ -8625,6 +8688,32 @@
       "then": "HR hears from 1 March until 31 March 2027 about the German entity with 20 or more for 2026 only, never before the dated rule applies; the list covers 2026 until 31 March and 2027 from April",
       "covers": [
         "disabilityList"
+      ]
+    },
+    {
+      "id": "S283",
+      "rule": "R81",
+      "given": "A former employee of a Polish legal entity whose file is due for deletion, and someone at a German one",
+      "when": "HR records proceedings, their end 13 months ago, and telling the person 40 days ago",
+      "then": "While they run, after they ended and until the person was told, the file is neither reduced nor deleted; after that it is due again; the destruction window closes 12 months after it opened; a German file takes no hold",
+      "covers": [
+        "saveFileHold",
+        "fileHoldList",
+        "deletePerson",
+        "reducePerson",
+        "retentionOverview"
+      ]
+    },
+    {
+      "id": "S284",
+      "rule": "R81",
+      "expect": "refused",
+      "given": "A Polish file",
+      "when": "A member, the person and a colleague read or record proceedings",
+      "then": "All are refused",
+      "covers": [
+        "fileHoldList",
+        "saveFileHold"
       ]
     }
   ],

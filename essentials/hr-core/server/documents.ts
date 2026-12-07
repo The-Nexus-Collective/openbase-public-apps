@@ -5,7 +5,7 @@ import { isGone } from '../shared/hr'
 import { COUNTRIES_WITH_PARTS, DEFAULT_EXPIRY_NOTICE_DAYS, DOCUMENT_SOURCES, documentDeleteFrom, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, SYSTEM_PARTS, type CategorySettings, type FilePart } from '../shared/documents'
 import { addDays } from '../shared/dates'
 import { kindFits } from '../shared/dok'
-import { afterPolishFile, polishFileYears } from '../shared/retention'
+import { afterPolishFile, holdEnd, polishFileYears } from '../shared/retention'
 import { companyHr, dateIn, type Lang } from './reminders'
 import { conflict, forbidden, hasRight, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, requireHr, teamMembers, today, type Ctx, type HrScope, type Rec } from './model'
 
@@ -132,6 +132,15 @@ function checkedKind(kind: string | null | undefined, part: FilePart | null): st
   if (!k) return null
   if (!kindFits(k, part)) throw invalid('This kind does not belong to the part of the file', [`kind: ${part ? `a code of part ${part.toUpperCase()}` : 'a § 6 code (6pkt1a–6pkt4)'}`])
   return k
+}
+
+/** Whether proceedings hold the person's file today: one still open, or its person not told yet, or its end not reached. */
+async function heldFile(ctx: Ctx, employee: string): Promise<boolean> {
+  const day = today()
+  return (await listAll(ctx, 'fileHolds', { employee })).some((h) => {
+    const end = holdEnd(h)
+    return end === null || end > day
+  })
 }
 
 /** A document's own deletion day, never before its Polish file may lose documents. */
@@ -691,7 +700,7 @@ async function dueDocuments(ctx: Ctx, scope: HrScope): Promise<{ doc: Doc; delet
   if (!categories.length) return []
   const day = today()
   const out: { doc: Doc; deleteFrom: string; name: string }[] = []
-  const people = new Map<string, { person: Rec<'employees'>; lastDay: string | null; until: string | null; allowed: boolean }>()
+  const people = new Map<string, { person: Rec<'employees'>; lastDay: string | null; until: string | null; allowed: boolean; held: boolean }>()
   for (const c of categories) {
     for (const d of await listAll(ctx, 'personnelDocuments', { category: c.id })) {
       if (d.keep) continue
@@ -700,10 +709,10 @@ async function dueDocuments(ctx: Ctx, scope: HrScope): Promise<{ doc: Doc; delet
         const person = await ctx.db.collection('employees').get(d.employee)
         if (!person) continue
         const lastDay = await lastDayOf(ctx, person)
-        p = { person, lastDay, until: await polishFileUntil(ctx, person, lastDay), allowed: await hrOfPerson(ctx, scope, person.id, 'deletion') }
+        p = { person, lastDay, until: await polishFileUntil(ctx, person, lastDay), allowed: await hrOfPerson(ctx, scope, person.id, 'deletion'), held: await heldFile(ctx, person.id) }
         people.set(d.employee, p)
       }
-      if (!p.allowed) continue
+      if (!p.allowed || p.held) continue
       const deleteFrom = notBefore(documentDeleteFrom(settingsOf(c), d.date, p.lastDay), p.until)
       if (deleteFrom && deleteFrom <= day) out.push({ doc: d, deleteFrom, name: `${p.person.firstName} ${p.person.lastName}` })
     }
@@ -828,8 +837,8 @@ export async function reduceDocuments(ctx: Ctx, person: Rec<'employees'>): Promi
   const lastDay = await lastDayOf(ctx, person)
   const until = await polishFileUntil(ctx, person, lastDay)
   const day = today()
-  // A Polish file loses nothing before its period has passed (PL32).
-  if (until && until > day) return
+  // A Polish file loses nothing before its period has passed (PL32), nor while proceedings hold it.
+  if ((until && until > day) || (await heldFile(ctx, person.id))) return
   for (const d of await listAll(ctx, 'personnelDocuments', { employee: person.id })) {
     if (d.keep) continue
     const c = categories.get(d.category)

@@ -1,3 +1,5 @@
+import { addDays, addMonths } from './dates'
+
 /**
  * How long HR Core keeps a person's data after they left (proposal Q15 in the
  * parity checklist, to be confirmed by a lawyer): the full record until the
@@ -46,4 +48,34 @@ export function retentionOf(lastDay: string, today: string, years: number = DEFA
   const deleteFrom = from(Math.max(MINIMAL_RECORD_YEARS, fileYears))
   const stage: RetentionStage = today >= deleteFrom ? 'delete' : today >= reduceFrom ? 'reduce' : 'keep'
   return { reduceFrom, deleteFrom, stage }
+}
+
+/**
+ * A Polish file that is or may be evidence in proceedings HR learned of is
+ * kept until 12 months after they ended with a final decision; then the
+ * former employee is told they may collect it within 30 days, and only after
+ * that may it go (art. 94⁵ § 2 and 94⁷ KP, as read here). An open hold, or
+ * one whose person was not told yet, keeps the file: null.
+ */
+export const HOLD_MONTHS_AFTER = 12
+export const COLLECT_DAYS = 30
+export function holdEnd(h: { endedOn?: string | null; toldOn?: string | null }): string | null {
+  if (!h.endedOn || !h.toldOn) return null
+  const keep = addMonths(h.endedOn, HOLD_MONTHS_AFTER)
+  const collected = addDays(h.toldOn, COLLECT_DAYS + 1)
+  return keep > collected ? keep : collected
+}
+
+/** The day HR tells the former employee they may collect the file: once the 12 months after the proceedings have passed. */
+export const tellFrom = (endedOn: string) => addMonths(endedOn, HOLD_MONTHS_AFTER)
+
+/** Destruction after the collection month (art. 94⁷ § 1 pkt 2 KP): within the 12 months from `deleteFrom`; the last day of that window. */
+export const destroyBy = (deleteFrom: string) => addDays(addMonths(deleteFrom, 12), -1)
+
+/** What HR should hear about a Polish file that may go: when the window opens, a month before it closes, and once it has closed. */
+export function destroyNotice(deleteFrom: string, today: string): 'open' | 'soon' | 'late' | null {
+  if (today < deleteFrom) return null
+  const last = destroyBy(deleteFrom)
+  if (today > last) return 'late'
+  return today >= addDays(last, -30) ? 'soon' : 'open'
 }

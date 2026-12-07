@@ -193,6 +193,7 @@ export function PersonDocuments({ employee, account = null }: { employee: string
       </Stack>
       {data.manage ? <SentToSign employee={employee} /> : null}
       {data.manage && data.parts ? <CopyRequests employee={employee} /> : null}
+      {data.manage && data.parts ? <FileHolds employee={employee} /> : null}
       {groups.length ? (
         groups.map(({ key, title, description, docs }) => (
           <Section key={key} title={title} description={description}>
@@ -514,6 +515,86 @@ export function dokKindLabel(t: T, code: string): string {
   const key = code.startsWith('6pkt') ? code : letter ? `${code[0]}${letter}` : code[0]!
   const name = t(`dokKind_${key}` as never)
   return code.startsWith('6pkt') ? `§ 6 ${code.slice(4)} · ${name}` : `${code} · ${name}`
+}
+
+type HoldView = { id: string; noticedOn: string; endedOn: string | null; toldOn: string | null; note: string | null; tellFrom: string | null; keptUntil: string | null }
+
+/** Proceedings a Polish file is or may be evidence in: the file stays until they ended and the former employee was told they may collect it. */
+function FileHolds({ employee }: { employee: string }) {
+  const { t, locale } = useT()
+  const { data } = useReadAction<{ holds: HoldView[] }>(app, 'fileHoldList', { employee }, { collections: ['fileHolds'] })
+  const [editing, setEditing] = useState<HoldView | 'new' | null>(null)
+  const holds = data?.holds ?? []
+  const day = todayLocal()
+  const stateOf = (h: HoldView) =>
+    !h.endedOn ? t('holdRunning') : !h.toldOn ? (h.tellFrom && h.tellFrom <= day ? t('holdTellNow') : t('holdTellFrom', { date: formatDate(h.tellFrom!, locale) })) : t('holdKeptUntil', { date: formatDate(h.keptUntil!, locale) })
+  return (
+    <Section
+      title={t('fileHolds')}
+      description={t('fileHoldsHint')}
+      actions={
+        <Button size="sm" icon="add" onPress={() => setEditing('new')}>
+          {t('fileHoldAdd')}
+        </Button>
+      }
+    >
+      {holds.length ? (
+        <List>
+          {holds.map((h) => (
+            <ListItem
+              key={h.id}
+              title={h.note ?? t('fileHoldSince', { date: formatDate(h.noticedOn, locale) })}
+              subtitle={[t('fileHoldSince', { date: formatDate(h.noticedOn, locale) }), stateOf(h)].join(' · ')}
+              icon={h.keptUntil && h.keptUntil <= day ? 'check' : 'lock'}
+              menu={[{ id: 'edit', label: t('edit'), icon: 'edit' }]}
+              onMenuSelect={() => setEditing(h)}
+            />
+          ))}
+        </List>
+      ) : (
+        <Text tone="muted">{t('fileHoldsNone')}</Text>
+      )}
+      {editing ? <FileHoldDialog employee={employee} hold={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+    </Section>
+  )
+}
+
+function FileHoldDialog({ employee, hold, onClose }: { employee: string; hold: HoldView | null; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveFileHold')
+  const [noticedOn, setNoticedOn] = useState(hold?.noticedOn ?? todayLocal())
+  const [endedOn, setEndedOn] = useState(hold?.endedOn ?? '')
+  const [toldOn, setToldOn] = useState(hold?.toldOn ?? '')
+  const [note, setNote] = useState(hold?.note ?? '')
+  async function submit() {
+    const ok = await attempt(() => save.run({ ...(hold ? { hold: hold.id } : { employee }), noticedOn, endedOn: endedOn || null, toldOn: endedOn ? toldOn || null : null, note: note.trim() || null }))
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open
+      title={hold ? t('fileHoldEdit') : t('fileHoldAdd')}
+      description={t('fileHoldDialogHint')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={!noticedOn} loading={save.loading}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <TextField label={t('fileHoldNote')} value={note} description={t('fileHoldNoteHint')} onChange={setNote} />
+          <TextField label={t('fileHoldNoticedOn')} type="date" value={noticedOn} onChange={setNoticedOn} required />
+          <TextField label={t('fileHoldEndedOn')} type="date" value={endedOn} min={noticedOn} description={t('fileHoldEndedOnHint')} onChange={setEndedOn} />
+          {endedOn ? <TextField label={t('fileHoldToldOn')} type="date" value={toldOn} min={endedOn} description={t('fileHoldToldOnHint')} onChange={setToldOn} /> : null}
+        </Stack>
+      </Form>
+    </Dialog>
+  )
 }
 
 function PartSelect({ value, fallback, onChange }: { value: FilePart | ''; fallback: FilePart | null; onChange: (v: FilePart | '') => void }) {

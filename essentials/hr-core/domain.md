@@ -158,8 +158,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: addDocument, updateDocument, removeDocument, personnelDocuments.sha256
 - **R80** The person is told when a document they can see is added, unless HR says not to; never its title. HR may ask the person to confirm reading it; only the person confirms, and HR sees who has not yet.
   - Enforced by: addDocument, updateDocument, acknowledgeDocument, documentList
-- **R81** A category may keep its documents for a period of its own, counted from the end of the year the person left or of the document’s year. HR with the deletion right sees which documents are due and deletes them; a document marked keep (e.g. for a legal dispute) is never due and is not deleted.
-  - Enforced by: documentsDue, deleteDueDocuments, removeDocument
+- **R81** A category may keep its documents for a period of its own, counted from the end of the year the person left or of the document’s year. HR with the deletion right sees which documents are due and deletes them; a document marked keep (e.g. for a legal dispute) is never due and is not deleted. Proceedings HR records for a Polish file keep all of it until 12 months after they ended and HR told the former employee they may collect it within 30 days (art. 94⁵ § 2 KP); HR is reminded when to tell, and when a Polish file may be destroyed, a month before the 12 months after the collection month close, and once they closed.
+  - Enforced by: documentsDue, deleteDueDocuments, removeDocument, saveFileHold, fileHoldList, fileHolds.access
 - **R82** When HR reduces a former person to the small record, their documents go unless kept or still within a longer period of their category; a person with a kept document is not deleted for good.
   - Enforced by: reducePerson, deletePerson
 - **R83** HR sees the documents of every file they manage in one list, filtered by category, title and timeframe, and those waiting for confirmation, for review or expiring; the person and HR download a whole file at once. For a Polish file HR of the person records requests for a copy, in full or of some parts, from the person, a former employee or their family: due 30 days after they came in, HR is reminded a week before and once late, until marked given with how (§ 18 ust. 3 of the regulation on employee documentation, OP34).
@@ -2007,6 +2007,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The days from February to April 2027 pass, and HR exports the list in March and in April
 - Then HR hears from 1 March until 31 March 2027 about the German entity with 20 or more for 2026 only, never before the dated rule applies; the list covers 2026 until 31 March and 2027 from April
 - Covers: disabilityList
+
+### S283 (R81)
+
+- Given A former employee of a Polish legal entity whose file is due for deletion, and someone at a German one
+- When HR records proceedings, their end 13 months ago, and telling the person 40 days ago
+- Then While they run, after they ended and until the person was told, the file is neither reduced nor deleted; after that it is due again; the destruction window closes 12 months after it opened; a German file takes no hold
+- Covers: saveFileHold, fileHoldList, deletePerson, reducePerson, retentionOverview
+
+### S284 (R81) - refused
+
+- Given A Polish file
+- When A member, the person and a colleague read or record proceedings
+- Then All are refused
+- Covers: fileHoldList, saveFileHold
 
 ## Shared data
 
