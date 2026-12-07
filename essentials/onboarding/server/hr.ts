@@ -1,4 +1,4 @@
-import { nextWorkingDay, type Anchors, type RunFacts } from '../engine'
+import { addDays, nextWorkingDay, type Anchors, type RunFacts } from '../engine'
 import type { Ctx } from './model'
 
 /**
@@ -117,6 +117,27 @@ export type Hire = {
   dottedLineManager: string | null
   /** The values steps show their responsible people (O5) and mails fill in (§3). */
   values: Record<string, string | null>
+  /** Days off for the whole location around the start (public holidays, whole company days), for working-day deadlines. */
+  holidays: string[]
+}
+
+/** How far around the start the location's holidays are read: legal steps fall due up to a few weeks before and months after it. */
+const HOLIDAYS_BEFORE = 30
+const HOLIDAYS_AFTER = 180
+
+/**
+ * The first working day and the location's days off around the start, from HR Core's `working-time@1` `personDays`:
+ * the person's working time with the public holidays of their location and the company's own days applied. The first
+ * day HR Core counts as working is the first work; without a working time, the first weekday that is no holiday.
+ * Without HR Core's answer, weekends alone.
+ */
+export async function workingDaysOf(ctx: Ctx, employment: string, start: string): Promise<{ firstWork: string; holidays: string[] }> {
+  const res = await quietly(() => formats(ctx).call('working-time@1', 'personDays', { employment, from: addDays(start, -HOLIDAYS_BEFORE), to: addDays(start, HOLIDAYS_AFTER) }), { status: 'none' as const })
+  const days = res.status === 'ok' && res.result.employment === employment && Array.isArray(res.result.days) ? (res.result.days as Record<string, unknown>[]) : []
+  const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  const holidays = days.filter((d) => isDay(d.date) && (d.reason === 'holiday' || (d.reason === 'company-day' && d.hours === 0))).map((d) => d.date as string)
+  const working = days.find((d) => isDay(d.date) && (d.date as string) >= start && (d.reason === 'working' || d.reason === 'company-day') && typeof d.hours === 'number' && d.hours > 0)
+  return { firstWork: working ? (working.date as string) : nextWorkingDay(start, new Set(holidays)), holidays }
 }
 
 export async function hireOf(ctx: Ctx, ref: string, hiredOn: string): Promise<Hire | null> {
@@ -131,12 +152,13 @@ export async function hireOf(ctx: Ctx, ref: string, hiredOn: string): Promise<Hi
     employeeOf(ctx, employment.dottedLineManager),
   ])
   const start = employment.startDate
+  const work = start ? await workingDaysOf(ctx, employment.ref, start) : null
   return {
     employment,
     employee,
     facts: { legalEntity: employment.legalEntity, country: entity.country, relationship: employment.relationship, location: employment.location, team: employment.team },
-    // The first working day skips weekends; holidays of the location are HR Core's and not read here yet.
-    anchors: { start, firstWork: start ? nextWorkingDay(start) : null, hired: hiredOn },
+    anchors: { start, firstWork: work?.firstWork ?? null, hired: hiredOn },
+    holidays: work?.holidays ?? [],
     manager: manager?.account ?? null,
     dottedLineManager: dotted?.account ?? null,
     values: {

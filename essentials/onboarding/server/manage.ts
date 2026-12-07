@@ -5,7 +5,7 @@ import { copyStep, dueDate, legalOpen, parseDeadline, parseResponsible, resolveR
 import { ANCHORS, EXTRA_ROLES } from '../shared/onboarding'
 import { conflict, forbidden, invalid, isHr, isPerson, notFound, requireHr, type Ctx } from './model'
 import { loadSetup } from './setup'
-import { again, endRun, peopleOf, readersOf, refreshRun, scheduleMail, startRun, stepsOf, syncRun, toRunStep, updateRun, writeStep, type RunRec } from './runs'
+import { again, endRun, holidaysOf, peopleOf, readersOf, refreshRun, scheduleMail, startRun, stepsOf, syncRun, toRunStep, updateRun, writeStep, type RunRec } from './runs'
 import { forgetStepEvent } from './step-events'
 
 async function requireRun(ctx: Ctx, id: string): Promise<RunRec> {
@@ -98,7 +98,7 @@ export const editRunStep = defineAction(
     if (issues.length) throw invalid('The change is incomplete', issues)
     const people = await peopleOf(ctx, run)
     const rs: RunStep = { ...toRunStep(step), ...(responsible ? { responsible: responsible.value } : {}), ...(deadline ? { deadline: deadline.value } : {}), ...(input.blocks == null ? {} : { blocks: input.blocks }) }
-    const due = dueDate(rs.deadline, (run.anchors ?? {}) as Anchors)
+    const due = dueDate(rs.deadline, (run.anchors ?? {}) as Anchors, holidaysOf(run))
     const who = resolveResponsible(rs.responsible, people)
     const saved = await ctx.db.collection('steps').update(step.id, { responsible: rs.responsible, deadline: rs.deadline, blocks: rs.blocks ?? false, due, people: who.people, teams: who.teams, own: true }, { expectedVersion: step.version })
     await scheduleMail(ctx, saved)
@@ -126,7 +126,7 @@ export const addRunStep = defineAction(
     const lib = setup.library.get(input.step)
     if (!lib || lib.archived) throw invalid('step: a step of the library that is not archived')
     const steps = await stepsOf(ctx, run.id)
-    const copy = copyStep({ key: `own-${Date.now().toString(36)}`, step: lib.id, responsible: responsible.value, deadline: deadline.value, ...(input.blocks ? { blocks: true } : {}) }, setup.library, (run.anchors ?? {}) as Anchors)
+    const copy = copyStep({ key: `own-${Date.now().toString(36)}`, step: lib.id, responsible: responsible.value, deadline: deadline.value, ...(input.blocks ? { blocks: true } : {}) }, setup.library, (run.anchors ?? {}) as Anchors, holidaysOf(run))
     if (!copy) throw invalid('step: not in the library')
     const made = await writeStep(ctx, run, copy, steps.length, await peopleOf(ctx, run), true)
     await refreshRun(ctx, run.id)
@@ -153,7 +153,7 @@ export const applyTemplate = defineAction(
     const plans = []
     for (const run of runs) {
       const steps = await stepsOf(ctx, run.id)
-      const change = templateChange(steps.map(toRunStep), template, setup.library, (run.anchors ?? {}) as Anchors, new Set(steps.filter((s) => s.own).map((s) => s.key)))
+      const change = templateChange(steps.map(toRunStep), template, setup.library, (run.anchors ?? {}) as Anchors, new Set(steps.filter((s) => s.own).map((s) => s.key)), holidaysOf(run))
       plans.push({ run, steps, change })
       total.legal.push(...change.legal.map((k) => `${run.name ?? run.id}: ${k}`))
     }
@@ -224,7 +224,7 @@ export const changeTemplate = defineAction(
     const done = new Set(steps.filter((s) => s.state !== 'open').map((s) => s.key))
     // Keys of the new template that a finished step already used stay finished: the new copy is not added twice.
     const kept = { ...template, steps: template.steps.filter((s) => !done.has(s.key)) }
-    const change = templateChange(steps.map(toRunStep), kept, setup.library, (run.anchors ?? {}) as Anchors, new Set(steps.filter((s) => s.own).map((s) => s.key)))
+    const change = templateChange(steps.map(toRunStep), kept, setup.library, (run.anchors ?? {}) as Anchors, new Set(steps.filter((s) => s.own).map((s) => s.key)), holidaysOf(run))
     if (change.legal.length && !input.reason?.trim()) throw invalid('Legal steps would be removed: say why', change.legal)
     const people = await peopleOf(ctx, run)
     const byKey = new Map(steps.map((s) => [s.key, s]))

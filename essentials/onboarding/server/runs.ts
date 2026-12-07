@@ -78,6 +78,9 @@ export const readersOf = (run: RunRoles) => [...new Set([run.person, run.supervi
 /** Who sees every step of a run besides HR and the people a step names: the manager, buddy and mentor, never the new hire (HR's own steps stay HR's). */
 export const stepReadersOf = (run: RunRoles & { readers?: string[] | null }) => (run.readers ?? []).filter((p) => p !== run.person)
 
+/** The location's days off kept on the run (HR Core's `personDays`), for deadlines in working days. */
+export const holidaysOf = (run: { holidays?: unknown }): Set<string> => new Set(Array.isArray(run.holidays) ? run.holidays.filter((d): d is string => typeof d === 'string') : [])
+
 export async function stepsOf(ctx: Ctx, run: string): Promise<StepRec[]> {
   return (await listAll(ctx, 'steps', { run })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
 }
@@ -242,13 +245,14 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
     buddy: null,
     mentor: null,
     terms: hire.employment.terms,
+    holidays: hire.holidays,
   }
   const run = await ctx.db.collection('runs').insert({ ...base, readers: readersOf(base), state: 'open', total: 0, finished: 0, late: 0 })
   const people = await peopleOf(ctx, { ...run, dottedLineManager: hire.dottedLineManager })
   // A legal step whose condition the hire's facts rule out is kept as skipped with the reason (O10).
   const pack = onboardingPackFor(hire.facts.country)
   const { facts, details } = await hireFacts(ctx, hire.employment)
-  const steps = copyTemplate(template, setup.library, hire.anchors).map((step): RunStep => {
+  const steps = copyTemplate(template, setup.library, hire.anchors, new Set(hire.holidays)).map((step): RunStep => {
     const def = step.legal ? stepByCode.get(step.legal) : undefined
     const reason = def ? notApplying(def, facts, pack) : null
     return reason ? { ...step, state: 'skipped', reason } : withDetails(step, details)
@@ -272,14 +276,14 @@ export async function syncRun(ctx: Ctx, run: RunRec): Promise<void> {
   // A guest invited before the start stays the person until HR Core names their account (O3); then the account,
   // which Turn into employee makes of the same guest.
   const person = hire.employee.account ?? run.person ?? null
-  const next = { person, guest: await isGuest(ctx, person), supervisor: hire.manager, anchors, facts: hire.facts as RunFacts, values: hire.values, name: hire.employee.name.slice(0, 300), terms: hire.employment.terms }
+  const next = { person, guest: await isGuest(ctx, person), supervisor: hire.manager, anchors, facts: hire.facts as RunFacts, values: hire.values, name: hire.employee.name.slice(0, 300), terms: hire.employment.terms, holidays: hire.holidays }
   const updated = await updateRun(ctx, run.id, (fresh) => ({ ...next, readers: readersOf({ ...fresh, ...next }) }))
   if (!updated) return
   // The copy of the private email lives only while the person is a guest (Till, 2026-12-05).
   if (run.guest && !updated.guest) await eraseGuestAddress(ctx, run.id)
   const people = await peopleOf(ctx, { ...updated, dottedLineManager: hire.dottedLineManager })
   const steps = await stepsOf(ctx, run.id)
-  const moved = new Map(moveDeadlines(steps.map(toRunStep), anchors).map((m) => [m.key, m.to]))
+  const moved = new Map(moveDeadlines(steps.map(toRunStep), anchors, new Set(hire.holidays)).map((m) => [m.key, m.to]))
   for (const s of steps) {
     if (s.state !== 'open') continue
     const who = resolveResponsible((s.responsible ?? []) as Responsible[], people)

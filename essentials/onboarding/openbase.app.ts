@@ -91,6 +91,7 @@ const engine = engineCollections({
     guest: f.boolean({ label: 'Guest', description: 'The person is a guest of the workspace before the start (O3): HR invited them at their private email; HR Core’s Turn into employee makes them a member.' }),
     invitedAt: f.datetime({ label: 'Invited as a guest', description: 'When HR last invited the person as a guest (O3).' }),
     terms: f.string({ maxLength: 16, label: 'Terms seen', description: 'A fingerprint of the statement items HR Core gave last, to see a change (OD3); never the items themselves.' }),
+    holidays: f.json({ label: 'Holidays', description: 'The location’s public holidays and whole company days around the start, as HR Core gave them, so deadlines in working days skip them.' }),
     repeat: f.boolean({ label: 'Repeat', description: 'A run the app started for a legal step that falls due again after the onboarding closed (OD8, OD11).' }),
   },
 })
@@ -127,7 +128,7 @@ export default defineApp({
   collections: { ...engine, guestAddresses, connections, stepEvents, exports },
   contracts: {
     defines: CONTRACTS,
-    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1', 'time-settings@1'],
+    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1', 'time-settings@1', 'working-time@1'],
     holds: {
       'onboarding-step@1': {
         collection: 'stepEvents',

@@ -1173,7 +1173,7 @@
     },
     {
       "id": "R8",
-      "text": "A run starts when HR Core records a hire, with the first template in order whose rules match; without a match no run starts and HR starts one by hand. An employment has at most one open run.",
+      "text": "A run starts when HR Core records a hire, with the first template in order whose rules match; without a match no run starts and HR starts one by hand. An employment has at most one open run. The first work is the first day HR Core's working time counts as working, after the location's public holidays and company days; deadlines in working days skip those days too.",
       "enforcedBy": [
         "startOnboarding",
         "runs.employment"
@@ -2335,6 +2335,17 @@
       "given": "a guest before the start with a step due this week, and a manager with one",
       "when": "the Monday digest runs",
       "then": "the guest gets it by mail at the private email in their language, never as a notification; the manager gets theirs as a notification"
+    },
+    {
+      "id": "S75",
+      "rule": "R8",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a hire starting on a Monday that is a public holiday of their location, with Wednesday another one",
+      "when": "HR starts the onboarding",
+      "then": "the first work is the Tuesday, a step due on the first work falls on it, and a step due two working days after the start falls on Thursday"
     }
   ],
   "answers": {},

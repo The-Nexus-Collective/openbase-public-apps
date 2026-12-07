@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { addDays } from '../engine'
 import { csvOf } from '../server/reads'
 import { all, as, day, hr, hrCore, officeTemplate, people, settle, unique } from './helpers'
 
@@ -303,3 +304,35 @@ describe('runs (O7, O8, O9)', () => {
   })
 })
 
+describe('the first working day (§13, §14)', () => {
+  it('[S75] a start on a public holiday of the location makes the next working day the first work; deadlines in working days skip the holidays', async () => {
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    // A Monday three weeks ahead, a holiday where the person works; Wednesday is one too.
+    let start = day(21)
+    while (new Date(`${start}T00:00:00Z`).getUTCDay() !== 1) start = addDays(start, 1)
+    const core = await hrCore([{ start, country: 'NL' }])
+    const employment = core.refs[0]!
+    const days = Array.from({ length: 10 }, (_, i) => {
+      const date = addDays(start, i)
+      const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
+      if (i === 0 || i === 2) return { date, hours: 0, scheduled: 8, reason: 'holiday', holiday: 'Holiday' }
+      return weekday === 0 || weekday === 6 ? { date, hours: 0, scheduled: 0, reason: 'day-off' } : { date, hours: 8, scheduled: 8, reason: 'working' }
+    })
+    await fakeHolder('working-time@1', { answers: { personDays: { result: { employment, from: start, to: addDays(start, 9), total: 48, days } } } })
+    const step = async (name: string) => (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique(name)), items: [{ key: 'ok', type: 'checkbox', label: all('Done'), required: true }] })).id
+    const [first, notice] = await Promise.all([step('On the first day of work'), step('Within two working days')])
+    const t = await hr.action<{ id: string }>('saveTemplate', {
+      name: all(unique('Holiday start')),
+      steps: [
+        { key: 'first', step: first, responsible: [{ role: 'hr' }], deadline: { anchor: 'firstWork', offset: 0, unit: 'days' } },
+        { key: 'notice', step: notice, responsible: [{ role: 'hr' }], deadline: { anchor: 'start', offset: 2, unit: 'workingDays' } },
+      ],
+    })
+    const { run } = await hr.action<{ run: string }>('startOnboarding', { employment, template: t.id })
+    expect(await hr.collection('runs').get(run)).toMatchObject({ anchors: { start, firstWork: addDays(start, 1) } })
+    const d = await detail(run)
+    expect(stepByKey(d, 'first').due).toBe(addDays(start, 1))
+    expect(stepByKey(d, 'notice').due).toBe(addDays(start, 3))
+    await settle()
+  })
+})
