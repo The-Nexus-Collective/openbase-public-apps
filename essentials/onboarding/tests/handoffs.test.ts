@@ -67,6 +67,26 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
     await expect(hr.action('recordPreviousLeave', { run: run.id, leaveGranted: 3 })).rejects.toMatchObject({ status: 409 })
   })
 
+  it('[S79] the previous employer’s Polish work certificate goes into part B, and its leave, on-demand and art. 188 days go to Leave', async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'PL' })
+    const core = await hrCore([{ start: day(20), country: 'PL' }])
+    const hrFile = await fakeHolder('employee@1', { records: core.employeeRecords, answers: { file: { result: { id: 'hr-core-doc-sp' } } } })
+    const leave = await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { result: { year: 2027, leaveGranted: 10.5, onDemandUsed: 2 } } } })
+    await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
+    const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+    const d = await hr.action<Detail>('getRun', { run: run!.id })
+    const certificate = d.steps.find((s) => s.legal === 'pl.OP35.previousCertificate')!
+    const file = await hr.files.upload(pdf(), { collection: 'uploads', field: 'file', name: 'swiadectwo.pdf' })
+    await hr.action('attachUpload', { step: certificate.id, item: 'certificate', file })
+    await hr.action('completeStep', { step: certificate.id, answers: { received: true, leaveDays: '10,5', onDemandDays: '2', childcareDays: '' } })
+    const filed = (await hrFile.calls()) as { action: string; input: Record<string, unknown> }[]
+    expect(filed.filter((c) => c.action === 'file').map((c) => [c.input.category, c.input.part])).toEqual([['other', 'b']])
+    const sent = (await leave.calls()) as { action: string; input: Record<string, unknown> }[]
+    expect(sent.map((c) => c.action)).toEqual(['previousEmployer'])
+    expect(sent[0]!.input).toMatchObject({ employment: core.refs[0], leaveGranted: 10.5, onDemandUsed: 2 })
+    expect(sent[0]!.input).not.toHaveProperty('childcare188Used')
+  })
+
   it('[S33] the payroll hand-over: the new hire enters their payroll data in Payroll data and confirms it; HR confirms the registrations', async () => {
     const { step } = await germanRun()
     const details = step('de.payroll.details')

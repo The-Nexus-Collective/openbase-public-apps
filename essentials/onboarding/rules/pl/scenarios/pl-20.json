@@ -1,0 +1,18 @@
+{
+  "id": "pl-20",
+  "obligations": [
+    "OP35"
+  ],
+  "title": "The previous employer's work certificate is asked for within 30 days",
+  "fn": "deadlineOf",
+  "facts": {},
+  "input": {
+    "step": "pl.OP35.previousCertificate",
+    "on": "2027-01-04"
+  },
+  "expect": {
+    "anchor": "start",
+    "offset": 30,
+    "unit": "days"
+  }
+}

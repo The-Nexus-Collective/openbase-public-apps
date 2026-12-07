@@ -151,5 +151,14 @@
       "applies",
       "deadlineOf"
     ]
+  },
+  {
+    "id": "OP35",
+    "title": "Previous employer's work certificate",
+    "carriedBy": "pack",
+    "functions": [
+      "applies",
+      "deadlineOf"
+    ]
   }
 ]

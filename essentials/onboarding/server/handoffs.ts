@@ -62,7 +62,7 @@ export const fileUploads = defineAction(
 
 type Previous = { leaveGranted?: number | null; onDemandUsed?: number | null; childcare188Used?: number | null }
 
-/** Records the previous employer's figures in Leave (OD16, PL6, PL13) through `absence-payroll@1` `previousEmployer`, as the HR person. */
+/** Records the previous employer's figures in Leave (OD16, OP35: PL6, PL13) through `absence-payroll@1` `previousEmployer`, as the HR person. */
 export async function sendPreviousLeave(ctx: Ctx, employment: string, figures: Previous): Promise<Record<string, unknown> | null> {
   const input = Object.fromEntries(Object.entries(figures).filter(([, v]) => typeof v === 'number')) as Record<string, number>
   if (!Object.keys(input).length) return null
@@ -74,7 +74,7 @@ export const recordPreviousLeave = defineAction(
   app,
   {
     title: 'Send the previous employer’s leave to Leave',
-    description: 'Records in Leave what the previous employer’s leave or work certificate says for the year the employment starts in (OD16; in Poland also on-demand and art. 188 days), so Leave does not grant again what was granted there. Done by itself when HR completes the German leave-certificate step with its days. HR (onboarding) with Leave’s HR right.',
+    description: 'Records in Leave what the previous employer’s leave or work certificate says for the year the employment starts in (OD16; in Poland also on-demand and art. 188 days), so Leave does not grant again what was granted there. Done by itself when HR completes the German leave-certificate step with its days or the Polish previous work-certificate step with its figures. HR (onboarding) with Leave’s HR right.',
     effect: 'write',
     input: {
       run: f.string({ required: true, maxLength: 80 }),
@@ -96,17 +96,32 @@ export const recordPreviousLeave = defineAction(
   },
 )
 
+/** A day count HR typed into a step: a comma counts as a decimal point; empty or out of range is no figure. */
+function daysIn(answers: unknown, key: string, max: number): number | null {
+  const raw = String((answers as Record<string, unknown> | null)?.[key] ?? '').trim()
+  if (!raw) return null
+  const n = Number(raw.replace(',', '.'))
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : null
+}
+
+/** The figures a previous employer's certificate step hands to Leave, or null for other steps (OD16; PL6, PL13). */
+export function previousFigures(step: Pick<StepRec, 'legal' | 'answers'>): Previous | null {
+  if (step.legal === 'de.OD16.leaveCertificate') return { leaveGranted: daysIn(step.answers, 'days', 100) }
+  if (step.legal === 'pl.OP35.previousCertificate') return { leaveGranted: daysIn(step.answers, 'leaveDays', 100), onDemandUsed: daysIn(step.answers, 'onDemandDays', 10), childcare188Used: daysIn(step.answers, 'childcareDays', 10) }
+  return null
+}
+
 /**
- * What a completed step hands over when HR completes it (O11, OD16): its uploads into the personnel file,
- * and the German leave certificate's days into Leave. Best effort: a refusal leaves the step done, and HR
- * files or sends again by hand.
+ * What a completed step hands over when HR completes it (O11, OD16, OP35): its uploads into the personnel file,
+ * and the previous employer's figures into Leave: the German leave certificate's days, the Polish work
+ * certificate's leave, on-demand and art. 188 days. Best effort: a refusal leaves the step done, and HR files or
+ * sends again by hand.
  */
 export async function handOver(ctx: Ctx, step: StepRec): Promise<void> {
   if (!(await isHr(ctx))) return
   await fileStepUploads(ctx, step)
-  if (step.legal === 'de.OD16.leaveCertificate') {
-    const days = Number(String((step.answers as Record<string, unknown> | null)?.days ?? '').replace(',', '.'))
-    const run = await ctx.db.collection('runs').get(step.run)
-    if (run && Number.isFinite(days) && days >= 0 && days <= 100 && String((step.answers as Record<string, unknown> | null)?.days ?? '').trim()) await sendPreviousLeave(ctx, run.employment, { leaveGranted: days })
-  }
+  const figures = previousFigures(step)
+  if (!figures) return
+  const run = await ctx.db.collection('runs').get(step.run)
+  if (run) await sendPreviousLeave(ctx, run.employment, figures)
 }

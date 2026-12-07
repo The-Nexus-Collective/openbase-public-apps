@@ -1,0 +1,25 @@
+{
+  "id": "pl-21",
+  "obligations": [
+    "OP35"
+  ],
+  "title": "HR decides whether there was a previous employer this year",
+  "fn": "applies",
+  "facts": {},
+  "input": {
+    "step": "pl.OP35.previousCertificate",
+    "facts": {
+      "start": "2027-01-04",
+      "relationship": "employee",
+      "fixedTerm": false,
+      "minor": false,
+      "foreigner": false,
+      "sector": false,
+      "foodWork": false,
+      "monitoring": false,
+      "leads": false,
+      "beyondFixedTermLimits": false
+    }
+  },
+  "expect": null
+}

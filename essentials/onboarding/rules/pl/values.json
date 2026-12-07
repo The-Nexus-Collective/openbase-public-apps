@@ -236,6 +236,17 @@
       "country": "PL",
       "basis": "law",
       "checked": "primary"
+    },
+    {
+      "key": "pl.onboarding.OP35-days",
+      "value": 30,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 155¹, 167² and 188 KP: leave, on-demand and art. 188 days count across all employers of the year, as the previous employer's work certificate states them (§ 2 of the work certificate regulation, Dz.U. 2024 poz. 1016); asking for it within 30 days of the start is our default",
+      "country": "PL",
+      "basis": "default",
+      "checked": "secondary"
     }
   ]
 }

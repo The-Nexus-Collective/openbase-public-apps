@@ -2398,6 +2398,17 @@
       "given": "sign steps for a fixed term, a non-compete, one without its kind of document, and an employment contract",
       "when": "HR saves them and sends the contract for a Polish and a German hire",
       "then": "the first three are refused; the Polish contract needs paper and is refused, the German one goes out"
+    },
+    {
+      "id": "S79",
+      "rule": "R23",
+      "covers": [
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a Polish run with the previous employer's work certificate step and Leave taking the figures",
+      "when": "HR uploads the certificate and completes the step with 10,5 leave days, 2 on-demand days and no art. 188 days",
+      "then": "the certificate is filed in part B; Leave gets 10.5 leave days and 2 on-demand days, and no art. 188 figure"
     }
   ],
   "answers": {},

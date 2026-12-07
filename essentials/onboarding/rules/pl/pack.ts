@@ -15,6 +15,7 @@ const HR = [{ role: 'hr' as const }]
 const MANAGER = [{ role: 'manager' as const }]
 const always = { always: true as const }
 const foreigner = { fact: 'foreigner' as const, is: true }
+const ask = { ask: true as const }
 
 const STEPS: LegalStep[] = [
   { code: 'pl.OP1.contract', obligation: 'OP1', items: [{ key: 'signed', type: 'checkbox', required: true }, { key: 'scan', type: 'upload', required: true, file: 'contract' }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'pl.onboarding.OP1-before-days', unit: 'days', sign: -1 }, blocks: true, when: always, form: 'paper' },
@@ -33,6 +34,7 @@ const STEPS: LegalStep[] = [
   { code: 'pl.OP17.conditions', obligation: 'OP17', items: [{ key: 'how', type: 'text' }, { key: 'time', type: 'text' }, { key: 'handedOver', type: 'checkbox', required: true }, { key: 'on', type: 'date', required: true }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'pl.onboarding.OP17-days', unit: 'days' }, when: always, form: 'text' },
   { code: 'pl.OP17.insurers', obligation: 'OP17', items: [{ key: 'handedOver', type: 'checkbox', required: true }], responsible: HR, deadline: { anchor: 'firstWork', offsetKey: 'pl.onboarding.OP17-insurers-days', unit: 'days' }, when: always, form: 'text' },
   { code: 'pl.OP18.periodicLeads', obligation: 'OP18', items: [{ key: 'on', type: 'date', required: true }, { key: 'certificate', type: 'upload', file: 'qualification', part: 'b' }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'pl.onboarding.OP18-leads-months', unit: 'months' }, when: { fact: 'leads', is: true } },
+  { code: 'pl.OP35.previousCertificate', obligation: 'OP35', items: [{ key: 'received', type: 'checkbox', required: true }, { key: 'certificate', type: 'upload', file: 'other', part: 'b' }, { key: 'leaveDays', type: 'textField' }, { key: 'onDemandDays', type: 'textField' }, { key: 'childcareDays', type: 'textField' }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'pl.onboarding.OP35-days', unit: 'days' }, when: ask },
   { code: 'pl.OP18.periodic', obligation: 'OP18', items: [{ key: 'on', type: 'date', required: true }, { key: 'certificate', type: 'upload', file: 'qualification', part: 'b' }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'pl.onboarding.OP18-others-months', unit: 'months' }, when: { fact: 'leads', is: false } },
 ]
 
