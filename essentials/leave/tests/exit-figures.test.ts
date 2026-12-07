@@ -1,13 +1,13 @@
 import { TEST_APPS } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, caller, company, hr, people, settle, type Company } from './helpers'
+import { as, caller, company, hr, memberAsHr, people, settle, type Company } from './helpers'
 
 type Exit = { year: number; unit: string; inLieu: number; figures: Record<string, number>; sickDetails: boolean }
 
 let c: Company
 beforeAll(async () => {
   c = await company('PL', { exitDate: '2038-06-30' })
-  await hr.assignRole('leaveAdmin', people.member.id)
+  await memberAsHr(false)
   for (const [type, startDate, endDate, child] of [
     ['pl.parental', '2038-01-05', '2038-01-18', 1],
     ['pl.parental', '2038-02-02', '2038-02-08', 1],

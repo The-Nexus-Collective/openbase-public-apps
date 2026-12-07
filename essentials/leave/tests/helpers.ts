@@ -18,6 +18,18 @@ export async function settle(): Promise<void> {
  * 8 hours (a fake holder answers the same for every day), so tests ask for Monday to Friday.
  */
 let healthGiven = false
+/**
+ * `member` as HR for leave, with or without the health role. Every test file shares one environment and runs in
+ * an order that changes, so a file that uses `member` sets both roles itself instead of relying on what an earlier
+ * file left (S77 failed whenever health.test.ts had run first).
+ */
+export async function memberAsHr(health: boolean): Promise<void> {
+  const holds = async (role: string) => (await hr.roleMembers(role)).some((r) => r.userId === people.member.id)
+  if (!(await holds('leaveAdmin'))) await hr.assignRole('leaveAdmin', people.member.id)
+  if (health && !(await holds('leaveHealth'))) await hr.assignRole('leaveHealth', people.member.id)
+  if (!health && (await holds('leaveHealth'))) await hr.revokeRole('leaveHealth', people.member.id)
+}
+
 /** The test admin acts as HR with the health role, as most HR desks will be set up. */
 async function giveHealth(): Promise<void> {
   if (healthGiven) return

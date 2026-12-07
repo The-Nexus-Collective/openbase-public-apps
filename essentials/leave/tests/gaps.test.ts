@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { as, company, hr, people, settle, type Company, type Made } from './helpers'
+import { as, company, hr, memberAsHr, people, settle, type Company, type Made } from './helpers'
 
 const TEAM = 'team@1:00000000-0000-4000-8000-0000000000a1:00000000-0000-4000-8000-0000000000b1'
 const idOf = (ref: string) => ref.split(':').pop()!
@@ -78,7 +78,7 @@ describe('the account for HR (L20)', () => {
     await expect(as('employee').action('balanceExport', {})).rejects.toMatchObject({ status: 403 })
     const month = await hr.action<{ rows: { personnelNumber: string; category: string; certificate: string }[] }>('monthExport', { month: '2026-11' })
     expect(month.rows.find((r) => r.personnelNumber === 'P-1' && r.category === 'sick')?.certificate).toBe('expected')
-    await hr.assignRole('leaveAdmin', people.member.id)
+    await memberAsHr(false)
     const plain = await as('member').action<{ rows: { personnelNumber: string; category: string; certificate: string }[] }>('monthExport', { month: '2026-11' })
     expect(plain.rows.find((r) => r.personnelNumber === 'P-1' && r.category === 'sick')?.certificate).toBe('')
     const entities = await hr.action<{ entities: { ref: string; name: string }[] }>('legalEntities', {})

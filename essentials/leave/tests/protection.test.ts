@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, company, hr, people, settle, type Company } from './helpers'
+import { as, company, hr, memberAsHr, people, settle, type Company } from './helpers'
 
 type Protection = { maternity: boolean | null; maternityUntil: string | null; parental: boolean | null; parentalUntil: string | null }
 
@@ -25,7 +25,7 @@ describe('protection against dismissal for Offboarding’s stop checks (OD20)', 
     await settle()
     expect(await hr.action<Protection>('payrollProtection', { employment: c.eColleague, on: '2033-03-21' })).toMatchObject({ maternity: false, parental: null })
     expect(await hr.action<Protection>('payrollProtection', { employment: c.eColleague, on: '2033-04-25' })).toMatchObject({ parental: true, parentalUntil: '2033-08-31' })
-    await hr.assignRole('leaveAdmin', people.member.id)
+    await memberAsHr(false)
     try {
       expect(await as('member').action<Protection>('payrollProtection', { employment: c.eColleague, on: '2033-04-25' })).toMatchObject({ maternity: null, maternityUntil: null, parental: true })
     } finally {

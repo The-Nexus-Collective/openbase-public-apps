@@ -1,6 +1,6 @@
 import { TEST_APPS } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, caller, company, hr, people, settle, type Company, type Made } from './helpers'
+import { as, caller, company, hr, memberAsHr, people, settle, type Company, type Made } from './helpers'
 
 type Counter = { rule: string; used: number; limit: number; endsOn: string | null }
 type Line = {
@@ -32,7 +32,7 @@ const other = 'legal-entity@1:other-holder:other-entity'
 
 beforeAll(async () => {
   c = await company('DE')
-  await hr.assignRole('leaveAdmin', people.member.id)
+  await memberAsHr(false)
   vacation = await hr.action<Made>('requestAbsence', { type: 'vacation', startDate: '2033-03-29', endDate: '2033-04-02', half: 'end', person: people.employee.id })
   sick = await as('employee').action<Made>('requestAbsence', { type: 'sick', startDate: '2033-03-14', endDate: '2033-03-16' })
   await settle()

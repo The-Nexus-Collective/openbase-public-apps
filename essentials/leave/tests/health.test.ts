@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest'
-import { as, company, hr, people, settle, type Company, type Made } from './helpers'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { as, company, hr, memberAsHr, people, settle, type Company, type Made } from './helpers'
 
 let c: Company
 let sick: Made
@@ -7,12 +7,17 @@ let child: Made
 beforeAll(async () => {
   c = await company('DE')
   await hr.action('saveFact', { employment: c.eEmployee, kind: 'figure', key: 'children', value: 1 })
-  await hr.assignRole('leaveAdmin', people.member.id)
+  await memberAsHr(false)
   child = await as('employee').action<Made>('requestAbsence', { type: 'de.child-sick', startDate: '2032-03-01', endDate: '2032-03-02', child: 1 })
   sick = await as('employee').action<Made>('requestAbsence', { type: 'sick', startDate: '2032-03-03', endDate: '2032-03-09' })
   await settle()
   await hr.action('recalculate', { employment: c.eEmployee })
   await settle()
+})
+
+// The files after this one read `member` as HR without the health role.
+afterAll(async () => {
+  await memberAsHr(false)
 })
 
 describe('health data (Till, 2026-12-03)', () => {
@@ -30,7 +35,7 @@ describe('health data (Till, 2026-12-03)', () => {
   })
 
   it('[S46] with HR (leave, health) they read and mark them', async () => {
-    await hr.assignRole('leaveHealth', people.member.id)
+    await memberAsHr(true)
     const member = as('member')
     expect((await member.collection('absences').get(child.id))?.healthType).toBe('de.child-sick')
     await member.action('markCertificate', { absence: sick.id, state: 'received', reference: 'eAU 7' })
