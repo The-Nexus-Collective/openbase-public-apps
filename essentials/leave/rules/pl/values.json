@@ -581,6 +581,19 @@
       "checked": "secondary",
       "url": "https://eli.gov.pl/eli/DU/2025/621/ogl",
       "note": "from onboarding/obligations-pl.md OP15, not read in the act's text; counted from the first day beyond the 2 months"
+    },
+    {
+      "key": "pl.leave.disabilityDays",
+      "value": 10,
+      "unit": "days",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 19 ust. 1 of the act of 27 August 1997 on vocational and social rehabilitation and employment of persons with disabilities",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19971230776",
+      "note": "10 working days a calendar year for a moderate or severe degree, from one year after the recognition; from memory, not read in the act's text (not verified)"
     }
   ],
   "rooms": [

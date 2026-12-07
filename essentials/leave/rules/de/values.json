@@ -492,6 +492,32 @@
       "basis": "law",
       "checked": "secondary",
       "url": "https://www.gesetze-im-internet.de/beeg/__18.html"
+    },
+    {
+      "key": "de.leave.disabilityDays",
+      "value": 5,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 208 (1) SGB IX",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/sgb_9_2018/__208.html",
+      "note": "five working days at a five-day week, scaled by the days worked a week; in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.disabilityRoundUpFrom",
+      "value": 0.5,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 208 (2) SGB IX",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/sgb_9_2018/__208.html",
+      "note": "a fraction of at least half a day is rounded up to a whole day; smaller fractions kept as they are (not verified)"
     }
   ],
   "rooms": [

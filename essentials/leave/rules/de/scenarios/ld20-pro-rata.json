@@ -1,0 +1,18 @@
+{
+  "id": "ld20-pro-rata",
+  "obligations": [
+    "LD20"
+  ],
+  "title": "Recognised on 10 May: seven full months, 35/12 days, rounded up to 3",
+  "fn": "disabilityLeave",
+  "facts": {},
+  "input": {
+    "year": 2027,
+    "since": "2027-05-10"
+  },
+  "expect": {
+    "amount": 3,
+    "on": "2027-05-10",
+    "rule": "de.LD20.pro-rata"
+  }
+}

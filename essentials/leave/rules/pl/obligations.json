@@ -122,8 +122,10 @@
   {
     "id": "PL17",
     "title": "Extra disability leave",
-    "carriedBy": "core",
-    "reason": "in M2 HR books the days as an adjustment (L15, PQ12)"
+    "carriedBy": "pack",
+    "functions": [
+      "disabilityLeave"
+    ]
   },
   {
     "id": "PL18",

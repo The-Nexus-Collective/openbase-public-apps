@@ -135,7 +135,16 @@ export type LeavePack = PackBase & {
    * between. Leave tells HR only for people HR Core says need a permit on the finding's day.
    */
   permitBreaks?(input: { facts: Facts; spans: readonly Span[]; on: Day }): readonly Finding[]
+
+  /**
+   * The extra leave a leave year owes for a disability (DE LD20, PL PL17), in the account's unit, for a person HR
+   * Core says is owed it from `since` (null when HR Core does not know the day): booked on the statutory part.
+   * Null where the year owes none.
+   */
+  disabilityLeave?(input: { facts: Facts; year: number; since: Day | null }): DisabilityLeave | null
 }
+
+export type DisabilityLeave = { amount: number; on: Day; rule: string; keys: readonly string[] }
 
 /** What HR enters about a birth (L16): health data, HR only. */
 export type Birth = {
@@ -158,4 +167,4 @@ export type Birth = {
 export type Maternity = { span: Span; protectedUntil: Day | null; rule: string; keys: readonly string[]; notes: readonly string[] }
 
 /** The names of a Leave pack's rule functions, for the obligations and scenario checks. */
-export const LEAVE_FUNCTIONS = ['unit', 'entitlement', 'reductions', 'afterYear', 'sickness', 'yearChecks', 'exitFigures', 'retention', 'maternity', 'permitBreaks'] as const
+export const LEAVE_FUNCTIONS = ['unit', 'entitlement', 'reductions', 'afterYear', 'sickness', 'yearChecks', 'exitFigures', 'retention', 'maternity', 'permitBreaks', 'disabilityLeave'] as const

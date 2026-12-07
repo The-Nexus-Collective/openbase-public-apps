@@ -1,12 +1,13 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { addDays, maxDay, minDay, round, yearOf, type Day, type Facts, type Span } from '../rules/core'
+import { addDays, maxDay, minDay, onMonthDay, round, yearOf, type Day, type Facts, type Span } from '../rules/core'
 import { leaveYearOf } from '../shared/account'
+import { ANNUAL } from '../shared/catalog'
 import { noticesDue, ruleKey } from '../shared/duties'
 import { strings, type Key } from '../shared/strings'
 import { countedFrom, OPEN_AHEAD_DAYS, periodOf, recounted, tell } from './absences'
 import { sameDays, totalOf, type CountedDay } from '../shared/counting'
-import { accountLines, longAbsences, ownSickness, stateOf, syncAccount, yearsOf, type AccountState } from './account'
-import { needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
+import { accountLines, longAbsences, ownSickness, standing, stateOf, syncAccount, yearsOf, type AccountState } from './account'
+import { extraLeave, needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
 import { listAll, type Ctx, type Rec } from './model'
 
 const BELOW_ALLOWED = 'core.L20.below-allowed'
@@ -117,6 +118,41 @@ async function permitBreaksFor(ctx: Ctx, state: AccountState, person: string, se
     if (!(await needsPermit(ctx, state.employment.ref, on))) continue
     const vars = { name: (await ctx.people.get(person))?.name ?? '', ...Object.fromEntries(Object.entries(f.data).map(([k, v]) => [k, String(v)])) }
     await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx)), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
+  }
+}
+
+const DISABILITY = 'disability'
+
+/**
+ * The extra leave for a disability (LD20, PL17), booked by the app on the statutory part for the last and the
+ * current leave year, as the pack computes it from HR Core's `extraLeave` (asked for the year's last day, or today).
+ * Only the difference is booked: the app's own entries of the year are taken back and booked again when the days
+ * change. HR's own `disability` adjustment in a year is HR's decision: the app then books nothing and takes its own
+ * back. Where HR Core does not answer, or says no, what is booked stays, so days already owed are not lost when
+ * the decision runs out during the year; HR corrects with its own adjustment.
+ */
+async function disabilityLeaveFor(ctx: Ctx, state: AccountState, person: string): Promise<void> {
+  const pack = state.pack
+  if (!pack.disabilityLeave) return
+  const ledger = ctx.db.collection('ledger')
+  const live = standing(state.posted)
+  const current = leaveYearOf(state.today, state.yearStart)
+  for (const year of [current - 1, current]) {
+    const end = addDays(onMonthDay(state.yearStart, year + 1), -1)
+    if (state.employment.start > end) continue
+    const own = live.filter((e) => e.year === year && e.kind === 'adjustment' && e.label === DISABILITY && e.rule)
+    const byHr = live.some((e) => e.year === year && e.kind === 'adjustment' && e.label?.trim().toLowerCase() === DISABILITY && !e.rule)
+    const booked = round(own.reduce((s, e) => s + e.amount, 0), 4)
+    let should: { amount: number; on: Day; rule: string; keys: readonly string[] } | null = null
+    if (!byHr) {
+      const answer = await extraLeave(ctx, state.employment.ref, minDay(state.today, end))
+      if (!answer?.entitled) continue
+      should = pack.disabilityLeave({ facts: state.facts, year, since: answer.since })
+    }
+    if (Math.abs((should?.amount ?? 0) - booked) < 1e-6) continue
+    for (const e of own) await ledger.reverse(e.id)
+    if (!should || should.amount <= 0) continue
+    await ledger.post([{ person, employment: state.employment.ref, account: ANNUAL, year, part: 'statutory', kind: 'adjustment', amount: should.amount, unit: state.unit.unit, label: DISABILITY, note: null, rule: should.rule, keys: [...should.keys], absence: null, on: should.on }])
   }
 }
 
@@ -273,6 +309,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
   await certificatesFor(ctx, state, person)
   await remindCertificates(ctx, state, person)
   await reductionsFor(ctx, state, person)
+  await disabilityLeaveFor(ctx, state, person)
 
   state = await stateOf(ctx, employment)
   const sent = await listAll(ctx, 'notices', { employment: employment.ref })

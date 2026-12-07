@@ -6,7 +6,9 @@ import {
   createValues,
   eachDay,
   firstOfMonth,
+  fullMonths,
   intersect,
+  maxDay,
   onMonthDay,
   round,
   yearOf,
@@ -19,7 +21,7 @@ import {
   type Span,
   type Value,
 } from '../core'
-import type { Booking, Grant, LeavePack, Reduction, StatutoryType } from '../leave'
+import type { Booking, DisabilityLeave, Grant, LeavePack, Reduction, StatutoryType } from '../leave'
 import table from './values.json'
 
 /**
@@ -100,6 +102,26 @@ function statutory(facts: Facts, year: number): { amount: number; rule: string }
 }
 
 const taken = (bookings: readonly Booking[]) => round(bookings.reduce((s, b) => s + b.amount, 0), 4)
+
+/**
+ * LD20, § 208 SGB IX: five working days a year at a five-day week, as many as the person works days a week. A year
+ * with the status only part of the time owes a twelfth for each full month of it, half a day or more rounded up to
+ * a day (§ 208 (2)); without the day of recognition, the whole year. It shares the rules of the statutory part.
+ * Not checked by a lawyer: smaller fractions are kept as they are, and a recognition back in time is booked for
+ * the years HR Core answers, not by § 208 (3).
+ */
+function disabilityLeave({ facts, year, since }: { facts: Facts; year: number; since: Day | null }): DisabilityLeave | null {
+  const y = yearSpan(year)
+  const span = intersect(y, { from: since ? maxDay(facts.start, since) : facts.start, to: facts.exit ?? '9999-12-31' })
+  if (!span) return null
+  const base = (values.get<number>('de.leave.disabilityDays', span.from) * daysPerWeek(facts, span.from)) / 5
+  const whole = span.from === y.from && span.to === y.to
+  const months = whole ? 12 : fullMonths(span)
+  if (!months) return null
+  let amount = (base * months) / 12
+  if (!whole && amount - Math.floor(amount) >= values.get<number>('de.leave.disabilityRoundUpFrom', span.from) - 1e-9) amount = Math.ceil(amount)
+  return { amount: round(amount, 4), on: span.from, rule: whole ? 'de.LD20.extra' : 'de.LD20.pro-rata', keys: ['de.leave.disabilityDays', 'de.leave.disabilityRoundUpFrom'] }
+}
 
 function entitlement({ facts, year, bookings }: { facts: Facts; year: number; bookings: readonly Booking[] }): Grant[] {
   const s = statutory(facts, year)
@@ -296,6 +318,8 @@ export const dePack: LeavePack = {
   types: TYPES,
   rules: [
     'de.LD1.annual',
+    'de.LD20.extra',
+    'de.LD20.pro-rata',
     'de.LD2.pro-rata',
     'de.LD2.keep-taken',
     'de.LD3.previous',
@@ -315,6 +339,7 @@ export const dePack: LeavePack = {
     'de.LD17.notify-authority',
   ],
   unit: () => ({ unit: 'days', halfDays: true }),
+  disabilityLeave,
   entitlement,
   reductions,
   afterYear,

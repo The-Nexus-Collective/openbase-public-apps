@@ -383,6 +383,9 @@ export function SetupPage() {
         </Section>
       )}
       <Policies types={all} />
+      <Section title={t('hrCoreGrants')}>
+        <Text tone="muted">{t('hrCoreGrantsHint')}</Text>
+      </Section>
       <PayrollApps />
       <NewType open={open} onClose={() => setOpen(false)} />
     </Page>

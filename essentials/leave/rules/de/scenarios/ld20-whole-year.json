@@ -1,0 +1,18 @@
+{
+  "id": "ld20-whole-year",
+  "obligations": [
+    "LD20"
+  ],
+  "title": "Recognised before the year, five days a week: five extra days",
+  "fn": "disabilityLeave",
+  "facts": {},
+  "input": {
+    "year": 2027,
+    "since": "2024-05-10"
+  },
+  "expect": {
+    "amount": 5,
+    "on": "2027-01-01",
+    "rule": "de.LD20.extra"
+  }
+}

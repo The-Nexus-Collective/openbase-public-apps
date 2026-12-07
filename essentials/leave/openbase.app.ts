@@ -207,12 +207,13 @@ const ledger = defineCollection({
     kind: f.enum(ENTRY_KINDS, { required: true, label: 'Kind' }),
     amount: f.number({ required: true, label: 'Amount', description: 'Positive: granted; negative: taken or expired.' }),
     unit: f.enum(UNITS, { required: true, label: 'Unit' }),
-    label: f.string({ maxLength: 60, label: 'What', description: 'annual, supplementary, disability, carry-over …' }),
-    rule: f.string({ maxLength: 120, label: 'Rule', description: 'The pack’s rule code, e.g. de.LD2.pro-rata.' }),
-    keys: f.json({ label: 'Values used', description: 'The dated value keys the rule read.' }),
+    // Why an entry exists can be health data (the extra leave for a disability, LD20, PL17): managers see the days, not why.
+    label: f.string({ maxLength: 60, label: 'What', description: 'annual, supplementary, disability, carry-over …', access: { read: ['owner', ...HR, 'app'] } }),
+    rule: f.string({ maxLength: 120, label: 'Rule', description: 'The pack’s rule code, e.g. de.LD2.pro-rata.', access: { read: ['owner', ...HR, 'app'] } }),
+    keys: f.json({ label: 'Values used', description: 'The dated value keys the rule read.', access: { read: ['owner', ...HR, 'app'] } }),
     absence: f.string({ maxLength: 60, label: 'Absence', description: 'The absence a booking belongs to.' }),
     on: f.date({ label: 'For day' }),
-    note: f.text({ maxLength: 500, label: 'Reason' }),
+    note: f.text({ maxLength: 500, label: 'Reason', access: { read: ['owner', ...HR, 'app'] } }),
   },
   amounts: ['amount'],
 })

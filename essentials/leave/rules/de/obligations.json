@@ -149,8 +149,10 @@
   {
     "id": "LD20",
     "title": "Extra leave for severely disabled people (§ 208 SGB IX)",
-    "carriedBy": "core",
-    "reason": "in M2 HR books the days as an adjustment of the statutory part (L15); HR Core's narrow fact follows after M2"
+    "carriedBy": "pack",
+    "functions": [
+      "disabilityLeave"
+    ]
   },
   {
     "id": "L9",

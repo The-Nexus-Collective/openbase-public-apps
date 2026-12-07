@@ -2401,6 +2401,15 @@
       "enforcedBy": [
         "recalculate"
       ]
+    },
+    {
+      "id": "R48",
+      "text": "The extra leave for a disability (DE § 208 SGB IX, LD20; PL art. 19 of the act on vocational rehabilitation, PL17) is booked by the app on the statutory part for the last and the current leave year, from HR Core's employment@1 extraLeave (yes or no and since when, never the degree): Germany five working days at a five-day week, as many as the person works days a week, a twelfth per full month where the status covers part of the year, half a day or more rounded up; Poland 10 working days in hours by the daily norm and FTE. Only the difference is booked; where HR Core does not answer or says no, what is booked stays. HR's own disability adjustment in a year is HR's decision and the app takes its own back. Managers see the days of the account, not why: label, rule, values used and reason are the person's, HR's and the app's. Not checked by a lawyer.",
+      "enforcedBy": [
+        "recalculate",
+        "adjustAccount",
+        "ledger.access"
+      ]
     }
   ],
   "scenarios": [
@@ -3390,6 +3399,40 @@
       "given": "two Polish employments that ended in June 2015, HR Core answering 10 years and 1 February 2026; HR sets records-50-years for one of them",
       "when": "HR recalculates both",
       "then": "the flagged one's absence is kept, the other's is deleted"
+    },
+    {
+      "id": "S84",
+      "rule": "R48",
+      "covers": [
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "a German employment HR Core says is owed extra leave since 2024",
+      "when": "HR recalculates twice, and the person and the manager read the entry",
+      "then": "one entry of 5 days on this year's statutory part, de.LD20.extra; the person sees why, the manager only the days"
+    },
+    {
+      "id": "S85",
+      "rule": "R48",
+      "covers": [
+        "recalculate",
+        "adjustAccount"
+      ],
+      "expect": "allowed",
+      "given": "the app booked the § 208 days for a colleague",
+      "when": "HR books its own disability adjustment of 3 days and recalculates",
+      "then": "the app's entry is taken back and only HR's 3 days stand"
+    },
+    {
+      "id": "S86",
+      "rule": "R48",
+      "covers": [
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employment HR Core says is owed extra leave from 1 March this year",
+      "when": "HR recalculates",
+      "then": "one entry of 80 hours (10 days of 8 hours) on this year's statutory part, pl.PL17.extra"
     }
   ],
   "confirmed": true

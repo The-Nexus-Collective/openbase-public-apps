@@ -20,7 +20,7 @@ import {
   type Span,
   type Value,
 } from '../core'
-import type { AccountUnit, Booking, Grant, LeavePack, LongAbsence, Reduction, StatutoryType } from '../leave'
+import type { AccountUnit, Booking, DisabilityLeave, Grant, LeavePack, LongAbsence, Reduction, StatutoryType } from '../leave'
 import table from './values.json'
 
 /**
@@ -222,6 +222,22 @@ function permitBreaks({ spans, on }: { facts: Facts; spans: readonly Span[]; on:
   return out
 }
 
+/**
+ * PL17, art. 19 of the act on vocational rehabilitation: 10 working days a calendar year for a moderate or severe
+ * degree, from one year after the recognition (HR Core's `since`); in hours by the daily norm and the FTE. Not
+ * checked by a lawyer: the year it starts owes the whole 10 days, part-time scales by the FTE, and art. 19 (2) (more
+ * than 26 days of leave, or other extra leave) is not seen by Leave: HR then books a `disability` adjustment, which
+ * Leave takes as HR's decision.
+ */
+function disabilityLeave({ facts, year, since }: { facts: Facts; year: number; since: Day | null }): DisabilityLeave | null {
+  const y = yearSpan(year)
+  const employed = intersect(y, { from: facts.start, to: facts.exit ?? '9999-12-31' })
+  if (!employed || (since && since > employed.to)) return null
+  const on = since && since > employed.from ? since : employed.from
+  const days = values.get<number>('pl.leave.disabilityDays', on)
+  return { amount: round(days * hoursPerDay(facts, on) * fteOn(facts, on), 4), on, rule: 'pl.PL17.extra', keys: ['pl.leave.disabilityDays', 'pl.leave.hoursPerDay'] }
+}
+
 function yearChecks({ facts, year, bookings }: { facts: Facts; year: number; bookings: readonly (Booking & { planned?: boolean })[] }): Finding[] {
   const y = yearSpan(year)
   const out: Finding[] = []
@@ -396,6 +412,7 @@ export const plPack: LeavePack = {
     'pl.PL23.leave-after',
     'pl.PL23.expected-only',
     'pl.OP15.permit-break',
+    'pl.PL17.extra',
   ],
   unit,
   entitlement,
@@ -407,5 +424,6 @@ export const plPack: LeavePack = {
   retention,
   maternity,
   permitBreaks,
+  disabilityLeave,
 }
 

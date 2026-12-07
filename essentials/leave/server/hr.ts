@@ -70,6 +70,21 @@ export async function polishRetention(ctx: Ctx, employment: string): Promise<{ y
   }
 }
 
+/**
+ * Whether HR Core says the person of an employment is owed extra leave for a disability on a day, and from when
+ * (`employment@1` `extraLeave`, LD20, PL17): yes or no and a date, never the degree. Null where HR Core does not
+ * answer (it does only once HR named Leave for facts from health data): Leave then books nothing on its own.
+ */
+export async function extraLeave(ctx: Ctx, employment: string, on: Day): Promise<{ entitled: boolean; since: Day | null } | null> {
+  try {
+    const res = await formats(ctx).call('employment@1', 'extraLeave', { employment, on })
+    if (res.status !== 'ok') return null
+    return { entitled: res.result.entitled === true, since: typeof res.result.since === 'string' ? res.result.since : null }
+  } catch {
+    return null
+  }
+}
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 

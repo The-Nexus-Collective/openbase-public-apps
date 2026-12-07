@@ -187,7 +187,7 @@ export type Plan = {
 }
 
 /** Entries that still count: neither reversed nor reversals. */
-function standing(posted: AccountState['posted']): AccountState['posted'] {
+export function standing(posted: AccountState['posted']): AccountState['posted'] {
   const reversed = new Set(posted.map((e) => e.reverses).filter(Boolean))
   return posted.filter((e) => !e.reverses && !reversed.has(e.id))
 }

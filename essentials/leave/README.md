@@ -63,7 +63,21 @@ Till releases it. What it does and why is in
   `working-time@1` (contractual days, and each day's planned hours from
   `personDays`; until HR Core offers it on the contract, from
   `plannedHours` per day, at most 93 days per request). For the nightly
-  sync HR names Leave among HR Core's apps that read people.
+  sync HR names Leave among HR Core's apps that read people. To book the
+  extra leave for a disability on its own (LD20, PL17), HR also names Leave
+  among HR Core's apps that ask facts from health data (none by default):
+  Leave then reads `employment@1` `extraLeave`, yes or no and since when,
+  never the degree. Without that grant HR books those days by hand with a
+  `disability` adjustment. Setup says both.
+- **Extra leave for a disability** (LD20, PL17): each night Leave books the
+  days the pack computes on the statutory part of the last and the current
+  leave year (Germany § 208 SGB IX: five days at a five-day week, a twelfth
+  per full month of the status in the year, half a day rounded up; Poland
+  art. 19: 10 days in hours from one year after the recognition), only the
+  difference. A `disability` adjustment HR books itself is HR's decision:
+  Leave takes its own back. Managers see the days, not why: the account's
+  label, rule, values and reason are the person's and HR's. Not checked by a
+  lawyer.
 - **Requests** (`requestAbsence`): inside one employment, no overlap, the
   days counted neutrally (a day's share of a working day, or its hours;
   holidays and days off take nothing), the balance after open requests and
