@@ -1663,7 +1663,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
           {view.description}
         </Text>
       ) : null}
-      <Stack direction="horizontal">
+      <Stack direction="horizontal" wrap>
         {writable ? (
           <Menu
             label={t.viewSettings}
