@@ -1,3 +1,5 @@
+import { addDays } from './dates'
+
 /**
  * The personnel file (ADR 0015 §9): documents per person in categories, each
  * category saying whether the person sees its documents or adds their own,
@@ -29,6 +31,21 @@ export type SystemCategory = (typeof SYSTEM_CATEGORIES)[number]
  */
 export const FILE_PARTS = ['a', 'b', 'c', 'd', 'e'] as const
 export type FilePart = (typeof FILE_PARTS)[number]
+
+/** How a copy of a Polish file is given: the files, a printed copy, or the documentation itself (OP34). */
+export const COPY_FORMS = ['electronic', 'printout', 'originals'] as const
+export type CopyForm = (typeof COPY_FORMS)[number]
+
+/** A copy of a Polish file is given within 30 days of the request (§ 18 ust. 3 of the regulation on employee documentation, OP34); HR hears a week before. */
+export const COPY_DAYS = 30
+export const COPY_NOTICE_DAYS = 7
+
+/** Whether HR should hear about an open copy request today: `soon` from a week before it is due, `late` after; null otherwise or once given. */
+export function copyRequestNotice(r: { dueOn: string; givenOn?: string | null }, today: string): 'soon' | 'late' | null {
+  if (r.givenOn) return null
+  if (today > r.dueOn) return 'late'
+  return today >= addDays(r.dueOn, -COPY_NOTICE_DAYS) ? 'soon' : null
+}
 
 /** The part a system category's documents go to by default in a Polish file; null: outside the parts. */
 export const SYSTEM_PARTS: Record<SystemCategory, FilePart | null> = { contract: 'b', reference: 'c', payroll: null, identity: 'a', qualification: 'a', health: 'a', correspondence: 'b', other: null }

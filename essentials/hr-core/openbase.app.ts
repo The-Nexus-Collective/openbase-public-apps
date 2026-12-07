@@ -3,7 +3,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONTRACTS } from './contract'
 import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_MODES, PROBATION_OUTCOMES } from './shared/exits'
 import { REMINDER_DATES } from './shared/reminders'
-import { DOCUMENT_SOURCES, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
+import { COPY_FORMS, DOCUMENT_SOURCES, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
 import { KEEPING_STATUSES } from './shared/kept-teams'
 import { GROUP_KEEPING_STATUSES } from './shared/kept-groups'
 import { VIEW_LISTS } from './shared/views'
@@ -689,6 +689,33 @@ export const reminders = defineCollection({
 })
 
 /**
+ * A request for a copy of a Polish personnel file, in full or of some parts,
+ * from the person, a former employee or, after their death, their family
+ * (§ 18 ust. 3 of the regulation on employee documentation, OP34): due 30
+ * days after it came in. HR of the person records it and
+ * marks it given; the daily run reminds them before it is due and while it
+ * is late. Only HR reads them (`hr`, kept by HR Core).
+ */
+export const copyRequests = defineCollection({
+  label: 'Copy requests',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:hr'], write: [...HR, 'field:hr'] },
+  fields: {
+    // Reducing or deleting the person removes their requests first.
+    employee: f.ref('employees', { required: true, onDelete: 'restrict', label: 'Person' }),
+    receivedOn: f.date({ required: true, label: 'Received on' }),
+    dueOn: f.date({ required: true, label: 'Due on', description: '30 days after it came in.' }),
+    requester: f.string({ maxLength: 200, label: 'Asked by', description: 'Empty: the person themself; else the family member who asked after their death.' }),
+    parts: f.json<string[]>({ label: 'Parts', description: 'The parts a to e asked for; empty: the whole file.' }),
+    form: f.enum(COPY_FORMS, { label: 'Given as', description: 'electronic: the files; printout: a printed copy; originals: the documentation itself.' }),
+    givenOn: f.date({ label: 'Given on' }),
+    note: f.text({ maxLength: 2000, label: 'Note' }),
+    hr: f.people({ label: 'HR who see it', description: 'Members of the HR teams covering the person; kept by HR Core.' }),
+  },
+})
+
+/**
  * Cards in the org chart that are no person of HR Core: an open position HR
  * is hiring for, or a placeholder such as an external board. Under a manager
  * or in a team; everyone sees them, HR keeps them.
@@ -1079,7 +1106,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, ...importCollections() },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],

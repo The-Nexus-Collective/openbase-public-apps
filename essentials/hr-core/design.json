@@ -3179,6 +3179,78 @@
         }
       }
     },
+    "copyRequests": {
+      "label": "Copy requests",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Person"
+        },
+        "receivedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Received on"
+        },
+        "dueOn": {
+          "type": "date",
+          "required": true,
+          "label": "Due on",
+          "description": "30 days after it came in."
+        },
+        "requester": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Asked by",
+          "description": "Empty: the person themself; else the family member who asked after their death."
+        },
+        "parts": {
+          "type": "json",
+          "label": "Parts",
+          "description": "The parts a to e asked for; empty: the whole file."
+        },
+        "form": {
+          "type": "enum",
+          "values": [
+            "electronic",
+            "printout",
+            "originals"
+          ],
+          "label": "Given as",
+          "description": "electronic: the files; printout: a printed copy; originals: the documentation itself."
+        },
+        "givenOn": {
+          "type": "date",
+          "label": "Given on"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note"
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "Members of the HR teams covering the person; kept by HR Core."
+        }
+      }
+    },
     "proposals": {
       "label": "Proposed changes",
       "classification": "personal",
@@ -4225,6 +4297,14 @@
       "effect": "read",
       "description": "The documents of one person the caller may read, with their categories, whether the caller may add to each and whether they manage the file."
     },
+    "copyRequestList": {
+      "effect": "read",
+      "description": "The requests for a copy of one person’s Polish personnel file, newest first, each with when it came in, when it is due (30 days after), who asked, the parts asked for and when and how it was given. HR of the person."
+    },
+    "saveCopyRequest": {
+      "effect": "write",
+      "description": "Records a request for a copy of a Polish personnel file, in full or of some parts, from the person, a former employee or after their death a family member who proved they may (§ 16 ust. 2, § 18 ust. 3 [DOK], OP34), or changes one when `request` is given. It is due 30 days after it came in; HR of the person is reminded a week before and once it is late, until it is marked given (`givenOn` with `form`: electronic, printout or originals). Fields left out keep their value. HR of the person; only fil"
+    },
     "addDocument": {
       "effect": "write",
       "description": "Files an uploaded file into a person’s file under a category and keeps the SHA-256 of its bytes. HR of the person, or the person in categories that let them upload; tells the person about a document they see."
@@ -5270,10 +5350,13 @@
     },
     {
       "id": "R83",
-      "text": "HR sees the documents of every file they manage in one list, filtered by category, title and timeframe, and those waiting for confirmation, for review or expiring; the person and HR download a whole file at once.",
+      "text": "HR sees the documents of every file they manage in one list, filtered by category, title and timeframe, and those waiting for confirmation, for review or expiring; the person and HR download a whole file at once. For a Polish file HR of the person records requests for a copy, in full or of some parts, from the person, a former employee or their family: due 30 days after they came in, HR is reminded a week before and once late, until marked given with how (§ 18 ust. 3 of the regulation on employee documentation, OP34).",
       "enforcedBy": [
         "documentList",
-        "personnelFile"
+        "personnelFile",
+        "saveCopyRequest",
+        "copyRequestList",
+        "copyRequests.access"
       ]
     },
     {
@@ -8279,6 +8362,29 @@
       "then": "the earliest end shown follows art. 30 § 2¹, 34 and 36 KP: two weeks end on a Saturday, a month on a month’s last day, three working days count Monday to Friday, and the month applies when six months are reached during the two weeks",
       "covers": [
         "endEmployment"
+      ]
+    },
+    {
+      "id": "S273",
+      "rule": "R83",
+      "given": "A former employee of a Polish legal entity asks for parts B and C of their file, later their son for the whole file; someone at a German legal entity too",
+      "when": "HR records the requests, marks one given and lists them",
+      "then": "Each is due 30 days after it came in; HR hears a week before and once it is late, nothing once given; giving needs how and a day after the request; the German file takes none",
+      "covers": [
+        "saveCopyRequest",
+        "copyRequestList"
+      ]
+    },
+    {
+      "id": "S274",
+      "rule": "R83",
+      "expect": "refused",
+      "given": "A copy request for a Polish file",
+      "when": "A member, the person and a colleague try to read or record one",
+      "then": "All are refused and read nothing",
+      "covers": [
+        "saveCopyRequest",
+        "copyRequestList"
       ]
     }
   ],

@@ -1,6 +1,7 @@
 import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
 import { cancelSigning, dropPersonPreviews, personSignings, previewSigning, refreshSigningPreview, sendToSign, sendToSignMany, signingCompleted, signingPlan, signingTemplates, sweepPreviews } from './signing'
 import app from '../openbase.app'
+import { copyRequestList, saveCopyRequest, sendCopyRequestReminders } from './copy-requests'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
 import { hrImport } from './import'
@@ -188,7 +189,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies changes due today, starts and ends employments and fixed terms, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits, documents and Polish Saturday holidays, sends HR’s reminders, counts by gender, updates percent pay, drops old previews and erased people',
+    description: 'Applies changes due today, starts and ends employments, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits, documents, copy requests and Polish Saturday holidays, sends HR’s reminders, counts by gender, updates percent pay, drops old previews and erased people',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -205,6 +206,7 @@ const daily = defineTrigger(
     await sendSaturdayHolidays(ctx, day)
     await sendHrReminders(ctx, day)
     await sendDocumentExpiry(ctx, day)
+    await sendCopyRequestReminders(ctx, day)
     await refreshBirthdays(ctx)
     await refreshGenderFigures(ctx, day)
     await refreshPercentPay(ctx)
@@ -217,6 +219,8 @@ const daily = defineTrigger(
 export default createWorker(app, {
   actions: {
     hire,
+    copyRequestList,
+    saveCopyRequest,
     inviteAccounts,
     inviteFromApp,
     guestInvitedFor,

@@ -162,8 +162,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: documentsDue, deleteDueDocuments, removeDocument
 - **R82** When HR reduces a former person to the small record, their documents go unless kept or still within a longer period of their category; a person with a kept document is not deleted for good.
   - Enforced by: reducePerson, deletePerson
-- **R83** HR sees the documents of every file they manage in one list, filtered by category, title and timeframe, and those waiting for confirmation, for review or expiring; the person and HR download a whole file at once.
-  - Enforced by: documentList, personnelFile
+- **R83** HR sees the documents of every file they manage in one list, filtered by category, title and timeframe, and those waiting for confirmation, for review or expiring; the person and HR download a whole file at once. For a Polish file HR of the person records requests for a copy, in full or of some parts, from the person, a former employee or their family: due 30 days after they came in, HR is reminded a week before and once late, until marked given with how (§ 18 ust. 3 of the regulation on employee documentation, OP34).
+  - Enforced by: documentList, personnelFile, saveCopyRequest, copyRequestList, copyRequests.access
 - **R84** The copy of a person’s data lists the documents of their file the caller reads, with title, category, date, file name and SHA-256, not the files.
   - Enforced by: personData
 - **R85** A document may carry a valid-until date, never before its own date. Its readers (HR who see it, and the person and managers when the category shows it to them) are reminded once the category’s notice days before it (60 unless the category says otherwise) and once the day after it. A later document of the same person and category that is valid longer renews it: it reminds nobody and is not listed as expiring. People who left are not reminded.
@@ -1937,6 +1937,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR records the exit
 - Then the earliest end shown follows art. 30 § 2¹, 34 and 36 KP: two weeks end on a Saturday, a month on a month’s last day, three working days count Monday to Friday, and the month applies when six months are reached during the two weeks
 - Covers: endEmployment
+
+### S273 (R83)
+
+- Given A former employee of a Polish legal entity asks for parts B and C of their file, later their son for the whole file; someone at a German legal entity too
+- When HR records the requests, marks one given and lists them
+- Then Each is due 30 days after it came in; HR hears a week before and once it is late, nothing once given; giving needs how and a day after the request; the German file takes none
+- Covers: saveCopyRequest, copyRequestList
+
+### S274 (R83) - refused
+
+- Given A copy request for a Polish file
+- When A member, the person and a colleague try to read or record one
+- Then All are refused and read nothing
+- Covers: saveCopyRequest, copyRequestList
 
 ## Shared data
 

@@ -58,6 +58,7 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
 
 /** Writes `readers` and `hr` on the documents of one person or one category, after their account, managers, HR teams or the category changed. */
 export async function refreshDocumentAccess(ctx: Ctx, where: { employee: string } | { category: string }): Promise<void> {
+  if ('employee' in where) await refreshCopyRequestAccess(ctx, where.employee)
   const docs = await listAll(ctx, 'personnelDocuments', where)
   if (!docs.length) return
   const categories = new Map((await listAll(ctx, 'documentCategories')).map((c) => [c.id, c]))
@@ -73,6 +74,14 @@ export async function refreshDocumentAccess(ctx: Ctx, where: { employee: string 
       await writeAccess(ctx, d, readersOf(category, person), hrOfDocument(category, members))
     }
   }
+}
+
+/** HR covering the person reads their copy requests, as it reads their file. */
+async function refreshCopyRequestAccess(ctx: Ctx, employee: string): Promise<void> {
+  const requests = await listAll(ctx, 'copyRequests', { employee })
+  if (!requests.length) return
+  const { team } = await teamMembers(ctx, await listAll(ctx, 'employments', { employee }))
+  for (const r of requests) if (!same(team, [...(r.hr ?? [])].sort())) await ctx.db.collection('copyRequests').update(r.id, { hr: team })
 }
 
 export async function writeAccess(ctx: Ctx, d: Doc, readers: string[], hr: string[]): Promise<void> {

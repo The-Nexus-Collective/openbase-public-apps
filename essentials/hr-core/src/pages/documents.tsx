@@ -30,7 +30,7 @@ import {
   useNavigate,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { DEFAULT_EXPIRY_NOTICE_DAYS, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, type FilePart, type PersonAccess, type RetentionFrom } from '../../shared/documents'
+import { COPY_FORMS, DEFAULT_EXPIRY_NOTICE_DAYS, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, type CopyForm, type FilePart, type PersonAccess, type RetentionFrom } from '../../shared/documents'
 import { listOf } from '../../shared/views'
 import { attempt, formatDate, todayLocal, useHr, type Rec } from '../hr'
 import { ViewNameDialog } from './people'
@@ -187,6 +187,7 @@ export function PersonDocuments({ employee, account = null }: { employee: string
         ) : null}
       </Stack>
       {data.manage ? <SentToSign employee={employee} /> : null}
+      {data.manage && data.parts ? <CopyRequests employee={employee} /> : null}
       {groups.length ? (
         groups.map(({ key, title, description, docs }) => (
           <Section key={key} title={title} description={description}>
@@ -299,6 +300,107 @@ function RejectDialog({ document: d, onClose }: { document: DocumentView; onClos
 }
 
 /** The part of a Polish file a document goes to; empty: the category's default (`fallback`), or outside the parts. */
+type CopyRequestView = { id: string; receivedOn: string; dueOn: string; requester: string | null; parts: string[]; form: CopyForm | null; givenOn: string | null; note: string | null }
+
+/** Requests for a copy of a Polish file (OP34): due 30 days after they came in, open until HR marks them given. */
+function CopyRequests({ employee }: { employee: string }) {
+  const { t, locale } = useT()
+  const { data } = useReadAction<{ requests: CopyRequestView[] }>(app, 'copyRequestList', { employee }, { collections: ['copyRequests'] })
+  const [editing, setEditing] = useState<CopyRequestView | 'new' | null>(null)
+  const requests = data?.requests ?? []
+  const day = todayLocal()
+  const partsOf = (r: CopyRequestView) => (r.parts.length ? r.parts.map((p) => p.toUpperCase()).join(', ') : t('copyWholeFile'))
+  return (
+    <Section
+      title={t('copyRequests')}
+      description={t('copyRequestsHint')}
+      actions={
+        <Button size="sm" icon="add" onPress={() => setEditing('new')}>
+          {t('copyRequestAdd')}
+        </Button>
+      }
+    >
+      {requests.length ? (
+        <List>
+          {requests.map((r) => (
+            <ListItem
+              key={r.id}
+              title={t('copyRequestFrom', { date: formatDate(r.receivedOn, locale), who: r.requester ?? t('copyRequesterSelf') })}
+              subtitle={[partsOf(r), r.givenOn && r.form ? t('copyGiven', { date: formatDate(r.givenOn, locale), form: t(`copyForm_${r.form}`) }) : t('copyDue', { date: formatDate(r.dueOn, locale) })].join(' · ')}
+              icon={r.givenOn ? 'check' : 'clock'}
+              marker={!r.givenOn && r.dueOn < day ? 'alert' : undefined}
+              markerLabel={!r.givenOn && r.dueOn < day ? t('copyLate') : undefined}
+              menu={[{ id: 'edit', label: t('edit'), icon: 'edit' }]}
+              onMenuSelect={() => setEditing(r)}
+            />
+          ))}
+        </List>
+      ) : (
+        <Text tone="muted">{t('copyRequestsNone')}</Text>
+      )}
+      {editing ? <CopyRequestDialog employee={employee} request={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+    </Section>
+  )
+}
+
+function CopyRequestDialog({ employee, request, onClose }: { employee: string; request: CopyRequestView | null; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveCopyRequest')
+  const [receivedOn, setReceivedOn] = useState(request?.receivedOn ?? todayLocal())
+  const [requester, setRequester] = useState(request?.requester ?? '')
+  const [parts, setParts] = useState<FilePart[]>((request?.parts ?? []).filter((p): p is FilePart => (FILE_PARTS as readonly string[]).includes(p)))
+  const [note, setNote] = useState(request?.note ?? '')
+  const [givenOn, setGivenOn] = useState(request?.givenOn ?? '')
+  const [form, setForm] = useState<CopyForm | ''>(request?.form ?? '')
+  async function submit() {
+    const ok = await attempt(() =>
+      save.run({
+        ...(request ? { request: request.id } : { employee }),
+        receivedOn,
+        requester: requester.trim() || null,
+        parts,
+        note: note.trim() || null,
+        givenOn: givenOn || null,
+        ...(givenOn && form ? { form } : {}),
+      }),
+    )
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open
+      title={request ? t('copyRequestEdit') : t('copyRequestAdd')}
+      description={t('copyRequestDialogHint')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={!receivedOn || Boolean(givenOn && !form)} loading={save.loading}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <TextField label={t('copyReceivedOn')} type="date" value={receivedOn} onChange={setReceivedOn} required />
+          <TextField label={t('copyRequester')} value={requester} description={t('copyRequesterHint')} onChange={setRequester} />
+          <Stack gap="xs">
+            <Text weight="medium">{t('copyParts')}</Text>
+            {FILE_PARTS.map((p) => (
+              <Switch key={p} label={t(`filePart_${p}`)} checked={parts.includes(p)} onChange={(v) => setParts((all) => (v ? [...all, p] : all.filter((x) => x !== p)))} />
+            ))}
+            <Text tone="muted" size="sm">{t('copyPartsHint')}</Text>
+          </Stack>
+          <TextField label={t('note')} value={note} multiline onChange={setNote} />
+          <TextField label={t('copyGivenOn')} type="date" value={givenOn} min={receivedOn} onChange={setGivenOn} />
+          {givenOn ? <Select label={t('copyFormLabel')} value={form} placeholder={t('choose')} options={COPY_FORMS.map((f) => ({ value: f, label: t(`copyForm_${f}`) }))} onChange={(v) => setForm(v as CopyForm | '')} /> : null}
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+
 function PartSelect({ value, fallback, onChange }: { value: FilePart | ''; fallback: FilePart | null; onChange: (v: FilePart | '') => void }) {
   const { t } = useT()
   return (

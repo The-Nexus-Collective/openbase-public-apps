@@ -206,7 +206,11 @@ A person employed by a legal entity in Poland has a file in parts A–E (see the
 personnel file) and keeps it 10 years after the end of the exit year, 50 for
 an employment begun before 1999, or 1999–2018 unless HR marks that the ZUS OSW
 statement and RIA reports were filed (`zusReported`, PL32): until then the
-person is neither reduced nor deleted and the file loses no document. Exits
+person is neither reduced nor deleted and the file loses no document. HR
+records requests for a copy of the file, in full or of some parts, from the
+person, a former employee or their family (`saveCopyRequest`, § 18 ust. 3 of the regulation on employee documentation, OP34): each is
+due 30 days after it came in, and HR of the person hears a week before and
+once it is late, until they mark it given and how. Exits
 carry the Polish mode and legal basis, employments the kind of contract, and
 `employment@1` `fixedTerms` counts fixed-term contracts as art. 25¹ KP does.
 HR Core decides these periods per person itself, not with the platform's
