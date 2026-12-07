@@ -172,16 +172,16 @@ export function inboxkitConnectStep(
     host = new URL(origin).host
   } catch {}
   if (!state.originRequested) {
-    return `Connect InboxKit: first run configureInboxKit (or save InboxKit in Outreach → Settings) to request ${host}, then in the chat ask the assistant to connect it (it opens a secure key card), or Settings → Connections → REST API with base URL ${baseUrl}, auth style bearer, test path ${INBOXKIT_PROVIDER.testPath}; then give it to Outreach (its creator or an admin); then an admin approves ${host} under Admin → Outgoing requests.`
+    return `Connect InboxKit: first run configureInboxKit (or save InboxKit in Outreach → Settings) to request ${host}, then in the chat ask the assistant to connect it (it opens a secure key card), or Settings → Connections → REST API with base URL ${baseUrl}, auth style bearer, test path ${INBOXKIT_PROVIDER.testPath}; then give it to Outreach (its creator or an admin); then an admin approves ${host} on the approval card the assistant shows in the chat, or under Admin → Outgoing requests.`
   }
   if (!state.connectionGranted) {
     const mismatchNote = state.basePathMismatch
       ? `The granted connection on ${host} does not cover all InboxKit routes — `
       : ''
-    return `Connect InboxKit: ${mismatchNote}in the chat ask the assistant to connect it (it opens a secure key card), or Settings → Connections → REST API with base URL ${baseUrl}, auth style bearer, test path ${INBOXKIT_PROVIDER.testPath}; then give it to Outreach (its creator or an admin)${state.originApproved ? '' : `; then an admin approves ${host} under Admin → Outgoing requests`}.`
+    return `Connect InboxKit: ${mismatchNote}in the chat ask the assistant to connect it (it opens a secure key card), or Settings → Connections → REST API with base URL ${baseUrl}, auth style bearer, test path ${INBOXKIT_PROVIDER.testPath}; then give it to Outreach (its creator or an admin)${state.originApproved ? '' : `; then an admin approves ${host} on the approval card the assistant shows in the chat, or under Admin → Outgoing requests`}.`
   }
   if (!state.originApproved) {
-    return `Approve InboxKit: an admin must approve ${host} for Outreach under Admin → Outgoing requests.`
+    return `Approve InboxKit: an admin must approve ${host} for Outreach on the approval card the assistant shows in the chat, or under Admin → Outgoing requests.`
   }
   return null
 }
@@ -509,7 +509,7 @@ export async function syncPool(ctx: Ctx): Promise<{ syncedDomains: number; synce
     throw new OpenBaseError(400, 'not_connected', status.nextStep ?? 'Connect InboxKit in Settings → Connections → REST API and grant it to Outreach.')
   }
   if (!status.originApproved) {
-    throw new OpenBaseError(403, 'not_approved', status.nextStep ?? `Approve ${status.origin} under Admin → Outgoing requests.`)
+    throw new OpenBaseError(403, 'not_approved', status.nextStep ?? `Approve ${status.origin} on the approval card the assistant shows in the chat, or under Admin → Outgoing requests.`)
   }
 
   const workspaceId = await resolveInboxKitWorkspace(ctx, cfg, accountId, status)
