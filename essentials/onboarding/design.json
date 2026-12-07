@@ -681,6 +681,185 @@
       "guarantees": {
         "reads": "logged"
       }
+    },
+    "connections": {
+      "label": "Connected apps",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "stepReaders": {
+          "type": "apps",
+          "label": "Apps reading steps",
+          "description": "Apps that read the steps of onboardings as themselves (onboarding-step@1), e.g. an Equipment app; none by default."
+        }
+      }
+    },
+    "stepEvents": {
+      "label": "Steps for other apps",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "source"
+        ]
+      ],
+      "fields": {
+        "source": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Step",
+          "description": "The run step it follows."
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Apps reading it",
+          "description": "The apps HR lets read the steps; kept by Onboarding."
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employee",
+          "description": "The employee@1 ref."
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Key",
+          "description": "The template step it was copied from."
+        },
+        "step": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Library step"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "general",
+            "mail",
+            "sign",
+            "legal",
+            "welcome",
+            "guest"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "legal": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Legal step"
+        },
+        "due": {
+          "type": "date",
+          "label": "Due"
+        },
+        "people": {
+          "type": "people",
+          "label": "Responsible people"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "assigned",
+            "overdue",
+            "done",
+            "skipped"
+          ],
+          "required": true,
+          "label": "State"
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "assigned",
+        "transitions": {
+          "overdue": {
+            "from": [
+              "assigned"
+            ],
+            "to": "overdue",
+            "label": "Overdue",
+            "by": [
+              "app"
+            ]
+          },
+          "ontime": {
+            "from": [
+              "overdue"
+            ],
+            "to": "assigned",
+            "label": "Due later",
+            "by": [
+              "app"
+            ]
+          },
+          "complete": {
+            "from": [
+              "assigned",
+              "overdue"
+            ],
+            "to": "done",
+            "label": "Complete",
+            "by": [
+              "app"
+            ]
+          },
+          "skip": {
+            "from": [
+              "assigned",
+              "overdue"
+            ],
+            "to": "skipped",
+            "label": "Skip",
+            "by": [
+              "app"
+            ]
+          },
+          "reopen": {
+            "from": [
+              "done",
+              "skipped"
+            ],
+            "to": "assigned",
+            "label": "Reopen",
+            "by": [
+              "app"
+            ]
+          }
+        }
+      }
     }
   },
   "roles": {
@@ -862,6 +1041,14 @@
     "seedExamples": {
       "effect": "write",
       "description": "Adds the example office onboarding to the library and templates, or brings it up to date; the template has no rules. HR (onboarding) only."
+    },
+    "allowStepReader": {
+      "effect": "write",
+      "description": "HR lets an app read the steps of onboardings as itself (onboarding-step@1), or stops it. HR (onboarding) only."
+    },
+    "stepReaderApps": {
+      "effect": "read",
+      "description": "The apps of the workspace with whether HR lets them read the steps of onboardings. HR (onboarding) only."
     }
   },
   "contracts": {
@@ -883,6 +1070,12 @@
       },
       "team@1": {
         "for": "the team's name in a welcome's \"Meet your team\" section"
+      }
+    },
+    "holds": {
+      "onboarding-step@1": {
+        "collection": "stepEvents",
+        "consumer": "An Equipment or Surveys app HR names: hears when a step is given, falls overdue, is done or skipped, and to whom; never the answers (O21)"
       }
     }
   },
@@ -1226,6 +1419,18 @@
       "text": "HR Core's job title list and legal entity decide legal steps and fill them, never anything about the person: food work (OD11, OP4) and check-ups (OD9, with the job's occasions as the reason), monitoring with what new hires are told (OP9), the statutory postings that apply and where they hang (OD14). Without the fact, HR decides.",
       "enforcedBy": [
         "startOnboarding"
+      ]
+    },
+    {
+      "id": "R42",
+      "text": "Each step of a run is held for other apps as onboarding-step@1 on a collection of its own (O21): who it is given to, its due day and its state (assigned, overdue, done, skipped), never the answers or what it shows of the person; only HR and the apps HR names read it, none by default; it goes with the step (O20).",
+      "enforcedBy": [
+        "allowStepReader",
+        "stepEvents.complete",
+        "stepEvents.overdue",
+        "stepEvents.ontime",
+        "stepEvents.skip",
+        "stepEvents.reopen"
       ]
     }
   ],
@@ -1981,6 +2186,48 @@
       "given": "a Polish employer with monitoring and its information, a food job, and an employer without monitoring",
       "when": "HR starts their onboardings",
       "then": "the first gets OP9 showing the information and OP4; the second has OP9 skipped"
+    },
+    {
+      "id": "S66",
+      "rule": "R42",
+      "covers": [
+        "stepEvents.overdue",
+        "stepEvents.complete",
+        "stepEvents.reopen",
+        "stepEvents.skip",
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a run with a late step and one due later",
+      "when": "HR completes, reopens and skips its steps",
+      "then": "the held records read overdue and assigned, then done, assigned again and skipped; the manager reads none of them"
+    },
+    {
+      "id": "S67",
+      "rule": "R42",
+      "covers": [
+        "allowStepReader",
+        "stepReaderApps"
+      ],
+      "expect": "refused",
+      "given": "held steps no app reads",
+      "when": "the manager names an app",
+      "then": "refused; HR names it and every held record carries it, HR takes it back and none does"
+    },
+    {
+      "id": "S68",
+      "rule": "R42",
+      "covers": [
+        "stepEvents.overdue",
+        "stepEvents.ontime",
+        "stepEvents.complete",
+        "stepEvents.skip",
+        "stepEvents.reopen"
+      ],
+      "expect": "refused",
+      "given": "held steps of a run",
+      "when": "HR or the manager move one themselves, then HR Core erases the person",
+      "then": "every move is refused; the held steps go with the run"
     },
     {
       "id": "S71",

@@ -4,6 +4,7 @@ import { answerValues, digestFor, fillPlaceholders, reminderDue, resolveOne, tex
 import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
 import { followDetails } from './extras'
+import { syncStepEvents } from './step-events'
 import { guestAddressOf } from './guest-address'
 import { listAll, type Ctx } from './model'
 import { again, hrPeople, peopleOf, refreshRun, toRunStep, today, type RunRec, type StepRec } from './runs'
@@ -175,6 +176,7 @@ export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }
   await remindAll(ctx)
   // HR Core raises no event for every personal detail: the night asks again for detail items still waiting.
   for (const run of await listAll(ctx, 'runs', { state: 'open' })) await followDetails(ctx, run)
+  await syncStepEvents(ctx)
 })
 
 /**

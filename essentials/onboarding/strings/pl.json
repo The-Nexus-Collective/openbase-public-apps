@@ -475,5 +475,7 @@
   "posting_muschg": "Ustawa o ochronie macierzyństwa (MuSchG)",
   "posting_jarbschg": "Ustawa o ochronie pracy młodocianych (JArbSchG)",
   "postingsNone": "HR Core nie wskazuje dla tego podmiotu żadnego obwieszczenia.",
-  "fact_checkups": "stanowisko nie wymaga badań okresowych"
+  "fact_checkups": "stanowisko nie wymaga badań okresowych",
+  "stepReaders": "Aplikacje czytające kroki onboardingu",
+  "stepReadersHint": "Dowiadują się, kiedy krok zostaje przydzielony, jest po terminie, wykonany lub pominięty i komu; nigdy odpowiedzi. Domyślnie żadna."
 }

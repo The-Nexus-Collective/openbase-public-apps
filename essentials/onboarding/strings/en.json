@@ -471,5 +471,7 @@
   "posting_muschg": "Maternity Protection Act (MuSchG)",
   "posting_jarbschg": "Youth Employment Protection Act (JArbSchG)",
   "postingsNone": "HR Core names no statutory posting for this legal entity.",
-  "fact_checkups": "the job has no occupational check-ups"
+  "fact_checkups": "the job has no occupational check-ups",
+  "stepReaders": "Apps that read onboarding steps",
+  "stepReadersHint": "They hear when a step is given, falls overdue, is done or skipped, and to whom; never the answers. None by default."
 }

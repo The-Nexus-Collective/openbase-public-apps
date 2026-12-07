@@ -6,6 +6,7 @@ import { ANCHORS, EXTRA_ROLES } from '../shared/onboarding'
 import { conflict, forbidden, invalid, isHr, isPerson, notFound, requireHr, type Ctx } from './model'
 import { loadSetup } from './setup'
 import { again, endRun, peopleOf, readersOf, refreshRun, scheduleMail, startRun, stepsOf, syncRun, toRunStep, updateRun, writeStep, type RunRec } from './runs'
+import { forgetStepEvent } from './step-events'
 
 async function requireRun(ctx: Ctx, id: string): Promise<RunRec> {
   const run = await ctx.db.collection('runs').get(id)
@@ -191,6 +192,7 @@ export const applyTemplate = defineAction(
         if (!had) continue
         await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${had.id}` })
         for (const u of await ctx.db.collection('uploads').list({ where: { step: had.id }, limit: 100 })) await ctx.db.collection('uploads').delete(u.id)
+        await forgetStepEvent(ctx, had.id)
         await ctx.db.collection('steps').delete(had.id)
       }
       // Steps' triggers count the run meanwhile: updateRun reads it again on a conflict.
@@ -235,6 +237,7 @@ export const changeTemplate = defineAction(
       if (!had) continue
       await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${had.id}` })
       for (const u of await ctx.db.collection('uploads').list({ where: { step: had.id }, limit: 100 })) await ctx.db.collection('uploads').delete(u.id)
+      await forgetStepEvent(ctx, had.id)
       await ctx.db.collection('steps').delete(had.id)
     }
     await updateRun(ctx, run.id, () => ({ template: template.id, templateRevision: template.revision, ...(change.legal.length ? { reason: input.reason?.trim() ?? null } : {}) }))

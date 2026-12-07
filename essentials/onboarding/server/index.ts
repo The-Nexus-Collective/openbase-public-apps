@@ -1,6 +1,6 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onHired, onStepChanged } from './events'
+import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onHired, onStepChanged, onStepCreated } from './events'
 import { addRunStep, applyTemplate, changeTemplate, closeRun, closeRuns, editRunStep, setRunPeople, startOnboarding, startOnboardings } from './manage'
 import { fileUploads, recordPreviousLeave } from './handoffs'
 import { inviteAsGuest } from './guest'
@@ -10,6 +10,7 @@ import { previewWelcome, sendWelcome, welcomeTimer } from './welcome'
 import { attachLibraryFile, mailSenders } from './extras'
 import { hiresWithoutRun, overview, stepReport } from './reports'
 import { seedExamples } from './examples'
+import { allowStepReader, stepReaderApps } from './step-events'
 import { daily, digest, mailTimer } from './notices'
 import { countryRules, seedCountryPack } from './packs'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
@@ -61,6 +62,8 @@ export default createWorker(app, {
     stepReport,
     hiresWithoutRun,
     seedExamples,
+    allowStepReader,
+    stepReaderApps,
   },
-  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer },
+  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, onStepCreated, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer },
 })

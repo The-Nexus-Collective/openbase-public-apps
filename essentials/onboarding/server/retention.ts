@@ -2,6 +2,7 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { cancelRepeats } from './added'
 import { eraseGuestAddress } from './guest-address'
+import { forgetStepEvent } from './step-events'
 import { listAll, type Ctx } from './model'
 import { stepsOf, type RunRec } from './runs'
 
@@ -17,6 +18,7 @@ async function forgetRun(ctx: Ctx, run: RunRec): Promise<void> {
   for (const s of steps) {
     // Uploads point at their step; they go first, and the step's purge takes them along (they inherit from it).
     for (const u of await listAll(ctx, 'uploads', { step: s.id })) await ctx.db.collection('uploads').delete(u.id)
+    await forgetStepEvent(ctx, s.id)
     await ctx.db.collection('steps').delete(s.id)
     await ctx.db.collection('steps').purge(s.id)
   }

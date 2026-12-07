@@ -289,6 +289,24 @@ function CountryPacks() {
   )
 }
 
+/** The apps HR lets read the steps of onboardings as themselves (onboarding-step@1, O21); none by default. */
+function StepReaders() {
+  const { t } = useT()
+  const res = useReadAction<{ items: { id: string; name: string; allowed: boolean }[] }>(app, 'stepReaderApps', {}, { collections: ['connections'] })
+  const allow = useAction(app, 'allowStepReader')
+  const apps = res.data?.items ?? []
+  if (!apps.length) return null
+  return (
+    <Section title={t('stepReaders')} description={t('stepReadersHint')}>
+      <Stack gap="xs">
+        {apps.map((a) => (
+          <Checkbox key={a.id} label={a.name} checked={a.allowed} onChange={(on) => void attempt(t, () => allow.run({ app: a.id, allowed: on }))} />
+        ))}
+      </Stack>
+    </Section>
+  )
+}
+
 /** The example office onboarding to start from (§1.4); legal steps come with a country's pack. */
 function Examples() {
   const { t } = useT()
@@ -322,6 +340,7 @@ export function SetupPage() {
       <Stack gap="md">
         <Problems names={names} />
         <Examples />
+        <StepReaders />
         <CountryPacks />
         <Section title={t('templates')} actions={<Button variant="secondary" icon="plus" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>}>
           {sorted.length ? (

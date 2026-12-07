@@ -471,5 +471,7 @@
   "posting_muschg": "Mutterschutzgesetz (MuSchG)",
   "posting_jarbschg": "Jugendarbeitsschutzgesetz (JArbSchG)",
   "postingsNone": "HR Core nennt für diese Gesellschaft keinen Aushang.",
-  "fact_checkups": "die Tätigkeit hat keine arbeitsmedizinische Vorsorge"
+  "fact_checkups": "die Tätigkeit hat keine arbeitsmedizinische Vorsorge",
+  "stepReaders": "Apps, die Onboarding-Schritte lesen",
+  "stepReadersHint": "Sie erfahren, wann ein Schritt vergeben, überfällig, erledigt oder übersprungen ist und an wen; nie die Antworten. Standardmäßig keine."
 }

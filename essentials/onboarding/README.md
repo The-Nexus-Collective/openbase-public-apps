@@ -155,6 +155,21 @@ due (`added` in the pack, `server/added.ts`):
   the new hire enters their payroll data in Payroll data itself, as its own
   proposals, and confirms it here; HR confirms the registrations.
 
+## Steps for other apps (O21)
+
+Onboarding defines and holds `onboarding-step@1` (`contract.ts`): each step of
+a run as another app sees it, e.g. an Equipment app hearing that the laptop
+step was given or done. The record carries the employee and employment refs,
+the template key, the library step, the kind, the legal code, the due day and
+the responsible people, never the answers or what the step shows of the
+person (O5). Events: `assigned`, `overdue` (the night after the due day),
+`completed`, `skipped`, `changed`.
+
+It is held on `stepEvents`, a collection of its own kept in step by triggers
+(a step created or changed, and the night), so only HR and the apps HR names
+under Setup (`allowStepReader`) read it; none by default. The states move
+only by the app. A held step goes with its step and with the person (O20).
+
 ## The example template
 
 `seedExamples` adds an office onboarding to start from, in every language:

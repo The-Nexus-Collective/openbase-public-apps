@@ -471,5 +471,7 @@
   "posting_muschg": "Mødrevernloven (MuSchG)",
   "posting_jarbschg": "Loven om vern av unge arbeidstakere (JArbSchG)",
   "postingsNone": "HR Core oppgir ingen oppslag for denne juridiske enheten.",
-  "fact_checkups": "jobben har ingen arbeidsmedisinske kontroller"
+  "fact_checkups": "jobben har ingen arbeidsmedisinske kontroller",
+  "stepReaders": "Apper som leser onboardingsteg",
+  "stepReadersHint": "De får vite når et steg tildeles, går over fristen, fullføres eller hoppes over, og til hvem; aldri svarene. Ingen som standard."
 }

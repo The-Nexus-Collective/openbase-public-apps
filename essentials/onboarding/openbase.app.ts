@@ -1,9 +1,59 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { engineCollections } from './engine/collections'
+import { CONTRACTS } from './contract'
 import { KINDS } from './shared/onboarding'
 
 /** HR for onboarding (O19): templates, every run, legal steps. Workspace admins by default; a role can go to a group HR Core keeps per legal entity (ADR 0062). */
 const HR = ['role:hr', 'app'] as const
+
+/** The apps HR lets read the steps of onboardings as themselves (`onboarding-step@1`, O21); none by default. */
+const connections = defineCollection({
+  label: 'Connected apps',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    stepReaders: f.apps({ label: 'Apps reading steps', description: 'Apps that read the steps of onboardings as themselves (onboarding-step@1), e.g. an Equipment app; none by default.' }),
+  },
+})
+
+/**
+ * Each step of a run as other apps see it (O21): held for `onboarding-step@1` on a collection of its own, so only
+ * HR and the apps HR names read it, never the step's people through it. Kept in step with the run's steps by the
+ * app; no answers and nothing the step shows of the person (O5). Goes with the step (O20).
+ */
+const stepEvents = defineCollection({
+  label: 'Steps for other apps',
+  classification: 'personal',
+  writes: 'actions',
+  // HR's grant reaches the records in HR's own action; the states move only by the app.
+  access: { read: [...HR, 'field:readers'], write: [...HR] },
+  unique: [['source']],
+  fields: {
+    source: f.string({ required: true, maxLength: 80, label: 'Step', description: 'The run step it follows.' }),
+    readers: f.apps({ label: 'Apps reading it', description: 'The apps HR lets read the steps; kept by Onboarding.' }),
+    employee: f.string({ required: true, maxLength: 300, label: 'Employee', description: 'The employee@1 ref.' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref.' }),
+    key: f.string({ required: true, maxLength: 80, label: 'Key', description: 'The template step it was copied from.' }),
+    step: f.string({ maxLength: 80, label: 'Library step' }),
+    kind: f.enum(KINDS, { required: true, label: 'Kind' }),
+    legal: f.string({ maxLength: 40, label: 'Legal step' }),
+    due: f.date({ label: 'Due' }),
+    people: f.people({ label: 'Responsible people' }),
+    state: f.enum(['assigned', 'overdue', 'done', 'skipped'] as const, { required: true, label: 'State' }),
+  },
+  lifecycle: {
+    field: 'state',
+    initial: 'assigned',
+    transitions: {
+      overdue: { from: ['assigned'], to: 'overdue', label: 'Overdue', by: ['app'] },
+      ontime: { from: ['overdue'], to: 'assigned', label: 'Due later', by: ['app'] },
+      complete: { from: ['assigned', 'overdue'], to: 'done', label: 'Complete', by: ['app'] },
+      skip: { from: ['assigned', 'overdue'], to: 'skipped', label: 'Skip', by: ['app'] },
+      reopen: { from: ['done', 'skipped'], to: 'assigned', label: 'Reopen', by: ['app'] },
+    },
+  },
+})
 
 const engine = engineCollections({
   kinds: KINDS,
@@ -61,9 +111,18 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (onboarding)', description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
   },
-  collections: { ...engine, guestAddresses },
+  collections: { ...engine, guestAddresses, connections, stepEvents },
   contracts: {
+    defines: CONTRACTS,
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1'],
+    holds: {
+      'onboarding-step@1': {
+        collection: 'stepEvents',
+        fields: { employee: 'employee', employment: 'employment', key: 'key', step: 'step', kind: 'kind', legal: 'legal', due: 'due', people: 'people' },
+        actions: {},
+        states: { assigned: ['assigned'], overdue: ['overdue'], done: ['done'], skipped: ['skipped'] },
+      },
+    },
   },
   // A tab on HR Core's person page (ADR 0010) and a section of its navigation (ADR 0040).
   surfaces: { 'record:employee@1': { title: 'Onboarding' }, 'nav:employee@1': { title: 'Onboarding' } },
