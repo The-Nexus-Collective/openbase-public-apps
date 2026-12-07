@@ -199,6 +199,14 @@ References drafts, prints and files it, and the step is done when its
 Without References, and for a Polish *opinia* (no statutory reference in
 Poland, OP31), HR writes the text into the step.
 
+## Retention (O20)
+
+Offboarding keeps no second personnel file. When HR Core reduces a former
+person to the small record, or erases them (`employee@1` `reduced`, `erased`),
+their runs, steps, uploads, copied values, exit documents and timers are
+purged; a closed run expires first (an app-only transition of the engine).
+What the law asks to keep was filed in HR Core with its own period.
+
 ## Roles
 
 - **HR (offboarding)** (`hr`, workspace admins by default; assignable to a

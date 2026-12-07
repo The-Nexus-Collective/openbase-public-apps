@@ -6,6 +6,7 @@ import { daily, digest, mailTimer } from './notices'
 import { recordConsent, recordDismissal, recordHearing, stopChecks } from './dismissal'
 import { countryRules, seedCountryPack } from './packs'
 import { askReference, onReferenceCancelled, onReferenceIssued } from './reference'
+import { onEmployeeErased, onEmployeeReduced } from './retention'
 import { onSignCancelled, onSignDeclined, onSigned, onSignExpired, sendForSigning, signTemplates } from './sign'
 import { documentDrawn, documentsOf, draftDocument, fileExitDocument, issueDocument, recordDelivery, saveDocument, seedDocuments } from './documents'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
@@ -63,5 +64,5 @@ export default createWorker(app, {
     myTasks,
     exportRuns,
   },
-  triggers: { onLeaving, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn, onReferenceIssued, onReferenceCancelled, onSigned, onSignDeclined, onSignCancelled, onSignExpired },
+  triggers: { onLeaving, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn, onReferenceIssued, onReferenceCancelled, onSigned, onSignDeclined, onSignCancelled, onSignExpired, onEmployeeReduced, onEmployeeErased },
 })

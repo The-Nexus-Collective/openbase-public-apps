@@ -38,7 +38,7 @@ export type RunView = {
   exit: string | null
   lastWorkingDay: string | null
   noticeOn: string | null
-  state: 'open' | 'closed' | 'cancelled'
+  state: 'open' | 'closed' | 'cancelled' | 'expired'
   total: number
   finished: number
   late: number

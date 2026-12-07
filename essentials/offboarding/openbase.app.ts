@@ -7,6 +7,8 @@ const HR = ['role:hr', 'app'] as const
 
 const engine = engineCollections({
   kinds: KINDS,
+  // O20: when HR Core reduces or erases the person, the app purges their runs; a closed one expires first.
+  expire: true,
   access: {
     setup: { read: [...HR], write: [...HR] },
     // Exits are confidential (O1, O19): members see no run by default. The leaver reads their own run through

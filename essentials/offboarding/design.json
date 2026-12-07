@@ -210,6 +210,17 @@
               "closedBy",
               "reason"
             ]
+          },
+          "expire": {
+            "from": [
+              "closed",
+              "cancelled"
+            ],
+            "to": "expired",
+            "label": "Expire",
+            "by": [
+              "app"
+            ]
           }
         },
         "final": [
@@ -322,7 +333,8 @@
           "values": [
             "open",
             "closed",
-            "cancelled"
+            "cancelled",
+            "expired"
           ],
           "required": true,
           "label": "State"
@@ -1300,6 +1312,13 @@
       ]
     },
     {
+      "id": "R30",
+      "text": "When HR Core reduces or erases a person, their runs, steps, uploads, copied values, exit documents and timers go for good; a closed or cancelled run expires first, which only the app may do (O20).",
+      "enforcedBy": [
+        "runs.expire"
+      ]
+    },
+    {
       "id": "R31",
       "text": "An export is a CSV file with every run the caller may see, never cut short. Only the person who asked reads it, and it goes for good a day later.",
       "enforcedBy": [
@@ -1838,6 +1857,19 @@
       "given": "a run with a hand-over protocol to sign from an OpenSignature template",
       "when": "HR sends it before showing the run, shows it, a colleague sends it, HR sends it twice and completes the step by hand, the person declines, HR sends it again and everyone signs",
       "then": "sending before the release, by the colleague, twice and completing by hand are refused; after the decline the step forgets it and HR is told; once signed the step is done"
+    },
+    {
+      "id": "S44",
+      "rule": "R30",
+      "covers": [
+        "runs.expire",
+        "closeRun",
+        "startOffboarding"
+      ],
+      "expect": "refused",
+      "given": "a closed offboarding of a person who left over a year ago and an open one of another",
+      "when": "HR tries to expire the closed run, HR Core reduces the first person and erases the second",
+      "then": "HR is refused; the closed run and its steps are gone, the open one stays until its person is erased, then it is gone too"
     },
     {
       "id": "S45",
