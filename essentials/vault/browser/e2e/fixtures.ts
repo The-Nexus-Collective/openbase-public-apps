@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { chromium, test as base, type BrowserContext, type Page, type Worker } from '@playwright/test'
 import type { Platform } from '../fixtures/platform'
-import { start } from './server'
+import { ORIGIN, start } from './server'
 
 const extension = fileURLToPath(new URL('../dist-e2e', import.meta.url))
 
@@ -12,11 +12,12 @@ type Fixtures = {
   openPopup: () => Promise<Page>
 }
 
-export const test = base.extend<Fixtures & { workspaceLocale: string | null; extraItems: number }>({
+export const test = base.extend<Fixtures & { workspaceLocale: string | null; extraItems: number; siteUrl: string }>({
   workspaceLocale: [null, { option: true }],
   extraItems: [0, { option: true }],
-  platform: async ({ workspaceLocale, extraItems }, use) => {
-    const { platform, server } = await start(workspaceLocale, extraItems)
+  siteUrl: [`${ORIGIN}/login`, { option: true }],
+  platform: async ({ workspaceLocale, extraItems, siteUrl }, use) => {
+    const { platform, server } = await start(workspaceLocale, extraItems, siteUrl)
     await use(platform)
     server.closeAllConnections()
     server.close()

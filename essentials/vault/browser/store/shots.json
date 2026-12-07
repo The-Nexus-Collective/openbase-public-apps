@@ -1,0 +1,6 @@
+{
+  "en": { "email": "Email", "password": "Password", "repeat": "Repeat password", "signIn": "Sign in", "createAccount": "Create account" },
+  "de": { "email": "E-Mail", "password": "Passwort", "repeat": "Passwort wiederholen", "signIn": "Anmelden", "createAccount": "Konto erstellen" },
+  "pl": { "email": "E-mail", "password": "Hasło", "repeat": "Powtórz hasło", "signIn": "Zaloguj się", "createAccount": "Utwórz konto" },
+  "nb": { "email": "E-post", "password": "Passord", "repeat": "Gjenta passord", "signIn": "Logg inn", "createAccount": "Opprett konto" }
+}

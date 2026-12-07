@@ -8,7 +8,8 @@
     "build": "vite build && vite build -c vite.content.config.ts && VAULT_SCRIPT=page vite build -c vite.content.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "VAULT_OPENBASE_URL=http://localhost:4791 vite build --outDir dist-e2e && vite build -c vite.content.config.ts --outDir dist-e2e && VAULT_SCRIPT=page vite build -c vite.content.config.ts --outDir dist-e2e && playwright test"
+    "e2e": "VAULT_OPENBASE_URL=http://localhost:4791 vite build --outDir dist-e2e && vite build -c vite.content.config.ts --outDir dist-e2e && VAULT_SCRIPT=page vite build -c vite.content.config.ts --outDir dist-e2e && playwright test",
+    "store-assets": "VAULT_OPENBASE_URL=http://localhost:4791 vite build --outDir dist-e2e && vite build -c vite.content.config.ts --outDir dist-e2e && VAULT_SCRIPT=page vite build -c vite.content.config.ts --outDir dist-e2e && playwright test -c store/playwright.config.ts"
   },
   "dependencies": {
     "@noble/curves": "2.4.0",
