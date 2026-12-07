@@ -63,6 +63,8 @@
   "setupReference": "Attesten",
   "signer": "Signerer (overordnet eller HR)",
   "signerTitle": "Signerendes stilling",
+  "signerSuggested": "Overordnet ifølge HR Core:",
+  "signerChoice": "{name}, {title}",
   "state": "Status",
   "state_requested": "Bestilt",
   "state_drafting": "Under arbeid",

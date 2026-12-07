@@ -184,4 +184,21 @@ describe('references (§18, O23–O27)', () => {
     await expect(hr.collection('references').transition(id, 'expire')).rejects.toMatchObject({ status: 403 })
     expect(await get(id, 'manager')).toMatchObject({ state: 'final' })
   })
+
+  it('[S12] [S13] HR picks the signer from the reporting line, nearest first, with their job titles; nobody else sees whom it suggests', async () => {
+    const core = await hrCore([{ exit: '2027-03-31' }], {}, true)
+    const { id } = await hr.action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: 'final' })
+    const { items } = await hr.action<{ items: { person: string; name: string; title: string | null }[] }>('signerChoices', { id })
+    expect(items.map((i) => [i.person, i.title])).toEqual([
+      [people.manager.id, 'Head of Engineering'],
+      [people.colleague.id, 'Managing Director'],
+    ])
+    await hr.action('updateReference', { id, signer: people.manager.id })
+    expect(await get(id)).toMatchObject({ signer: people.manager.id, signerTitle: 'Head of Engineering' })
+    await hr.action('updateReference', { id, signer: people.colleague.id, signerTitle: 'Geschäftsführerin' })
+    expect(await get(id)).toMatchObject({ signer: people.colleague.id, signerTitle: 'Geschäftsführerin' })
+    await hr.action('updateReference', { id, signer: people.admin.id })
+    expect(await get(id)).toMatchObject({ signer: people.admin.id, signerTitle: null })
+    for (const persona of ['manager', 'colleague'] as const) await expect(as(persona).action('signerChoices', { id })).rejects.toMatchObject({ status: 403 })
+  })
 })

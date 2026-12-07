@@ -63,6 +63,8 @@
   "setupReference": "Opinia",
   "signer": "Podpisuje (przełożony lub HR)",
   "signerTitle": "Stanowisko podpisującego",
+  "signerSuggested": "Przełożeni według HR Core:",
+  "signerChoice": "{name}, {title}",
   "state": "Status",
   "state_requested": "Zamówiona",
   "state_drafting": "W przygotowaniu",

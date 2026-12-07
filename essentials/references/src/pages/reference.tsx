@@ -34,7 +34,9 @@ function Assessment({ r }: { r: ReferenceView }) {
 function Setup({ r }: { r: ReferenceView }) {
   const { t, language } = useT()
   const update = useAction(app, 'updateReference')
+  const line = useReadAction<{ items: { person: string; name: string; title: string | null }[] }>(app, 'signerChoices', { id: r.id }, { collections: [] })
   const run = (data: Record<string, unknown>) => void attempt(t, () => update.run({ id: r.id, ...data }))
+  const choices = (line.data?.items ?? []).filter((c) => c.person !== r.signer)
   return (
     <Section title={t('setupReference')}>
       <Stack gap="sm">
@@ -49,6 +51,16 @@ function Setup({ r }: { r: ReferenceView }) {
           <TextField label={t('signerTitle')} value={r.signerTitle ?? ''} onChange={(signerTitle) => run({ signerTitle })} />
           <TextField label={t('due')} type="date" value={r.due ?? ''} onChange={(due) => run({ due: due || null })} />
         </Stack>
+        {choices.length > 0 && (
+          <Stack direction="horizontal" gap="sm" align="center" wrap>
+            <Text tone="muted">{t('signerSuggested')}</Text>
+            {choices.map((c) => (
+              <Button key={c.person} variant="secondary" size="sm" onPress={() => run({ signer: c.person })}>
+                {c.title ? t('signerChoice', { name: c.name, title: c.title }) : c.name}
+              </Button>
+            ))}
+          </Stack>
+        )}
         {r.kind === 'interim' && <TextField label={t('why')} value={r.why ?? ''} onChange={(why) => run({ why })} />}
         <Checkbox label={t('leads')} checked={r.leads} onChange={(leads) => run({ leads })} />
         <TextField label={r.template === 'trainee' ? t('trainingDuties') : t('duties')} multiline value={r.duties ?? ''} onChange={(duties) => run({ duties })} />

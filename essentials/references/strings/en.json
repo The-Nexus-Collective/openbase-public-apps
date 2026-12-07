@@ -63,6 +63,8 @@
   "setupReference": "The reference",
   "signer": "Signs (senior to the person, or HR)",
   "signerTitle": "Signer’s position",
+  "signerSuggested": "Above the person in HR Core:",
+  "signerChoice": "{name}, {title}",
   "state": "State",
   "state_requested": "Asked for",
   "state_drafting": "Being drafted",

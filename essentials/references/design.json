@@ -484,7 +484,11 @@
     },
     "updateReference": {
       "effect": "write",
-      "description": "Sets type, template, language, manager, signer and position, due day, interim reason, leadership and tasks before the reference is final. HR (references) only."
+      "description": "Sets type, template, language, manager, signer and position, due day, interim reason, leadership and tasks before the reference is final; a new signer brings their HR Core job title as position unless HR gives one. HR (references) only."
+    },
+    "signerChoices": {
+      "effect": "read",
+      "description": "The people above the person in HR Core’s reporting line, nearest first, with their job titles: the signers HR picks from (Z4). HR (references) only."
     },
     "saveAssessment": {
       "effect": "write",
@@ -671,6 +675,14 @@
         "references.expire",
         "references.access"
       ]
+    },
+    {
+      "id": "R12",
+      "text": "HR picks the signer from the people above the person in HR Core’s reporting line, nearest first, or anyone else; a new signer brings the job title HR Core holds for them as the position printed under the signature unless HR types one (Z4). Only HR sees whom the line suggests.",
+      "enforcedBy": [
+        "signerChoices",
+        "updateReference"
+      ]
     }
   ],
   "scenarios": [
@@ -818,6 +830,29 @@
       "given": "a reference asked for",
       "when": "a colleague and the person look for it and start it, the manager starts it, HR sets a signer and a draft, the manager makes it final and cancels it, HR makes it final, the manager opens it again and issues it, HR expires it",
       "then": "the colleague and the person find nothing; the manager starts it; the manager’s other transitions and HR’s expire are refused; it is final"
+    },
+    {
+      "id": "S12",
+      "rule": "R12",
+      "covers": [
+        "signerChoices",
+        "updateReference"
+      ],
+      "expect": "allowed",
+      "given": "a person whose manager reports to a head who reports to nobody, each with a job title in HR Core",
+      "when": "HR asks who may sign, picks the manager, then the head with a position of their own, then someone outside HR Core",
+      "then": "the manager and the head are offered nearest first with their job titles; the manager brings their job title, the typed position wins for the head, and the outsider has no position"
+    },
+    {
+      "id": "S13",
+      "rule": "R12",
+      "covers": [
+        "signerChoices"
+      ],
+      "expect": "refused",
+      "given": "a reference asked for",
+      "when": "the manager drafting it and a colleague ask who may sign",
+      "then": "both are refused"
     }
   ],
   "answers": {},

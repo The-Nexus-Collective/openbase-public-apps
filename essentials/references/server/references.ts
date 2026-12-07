@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { packKey, PACKS, phraseOf, type ModulePack } from '../rules/pack'
 import { CATEGORIES, DELIVERY, GRADES, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category, type TextLanguage } from '../shared/references'
 import { strings } from '../shared/strings'
-import { formats, quietly, workOf, type Work } from './hr'
+import { formats, quietly, reportingLine, titleOf, workOf, type Work } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
 
 export type RefRec = Rec<'references'>
@@ -131,7 +131,7 @@ export const updateReference = defineAction(
   {
     title: 'Set up a reference',
     description:
-      'Sets what a reference is before it is final: simple or qualified (qualified unless the person asks for a simple one), the template (employee, trainee, intern), the language of the text (German or English, O23), the manager who assesses and drafts it, who signs it and their position (senior to the person, Z4), the due day, the reason for an interim reference, whether the person leads others, and the tasks (for a trainee also the aim and skills, Z6). HR (references) only.',
+      'Sets what a reference is before it is final: simple or qualified (qualified unless the person asks for a simple one), the template (employee, trainee, intern), the language of the text (German or English, O23), the manager who assesses and drafts it, who signs it and their position (senior to the person, Z4; a new signer brings the job title HR Core holds for them unless a position is given), the due day, the reason for an interim reference, whether the person leads others, and the tasks (for a trainee also the aim and skills, Z6). HR (references) only.',
     effect: 'write',
     input: {
       id: f.string({ required: true, maxLength: 80 }),
@@ -153,8 +153,30 @@ export const updateReference = defineAction(
     const r = await requireRef(ctx, input.id)
     await requireDraft(ctx, r)
     const { id: _id, ...rest } = input
-    const data = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
+    const data: Record<string, unknown> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
+    // A new signer brings their position from HR Core (Z4); a position HR types wins, and one HR Core lacks stays empty.
+    if (input.signer !== undefined && input.signerTitle === undefined && input.signer !== r.signer) data.signerTitle = input.signer ? await titleOf(ctx, input.signer, today()) : null
     return { id: (await drafting(ctx, r, data)).id }
+  },
+)
+
+export const signerChoices = defineAction(
+  app,
+  {
+    title: 'Who may sign a reference',
+    description:
+      'The people above the person in HR Core’s reporting line, nearest first, with the job title each works under (Z4): the signer HR picks for a reference, whose position is printed under the signature. HR can still pick anyone else, or sign as HR. HR (references) only.',
+    effect: 'read',
+    input: { id: f.string({ required: true, maxLength: 80 }) },
+    output: { items: f.json({ required: true, description: '[{ person, name, title }]' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const r = await requireRef(ctx, input.id)
+    const work = await workOf(ctx, r.employment)
+    const line = await reportingLine(ctx, work?.managerRef ?? null, today())
+    const people = await Promise.all(line.map((s) => ctx.people.get(s.person)))
+    return { items: line.map((s, i) => ({ person: s.person, name: people[i]?.name ?? '', title: s.title })) }
   },
 )
 

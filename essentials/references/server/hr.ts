@@ -75,3 +75,44 @@ export async function workOf(ctx: Ctx, employment: string): Promise<Work | null>
     relationship: text(r.relationship),
   }
 }
+
+/** One person above another in HR Core's reporting line, who may sign their reference (Z4). */
+export type Senior = { person: string; employee: string; title: string | null }
+
+const runs = (e: Item, day: string) => e.format === 'employment@1' && e.state !== 'left' && !(text(e.exitDate) && (text(e.exitDate) as string) < day)
+
+/** The employment an employee works in on a day, the first HR Core lists. */
+async function currentJob(ctx: Ctx, employee: string, day: string): Promise<Item | null> {
+  const page = await quietly(() => formats(ctx).list('employment@1', { where: { employee }, limit: 20 }), { items: [], next: null })
+  return page.items.find((e) => runs(e, day)) ?? null
+}
+
+/**
+ * The people above an employment in HR Core's reporting line, nearest first, each with the job title of the
+ * employment they work in (Z4): the manager, the manager's manager, and so on. People without an account cannot
+ * sign in Openbase and are passed over; a loop in the line ends it.
+ */
+export async function reportingLine(ctx: Ctx, managerRef: string | null, day: string, max = 6): Promise<Senior[]> {
+  const out: Senior[] = []
+  const seen = new Set<string>()
+  let next = managerRef
+  while (next && !seen.has(next) && seen.size < max) {
+    seen.add(next)
+    const ref = next
+    const [person, job] = await Promise.all([quietly(() => formats(ctx).get(ref), null), currentJob(ctx, ref, day)])
+    const account = person?.format === 'employee@1' ? text(person.account) : null
+    if (account && !out.some((s) => s.person === account)) out.push({ person: account, employee: ref, title: text(job?.jobTitle) })
+    next = text(job?.manager)
+  }
+  return out
+}
+
+/** The job title of an Openbase account in HR Core on a day, which a reference prints under the signature (Z4). */
+export async function titleOf(ctx: Ctx, account: string, day: string): Promise<string | null> {
+  const employees = await quietly(() => formats(ctx).list('employee@1', { where: { account }, limit: 5 }), { items: [], next: null })
+  for (const e of employees.items) {
+    const job = await currentJob(ctx, e.ref, day)
+    if (job && text(job.jobTitle)) return text(job.jobTitle)
+  }
+  return null
+}

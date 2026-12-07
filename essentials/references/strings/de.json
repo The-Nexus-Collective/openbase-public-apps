@@ -63,6 +63,8 @@
   "setupReference": "Das Zeugnis",
   "signer": "Unterschreibt (vorgesetzt oder HR)",
   "signerTitle": "Position der unterschreibenden Person",
+  "signerSuggested": "Vorgesetzt laut HR Core:",
+  "signerChoice": "{name}, {title}",
   "state": "Status",
   "state_requested": "Angefordert",
   "state_drafting": "Im Entwurf",

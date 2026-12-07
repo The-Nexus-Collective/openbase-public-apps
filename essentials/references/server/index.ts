@@ -19,6 +19,7 @@ import {
   requestReference,
   saveAssessment,
   saveDraft,
+  signerChoices,
   updateReference,
 } from './references'
 
@@ -26,6 +27,7 @@ export default createWorker(app, {
   actions: {
     requestReference,
     updateReference,
+    signerChoices,
     saveAssessment,
     draftReference,
     saveDraft,

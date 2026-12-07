@@ -21,7 +21,11 @@ O23–O27, case law Z1–Z8).
 2. **Set up** (`updateReference`, HR): simple or qualified, the template
    (chosen by the relationship: an apprentice a trainee's), the text's
    language (German or English, O23), the manager who assesses, who signs and
-   their position (senior to the person, Z4), the tasks.
+   their position (senior to the person, Z4), the tasks. `signerChoices`
+   offers HR the people above the person in HR Core's reporting line, nearest
+   first, with their job titles; a new signer brings their job title from
+   `employment@1` as the position unless HR types one. HR may pick anyone
+   else, or sign as HR.
 3. **Assessed** (`saveAssessment`, the manager or HR): a grade 1–5 per
    category (expertise, way of working, results, conduct, leadership for
    people who lead, the optional closing, Z3); a grade below satisfactory needs
