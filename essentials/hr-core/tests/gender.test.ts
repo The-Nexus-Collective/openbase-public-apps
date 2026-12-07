@@ -62,6 +62,14 @@ const headcountOf = async (client: typeof hr, team: string) => (await rowsOf(cli
 
 const repeat = (n: number, gender: string) => Array.from({ length: n }, () => gender)
 
+/**
+ * S190 hires 46 people one after another, each with HR Core's upkeep, and
+ * then counts the whole test workspace. About 10 s locally, close to the
+ * default 60 s on the platform, where a slower day pushed it past (publish
+ * run of 2026-12-07). The hires stay one by one on purpose (see `team`).
+ */
+const MANY_HIRES_MS = 180_000
+
 describe('figures by gender', () => {
   it('[S190] HR Core counts a team by gender once a day; HR and the manager above everyone read the counts, a member does not', async () => {
     const t = await team([...repeat(10, 'female'), ...repeat(10, 'male')])
@@ -76,7 +84,7 @@ describe('figures by gender', () => {
     // No person's gender leaves HR Core: the rows hold counts, and a member reads no personal details.
     expect(Object.keys(row!)).not.toContain('employee')
     expect(await member.collection('personalDetails').list({ limit: 5 })).toEqual([])
-  })
+  }, MANY_HIRES_MS)
 
   it('[S191] a group below the minimum shows nothing by gender, and neither does a group of one gender', async () => {
     const small = await team([...repeat(3, 'female'), 'male'])
