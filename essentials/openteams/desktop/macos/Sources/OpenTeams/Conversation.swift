@@ -104,7 +104,7 @@ struct AssistantToggle: View {
     var body: some View {
         let on = model.assistant.place == .beside
         Toggle(isOn: Binding(get: { on }, set: { _ in model.engine.toggleAssistantBeside() })) {
-            Label(model.assistant.name, systemImage: "sparkles").labelStyle(.titleAndIcon)
+            Label(L("Assistant"), systemImage: "sparkles").labelStyle(.titleAndIcon)
         }
         .toggleStyle(.button)
         .help(on ? L("Close assistant (⌘J)") : L("Ask %@ about this conversation (⌘J)", model.assistant.name))

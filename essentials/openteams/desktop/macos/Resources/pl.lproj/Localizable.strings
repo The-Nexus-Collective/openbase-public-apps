@@ -22,6 +22,7 @@
 "Ask %1$@ about %2$@" = "Zapytaj %1$@ o %2$@";
 "Ask %@ about it" = "Zapytaj %@ o to";
 "Ask %@ about this conversation (⌘J)" = "Zapytaj %@ o tę rozmowę (⌘J)";
+"Assistant" = "Asystent";
 "Ask again" = "Poproś ponownie";
 "Ask again, or contact someone in the meeting." = "Poproś ponownie albo skontaktuj się z kimś ze spotkania.";
 "Assistant beside the conversation" = "Asystent obok rozmowy";
