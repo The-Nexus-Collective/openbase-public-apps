@@ -2,7 +2,7 @@
 
 Design version 2, status: confirmed.
 
-Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search with filters, an activity view and notifications, with unread state per person. Thread replies can also be sent to the conversation, messages can be quoted, web addresses get a preview, and integrations of other services post into channels through a secret address. Every conversation has a huddle, a call with the microphone on and the camera off that people start after checking their microphone, camera and speaker, join in one click once it runs, and that keeps running while they read elsewhere; the header and the sidebar show who is in it. A planned meeting for a conversation comes from the workspace’s meeting app (OpenMeet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages. A workspace admin can bring a Slack workspace over from its export. Apps built for Slack work with it when an admin adds them from their manifest and approves their addresses: they call its Slack Web API with their bot token, get the events of the conversations they were added to, answer slash commands, put buttons, menus and forms into messages, and answer a person alone.
+Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search with filters, an activity view and notifications, with unread state per person. Thread replies can also be sent to the conversation, messages can be quoted, web addresses get a preview, and integrations of other services post into channels through a secret address. Every conversation has a huddle, a call with the microphone on and the camera off that people start after checking their microphone, camera and speaker, join in one click once it runs, and that keeps running while they read elsewhere; the header and the sidebar show who is in it. A planned meeting for a conversation comes from the workspace’s meeting app (Meet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages. A workspace admin can bring a Slack workspace over from its export. Apps built for Slack work with it when an admin adds them from their manifest and approves their addresses: they call its Slack Web API with their bot token, get the events of the conversations they were added to, answer slash commands, put buttons, menus and forms into messages, and answer a person alone.
 
 ## Rules
 
@@ -181,7 +181,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given a workspace without a meeting app
 - When a member starts a meeting in a channel
-- Then they are told to install OpenMeet
+- Then they are told to install Meet
 - Covers: startMeeting
 
 ### S15 (R14)

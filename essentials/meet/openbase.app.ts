@@ -70,12 +70,12 @@ export const prefs = defineCollection({
 })
 
 export default defineApp({
-  name: 'OpenMeet',
+  name: 'Meet',
   description: 'Video meetings for the workspace: start one at once, plan one in the calendar, let guests in by link or phone, record',
   icon: 'video',
   color: 'green',
   category: 'communication',
-  desktop: { name: 'OpenMeet', program: true, targets: ['macos-universal'] },
+  desktop: { name: 'Meet', program: true, targets: ['macos-universal'] },
   services: ['meetings', 'calendars', 'contacts', 'mailboxes'],
   collections: { rooms, members, requests, prefs },
   contracts: {

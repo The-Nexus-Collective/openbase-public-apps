@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds OpenMeet for iPhone and iPad (see scripts/ios/build.sh), with the calls running in the
+# Builds Meet for iPhone and iPad (see scripts/ios/build.sh), with the calls running in the
 # app (LiveKit's WebRTC):
 #
 #   ios/build.sh <ios|ios-simulator> <out-dir>

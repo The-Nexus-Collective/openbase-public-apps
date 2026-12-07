@@ -1,6 +1,6 @@
 {
   "name": "OpenTeams",
   "subtitle": "Chat for your workspace",
-  "description": "Public and private channels, direct messages, threads, mentions, reactions and files. Unread messages and mentions sit next to every channel, notifications follow your settings, and search finds only what you may read. Start a meeting right in the channel with OpenMeet. Also a native program for Mac and Windows with the workspace rail and the assistant.",
-  "releaseNotes": "OpenTeams as an experimental app: channels, direct messages, threads, reactions, files, search, notifications and meetings with OpenMeet."
+  "description": "Public and private channels, direct messages, threads, mentions, reactions and files. Unread messages and mentions sit next to every channel, notifications follow your settings, and search finds only what you may read. Start a meeting right in the channel with Meet. Also a native program for Mac and Windows with the workspace rail and the assistant.",
+  "releaseNotes": "OpenTeams as an experimental app: channels, direct messages, threads, reactions, files, search, notifications and meetings with Meet."
 }

@@ -1,4 +1,4 @@
-/* OpenMeet for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* Meet for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ · %2$@" = "%1$@ · %2$@";
 "%1$@, %2$@" = "%1$@, %2$@";
@@ -90,6 +90,7 @@
 "Start now" = "Start nå";
 "Start recording" = "Start opptak";
 "Stop recording" = "Stopp opptak";
+"Swipe a name to mute or remove them." = "Sveip over et navn for å dempe eller fjerne personen.";
 "The code is in the meeting's link." = "Koden står i møtelenken.";
 "The meeting ended." = "Møtet er avsluttet.";
 "The meetings of all your workspaces in one place." = "Møtene fra alle arbeidsområdene dine på ett sted.";
@@ -102,12 +103,13 @@
 "Unmute" = "Slå på lyden";
 "Waiting for a host to let you in …" = "Venter på at en vert slipper deg inn …";
 "Waiting to come in" = "Venter på å komme inn";
-"Welcome to OpenMeet" = "Velkommen til OpenMeet";
+"Welcome to Meet" = "Velkommen til Meet";
 "Without access to the microphone the others cannot hear you. Allow it in the system's privacy settings." = "Uten tilgang til mikrofonen hører ikke de andre deg. Tillat det i systemets personverninnstillinger.";
 "Workspace" = "Arbeidsområde";
 "Workspaces" = "Arbeidsområder";
 "You" = "Du";
 "You and your workspaces" = "Du og arbeidsområdene dine";
+"You host it. Colleagues join with the link or the code." = "Du er vert. Kolleger blir med via lenken eller koden.";
 "Your camera is off" = "Kameraet ditt er av";
 "Your meetings" = "Møtene dine";
 "abc-defg-hij or a link" = "abc-defg-hij eller en lenke";

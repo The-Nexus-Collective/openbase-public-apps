@@ -180,7 +180,7 @@ pub struct EventView {
     pub organizer_name: String,
     pub guests: Vec<GuestView>,
     pub links: Vec<LinkView>,
-    /// The event has a video meeting of OpenBase.one, joined through OpenMeet.
+    /// The event has a video meeting of OpenBase.one, joined through Meet.
     pub own_video: bool,
     /// The guest link of that meeting, for people outside the workspace.
     pub guest_link: Option<String>,
@@ -321,7 +321,7 @@ pub struct AvailabilityView {
     pub busy: Vec<BusySpan>,
 }
 
-/// The video meeting of an event, ready for OpenMeet to join.
+/// The video meeting of an event, ready for Meet to join.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MeetingHandoff {
     /// The workspace (tenant) the meeting is in.
@@ -330,7 +330,7 @@ pub struct MeetingHandoff {
     pub collection: String,
     pub record: String,
     pub title: String,
-    /// Where the browser joins it when OpenMeet is not on the phone.
+    /// Where the browser joins it when Meet is not on the phone.
     pub fallback: Option<String>,
 }
 

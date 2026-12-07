@@ -894,7 +894,7 @@ impl Core {
     }
 
     /// Gets the person into the event's video meeting (an invited colleague is let in first)
-    /// and hands it to OpenMeet.
+    /// and hands it to Meet.
     fn join_meeting(&mut self, key: &str) {
         let Some((workspace, inner)) = split_key(key) else { return };
         let Some(space) = self.space(workspace) else { return };

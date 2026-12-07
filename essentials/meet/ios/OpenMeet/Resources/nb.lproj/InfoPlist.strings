@@ -1,4 +1,4 @@
-/* The texts iOS shows when OpenMeet asks for the camera and the microphone. */
+/* The texts iOS shows when Meet asks for the camera and the microphone. */
 
-"NSCameraUsageDescription" = "OpenMeet bruker kameraet slik at andre i møtet ser deg.";
-"NSMicrophoneUsageDescription" = "OpenMeet bruker mikrofonen slik at andre i møtet hører deg.";
+"NSCameraUsageDescription" = "Meet bruker kameraet slik at andre i møtet ser deg.";
+"NSMicrophoneUsageDescription" = "Meet bruker mikrofonen slik at andre i møtet hører deg.";

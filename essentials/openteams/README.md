@@ -62,9 +62,9 @@ sound.
 ## Meetings
 
 Planned meetings are not OpenTeams' own. *Start meeting* in a conversation asks the
-workspace's holder of `meeting@1` (normally OpenMeet, `../meet`) for a meeting and posts it into
+workspace's holder of `meeting@1` (normally Meet, `../meet`) for a meeting and posts it into
 the conversation with its join link; *Schedule meeting* does the same for a later time. Without
-a meeting app the person is told to install OpenMeet.
+a meeting app the person is told to install Meet.
 
 ## Data
 

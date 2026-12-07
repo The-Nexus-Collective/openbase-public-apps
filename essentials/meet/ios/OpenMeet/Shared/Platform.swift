@@ -73,3 +73,20 @@ extension View {
         #endif
     }
 }
+
+/// Closes a sheet: the phone's round close button where the system has it, Cancel elsewhere.
+struct CloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        #if os(iOS)
+        if #available(iOS 26, *) {
+            Button(role: .close, action: action)
+        } else {
+            Button(L("Cancel"), action: action)
+        }
+        #else
+        Button(L("Cancel"), action: action)
+        #endif
+    }
+}

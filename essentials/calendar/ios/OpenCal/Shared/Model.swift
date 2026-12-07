@@ -236,7 +236,7 @@ final class AppModel {
 
     // MARK: Video meetings
 
-    /// The event's own video meeting goes to OpenMeet; any other meeting link opens as it is.
+    /// The event's own video meeting goes to Meet; any other meeting link opens as it is.
     func joinMeeting(_ row: EventRow) {
         if row.ownVideo {
             engine.joinMeeting(key: row.key)
@@ -245,7 +245,7 @@ final class AppModel {
         }
     }
 
-    /// OpenMeet joins the meeting; without OpenMeet on the device the browser does.
+    /// Meet joins the meeting; without Meet on the device the browser does.
     private func open(_ meeting: MeetingHandoff) {
         var link = URLComponents()
         link.scheme = "openmeet"
@@ -267,7 +267,7 @@ final class AppModel {
             if let fallback {
                 Platform.open(fallback)
             } else {
-                self.say(L("Install OpenMeet to join the video meeting."))
+                self.say(L("Install Meet to join the video meeting."))
             }
         }
     }

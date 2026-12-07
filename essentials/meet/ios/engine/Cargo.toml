@@ -1,6 +1,6 @@
 [package]
 name = "openmeet-engine"
-description = "OpenMeet's engine for the iPhone, iPad and Mac apps: the account, the meetings of every workspace in one view, the call"
+description = "Meet's engine for the iPhone, iPad and Mac apps: the account, the meetings of every workspace in one view, the call"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

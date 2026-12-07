@@ -1,4 +1,4 @@
-//! Where one workspace's OpenMeet answers from: the app's routes and the meeting rooms on the
+//! Where one workspace's Meet answers from: the app's routes and the meeting rooms on the
 //! server as the person, or the sample meetings of [`crate::demo`] for previews and screenshots
 //! without a server.
 
@@ -20,7 +20,7 @@ pub trait Backend: Send + Sync {
     fn action(&self, name: &str, input: &Value, key: Option<&str>) -> Result<Value>;
     /// The person's id in the workspace.
     fn me(&self) -> Result<String>;
-    /// This phone receives the person's OpenMeet notifications in the workspace.
+    /// This phone receives the person's Meet notifications in the workspace.
     fn register_device(&self, device: &Value) -> Result<()>;
     /// Asks to get into a meeting by its `meeting@1` reference.
     fn meet_join(&self, meeting: &str, ask: bool) -> Result<Admission>;

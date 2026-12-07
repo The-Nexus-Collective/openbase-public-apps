@@ -9,7 +9,7 @@ struct OpenMeetApp: App {
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
-        Window("OpenMeet", id: "main") {
+        Window("Meet", id: "main") {
             MacRoot()
                 .environment(model)
                 .environment(board)

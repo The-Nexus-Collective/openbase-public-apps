@@ -971,7 +971,7 @@ const startMeeting = defineAction(
       text(input.title, 200, 'title') ||
       (c.kind === 'channel' ? `#${c.name ?? ''}` : NOTICE[(await ctx.people.get(ctx.user.id).catch(() => null))?.locale ?? 'en'].meeting)
     const made = await ctx.formats.call('meeting@1', 'schedule', { title, ...(input.start ? { start: input.start } : {}), ...(input.end ? { end: input.end } : {}) })
-    if (made.status === 'none') throw new OpenBaseError(409, 'conflict', 'No meeting app is installed in this workspace; ask an admin to install OpenMeet')
+    if (made.status === 'none') throw new OpenBaseError(409, 'conflict', 'No meeting app is installed in this workspace; ask an admin to install Meet')
     const parent = input.parent ? await messageOf(ctx, input.parent) : null
     if (parent && parent.channel !== c.id) throw new OpenBaseError(400, 'invalid', 'The thread belongs to another channel')
     const m = (await ctx.db.collection('messages').insert({

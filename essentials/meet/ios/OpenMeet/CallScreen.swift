@@ -33,16 +33,16 @@ struct CallScreen: View {
                                 .background(Color.orange.opacity(0.85))
                         }
                         Stage(meeting: meeting)
-                        controls
+                            .overlay(alignment: .bottom) { controls }
                     }
                 default:
                     Waiting(meeting: meeting)
                 }
             }
-            .background(Color(white: 0.08).ignoresSafeArea())
-            .navigationTitle(meeting.title)
+            .background(Color.black.ignoresSafeArea())
+            .navigationTitle(meeting.phase == .prejoin ? callState(meeting) : meeting.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .subtitle(meeting.phase == .live ? callState(meeting) : nil)
             .toolbar { toolbar }
             .sheet(isPresented: $showsPeople) { PeopleSheet().environment(model) }
             .sheet(isPresented: $showsChat) { ChatSheet().environment(model) }
@@ -54,8 +54,12 @@ struct CallScreen: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button { model.showsCall = false } label: { Image(systemName: "chevron.down") }
-                .accessibilityLabel(L("Minimize"))
+            if meeting.phase == .prejoin {
+                CloseButton { model.engine.leaveMeeting() }
+            } else {
+                Button { model.showsCall = false } label: { Image(systemName: "chevron.down") }
+                    .accessibilityLabel(L("Minimize"))
+            }
         }
         if meeting.phase == .live || meeting.phase == .reconnecting {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -89,23 +93,25 @@ struct CallScreen: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 16) {
-            round(meeting.microphone ? "mic.fill" : "mic.slash.fill", meeting.microphone ? L("Mute") : L("Unmute"), tint: meeting.microphone ? nil : .red) {
+        HStack(spacing: 10) {
+            round(meeting.microphone ? "mic.fill" : "mic.slash.fill", meeting.microphone ? L("Mute") : L("Unmute"), off: !meeting.microphone) {
                 model.engine.meetingMicrophone(on: !meeting.microphone)
             }
-            round(meeting.camera ? "video.fill" : "video.slash.fill", meeting.camera ? L("Turn camera off") : L("Turn camera on"), tint: meeting.camera ? nil : .red) {
+            round(meeting.camera ? "video.fill" : "video.slash.fill", meeting.camera ? L("Turn camera off") : L("Turn camera on"), off: !meeting.camera) {
                 model.engine.meetingCamera(on: !meeting.camera)
             }
-            round(speaker ? "speaker.wave.3.fill" : "speaker.fill", speaker ? L("Earpiece") : L("Loudspeaker"), tint: nil) {
+            round(speaker ? "speaker.wave.3.fill" : "speaker.fill", speaker ? L("Earpiece") : L("Loudspeaker")) {
                 speaker.toggle()
                 CallAudio.shared.speaker(speaker)
             }
             more
-            round("phone.down.fill", L("Leave"), tint: .red) { model.engine.leaveMeeting() }
+            round("phone.down.fill", L("Leave"), fill: .red) { model.engine.leaveMeeting() }
         }
-        .padding(.vertical, 14)
+        .padding(10)
+        .floating(Capsule())
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-        .background(.bar)
     }
 
     private var more: some View {
@@ -133,20 +139,21 @@ struct CallScreen: View {
         } label: {
             Image(systemName: meeting.hand ? "hand.raised.fill" : "ellipsis")
                 .font(.title3)
-                .frame(width: 54, height: 54)
-                .background(meeting.hand ? Color.yellow : Color.secondary.opacity(0.25), in: Circle())
-                .foregroundStyle(meeting.hand ? Color.black : Color.primary)
+                .frame(width: 56, height: 56)
+                .background(meeting.hand ? Color.yellow : Color.white.opacity(0.18), in: Circle())
+                .foregroundStyle(meeting.hand ? Color.black : Color.white)
         }
         .accessibilityLabel(L("More"))
     }
 
-    private func round(_ symbol: String, _ label: String, tint: Color?, _ action: @escaping () -> Void) -> some View {
+    /// A round control: white while what it turns on is off, as the phone's own calls show it.
+    private func round(_ symbol: String, _ label: String, off: Bool = false, fill: Color? = nil, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.title3)
-                .frame(width: 54, height: 54)
-                .background(tint ?? Color.secondary.opacity(0.25), in: Circle())
-                .foregroundStyle(tint == nil ? Color.primary : Color.white)
+                .frame(width: 56, height: 56)
+                .background(fill ?? (off ? Color.white : Color.white.opacity(0.18)), in: Circle())
+                .foregroundStyle(off ? Color.black : Color.white)
         }
         .accessibilityLabel(label)
     }
@@ -183,6 +190,26 @@ struct ChatSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } }
                 }
+        }
+    }
+}
+
+private extension View {
+    /// The call's controls float on clear glass where the system has it.
+    @ViewBuilder func floating(_ shape: some Shape) -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.ultraThinMaterial, in: shape)
+        }
+    }
+
+    /// How the call stands, under its title where the system shows one.
+    @ViewBuilder func subtitle(_ text: String?) -> some View {
+        if #available(iOS 26, *), let text {
+            navigationSubtitle(text)
+        } else {
+            self
         }
     }
 }

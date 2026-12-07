@@ -86,7 +86,7 @@ struct MainView: View {
                 }
                 .disabled(model.workspaces.isEmpty)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle("OpenMeet")
+                .navigationTitle("Meet")
                 .navigationSubtitle(model.shownWorkspace.map(model.workspaceName) ?? (model.multipleWorkspaces ? L("All workspaces") : ""))
             }
         }
@@ -240,7 +240,7 @@ struct SignInView: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
-            Text(L("Welcome to OpenMeet"))
+            Text(L("Welcome to Meet"))
                 .font(.largeTitle.weight(.semibold))
                 .multilineTextAlignment(.center)
             Text(L("The meetings of all your workspaces in one place."))

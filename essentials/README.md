@@ -18,8 +18,8 @@ them against the SDK of the same commit.
 | [`mail`](mail/README.md) | OpenMail: the mail of a person's own and shared mailboxes, writing with attachments, invitations; experimental |
 | [`calendar`](calendar/README.md) | OpenCal: a person's calendars and those of shared accounts, planning with guests and video meetings, free times; experimental |
 | [`contacts`](contacts/README.md) | OpenContacts: a person's address books, those of shared accounts and the workspace directory, vCard import and export; experimental |
-| [`meet`](meet/README.md) | OpenMeet: video meetings with waiting room, guests, phone dial-in and recording; holds `meeting@1`; experimental |
-| [`teams`](teams/README.md) | OpenTeams: chat for the workspace with channels, direct messages, threads, reactions, files and search, meetings through OpenMeet; on the web, the phone and the computer (a native program in Rust); experimental |
+| [`meet`](meet/README.md) | Meet: video meetings with waiting room, guests, phone dial-in and recording; holds `meeting@1`; experimental |
+| [`teams`](teams/README.md) | OpenTeams: chat for the workspace with channels, direct messages, threads, reactions, files and search, meetings through Meet; on the web, the phone and the computer (a native program in Rust); experimental |
 | [`openbuild`](openbuild/README.md) | OpenBuild: OpenCode's desktop app as a program that builds the workspace's apps on the person's computer, with the model through the workspace's credit and a browser to study existing web applications; experimental |
 | [`signature`](signature/README.md) | OpenSignature: PDFs signed in order or in parallel by members and guests by mail, templates, reminders, audit trail, completion certificate and digitally signed PDFs; built on OpenSign; experimental |
 | [`vault`](vault/README.md) | Vault: personal and shared vaults for logins, one-time codes and secure notes, encrypted on the device; sharing with fingerprint check, revocation with key rotation, 1Password import; experimental |

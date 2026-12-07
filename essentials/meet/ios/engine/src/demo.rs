@@ -1,4 +1,4 @@
-//! Sample meetings of two workspaces, answered like OpenMeet's actions, for previews,
+//! Sample meetings of two workspaces, answered like Meet's actions, for previews,
 //! screenshots and tests without a server. The call runs in [`crate::demo_meet`]'s room.
 
 use std::sync::Mutex;
@@ -273,7 +273,7 @@ impl Backend for Demo {
     }
 }
 
-/// A workspace without OpenMeet: the app is not found there.
+/// A workspace without Meet: the app is not found there.
 #[cfg(test)]
 pub struct Bare;
 

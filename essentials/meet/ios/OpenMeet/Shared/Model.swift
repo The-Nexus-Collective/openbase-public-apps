@@ -235,6 +235,10 @@ extension Color {
             blue: Double(rgb & 0xFF) / 255
         )
     }
+
+    /// Buttons filled with the brand green carry white text: this shade stays readable in light
+    /// and dark, where the accent itself turns light.
+    static let action = Color(rgb: 0x15803D)
 }
 
 /// When a meeting is, as the lists and the detail show it.

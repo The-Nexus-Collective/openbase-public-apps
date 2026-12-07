@@ -1,6 +1,6 @@
 {
   "name": "OpenTeams",
   "subtitle": "Czat dla twojego obszaru roboczego",
-  "description": "Kanały publiczne i prywatne, wiadomości bezpośrednie, wątki, wzmianki, reakcje i pliki. Nieprzeczytane wiadomości i wzmianki widać przy każdym kanale, powiadomienia działają według twoich ustawień, a wyszukiwanie znajduje tylko to, co możesz czytać. Spotkanie zaczniesz od razu w kanale dzięki OpenMeet. Także jako program dla Maca i Windows z paskiem obszarów roboczych i asystentem.",
-  "releaseNotes": "OpenTeams jako aplikacja eksperymentalna: kanały, wiadomości bezpośrednie, wątki, reakcje, pliki, wyszukiwanie, powiadomienia i spotkania z OpenMeet."
+  "description": "Kanały publiczne i prywatne, wiadomości bezpośrednie, wątki, wzmianki, reakcje i pliki. Nieprzeczytane wiadomości i wzmianki widać przy każdym kanale, powiadomienia działają według twoich ustawień, a wyszukiwanie znajduje tylko to, co możesz czytać. Spotkanie zaczniesz od razu w kanale dzięki Meet. Także jako program dla Maca i Windows z paskiem obszarów roboczych i asystentem.",
+  "releaseNotes": "OpenTeams jako aplikacja eksperymentalna: kanały, wiadomości bezpośrednie, wątki, reakcje, pliki, wyszukiwanie, powiadomienia i spotkania z Meet."
 }

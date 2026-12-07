@@ -240,7 +240,7 @@ describe('teams', () => {
     const c = await newChannel()
     const f = await failure(admin().action('startMeeting', { channel: c.id }))
     expect(f.status).toBe(409)
-    expect(f.message).toMatch(/OpenMeet/)
+    expect(f.message).toMatch(/install Meet/)
   })
 
   it('[S15] files arrive with the message for everyone in the channel', async () => {

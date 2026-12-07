@@ -1,5 +1,5 @@
 // swift-tools-version:5.9
-// OpenMeet for macOS: SwiftUI on the Rust engine it shares with the iPhone and iPad app
+// Meet for macOS: SwiftUI on the Rust engine it shares with the iPhone and iPad app
 // (../../ios/engine, with LiveKit's WebRTC for the calls), which ../build.sh builds as a universal
 // static library and whose Swift bindings it generates into Sources/. Sources/OpenMeet/Shared is
 // the iPhone app's shared folder (a link), so both apps draw the meeting, the sheets and the call

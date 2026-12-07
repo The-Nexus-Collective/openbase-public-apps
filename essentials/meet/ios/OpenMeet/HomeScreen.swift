@@ -38,7 +38,7 @@ struct HomeScreen: View {
             }
         }
         .refreshable { model.engine.refresh() }
-        .navigationTitle("OpenMeet")
+        .navigationTitle("Meet")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -55,13 +55,14 @@ struct HomeScreen: View {
                 }
                 .accessibilityLabel(L("Account"))
             }
+            // Words, not symbols: the bar would show a label's symbol alone, and a keyboard does
+            // not say "join with a code".
             ToolbarItemGroup(placement: .bottomBar) {
-                Button { model.showsJoin = true } label: { Label(L("Join with a code"), systemImage: "keyboard") }
-                    .labelStyle(.titleAndIcon)
+                Button(L("Join with a code")) { model.showsJoin = true }
                 Spacer()
-                Button { model.showsNew = true } label: { Label(L("New meeting"), systemImage: "video.badge.plus") }
-                    .labelStyle(.titleAndIcon)
+                Button(L("New meeting")) { model.showsNew = true }
                     .buttonStyle(.borderedProminent)
+                    .tint(.action)
                     .disabled(model.workspaces.isEmpty)
             }
         }

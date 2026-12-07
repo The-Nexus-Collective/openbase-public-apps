@@ -7,12 +7,28 @@ struct RoomScreen: View {
     @State private var confirmsRemove = false
     @State private var confirmsEnd = false
     @State private var title = ""
+    @FocusState private var editsTitle: Bool
 
     var body: some View {
         if let room = model.room {
             content(room)
+                #if os(iOS)
+                // The header carries the name in large; the bar stays empty, as in Calendar.
+                .navigationTitle("")
+                #else
                 .navigationTitle(room.title.isEmpty ? room.code : room.title)
+                #endif
                 .inlineTitle()
+                #if os(iOS)
+                .toolbar {
+                    if let url = URL(string: room.link) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                                .accessibilityLabel(L("Share the meeting link"))
+                        }
+                    }
+                }
+                #endif
                 .onAppear { title = room.title }
                 .onChange(of: room.title) { _, new in title = new }
         } else {
@@ -46,7 +62,7 @@ struct RoomScreen: View {
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
                     .controlSize(.large)
-                    .tint(.green)
+                    .tint(.action)
                 }
                 .padding(.vertical, 6)
             }
@@ -56,29 +72,39 @@ struct RoomScreen: View {
                     if room.live {
                         Label(L("In the call: %@", room.inCall.count.formatted()), systemImage: "dot.radiowaves.left.and.right")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Color.accentColor)
                     }
+                    Text(room.title.isEmpty ? room.code : room.title)
+                        .font(.title2.weight(.semibold))
                     if let start = room.start, let end = room.end {
-                        Text(whenText(start: start, end: end)).foregroundStyle(.secondary)
+                        Text(whenText(start: start, end: end))
                     }
                     if model.multipleWorkspaces {
-                        Text(room.workspaceName).font(.caption).foregroundStyle(.secondary)
+                        Text(room.workspaceName).font(.callout).foregroundStyle(.secondary)
                     }
-                }
-                Button { model.join(room.key) } label: {
-                    Label(L("Join"), systemImage: "video.fill")
+                    if !room.inCall.isEmpty {
+                        Text(room.inCall.map(\.name).formatted(.list(type: .and)))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button { model.join(room.key) } label: {
+                        // Not a Label: a form tints a label's symbol with the accent, which
+                        // vanishes on the green and pushes the word off centre.
+                        HStack(spacing: 8) {
+                            Image(systemName: "video.fill")
+                            Text(L("Join"))
+                        }
                         .font(.headline)
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 40)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(.action)
+                    .padding(.top, 10)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.green)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                if !room.inCall.isEmpty {
-                    Text(room.inCall.map(\.name).formatted(.list(type: .and)))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
+                .padding(.vertical, 6)
             }
             #endif
             if let error = room.error {
@@ -98,6 +124,7 @@ struct RoomScreen: View {
                             }
                             Button(L("Let in")) { model.engine.answer(key: room.key, request: request.id, admit: true) }
                                 .buttonStyle(.borderedProminent)
+                                .tint(.action)
                         }
                     }
                 }
@@ -124,12 +151,15 @@ struct RoomScreen: View {
                 }
                 if let dialIn = room.dialIn { DialInRows(dialIn: dialIn) }
             }
-            Section(L("People")) {
+            Section {
                 person(room.host, L("Host"))
                 ForEach(room.cohosts, id: \.self) { person($0, L("Co-host")) }
                 ForEach(room.members, id: \.self) { person($0, nil) }
+            } header: {
+                Text(L("People"))
+            } footer: {
                 if room.openToWorkspace {
-                    Label(L("Everyone in %@ may join", room.workspaceName), systemImage: "building.2").foregroundStyle(.secondary)
+                    Text(L("Everyone in %@ may join", room.workspaceName))
                 }
             }
             if !room.notes.isEmpty {
@@ -173,12 +203,11 @@ struct RoomScreen: View {
     @ViewBuilder
     private func settings(_ room: RoomView) -> some View {
         Section(L("Settings")) {
-            TextField(L("Title"), text: $title)
+            titleField
+                .focused($editsTitle)
                 .submitLabel(.done)
-                .onSubmit {
-                    let new = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if new != room.title { change(room, RoomChange(title: new, openToWorkspace: nil, lobby: nil, guests: nil, recordable: nil)) }
-                }
+                .onSubmit { saveTitle(room) }
+                .onChange(of: editsTitle) { _, editing in if !editing { saveTitle(room) } }
             Toggle(L("Everyone in the workspace may join"), isOn: setting(room, \.openToWorkspace) { RoomChange(title: nil, openToWorkspace: $0, lobby: nil, guests: nil, recordable: nil) })
             Toggle(L("Hosts let people in"), isOn: setting(room, \.lobby) { RoomChange(title: nil, openToWorkspace: nil, lobby: $0, guests: nil, recordable: nil) })
             Toggle(L("Guests without an account"), isOn: setting(room, \.guests) { RoomChange(title: nil, openToWorkspace: nil, lobby: nil, guests: $0, recordable: nil) })
@@ -193,6 +222,23 @@ struct RoomScreen: View {
             Button(L("Delete meeting"), role: .destructive) { confirmsRemove = true }
         }
         #endif
+    }
+
+    /// On the phone a filled field shows no placeholder, so the row names what it holds.
+    @ViewBuilder
+    private var titleField: some View {
+        #if os(iOS)
+        LabeledContent(L("Title")) {
+            TextField(L("Title"), text: $title).multilineTextAlignment(.trailing)
+        }
+        #else
+        TextField(L("Title"), text: $title)
+        #endif
+    }
+
+    private func saveTitle(_ room: RoomView) {
+        let new = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if new != room.title { change(room, RoomChange(title: new, openToWorkspace: nil, lobby: nil, guests: nil, recordable: nil)) }
     }
 
     /// When the meeting is planned and whose workspace it is, under its name in the toolbar.
@@ -212,11 +258,7 @@ struct RoomScreen: View {
     }
 
     private func person(_ name: String, _ role: String?) -> some View {
-        HStack {
-            Text(name)
-            Spacer()
-            if let role { Text(role).font(.caption).foregroundStyle(.secondary) }
-        }
+        LabeledContent(name, value: role ?? "")
     }
 }
 

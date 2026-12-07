@@ -1,4 +1,4 @@
-/* OpenMeet for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* Meet for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ · %2$@" = "%1$@ · %2$@";
 "%1$@, %2$@" = "%1$@, %2$@";
@@ -90,6 +90,7 @@
 "Start now" = "Rozpocznij teraz";
 "Start recording" = "Rozpocznij nagrywanie";
 "Stop recording" = "Zatrzymaj nagrywanie";
+"Swipe a name to mute or remove them." = "Przesuń imię, aby wyciszyć lub usunąć tę osobę.";
 "The code is in the meeting's link." = "Kod znajduje się w linku do spotkania.";
 "The meeting ended." = "Spotkanie się zakończyło.";
 "The meetings of all your workspaces in one place." = "Spotkania ze wszystkich twoich przestrzeni roboczych w jednym miejscu.";
@@ -102,12 +103,13 @@
 "Unmute" = "Wyłącz wyciszenie";
 "Waiting for a host to let you in …" = "Czekanie, aż gospodarz cię wpuści …";
 "Waiting to come in" = "Czekają na wejście";
-"Welcome to OpenMeet" = "Witamy w OpenMeet";
+"Welcome to Meet" = "Witamy w Meet";
 "Without access to the microphone the others cannot hear you. Allow it in the system's privacy settings." = "Bez dostępu do mikrofonu inni cię nie usłyszą. Zezwól na niego w ustawieniach prywatności systemu.";
 "Workspace" = "Przestrzeń robocza";
 "Workspaces" = "Obszary robocze";
 "You" = "Ty";
 "You and your workspaces" = "Ty i twoje obszary robocze";
+"You host it. Colleagues join with the link or the code." = "Ty jesteś gospodarzem. Współpracownicy dołączają za pomocą linku lub kodu.";
 "Your camera is off" = "Twoja kamera jest wyłączona";
 "Your meetings" = "Twoje spotkania";
 "abc-defg-hij or a link" = "abc-defg-hij lub link";

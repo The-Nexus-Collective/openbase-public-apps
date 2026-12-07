@@ -47,26 +47,44 @@ struct RootView: View {
 /// iPhone. A running call the person closed stays reachable in a bar.
 struct MainView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var size
     @State private var column: NavigationSplitViewColumn = .sidebar
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
-            HomeScreen()
+            HomeScreen().callBar(size == .compact)
         } detail: {
-            if model.selected != nil {
-                RoomScreen()
-            } else {
-                ContentUnavailableView(L("No meeting selected"), systemImage: "video")
+            Group {
+                if model.selected != nil {
+                    RoomScreen()
+                } else {
+                    ContentUnavailableView(L("No meeting selected"), systemImage: "video")
+                }
             }
-        }
-        .safeAreaInset(edge: .top) {
-            if let meeting = model.meeting, !model.showsCall {
-                CallBar(meeting: meeting).padding(.horizontal, 12).padding(.top, 4)
-            }
+            .callBar(true)
         }
         .onChange(of: model.selected) { _, key in
             model.open(key)
             column = key == nil ? .sidebar : .detail
+        }
+    }
+}
+
+private extension View {
+    /// The running call's bar under the navigation bar, so it covers none of the bar's buttons.
+    /// Side by side it goes over the meeting only, so it shows once.
+    func callBar(_ shown: Bool) -> some View { modifier(CallBarInset(shown: shown)) }
+}
+
+private struct CallBarInset: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top) {
+            if shown, let meeting = model.meeting, !model.showsCall {
+                CallBar(meeting: meeting).padding(.horizontal, 16).padding(.bottom, 6)
+            }
         }
     }
 }
@@ -82,7 +100,7 @@ struct SignInView: View {
                 .frame(width: 96, height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-            Text(L("Welcome to OpenMeet"))
+            Text(L("Welcome to Meet"))
                 .font(.title.weight(.semibold))
                 .multilineTextAlignment(.center)
             Text(L("The meetings of all your workspaces in one place."))

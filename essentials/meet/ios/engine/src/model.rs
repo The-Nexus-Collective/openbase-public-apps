@@ -1,4 +1,4 @@
-//! What OpenMeet's actions answer, as its screens in the browser read it (`shared/meet.ts`).
+//! What Meet's actions answer, as its screens in the browser read it (`shared/meet.ts`).
 
 use serde::{Deserialize, Serialize};
 

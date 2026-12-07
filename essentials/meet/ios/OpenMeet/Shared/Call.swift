@@ -66,49 +66,74 @@ struct Prejoin: View {
     @State private var camera = true
 
     var body: some View {
-        VStack(spacing: 22) {
-            Spacer()
-            Image(systemName: "video.circle.fill").font(.system(size: 72)).foregroundStyle(.green)
-            Text(meeting.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-            Text(meeting.workspace).foregroundStyle(.secondary)
-            if !meeting.people.isEmpty {
-                Text(L("In the call: %@", meeting.people.map(\.name).formatted(.list(type: .and))))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(white: 0.11))
+                Text(initials)
+                    .font(.system(size: 40, weight: .medium))
+                    .frame(width: 104, height: 104)
+                    .background(Color(white: 0.39), in: Circle())
+                    .foregroundStyle(.white)
+                    .overlay(alignment: .bottomTrailing) {
+                        if !camera {
+                            Image(systemName: "video.slash.fill")
+                                .font(.footnote)
+                                .frame(width: 32, height: 32)
+                                .background(Color.white, in: Circle())
+                                .foregroundStyle(.black)
+                        }
+                    }
             }
+            .frame(maxHeight: .infinity)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(meeting.title).font(.title2.weight(.semibold))
+                if model.multipleWorkspaces {
+                    Text(meeting.workspace).foregroundStyle(.secondary)
+                }
+                if !meeting.people.isEmpty {
+                    Text(L("In the call: %@", meeting.people.map(\.name).formatted(.list(type: .and))))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 4)
             VStack(spacing: 0) {
                 choice(L("Microphone"), "mic", $microphone)
-                Divider()
+                Divider().padding(.leading, 56)
                 choice(L("Camera"), "video", $camera)
             }
-            .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Spacer()
+            .background(Color(white: 0.11), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             Button {
                 model.enterCall(microphone: microphone, camera: camera)
             } label: {
                 Text(L("Join now")).font(.headline).frame(maxWidth: .infinity).frame(height: 50)
             }
             .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .buttonBorderShape(.capsule)
+            .tint(.action)
             .keyboardShortcut(.defaultAction)
-            Button(L("Cancel")) { model.engine.leaveMeeting() }
-                .keyboardShortcut(.cancelAction)
         }
-        .padding(24)
+        .padding(16)
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
     }
 
     /// The name at the start and the switch at the end, as the phone draws a toggle; the Mac
-    /// would put the switch right after the name.
+    /// would put the switch right after the name. The symbols share one width so the names line up.
     private func choice(_ name: String, _ symbol: String, _ on: Binding<Bool>) -> some View {
-        HStack {
-            Label(name, systemImage: symbol)
+        HStack(spacing: 12) {
+            Image(systemName: symbol).frame(width: 28)
+            Text(name)
             Spacer()
             Toggle(name, isOn: on).labelsHidden().toggleStyle(.switch)
         }
-        .padding(14)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 50)
+    }
+
+    private var initials: String {
+        model.account.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
     }
 }
 
@@ -148,40 +173,49 @@ struct Stage: View {
     #if os(iOS)
     private static let ratio: CGFloat = 0.75
     private static let strip = CGSize(width: 120, height: 150)
+    private static let gap: CGFloat = 6
+    /// Room the phone's floating controls take at the bottom.
+    private static let controls: CGFloat = 96
     #else
     private static let ratio: CGFloat = 16 / 9
     private static let strip = CGSize(width: 200, height: 112)
+    private static let gap: CGFloat = 8
+    private static let controls: CGFloat = 0
     #endif
 
     var body: some View {
         let sharing = meeting.people.first { $0.screen != nil }
-        VStack(spacing: 8) {
+        VStack(spacing: Self.gap) {
             if let sharing, let screen = sharing.screen {
                 VideoTile(key: screen, fill: false)
                     .frame(maxHeight: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Tile.corner, style: .continuous))
                     .accessibilityLabel(L("%@ is sharing the screen", sharing.name))
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Self.gap) {
                         ForEach(meeting.people, id: \.identity) { Tile(person: $0).frame(width: Self.strip.width, height: Self.strip.height) }
                     }
                 }
                 .frame(height: Self.strip.height)
+                .padding(.bottom, Self.controls)
             } else {
                 grid
             }
         }
-        .padding(8)
+        .padding([.horizontal, .top], Self.gap)
+        .padding(.bottom, Self.controls == 0 ? Self.gap : 0)
     }
 
     #if os(iOS)
+    /// The tiles scroll on under the floating controls.
     private var grid: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: meeting.people.count <= 1 ? 1 : 2)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: meeting.people.count <= 1 ? 1 : 2)
         return ScrollView {
-            LazyVGrid(columns: columns, spacing: 8) {
+            LazyVGrid(columns: columns, spacing: Self.gap) {
                 ForEach(meeting.people, id: \.identity) { Tile(person: $0).aspectRatio(Self.ratio, contentMode: .fit) }
             }
         }
+        .safeAreaPadding(.bottom, Self.controls)
     }
     #else
     private var grid: some View {
@@ -220,6 +254,12 @@ struct Stage: View {
 struct Tile: View {
     let person: MeetingPersonView
 
+    #if os(iOS)
+    static let corner: CGFloat = 22
+    #else
+    static let corner: CGFloat = 12
+    #endif
+
     var body: some View {
         ZStack {
             if let camera = person.camera {
@@ -235,23 +275,29 @@ struct Tile: View {
         }
         .overlay(alignment: .bottomLeading) {
             HStack(spacing: 4) {
-                if !person.microphone { Image(systemName: "mic.slash.fill").foregroundStyle(.red) }
+                if !person.microphone { Image(systemName: "mic.slash.fill") }
                 Text(person.own ? L("%@ (you)", person.name) : person.name).lineLimit(1)
             }
-            .font(.caption)
+            .font(.caption.weight(.medium))
             .foregroundStyle(.white)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.black.opacity(0.55), in: Capsule())
-            .padding(6)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .environment(\.colorScheme, .dark)
+            .padding(8)
         }
         .overlay(alignment: .topTrailing) {
             if person.hand {
-                Image(systemName: "hand.raised.fill").foregroundStyle(.yellow).padding(8)
+                Image(systemName: "hand.raised.fill")
+                    .font(.footnote)
+                    .frame(width: 32, height: 32)
+                    .background(Color.yellow, in: Circle())
+                    .foregroundStyle(.black)
+                    .padding(8)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.green, lineWidth: person.speaking ? 3 : 0))
+        .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).strokeBorder(Color.green, lineWidth: person.speaking ? 3 : 0))
         .accessibilityElement(children: .combine)
         .accessibilityValue(person.hand ? L("Hand raised") : person.speaking ? L("Speaking") : person.microphone ? "" : L("Muted"))
     }
@@ -293,28 +339,35 @@ struct PeopleList: View {
                             Spacer()
                             if meeting.moderator {
                                 Button(L("Decline")) { model.engine.meetingAdmit(guest: guest.id, admit: false) }.buttonStyle(.bordered)
-                                Button(L("Let in")) { model.engine.meetingAdmit(guest: guest.id, admit: true) }.buttonStyle(.borderedProminent)
+                                Button(L("Let in")) { model.engine.meetingAdmit(guest: guest.id, admit: true) }.buttonStyle(.borderedProminent).tint(.action)
                             }
                         }
                     }
                 }
             }
-            Section(L("In the call: %@", meeting.people.count.formatted())) {
+            Section {
                 ForEach(meeting.people, id: \.identity) { person in
                     HStack(spacing: 10) {
+                        #if os(macOS)
                         Text(person.initials)
                             .font(.caption.weight(.semibold))
                             .frame(width: 32, height: 32)
                             .background(Color(rgb: person.color), in: Circle())
                             .foregroundStyle(.white)
-                        VStack(alignment: .leading) {
+                        #endif
+                        VStack(alignment: .leading, spacing: 1) {
                             Text(person.own ? L("%@ (you)", person.name) : person.name)
-                            if person.kind == .guest { Text(L("Guest")).font(.caption).foregroundStyle(.secondary) }
-                            if person.kind == .phone { Text(L("By phone")).font(.caption).foregroundStyle(.secondary) }
+                            if let note = note(person) {
+                                Text(note).font(.footnote).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
-                        if person.hand { Image(systemName: "hand.raised.fill").foregroundStyle(.yellow) }
-                        Image(systemName: person.microphone ? "mic" : "mic.slash").foregroundStyle(.secondary)
+                        if person.hand {
+                            Image(systemName: "hand.raised.fill").foregroundStyle(.yellow).accessibilityLabel(L("Hand raised"))
+                        }
+                        if !person.microphone {
+                            Image(systemName: "mic.slash").foregroundStyle(.secondary).accessibilityLabel(L("Muted"))
+                        }
                     }
                     .swipeActions {
                         if meeting.moderator && !person.own {
@@ -333,6 +386,14 @@ struct PeopleList: View {
                         }
                     }
                 }
+            } header: {
+                Text(L("In the call: %@", meeting.people.count.formatted()))
+            } footer: {
+                #if os(iOS)
+                if meeting.moderator && meeting.people.count > 1 {
+                    Text(L("Swipe a name to mute or remove them."))
+                }
+                #endif
             }
             Section(L("Invite")) {
                 if let link = meeting.link, let url = URL(string: link) {
@@ -351,6 +412,18 @@ struct PeopleList: View {
     }
 }
 
+extension PeopleList {
+    /// What sets someone apart in the list: hosting, how they are in the call, speaking now.
+    func note(_ person: MeetingPersonView) -> String? {
+        var parts: [String] = []
+        if person.moderator { parts.append(L("Host")) }
+        if person.kind == .guest { parts.append(L("Guest")) }
+        if person.kind == .phone { parts.append(L("By phone")) }
+        if person.speaking { parts.append(L("Speaking")) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
 /// The chat of the call. While it shows, what comes in counts as read.
 struct ChatPanel: View {
     @Environment(AppModel.self) private var model
@@ -360,15 +433,14 @@ struct ChatPanel: View {
         VStack(spacing: 0) {
             ScrollViewReader { reader in
                 List(model.meeting?.chat ?? [], id: \.id) { line in
-                    VStack(alignment: line.own ? .trailing : .leading, spacing: 2) {
-                        Text(L("%1$@, %2$@", line.own ? L("You") : line.name, line.time)).font(.caption).foregroundStyle(.secondary)
-                        Text(line.text).textSelection(.enabled)
-                    }
-                    .frame(maxWidth: .infinity, alignment: line.own ? .trailing : .leading)
-                    .id(line.id)
-                    .listRowSeparator(.hidden)
+                    message(line)
+                        .frame(maxWidth: .infinity, alignment: line.own ? .trailing : .leading)
+                        .id(line.id)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
                 .overlay {
                     if model.meeting?.chat.isEmpty ?? true {
                         #if os(macOS)
@@ -387,22 +459,76 @@ struct ChatPanel: View {
                     if let last { withAnimation { reader.scrollTo(last, anchor: .bottom) } }
                 }
             }
-            HStack {
-                TextField(L("Message"), text: $text, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(1...4)
-                    .onSubmit(send)
-                Button(action: send) {
-                    Image(systemName: "paperplane.fill")
-                }
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel(L("Send"))
-            }
-            .padding(10)
-            .background(.bar)
+            composer
         }
         .onAppear { model.engine.meetingChatOpen(open: true) }
         .onDisappear { model.engine.meetingChatOpen(open: false) }
+    }
+
+    /// On the phone a message sits in a bubble, the person's own in the accent, as in Messages.
+    @ViewBuilder
+    private func message(_ line: ChatLineView) -> some View {
+        #if os(iOS)
+        VStack(alignment: line.own ? .trailing : .leading, spacing: 3) {
+            Text(line.own ? line.time : L("%1$@, %2$@", line.name, line.time))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+            Text(line.text)
+                .textSelection(.enabled)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .foregroundStyle(line.own ? Color.white : Color.primary)
+                .background(line.own ? Color.action : Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .frame(maxWidth: 300, alignment: line.own ? .trailing : .leading)
+        #else
+        VStack(alignment: line.own ? .trailing : .leading, spacing: 2) {
+            Text(L("%1$@, %2$@", line.own ? L("You") : line.name, line.time)).font(.caption).foregroundStyle(.secondary)
+            Text(line.text).textSelection(.enabled)
+        }
+        #endif
+    }
+
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// On the phone a round field with the send arrow at its end, as in Messages.
+    @ViewBuilder
+    private var composer: some View {
+        #if os(iOS)
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(L("Message"), text: $text, axis: .vertical)
+                .lineLimit(1...4)
+                .onSubmit(send)
+                .padding(.leading, 14)
+                .padding(.vertical, 8)
+            Button(action: send) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(canSend ? Color.action : Color.secondary)
+            }
+            .disabled(!canSend)
+            .accessibilityLabel(L("Send"))
+            .padding(3)
+        }
+        .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        #else
+        HStack {
+            TextField(L("Message"), text: $text, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...4)
+                .onSubmit(send)
+            Button(action: send) {
+                Image(systemName: "paperplane.fill")
+            }
+            .disabled(!canSend)
+            .accessibilityLabel(L("Send"))
+        }
+        .padding(10)
+        .background(.bar)
+        #endif
     }
 
     private func send() {

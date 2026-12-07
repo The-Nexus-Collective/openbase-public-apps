@@ -1,4 +1,4 @@
-# OpenMeet for iPhone and iPad: SwiftUI on a Rust engine (engine/, with LiveKit's WebRTC for the
+# Meet for iPhone and iPad: SwiftUI on a Rust engine (engine/, with LiveKit's WebRTC for the
 # calls) on the OpenBase.one desktop SDK. `build.sh ios` and `build.sh ios-simulator` build the
 # engine, generate its Swift bindings into Built/, set the variables below and generate the Xcode
 # project with XcodeGen.
@@ -58,15 +58,15 @@ targets:
     info:
       path: OpenMeet/Info.plist
       properties:
-        CFBundleDisplayName: OpenMeet
+        CFBundleDisplayName: Meet
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, de, pl, nb]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: OpenMeet uses the camera so others in a meeting see you.
-        NSMicrophoneUsageDescription: OpenMeet uses the microphone so others in a meeting hear you.
+        NSCameraUsageDescription: Meet uses the camera so others in a meeting see you.
+        NSMicrophoneUsageDescription: Meet uses the microphone so others in a meeting hear you.
         UIBackgroundModes:
           - audio
           - remote-notification

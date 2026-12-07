@@ -21,7 +21,8 @@ struct MeetingRow: View {
             if row.live {
                 Button(L("Join")) { model.join(row.key) }
                     .buttonStyle(.borderedProminent)
-                    .tint(.green)
+                    .buttonBorderShape(.capsule)
+                    .tint(.action)
                     .controlSize(.small)
             }
         }
@@ -68,6 +69,8 @@ struct UpcomingRow: View {
                         .foregroundStyle(.tertiary)
                 }
             }
+            // In a button the levels would follow the accent; the row reads as text.
+            .foregroundStyle(Color.primary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -109,12 +112,14 @@ struct NewMeetingSheet: View {
                 Section {
                     Button { create(join: true) } label: { Label(L("Start now"), systemImage: "video.fill") }
                     Button { create(join: false) } label: { Label(L("Create for later"), systemImage: "link") }
+                } footer: {
+                    Text(L("You host it. Colleagues join with the link or the code."))
                 }
             }
             .navigationTitle(L("New meeting"))
             .inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
             }
             .onAppear { if workspace.isEmpty { workspace = model.shownWorkspace ?? model.workspaces.first?.id ?? "" } }
         }
@@ -158,7 +163,7 @@ struct JoinSheet: View {
             .navigationTitle(L("Join with a code"))
             .inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Join"), action: join).disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
                 }

@@ -1,8 +1,8 @@
-# OpenMeet for the Mac
+# Meet for the Mac
 
-OpenMeet's Mac program: SwiftUI (`macos/`) on the Rust engine the iPhone and iPad app runs on
+Meet's Mac program: SwiftUI (`macos/`) on the Rust engine the iPhone and iPad app runs on
 (`../ios/engine`, exposed through UniFFI, with the call in LiveKit's WebRTC as in OpenTeams). The
-engine talks to OpenMeet in every workspace of the account as the person, joins their meetings into
+engine talks to Meet in every workspace of the account as the person, joins their meetings into
 one list and runs the call; the program only draws what it computed.
 
 - **One code for both apps.** `macos/Sources/OpenMeet/Shared` is a link to `../ios/OpenMeet/Shared`:
@@ -33,7 +33,7 @@ one list and runs the call; the program only draws what it computed.
   runs it hands it over, otherwise the engine reads the keychain. Signing in goes through the
   system's sign-in sheet (`ASWebAuthenticationSession`), as on the phone.
 - **Only the Mac.** `desktop: { program: true, targets: ['macos-universal'] }`: on Windows and Linux
-  the launcher opens OpenMeet in its own window. A signed build has the hardened runtime, so
+  the launcher opens Meet in its own window. A signed build has the hardened runtime, so
   `packaging/macos/OpenMeet.entitlements` opens the camera and the microphone.
 
 ## Run it

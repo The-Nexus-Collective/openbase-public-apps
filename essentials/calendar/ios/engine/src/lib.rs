@@ -61,7 +61,7 @@ pub enum Topic {
     Jump,
     /// The guests' busy times the editor asked for.
     Availability,
-    /// A video meeting waits in `take_meeting` for OpenMeet.
+    /// A video meeting waits in `take_meeting` for Meet.
     Meeting,
     Prefs,
 }

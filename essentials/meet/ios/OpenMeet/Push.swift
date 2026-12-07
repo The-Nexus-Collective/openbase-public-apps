@@ -2,7 +2,7 @@ import UIKit
 import UserNotifications
 
 /// The device's push address for the engine, which registers it in every workspace of the
-/// account. Only OpenMeet's own notifications reach this app.
+/// account. Only Meet's own notifications reach this app.
 @MainActor
 final class Push {
     static let shared = Push()

@@ -1,10 +1,10 @@
-//! OpenMeet's engine for the iPhone and iPad app and the Mac program (`../../desktop`): the
+//! Meet's engine for the iPhone and iPad app and the Mac program (`../../desktop`): the
 //! account shared by every OpenBase.one app on the device, the meetings of every workspace the
 //! person belongs to in one list, getting in by a code, and the call itself, which runs in the app
 //! with the same room protocol as the browser and OpenTeams. The apps (SwiftUI) call the same
 //! [`Engine`] through UniFFI and only draw what it computed.
 //!
-//! The engine talks to OpenMeet in each workspace exactly as its screens in the browser do (its
+//! The engine talks to Meet in each workspace exactly as its screens in the browser do (its
 //! actions), as the person: what they may not see never reaches the phone. Only the phone joins
 //! the meetings of the workspaces into one list. With [`Config::demo`] it runs on sample
 //! meetings and a sample call instead, for previews and screenshots.

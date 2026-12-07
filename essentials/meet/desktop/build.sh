@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds OpenMeet for the Mac and writes its one package into <out-dir>, as OpenBase.one's desktop
+# Builds Meet for the Mac and writes its one package into <out-dir>, as OpenBase.one's desktop
 # build machines call it (openbase_guide("desktop")):
 #
 #   desktop/build.sh macos-universal <out-dir>
@@ -7,11 +7,11 @@
 # The Mac app draws in SwiftUI (macos/) on the Rust engine it shares with the iPhone and iPad app
 # (../ios/engine, exposed through UniFFI, with the call in LiveKit's WebRTC); the meeting, the
 # sheets and the call's stage are the iPhone app's own views (macos/Sources/OpenMeet/Shared links to
-# ../ios/OpenMeet/Shared). There is no Windows program: the launcher offers OpenMeet there, and on
+# ../ios/OpenMeet/Shared). There is no Windows program: the launcher offers Meet there, and on
 # Linux, in its own window.
 #
 # The machine sets OPENBASE_DESKTOP_*; without them (a build by hand in the OpenBase.one repository)
-# the names default to OpenMeet's and the version to 0.0.0, which never asks for updates.
+# the names default to Meet's and the version to 0.0.0, which never asks for updates.
 #
 # Needs: cargo, python3 (or $PYTHON), Xcode 16 (swift, lipo, hdiutil, iconutil, sips) and both
 # Rust targets (aarch64-apple-darwin, x86_64-apple-darwin).
@@ -30,14 +30,14 @@ export OPENBASE_DESKTOP_SDK="$sdk"
 target="${1:?target}"
 mkdir -p "${2:?out-dir}"
 out="$(cd "$2" && pwd)"
-stem="${OPENBASE_DESKTOP_STEM:-openmeet}"
-name="${OPENBASE_DESKTOP_NAME:-OpenMeet}"
+stem="${OPENBASE_DESKTOP_STEM:-meet}"
+name="${OPENBASE_DESKTOP_NAME:-Meet}"
 version="${OPENBASE_DESKTOP_VERSION:-0.0.0}"
-bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.openmeet}"
+bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.meet}"
 base="$stem-$version-$target"
 
 if [ "$target" != macos-universal ]; then
-  echo "OpenMeet has a program for macos-universal only, not $target" >&2
+  echo "Meet has a program for macos-universal only, not $target" >&2
   exit 2
 fi
 

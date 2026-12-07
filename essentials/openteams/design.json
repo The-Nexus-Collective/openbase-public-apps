@@ -1,5 +1,5 @@
 {
-  "summary": "Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search with filters, an activity view and notifications, with unread state per person. Thread replies can also be sent to the conversation, messages can be quoted, web addresses get a preview, and integrations of other services post into channels through a secret address. A meeting for a conversation comes from the workspace’s meeting app (OpenMeet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages. A workspace admin can bring a Slack workspace over from its export. Apps built for Slack work with it when an admin adds them from their manifest and approves their addresses: they call its Slack Web API with their bot token, get the events of the conversations they were added to, answer slash commands, put buttons, menus and forms into messages, and answer a person alone.",
+  "summary": "Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search with filters, an activity view and notifications, with unread state per person. Thread replies can also be sent to the conversation, messages can be quoted, web addresses get a preview, and integrations of other services post into channels through a secret address. A meeting for a conversation comes from the workspace’s meeting app (Meet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages. A workspace admin can bring a Slack workspace over from its export. Apps built for Slack work with it when an admin adds them from their manifest and approves their addresses: they call its Slack Web API with their bot token, get the events of the conversations they were added to, answer slash commands, put buttons, menus and forms into messages, and answer a person alone.",
   "collections": {
     "channels": {
       "label": "Channels and direct messages",
@@ -2039,7 +2039,7 @@
       "expect": "refused",
       "given": "a workspace without a meeting app",
       "when": "a member starts a meeting in a channel",
-      "then": "they are told to install OpenMeet"
+      "then": "they are told to install Meet"
     },
     {
       "id": "S15",

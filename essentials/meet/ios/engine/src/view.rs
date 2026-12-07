@@ -16,7 +16,7 @@ pub enum Phase {
 pub enum SpaceState {
     Loading,
     Ready,
-    /// OpenMeet is not installed there, or the person may not use it.
+    /// Meet is not installed there, or the person may not use it.
     Unavailable,
     /// The last load failed; what was kept still shows.
     Failed,
@@ -89,7 +89,7 @@ pub struct UpcomingView {
     pub all_day: bool,
     /// The meeting's row key when it is one of the person's meetings.
     pub meeting: Option<String>,
-    /// The code of an OpenMeet meeting the person has not joined yet.
+    /// The code of a Meet meeting the person has not joined yet.
     pub code: Option<String>,
     /// Another video link, opened outside.
     pub url: Option<String>,
