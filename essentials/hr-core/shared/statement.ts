@@ -1,4 +1,4 @@
-import { addDays, addMonths } from './dates'
+import { addDays, addMonths, weekday } from './dates'
 import { contractKindOf } from './exits'
 
 /** The items of the written statement of the essential terms in the order of § 2 (1) NachwG, as far as HR Core states them. */
@@ -70,4 +70,48 @@ export function plNoticeOf(e: Employment, sameEmployer: readonly Employment[], o
   const end = e.exitDate ?? e.contractEndDate ?? null
   const upcoming = [...steps].reverse().find(([, at]) => at > day && (!end || at <= end))
   return { period, basis: 'art. 36 § 1 KP', next: upcoming ? { period: upcoming[0], from: upcoming[1] } : null }
+}
+
+const PL_NOTICE_LENGTHS: Record<PlNoticePeriod, { n: number; unit: 'workingDays' | 'weeks' | 'months' }> = {
+  'days-3': { n: 3, unit: 'workingDays' },
+  'week-1': { n: 1, unit: 'weeks' },
+  'weeks-2': { n: 2, unit: 'weeks' },
+  'month-1': { n: 1, unit: 'months' },
+  'months-3': { n: 3, unit: 'months' },
+}
+
+/**
+ * The last day of a Polish notice received on `received` (art. 30 § 2¹ KP):
+ * weeks counted whole from the Sunday after it and ending on a Saturday,
+ * months from the first of the next month and ending on a month's last day,
+ * working days Monday to Friday (public holidays are not taken off). The
+ * same counting as Offboarding's PL pack.
+ */
+export function plNoticeEnd(received: string, period: PlNoticePeriod): string {
+  const { n, unit } = PL_NOTICE_LENGTHS[period]
+  if (unit === 'weeks') {
+    const day = weekday(received)
+    return addDays(received, (day === 0 ? 7 : 7 - day) + 7 * n - 1)
+  }
+  if (unit === 'months') return addDays(addMonths(addMonths(`${received.slice(0, 7)}-01`, 1), n), -1)
+  let d = received
+  for (let left = n; left > 0; ) {
+    d = addDays(d, 1)
+    if (weekday(d) >= 1 && weekday(d) <= 5) left--
+  }
+  return d
+}
+
+/**
+ * The notice an employer or employee gives on `received` in Poland: the
+ * period that day (`plNoticeOf`), or the longer one when the employment
+ * reaches its threshold before the shorter notice ends, and its last day.
+ * A hint for HR; a contract or a collective agreement may give more.
+ */
+export function plNoticeGiven(e: Employment, sameEmployer: readonly Employment[], received: string): { period: PlNoticePeriod; basis: PlNotice['basis']; end: string } {
+  // The exit being recorded must not cut off a threshold the notice still reaches.
+  const notice = plNoticeOf({ ...e, exitDate: null }, sameEmployer, received)
+  const shorter = plNoticeEnd(received, notice.period)
+  const period = notice.next && notice.next.from <= shorter ? notice.next.period : notice.period
+  return { period, basis: notice.basis, end: plNoticeEnd(received, period) }
 }

@@ -5,6 +5,7 @@ import { orgTree } from '../shared/org-tree'
 import { retentionOf } from '../shared/retention'
 import { statutoryLeaveOf } from '../shared/hr'
 import { dueReminders, earliestEnd, fixedTermExit, fixedTermWarnings, overlap, probationOutcome, yearsBetween } from '../shared/exits'
+import { plNoticeEnd, plNoticeGiven } from '../shared/statement'
 import { companyDayOn, companyDaysIn, fallsOn, sameCompanyDay } from '../shared/company-days'
 
 describe('states follow the dates', () => {
@@ -171,6 +172,21 @@ describe('exits, fixed terms and probation', () => {
     expect(earliestEnd({ tenureFrom: '2016-01-01', received: '2026-01-31', by: 'employer' })).toBe('2026-05-31')
     expect(earliestEnd({ tenureFrom: '2000-01-01', received: '2026-01-31', by: 'employer' })).toBe('2026-08-31')
     expect(yearsBetween('2016-02-01', '2026-01-31')).toBe(9)
+  })
+
+  it('[S272] for a Polish legal entity the earliest end follows art. 30 § 2¹, 34 and 36 KP: weeks end on a Saturday, months on a month’s last day, and a threshold reached during the notice gives the longer period', () => {
+    expect(plNoticeEnd('2026-03-04', 'weeks-2')).toBe('2026-03-21')
+    expect(plNoticeEnd('2026-03-07', 'weeks-2')).toBe('2026-03-21')
+    expect(plNoticeEnd('2026-03-08', 'week-1')).toBe('2026-03-21')
+    expect(plNoticeEnd('2026-01-10', 'month-1')).toBe('2026-02-28')
+    expect(plNoticeEnd('2026-01-31', 'months-3')).toBe('2026-04-30')
+    expect(plNoticeEnd('2026-03-05', 'days-3')).toBe('2026-03-10')
+    const e = { id: 'e', startDate: '2025-09-01' }
+    expect(plNoticeGiven(e, [e], '2026-01-05')).toEqual({ period: 'weeks-2', basis: 'art. 36 § 1 KP', end: '2026-01-24' })
+    expect(plNoticeGiven(e, [e], '2026-02-20')).toEqual({ period: 'month-1', basis: 'art. 36 § 1 KP', end: '2026-03-31' })
+    // The exit already recorded does not cut off the threshold the notice reaches.
+    expect(plNoticeGiven({ ...e, exitDate: '2026-03-07' }, [e], '2026-02-20').period).toBe('month-1')
+    expect(plNoticeGiven({ id: 't', startDate: '2026-01-01', contractKind: 'trial', contractEndDate: '2026-03-31' }, [], '2026-02-02')).toEqual({ period: 'weeks-2', basis: 'art. 34 KP', end: '2026-02-21' })
   })
 
   it('[S41] reminds eight and two weeks before a fixed term ends and four weeks before probation ends, never both contract reminders at once', () => {

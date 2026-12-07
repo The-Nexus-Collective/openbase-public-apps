@@ -58,7 +58,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: updateEmployment, employments.contractExtensions
 - **R26** Probation is passed once it is over without an exit inside it, and ended when the employment ends on or before its last day. HR may correct the outcome.
   - Enforced by: endEmployment, updateEmployment, employments.probationOutcome
-- **R27** A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end under § 622 BGB as a hint. An employment names its kind of contract (open-ended, fixed-term, or Poland’s trial contract), and other apps read the fixed-term contracts with one employer as art. 25¹ KP counts them (each extension another, trial contracts not) and their total days; the limits are the packs’.
+- **R27** A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end as a hint: under § 622 BGB for a German legal entity, under art. 34 and 36 KP for a Polish one (the time with the employer, earlier employments included; weeks end on a Saturday, months on a month’s last day, a threshold reached during the notice gives the longer period). An employment names its kind of contract (open-ended, fixed-term, or Poland’s trial contract), and other apps read the fixed-term contracts with one employer as art. 25¹ KP counts them (each extension another, trial contracts not) and their total days; the limits are the packs’.
   - Enforced by: hire, updateEmployment, employments.fixedTermWithReason, fixedTermsFor, employments.contractKind
 - **R28** FTE is the weekly hours of a working-time entry against the full-time week that applied when it was set: the location's, else the legal entity's, else 40.
   - Enforced by: setWorkingTime, hire, workingTimes.fte, legalEntities.fullTimeHours, locations.fullTimeHours
@@ -1930,6 +1930,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given The same person before and after, a member and an app
 - When HR tries without a private email and again once the account is linked, the member and the app try
 - Then All are refused
+
+### S272 (R27)
+
+- Given Notices received on different weekdays and days of the month at a Polish legal entity, one shortly before six months of employment, one under a trial contract
+- When HR records the exit
+- Then the earliest end shown follows art. 30 § 2¹, 34 and 36 KP: two weeks end on a Saturday, a month on a month’s last day, three working days count Monday to Friday, and the month applies when six months are reached during the two weeks
+- Covers: endEmployment
 
 ## Shared data
 

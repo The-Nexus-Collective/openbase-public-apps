@@ -31,6 +31,7 @@ import {
 import app from '../../openbase.app'
 import { asksLeaveSeniority, showsStatutoryLeave } from '../../shared/countries'
 import { CONTRACT_KINDS, contractKindOf, EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType, PL_EXIT_BASIS, PL_EXIT_MODES, PL_MODE_OF_EXIT, type PlExitMode } from '../../shared/exits'
+import { plNoticeGiven } from '../../shared/statement'
 import { nationalIdTypesFor, type NationalIdType } from '../../shared/national-ids'
 import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
@@ -159,7 +160,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
       {running ? (
         <>
           <AssignDialog open={dialog === 'assign'} employment={running} onClose={() => setDialog(null)} />
-          <ExitDialog open={dialog === 'exit'} employment={running} onClose={() => setDialog(null)} />
+          <ExitDialog open={dialog === 'exit'} employment={running} sameEmployer={data.employments.filter((e) => e.legalEntity === running.legalEntity)} onClose={() => setDialog(null)} />
           <WorkingTimeDialog open={dialog === 'time'} employment={running} onClose={() => setDialog(null)} />
         </>
       ) : null}
@@ -405,7 +406,7 @@ function EmploymentsView({ data, onNew }: { data: Overview; onNew: () => void })
           />
         ))}
       </List>
-      <EmploymentPanel employment={chosen} hr={data.hr} onClose={() => setOpen(null)} />
+      <EmploymentPanel employment={chosen} sameEmployer={chosen ? data.employments.filter((x) => x.legalEntity === chosen.legalEntity) : []} hr={data.hr} onClose={() => setOpen(null)} />
     </Stack>
   )
 }
@@ -519,7 +520,7 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
   )
 }
 
-function EmploymentPanel({ employment: e, hr, onClose }: { employment: EmploymentView | null; hr: boolean; onClose: () => void }) {
+function EmploymentPanel({ employment: e, sameEmployer, hr, onClose }: { employment: EmploymentView | null; sameEmployer: readonly EmploymentView[]; hr: boolean; onClose: () => void }) {
   const { t, locale } = useT()
   const [exiting, setExiting] = useState(false)
   const editable = hr && e !== null && e.hr && e.state !== 'left'
@@ -545,7 +546,7 @@ function EmploymentPanel({ employment: e, hr, onClose }: { employment: Employmen
             <Property label={t('location')} value={e.locationName ?? ''} readOnly />
             <Property label={t('costCenter')} value={costCenterText(e, locale)} readOnly />
           </Properties>
-          {editable && e.exits ? <ExitDialog open={exiting} employment={e} onClose={() => setExiting(false)} /> : null}
+          {editable && e.exits ? <ExitDialog open={exiting} employment={e} sameEmployer={sameEmployer} onClose={() => setExiting(false)} /> : null}
         </Stack>
       ) : null}
     </Dialog>
@@ -667,7 +668,7 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
   )
 }
 
-function ExitDialog({ open, employment, onClose }: { open: boolean; employment: EmploymentView; onClose: () => void }) {
+function ExitDialog({ open, employment, sameEmployer, onClose }: { open: boolean; employment: EmploymentView; sameEmployer: readonly EmploymentView[]; onClose: () => void }) {
   const { t, locale } = useT()
   const end = useAction(app, 'endEmployment')
   const polish = employment.legalEntityCountry === 'PL'
@@ -692,10 +693,13 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
   const set = (k: 'exitDate' | 'exitType' | 'lastWorkingDay' | 'noticeReceivedOn' | 'exitReason' | 'exitLegalBasis') => (v: string) => setForm((f) => ({ ...f, [k]: v }))
   // A Polish exit proposes the mode from the type, and the basis from the mode, until HR changes them.
   const mode = (form.exitMode || (form.exitType ? PL_MODE_OF_EXIT[form.exitType as ExitType] : null) || '') as PlExitMode | ''
+  // The earliest end follows the law of the legal entity: art. 34 and 36 KP in Poland, § 622 BGB in Germany, none elsewhere.
+  const german = !employment.legalEntityCountry || employment.legalEntityCountry === 'DE'
   const by = form.exitType === 'dismissal' ? 'employer' : form.exitType === 'resignation' ? 'employee' : null
-  const hint = by && form.noticeReceivedOn
+  const hint = german && by && form.noticeReceivedOn
     ? earliestEnd({ received: form.noticeReceivedOn, by, tenureFrom: employment.seniorityDate ?? employment.startDate, probationEndDate: employment.probationEndDate ?? null })
     : null
+  const plNotice = polish && form.noticeReceivedOn && (mode === 'notice-by-employer' || mode === 'notice-by-employee') ? plNoticeGiven(employment, sameEmployer, form.noticeReceivedOn) : null
   async function submit() {
     const ok = await attempt(() =>
       end.run({
@@ -735,6 +739,11 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
           {hint ? (
             <Banner tone={form.exitDate && form.exitDate < hint ? 'warning' : 'info'} title={t('earliestEnd', { date: formatDate(hint, locale) })}>
               {t('earliestEndHint')}
+            </Banner>
+          ) : null}
+          {plNotice ? (
+            <Banner tone={form.exitDate && form.exitDate < plNotice.end ? 'warning' : 'info'} title={t('earliestEndKp', { date: formatDate(plNotice.end, locale), period: t(`st_period_${plNotice.period}`), basis: plNotice.basis })}>
+              {t('earliestEndHintKp')}
             </Banner>
           ) : null}
           <TextField label={t('lastWorkingDay')} type="date" value={form.lastWorkingDay} min={employment.startDate} max={form.exitDate || undefined} description={t('lastWorkingDayHint')} onChange={set('lastWorkingDay')} />

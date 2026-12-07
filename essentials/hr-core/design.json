@@ -4752,7 +4752,7 @@
     },
     {
       "id": "R27",
-      "text": "A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end under § 622 BGB as a hint. An employment names its kind of contract (open-ended, fixed-term, or Poland’s trial contract), and other apps read the fixed-term contracts with one employer as art. 25¹ KP counts them (each extension another, trial contracts not) and their total days; the limits are the packs’.",
+      "text": "A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end as a hint: under § 622 BGB for a German legal entity, under art. 34 and 36 KP for a Polish one (the time with the employer, earlier employments included; weeks end on a Saturday, months on a month’s last day, a threshold reached during the notice gives the longer period). An employment names its kind of contract (open-ended, fixed-term, or Poland’s trial contract), and other apps read the fixed-term contracts with one employer as art. 25¹ KP counts them (each extension another, trial contracts not) and their total days; the limits are the packs’.",
       "enforcedBy": [
         "hire",
         "updateEmployment",
@@ -8270,6 +8270,16 @@
       "when": "HR tries without a private email and again once the account is linked, the member and the app try",
       "then": "All are refused",
       "covers": []
+    },
+    {
+      "id": "S272",
+      "rule": "R27",
+      "given": "Notices received on different weekdays and days of the month at a Polish legal entity, one shortly before six months of employment, one under a trial contract",
+      "when": "HR records the exit",
+      "then": "the earliest end shown follows art. 30 § 2¹, 34 and 36 KP: two weeks end on a Saturday, a month on a month’s last day, three working days count Monday to Friday, and the month applies when six months are reached during the two weeks",
+      "covers": [
+        "endEmployment"
+      ]
     }
   ],
   "answers": {},
