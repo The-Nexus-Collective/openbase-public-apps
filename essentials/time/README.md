@@ -98,9 +98,11 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   `withdrawEntry` and `listEntries` are API actions (`api: true`) for
   terminals and other programs, run as the key's person. A person's
   timesheet over a span exports as CSV (`exportTimesheet`) for an
-  inspection or at their request; for the flag `minimum-wage-records`
-  (MiLoG § 17) a planned day still without time on the sixth day reminds
-  the person. `workingTimeRules` gives documents an employment's break,
+  inspection or at their request. Whoever must record under MiLoG § 17
+  (Payroll data's `payroll-facts@1` `minimumWageRecords`: mini and
+  short-term jobs, the § 2a sector, less the MiLoDokV pay exception; or
+  HR's flag `minimum-wage-records` as the override) is reminded of a
+  planned day still without time on the sixth day. `workingTimeRules` gives documents an employment's break,
   rest and overtime rules (G15).
 - **What is recorded** (`/about`, G11, G12): what is recorded, who sees
   what, how long it is kept, and per legal entity its rules, live presence,

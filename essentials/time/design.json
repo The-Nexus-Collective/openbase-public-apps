@@ -2151,7 +2151,7 @@
     },
     {
       "id": "R50",
-      "text": "A person must record time under MiLoG § 17 when HR flags them or Payroll data says their employment is a mini or short-term job (payroll-facts@1); without Payroll data's answer the flag alone decides. Such a person is reminded of a planned workday six days back still without time.",
+      "text": "A person must record time under MiLoG § 17 when HR flags them or Payroll data says records are required (payroll-facts@1): a mini or short-term job, or a legal entity in a § 2a SchwarzArbG sector, unless the MiLoDokV pay exception applies; without Payroll data's answer the flag alone decides, and the flag overrides a no. Such a person is reminded of a planned workday six days back still without time.",
       "enforcedBy": [
         "flags.access"
       ]
@@ -3502,6 +3502,15 @@
       "given": "an app HR named to ask the working-time values",
       "when": "it asks which month closed for payroll",
       "then": "it is refused: the values let it read nothing else"
+    },
+    {
+      "id": "S123",
+      "rule": "R50",
+      "covers": [],
+      "expect": "allowed",
+      "given": "Payroll data answers for a legal entity in a § 2a sector, once for pay below and once above the MiLoDokV threshold",
+      "when": "Time asks whether records are required",
+      "then": "they are required below the threshold and not above it; another employment that needs them still counts"
     }
   ],
   "answers": {},

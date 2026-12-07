@@ -4,8 +4,11 @@ export type PayrollFacts = {
 }
 
 /**
- * Whether Payroll data says MiLoG § 17 records are required for any of the employments on a day: a mini or
- * short-term job (T7, G9). False where it does not answer, does not know or refuses: HR's flag decides then.
+ * Whether Payroll data says MiLoG § 17 records are required for any of the employments on a day (T7, G9):
+ * a mini or short-term job, or a legal entity in a § 2a SchwarzArbG sector, unless the MiLoDokV pay exception
+ * applies (`above-threshold`, `above-threshold-year`); pay it cannot read counts as required. False where it
+ * does not answer, does not know or refuses: HR's flag decides then. HR's flag also overrides a `false`, e.g.
+ * for a month without pay or a case Payroll data does not see.
  */
 export async function recordsRequired(formats: PayrollFacts, employments: readonly string[], on: string): Promise<boolean> {
   for (const employment of employments) {

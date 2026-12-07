@@ -17,4 +17,11 @@ describe('minimum-wage records from Payroll data (T7)', () => {
     expect(await recordsRequired(answering({ a: 'refuse' }), ['a'], '2026-11-02')).toBe(false)
     expect(await recordsRequired(answering({}), ['a'], '2026-11-02')).toBe(false)
   })
+
+  it('[S123] a legal entity in a § 2a sector needs records, unless the pay is above the MiLoDokV threshold', async () => {
+    expect(await recordsRequired(answering({ a: { known: true, required: true, reason: 'sector' } }), ['a'], '2026-11-02')).toBe(true)
+    expect(await recordsRequired(answering({ a: { known: true, required: false, reason: 'above-threshold' } }), ['a'], '2026-11-02')).toBe(false)
+    expect(await recordsRequired(answering({ a: { known: true, required: false, reason: 'above-threshold-year' }, b: { known: true, required: true, reason: 'short-term' } }), ['a', 'b'], '2026-11-02')).toBe(true)
+    expect(await recordsRequired(answering({ a: { known: true, required: false, reason: 'none' } }), ['a'], '2026-11-02')).toBe(false)
+  })
 })

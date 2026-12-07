@@ -104,7 +104,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: timesheetDays, exportTimesheet, collectPdf
 - **R49** Each employment's month is held for payroll as time-month@1 (T15): open while people change it, closed with its hours on the close day (target, worked, absent, overtime change and balance, paid out with factor, time off in lieu, hours per premium window, Polish overtime by 50 and 100 %, Sunday and holiday hours without a day off, the settlement norm), emptied when HR reopens it. Only HR reads it: Time admins, Time payroll, HR for the legal entity, and the apps HR names, never the person or their manager there and no app by default. HR and a named app ask which month of a legal entity closed last (P8).
   - Enforced by: payrollMonths.access, payrollMonths.lifecycle, allowMonthReader, closedThrough
-- **R50** A person must record time under MiLoG § 17 when HR flags them or Payroll data says their employment is a mini or short-term job (payroll-facts@1); without Payroll data's answer the flag alone decides. Such a person is reminded of a planned workday six days back still without time.
+- **R50** A person must record time under MiLoG § 17 when HR flags them or Payroll data says records are required (payroll-facts@1): a mini or short-term job, or a legal entity in a § 2a SchwarzArbG sector, unless the MiLoDokV pay exception applies; without Payroll data's answer the flag alone decides, and the flag overrides a no. Such a person is reminded of a planned workday six days back still without time.
   - Enforced by: flags.access
 - **R51** A legal entity's working-time values are held for other papers as time-settings@1: its night window and, in Poland, its settlement period with the span holding the day, or in Germany the weeks hours average over, as Time counts with them on that day. Each says where it comes from: the law, Time's default while the company set none, or the company's setting from its day with the agreement it rests on. Only HR asks: Time admins, Time setup, Time payroll, HR for the legal entity, and the apps HR names for it, never the person or their manager and no app by default. Naming an app for these values lets it read nothing else.
   - Enforced by: legalEntityValues, allowSettingsReader
@@ -945,6 +945,12 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When it asks which month closed for payroll
 - Then it is refused: the values let it read nothing else
 - Covers: closedThrough
+
+### S123 (R50)
+
+- Given Payroll data answers for a legal entity in a § 2a sector, once for pay below and once above the MiLoDokV threshold
+- When Time asks whether records are required
+- Then they are required below the threshold and not above it; another employment that needs them still counts
 
 ## Shared data
 
