@@ -66,7 +66,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, assign, saveTeam, saveCostCenter, saveJobTitle
 - **R31** A dotted-line manager sees the person like the line manager, but not the people below them, and approves nothing by default. Teams can be departments or teams.
   - Enforced by: assign, hire, employees.managers
-- **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement (§ 2 NachwG) from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone; what HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.
+- **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity the information on the terms of employment (art. 29 § 3 KP) with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.
   - Enforced by: hire, updateEmployment, essentialTerms, legalEntities.statementTerms
 - **R33** Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out. Gender leaves HR Core only as counts per group (company, team, location, legal entity, relationship) counted once a day as the app: a count below the workspace’s minimum group size (default 5, the usual small-cell threshold of statistics offices; HR of the workspace sets 3 to 50), every count of a group of one gender, and any count the headcount or the company’s count would give away stay empty. Pay by gender (mean, median, gap) only where every gender paid reaches it, read by whoever may read every pay counted (gender-figures@1).
   - Enforced by: savePersonalDetails, personalDetails.access, personalDetails.disabilityDegree, saveFigureSettings, genderFigures.access, figureSettings.access
@@ -1910,6 +1910,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given The same job title and legal entity, a member and an app HR does not let read people
 - When HR saves 21 check-ups and a link that is not https, the member saves a job title, and the app asks the job facts
 - Then All are refused
+
+### S271 (R32)
+
+- Given A Polish legal entity with further terms, a person employed there before for two and a half years and again from a later day part time, and a trial contract of three months
+- When HR reads the statement of terms of each employment and writes the document in Polish
+- Then It follows art. 29 § 3 KP: the norm of 8 and 40 hours, the part of full time, pay at least monthly, leave, a notice period of one month rising to three months on the day three years of service are reached, and two weeks for the trial contract; start, place and probation are left to the contract
+- Covers: essentialTerms
 
 ### S259 (R105)
 

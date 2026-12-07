@@ -2,15 +2,19 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { inEffect } from '../shared/dates'
-import { STATEMENT_ITEMS, type StatementItem } from '../shared/statement'
+import { contractKindOf } from '../shared/exits'
+import { FORM_ITEMS, PL_NORM, plNoticeOf, statementFormOf, type StatementItem } from '../shared/statement'
 import { forbidden, hrOf, hrScope, listAll, notFound, today, type Ctx, type Rec } from './model'
 
 /**
  * The written statement of the essential terms of an employment (§ 2 NachwG,
- * Q25). HR Core holds the data that changes per person; what is the same for
- * everyone of a legal entity (when pay is paid, breaks, overtime, training,
- * pension provider, notice procedure) is its `statementTerms` text. HR Core
- * answers item by item and names what it lacks; the page writes the document.
+ * Q25), or for a Polish legal entity the information on the terms of
+ * employment (art. 29 § 3 KP, OP17). HR Core holds the data that changes per
+ * person; what is the same for everyone of a legal entity (when pay is paid,
+ * breaks, overtime, training, pension provider, notice procedure; in Poland
+ * also night time, how attendance is confirmed and absences justified) is its
+ * `statementTerms` text. HR Core answers item by item and names what it lacks;
+ * the page writes the document.
  */
 
 type Address = { street: string | null; postalCode: string | null; city: string | null; country: string | null }
@@ -39,7 +43,7 @@ export const essentialTerms = defineAction(
   {
     title: 'Statement of the essential terms',
     description:
-      'What HR Core holds for the written statement of the essential terms of an employment (§ 2 NachwG), on a day (default: the start, or today once it started): employer and employee with their addresses, start, end of a fixed term, place of work, job title and description, probation, base pay and its components (with the pay right), working time, leave days, the collective agreement, and the legal entity’s further terms. `missing` names the items HR Core lacks (or the caller may not read) for a complete statement. HR of the employment only.',
+      'What HR Core holds for the written statement of the essential terms of an employment on a day (default: the start, or today once it started): employer and employee with their addresses, start, end of a fixed term, place of work, job title and description, probation, base pay and its components (with the pay right), working time, leave days, the collective agreement, and the legal entity’s further terms. `form` is nachwg (§ 2 NachwG) or, for a Polish legal entity, kp: the information on the terms of employment (art. 29 § 3 KP) with the working-time norm and the part of full time (`norm`) and the notice period (`notice`, art. 34 or 36 § 1 KP, counting earlier employments with the same employer). `missing` names the items of that form HR Core lacks (or the caller may not read). HR of the employment only.',
     effect: 'read',
     input: {
       employment: f.ref('employments', { required: true, label: 'Employment' }),
@@ -66,6 +70,10 @@ export const essentialTerms = defineAction(
     const employerAddress: Address | null = entity ? { street: entity.street ?? null, postalCode: entity.postalCode ?? null, city: entity.city ?? null, country: entity.country ?? null } : null
     const place: Address | null = location ? { street: location.street ?? null, postalCode: location.postalCode ?? null, city: location.city ?? null, country: location.country ?? null } : null
     const furtherTerms = entity?.statementTerms?.trim() || null
+    const form = statementFormOf(entity?.country)
+    const fullTime = entity?.fullTimeHours ?? PL_NORM.weeklyHours
+    const norm = form === 'kp' ? { dailyHours: PL_NORM.dailyHours, weeklyHours: PL_NORM.weeklyHours, share: time?.weeklyHours ? Math.round((time.weeklyHours / fullTime) * 1000) / 1000 : null } : null
+    const notice = form === 'kp' ? plNoticeOf(e, (await listAll(ctx, 'employments', { employee: e.employee, legalEntity: e.legalEntity })) as Rec<'employments'>[], day) : null
     const gaps: Record<StatementItem, boolean> = {
       employer: !entity || !has(employerAddress),
       employee: !has(employeeAddress),
@@ -79,13 +87,16 @@ export const essentialTerms = defineAction(
       leave: !time?.leaveEntitlement,
       collectiveAgreement: false,
       furtherTerms: !furtherTerms,
+      notice: false,
     }
     return {
       on: day,
+      form,
       employer: { name: entity?.name ?? null, legalForm: entity?.legalForm ?? null, registerNumber: entity?.registerNumber ?? null, address: has(employerAddress) ? employerAddress : null },
       employee: { name: `${person.firstName} ${person.lastName}`, address: employeeAddress, personnelNumber: e.personnelNumber ?? null },
       startDate: e.startDate,
       contractEndDate: e.contractEndDate ?? null,
+      contractKind: contractKindOf(e),
       place: location ? { name: location.name, address: has(place) ? place : null } : null,
       workMode: e.workMode ?? null,
       jobTitle: e.jobTitle ?? null,
@@ -104,7 +115,9 @@ export const essentialTerms = defineAction(
       leaveDays: time?.leaveEntitlement ?? null,
       collectiveAgreement: e.collectiveAgreement ?? null,
       furtherTerms,
-      missing: STATEMENT_ITEMS.filter((k) => gaps[k]),
+      norm,
+      notice,
+      missing: FORM_ITEMS[form].filter((k) => gaps[k]),
     }
   },
 )

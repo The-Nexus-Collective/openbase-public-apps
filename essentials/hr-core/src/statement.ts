@@ -1,4 +1,4 @@
-import type { StatementItem } from '../shared/statement'
+import { FORM_ITEMS, type PlNotice, type StatementForm, type StatementItem } from '../shared/statement'
 import type { Recurrence } from '../shared/pay'
 import { formatDate, formatHours, formatMoney } from './hr'
 import type { T } from './i18n'
@@ -9,10 +9,12 @@ type Address = { street: string | null; postalCode: string | null; city: string 
 /** What `essentialTerms` answers. */
 export type Statement = {
   on: string
+  form: StatementForm
   employer: { name: string | null; legalForm: string | null; registerNumber: string | null; address: Address | null }
   employee: { name: string; address: Address | null; personnelNumber: string | null }
   startDate: string
   contractEndDate: string | null
+  contractKind: 'indefinite' | 'fixed-term' | 'trial'
   place: { name: string; address: Address | null } | null
   workMode: 'office' | 'hybrid' | 'remote' | null
   jobTitle: string | null
@@ -26,6 +28,8 @@ export type Statement = {
   leaveDays: number | null
   collectiveAgreement: string | null
   furtherTerms: string | null
+  norm: { dailyHours: number; weeklyHours: number; share: number | null } | null
+  notice: PlNotice | null
   missing: StatementItem[]
 }
 
@@ -39,7 +43,11 @@ function weekdays(locale: string): string[] {
   return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2024, 0, 1 + i))))
 }
 
-/** The statement item by item, in the order of § 2 (1) NachwG, in the viewer's language. */
+/** The document's title and the law it follows, by its form. */
+export const statementTitle = (s: Pick<Statement, 'form'>, t: T) => (s.form === 'kp' ? t('st_title_kp') : t('st_title'))
+const statementLaw = (s: Pick<Statement, 'form'>, t: T) => (s.form === 'kp' ? t('st_law_kp') : t('st_law'))
+
+/** The statement item by item, in the order of its law (§ 2 (1) NachwG or art. 29 § 3 KP), in the viewer's language. */
 export function statementSections(s: Statement, t: T, locale: string): Section[] {
   const date = (d: string) => formatDate(d, locale)
   const pay = s.pay?.base
@@ -67,6 +75,7 @@ export function statementSections(s: Statement, t: T, locale: string): Section[]
           const when = c.recurrence === 'once' ? date(c.validFrom) : [t(`pay_recurrence_${c.recurrence}`), c.validTo ? t('untilDate', { date: date(c.validTo) }) : null].filter(Boolean).join(' ')
           return `${what}: ${formatMoney(c.amount, locale)}, ${when}`
         }),
+        s.form === 'kp' ? t('st_payMonthlyKp') : '',
       ],
     },
     {
@@ -74,6 +83,7 @@ export function statementSections(s: Statement, t: T, locale: string): Section[]
       label: t('st_workingTime'),
       lines: time
         ? [
+            ...(s.norm ? [t('st_normKp', { daily: formatHours(s.norm.dailyHours, locale), weekly: formatHours(s.norm.weeklyHours, locale) }), s.norm.share ? t('st_shareKp', { share: formatHours(s.norm.share, locale) }) : ''] : []),
             t('st_hoursAWeek', { hours: formatHours(time.weeklyHours, locale), days: formatHours(time.daysPerWeek, locale) }),
             t(`kind_${time.kind}`),
             time.kind === 'fixed' && time.weeks === 1 ? time.hours.map((h, i) => (h ? `${names[i]} ${formatHours(h, locale)}` : null)).filter(Boolean).join(', ') : '',
@@ -81,16 +91,29 @@ export function statementSections(s: Statement, t: T, locale: string): Section[]
         : [],
     },
     { item: 'leave', label: t('st_leave'), lines: s.leaveDays ? [t('st_leaveDays', { n: s.leaveDays })] : [] },
+    {
+      item: 'notice',
+      label: t('st_notice'),
+      lines: s.notice
+        ? [
+            t('st_noticeIs', { period: t(`st_period_${s.notice.period}`), basis: s.notice.basis }),
+            s.notice.next ? t('st_noticeRises', { period: t(`st_period_${s.notice.next.period}`), date: date(s.notice.next.from) }) : '',
+          ]
+        : [],
+    },
     { item: 'collectiveAgreement', label: t('st_collective'), lines: [s.collectiveAgreement ?? t('st_noCollective')] },
     { item: 'furtherTerms', label: t('st_further'), lines: s.furtherTerms ? s.furtherTerms.split(/\r?\n/) : [] },
-  ].map((x) => ({ ...x, item: x.item as StatementItem, lines: x.lines.filter((l) => l.trim()) }))
+  ]
+    .map((x) => ({ ...x, item: x.item as StatementItem, lines: x.lines.filter((l) => l.trim()) }))
+    .filter((x) => FORM_ITEMS[s.form].includes(x.item))
+    .sort((a, b) => FORM_ITEMS[s.form].indexOf(a.item) - FORM_ITEMS[s.form].indexOf(b.item))
 }
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 /** The statement as a page of its own, to print, keep or file: HTML, so it opens in every browser and prints as it is. */
 export function statementHtml(s: Statement, t: T, locale: string): string {
-  const title = t('st_title')
+  const title = statementTitle(s, t)
   const rows = statementSections(s, t, locale)
     .map((x) => `<section><h2>${escape(x.label)}</h2>${x.lines.length ? x.lines.map((l) => `<p>${escape(l)}</p>`).join('') : '<p>—</p>'}</section>`)
     .join('\n')
@@ -109,7 +132,7 @@ h1{font-size:1.4rem;margin:0 0 .25rem}h2{font-size:1rem;margin:1.25rem 0 .25rem}
 </head>
 <body>
 <h1>${escape(title)}</h1>
-<p class="muted">${escape(t('st_law'))} · ${escape(t('st_asOf', { date: formatDate(s.on, locale) }))}</p>
+<p class="muted">${escape(statementLaw(s, t))} · ${escape(t('st_asOf', { date: formatDate(s.on, locale) }))}</p>
 ${rows}
 <div class="signatures"><div>${escape(t('st_signEmployer'))}</div><div>${escape(t('st_signReceived'))}</div></div>
 </body>

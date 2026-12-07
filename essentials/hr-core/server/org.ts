@@ -273,7 +273,7 @@ export const saveLegalEntity = defineAction(
       monitoringTerms: f.text({ maxLength: 10000, label: 'Information on monitoring', description: 'What new hires are told about it.' }),
       postings: f.enums(POSTINGS, { label: 'Statutory postings', description: 'Germany: agg, arbzg, muschg and/or jarbschg; null: HR decides.' }),
       postingsUrl: f.string({ maxLength: 500, label: 'Where the postings are', description: 'An https link, e.g. on the intranet.' }),
-      statementTerms: f.text({ maxLength: 10000, label: 'Further terms of the written statement', description: 'The text the statement of the essential terms (essentialTerms) adds for everyone employed here: when and how pay is paid, breaks and rest periods, overtime, training, pension provider, notice procedure, works agreements.' }),
+      statementTerms: f.text({ maxLength: 10000, label: 'Further terms of the written statement', description: 'The text the statement of terms (essentialTerms) adds for everyone employed here, e.g. pay date, breaks, overtime, training, notice procedure; in Poland also rest, shifts, ZUS, the settlement period, night time, attendance and absences.' }),
     },
   },
   async (input, ctx) => {

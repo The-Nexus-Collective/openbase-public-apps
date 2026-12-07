@@ -134,7 +134,8 @@ export const legalEntities = defineCollection({
     statementTerms: f.text({
       maxLength: 10000,
       label: 'Further terms of the written statement',
-      description: 'What the statement of essential terms (§ 2 NachwG) adds for everyone employed here: pay date and manner, breaks, shifts, overtime, training, pension provider, notice procedure, works agreements.',
+      description:
+        'What the statement of terms adds for everyone here. DE (§ 2 NachwG): pay date, breaks, shifts, overtime, training, pension, notice procedure. PL (art. 29 § 3 KP): breaks, rest, overtime, shifts, training, ZUS, settlement period, night time, pay place and date, attendance, absences.',
     }),
     monitoring: f.boolean({ label: 'Monitoring or sobriety checks', description: 'Poland: it uses video, e-mail or other monitoring or sobriety checks (art. 22² ff. KP), which new hires are told about before they start.' }),
     monitoringTerms: f.text({ maxLength: 10000, label: 'Information on monitoring', description: 'What new hires are told about the monitoring or sobriety checks: purpose, scope, how and when.' }),

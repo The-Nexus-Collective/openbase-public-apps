@@ -4,15 +4,15 @@ import { Banner, Button, Dialog, List, ListItem, Skeleton, Stack, Text, notify, 
 import app from '../../openbase.app'
 import { attempt, todayLocal } from '../hr'
 import { useT } from '../i18n'
-import { statementHtml, statementSections, type Statement } from '../statement'
+import { statementHtml, statementSections, statementTitle, type Statement } from '../statement'
 
 type Category = { id: string; system: string | null; canAdd?: boolean }
 
 /**
- * The written statement of the essential terms (§ 2 NachwG) of one
- * employment: what HR Core holds, what is missing for a complete one, and
- * the document to save or to file into the personnel file, where the person
- * confirms receiving it.
+ * The written statement of the essential terms of one employment (§ 2
+ * NachwG, or art. 29 § 3 KP for a Polish legal entity): what HR Core holds,
+ * what is missing for a complete one, and the document to save or to file
+ * into the personnel file, where the person confirms receiving it.
  */
 export function StatementDialog({ open, employment, employee, onClose }: { open: boolean; employment: string; employee: string; onClose: () => void }) {
   const { t, locale } = useT()
@@ -22,12 +22,12 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
   const addDocument = useAction(app, 'addDocument')
   const [busy, setBusy] = useState(false)
   const contract = categories.data?.categories.find((c) => c.system === 'contract') ?? null
-  const fileName = (name: string) => `${t('st_title')} ${name} ${todayLocal()}.html`.replace(/[\\/:*?"<>|]/g, '-')
+  const fileName = (s: Statement) => `${statementTitle(s, t)} ${s.employee.name} ${todayLocal()}.html`.replace(/[\\/:*?"<>|]/g, '-')
   const blobOf = (s: Statement) => new Blob([statementHtml(s, t, locale)], { type: 'text/html;charset=utf-8' })
 
   async function save() {
     if (!data) return
-    const target = await saveFileDialog({ name: fileName(data.employee.name) })
+    const target = await saveFileDialog({ name: fileName(data) })
     if (!target) return
     const ok = await attempt(() => client.files.save(blobOf(data), target))
     if (ok) void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
@@ -37,8 +37,8 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
     if (!data || !contract) return
     setBusy(true)
     const ok = await attempt(async () => {
-      const ref = await client.files.upload(blobOf(data), { collection: 'personnelDocuments', field: 'file', name: fileName(data.employee.name) })
-      await addDocument.run({ employee, category: contract.id, title: t('st_title'), date: todayLocal(), file: ref, acknowledge: true })
+      const ref = await client.files.upload(blobOf(data), { collection: 'personnelDocuments', field: 'file', name: fileName(data) })
+      await addDocument.run({ employee, category: contract.id, title: statementTitle(data, t), date: todayLocal(), file: ref, acknowledge: true })
     })
     setBusy(false)
     if (ok) {
@@ -51,7 +51,7 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
     <Dialog
       open={open}
       size="lg"
-      title={t('st_title')}
+      title={data ? statementTitle(data, t) : t('st_open')}
       description={t('st_hint')}
       onClose={onClose}
       actions={
@@ -83,7 +83,7 @@ export function StatementDialog({ open, employment, employee, onClose }: { open:
             ))}
           </List>
           <Text tone="muted" size="sm">
-            {t('st_textForm')}
+            {data.form === 'kp' ? t('st_textFormKp') : t('st_textForm')}
           </Text>
         </Stack>
       )}

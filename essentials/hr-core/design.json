@@ -359,7 +359,7 @@
           "type": "text",
           "maxLength": 10000,
           "label": "Further terms of the written statement",
-          "description": "What the statement of essential terms (§ 2 NachwG) adds for everyone employed here: pay date and manner, breaks, shifts, overtime, training, pension provider, notice procedure, works agreements."
+          "description": "What the statement of terms adds for everyone here. DE (§ 2 NachwG): pay date, breaks, shifts, overtime, training, pension, notice procedure. PL (art. 29 § 3 KP): breaks, rest, overtime, shifts, training, ZUS, settlement period, night time, pay place and date, attendance, absences."
         },
         "monitoring": {
           "type": "boolean",
@@ -4794,7 +4794,7 @@
     },
     {
       "id": "R32",
-      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement (§ 2 NachwG) from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone; what HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.",
+      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity the information on the terms of employment (art. 29 § 3 KP) with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.",
       "enforcedBy": [
         "hire",
         "updateEmployment",
@@ -8241,6 +8241,16 @@
       "when": "HR saves 21 check-ups and a link that is not https, the member saves a job title, and the app asks the job facts",
       "then": "All are refused",
       "covers": []
+    },
+    {
+      "id": "S271",
+      "rule": "R32",
+      "given": "A Polish legal entity with further terms, a person employed there before for two and a half years and again from a later day part time, and a trial contract of three months",
+      "when": "HR reads the statement of terms of each employment and writes the document in Polish",
+      "then": "It follows art. 29 § 3 KP: the norm of 8 and 40 hours, the part of full time, pay at least monthly, leave, a notice period of one month rising to three months on the day three years of service are reached, and two weeks for the trial contract; start, place and probation are left to the contract",
+      "covers": [
+        "essentialTerms"
+      ]
     },
     {
       "id": "S259",
