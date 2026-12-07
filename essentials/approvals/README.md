@@ -66,7 +66,7 @@ app hears the result through the contract's events.
   HR Core grants Approvals read on them once HR names it in "apps that read people" (`readerGrants`, `saveReaderApps`; `readerApps` on employees, employments and teams, PR #1024); until then manager and lead
   sources name nobody and those steps escalate. Without HR Core, named
   people and roles still work.
-- Not yet `absence@1`: Approvals asks for it once Leave defines it with
+- Not yet `absence@1`: Approvals asks for it once HR Leave defines it with
   `absentOn(person, date)` (ADR 0009, decision 7).
 
 ## Test

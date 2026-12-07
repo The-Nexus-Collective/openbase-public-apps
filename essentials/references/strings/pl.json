@@ -1,5 +1,5 @@
 {
-  "appName": "Opinie o pracy",
+  "appName": "HR Opinie o pracy",
   "reference": "Opinia o pracy",
   "modules": "Moduły tekstowe",
   "modulesHint": "Moduły, z których powstają opinie, według kategorii i oceny. Własny moduł ma pierwszeństwo przed modułem pakietu.",
@@ -44,7 +44,7 @@
   "missingGrades": "Brak oceny: {n}",
   "noGrade": "Brak oceny",
   "noReferences": "Brak opinii",
-  "noReferencesHint": "Opinię zamawia się na stronie osoby, sam pracownik dla opinii okresowej, albo Offboarding przy odejściu.",
+  "noReferencesHint": "Opinię zamawia się na stronie osoby, sam pracownik dla opinii okresowej, albo HR Offboarding przy odejściu.",
   "notAllowed": "Moduły tekstowe widzi tylko HR odpowiedzialny za opinie.",
   "notFound": "Ta opinia nie istnieje albo nie możesz jej zobaczyć",
   "notReviewed": "Przełożony zmienił projekt: HR sprawdzi go przed zatwierdzeniem.",

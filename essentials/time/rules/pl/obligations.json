@@ -108,6 +108,6 @@
     "id": "PL40",
     "title": "Remote work: occasional remote days, monitoring only as announced",
     "carriedBy": "time",
-    "reason": "Time's core: live presence starts no earlier than the pack's notice after the day it was announced (`pl.time.monitoringNoticeDays`); occasional remote days are Leave's (PQ13); location stays postponed (T20)"
+    "reason": "HR Time's core: live presence starts no earlier than the pack's notice after the day it was announced (`pl.time.monitoringNoticeDays`); occasional remote days are HR Leave's (PQ13); location stays postponed (T20)"
   }
 ]

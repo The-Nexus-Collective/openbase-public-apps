@@ -335,7 +335,7 @@ export const saveFact = defineAction(
       const pack = leavePackFor(await countryOf(ctx, employment.legalEntity))
       if (!pack.flags.includes(input.key)) throw invalid('The country rules read no such flag', [`key: one of ${pack.flags.join(', ') || 'none'}`])
     } else if (typeof input.value !== 'number') throw invalid('A figure needs its value', ['value: required'])
-    else if (input.kind === 'figure' && !FIGURES.includes(input.key)) throw invalid('Leave reads no such figure', [`key: one of ${FIGURES.join(', ')}`])
+    else if (input.kind === 'figure' && !FIGURES.includes(input.key)) throw invalid('HR Leave reads no such figure', [`key: one of ${FIGURES.join(', ')}`])
     if (input.from && input.to && input.to < input.from) throw invalid('Ends before it starts', ['to: on or after from'])
     const saved = await ctx.db.collection('facts').insert({ person, employment: employment.ref, kind: input.kind, key: input.key, value: input.value ?? null, from: input.from ?? null, to: input.to ?? null })
     await queueSync(ctx, employment.ref)
@@ -428,7 +428,7 @@ export const allowApp = defineAction(
   app,
   {
     title: 'Allow app to ask who is absent',
-    description: 'Lets another app of the workspace (Time, Approvals, shift planning) ask absence@1 as itself who is absent and for how many hours, never why; or takes that back. HR for leave.',
+    description: 'Lets another app of the workspace (HR Time, Approvals, shift planning) ask absence@1 as itself who is absent and for how many hours, never why; or takes that back. HR for leave.',
     effect: 'write',
     input: { app: f.string({ required: true, maxLength: 60, label: 'App' }), allowed: f.boolean({ required: true, label: 'Allowed' }) },
     output: { apps: f.json({ required: true }) },

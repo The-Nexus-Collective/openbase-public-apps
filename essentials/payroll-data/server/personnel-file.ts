@@ -60,7 +60,7 @@ export const fileDocuments = defineAction(
   {
     title: 'File documents into the personnel file',
     description:
-      'Files the documents of one employment that are not in HR Core’s personnel file yet: the proofs behind payroll master data and the payslips whose release day has come (PD40, section 12). Payroll data keeps its copies. Payroll roles of the legal entity only.',
+      'Files the documents of one employment that are not in HR Core’s personnel file yet: the proofs behind payroll master data and the payslips whose release day has come (PD40, section 12). HR Payroll data keeps its copies. Payroll roles of the legal entity only.',
     effect: 'write',
     input: { employment: f.string({ required: true, maxLength: 200, label: 'Employment' }) },
     output: { filed: f.number({ required: true }), waiting: f.number({ required: true }) },

@@ -104,7 +104,7 @@ describe('self-service proposals (P10)', () => {
     await settle()
     expect(await proposal(p.id)).toMatchObject({ state: 'open', approval: expect.stringContaining(request) })
     const asked = (await fake.calls()).find((c) => c.action === 'request')
-    expect(asked?.input).toMatchObject({ subject: people.colleague.id, kind: 'payroll-master-data', target: p.id, title: 'Dane płacowe: Podatek' })
+    expect(asked?.input).toMatchObject({ subject: people.colleague.id, kind: 'payroll-master-data', target: p.id, title: 'HR Dane płacowe: Podatek' })
     await fakeHolder('approval@1', { records: [{ id: request, subject: people.colleague.id, kind: 'payroll-master-data', title: 'Payroll data', target: p.id }], answers: { request: { result: { id: request, state: 'pending' } } } })
     await expect(hr.action('decideProposal', { proposal: p.id, decision: 'approve' })).rejects.toMatchObject({ status: 409 })
     const decided = await fakeHolder('approval@1', { records: [{ id: request, subject: people.colleague.id, kind: 'payroll-master-data', title: 'Payroll data', target: p.id, decidedBy: people.admin.id }] })

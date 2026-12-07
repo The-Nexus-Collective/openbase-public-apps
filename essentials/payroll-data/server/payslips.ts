@@ -22,7 +22,7 @@ export const uploadPayslip = defineAction(
   {
     title: 'File a payslip',
     description:
-      'Files the payslip the tax advisor’s or accounting office’s software made for one employment and month (PDF) with the day the person may read it (section 12); on that day the person is told. Once released it also goes into HR Core’s personnel file (employee@1 file); a later release day is filed by the next upload for the employment or by fileDocuments. Payroll data keeps the copy the person reads here. Payroll roles only.',
+      'Files the payslip the tax advisor’s or accounting office’s software made for one employment and month (PDF) with the day the person may read it (section 12); on that day the person is told. Once released it also goes into HR Core’s personnel file (employee@1 file); a later release day is filed by the next upload for the employment or by fileDocuments. HR Payroll data keeps the copy the person reads here. Payroll roles only.',
     effect: 'write',
     input: {
       employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),

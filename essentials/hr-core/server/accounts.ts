@@ -180,7 +180,7 @@ export const inviteFromApp = defineAction(
   {
     title: 'Invite one person from another app',
     description:
-      'Invites one person’s Openbase account by their work email, in `language`, with the role member, for another app such as Onboarding: only HR of the person, in an action they run (the OS manages members only for a signed-in person). Answers what became of it: invited, member, has_account, left, no_email, not_hr, failed, or not_chosen while no workspace admin lets HR Core manage members.',
+      'Invites one person’s Openbase account by their work email, in `language`, with the role member, for another app such as HR Onboarding: only HR of the person, in an action they run (the OS manages members only for a signed-in person). Answers what became of it: invited, member, has_account, left, no_email, not_hr, failed, or not_chosen while no workspace admin lets HR Core manage members.',
     effect: 'write',
     input: {
       employee: f.ref('employees', { required: true, label: 'Person' }),
@@ -238,7 +238,7 @@ export const privateEmailOf = defineAction(
   {
     title: 'Private email for a guest invite',
     description:
-      'The private email of one person, for another app’s guest invite before the start (e.g. Onboarding): only HR of the person with the personal-details right, never the person, managers or an app acting as itself. Null when HR Core has none. The calling app keeps no copy.',
+      'The private email of one person, for another app’s guest invite before the start (e.g. HR Onboarding): only HR of the person with the personal-details right, never the person, managers or an app acting as itself. Null when HR Core has none. The calling app keeps no copy.',
     effect: 'read',
     input: { employee: f.ref('employees', { required: true, label: 'Person' }) },
   },

@@ -13,7 +13,7 @@ export const saveHrScope = defineAction(
   {
     title: 'Make someone HR for legal entities',
     description:
-      'Time admins name someone HR for some legal entities only (§17): they read and correct the time, workdays, weeks, months and accounts of the people of those legal entities, as Time admins do for everyone. An empty list ends it.',
+      'HR Time admins name someone HR for some legal entities only (§17): they read and correct the time, workdays, weeks, months and accounts of the people of those legal entities, as HR Time admins do for everyone. An empty list ends it.',
     effect: 'write',
     input: { person: f.person({ required: true, label: 'Person' }), legalEntities: f.json({ required: true, label: 'Legal entities', description: 'legal-entity@1 refs.' }) },
     output: { legalEntities: f.number({ required: true }) },

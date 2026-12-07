@@ -179,7 +179,7 @@ async function requireCaller(ctx: Ctx): Promise<string> {
   const caller = ctx.user.app
   if (!caller) throw forbidden('Apps draw time off in lieu as themselves, from a trigger or schedule')
   const [row] = await ctx.db.collection('connections').list({ limit: 1 })
-  if (!(row?.apps ?? []).includes(caller.id)) throw forbidden('HR has not let this app draw time off in lieu in Time')
+  if (!(row?.apps ?? []).includes(caller.id)) throw forbidden('HR has not let this app draw time off in lieu in HR Time')
   return caller.id
 }
 
@@ -370,7 +370,7 @@ export const allowApp = defineAction(
   app,
   {
     title: 'Let an app draw time off',
-    description: 'HR lets an app of the workspace draw time off in lieu from overtime accounts (allowed: true), e.g. Leave, or stops it (false).',
+    description: 'HR lets an app of the workspace draw time off in lieu from overtime accounts (allowed: true), e.g. HR Leave, or stops it (false).',
     effect: 'write',
     input: { app: f.string({ required: true, maxLength: 60, label: 'App' }), allowed: f.boolean({ required: true, label: 'Allowed' }) },
     output: { apps: f.json({ required: true }) },

@@ -157,7 +157,7 @@ export const saveMapping = defineAction(
   {
     title: 'Map to the advisor’s numbers',
     description:
-      'Sets one line of a legal entity’s mapping for the exports (section 10): a wage type for base pay (`base`, `base:month`, `hours`), a component (`component:<kind>` or `component:<kind>:<name>`) or a Time field (`time:overtimeHours`, `time:nightHours` …); an absence key for a Leave category or type (`absence:sick`, `absence:de.child-sick`); a cost-centre number (`cost:<HR Core cost centre>`); in Poland the ZUS code of an exit type (`exit:<type>`, ZWUA) and RSA codes as absence keys. No catalogue is shipped: the numbers are those agreed with the tax advisor. An empty target removes the line. Options keep Polish flags per component (in the contribution base, counts toward the minimum wage, variable, creative work). Payroll roles only.',
+      'Sets one line of a legal entity’s mapping for the exports (section 10): a wage type for base pay (`base`, `base:month`, `hours`), a component (`component:<kind>` or `component:<kind>:<name>`) or an HR Time field (`time:overtimeHours`, `time:nightHours` …); an absence key for an HR Leave category or type (`absence:sick`, `absence:de.child-sick`); a cost-centre number (`cost:<HR Core cost centre>`); in Poland the ZUS code of an exit type (`exit:<type>`, ZWUA) and RSA codes as absence keys. No catalogue is shipped: the numbers are those agreed with the tax advisor. An empty target removes the line. Options keep Polish flags per component (in the contribution base, counts toward the minimum wage, variable, creative work). Payroll roles only.',
     effect: 'write',
     input: {
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),

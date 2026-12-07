@@ -44,7 +44,7 @@ function limitOf(t: TypeDef, country: string | null, on: Day): number | null {
 /** Time's overtime account on a day, and what taking `hours` off would cost it (null from a holder that does not say). */
 async function overtimeBalance(ctx: Ctx, employment: string, on: Day, hours: number, by: 'person' | 'employer'): Promise<{ hours: number; floor: number; cost: number | null }> {
   const res = await formats(ctx).call('overtime-account@1', 'balance', { employment, on, hours, by })
-  if (res.status === 'none') throw conflict('Time keeps the overtime account, and no app of the workspace holds it')
+  if (res.status === 'none') throw conflict('HR Time keeps the overtime account, and no app of the workspace holds it')
   const cost = res.result.cost
   return { hours: Number(res.result.hours ?? 0), floor: Number(res.result.floor ?? 0), cost: typeof cost === 'number' && Number.isFinite(cost) ? cost : null }
 }
@@ -73,7 +73,7 @@ async function childLimit(
   const asked = await payrollChildren(ctx, input.employment, input.on, CHILD_SICK_AGE_UNDER)
   const children = asked ? asked.count : ((await listAll(ctx, 'facts', { employment: input.employment, kind: 'figure', key: 'children' })).map((f) => f.value ?? 0).pop() ?? 1)
   if (!input.child) throw invalid('Name the child', ['child: 1 for the first child, 2 for the second …'])
-  if (input.child > Math.max(1, children)) throw invalid('No such child', [`child: ${asked ? 'Payroll data knows' : 'HR recorded'} ${children} child(ren) under ${CHILD_SICK_AGE_UNDER}`])
+  if (input.child > Math.max(1, children)) throw invalid('No such child', [`child: ${asked ? 'HR Payroll data knows' : 'HR recorded'} ${children} child(ren) under ${CHILD_SICK_AGE_UNDER}`])
   const single = asked?.singleParent === true || input.facts.flags.some((f) => f.kind === 'single-parent' && f.from <= input.on && (f.to === null || input.on <= f.to))
   const perChild = valueOf(input.country, single ? (limit.single ?? limit.key) : limit.key, input.on)
   const cap = valueOf(input.country, single ? (limit.capSingle ?? limit.cap) : limit.cap, input.on)
@@ -394,7 +394,7 @@ export const decideAbsence = defineAction(
   {
     title: 'Decide absence',
     description:
-      'Approves or rejects a requested absence in Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in. The person is told.',
+      'Approves or rejects a requested absence in HR Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in. The person is told.',
     effect: 'write',
     api: true,
     input: {
@@ -534,7 +534,7 @@ export const askCancellation = defineAction(
   {
     title: 'Ask to cancel absence',
     description:
-      'The person asks to cancel their own approved absence: Approvals decides as a cancellation (its own kind, `<type>-cancellation`), or without Approvals the manager in Leave (decideCancellation). Once approved, the app cancels it and its days go back to the account. The manager and HR cancel directly with cancelAbsence.',
+      'The person asks to cancel their own approved absence: Approvals decides as a cancellation (its own kind, `<type>-cancellation`), or without Approvals the manager in HR Leave (decideCancellation). Once approved, the app cancels it and its days go back to the account. The manager and HR cancel directly with cancelAbsence.',
     effect: 'write',
     api: true,
     input: { absence: f.ref('absences', { required: true, label: 'Absence' }), note: f.text({ maxLength: 1000, label: 'Reason' }) },
@@ -581,7 +581,7 @@ export const decideCancellation = defineAction(
   app,
   {
     title: 'Decide cancellation',
-    description: 'Decides in Leave on a person’s request to cancel an approved absence, for workspaces without Approvals and for the manager or HR stepping in: the manager or HR for leave. Approved, the absence is cancelled and its days go back; rejected, it stays and the person is told. A cancellation waiting in Approvals is withdrawn there.',
+    description: 'Decides in HR Leave on a person’s request to cancel an approved absence, for workspaces without Approvals and for the manager or HR stepping in: the manager or HR for leave. Approved, the absence is cancelled and its days go back; rejected, it stays and the person is told. A cancellation waiting in Approvals is withdrawn there.',
     effect: 'write',
     api: true,
     input: {

@@ -238,7 +238,7 @@ export const employments = defineCollection({
     seniorityDate: f.date({ label: 'Counts from', description: 'Seniority date, when it differs from the start.', access: CONTRACT_TERMS }),
     leaveSeniorityFrom: f.date({
       label: 'Leave seniority counts from',
-      description: 'The day from which the person’s leave seniority counts as one unbroken stretch: the start, moved back by the periods HR credits from proofs (earlier jobs, school, periods proved through ZUS in Poland). N years are reached N years after it; Leave reads it, never the proofs (PQ3).',
+      description: 'The day from which the person’s leave seniority counts as one unbroken stretch: the start, moved back by the periods HR credits from proofs (earlier jobs, school, periods proved through ZUS in Poland). N years are reached N years after it; HR Leave reads it, never the proofs (PQ3).',
       access: LEAVE_FACTS,
     }),
     probationEndDate: f.date({ label: 'Probation ends' }),
@@ -358,7 +358,7 @@ export const workingTimes = defineCollection({
     daysPerWeek: f.number({ min: 0, max: 7, label: 'Days a week', description: 'Days with hours, averaged over the weeks of a repeating model; the base for prorating leave.' }),
     fullTimeHours: f.number({ min: 1, max: 80, label: 'Full time', description: 'The full-time week this entry was set against: the location’s, else the legal entity’s, else 40.' }),
     fte: f.number({ min: 0, max: 5, label: 'FTE', description: 'Hours a week ÷ full time, to two decimals.' }),
-    statutoryLeave: f.number({ min: 0, max: 30, label: 'German statutory leave days', description: 'Germany’s minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Only a hint for legal entities in Germany: the person page hides it elsewhere, and Leave computes each country’s statutory part itself (PQ2).' }),
+    statutoryLeave: f.number({ min: 0, max: 30, label: 'German statutory leave days', description: 'Germany’s minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Only a hint for legal entities in Germany: the person page hides it elsewhere, and HR Leave computes each country’s statutory part itself (PQ2).' }),
     leaveEntitlement: f.number({ min: 0, max: 366, label: 'Leave days a year' }),
   },
 })
@@ -820,9 +820,9 @@ export const readerGrants = defineCollection({
   fields: {
     apps: f.apps({ label: 'Apps', description: 'Up to 20 apps of the workspace.' }),
     // Never on by default: pay is read by an app as itself only once HR names it here.
-    payApps: f.apps({ label: 'Apps that read pay', description: 'Up to 20 apps that read base pay and pay components as themselves, e.g. Payroll data for its nightly checks.' }),
+    payApps: f.apps({ label: 'Apps that read pay', description: 'Up to 20 apps that read base pay and pay components as themselves, e.g. HR Payroll data for its nightly checks.' }),
     // Never on by default: what follows from health data reaches an app only once HR names it here.
-    healthApps: f.apps({ label: 'Apps that ask facts from health data', description: 'Up to 20 apps that ask yes-or-no facts drawn from health data as themselves, e.g. Leave for the extra leave of a disability; never the data itself.' }),
+    healthApps: f.apps({ label: 'Apps that ask facts from health data', description: 'Up to 20 apps that ask yes-or-no facts drawn from health data as themselves, e.g. HR Leave for the extra leave of a disability; never the data itself.' }),
   },
 })
 

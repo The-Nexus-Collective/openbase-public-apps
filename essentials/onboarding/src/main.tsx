@@ -8,7 +8,7 @@ import { ReportsPage, StartPage } from './pages/reports'
 
 mountApp({
   pages: {
-    '/': { title: 'Onboarding', titles: strings.byLanguage('appName'), icon: 'clipboard-check', component: HomePage },
+    '/': { title: 'HR Onboarding', titles: strings.byLanguage('appName'), icon: 'clipboard-check', component: HomePage },
     '/runs': { title: 'Onboardings', titles: strings.byLanguage('onboardings'), icon: 'list', component: RunsPage },
     '/runs/:id': { title: 'Onboarding', titles: strings.byLanguage('onboarding'), icon: 'clipboard-check', component: RunPage },
     '/steps/:id': { title: 'Step', titles: strings.byLanguage('step'), icon: 'check-circle', component: StepPage },

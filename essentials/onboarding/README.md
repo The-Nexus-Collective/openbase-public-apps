@@ -1,6 +1,6 @@
-# Onboarding
+# HR Onboarding
 
-Onboarding takes the people [HR Core](../hr-core/README.md) hires from the
+HR Onboarding takes the people [HR Core](../hr-core/README.md) hires from the
 hire to their first weeks. It reacts to HR Core's `employment@1` and
 `employee@1` events and never writes HR Core's data (ADR 0007).
 
@@ -11,7 +11,7 @@ Parts A and B, decisions O1–O27) and `docs/designs/hr-bundle/country-rule-pack
 
 ## The step engine (`engine/`)
 
-Onboarding and Offboarding are two apps that share one step engine (O1):
+HR Onboarding and HR Offboarding are two apps that share one step engine (O1):
 templates, steps, groups, responsible people, deadlines, reminders, the
 digest, the setup check and the engine's collections. An Essential publishes
 only its own folder, so each app carries a copy. **The copies are identical**:
@@ -32,7 +32,7 @@ roles on a run.
 | `parse.ts` | Checks of what HR sends for steps, groups and templates |
 | `collections.ts` | The engine's collections: step library with its documents (`libraryFiles`), templates, groups, runs, their steps and uploads, with access the app decides (O19); a closed run expires only for the app, to be purged when the person's retention ends (O20) |
 
-`tests/engine.test.ts` tests the engine with plain data; Offboarding carries
+`tests/engine.test.ts` tests the engine with plain data; HR Offboarding carries
 the same file.
 
 ## What people do
@@ -50,7 +50,7 @@ the same file.
   once every required item is answered; a manual mail is sent from here.
 - **My tasks** (`/tasks`): the reader's open steps, and their own onboarding.
 - **The tab on HR Core's person page** (`record:employee@1`, ADR 0010): the
-  person's runs the reader may see; HR starts one there. Onboarding is also a
+  person's runs the reader may see; HR starts one there. HR Onboarding is also a
   section of HR Core's navigation (`nav:employee@1`, ADR 0040).
 - **Setup** (`/setup`, HR (onboarding)): templates with rules, steps in order
   with responsible people, deadline and blocking; the step library; groups;
@@ -58,12 +58,12 @@ the same file.
 
 ## Setup in a workspace
 
-HR names Onboarding among HR Core's apps that read people (HR Core's
-settings). Onboarding's triggers run as the app, and the platform passes
+HR names HR Onboarding among HR Core's apps that read people (HR Core's
+settings). HR Onboarding's triggers run as the app, and the platform passes
 them HR Core's events only for people the app may read. Without that, no
 run starts on a hire, HR Core's changes do not reach open runs, and a
 person's onboardings are not removed when HR Core reduces or erases them
-(O20). An admin also gives Onboarding a shared mailbox (Admin, Mail) for
+(O20). An admin also gives HR Onboarding a shared mailbox (Admin, Mail) for
 its mails.
 
 ## How it works
@@ -95,12 +95,12 @@ its mails.
 
 ## Country rule packs (O10)
 
-The law comes from packs in `rules/`, as in Leave, Time and Payroll data:
+The law comes from packs in `rules/`, as in HR Leave, HR Time and HR Payroll data:
 
 | Folder | What |
 |---|---|
-| `rules/core/` | The shared core, **identical in Leave, Time, Payroll data, Onboarding and Offboarding** (`scripts/essentials/rules-core.mjs`): dated values, pack selection, scenarios. |
-| `rules/onboarding.ts` | What Onboarding asks a pack: its legal steps (code, obligation, items, responsible, deadline from a dated value, whether it blocks "Ready to start", the form the law asks for, the condition), `deadlineOf` and `applies`. |
+| `rules/core/` | The shared core, **identical in HR Leave, HR Time, HR Payroll data, HR Onboarding and HR Offboarding** (`scripts/essentials/rules-core.mjs`): dated values, pack selection, scenarios. |
+| `rules/onboarding.ts` | What HR Onboarding asks a pack: its legal steps (code, obligation, items, responsible, deadline from a dated value, whether it blocks "Ready to start", the form the law asks for, the condition), `deadlineOf` and `applies`. |
 | `rules/de/` | Germany, OD1–OD17 of `docs/designs/hr-bundle/onboarding/obligations-de.md`: `values.json`, `pack.ts`, `obligations.json`, `scenarios/`. |
 | `rules/pl/` | Poland, OP1–OP18 of `obligations-pl.md`; the steps before admission to work block "Ready to start". |
 | `rules/neutral.ts` | Any other country: no legal steps. |
@@ -131,7 +131,7 @@ due (`added` in the pack, `server/added.ts`):
 
 - **A changed term** (OD3) is HR Core's: HR Core records a statement owed
   whenever an essential term changes after the start, due the day it takes
-  effect, and the § 5 request; its person page shows it. Onboarding keeps
+  effect, and the § 5 request; its person page shows it. HR Onboarding keeps
   nothing of the terms; its first statement step tells HR where to look.
 - **Repeats** (OD8 yearly, OD11 every two years): when the step is done, a
   timer counts the interval from the day it was given. Thirty days before
@@ -147,22 +147,22 @@ due (`added` in the pack, `server/added.ts`):
   category the item names (contract, identity, health, qualification…), titled
   in the person's language; the upload keeps HR Core's id. Uploads of others
   wait until HR files them (`fileUploads`): only an HR person may file.
-- **Leave** (OD16): completing the German leave-certificate step with its days,
+- **HR Leave** (OD16): completing the German leave-certificate step with its days,
   or `recordPreviousLeave` (also Polish on-demand and art. 188 days), records
-  the previous employer's figures through Leave's `absence-payroll@1`
+  the previous employer's figures through HR Leave's `absence-payroll@1`
   `previousEmployer`, as the HR person.
-- **Time** (OP17): the Polish information on conditions states the night
-  time and the settlement period Time counts with on the start day, and where
-  each comes from, through Time's `time-settings@1` `settings`. Time answers
-  only once a Time admin ticks Onboarding under Settings, "Apps that ask the
+- **HR Time** (OP17): the Polish information on conditions states the night
+  time and the settlement period HR Time counts with on the start day, and where
+  each comes from, through HR Time's `time-settings@1` `settings`. HR Time answers
+  only once an HR Time admin ticks HR Onboarding under Settings, "Apps that ask the
   working-time values"; until then the step says so.
-- **Payroll data** (O4, OD6, OD15, OP16): each pack adds two hand-over steps:
-  the new hire enters their payroll data in Payroll data itself, as its own
+- **HR Payroll data** (O4, OD6, OD15, OP16): each pack adds two hand-over steps:
+  the new hire enters their payroll data in HR Payroll data itself, as its own
   proposals, and confirms it here; HR confirms the registrations.
 
 ## Steps for other apps (O21)
 
-Onboarding defines and holds `onboarding-step@1` (`contract.ts`): each step of
+HR Onboarding defines and holds `onboarding-step@1` (`contract.ts`): each step of
 a run as another app sees it, e.g. an Equipment app hearing that the laptop
 step was given or done. The record carries the employee and employment refs,
 the template key, the library step, the kind, the legal code, the due day and
@@ -205,7 +205,7 @@ country's pack. Adding it again brings it up to date.
   run copies it into its own step's uploads, so the people the step names
   open it there, and it goes with the step.
 - **Detail items** name the personal details they wait for
-  (`personal-details:street,postalCode,city`). Onboarding asks HR Core's
+  (`personal-details:street,postalCode,city`). HR Onboarding asks HR Core's
   `missingPersonalDetails` which are still empty, never the values: when a
   run starts, on HR Core's changes and every night. Once none is, the item is
   answered and a step without other open required items is done. Without
@@ -241,7 +241,7 @@ A welcome is a library step of kind `welcome`: a mail with sections.
 ## Before the start: the guest (O3)
 
 - **The invite** (`inviteAsGuest`): HR presses "Invite as a guest" on the
-  run, the tab or a guest-invitation step. Onboarding reads the private email
+  run, the tab or a guest-invitation step. HR Onboarding reads the private email
   from HR Core's `employee@1` `privateEmail` as that HR person (O22) and
   invites them with `ctx.people.inviteGuest` on the run; the OS's guest
   record holds it as the sign-in email. The guest becomes the run's
@@ -254,7 +254,7 @@ A welcome is a library step of kind `welcome`: a mail with sections.
   employee), `employee@1` `changed` makes that account the run's person and
   the guest loses access.
 - **Mails to the guest** (O22, Till, 2026-12-05): while the person is a
-  guest, Onboarding keeps a copy of the private email in `guestAddresses`:
+  guest, HR Onboarding keeps a copy of the private email in `guestAddresses`:
   a `sensitive: 'personal'` field only HR (onboarding) and the app read,
   every read logged (`reads: 'logged'`). Step mails, mails on the due day and
   the morning reminders go there through `ctx.mail.send`, in the person's
@@ -271,9 +271,9 @@ A welcome is a library step of kind `welcome`: a mail with sections.
 
 ## Retention (O20)
 
-Onboarding keeps no second personnel file. When HR Core reduces a former
+HR Onboarding keeps no second personnel file. When HR Core reduces a former
 person after the retention period (`employee@1` `reduced`) or erases a person
-(`erased`, also a hire entered by mistake), Onboarding purges everything it
+(`erased`, also a hire entered by mistake), HR Onboarding purges everything it
 keeps for them: runs, steps with their uploads and copied values, and the
 guest's address. A closed or cancelled run is final, so the app first moves
 it to `expired` (a transition only the app may run), then deletes and purges

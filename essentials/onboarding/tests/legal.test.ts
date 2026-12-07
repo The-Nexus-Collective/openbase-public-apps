@@ -257,7 +257,7 @@ describe('working-time values from Time (OP17)', () => {
     await hr.action('startOnboarding', { employment, template: seeded.template })
     const shown = await timeOf(employment)
     expect(shown.body?.pl).toContain('Pora nocna: 21:00–05:00 (regulamin pracy: Regulamin pracy z 2026-01-01)')
-    expect(shown.body?.pl).toContain('długość w miesiącach: 4 (domyślne ustawienie Time')
+    expect(shown.body?.pl).toContain('długość w miesiącach: 4 (domyślne ustawienie HR Czas pracy')
     expect(shown.body?.en).toContain('Night time: 21:00–05:00 (work regulations: Regulamin pracy z 2026-01-01)')
     for (const l of ['en', 'de', 'pl', 'nb']) expect(shown.body?.[l]?.split('\n')).toHaveLength(2)
 

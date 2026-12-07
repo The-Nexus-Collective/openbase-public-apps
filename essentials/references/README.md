@@ -1,10 +1,10 @@
-# References
+# HR References
 
-References drafts German job references (Arbeitszeugnisse) for the people
+HR References drafts German job references (Arbeitszeugnisse) for the people
 [HR Core](../hr-core/README.md) employs: final at an exit, interim without one,
 simple or qualified, for employees, trainees (§ 16 BBiG) and interns. It is an
-optional app of the HR suite (O12): Offboarding's reference step asks for one
-through `reference@1` when References is installed.
+optional app of the HR suite (O12): HR Offboarding's reference step asks for one
+through `reference@1` when HR References is installed.
 
 It is built for M3 (OpenProject OPEN-204) and stays experimental and held back
 until Till releases it. What it does and why is in
@@ -14,8 +14,8 @@ O23–O27, case law Z1–Z8).
 ## How a reference goes
 
 1. **Asked for** (`requestReference`, `reference@1` `request`): by HR, by the
-   person for their own interim reference, or by Offboarding at an exit. A new
-   manager makes References suggest an interim one (O26). One open reference
+   person for their own interim reference, or by HR Offboarding at an exit. A new
+   manager makes HR References suggest an interim one (O26). One open reference
    of each kind per employment; a final one starts from the last interim one
    (Z5). HR is told.
 2. **Set up** (`updateReference`, HR): simple or qualified, the template

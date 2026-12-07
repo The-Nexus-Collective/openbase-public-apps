@@ -14,7 +14,7 @@ export const saveBirth = defineAction(
   {
     title: 'Save birth for maternity',
     description:
-      'Records or updates a birth for maternity protection (DE) or maternity leave (PL): the expected and, once known, the actual date, how many children, premature, a child with a disability, weeks in hospital. The country rules compute the period and how long the person is protected against dismissal; Leave books the maternity absence, or moves it when the actual birth is entered, and gives back approved leave it covers. HR for leave; health data.',
+      'Records or updates a birth for maternity protection (DE) or maternity leave (PL): the expected and, once known, the actual date, how many children, premature, a child with a disability, weeks in hospital. The country rules compute the period and how long the person is protected against dismissal; HR Leave books the maternity absence, or moves it when the actual birth is entered, and gives back approved leave it covers. HR for leave; health data.',
     effect: 'write',
     input: {
       birth: f.ref('births', { label: 'Birth', description: 'The record to update; leave out to record a new one.' }),

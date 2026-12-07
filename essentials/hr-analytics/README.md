@@ -71,7 +71,7 @@ reason; the first entry of an employment is not a change.
 
 Birthdays and gender (in HR Core's personal details, which no contract
 shares), the pay gap (needs gender, which no contract shares), and children
-(Payroll data's).
+(HR Payroll data's).
 
 ## Tests
 

@@ -1,7 +1,7 @@
-# Leave
+# HR Leave
 
 Leave, sickness and other absences of a company's people, with the law of
-each legal entity's country. Leave will hold `absence@1`
+each legal entity's country. HR Leave will hold `absence@1`
 ([ADR 0007](../../docs/adr/0007-hr-core-contracts.md) §5) and reads people,
 employments and working time from [HR Core](../hr-core/README.md).
 
@@ -23,7 +23,7 @@ Till releases it. What it does and why is in
   or Cancel for those who may. A request not decided yet is edited and asked
   again (`editAbsence`); the person asks to cancel an approved absence, which
   Approvals decides as its own kind (`<type>-cancellation`) or the manager in
-  Leave (`askCancellation`, `decideCancellation`). Sickness may start with an
+  HR Leave (`askCancellation`, `decideCancellation`). Sickness may start with an
   open end that runs a week ahead until the last day is set (`endAbsence`). On a sick period the person sends the sick
   note as a photo or PDF (`sendCertificate`); only they and HR (leave,
   health) see it.
@@ -33,7 +33,7 @@ Till releases it. What it does and why is in
 - **Leave plan** (`/plan`, HR): the year's requests people marked as planned
   (PL11, PQ5), with a CSV export.
 - **Team** (`/team`): the reports' requests and cancellations waiting for a
-  decision in Leave, for workspaces without Approvals (HR sees everyone's).
+  decision in HR Leave, for workspaces without Approvals (HR sees everyone's).
 - **Import** (`/import`, HR for leave): at go-live, the absences and then the
   balances the earlier tool shows (L23, ADR 0014), with a dry run, a report
   per row and undo within 7 days. Absences pass the same rules as a request
@@ -58,24 +58,24 @@ Till releases it. What it does and why is in
 
 ## How it works
 
-- **HR Core** (ADR 0007): Leave reads `employee@1` (the account),
+- **HR Core** (ADR 0007): HR Leave reads `employee@1` (the account),
   `employment@1`, `legal-entity@1` (the country picks the pack) and
   `working-time@1` (contractual days, and each day's planned hours from
   `personDays`; until HR Core offers it on the contract, from
   `plannedHours` per day, at most 93 days per request). For the nightly
-  sync HR names Leave among HR Core's apps that read people. To book the
-  extra leave for a disability on its own (LD20, PL17), HR also names Leave
+  sync HR names HR Leave among HR Core's apps that read people. To book the
+  extra leave for a disability on its own (LD20, PL17), HR also names HR Leave
   among HR Core's apps that ask facts from health data (none by default):
-  Leave then reads `employment@1` `extraLeave`, yes or no and since when,
+  HR Leave then reads `employment@1` `extraLeave`, yes or no and since when,
   never the degree. Without that grant HR books those days by hand with a
   `disability` adjustment. Setup says both.
-- **Extra leave for a disability** (LD20, PL17): each night Leave books the
+- **Extra leave for a disability** (LD20, PL17): each night HR Leave books the
   days the pack computes on the statutory part of the last and the current
   leave year (Germany § 208 SGB IX: five days at a five-day week, a twelfth
   per full month of the status in the year, half a day rounded up; Poland
   art. 19: 10 days in hours from one year after the recognition), only the
   difference. A `disability` adjustment HR books itself is HR's decision:
-  Leave takes its own back. Managers see the days, not why: the account's
+  HR Leave takes its own back. Managers see the days, not why: the account's
   label, rule, values and reason are the person's and HR's. Not checked by a
   lawyer.
 - **Requests** (`requestAbsence`): inside one employment, no overlap, the
@@ -87,7 +87,7 @@ Till releases it. What it does and why is in
   and legal entity, the employment in `records`; the summary shows the days
   left after the request and how many of the team are away then, a count
   without names); without Approvals the
-  manager decides in Leave (`decideAbsence`) and is told. Sickness, types
+  manager decides in HR Leave (`decideAbsence`) and is told. Sickness, types
   booked at once and bookings by HR or the manager are approved by the app.
 - **The account** (`ledger`, a journal) is posted only by the app and HR:
   `syncAccount` posts the grants the pack and policy give per leave year
@@ -111,7 +111,7 @@ Till releases it. What it does and why is in
 - **`absence@1`**: `absentOn` and `days` (`absentDays`) answer who is away
   and for how many hours, never why; other apps call them as themselves
   once HR allowed them (`allowApp`).
-- **`absence-payroll@1`** (L19), HR-only, for Payroll data: `month`
+- **`absence-payroll@1`** (L19), HR-only, for HR Payroll data: `month`
   (`payrollMonth`) answers the approved absences of one legal entity in one
   month, cut at its borders, with the type key, the payroll category, the
   absent days (a half day 0.5), the planned hours, what each takes and each
@@ -119,16 +119,16 @@ Till releases it. What it does and why is in
   stood at the end of a day (for the export, the month's last day: absences
   with their days up to it, HR's adjustments dated up to it, parts expired by
   then; later years left out); `exit` (`payrollExit`) the figures at the end of
-  an employment, which Offboarding draws the DE leave certificate and the PL
+  an employment, which HR Offboarding draws the DE leave certificate and the PL
   work certificate from (OD22, OP24): in Poland also leave in whole days and
   hours, parental leave per child and in parts (a paternity, parental or
   childcare leave names which child, `child`), occasional remote work days and
   the art. 92 sick-pay days; sickness figures only with the sick details;
-  `previousEmployer` (`savePreviousEmployer`) records, from Onboarding's step
+  `previousEmployer` (`savePreviousEmployer`) records, from HR Onboarding's step
   at hire, what the previous employer's certificate says for the start year
   (`leaveGranted`, `onDemandUsed`, `childcare188Used`, in days; OD16, LD3,
   PL6, PL13): HR people only, never an app as itself; `protection`
-  (`payrollProtection`) answers Offboarding's stop check before a dismissal
+  (`payrollProtection`) answers HR Offboarding's stop check before a dismissal
   (OD20): whether maternity (a recorded pregnancy, then until the protection
   after the birth ends; only with the sick details) or parental leave (a
   requested or approved parental absence running or starting within the dated
@@ -151,14 +151,14 @@ for everyone of a legal entity a shutdown covers, resting on a named works
 agreement; it takes annual leave; leave a person already asked for on those
 days gives way, so the days count once: it is shortened, split in two or
 withdrawn, and the person is told) and time off in lieu (L27, off until HR switches
-it on): its hours come from Time's overtime account (`overtime-account@1`),
+it on): its hours come from HR Time's overtime account (`overtime-account@1`),
 checked against the balance when asked, drawn as the app when approved and
-released when taken back; Time must allow Leave on its account page. Packs add their statutory types; companies add
+released when taken back; HR Time must allow HR Leave on its account page. Packs add their statutory types; companies add
 their own (`c-…`).
 
 ## API
 
-Other programs reach Leave with an API key, as the key's person with their
+Other programs reach HR Leave with an API key, as the key's person with their
 access (`packages/reference/guide/api.md`): the account, listing and getting
 absences as the caller may read them (`listAbsences`, `getAbsence`), asking
 for, withdrawing, deciding and cancelling absences, who is absent, the types,
@@ -172,12 +172,12 @@ The law comes from packs in `rules/`, never from the core:
 
 | Folder | What |
 |---|---|
-| `rules/core/` | The part Leave and Time share: types, dated values (`createValues`, `tableProblems`), rooms for company settings (`checkSetting`, `clampSetting`), pack selection (`packFor`, `rulesState`), dated settings, and the checks of obligations and scenarios. **Identical in Leave and Time**: `scripts/essentials/rules-core.mjs` fails CI when the copies differ, so a change goes into both apps in one pull request. |
-| `rules/leave.ts` | What Leave asks a pack: `unit`, `entitlement`, `reductions`, `afterYear`, `sickness`, `yearChecks`, `exitFigures`, `retention`, `maternity` and `permitBreaks` where a country has them, and its statutory types. |
+| `rules/core/` | The part HR Leave and HR Time share: types, dated values (`createValues`, `tableProblems`), rooms for company settings (`checkSetting`, `clampSetting`), pack selection (`packFor`, `rulesState`), dated settings, and the checks of obligations and scenarios. **Identical in HR Leave and HR Time**: `scripts/essentials/rules-core.mjs` fails CI when the copies differ, so a change goes into both apps in one pull request. |
+| `rules/leave.ts` | What HR Leave asks a pack: `unit`, `entitlement`, `reductions`, `afterYear`, `sickness`, `yearChecks`, `exitFigures`, `retention`, `maternity` and `permitBreaks` where a country has them, and its statutory types. |
 | `rules/neutral.ts` | The neutral pack for a country without rules: days, no statutory grants or types, no expiry. HR sees that nothing is checked against the law. |
 | `rules/registry.ts` | The countries with packs. A new country is a new folder and a line here. |
 | `rules/de/` | Germany (LD1–LD20, L9, L24; job search during notice, § 629 BGB, OD21): `values.json` (dated values and the rooms of company settings), `pack.ts` (the functions), `obligations.json` (each obligation and where it is carried) and `scenarios/` (one case or more per obligation the pack carries). Not reviewed by a lawyer yet: HR sees "German rules not yet reviewed" (CP1). |
-| `rules/pl/` | Poland (PL1–PL44, PQ1–PQ16): leave in hours, 20 or 26 days by leave seniority and FTE, the first job's monthly twelfths, pro rata with started months and days rounded up, no expiry with notices before 30 September, on-demand leave, job search during a notice the employer gave (art. 37 KP, OP22: 2 days, 3 with a 3-month notice, after HR records the flags `employer-notice` and `notice-3-months`), the statutory reductions, the leave plan, e-ZLA, retention of 10 or 50 years as HR Core's `employment@1` `polishRetention` answers (HR's flag `records-50-years` still forces 50; nothing goes before HR Core's first day of destruction), and HR asked to check whether the voivode must be told when a person who needs a work permit (HR Core's `employment@1` `workPermit`) has been away from work longer than 2 months, with the 7-day deadline; HR decides whether vacation and sickness count (OP15, values from `obligations-pl.md`, not checked in the act). Leave seniority comes from HR Core's `employment@1.leaveSeniorityFrom` (PQ3), read as 0 years on that day and moved later by recorded unpaid leave (art. 174 § 2 KP); HR's interim figure `leaveSeniorityYears` in Leave applies only when HR Core has no day, and without either it counts from the start. Not reviewed by a lawyer yet (PQ16). |
+| `rules/pl/` | Poland (PL1–PL44, PQ1–PQ16): leave in hours, 20 or 26 days by leave seniority and FTE, the first job's monthly twelfths, pro rata with started months and days rounded up, no expiry with notices before 30 September, on-demand leave, job search during a notice the employer gave (art. 37 KP, OP22: 2 days, 3 with a 3-month notice, after HR records the flags `employer-notice` and `notice-3-months`), the statutory reductions, the leave plan, e-ZLA, retention of 10 or 50 years as HR Core's `employment@1` `polishRetention` answers (HR's flag `records-50-years` still forces 50; nothing goes before HR Core's first day of destruction), and HR asked to check whether the voivode must be told when a person who needs a work permit (HR Core's `employment@1` `workPermit`) has been away from work longer than 2 months, with the 7-day deadline; HR decides whether vacation and sickness count (OP15, values from `obligations-pl.md`, not checked in the act). Leave seniority comes from HR Core's `employment@1.leaveSeniorityFrom` (PQ3), read as 0 years on that day and moved later by recorded unpaid leave (art. 174 § 2 KP); HR's interim figure `leaveSeniorityYears` in HR Leave applies only when HR Core has no day, and without either it counts from the start. Not reviewed by a lawyer yet (PQ16). |
 
 A pack's legal values are dated rows (`values.json`, one row per key and
 validity span, each with its source); a calculation reads the row valid on
@@ -187,7 +187,7 @@ inside the pack's room.
 
 ## Daily duties
 
-Every night, and when HR recalculates an account, Leave as the app brings each
+Every night, and when HR recalculates an account, HR Leave as the app brings each
 account in line, sends the notices a pack schedules (kept in `notices` as
 evidence), expects sick notes from the pack's day and asks the person once
 for one that is due, tells HR once a leave year when a balance is further below

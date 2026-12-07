@@ -1,9 +1,9 @@
-# Payroll data
+# HR Payroll data
 
 Payroll preparation for every employment HR Core holds: the payroll master
-data no other app keeps, each month's figures from HR Core, Leave and Time,
+data no other app keeps, each month's figures from HR Core, HR Leave and HR Time,
 a close per legal entity and month, and the files for the tax advisor or the
-accounting office. Payroll data never computes pay, tax or contributions
+accounting office. HR Payroll data never computes pay, tax or contributions
 (P1): the advisor's software does. Built for M3 of the HR bundle
 (OPEN-197); held back and experimental until the whole M3 scope is in.
 
@@ -21,7 +21,7 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   payroll role): the person's own payroll master data per employment, what
   is still missing, and changes they propose (P10). Only the fields their
   country opens to them; the payroll roles confirm through the Approvals app
-  (`approval@1`, kind `payroll-master-data`), or in Payroll data while none is
+  (`approval@1`, kind `payroll-master-data`), or in HR Payroll data while none is
   installed or a request was withdrawn there. Nobody confirms their own change.
 - **People** (`/people`, payroll roles): everyone a legal entity pays through
   payroll (leavers three months after their exit), with category, masked
@@ -30,13 +30,13 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
 - **Proposed changes** (`/proposals`, payroll roles): changes waiting.
 - **Months** (`/months`, payroll roles): the month close per legal entity
   (P8). Thirteen months with their state; one month lists everyone on
-  payroll with base pay, the pro rata hint (for checking, P7), Leave's
-  absences (`absence-payroll@1`), Time's month (`time-month@1`; the month
+  payroll with base pay, the pro rata hint (for checking, P7), HR Leave's
+  absences (`absence-payroll@1`), HR Time's month (`time-month@1`; the month
   before unless the legal entity takes variable items from the same month),
   the checklist and corrections to earlier closed months. Errors (missing
   master data, no base pay, a DATEV number that does not fit) hold a person
   back from the export; warnings may be passed with a reason; HR answers the
-  pack's payroll questions on an absence, sets hours instead of Time's with a
+  pack's payroll questions on an absence, sets hours instead of HR Time's with a
   reason, and keeps a note. Closing freezes everyone's figures (`figures`);
   with four eyes the Approvals app is asked first (kind `payroll-close`). A
   month reopens with a reason while the next one is open. A change dated
@@ -56,7 +56,7 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   every file is kept with the month (`exports`). Kinds:
   - `readable`: one row per value with its source (the contract or record
     it came from); the parts and their order per legal entity
-    (`exportColumns`). The absences part ends with Leave's balance at the
+    (`exportColumns`). The absences part ends with HR Leave's balance at the
     month's last day (`absence-payroll@1` `balance`: available, taken, left).
   - `month-file`: one HTML page per legal entity and month, per person
     master data, pay, absences with the leave left, hours, corrections and the checklist's
@@ -84,7 +84,7 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   needs a payroll person's action, since an app calling as itself sends no
   documents: a payslip released later, or a proof that came through an
   approval, is filed by the next upload for the employment or by
-  `fileDocuments` (the button under the payslip). Payroll data keeps its
+  `fileDocuments` (the button under the payslip). HR Payroll data keeps its
   copies.
 - **Country rules** (`/rules`): the values of the law in force on a day,
   each with its unit, source and whether the source was checked.
@@ -102,7 +102,7 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   day; the same day replaces its row. Values are sensitive, every read is
   logged (`reads: 'logged'`), managers never read them. Not `revision: true`:
   sealed values need the platform key, which the essential apps' test run
-  does not have; Leave and HR Core keep their sensitive data the same way.
+  does not have; HR Leave and HR Core keep their sensitive data the same way.
 - **Country rules** (`rules/`): a pack per country picked by the legal
   entity's country (`legal-entity@1.country`): Germany and Poland, the
   neutral pack for any other or none. Dated legal values with sources
@@ -120,11 +120,11 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   re-enrolment, the FP, FGŚP and FS exemption after leave or when it ended),
   `timeRecords` and `timeRecordsExempt` (DE: who must record working time
   under § 17 (1) MiLoG, from the category and the legal entity's § 2a
-  SchwarzArbG sector, less the MiLoDokV pay exception; Time asks through
+  SchwarzArbG sector, less the MiLoDokV pay exception; HR Time asks through
   `payroll-facts@1` `minimumWageRecords` and learns the reason, never the
   pay) and `retention` per record class (master data, statements, closes,
   exports).
-  `rules/core` is shared with Leave and Time and kept identical by CI
+  `rules/core` is shared with HR Leave and HR Time and kept identical by CI
   (`scripts/essentials/rules-core.mjs`); keys two apps read (the continued
   pay weeks, the Polish employer sick days and retention years) have the
   same rows.
@@ -144,7 +144,7 @@ a dot. Column names never change; new columns come at the end.
   start_date, end_date, half, from, to, calendar_days, days, hours, unit,
   certificate, answers, correction, mapped_key.
 - `hours`: personnel_number, name, for_month, time_state, field, hours,
-  source; one row per field of Time's month (`workedHours`,
+  source; one row per field of HR Time's month (`workedHours`,
   `overtime50Hours`, `nightHours` …), holiday hours and hours set by HR.
 - `pay`: personnel_number, name, for_month, item (base, prorated-hint,
   component, correction), kind, label, amount, currency, interval,

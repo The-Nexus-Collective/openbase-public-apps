@@ -22,7 +22,7 @@ export async function isTimeAdmin(ctx: Ctx): Promise<boolean> {
 }
 
 export async function requireTimeAdmin(ctx: Ctx): Promise<void> {
-  if (!(await isTimeAdmin(ctx))) throw forbidden('Only Time admins change this: workspace admins and people with the role Time admin')
+  if (!(await isTimeAdmin(ctx))) throw forbidden('Only HR Time admins change this: workspace admins and people with the role HR Time admin')
 }
 
 async function hasRole(ctx: Ctx, role: 'timeSetup' | 'timePayroll'): Promise<boolean> {
@@ -33,12 +33,12 @@ async function hasRole(ctx: Ctx, role: 'timeSetup' | 'timePayroll'): Promise<boo
 
 /** Settings per legal entity and policies: Time admins and the role Time setup (§17). */
 export async function requireSetup(ctx: Ctx): Promise<void> {
-  if (!(await hasRole(ctx, 'timeSetup'))) throw forbidden('Only Time admins and people with the role Time setup change this')
+  if (!(await hasRole(ctx, 'timeSetup'))) throw forbidden('Only HR Time admins and people with the role HR Time setup change this')
 }
 
 /** Months, exports and account bookings: Time admins and the role Time payroll (§17). */
 export async function requirePayroll(ctx: Ctx): Promise<void> {
-  if (!(await hasRole(ctx, 'timePayroll'))) throw forbidden('Only Time admins and people with the role Time payroll do this')
+  if (!(await hasRole(ctx, 'timePayroll'))) throw forbidden('Only HR Time admins and people with the role HR Time payroll do this')
 }
 
 export async function isPayroll(ctx: Ctx): Promise<boolean> {

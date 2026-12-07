@@ -75,7 +75,7 @@ export const legalEntityValues = defineAction(
   app,
   {
     description:
-      'The working-time values a legal entity has on a day (today when `on` is empty): its night window, its settlement period (Poland) or the span hours average over (Germany), each with where it comes from (time-settings@1 settings). Time admins, Time setup, Time payroll, HR for the legal entity, and apps HR lets ask them.',
+      'The working-time values a legal entity has on a day (today when `on` is empty): its night window, its settlement period (Poland) or the span hours average over (Germany), each with where it comes from (time-settings@1 settings). HR Time admins, HR Time setup, HR Time payroll, HR for the legal entity, and apps HR lets ask them.',
     effect: 'read',
     input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), on: f.date({ label: 'On' }) },
     output: { on: f.date({ required: true }), country: f.string(), nightWindow: f.json(), period: f.json(), averagingWeeks: f.number() },
@@ -86,7 +86,7 @@ export const legalEntityValues = defineAction(
     const on = input.on ?? today()
     if (!DAY.test(on)) throw invalid('Name a day', ['on: a day as YYYY-MM-DD'])
     if (ctx.user.app) {
-      if (!(await readersNow(ctx)).includes(ctx.user.app.id)) throw forbidden('HR has not let this app ask the working-time values in Time')
+      if (!(await readersNow(ctx)).includes(ctx.user.app.id)) throw forbidden('HR has not let this app ask the working-time values in HR Time')
     } else if (!(await isTimeHr(ctx)) && !(await scopesOf(ctx)).has(legalEntity)) throw forbidden('Only HR asks the working-time values')
     const entity = await quietly(() => reader(ctx).get(legalEntity), null)
     if (!entity || entity.format !== 'legal-entity@1') throw notFound('Legal entity')

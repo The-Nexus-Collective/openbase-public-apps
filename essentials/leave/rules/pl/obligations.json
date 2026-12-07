@@ -11,13 +11,13 @@
     "id": "PL2",
     "title": "Leave seniority counts earlier employment and school",
     "carriedBy": "hr-core",
-    "reason": "PQ3: HR Core keeps the day leave seniority counts from (employment@1.leaveSeniorityFrom, #1522) from the proofs; Leave reads it as 0 years on that day, moves it later by recorded unpaid leave (art. 174 § 2 KP, the pack's seniorityPausedBy) and falls back to HR's interim figure leaveSeniorityYears only when HR Core has no day"
+    "reason": "PQ3: HR Core keeps the day leave seniority counts from (employment@1.leaveSeniorityFrom, #1522) from the proofs; HR Leave reads it as 0 years on that day, moves it later by recorded unpaid leave (art. 174 § 2 KP, the pack's seniorityPausedBy) and falls back to HR's interim figure leaveSeniorityYears only when HR Core has no day"
   },
   {
     "id": "PL3",
     "title": "Since 2026 more periods count as employment (art. 302¹)",
     "carriedBy": "hr-core",
-    "reason": "PQ3: HR moves leaveSeniorityFrom in HR Core when a ZUS certificate arrives; Leave recalculates the year on the next change or night"
+    "reason": "PQ3: HR moves leaveSeniorityFrom in HR Core when a ZUS certificate arrives; HR Leave recalculates the year on the next change or night"
   },
   {
     "id": "PL4",
@@ -231,7 +231,7 @@
     "id": "PL31",
     "title": "Working-time records with start and end; days off with their reason",
     "carriedBy": "time",
-    "reason": "hours are Time's; Leave records every absence with its type for HR"
+    "reason": "hours are HR Time's; HR Leave records every absence with its type for HR"
   },
   {
     "id": "PL32",
@@ -245,37 +245,37 @@
     "id": "PL33",
     "title": "Norms and the settlement period",
     "carriedBy": "time",
-    "reason": "Time's list (PQ9)"
+    "reason": "HR Time's list (PQ9)"
   },
   {
     "id": "PL34",
     "title": "Working-time systems",
     "carriedBy": "time",
-    "reason": "Time's list (PQ9)"
+    "reason": "HR Time's list (PQ9)"
   },
   {
     "id": "PL35",
     "title": "Rest and paid breaks",
     "carriedBy": "time",
-    "reason": "Time's list (PQ11)"
+    "reason": "HR Time's list (PQ11)"
   },
   {
     "id": "PL36",
     "title": "Overtime",
     "carriedBy": "time",
-    "reason": "Time's list; time off in lieu draws on Time's balance (L27)"
+    "reason": "HR Time's list; time off in lieu draws on HR Time's balance (L27)"
   },
   {
     "id": "PL37",
     "title": "Night work",
     "carriedBy": "time",
-    "reason": "Time's list"
+    "reason": "HR Time's list"
   },
   {
     "id": "PL38",
     "title": "Sundays and holidays",
     "carriedBy": "time",
-    "reason": "Time's list"
+    "reason": "HR Time's list"
   },
   {
     "id": "PL39",
@@ -297,7 +297,7 @@
     "id": "PL41",
     "title": "Personnel file in parts A–E",
     "carriedBy": "postponed",
-    "reason": "postponed from M2: Leave's documents stay in Leave until HR Core's file action exists"
+    "reason": "postponed from M2: HR Leave's documents stay in HR Leave until HR Core's file action exists"
   },
   {
     "id": "PL42",
@@ -311,13 +311,13 @@
     "id": "PL43",
     "title": "Data minimisation: children's data only when a right needs them",
     "carriedBy": "core",
-    "reason": "Leave keeps no children's data; art. 188 is the person's request of the type"
+    "reason": "HR Leave keeps no children's data; art. 188 is the person's request of the type"
   },
   {
     "id": "PL44",
     "title": "PESEL as identity and tax number",
     "carriedBy": "n/a",
-    "reason": "not Leave's: HR Core's personal details or Payroll data (PQ12)"
+    "reason": "not HR Leave's: HR Core's personal details or HR Payroll data (PQ12)"
   },
   {
     "id": "OP22",
@@ -337,7 +337,7 @@
   },
   {
     "id": "OP15",
-    "title": "Foreigners on a permit: tell the voivode within 7 days of a break in work longer than 2 months (the long-absence part; start and exit are Onboarding's and Offboarding's)",
+    "title": "Foreigners on a permit: tell the voivode within 7 days of a break in work longer than 2 months (the long-absence part; start and exit are HR Onboarding's and HR Offboarding's)",
     "carriedBy": "pack",
     "functions": [
       "permitBreaks"

@@ -74,7 +74,7 @@ const exports = defineCollection({
 })
 
 export default defineApp({
-  name: 'Offboarding',
+  name: 'HR Offboarding',
   description:
     'Offboarding for the people HR Core records an exit for: templates of steps with responsible people and deadlines counted from the exit, the last working day or the notice, a confidential run per exit that HR shows the leaver when the time is right, and the legal steps at the end for Germany and Poland as country rules.',
   subtitle: 'Every exit handled, on time and in confidence',

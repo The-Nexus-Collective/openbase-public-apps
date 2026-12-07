@@ -58,7 +58,7 @@ const types = defineCollection({
   unique: [['key']],
   fields: {
     key: f.string({ required: true, maxLength: 60, label: 'Key', description: 'A built-in or statutory type’s key, or the company type’s own, starting with c-.' }),
-    name: f.string({ maxLength: 100, search: true, label: 'Name', description: 'The name of a company type; built-in and statutory types are named in every language by Leave.' }),
+    name: f.string({ maxLength: 100, search: true, label: 'Name', description: 'The name of a company type; built-in and statutory types are named in every language by HR Leave.' }),
     category: f.enum(CATEGORIES, { label: 'Payroll category' }),
     counts: f.enum(COUNTS, { label: 'Takes', description: 'annual: takes annual leave; own: has its own yearly limit; none: takes nothing.' }),
     limitDays: f.number({ min: 0, max: 366, label: 'Days a year', description: 'The yearly limit of a company type that has its own.' }),
@@ -165,11 +165,11 @@ const absences = defineCollection({
     planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan of the legal entity (PL11, PQ5).' }),
     openEnd: f.boolean({ label: 'Open end', description: 'Asked for without a last day (sickness): the end runs a week ahead until someone sets the last day.' }),
     cancelAsked: f.boolean({ label: 'Cancellation asked', description: 'The person asked to cancel this approved absence; Approvals or the manager decides.' }),
-    recountedAt: f.datetime({ label: 'Counted again', description: 'When Leave last counted its days again because HR Core’s holidays, company days or working time changed.' }),
+    recountedAt: f.datetime({ label: 'Counted again', description: 'When HR Leave last counted its days again because HR Core’s holidays, company days or working time changed.' }),
     cancelApproval: f.string({ maxLength: 300, label: 'Cancellation approval', description: 'The approval@1 ref of the cancellation request in Approvals.' }),
     companyLeave: f.string({ maxLength: 60, label: 'Company leave', description: 'The company leave that took days of this absence: they count once, as company leave, and the absence was shortened, split or ended.' }),
     splitFrom: f.string({ maxLength: 60, label: 'Split from', description: 'The absence this one was part of before company leave split it; it keeps that one’s decision.' }),
-    team: f.string({ maxLength: 300, label: 'Team', description: 'The team@1 ref of HR Core the employment belongs to, for the team calendar’s filter; Leave keeps it in line with HR Core.' }),
+    team: f.string({ maxLength: 300, label: 'Team', description: 'The team@1 ref of HR Core the employment belongs to, for the team calendar’s filter; HR Leave keeps it in line with HR Core.' }),
     kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },
   lifecycle: {
@@ -386,7 +386,7 @@ const payrollReaders = defineCollection({
 })
 
 export default defineApp({
-  name: 'Leave',
+  name: 'HR Leave',
   description:
     'Leave, sickness and other absences of a company’s people, with the law of each legal entity’s country: leave accounts in days or hours, requests through Approvals, the team calendar, notices before days expire and exports for payroll. Germany and Poland first; other countries get the company’s own rules.',
   subtitle: 'Leave and absences with the law of each country',

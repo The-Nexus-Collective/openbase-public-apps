@@ -89,7 +89,7 @@ const absencesTarget: Target = {
   },
   write: async (row, ctx) => {
     const p = await plan(row, ctx)
-    if (p.existing) return { status: 'skipped', message: 'Already in Leave' }
+    if (p.existing) return { status: 'skipped', message: 'Already in HR Leave' }
     const made = await ctx.db.collection('absences').insert(p.data)
     return { status: 'created', records: [{ collection: 'absences', id: made.id, version: made.version }] }
   },

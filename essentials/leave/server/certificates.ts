@@ -42,7 +42,7 @@ export const sendCertificate = defineAction(
     if (sick.person !== ctx.user.id) throw forbidden('Only the person sends their own sick note; HR (leave, health) marks it with markCertificate')
     const certificates = ctx.db.collection('certificates')
     const [row] = await certificates.list({ where: { absence: sick.id }, limit: 1 })
-    if (!row) throw conflict('Leave is still recording this sick period: try again in a minute')
+    if (!row) throw conflict('HR Leave is still recording this sick period: try again in a minute')
     const saved = await certificates.update(row.id, { file: input.file, sentOn: today() })
     await tellHealth(ctx, saved.id, { name: (await ctx.people.get(sick.person))?.name ?? '', period: periodOf(sick) })
     return { id: saved.id }

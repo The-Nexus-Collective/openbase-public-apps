@@ -79,7 +79,7 @@ export const inviteAdvisor = defineAction(
 export const myAccess = defineAction(
   app,
   {
-    title: 'What I do in Payroll data',
+    title: 'What I do in HR Payroll data',
     description: 'Whether the caller is a payroll admin or has the payroll role, and the legal entities they do payroll for or advise, by name; the screens show what fits.',
     effect: 'read',
     input: {},

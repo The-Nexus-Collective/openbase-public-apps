@@ -169,7 +169,7 @@ export const closeMonth = defineAction(
   app,
   {
     title: 'Close month',
-    description: 'HR closes a person’s month by hand before the close day, e.g. at an exit: the overtime of a period ending with it is booked and the totals are kept (T3). Time admins only.',
+    description: 'HR closes a person’s month by hand before the close day, e.g. at an exit: the overtime of a period ending with it is booked and the totals are kept (T3). HR Time admins only.',
     effect: 'write',
     input: { month: f.string({ required: true, maxLength: 60, label: 'Month record' }), reason: f.text({ maxLength: 1000, label: 'Reason' }) },
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
@@ -189,7 +189,7 @@ export const reopenMonth = defineAction(
   app,
   {
     title: 'Reopen month',
-    description: 'HR reopens a closed month with a reason, e.g. to correct an entry; the period booked at its close is reversed and booked again when it closes (T3, T14). Time admins only.',
+    description: 'HR reopens a closed month with a reason, e.g. to correct an entry; the period booked at its close is reversed and booked again when it closes (T3, T14). HR Time admins only.',
     effect: 'write',
     input: { month: f.string({ required: true, maxLength: 60, label: 'Month record' }), reason: f.text({ required: true, maxLength: 1000, label: 'Reason' }) },
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
@@ -228,7 +228,7 @@ export const exportMonth = defineAction(
   {
     title: 'Export month',
     description:
-      'HR makes the month export of a legal entity for payroll as a CSV file (T15): per person their personnel number, cost centre, target and worked hours, overtime change and balance, hours paid out with factor, time off in lieu and hours per premium window, and whether the month is closed. Time admins only.',
+      'HR makes the month export of a legal entity for payroll as a CSV file (T15): per person their personnel number, cost centre, target and worked hours, overtime change and balance, hours paid out with factor, time off in lieu and hours per premium window, and whether the month is closed. HR Time admins only.',
     effect: 'write',
     input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), month: f.string({ required: true, maxLength: 7, label: 'Month' }) },
     output: { id: f.string({ required: true }), people: f.number({ required: true }), open: f.number({ required: true }) },
@@ -325,7 +325,7 @@ export const holdRecords = defineAction(
   app,
   {
     title: 'Hold records',
-    description: 'HR keeps a person’s time records from deletion while a dispute lasts (T17), with why; `until` ends the hold, empty keeps it open. Time admins only.',
+    description: 'HR keeps a person’s time records from deletion while a dispute lasts (T17), with why; `until` ends the hold, empty keeps it open. HR Time admins only.',
     effect: 'write',
     input: { person: f.person({ required: true, label: 'Person' }), note: f.text({ required: true, maxLength: 1000, label: 'Why' }), until: f.date({ label: 'Until' }) },
     output: { id: f.string({ required: true }) },

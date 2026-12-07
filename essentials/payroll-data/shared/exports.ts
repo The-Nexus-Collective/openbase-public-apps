@@ -52,28 +52,28 @@ export function readableCsv(people: readonly ExportPerson[], month: Month, heade
     const add = (part: ReadablePart, field: string, value: unknown, currency: string | null, forMonth: Month, source: string) => rows.push([p.personnelNumber ?? '', p.name, part, field, value, currency ?? '', forMonth, source])
     for (const part of parts) {
       if (part === 'job') for (const [k, v] of Object.entries(f.job ?? {})) if (v !== null) add('job', k, v, null, month, 'HR Core employment@1')
-      if (part === 'master') for (const [area, values] of Object.entries(f.master)) for (const [k, v] of Object.entries(values ?? {})) add('master', `${area}.${k}`, v, null, month, `Payroll data, ${area}`)
+      if (part === 'master') for (const [area, values] of Object.entries(f.master)) for (const [k, v] of Object.entries(values ?? {})) add('master', `${area}.${k}`, v, null, month, `HR Payroll data, ${area}`)
       if (part === 'personal') for (const [k, v] of Object.entries(f.personal ?? {})) add('personal', k, v, null, month, 'HR Core personal-details@1')
       if (part === 'pay') {
         if (f.base) add('pay', `base.${f.base.interval}`, f.base.amount.amount, f.base.amount.currency, month, `HR Core compensation@1, from ${f.base.validFrom}`)
-        if (f.prorated) add('pay', `prorated.${f.prorated.method}`, f.prorated.amount.amount, f.prorated.amount.currency, month, 'Payroll data, pro rata hint for checking')
+        if (f.prorated) add('pay', `prorated.${f.prorated.method}`, f.prorated.amount.amount, f.prorated.amount.currency, month, 'HR Payroll data, pro rata hint for checking')
         for (const c of f.components) add('pay', `component.${c.kind}.${c.name}`, c.amount.amount, c.amount.currency, month, `HR Core pay components, ${c.recurrence}`)
       }
       if (part === 'absences') {
         for (const a of f.absences) {
-          add('absences', `${a.type} ${a.from}..${a.to}`, `${a.days} d / ${a.hours} h`, null, month, `Leave absence-payroll@1, ${a.category}`)
-          for (const [k, v] of Object.entries(f.answers?.[a.absence] ?? {})) add('absences', `${a.type} ${a.from} ${k}`, v, null, month, 'Payroll data, answered by HR')
+          add('absences', `${a.type} ${a.from}..${a.to}`, `${a.days} d / ${a.hours} h`, null, month, `HR Leave absence-payroll@1, ${a.category}`)
+          for (const [k, v] of Object.entries(f.answers?.[a.absence] ?? {})) add('absences', `${a.type} ${a.from} ${k}`, v, null, month, 'HR Payroll data, answered by HR')
         }
-        if (f.balance) for (const k of ['available', 'taken', 'left'] as const) add('absences', `balance.${k}.${f.balance.unit}`, f.balance[k], null, month, `Leave absence-payroll@1 balance, ${f.balance.on}`)
+        if (f.balance) for (const k of ['available', 'taken', 'left'] as const) add('absences', `balance.${k}.${f.balance.unit}`, f.balance[k], null, month, `HR Leave absence-payroll@1 balance, ${f.balance.on}`)
       }
       if (part === 'time') {
-        for (const [k, v] of Object.entries(f.time ?? {})) if (k !== 'month' && k !== 'state' && v !== null) add('time', k, v, null, f.timeMonth, `Time time-month@1, ${f.time?.state ?? ''}`)
+        for (const [k, v] of Object.entries(f.time ?? {})) if (k !== 'month' && k !== 'state' && v !== null) add('time', k, v, null, f.timeMonth, `HR Time time-month@1, ${f.time?.state ?? ''}`)
         if (f.holidayHours) add('time', 'holidayHours', f.holidayHours, null, month, 'HR Core working-time@1 personDays')
-        if (f.hoursOverride) add('time', 'hoursSet', f.hoursOverride.hours, null, f.timeMonth, `Payroll data, set by HR: ${f.hoursOverride.reason}`)
+        if (f.hoursOverride) add('time', 'hoursSet', f.hoursOverride.hours, null, f.timeMonth, `HR Payroll data, set by HR: ${f.hoursOverride.reason}`)
       }
-      if (part === 'exit' && f.exit) add('exit', `inLieu.${f.exit.unit}`, f.exit.inLieu, null, month, 'Leave absence-payroll@1 exit')
-      if (part === 'corrections') for (const c of p.corrections) add('corrections', `${c.part}.${c.field}`, `${c.before ?? ''} -> ${c.after ?? ''}`, null, c.month, 'Payroll data, change after the close')
-      if (part === 'checks') for (const c of p.checks) if (c.level !== 'info') add('checks', c.rule, c.level, null, month, 'Payroll data, checklist')
+      if (part === 'exit' && f.exit) add('exit', `inLieu.${f.exit.unit}`, f.exit.inLieu, null, month, 'HR Leave absence-payroll@1 exit')
+      if (part === 'corrections') for (const c of p.corrections) add('corrections', `${c.part}.${c.field}`, `${c.before ?? ''} -> ${c.after ?? ''}`, null, c.month, 'HR Payroll data, change after the close')
+      if (part === 'checks') for (const c of p.checks) if (c.level !== 'info') add('checks', c.rule, c.level, null, month, 'HR Payroll data, checklist')
     }
   }
   return csv(rows)

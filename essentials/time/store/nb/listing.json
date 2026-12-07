@@ -1,6 +1,6 @@
 {
-  "name": "Arbeidstid",
+  "name": "HR Arbeidstid",
   "subtitle": "Arbeidstid, registrert etter loven",
-  "description": "Arbeidstid for hvert arbeidsforhold, i Tyskland og Polen etter deres egne regler: stemple inn og ut på nettet og telefonen, eller en timeliste med start og slutt. Pauser og grenser varsler, de sperrer aldri. Unntak går til Godkjenninger, måltimer kommer fra HR Core og fravær fra Fravær, overtidskontoen føres per oppgjørsperiode, og hver måned lukkes for lønn med timer per tilleggsvindu.",
-  "releaseNotes": "Arbeidstid som eksperimentell app for Tyskland og Polen: stempling og timeliste med start og slutt, landregler med varsler som aldri sperrer, godkjenning av unntak i Godkjenninger, overtidskontoen med avspasering for Fravær, månedsavslutning og eksport til lønn, oppbevaring per land."
+  "description": "Arbeidstid for hvert arbeidsforhold, i Tyskland og Polen etter deres egne regler: stemple inn og ut på nettet og telefonen, eller en timeliste med start og slutt. Pauser og grenser varsler, de sperrer aldri. Unntak går til Godkjenninger, måltimer kommer fra HR Core og fravær fra HR Fravær, overtidskontoen føres per oppgjørsperiode, og hver måned lukkes for lønn med timer per tilleggsvindu.",
+  "releaseNotes": "HR Arbeidstid som eksperimentell app for Tyskland og Polen: stempling og timeliste med start og slutt, landregler med varsler som aldri sperrer, godkjenning av unntak i Godkjenninger, overtidskontoen med avspasering for HR Fravær, månedsavslutning og eksport til lønn, oppbevaring per land."
 }

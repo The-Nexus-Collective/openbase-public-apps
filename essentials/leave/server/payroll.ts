@@ -237,7 +237,7 @@ export const savePreviousEmployer = defineAction(
   {
     title: 'Save previous employer’s leave',
     description:
-      'absence-payroll@1 previousEmployer (OD16): what the previous employer’s leave or work certificate says for the calendar year the employment starts in: leave granted or taken there, and in Poland on-demand and art. 188 days used, in days. Leave grants no leave twice and counts those days against the yearly limits. A figure given replaces the one recorded; 0 removes it. HR for leave.',
+      'absence-payroll@1 previousEmployer (OD16): what the previous employer’s leave or work certificate says for the calendar year the employment starts in: leave granted or taken there, and in Poland on-demand and art. 188 days used, in days. HR Leave grants no leave twice and counts those days against the yearly limits. A figure given replaces the one recorded; 0 removes it. HR for leave.',
     effect: 'write',
     api: true,
     input: {
@@ -300,7 +300,7 @@ export const allowPayrollApp = defineAction(
   {
     title: 'Name payroll app',
     description:
-      'Lets an app of the workspace (Payroll data) read the absences of a legal entity, or of every one, for payroll as itself (absence-payroll@1), or takes that back. Only HR (leave, health) lets the sick details go with them. HR for leave.',
+      'Lets an app of the workspace (HR Payroll data) read the absences of a legal entity, or of every one, for payroll as itself (absence-payroll@1), or takes that back. Only HR (leave, health) lets the sick details go with them. HR for leave.',
     effect: 'write',
     input: {
       app: f.string({ required: true, maxLength: 60, label: 'App' }),
@@ -376,7 +376,7 @@ export const payrollProtection = defineAction(
   app,
   {
     description:
-      'absence-payroll@1 protection (OD20): whether the person is protected against dismissal on a day because of maternity or parental leave, and until when; maternity only for HR with the sick details, never the birth or the leave itself. For Offboarding’s stop checks. HR for leave.',
+      'absence-payroll@1 protection (OD20): whether the person is protected against dismissal on a day because of maternity or parental leave, and until when; maternity only for HR with the sick details, never the birth or the leave itself. For HR Offboarding’s stop checks. HR for leave.',
     effect: 'read',
     api: true,
     input: { employment: f.string({ required: true, maxLength: 300, label: 'Employment' }), on: f.date({ required: true, label: 'On' }) },

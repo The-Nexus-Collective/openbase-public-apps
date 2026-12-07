@@ -50,7 +50,7 @@ export const insuranceFact = defineAction(
   app,
   {
     title: 'Health insurance kind',
-    description: 'payroll-facts@1 insurance: how the person of an employment is health insured on a day (statutory, private, other or unknown), never the insurer or a number (P6). For Leave, which asks for paper sick notes only where no eAU comes.',
+    description: 'payroll-facts@1 insurance: how the person of an employment is health insured on a day (statutory, private, other or unknown), never the insurer or a number (P6). For HR Leave, which asks for paper sick notes only where no eAU comes.',
     effect: 'read',
     input: { employment: f.string({ required: true, maxLength: 200, label: 'Employment' }), on: f.date({ label: 'On' }) },
     output: { kind: f.string({ required: true }) },
@@ -67,7 +67,7 @@ export const childrenFact = defineAction(
   app,
   {
     title: 'Children under an age',
-    description: 'payroll-facts@1 children: how many children of the person are younger than ageUnder years on a day, and whether they are a single parent; known false without family data (P5). Never names or birth dates. For Leave’s child sick days (§ 45 SGB V).',
+    description: 'payroll-facts@1 children: how many children of the person are younger than ageUnder years on a day, and whether they are a single parent; known false without family data (P5). Never names or birth dates. For HR Leave’s child sick days (§ 45 SGB V).',
     effect: 'read',
     input: {
       employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
@@ -92,7 +92,7 @@ export const minimumWageRecords = defineAction(
   {
     title: 'Minimum-wage records required',
     description:
-      'payroll-facts@1 minimumWageRecords: whether working time of an employment must be recorded under § 17 (1) MiLoG on a day, and why: a mini or short-term job (payroll category) or a sector of § 2a SchwarzArbG (the legal entity’s employer numbers), unless the regular monthly pay HR Core holds lies above the MiLoDokV threshold, or above the lower one for the last twelve full months. Known false when neither category nor sector tells. Never the pay. For Time (T7, G9).',
+      'payroll-facts@1 minimumWageRecords: whether working time of an employment must be recorded under § 17 (1) MiLoG on a day, and why: a mini or short-term job (payroll category) or a sector of § 2a SchwarzArbG (the legal entity’s employer numbers), unless the regular monthly pay HR Core holds lies above the MiLoDokV threshold, or above the lower one for the last twelve full months. Known false when neither category nor sector tells. Never the pay. For HR Time (T7, G9).',
     effect: 'read',
     input: { employment: f.string({ required: true, maxLength: 200, label: 'Employment' }), on: f.date({ label: 'On' }) },
     output: { known: f.boolean({ required: true }), required: f.boolean({ required: true }), reason: f.enum(TIME_RECORDS_REASONS, { required: true }) },
@@ -120,7 +120,7 @@ export const allowApp = defineAction(
   app,
   {
     title: 'Allow an app to ask payroll facts',
-    description: 'Lets another app of the workspace (Leave, Time) ask payroll-facts@1 as itself: the insurance kind, children under an age, whether minimum-wage records are required; never the master data. Or takes that back. Payroll admins only.',
+    description: 'Lets another app of the workspace (HR Leave, HR Time) ask payroll-facts@1 as itself: the insurance kind, children under an age, whether minimum-wage records are required; never the master data. Or takes that back. Payroll admins only.',
     effect: 'write',
     input: { app: f.string({ required: true, maxLength: 60, label: 'App' }), allowed: f.boolean({ required: true, label: 'Allowed' }) },
     output: { apps: f.json({ required: true }) },

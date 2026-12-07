@@ -1,6 +1,6 @@
 {
-  "name": "Onboarding",
+  "name": "HR Onboarding",
   "subtitle": "Every new hire ready on day one",
   "description": "Onboarding for the people HR Core hires: a library of steps, groups and templates with responsible people and deadlines counted from the start. A template's rules choose it for each new hire; runs keep their own copy of the steps, and a setup check names what is missing in any language.",
-  "releaseNotes": "Onboarding as an experimental app: the step library, groups and templates with their setup check."
+  "releaseNotes": "HR Onboarding as an experimental app: the step library, groups and templates with their setup check."
 }

@@ -7,7 +7,7 @@ import { PersonTab } from './pages/tab'
 
 mountApp({
   pages: {
-    '/': { title: 'Offboarding', titles: strings.byLanguage('appName'), icon: 'briefcase', component: HomePage },
+    '/': { title: 'HR Offboarding', titles: strings.byLanguage('appName'), icon: 'briefcase', component: HomePage },
     '/runs': { title: 'Offboardings', titles: strings.byLanguage('offboardings'), icon: 'list', component: RunsPage },
     '/runs/:id': { title: 'Offboarding', titles: strings.byLanguage('offboarding'), icon: 'briefcase', component: RunPage },
     '/steps/:id': { title: 'Step', titles: strings.byLanguage('step'), icon: 'check-circle', component: StepPage },

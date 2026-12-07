@@ -111,7 +111,7 @@ export const requestReference = defineAction(
   {
     title: 'Ask for a job reference',
     description:
-      'Asks for a job reference for an employment HR Core holds: final at its end, interim while it runs (O26), by a due day; `reference` is the caller’s own id. An employment with an open reference of the same kind gets that one. A final reference starts from the last interim one (Z5). HR is told. HR (references), and the person for their own interim reference; also `reference@1` `request`, as Offboarding’s reference step calls it (O27).',
+      'Asks for a job reference for an employment HR Core holds: final at its end, interim while it runs (O26), by a due day; `reference` is the caller’s own id. An employment with an open reference of the same kind gets that one. A final reference starts from the last interim one (Z5). HR is told. HR (references), and the person for their own interim reference; also `reference@1` `request`, as HR Offboarding’s reference step calls it (O27).',
     effect: 'write',
     api: true,
     input: {

@@ -1,6 +1,6 @@
-# Offboarding
+# HR Offboarding
 
-Offboarding takes the people [HR Core](../hr-core/README.md) records an exit
+HR Offboarding takes the people [HR Core](../hr-core/README.md) records an exit
 for, from the recorded exit to the last papers. It reacts to HR Core's
 `employment@1` and `employee@1` events and never writes HR Core's data
 (ADR 0007).
@@ -12,11 +12,11 @@ Parts A and C, decisions O1–O27) and `docs/designs/hr-bundle/country-rule-pack
 
 ## The step engine (`engine/`)
 
-Offboarding shares its step engine with [Onboarding](../onboarding/README.md)
+HR Offboarding shares its step engine with [HR Onboarding](../onboarding/README.md)
 (O1). The folder `engine/` and `tests/engine.test.ts` are **identical copies**
-of Onboarding's: `scripts/essentials/engine-copies.mjs` fails CI when they
+of HR Onboarding's: `scripts/essentials/engine-copies.mjs` fails CI when they
 differ, so a change to the engine goes into both apps in one pull request.
-What each file does is in Onboarding's README. Offboarding passes its own
+What each file does is in HR Onboarding's README. HR Offboarding passes its own
 direction words (`shared/offboarding.ts`):
 
 - **Kinds**: the engine's (general, mail, sign, legal), plus `document` (the
@@ -46,7 +46,7 @@ direction words (`shared/offboarding.ts`):
   once HR showed it to them.
 - **The tab on HR Core's person page** (`record:employee@1`, ADR 0010): the
   person's runs, for HR and the released leaver only; HR starts one there for
-  an employment with an exit. Offboarding is also a section of HR Core's
+  an employment with an exit. HR Offboarding is also a section of HR Core's
   navigation (`nav:employee@1`, ADR 0040).
 - **Setup** (`/setup`, HR (offboarding)): templates with rules, steps in order
   with responsible people, deadline and blocking; the step library; groups;
@@ -67,7 +67,7 @@ direction words (`shared/offboarding.ts`):
   every run; members see none by default. The leaver sees their run only once
   HR shows it to them (`releaseRun`), after the exit was told to them; until
   then the steps given to them sit with HR, and a mail that names them waits
-  whole, so nobody hears of the exit through Offboarding before the person.
+  whole, so nobody hears of the exit through HR Offboarding before the person.
   Managers and anyone else see only the steps that name them, as responsible
   people or as recipients of a mail step, with the values the step copied
   (O5). The run is never hidden again. Only HR closes or cancels a run.
@@ -109,9 +109,9 @@ the stop checks of the legal entity's country pack (`stopChecks`):
 - **Special protection** (OD20): severe disability from HR Core's
   `severeDisability`, asked in HR's own call (only HR with HR Core's
   personal-details right gets an answer); maternity and parental leave
-  protection from Leave's `absence-payroll@1`. Where it applies, HR records
+  protection from HR Leave's `absence-payroll@1`. Where it applies, HR records
   the day the authority consented (`recordConsent`).
-- A fact nobody can tell (no answer from HR Core or Leave) is **unknown**:
+- A fact nobody can tell (no answer from HR Core or HR Leave) is **unknown**:
   HR states why the dismissal may go, and the reason is kept.
 
 `recordDismissal` records the notice as sent: only signed by hand on paper
@@ -123,10 +123,10 @@ behind the checks are never stored; the consents and the dismissal record
 are readable by HR (offboarding) only, also once the run is shown to the
 leaver.
 
-The law comes from `rules/` as in Leave, Time, Payroll data and Onboarding:
+The law comes from `rules/` as in HR Leave, HR Time, HR Payroll data and HR Onboarding:
 `rules/core/` is the shared core (identical in all five, checked by
 `scripts/essentials/rules-core.mjs`), `rules/offboarding.ts` what
-Offboarding asks a pack, `rules/de/` Germany and `rules/pl/` Poland (values,
+HR Offboarding asks a pack, `rules/de/` Germany and `rules/pl/` Poland (values,
 obligations, scenarios), `rules/neutral.ts` any other country. Not reviewed by a lawyer
 yet (CP1).
 
@@ -139,8 +139,8 @@ period (OP26). Each document is a record of its own (`documents`, HR only):
 
 - **Draft** (`draftDocument`): filled from HR Core (person, employment,
   legal entity), the working time (share of full time on the last day) and
-  Leave's `absence-payroll@1` `exit` figures, asked in HR's own call; the
-  sickness figures (carer's leave, art. 92 days) only when Leave shares its
+  HR Leave's `absence-payroll@1` `exit` figures, asked in HR's own call; the
+  sickness figures (carer's leave, art. 92 days) only when HR Leave shares its
   sick details. The pack computes what it must (the Polish retention period:
   10 years from the end of the exit year for hires from 2019, 50 before
   1999; HR decides for 1999–2018). In the country's language unless HR picks
@@ -165,7 +165,7 @@ the last day whatever is still open (art. 97 § 1³ KP).
 ## Legal steps of the country packs (O10, §16, §17)
 
 HR adds a country's pack under Setup (`seedCountryPack`): its legal steps,
-the hand-over to Payroll data, the steps every exit has and the exit
+the hand-over to HR Payroll data, the steps every exit has and the exit
 documents join the library, named in every language, with a template for the
 country. Once they are in the library, a template for that country keeps
 every legal step that applies to every exit, or names a reason for leaving it
@@ -196,16 +196,16 @@ for HR. Deadlines come from the dated values of the pack's `values.json`.
 ## The reference step (O12, O27)
 
 Every country template has a reference step. Where the optional
-[References](../references/README.md) app is installed, HR asks it for the
+[HR References](../references/README.md) app is installed, HR asks it for the
 final reference (`askReference`, `reference@1` `request`, in HR's own call):
-References drafts, prints and files it, and the step is done when its
+HR References drafts, prints and files it, and the step is done when its
 `issued` event arrives; a `cancelled` one is forgotten and HR is told.
-Without References, and for a Polish *opinia* (no statutory reference in
+Without HR References, and for a Polish *opinia* (no statutory reference in
 Poland, OP31), HR writes the text into the step.
 
 ## Retention (O20)
 
-Offboarding keeps no second personnel file. When HR Core reduces a former
+HR Offboarding keeps no second personnel file. When HR Core reduces a former
 person to the small record, or erases them (`employee@1` `reduced`, `erased`),
 their runs, steps, uploads, copied values, exit documents and timers are
 purged; a closed run expires first (an app-only transition of the engine).

@@ -108,9 +108,9 @@ const managers = defineCollection({
 })
 
 export default defineApp({
-  name: 'References',
+  name: 'HR References',
   description:
-    'German job references for the people HR Core employs: final and interim, simple and qualified, drafted from text modules by the manager’s assessment, checked by HR, printed on the legal entity’s paper for a handwritten signature and filed in the personnel file. Offboarding opens one at an exit.',
+    'German job references for the people HR Core employs: final and interim, simple and qualified, drafted from text modules by the manager’s assessment, checked by HR, printed on the legal entity’s paper for a handwritten signature and filed in the personnel file. HR Offboarding opens one at an exit.',
   subtitle: 'Job references drafted, signed and filed',
   icon: 'file-text',
   color: 'purple',

@@ -1,5 +1,5 @@
 {
-  "appName": "References",
+  "appName": "HR References",
   "reference": "Reference",
   "modules": "Text modules",
   "modulesHint": "The modules references are drafted from, by category and grade. Your own module wins over the pack’s.",
@@ -44,7 +44,7 @@
   "missingGrades": "No grade yet: {n}",
   "noGrade": "No grade",
   "noReferences": "No references",
-  "noReferencesHint": "A reference is asked for from the person page, by the person for an interim one, or by Offboarding at an exit.",
+  "noReferencesHint": "A reference is asked for from the person page, by the person for an interim one, or by HR Offboarding at an exit.",
   "notAllowed": "Only HR for references sees the text modules.",
   "notFound": "This reference is not there or not yours to see",
   "notReviewed": "The manager changed the draft: HR checks it before it is final.",

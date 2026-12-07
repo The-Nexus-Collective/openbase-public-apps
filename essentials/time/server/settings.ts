@@ -64,9 +64,9 @@ function outside(name: keyof typeof LIMITS, value: number | null | undefined): s
 export const saveSettings = defineAction(
   app,
   {
-    title: 'Save Time settings',
+    title: 'Save HR Time settings',
     description:
-      'Saves a legal entity’s Time settings from a day on: month close day (T3), edit window, workday split (T4), live presence (T18, works agreement only), and `values` its country rules let a company set (e.g. automatic breaks in Germany, settlement period or night window in Poland), each checked against the law that day. A value beyond the company’s room needs its agreement (`basis`, `reference`). The same day again replaces that row. Time admins only.',
+      'Saves a legal entity’s HR Time settings from a day on: month close day (T3), edit window, workday split (T4), live presence (T18, works agreement only), and `values` its country rules let a company set (e.g. automatic breaks in Germany, settlement period or night window in Poland), each checked against the law that day. A value beyond the company’s room needs its agreement (`basis`, `reference`). The same day again replaces that row. HR Time admins only.',
     effect: 'write',
     input: {
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity', description: 'The legal-entity@1 ref.' }),

@@ -1,6 +1,6 @@
 {
-  "name": "Lønnsdata",
+  "name": "HR Lønnsdata",
   "subtitle": "Forbered lønnen, skriv aldri av",
-  "description": "Lønnsforberedelse for Tyskland og Polen: lønnsstamdataene ingen annen app holder, hver måneds tall fra HR Core, fravær og arbeidstid, en avslutning per selskap med en sjekkliste per person, og filene regnskapsføreren leser inn. Landsregler med daterte verdier og kilder kontrollerer minstelønn og minijobb-grensen; lønn, skatt og avgifter beregnes av regnskapsførerens programvare.",
-  "releaseNotes": "Lønnsdata som eksperimentell app: innstillinger per selskap og landsreglene for Tyskland og Polen med daterte verdier og kilder, ennå ikke gjennomgått av advokat."
+  "description": "Lønnsforberedelse for Tyskland og Polen: lønnsstamdataene ingen annen app holder, hver måneds tall fra HR Core, HR Fravær og HR Arbeidstid, en avslutning per selskap med en sjekkliste per person, og filene regnskapsføreren leser inn. Landsregler med daterte verdier og kilder kontrollerer minstelønn og minijobb-grensen; lønn, skatt og avgifter beregnes av regnskapsførerens programvare.",
+  "releaseNotes": "HR Lønnsdata som eksperimentell app: innstillinger per selskap og landsreglene for Tyskland og Polen med daterte verdier og kilder, ennå ikke gjennomgått av advokat."
 }

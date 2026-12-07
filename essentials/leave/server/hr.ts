@@ -247,7 +247,7 @@ export async function plannedDays(ctx: Ctx, employment: string, from: Day, to: D
   const out: PlannedDay[] = []
   for (const d of eachDay({ from, to: minDay(to, addDays(from, 92)) })) {
     const res = await formats(ctx).call('working-time@1', 'plannedHours', { employment, date: d })
-    if (res.status === 'none') throw new OpenBaseError(409, 'conflict', 'Leave needs HR Core: no app of the workspace holds working-time@1')
+    if (res.status === 'none') throw new OpenBaseError(409, 'conflict', 'HR Leave needs HR Core: no app of the workspace holds working-time@1')
     out.push(plannedOf(res.result, d))
   }
   return out

@@ -7,7 +7,7 @@ import { PersonTab } from './pages/tab'
 
 mountApp({
   pages: {
-    '/': { title: 'References', titles: strings.byLanguage('appName'), icon: 'file-text', component: ReferencesPage },
+    '/': { title: 'HR References', titles: strings.byLanguage('appName'), icon: 'file-text', component: ReferencesPage },
     '/references/:id': { title: 'Reference', titles: strings.byLanguage('reference'), icon: 'file-text', component: ReferencePage },
     '/modules': { title: 'Text modules', titles: strings.byLanguage('modules'), icon: 'settings', component: ModulesPage },
   },

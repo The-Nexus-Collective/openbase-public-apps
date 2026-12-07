@@ -186,7 +186,7 @@ export const extraLeaveFor = defineAction(
   app,
   {
     description:
-      'Whether an employment’s person is owed extra leave for a disability on `on`, and from when: Germany a degree of 50 or more, not equal status alone (§ 208, § 151 (3) SGB IX), from its recognition; Poland a moderate or severe degree, one year after its recognition (art. 19 of the act on vocational rehabilitation); elsewhere never. Yes or no and a date, never the degree or the class. For Leave; apps acting as themselves once HR names them for facts from health data, among people HR of the person with the personal-details right.',
+      'Whether an employment’s person is owed extra leave for a disability on `on`, and from when: Germany a degree of 50 or more, not equal status alone (§ 208, § 151 (3) SGB IX), from its recognition; Poland a moderate or severe degree, one year after its recognition (art. 19 of the act on vocational rehabilitation); elsewhere never. Yes or no and a date, never the degree or the class. For HR Leave; apps acting as themselves once HR names them for facts from health data, among people HR of the person with the personal-details right.',
     effect: 'read',
     api: true,
     input: { employment: f.ref('employments', { required: true, label: 'Employment' }), on: f.date({ required: true, label: 'On' }) },

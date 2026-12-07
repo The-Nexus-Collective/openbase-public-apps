@@ -24,7 +24,7 @@ describe('languages', () => {
   })
 
   it('page titles carry the other languages', () => {
-    expect(strings.byLanguage('appName')).toMatchObject({ en: 'Time', de: 'Zeiterfassung', pl: 'Czas pracy', nb: 'Arbeidstid' })
+    expect(strings.byLanguage('appName')).toMatchObject({ en: 'HR Time', de: 'HR Zeiterfassung', pl: 'HR Czas pracy', nb: 'HR Arbeidstid' })
   })
 
   it('a language pack the workspace chose comes before the app’s own table', () => {

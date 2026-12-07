@@ -128,7 +128,7 @@ export const proposeChange = defineAction(
   {
     title: 'Propose a change to my payroll data',
     description:
-      'The person proposes a change to their own payroll master data for one employment (P10): tax ID, insurance number and insurer, bank account, tax office, PIT-2 and PPK statements, children; only the fields their country lets them propose, each checked. The payroll roles confirm it through the Approvals app, or in Payroll data without one. Answers the proposal.',
+      'The person proposes a change to their own payroll master data for one employment (P10): tax ID, insurance number and insurer, bank account, tax office, PIT-2 and PPK statements, children; only the fields their country lets them propose, each checked. The payroll roles confirm it through the Approvals app, or in HR Payroll data without one. Answers the proposal.',
     effect: 'write',
     input: {
       employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
@@ -168,7 +168,7 @@ export const decideProposal = defineAction(
   {
     title: 'Confirm or decline a proposed change',
     description:
-      'The payroll roles confirm or decline a person’s proposed change in Payroll data, where it waits for no request in the Approvals app; a request that waits there is decided there. Nobody decides their own change. Confirmed, the change becomes the person’s master data from its day. Answers the proposal.',
+      'The payroll roles confirm or decline a person’s proposed change in HR Payroll data, where it waits for no request in the Approvals app; a request that waits there is decided there. Nobody decides their own change. Confirmed, the change becomes the person’s master data from its day. Answers the proposal.',
     effect: 'write',
     input: {
       proposal: f.ref('proposals', { required: true, label: 'Proposed change' }),
@@ -274,7 +274,7 @@ export const approvalApproved = defineTrigger(
 
 export const approvalWithdrawn = defineTrigger(
   app,
-  { on: { contract: 'approval@1', event: 'withdrawn' }, as: 'app', description: 'When a request is withdrawn in the Approvals app, the change waits for the payroll roles in Payroll data' },
+  { on: { contract: 'approval@1', event: 'withdrawn' }, as: 'app', description: 'When a request is withdrawn in the Approvals app, the change waits for the payroll roles in HR Payroll data' },
   async (event, ctx) => {
     if (event.kind !== 'contract') return
     const found = await proposalOf(ctx, event.ref)

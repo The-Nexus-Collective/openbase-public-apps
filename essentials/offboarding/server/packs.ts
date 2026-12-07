@@ -65,7 +65,7 @@ export const seedCountryPack = defineAction(
   {
     title: 'Add the legal steps of a country',
     description:
-      'Adds the legal steps of a country pack (DE, PL) to the library, or brings them up to date, with the hand-overs to Payroll data, the steps every exit has (final meeting, accounts, exit interview with a note only HR reads) and the exit documents: names and items in every language. Then a template for the country with every step in order, deadlines from the dated values valid today and a rule for the country (O10); an existing template of the pack is updated. HR (offboarding) only.',
+      'Adds the legal steps of a country pack (DE, PL) to the library, or brings them up to date, with the hand-overs to HR Payroll data, the steps every exit has (final meeting, accounts, exit interview with a note only HR reads) and the exit documents: names and items in every language. Then a template for the country with every step in order, deadlines from the dated values valid today and a rule for the country (O10); an existing template of the pack is updated. HR (offboarding) only.',
     effect: 'write',
     input: { country: f.string({ required: true, maxLength: 2 }) },
     output: { steps: f.number({ required: true }), template: f.string({ required: true }) },

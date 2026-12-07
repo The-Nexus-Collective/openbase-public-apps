@@ -13,7 +13,7 @@ describe('languages', () => {
   })
 
   it('page titles carry the other languages', () => {
-    expect(strings.byLanguage('appName')).toMatchObject({ en: 'Leave', de: 'Abwesenheiten', pl: 'Nieobecności', nb: 'Fravær' })
+    expect(strings.byLanguage('appName')).toMatchObject({ en: 'HR Leave', de: 'HR Abwesenheiten', pl: 'HR Nieobecności', nb: 'HR Fravær' })
     expect(strings.for('de')('rules_no-rules', { country: 'FR' })).toContain('Keine Länderregeln für FR')
   })
 })

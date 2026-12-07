@@ -1,6 +1,6 @@
 {
-  "name": "Onboarding",
+  "name": "HR Onboarding",
   "subtitle": "Alle nyansatte klare første dag",
   "description": "Onboarding for menneskene HR Core ansetter: et bibliotek av steg, grupper og maler med ansvarlige og frister regnet fra oppstart. Reglene i en mal velger den for hver nyansatt; løpene beholder sin egen kopi av stegene, og en kontroll av oppsettet viser hva som mangler på et språk.",
-  "releaseNotes": "Onboarding som eksperimentell app: stegbibliotek, grupper og maler med kontroll av oppsettet."
+  "releaseNotes": "HR Onboarding som eksperimentell app: stegbibliotek, grupper og maler med kontroll av oppsettet."
 }

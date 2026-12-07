@@ -168,7 +168,7 @@ export const monthOverview = defineAction(
   {
     title: 'A legal entity’s month for payroll',
     description:
-      'The month close of one legal entity (P8, section 9): its state, and per person on payroll the checklist (errors keep a person out of the export, warnings may be passed with a reason), base pay, the pro rata hint, absences, Time’s month and corrections to earlier closed months; key figures (people, starters, leavers, base pay per currency). Open months are computed from HR Core, Leave and Time now; closed ones show what was frozen. Payroll roles only.',
+      'The month close of one legal entity (P8, section 9): its state, and per person on payroll the checklist (errors keep a person out of the export, warnings may be passed with a reason), base pay, the pro rata hint, absences, HR Time’s month and corrections to earlier closed months; key figures (people, starters, leavers, base pay per currency). Open months are computed from HR Core, HR Leave and HR Time now; closed ones show what was frozen. Payroll roles only.',
     api: true,
     effect: 'read',
     input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), month: f.string({ required: true, maxLength: 7, label: 'Month' }) },
@@ -198,7 +198,7 @@ export const personMonth = defineAction(
   {
     title: 'One person’s month for payroll',
     description:
-      'Everything payroll gets about one person in a month: master data in force, base pay and components, the pro rata hint, Leave’s absences, Time’s month, the checklist and corrections; frozen once the month is closed. The payroll roles; the person reads what was handed over about them once closed (PL82).',
+      'Everything payroll gets about one person in a month: master data in force, base pay and components, the pro rata hint, HR Leave’s absences, HR Time’s month, the checklist and corrections; frozen once the month is closed. The payroll roles; the person reads what was handed over about them once closed (PL82).',
     api: true,
     effect: 'read',
     input: {
@@ -253,7 +253,7 @@ export const answerAbsence = defineAction(
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
       month: f.string({ required: true, maxLength: 7, label: 'Month' }),
       employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
-      absence: f.string({ required: true, maxLength: 200, label: 'Absence', description: 'Leave’s absence id, as absence-payroll@1 names it.' }),
+      absence: f.string({ required: true, maxLength: 200, label: 'Absence', description: 'HR Leave’s absence id, as absence-payroll@1 names it.' }),
       values: f.json({ required: true, label: 'Answers', description: 'The answers by question, e.g. { "accident": "work", "thirdParty": true, "priorDays": 5 } in Germany or { "rate": "100", "letterCode": "B" } in Poland.' }),
     },
     output: { id: f.string({ required: true }) },
@@ -282,14 +282,14 @@ export const reviewPerson = defineAction(
   {
     title: 'Pass a warning or note a person’s month',
     description:
-      'Before the close: passes a warning of a person’s checklist with a reason (an error cannot be passed: it must be fixed), takes a pass back, sets the month’s hours for payroll instead of Time’s with a reason (Time stays the record), or keeps a note for the person and month, HR only (section 9). Payroll roles only.',
+      'Before the close: passes a warning of a person’s checklist with a reason (an error cannot be passed: it must be fixed), takes a pass back, sets the month’s hours for payroll instead of HR Time’s with a reason (HR Time stays the record), or keeps a note for the person and month, HR only (section 9). Payroll roles only.',
     effect: 'write',
     input: {
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
       month: f.string({ required: true, maxLength: 7, label: 'Month' }),
       employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
       pass: f.string({ maxLength: 120, label: 'Warning to pass', description: 'The rule of a warning in the checklist.' }),
-      hours: f.number({ min: 0, max: 744, label: 'Hours for payroll', description: 'Hours for the month instead of Time’s, with a reason; null takes them back.' }),
+      hours: f.number({ min: 0, max: 744, label: 'Hours for payroll', description: 'Hours for the month instead of HR Time’s, with a reason; null takes them back.' }),
       unpass: f.string({ maxLength: 120, label: 'Pass to take back' }),
       reason: f.text({ maxLength: 1000, label: 'Reason' }),
       note: f.text({ maxLength: 2000, label: 'Note' }),
@@ -301,7 +301,7 @@ export const reviewPerson = defineAction(
     const month = checkMonth(input.month)
     const c = await closeOf(ctx, input.legalEntity, month)
     if (c && c.state !== 'open') throw conflict('The month is closed; reopen it first')
-    if (input.hours !== undefined && input.hours !== null && !input.reason?.trim()) throw invalid('reason: why these hours count instead of Time’s')
+    if (input.hours !== undefined && input.hours !== null && !input.reason?.trim()) throw invalid('reason: why these hours count instead of HR Time’s')
     if (input.pass) {
       if (!input.reason?.trim()) throw invalid('reason: why the warning may be passed')
       const view = await live(ctx, await entityOf(ctx, input.legalEntity), month, false)

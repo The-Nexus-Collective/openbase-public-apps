@@ -16,8 +16,8 @@ const PAYROLL = ['role:payrollAdmin', 'role:payroll', 'app'] as const
 const TEAM = 'field:team' as const
 /** The tax advisor or accounting office of the record's legal entity, also as a guest (ADR 0021): reads closes, figures and exports, makes exports. */
 const ADVISORS = 'field:advisors' as const
-const team = () => f.people({ label: 'Payroll for this legal entity', description: 'People named for payroll of the record’s legal entity only; kept by Payroll data.' })
-const advisors = () => f.people({ label: 'Advisors of this legal entity', description: 'The tax advisor or accounting office of the record’s legal entity; kept by Payroll data.' })
+const team = () => f.people({ label: 'Payroll for this legal entity', description: 'People named for payroll of the record’s legal entity only; kept by HR Payroll data.' })
+const advisors = () => f.people({ label: 'Advisors of this legal entity', description: 'The tax advisor or accounting office of the record’s legal entity; kept by HR Payroll data.' })
 
 /**
  * What a legal entity decided for payroll preparation, from `validFrom` until
@@ -244,7 +244,7 @@ const reviews = defineCollection({
     employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
     passed: f.json({ label: 'Passed warnings', description: '[{ rule, reason, by, at }]' }),
     note: f.text({ maxLength: 2000, label: 'Note' }),
-    hours: f.number({ min: 0, max: 744, label: 'Hours for payroll', description: 'Hours HR sets for the month instead of Time’s, with a reason; Time stays the record (section 7).' }),
+    hours: f.number({ min: 0, max: 744, label: 'Hours for payroll', description: 'Hours HR sets for the month instead of HR Time’s, with a reason; HR Time stays the record (section 7).' }),
     hoursReason: f.text({ maxLength: 1000, label: 'Why these hours' }),
   },
   guarantees: { revision: true },
@@ -266,7 +266,7 @@ const answers = defineCollection({
     team: team(),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
-    absence: f.string({ required: true, maxLength: 200, label: 'Absence', description: 'Leave’s absence id.' }),
+    absence: f.string({ required: true, maxLength: 200, label: 'Absence', description: 'HR Leave’s absence id.' }),
     category: f.string({ maxLength: 40, label: 'Category' }),
     values: f.json({ sensitive: 'health', label: 'Answers' }),
   },
@@ -315,7 +315,7 @@ const payslips = defineCollection({
   fields: {
     team: team(),
     person: f.person({ required: true, label: 'Person' }),
-    reader: f.person({ label: 'Readable by', description: 'The person, from the release day on; set by Payroll data.' }),
+    reader: f.person({ label: 'Readable by', description: 'The person, from the release day on; set by HR Payroll data.' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
     month: f.string({ required: true, maxLength: 7, label: 'Month' }),
@@ -388,13 +388,13 @@ const connections = defineCollection({
   classification: 'internal',
   writes: 'actions',
   access: { read: [...PAYROLL], write: [...SETUP] },
-  fields: { apps: f.apps({ label: 'Apps', description: 'Apps that may ask payroll facts: Leave, Time.' }) },
+  fields: { apps: f.apps({ label: 'Apps', description: 'Apps that may ask payroll facts: HR Leave, HR Time.' }) },
 })
 
 export default defineApp({
-  name: 'Payroll data',
+  name: 'HR Payroll data',
   description:
-    'Payroll preparation for every employment HR Core holds: the payroll master data no other app keeps, the month’s figures from HR Core, Leave and Time, a close per legal entity and month, and the files for the tax advisor or the accounting office. Germany and Poland as country rules; payroll itself is computed by the advisor’s software.',
+    'Payroll preparation for every employment HR Core holds: the payroll master data no other app keeps, the month’s figures from HR Core, HR Leave and HR Time, a close per legal entity and month, and the files for the tax advisor or the accounting office. Germany and Poland as country rules; payroll itself is computed by the advisor’s software.',
   subtitle: 'Prepare payroll, never retype it',
   icon: 'banknote',
   color: 'purple',

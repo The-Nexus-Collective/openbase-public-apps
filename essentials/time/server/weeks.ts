@@ -187,7 +187,7 @@ export const weekRejected = defineTrigger(app, { on: { contract: 'approval@1', e
   if (event.kind === 'contract') await onDecision(ctx, event.ref, 'rejected')
 })
 
-export const weekWithdrawn = defineTrigger(app, { on: { contract: 'approval@1', event: 'withdrawn' }, as: 'app', description: 'Notes that a week’s approval request was withdrawn; HR decides it in Time.' }, async (event, ctx) => {
+export const weekWithdrawn = defineTrigger(app, { on: { contract: 'approval@1', event: 'withdrawn' }, as: 'app', description: 'Notes that a week’s approval request was withdrawn; HR decides it in HR Time.' }, async (event, ctx) => {
   if (event.kind === 'contract') await onDecision(ctx, event.ref, 'withdrawn')
 })
 
@@ -196,7 +196,7 @@ export const decideWeek = defineAction(
   {
     title: 'Decide week',
     description:
-      'Approves or rejects the exceptions of a person’s week in Time, while no Approvals app decides it (T10): the person’s manager or HR. Approved changes after the edit window count; rejected ones count for nothing. Rule breaks stay recorded either way.',
+      'Approves or rejects the exceptions of a person’s week in HR Time, while no Approvals app decides it (T10): the person’s manager or HR. Approved changes after the edit window count; rejected ones count for nothing. Rule breaks stay recorded either way.',
     effect: 'write',
     input: {
       week: f.string({ required: true, maxLength: 60, label: 'Week' }),

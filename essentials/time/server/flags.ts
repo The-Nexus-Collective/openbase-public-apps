@@ -10,7 +10,7 @@ export const setFlag = defineAction(
   {
     title: 'Set flag',
     description:
-      'Sets a dated flag on a person for the country rules (T7): one of the kinds a pack reads, such as under-18, maternity-protection, senior-executive or exempt-from-hour-records, from a day and optionally until one, for one employment or all of the person’s. Never a reason: Time keeps no birth date, pregnancy or diagnosis. Time admins only; the person and HR read it, managers never.',
+      'Sets a dated flag on a person for the country rules (T7): one of the kinds a pack reads, such as under-18, maternity-protection, senior-executive or exempt-from-hour-records, from a day and optionally until one, for one employment or all of the person’s. Never a reason: HR Time keeps no birth date, pregnancy or diagnosis. HR Time admins only; the person and HR read it, managers never.',
     effect: 'write',
     input: {
       person: f.person({ required: true, label: 'Person' }),
@@ -37,7 +37,7 @@ export const endFlag = defineAction(
   app,
   {
     title: 'End flag',
-    description: 'Ends a flag on a day (its last day), e.g. when someone turns 18 or maternity protection ends. The days it covered are computed again. Time admins only.',
+    description: 'Ends a flag on a day (its last day), e.g. when someone turns 18 or maternity protection ends. The days it covered are computed again. HR Time admins only.',
     effect: 'write',
     input: { id: f.string({ required: true, maxLength: 60, label: 'Flag' }), to: f.date({ required: true, label: 'Last day' }) },
     output: { id: f.string({ required: true }) },

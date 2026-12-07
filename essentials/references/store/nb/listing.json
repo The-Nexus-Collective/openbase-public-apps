@@ -1,6 +1,6 @@
 {
-  "name": "Attester",
+  "name": "HR Attester",
   "subtitle": "Attester skrevet, signert og arkivert",
-  "description": "Tyske attester for menneskene HR Core ansetter: slutt- og mellomattester, enkle og kvalifiserte. Lederen vurderer, teksten lages av daterte byggesteiner, HR sjekker den, den skrives ut for signering for hånd og skanningen arkiveres i personalmappen. Offboarding bestiller en ved fratredelse.",
-  "releaseNotes": "Attester som eksperimentell app: tekstbyggesteiner, vurdering, utkast, utskrift og arkivering."
+  "description": "Tyske attester for menneskene HR Core ansetter: slutt- og mellomattester, enkle og kvalifiserte. Lederen vurderer, teksten lages av daterte byggesteiner, HR sjekker den, den skrives ut for signering for hånd og skanningen arkiveres i personalmappen. HR Offboarding bestiller en ved fratredelse.",
+  "releaseNotes": "HR Attester som eksperimentell app: tekstbyggesteiner, vurdering, utkast, utskrift og arkivering."
 }

@@ -1,5 +1,5 @@
 {
-  "appName": "Zeugnisse",
+  "appName": "HR Zeugnisse",
   "reference": "Zeugnis",
   "modules": "Textbausteine",
   "modulesHint": "Die Bausteine, aus denen Zeugnisse entworfen werden, nach Kategorie und Note. Ein eigener Baustein hat Vorrang vor dem des Pakets.",
@@ -44,7 +44,7 @@
   "missingGrades": "Noch keine Note: {n}",
   "noGrade": "Keine Note",
   "noReferences": "Keine Zeugnisse",
-  "noReferencesHint": "Ein Zeugnis wird auf der Personenseite angefordert, von der Person für ein Zwischenzeugnis oder vom Offboarding beim Austritt.",
+  "noReferencesHint": "Ein Zeugnis wird auf der Personenseite angefordert, von der Person für ein Zwischenzeugnis oder von HR Offboarding beim Austritt.",
   "notAllowed": "Nur HR für Zeugnisse sieht die Textbausteine.",
   "notFound": "Dieses Zeugnis gibt es nicht, oder du darfst es nicht sehen",
   "notReviewed": "Die Führungskraft hat den Entwurf geändert: HR prüft ihn, bevor er final ist.",

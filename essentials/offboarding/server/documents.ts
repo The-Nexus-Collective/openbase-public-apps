@@ -137,7 +137,7 @@ export const seedDocuments = defineAction(
   {
     title: 'Add the exit documents of a country',
     description:
-      'Adds the exit documents of a country pack to the step library, or brings them up to date: Germany the leave certificate (OD22), Poland the work certificate (OP23, OP24) and the notice of the retention period (OP26). Each is a step whose document HR drafts from HR Core, Leave and the working time, completes and issues; HR puts the steps into templates. HR (offboarding) only.',
+      'Adds the exit documents of a country pack to the step library, or brings them up to date: Germany the leave certificate (OD22), Poland the work certificate (OP23, OP24) and the notice of the retention period (OP26). Each is a step whose document HR drafts from HR Core, HR Leave and the working time, completes and issues; HR puts the steps into templates. HR (offboarding) only.',
     effect: 'write',
     input: { country: f.string({ required: true, maxLength: 2 }) },
     output: { steps: f.json({ required: true }) },
@@ -170,7 +170,7 @@ export const draftDocument = defineAction(
   {
     title: 'Draft an exit document',
     description:
-      'Drafts the exit document of a document step, or refreshes the draft: the values HR Core, Leave (its exit figures; sickness figures only with Leave’s sick details) and the working time give, and the pack’s computed dates; what HR filled or corrected is kept. Answers every field with its value and the required ones still empty. In the country’s language unless HR names another. HR (offboarding) only; it asks HR Core and Leave as the caller.',
+      'Drafts the exit document of a document step, or refreshes the draft: the values HR Core, HR Leave (its exit figures; sickness figures only with HR Leave’s sick details) and the working time give, and the pack’s computed dates; what HR filled or corrected is kept. Answers every field with its value and the required ones still empty. In the country’s language unless HR names another. HR (offboarding) only; it asks HR Core and HR Leave as the caller.',
     effect: 'write',
     input: { step: f.string({ required: true, maxLength: 80 }), language: f.enum(LOCALES) },
     output: { document: f.json({ required: true }) },

@@ -23,7 +23,7 @@ export const inviteAsGuest = defineAction(
   {
     title: 'Invite the new hire as a guest',
     description:
-      'Invites the future employee as a guest of their onboarding before the start (O3), at the private email HR Core holds (O22). Onboarding keeps a copy only while the person is a guest, readable by HR (onboarding) alone with every read logged, for step mails and reminders before the start. The guest sees their run and the steps they are responsible for, nothing else of the workspace, until HR Core’s Turn into employee makes them a member. HR Core is told who the guest is, and the run’s open guest-invitation steps are done. Inviting again sends no second mail. HR (onboarding), as HR of the person in HR Core, in an action they run.',
+      'Invites the future employee as a guest of their onboarding before the start (O3), at the private email HR Core holds (O22). HR Onboarding keeps a copy only while the person is a guest, readable by HR (onboarding) alone with every read logged, for step mails and reminders before the start. The guest sees their run and the steps they are responsible for, nothing else of the workspace, until HR Core’s Turn into employee makes them a member. HR Core is told who the guest is, and the run’s open guest-invitation steps are done. Inviting again sends no second mail. HR (onboarding), as HR of the person in HR Core, in an action they run.',
     effect: 'write',
     input: { run: f.string({ required: true, maxLength: 80 }) },
     output: { guest: f.string({ required: true }), status: f.string({ description: 'The account status HR Core answered: none, guest, invited or joined; empty when HR Core did not answer.' }) },

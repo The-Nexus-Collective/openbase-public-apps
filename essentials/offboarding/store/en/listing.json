@@ -1,6 +1,6 @@
 {
-  "name": "Offboarding",
+  "name": "HR Offboarding",
   "subtitle": "Every exit handled, on time and in confidence",
   "description": "Offboarding for the people HR Core records an exit for: a library of steps, groups and templates with responsible people and deadlines counted from the exit, the last working day or the notice. Each exit gets its own run, seen only by HR until HR shows it to the person leaving; managers see just the steps that name them. Reminders, a weekly digest and every text in every language.",
-  "releaseNotes": "Offboarding as an experimental app: confidential runs on HR Core's exits, templates, responsible people, deadlines and reminders."
+  "releaseNotes": "HR Offboarding as an experimental app: confidential runs on HR Core's exits, templates, responsible people, deadlines and reminders."
 }

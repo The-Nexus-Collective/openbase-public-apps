@@ -54,7 +54,7 @@ export const assignPolicy = defineAction(
   {
     title: 'Assign policy',
     description:
-      'HR assigns a policy to one or many people from a day, until a day or for good (§1). After `to` they fall back to their legal entity’s settings; a later assignment takes over from its own day. Time admins only.',
+      'HR assigns a policy to one or many people from a day, until a day or for good (§1). After `to` they fall back to their legal entity’s settings; a later assignment takes over from its own day. HR Time admins only.',
     effect: 'write',
     input: {
       policy: f.ref('policies', { required: true, label: 'Policy' }),
@@ -86,7 +86,7 @@ export const endAssignment = defineAction(
   app,
   {
     title: 'End policy assignment',
-    description: 'HR ends a person’s policy assignment on a day (its last day); from the next day the legal entity’s settings apply again, unless another assignment starts. Time admins only.',
+    description: 'HR ends a person’s policy assignment on a day (its last day); from the next day the legal entity’s settings apply again, unless another assignment starts. HR Time admins only.',
     effect: 'write',
     input: { id: f.string({ required: true, maxLength: 60, label: 'Assignment' }), to: f.date({ required: true, label: 'Last day' }) },
     output: { id: f.string({ required: true }) },

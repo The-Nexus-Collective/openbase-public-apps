@@ -71,7 +71,7 @@
     "id": "G9",
     "title": "MiLoG § 17: record mini jobs and listed sectors by day seven, export for inspections",
     "carriedBy": "time",
-    "reason": "Time's core: who must record comes from Payroll data's payroll-facts@1 minimumWageRecords (mini and short-term jobs, the § 2a SchwarzArbG sector of the legal entity, less the MiLoDokV pay exception, T7) or HR's flag minimum-wage-records as the override; the person is reminded on the sixth day after a planned workday still without time; the timesheet export serves an inspection"
+    "reason": "HR Time's core: who must record comes from HR Payroll data's payroll-facts@1 minimumWageRecords (mini and short-term jobs, the § 2a SchwarzArbG sector of the legal entity, less the MiLoDokV pay exception, T7) or HR's flag minimum-wage-records as the override; the person is reminded on the sixth day after a planned workday still without time; the timesheet export serves an inspection"
   },
   {
     "id": "G10",
@@ -91,7 +91,7 @@
     "id": "G12",
     "title": "GDPR and § 26 BDSG: no location, no live presence by default",
     "carriedBy": "core",
-    "reason": "Time records no location (T20 postponed); running clocks are read by managers only under live presence (T18)"
+    "reason": "HR Time records no location (T20 postponed); running clocks are read by managers only under live presence (T18)"
   },
   {
     "id": "G13",
@@ -114,7 +114,7 @@
     "id": "G15",
     "title": "NachwG § 2 (1) nos. 9–11: break, rest and overtime rules for the written terms",
     "carriedBy": "core",
-    "reason": "Time exposes the break and overtime rules per employment for documents (step 6); the values are this pack's"
+    "reason": "HR Time exposes the break and overtime rules per employment for documents (step 6); the values are this pack's"
   },
   {
     "id": "G16",

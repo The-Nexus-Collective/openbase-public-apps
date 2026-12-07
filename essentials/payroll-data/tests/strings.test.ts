@@ -35,7 +35,7 @@ describe('languages', () => {
   })
 
   it('page titles carry the other languages', () => {
-    expect(strings.byLanguage('appName')).toMatchObject({ en: 'Payroll data', de: 'Lohndaten', pl: 'Dane płacowe', nb: 'Lønnsdata' })
+    expect(strings.byLanguage('appName')).toMatchObject({ en: 'HR Payroll data', de: 'HR Lohndaten', pl: 'HR Dane płacowe', nb: 'HR Lønnsdata' })
   })
 
   it('every finding, category, country value and choice of the packs has a string in every language', () => {

@@ -15,9 +15,9 @@ import { refreshRun, updateStep } from './runs'
 export const askReference = defineAction(
   app,
   {
-    title: 'Ask References for the reference',
+    title: 'Ask HR References for the reference',
     description:
-      'Asks the References app for the final job reference of the person leaving (O12, O27), due on the exit; the step is done once References issues it, and HR is told if it is cancelled there. Answers whether References took it; without References, HR writes the reference or the Polish opinia into the step instead. HR (offboarding) only, and HR of References for it to take the request.',
+      'Asks the HR References app for the final job reference of the person leaving (O12, O27), due on the exit; the step is done once HR References issues it, and HR is told if it is cancelled there. Answers whether HR References took it; without HR References, HR writes the reference or the Polish opinia into the step instead. HR (offboarding) only, and the HR role of HR References for it to take the request.',
     effect: 'write',
     input: { step: f.string({ required: true, maxLength: 80 }) },
     output: { asked: f.boolean({ required: true }), reference: f.string() },
@@ -44,7 +44,7 @@ async function stepsAsking(ctx: Ctx, ref: string) {
 }
 
 /** References issued the reference a step asked for: the step is done (the scan is in HR Core's personnel file). */
-export const onReferenceIssued = defineTrigger(app, { on: { contract: 'reference@1', event: 'issued' }, as: 'app', description: 'Completes the reference step when References issues the reference' }, async (event, ctx) => {
+export const onReferenceIssued = defineTrigger(app, { on: { contract: 'reference@1', event: 'issued' }, as: 'app', description: 'Completes the reference step when HR References issues the reference' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
   for (const s of await stepsAsking(ctx, event.ref)) {
     await updateStep(ctx, s.id, (fresh) => (fresh.state === 'open' ? { state: 'done', doneAt: new Date().toISOString(), doneBy: null } : null))
@@ -53,7 +53,7 @@ export const onReferenceIssued = defineTrigger(app, { on: { contract: 'reference
 })
 
 /** References cancelled it: the step forgets it and HR is told, who asks again or writes the reference here. */
-export const onReferenceCancelled = defineTrigger(app, { on: { contract: 'reference@1', event: 'cancelled' }, as: 'app', description: 'Tells HR when References cancels a reference a step asked for' }, async (event, ctx) => {
+export const onReferenceCancelled = defineTrigger(app, { on: { contract: 'reference@1', event: 'cancelled' }, as: 'app', description: 'Tells HR when HR References cancels a reference a step asked for' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
   for (const s of await stepsAsking(ctx, event.ref)) {
     await updateStep(ctx, s.id, (fresh) => {

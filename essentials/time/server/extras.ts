@@ -186,7 +186,7 @@ export type DayView = { date: string; target: number | null; worked: number; abs
 export const timesheetDays = defineAction(
   app,
   {
-    description: 'A person’s days from one day to another (at most 31): target hours from HR Core, hours worked, time off from Leave and hours per premium window, for the timesheet on the web and the phone. The person, their manager or HR.',
+    description: 'A person’s days from one day to another (at most 31): target hours from HR Core, hours worked, time off from HR Leave and hours per premium window, for the timesheet on the web and the phone. The person, their manager or HR.',
     effect: 'read',
     input: { person: f.person({ label: 'Person', description: 'The caller when empty.' }), from: f.date({ required: true, label: 'From' }), to: f.date({ required: true, label: 'Until' }) },
     output: { days: f.json({ required: true }) },

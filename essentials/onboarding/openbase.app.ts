@@ -113,7 +113,7 @@ const guestAddresses = defineCollection({
 })
 
 export default defineApp({
-  name: 'Onboarding',
+  name: 'HR Onboarding',
   description:
     'Onboarding for the people HR Core hires: templates of steps with responsible people and deadlines, a run per new employment, the welcome, the time before the start as a guest, and the legal steps at the start for Germany and Poland as country rules.',
   subtitle: 'Every new hire ready on day one',

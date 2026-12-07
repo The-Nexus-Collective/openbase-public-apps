@@ -12,7 +12,7 @@ const HR = ['role:timeAdmin', 'app'] as const
 const SCOPED = 'field:hrTeam' as const
 const SETUP = ['role:timeAdmin', 'role:timeSetup', 'app'] as const
 const PAYROLL = ['role:timeAdmin', 'role:timePayroll', 'app'] as const
-const hrTeam = () => f.people({ label: 'HR for this legal entity', description: 'People HR named as HR for the record’s legal entity only; Time keeps it (§17).' })
+const hrTeam = () => f.people({ label: 'HR for this legal entity', description: 'People HR named as HR for the record’s legal entity only; HR Time keeps it (§17).' })
 
 /**
  * What a legal entity decided for Time, from `validFrom` until the next
@@ -185,7 +185,7 @@ const weeks = defineCollection({
     week: f.date({ required: true, label: 'Week of', description: 'Its Monday.' }),
     reasons: f.json({ label: 'Exceptions', description: '[{ kind, date }]: late-change, rule, free-day, absence-day.' }),
     state: f.enum(WEEK_STATES, { required: true, label: 'State' }),
-    approval: f.string({ maxLength: 300, label: 'Approval', description: 'The approval@1 ref while Approvals decides; empty while Time decides itself.' }),
+    approval: f.string({ maxLength: 300, label: 'Approval', description: 'The approval@1 ref while Approvals decides; empty while HR Time decides itself.' }),
     askedAt: f.datetime({ label: 'Asked at' }),
     decidedBy: f.person({ label: 'Decided by' }),
     decidedAt: f.datetime({ label: 'Decided at' }),
@@ -245,7 +245,7 @@ const connections = defineCollection({
   access: { read: ['members', 'app'], write: [...HR] },
   fields: {
     apps: f.apps({ label: 'Apps', description: 'Apps that may draw time off in lieu.' }),
-    monthReaders: f.apps({ label: 'Apps reading months', description: 'Apps that read the months for payroll as themselves (time-month@1), e.g. Payroll data; none by default (T15).' }),
+    monthReaders: f.apps({ label: 'Apps reading months', description: 'Apps that read the months for payroll as themselves (time-month@1), e.g. HR Payroll data; none by default (T15).' }),
     settingsReaders: f.apps({ label: 'Apps reading settings', description: 'Apps that ask a legal entity’s working-time values as themselves (time-settings@1), e.g. HR Core for the statement of terms; none by default.' }),
   },
 })
@@ -301,7 +301,7 @@ const payrollMonths = defineCollection({
   unique: [['key']],
   fields: {
     hrTeam: hrTeam(),
-    readers: f.apps({ label: 'Apps reading it', description: 'The apps HR lets read months for payroll; kept by Time.' }),
+    readers: f.apps({ label: 'Apps reading it', description: 'The apps HR lets read months for payroll; kept by HR Time.' }),
     key: f.string({ required: true, maxLength: 300, label: 'Key', description: 'Person, employment and month, as on the month.' }),
     person: f.person({ required: true, label: 'Person' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment', description: 'The employment@1 ref.' }),
@@ -447,16 +447,16 @@ const hrScopes = defineCollection({
 })
 
 export default defineApp({
-  name: 'Time',
+  name: 'HR Time',
   description: 'Working time for every employment: clock in and out or a timesheet with start and end, breaks and limits per country, approvals of exceptions, the overtime account against HR Core’s target hours and the month export for payroll.',
   subtitle: 'Working time, recorded lawfully',
   icon: 'clock',
   color: 'teal',
   category: 'hr',
   roles: {
-    timeAdmin: { label: 'Time admin', description: 'HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
-    timeSetup: { label: 'Time setup', description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
-    timePayroll: { label: 'Time payroll', description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
+    timeAdmin: { label: 'HR Time admin', description: 'HR: sets up HR Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
+    timeSetup: { label: 'HR Time setup', description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
+    timePayroll: { label: 'HR Time payroll', description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
   },
   collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, payrollMonths, exports, holds, policies, assignments, hrScopes },
   contracts: {

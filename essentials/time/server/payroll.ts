@@ -137,7 +137,7 @@ export const allowMonthReader = defineAction(
   app,
   {
     title: 'Let an app read months for payroll',
-    description: 'HR lets an app of the workspace read the months for payroll as itself (time-month@1), e.g. Payroll data (allowed: true), or stops it (false). No app reads them unless HR names it (T15).',
+    description: 'HR lets an app of the workspace read the months for payroll as itself (time-month@1), e.g. HR Payroll data (allowed: true), or stops it (false). No app reads them unless HR names it (T15).',
     effect: 'write',
     input: { app: f.string({ required: true, maxLength: 60, label: 'App' }), allowed: f.boolean({ required: true, label: 'Allowed' }) },
     output: { apps: f.json({ required: true }) },
@@ -186,7 +186,7 @@ export const closedThrough = defineAction(
   app,
   {
     description:
-      'For a legal entity: the last month whose close day has passed, how many of its employments’ months are closed and still open, and when the next month closes (time-month@1 closedThrough, P8). Time admins, Time payroll, HR for the legal entity, and apps HR lets read months for payroll.',
+      'For a legal entity: the last month whose close day has passed, how many of its employments’ months are closed and still open, and when the next month closes (time-month@1 closedThrough, P8). HR Time admins, HR Time payroll, HR for the legal entity, and apps HR lets read months for payroll.',
     effect: 'read',
     input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }) },
     output: { month: f.string({ required: true }), closed: f.number({ required: true }), open: f.number({ required: true }), nextClosesOn: f.date({ required: true }) },
@@ -195,7 +195,7 @@ export const closedThrough = defineAction(
     const legalEntity = input.legalEntity.trim()
     if (!legalEntity) throw invalid('Name a legal entity', ['legalEntity: required'])
     if (ctx.user.app) {
-      if (!(await readersNow(ctx)).includes(ctx.user.app.id)) throw forbidden('HR has not let this app read the months for payroll in Time')
+      if (!(await readersNow(ctx)).includes(ctx.user.app.id)) throw forbidden('HR has not let this app read the months for payroll in HR Time')
     } else if (!(await isPayroll(ctx)) && !(await scopesOf(ctx)).has(legalEntity)) throw forbidden('Only HR reads the months for payroll')
     const now = today()
     const rows = await settingsRows(ctx, legalEntity)

@@ -441,7 +441,7 @@ export const savePayApps = defineAction(
   {
     title: 'Let apps read pay',
     description:
-      'Sets which other apps of the workspace read base pay and pay components as themselves (up to 20), e.g. Payroll data checking pay at night, outside a person’s session. None by default. They read only what compensation@1 and pay-component@1 share, never notes. HR of the workspace only; every change is in the history, and an app taken away reads no pay from then on.',
+      'Sets which other apps of the workspace read base pay and pay components as themselves (up to 20), e.g. HR Payroll data checking pay at night, outside a person’s session. None by default. They read only what compensation@1 and pay-component@1 share, never notes. HR of the workspace only; every change is in the history, and an app taken away reads no pay from then on.',
     effect: 'write',
     input: { apps: f.apps({ label: 'Apps' }) },
   },
@@ -460,7 +460,7 @@ export const saveHealthApps = defineAction(
   {
     title: 'Let apps ask facts from health data',
     description:
-      'Sets which other apps of the workspace ask yes-or-no facts drawn from health data as themselves (up to 20), e.g. Leave asking whether a person is owed extra leave for a disability (employment@1 extraLeave). None by default; they never read the data itself, and only for people HR also lets them read. HR of the workspace only; every change is in the history.',
+      'Sets which other apps of the workspace ask yes-or-no facts drawn from health data as themselves (up to 20), e.g. HR Leave asking whether a person is owed extra leave for a disability (employment@1 extraLeave). None by default; they never read the data itself, and only for people HR also lets them read. HR of the workspace only; every change is in the history.',
     effect: 'write',
     input: { apps: f.apps({ label: 'Apps' }) },
   },

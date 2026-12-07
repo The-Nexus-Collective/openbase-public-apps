@@ -123,7 +123,7 @@ const masterData: Target = {
     const { s, validFrom, byArea } = await prepare(ctx, row.refs.person, row.values)
     const before = await rowsOf(ctx, s.employment.ref)
     const existed = [...byArea.keys()].some((area) => before.some((r) => r.area === area && r.validFrom === validFrom))
-    if (existed && row.existing === 'skip') return { status: 'skipped', message: 'Already in Payroll data' }
+    if (existed && row.existing === 'skip') return { status: 'skipped', message: 'Already in HR Payroll data' }
     const records = []
     for (const [area, values] of byArea) {
       const made = await writeArea(ctx, s, area, validFrom, values, { source: 'import', note: 'Import at go-live' })

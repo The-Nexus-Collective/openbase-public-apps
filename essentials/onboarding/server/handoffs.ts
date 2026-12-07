@@ -73,8 +73,8 @@ export async function sendPreviousLeave(ctx: Ctx, employment: string, figures: P
 export const recordPreviousLeave = defineAction(
   app,
   {
-    title: 'Send the previous employer’s leave to Leave',
-    description: 'Records in Leave what the previous employer’s leave or work certificate says for the year the employment starts in (OD16; in Poland also on-demand and art. 188 days), so Leave does not grant again what was granted there. Done by itself when HR completes the German leave-certificate step with its days or the Polish previous work-certificate step with its figures. HR (onboarding) with Leave’s HR right.',
+    title: 'Send the previous employer’s leave to HR Leave',
+    description: 'Records in HR Leave what the previous employer’s leave or work certificate says for the year the employment starts in (OD16; in Poland also on-demand and art. 188 days), so HR Leave does not grant again what was granted there. Done by itself when HR completes the German leave-certificate step with its days or the Polish previous work-certificate step with its figures. HR (onboarding) with HR Leave’s HR right.',
     effect: 'write',
     input: {
       run: f.string({ required: true, maxLength: 80 }),
@@ -91,7 +91,7 @@ export const recordPreviousLeave = defineAction(
     const figures = { leaveGranted: input.leaveGranted, onDemandUsed: input.onDemandUsed, childcare188Used: input.childcare188Used }
     if (!Object.values(figures).some((v) => typeof v === 'number')) throw invalid('Name at least one figure: leaveGranted, onDemandUsed or childcare188Used')
     const recorded = await sendPreviousLeave(ctx, run.employment, figures)
-    if (!recorded) throw conflict('Leave did not record it: Leave is not installed, does not take it yet, or you lack Leave’s HR right')
+    if (!recorded) throw conflict('HR Leave did not record it: HR Leave is not installed, does not take it yet, or you lack HR Leave’s HR right')
     return { recorded }
   },
 )

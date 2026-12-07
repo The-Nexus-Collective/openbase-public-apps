@@ -1,5 +1,5 @@
 {
-  "appName": "Attester",
+  "appName": "HR Attester",
   "reference": "Attest",
   "modules": "Tekstbyggesteiner",
   "modulesHint": "Byggesteinene attester lages av, etter kategori og karakter. En egen byggestein går foran pakkens.",
@@ -44,7 +44,7 @@
   "missingGrades": "Ingen karakter ennå: {n}",
   "noGrade": "Ingen karakter",
   "noReferences": "Ingen attester",
-  "noReferencesHint": "En attest bestilles fra personsiden, av personen for en mellomattest, eller av Offboarding ved fratredelse.",
+  "noReferencesHint": "En attest bestilles fra personsiden, av personen for en mellomattest, eller av HR Offboarding ved fratredelse.",
   "notAllowed": "Bare HR for attester ser tekstbyggesteinene.",
   "notFound": "Denne attesten finnes ikke, eller du kan ikke se den",
   "notReviewed": "Lederen endret utkastet: HR sjekker det før det blir endelig.",

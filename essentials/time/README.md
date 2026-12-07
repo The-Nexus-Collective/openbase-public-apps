@@ -1,4 +1,4 @@
-# Time
+# HR Time
 
 Working time for every employment HR Core holds, checked against the law of
 the legal entity's country. Built for M2 of the HR bundle (OPEN-188); held
@@ -21,9 +21,9 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
 - **Team** (`/team`): the manager's reports (HR: everyone) with their hours
   per week and their entries. A running clock shows only where the legal
   entity allows live presence (T18): clocks are a collection of their own
-  that a manager reads only through `visibleTo`, which Time fills at clock
+  that a manager reads only through `visibleTo`, which HR Time fills at clock
   in while the setting is on.
-- **Settings** (`/settings`, Time admins): per legal entity from a day on,
+- **Settings** (`/settings`, HR Time admins): per legal entity from a day on,
   the day a month closes by itself (T3, default the 10th), how many days
   back people change their own entries (T3, default 14), the break after
   which an entry starts a new workday (T4, default 4 hours) and whether
@@ -35,9 +35,9 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   neutral pack for any other or none. Dated legal values with sources
   (`values.json`), the room a company may move each one in, the obligations
   each pack carries and a scenario per obligation (`scenarios/*.json`,
-  readable without code). `rules/core` is shared with Leave and kept
+  readable without code). `rules/core` is shared with HR Leave and kept
   identical by CI. See `docs/designs/hr-bundle/country-rule-packs.md`.
-- **Workdays**: after every change of an entry or a flag, Time computes the
+- **Workdays**: after every change of an entry or a flag, HR Time computes the
   workdays around it as the app: worked and break minutes, warnings of
   limits and breaks (never a block), a break deducted where the legal
   entity turned it on (Germany only; Poland's breaks are paid), and hours
@@ -46,30 +46,30 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
 - **Flags** (`/flags`, HR): dated facts the packs read (under 18, maternity
   protection, exempt from hour records, …), never the reason.
 - **Reminders** (T5): at 7:30 for a planned workday without time and
-  without an absence (`absence@1` once Leave holds it), hourly for a clock
+  without an absence (`absence@1` once HR Leave holds it), hourly for a clock
   running over 12 hours.
 
 - **Approvals of exceptions** (T10): everything counts when saved, except
   changes after the edit window, days that break a rule and work on a day
-  without target hours. Time collects them per person and week (`weeks`)
+  without target hours. HR Time collects them per person and week (`weeks`)
   and asks Approvals once as the app (`approval@1`, kind `time-week`, the
   employment as record, the manager as fallback): late changes the next
   morning, the rest when the week is over. The decision arrives as a
   contract event; a trigger then confirms or rejects the week's late
-  changes. Without Approvals (or when it refuses Time) the manager or HR
+  changes. Without Approvals (or when it refuses HR Time) the manager or HR
   decides on Team. Trust-based time is never asked about (T6). In a
-  workspace, an approval admin allows Time under Apps in Approvals.
+  workspace, an approval admin allows HR Time under Apps in Approvals.
 
 - **Overtime account** (`/account`, T11–T14): a journal per employment
   (`account`): HR's opening balance at go-live, corrections and payouts with
   their factor; closed periods (with the month close); time off in lieu.
   Bookings are never changed, a wrong one is reversed. The balance adds the
   open overtime since the last closed period, computed live by the pack
-  against `personDays` and Leave's absent hours, so every change counts at
+  against `personDays` and HR Leave's absent hours, so every change counts at
   once (T14); per legal entity, deficits count or not and the salary may
   cover some hours a month. The person sees the balance on My time, the
   manager on Team.
-- **`overtime-account@1`** (T13, L27): Time defines and holds it on
+- **`overtime-account@1`** (T13, L27): HR Time defines and holds it on
   `account`. A leave app that HR allows on the account page (`callers`)
   calls as itself `balance` (with `hours` and `by` it also answers `cost`,
   what `draw` would book after the time-off factor), `draw` (once per
@@ -101,7 +101,7 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   terminals and other programs, run as the key's person. A person's
   timesheet over a span exports as CSV (`exportTimesheet`) for an
   inspection or at their request. Whoever must record under MiLoG § 17
-  (Payroll data's `payroll-facts@1` `minimumWageRecords`: mini and
+  (HR Payroll data's `payroll-facts@1` `minimumWageRecords`: mini and
   short-term jobs, the § 2a sector, less the MiLoDokV pay exception; or
   HR's flag `minimum-wage-records` as the override) is reminded of a
   planned day still without time on the sixth day. `workingTimeRules` gives documents an employment's break,
@@ -110,17 +110,17 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   what, how long it is kept, and per legal entity its rules, live presence,
   automatic breaks and the agreement it follows.
 
-## What Time shares
+## What HR Time shares
 
-- `overtime-account@1` (T13) on `account`: Leave's hour-based time off in
-  lieu draws on it (`balance`, `draw`, `release`), once HR lets Leave draw
+- `overtime-account@1` (T13) on `account`: HR Leave's hour-based time off in
+  lieu draws on it (`balance`, `draw`, `release`), once HR lets HR Leave draw
   (Overtime account page).
 - `time-month@1` (T15) on `payrollMonths`: one record per employment and
   month for payroll, open until the month closes, then with its hours
   (target, worked, absent, overtime change and balance, paid out with
   factor, time off in lieu, overtime by 50 and 100 %, hours per premium
   window, Sunday and holiday hours without a day off, the month's and the
-  settlement period's norm). HR-only: Time admins, Time payroll, HR for the
+  settlement period's norm). HR-only: HR Time admins, HR Time payroll, HR for the
   legal entity, and the apps HR ticks under Months; `months` itself stays
   readable by the person and their manager, so the contract has a
   collection of its own that triggers keep in step. `closedThrough` names a
@@ -128,18 +128,18 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
 - `time-settings@1` on `settings`: a legal entity's working-time values on
   a day (`settings`, action `legalEntityValues`): the night window, in
   Poland the settlement period with its span, in Germany the 24 weeks hours
-  average over, each with its basis (law, Time's default, or the setting
+  average over, each with its basis (law, HR Time's default, or the setting
   and its agreement). For the papers that state them: HR Core's Polish
-  statement of terms (art. 29 § 3 KP) and Onboarding (OP17). HR-only: Time
-  admins, Time setup, Time payroll, HR for the legal entity, and the apps HR
+  statement of terms (art. 29 § 3 KP) and HR Onboarding (OP17). HR-only: HR Time
+  admins, HR Time setup, HR Time payroll, HR for the legal entity, and the apps HR
   ticks under Settings, a list of its own beside the month readers.
 
-## What Time reads
+## What HR Time reads
 
-Approvals: `approval@1`. Leave: `absence@1` (`days`, absent hours; HR allows Time under Leave's connected apps, else Leave refuses). From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country
+Approvals: `approval@1`. HR Leave: `absence@1` (`days`, absent hours; HR allows HR Time under HR Leave's connected apps, else HR Leave refuses). From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country
 picks the pack), `location@1` (time zone) and `working-time@1` (target hours
-through `plannedHours` and `personDays`). In a workspace, HR names Time under
-"apps that read people" in HR Core so Time's schedules read as the app.
+through `plannedHours` and `personDays`). In a workspace, HR names HR Time under
+"apps that read people" in HR Core so HR Time's schedules read as the app.
 
 ## Test
 
