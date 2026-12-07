@@ -4,6 +4,7 @@ import { Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page
 import app from '../../openbase.app'
 import { DEADLINE_UNITS, DEFAULT_REMINDERS, ITEM_TYPES, MAIL_MODES, type Deadline, type Item, type Mail, type Problem, type Reminders, type Responsible, type TemplateRule, type TemplateStep, type Texts } from '../../engine'
 import { ANCHORS, DETAIL_FIELDS, EXTRA_ROLES, KINDS, LOCALES, WELCOME_CONTACTS, type WelcomeSection } from '../../shared/onboarding'
+import { SIGN_DOCUMENTS } from '../../rules/onboarding'
 import { problemKey, type Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
 import { PreviewDialog } from './step'
@@ -41,6 +42,20 @@ function Problems({ names }: { names: Map<string, string> }) {
 type WelcomeMail = Mail & { sections?: WelcomeSection[] }
 
 /** A document item's file in the library: HR adds it once the step is saved; each new run copies it (§2.1). */
+/** The OpenSignature template a document-to-sign step uses and what the document is (O11); the country's form rule decides at sending. */
+function SignTemplate({ value, what, onChange }: { value: string; what: string; onChange: (id: string, what: string) => void }) {
+  const { t } = useT()
+  const res = useReadAction<{ templates: { id: string; title: string }[]; available: boolean }>(app, 'signTemplates', {}, { collections: [] })
+  if (res.data && !res.data.available) return <Banner tone="warning">{t('noSigningApp')}</Banner>
+  return (
+    <Stack gap="xs">
+      <Select label={t('signTemplate')} value={value} options={(res.data?.templates ?? []).map((x) => ({ value: x.id, label: x.title }))} onChange={(id) => onChange(id, what)} />
+      <Select label={t('signDocument')} value={what} options={SIGN_DOCUMENTS.map((x) => ({ value: x, label: t(x === 'other' ? 'signDocumentOther' : (`signDocument_${x}` as Key)) }))} onChange={(w) => onChange(value, w)} />
+      <Text tone="muted">{t('signHint')}</Text>
+    </Stack>
+  )
+}
+
 function DocumentFile({ step, item }: { step?: string; item: string }) {
   const { t } = useT()
   const attach = useAction(app, 'attachLibraryFile')
@@ -132,7 +147,7 @@ function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void 
       size="lg"
       title={d.id ? t('editStep') : t('newStep')}
       onClose={onClose}
-      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), kind: d.kind, name: d.name, items: d.items, mail: isMail ? (welcome ? { ...mail, mode: 'manual', to: [{ role: 'person' }] } : mail) : null }); onClose() })}>{t('save')}</Button>}
+      actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await save.run({ ...(d.id ? { id: d.id } : {}), kind: d.kind, name: d.name, items: d.kind === 'sign' ? d.items.map((i) => (i.key === 'template' || i.key === 'documentType' ? { ...i, label: d.name } : i)) : d.items, mail: isMail ? (welcome ? { ...mail, mode: 'manual', to: [{ role: 'person' }] } : mail) : null }); onClose() })}>{t('save')}</Button>}
     >
       <Stack gap="sm">
         <LanguageSwitch value={lang} onChange={setLang} />
@@ -150,6 +165,14 @@ function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void 
             {preview && <PreviewDialog preview={preview} onClose={() => setPreview(null)} />}
           </>
         )}
+        {d.kind === 'sign' && (
+          <SignTemplate
+            value={d.items.find((i) => i.key === 'template')?.target ?? ''}
+            what={d.items.find((i) => i.key === 'documentType')?.target ?? 'other'}
+            onChange={(target, what) => setD({ ...d, items: [{ key: 'template', type: 'document', label: d.name, target }, { key: 'documentType', type: 'document', label: d.name, target: what }] })}
+          />
+        )}
+        {d.kind !== 'sign' && (
         <Section title={t('items')}>
           <Stack gap="sm">
             {d.items.map((item, i) => (
@@ -167,6 +190,7 @@ function StepDialog({ draft, onClose }: { draft: StepDraft; onClose: () => void 
             <Button variant="secondary" icon="plus" onPress={() => setD({ ...d, items: [...d.items, { key: `i${Date.now().toString(36)}`, type: 'checkbox', label: {} }] })}>{t('addItem')}</Button>
           </Stack>
         </Section>
+        )}
       </Stack>
     </Dialog>
   )

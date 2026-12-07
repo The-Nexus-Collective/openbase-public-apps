@@ -10,6 +10,7 @@ import { previewWelcome, sendWelcome, welcomeTimer } from './welcome'
 import { attachLibraryFile, mailSenders } from './extras'
 import { hiresWithoutRun, overview, stepReport } from './reports'
 import { seedExamples } from './examples'
+import { onSignCancelled, onSignDeclined, onSigned, onSignExpired, sendForSigning, signTemplates } from './sign'
 import { allowStepReader, stepReaderApps } from './step-events'
 import { daily, digest, mailTimer } from './notices'
 import { countryRules, seedCountryPack } from './packs'
@@ -19,6 +20,8 @@ import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep
 
 export default createWorker(app, {
   actions: {
+    signTemplates,
+    sendForSigning,
     saveStep,
     archiveStep,
     saveGroup,
@@ -65,5 +68,5 @@ export default createWorker(app, {
     allowStepReader,
     stepReaderApps,
   },
-  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, onStepCreated, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer },
+  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, onStepCreated, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer, onSigned, onSignDeclined, onSignCancelled, onSignExpired },
 })

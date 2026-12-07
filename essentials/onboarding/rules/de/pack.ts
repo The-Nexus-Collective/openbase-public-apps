@@ -1,5 +1,5 @@
 import { createValues, type DatedValue } from '../core'
-import { packFunctions, type Handover, type LegalStep, type OnboardingPack } from '../onboarding'
+import { packFunctions, PAPER_EVERYWHERE, type Handover, type LegalStep, type OnboardingPack } from '../onboarding'
 import table from './values.json'
 
 /**
@@ -56,4 +56,7 @@ export const dePack: OnboardingPack = {
   steps: STEPS,
   handovers: HANDOVERS,
   ...packFunctions(values),
+  // The employment contract needs no form (§ 611a BGB; its terms in writing are HR Core's statement, OD1); a fixed
+  // term (§ 14 (4) TzBfG) and a post-employment non-compete (§ 110 GewO, § 74 HGB) need paper.
+  formOf: (document) => (PAPER_EVERYWHERE.includes(document) ? 'paper' : 'simple'),
 }

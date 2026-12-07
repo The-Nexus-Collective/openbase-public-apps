@@ -112,6 +112,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
   const upload = useAction(app, 'attachUpload')
   const file = useAction(app, 'fileUploads')
   const invite = useAction(app, 'inviteAsGuest')
+  const sign = useAction(app, 'sendForSigning')
   const { hr } = useAccess()
   const [draft, setDraft] = useState<Record<string, string | boolean | null>>({})
   const step = res.data?.step
@@ -135,7 +136,8 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
         {step.kind === 'guest' && !locked && <Text>{t('inviteGuestHint')}</Text>}
         {step.kind === 'welcome' && <WelcomePanel step={step} />}
-        {step.items.map((item) => (
+        {step.kind === 'sign' && !locked && answers.signing && <Banner tone="info">{t('outForSigning')}</Banner>}
+        {step.kind !== 'sign' && step.items.map((item) => (
           <ItemField
             key={item.key}
             item={item}
@@ -151,7 +153,9 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         )}
         {!locked && (
           <Stack direction="horizontal" gap="sm">
-            {step.kind === 'welcome' ? null : step.kind === 'guest' && hr ? (
+            {step.kind === 'welcome' || (step.kind === 'sign' && answers.signing) ? null : step.kind === 'sign' ? (
+              <Button variant="primary" icon="send" onPress={() => void attempt(t, () => sign.run({ step: step.id }))}>{t('sendForSigning')}</Button>
+            ) : step.kind === 'guest' && hr ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => invite.run({ run: step.run }))}>{t('inviteGuest')}</Button>
             ) : step.mailMode === 'manual' ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => send.run({ step: step.id }))}>{t('sendMail')}</Button>

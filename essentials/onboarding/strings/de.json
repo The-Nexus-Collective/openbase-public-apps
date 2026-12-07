@@ -489,5 +489,20 @@
   "timeBasis_collective_agreement": "Tarifvertrag",
   "timeBasis_works_agreement": "Betriebsvereinbarung",
   "timeBasis_work_regulations": "Arbeitsordnung",
-  "problem_engine_group_left": "Alle Mitglieder einer Gruppe, die für einen Schritt zuständig ist, haben das Unternehmen verlassen; ihre Schritte gehen an HR, bis die Gruppe wieder Mitglieder hat."
+  "problem_engine_group_left": "Alle Mitglieder einer Gruppe, die für einen Schritt zuständig ist, haben das Unternehmen verlassen; ihre Schritte gehen an HR, bis die Gruppe wieder Mitglieder hat.",
+  "signTemplate": "Vorlage zum Unterschreiben (OpenSignature)",
+  "signHint": "Mit den Werten der neuen Person gefüllt; sie unterschreibt zuerst, vor dem Start an ihrer privaten E-Mail. Nur was das Land elektronisch unterschreiben lässt: nie eine Befristung oder ein Wettbewerbsverbot, in Polen nie den Vertrag.",
+  "noSigningApp": "Keine Signatur-App bietet dir Vorlagen an: OpenSignature installieren oder um Zugriff auf ihre Vorlagen bitten.",
+  "sendForSigning": "Zum Unterschreiben senden",
+  "outForSigning": "Zur Unterschrift unterwegs: Der Schritt ist erledigt, wenn alle unterschrieben haben, und das PDF kommt in die Personalakte.",
+  "signingEndedTitle": "Ein Dokument für {name} wurde nicht unterschrieben",
+  "signingEndedBody": "Es wurde abgelehnt, zurückgezogen oder ist abgelaufen. Aus dem Schritt erneut senden.",
+  "signDocument": "Was es ist",
+  "signDocument_contract": "Arbeitsvertrag (in Polen auf Papier)",
+  "signDocument_fixedTermContract": "Befristeter Vertrag (nur auf Papier)",
+  "signDocument_nonCompete": "Wettbewerbsverbot (nur auf Papier)",
+  "signDocument_confidentiality": "Vertraulichkeitsvereinbarung",
+  "signDocument_policy": "Richtlinie zur Kenntnisnahme",
+  "signDocument_confirmation": "Bestätigung",
+  "signDocumentOther": "Anderes Dokument"
 }

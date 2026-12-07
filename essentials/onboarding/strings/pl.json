@@ -493,5 +493,20 @@
   "timeBasis_collective_agreement": "układ zbiorowy pracy",
   "timeBasis_works_agreement": "porozumienie zakładowe",
   "timeBasis_work_regulations": "regulamin pracy",
-  "problem_engine_group_left": "Wszyscy członkowie grupy odpowiedzialnej za krok odeszli z firmy; jej kroki trafiają do HR, dopóki grupa znów nie będzie mieć członków."
+  "problem_engine_group_left": "Wszyscy członkowie grupy odpowiedzialnej za krok odeszli z firmy; jej kroki trafiają do HR, dopóki grupa znów nie będzie mieć członków.",
+  "signTemplate": "Szablon do podpisu (OpenSignature)",
+  "signHint": "Wypełniony danymi nowej osoby; ona podpisuje pierwsza, przed rozpoczęciem pracy na prywatny e-mail. Tylko to, co kraj pozwala podpisać elektronicznie: nigdy umowy na czas określony ani zakazu konkurencji, a w Polsce nigdy umowy o pracę.",
+  "noSigningApp": "Żadna aplikacja do podpisów nie udostępnia ci szablonów: zainstaluj OpenSignature lub poproś o dostęp do jej szablonów.",
+  "sendForSigning": "Wyślij do podpisu",
+  "outForSigning": "Wysłano do podpisu: krok jest wykonany, gdy wszyscy podpiszą, a PDF trafia do akt osobowych.",
+  "signingEndedTitle": "Dokument dla {name} nie został podpisany",
+  "signingEndedBody": "Został odrzucony, anulowany lub wygasł. Wyślij go ponownie z kroku.",
+  "signDocument": "Czym jest",
+  "signDocument_contract": "Umowa o pracę (w Polsce na papierze)",
+  "signDocument_fixedTermContract": "Umowa na czas określony (tylko na papierze)",
+  "signDocument_nonCompete": "Zakaz konkurencji (tylko na papierze)",
+  "signDocument_confidentiality": "Umowa o poufności",
+  "signDocument_policy": "Regulamin do zapoznania",
+  "signDocument_confirmation": "Potwierdzenie",
+  "signDocumentOther": "Inny dokument"
 }

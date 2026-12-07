@@ -94,9 +94,29 @@ export type FilePart = (typeof FILE_PARTS)[number]
 /** A step a pack adds that is no legal duty of Onboarding itself: hand-overs to Payroll data. Not required in templates. */
 export type Handover = Omit<LegalStep, 'obligation' | 'when' | 'form'> & { obligations: readonly string[] }
 
+/** What a document to sign is (O11): the pack's form rule says whether simple e-signing may carry it. */
+export const SIGN_DOCUMENTS = ['contract', 'fixedTermContract', 'nonCompete', 'confidentiality', 'policy', 'confirmation', 'other'] as const
+export type SignDocument = (typeof SIGN_DOCUMENTS)[number]
+
+/**
+ * The form a document needs (country-rule-packs: form rules): `paper`, printed and signed by hand; `text`, text
+ * form with a receipt; `simple`, a simple electronic signature is enough. Qualified signatures are postponed
+ * (Till, 2026-12-01), so nothing needs `qualified` here yet.
+ */
+export type Form = 'paper' | 'text' | 'simple'
+
+/**
+ * Forms that need a handwritten signature in Germany and Poland alike: a fixed term (§ 14 (4) TzBfG; art. 29 § 2 KP)
+ * and a post-employment non-compete (§ 110 GewO with § 74 HGB; art. 101³ KP). A country without a pack keeps every
+ * contract on paper too, until a pack says otherwise.
+ */
+export const PAPER_EVERYWHERE: readonly SignDocument[] = ['fixedTermContract', 'nonCompete']
+
 export type OnboardingPack = PackBase & {
   steps: readonly LegalStep[]
   handovers: readonly Handover[]
+  /** The form a document needs in this country (O11); only `simple` may go to e-signing. */
+  formOf(document: SignDocument): Form
   /** The step's deadline with the offset valid on `on`. */
   deadlineOf(step: Pick<LegalStep, 'deadline'>, on: Day): Deadline
   /** Whether a step applies to a hire: true, false, or null when a fact is not known. */

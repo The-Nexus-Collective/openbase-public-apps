@@ -489,5 +489,20 @@
   "timeBasis_collective_agreement": "collective agreement",
   "timeBasis_works_agreement": "works agreement",
   "timeBasis_work_regulations": "work regulations",
-  "problem_engine_group_left": "Everyone in a group responsible for a step has left the company; its steps go to HR until the group has members again."
+  "problem_engine_group_left": "Everyone in a group responsible for a step has left the company; its steps go to HR until the group has members again.",
+  "signTemplate": "Template to sign (OpenSignature)",
+  "signHint": "Filled with the new hire’s values; the new hire signs first, before the start at their private email. Only what the country allows to be signed electronically: never a fixed term or a non-compete, and in Poland never the contract.",
+  "noSigningApp": "No signing app offers templates to you: install OpenSignature or ask for access to its templates.",
+  "sendForSigning": "Send to sign",
+  "outForSigning": "Out for signing: the step is done when everyone signed, and the PDF goes into the personnel file.",
+  "signingEndedTitle": "A document for {name} was not signed",
+  "signingEndedBody": "It was declined, cancelled or expired. Send it again from the step.",
+  "signDocument": "What it is",
+  "signDocument_contract": "Employment contract (paper in Poland)",
+  "signDocument_fixedTermContract": "Fixed-term contract (paper only)",
+  "signDocument_nonCompete": "Non-compete (paper only)",
+  "signDocument_confidentiality": "Confidentiality agreement",
+  "signDocument_policy": "Policy to acknowledge",
+  "signDocument_confirmation": "Confirmation",
+  "signDocumentOther": "Other document"
 }

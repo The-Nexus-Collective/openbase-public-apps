@@ -489,5 +489,20 @@
   "timeBasis_collective_agreement": "tariffavtale",
   "timeBasis_works_agreement": "virksomhetsavtale",
   "timeBasis_work_regulations": "arbeidsreglement",
-  "problem_engine_group_left": "Alle i en gruppe som er ansvarlig for et steg, har sluttet i selskapet; stegene går til HR til gruppen har medlemmer igjen."
+  "problem_engine_group_left": "Alle i en gruppe som er ansvarlig for et steg, har sluttet i selskapet; stegene går til HR til gruppen har medlemmer igjen.",
+  "signTemplate": "Mal for signering (OpenSignature)",
+  "signHint": "Fylt med verdiene til den nyansatte; den nyansatte signerer først, før start på sin private e-post. Bare det landet lar signeres elektronisk: aldri en tidsbegrensning eller et konkurranseforbud, og i Polen aldri kontrakten.",
+  "noSigningApp": "Ingen signeringsapp tilbyr deg maler: installer OpenSignature eller be om tilgang til malene.",
+  "sendForSigning": "Send til signering",
+  "outForSigning": "Sendt til signering: steget er fullført når alle har signert, og PDF-en legges i personalmappen.",
+  "signingEndedTitle": "Et dokument for {name} ble ikke signert",
+  "signingEndedBody": "Det ble avslått, trukket tilbake eller utløp. Send det på nytt fra steget.",
+  "signDocument": "Hva det er",
+  "signDocument_contract": "Arbeidskontrakt (på papir i Polen)",
+  "signDocument_fixedTermContract": "Tidsbegrenset kontrakt (bare på papir)",
+  "signDocument_nonCompete": "Konkurranseforbud (bare på papir)",
+  "signDocument_confidentiality": "Taushetserklæring",
+  "signDocument_policy": "Retningslinje å bekrefte",
+  "signDocument_confirmation": "Bekreftelse",
+  "signDocumentOther": "Annet dokument"
 }

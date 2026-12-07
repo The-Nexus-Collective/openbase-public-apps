@@ -1,5 +1,5 @@
 import { NEUTRAL_BASE } from './core'
-import type { OnboardingPack } from './onboarding'
+import { PAPER_EVERYWHERE, type OnboardingPack } from './onboarding'
 
 /** A legal entity in a country without a pack: no legal steps; HR sees that no country rules apply. */
 export const neutralPack: OnboardingPack = {
@@ -8,4 +8,5 @@ export const neutralPack: OnboardingPack = {
   handovers: [],
   deadlineOf: () => ({ anchor: 'start', offset: 0, unit: 'days' }),
   applies: () => false,
+  formOf: (document) => (document === 'contract' || PAPER_EVERYWHERE.includes(document) ? 'paper' : 'simple'),
 }

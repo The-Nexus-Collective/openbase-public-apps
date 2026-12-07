@@ -1,5 +1,5 @@
 import { createValues, type DatedValue } from '../core'
-import { packFunctions, type Handover, type LegalStep, type OnboardingPack } from '../onboarding'
+import { packFunctions, PAPER_EVERYWHERE, type Handover, type LegalStep, type OnboardingPack } from '../onboarding'
 import table from './values.json'
 
 /**
@@ -54,4 +54,7 @@ export const plPack: OnboardingPack = {
   handovers: HANDOVERS,
   ...packFunctions(values),
   fixedTermLimits: (on) => ({ contracts: values.get<number>('pl.onboarding.OP2-max-contracts', on), months: values.get<number>('pl.onboarding.OP2-max-months', on) }),
+  // Art. 29 § 2 KP: the contract in writing, which simple e-signing never meets (art. 78 KC); art. 101³ KP: a
+  // non-compete in writing, else void. Acknowledgements and policies may be signed simply.
+  formOf: (document) => (document === 'contract' || PAPER_EVERYWHERE.includes(document) ? 'paper' : 'simple'),
 }

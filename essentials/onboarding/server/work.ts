@@ -56,6 +56,7 @@ export const completeStep = defineAction(
     const missing = missingAnswers(items, answers)
     if (missing.length) throw invalid('Required items are not answered yet', missing)
     if ((step.mail as Mail | null)?.mode && !(await isHr(ctx))) throw conflict('A mail step is done when its mail is sent')
+    if (step.kind === 'sign') throw conflict('A document-to-sign step is done when everyone signed; HR skips it with a reason otherwise')
     const saved = await ctx.db.collection('steps').update(step.id, { answers, state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString() }, { expectedVersion: step.version })
     await handOver(ctx, saved)
     return { id: saved.id }
