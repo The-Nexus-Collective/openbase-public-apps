@@ -289,6 +289,19 @@ function CountryPacks() {
   )
 }
 
+/** The example office onboarding to start from (§1.4); legal steps come with a country's pack. */
+function Examples() {
+  const { t } = useT()
+  const seed = useAction(app, 'seedExamples')
+  return (
+    <Section title={t('addExamples')} description={t('addExamplesHint')}>
+      <Stack direction="horizontal" gap="sm">
+        <Button variant="secondary" icon="plus" onPress={() => void attempt(t, () => seed.run({}))}>{t('addExamples')}</Button>
+      </Stack>
+    </Section>
+  )
+}
+
 export function SetupPage() {
   const { t, tx } = useT()
   const { hr, loading } = useAccess()
@@ -308,6 +321,7 @@ export function SetupPage() {
     <Page title={t('setup')} subtitle={t('setupHint')} icon="settings">
       <Stack gap="md">
         <Problems names={names} />
+        <Examples />
         <CountryPacks />
         <Section title={t('templates')} actions={<Button variant="secondary" icon="plus" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>}>
           {sorted.length ? (

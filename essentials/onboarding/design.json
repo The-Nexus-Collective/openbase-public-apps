@@ -858,6 +858,10 @@
     "hiresWithoutRun": {
       "effect": "read",
       "description": "HR Core's employments starting from 30 days ago on without an exit and without an onboarding, to start them at once. HR (onboarding) only."
+    },
+    "seedExamples": {
+      "effect": "write",
+      "description": "Adds the example office onboarding to the library and templates, or brings it up to date; the template has no rules. HR (onboarding) only."
     }
   },
   "contracts": {
@@ -1208,6 +1212,13 @@
         "hiresWithoutRun",
         "startOnboardings",
         "saveTemplate"
+      ]
+    },
+    {
+      "id": "R40",
+      "text": "The example office onboarding is a starting point in every language: its template has no rules, so it starts no run by itself, and it holds no legal step (those come with a country's pack, O10); adding it again updates the same steps and template.",
+      "enforcedBy": [
+        "seedExamples"
       ]
     }
   ],
@@ -1930,6 +1941,17 @@
       "given": "two new hires in HR Core without an onboarding",
       "when": "the manager asks for the list",
       "then": "refused; HR sees both, starts both with a template, and they leave the list"
+    },
+    {
+      "id": "S63",
+      "rule": "R40",
+      "covers": [
+        "seedExamples"
+      ],
+      "expect": "refused",
+      "given": "an empty setup",
+      "when": "the manager adds the example template",
+      "then": "refused; HR adds it twice and gets one template, complete in every language, that starts a run only when HR picks it"
     }
   ],
   "answers": {},

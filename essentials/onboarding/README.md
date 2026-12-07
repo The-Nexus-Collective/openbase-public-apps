@@ -151,6 +151,15 @@ due (`added` in the pack, `server/added.ts`):
   the new hire enters their payroll data in Payroll data itself, as its own
   proposals, and confirms it here; HR confirms the registrations.
 
+## The example template
+
+`seedExamples` adds an office onboarding to start from, in every language:
+the guest invite, the welcome, the personnel file, the person's own details
+in HR Core, accounts, laptop with a mail to the manager naming its serial
+number, the workplace, the first day, the buddy and feedback after 30 days.
+It has no rules, so it starts no run by itself; legal steps come with a
+country's pack. Adding it again brings it up to date.
+
 ## HR's screens
 
 - **Start page**: tiles count the onboardings the reader may see (`overview`):
