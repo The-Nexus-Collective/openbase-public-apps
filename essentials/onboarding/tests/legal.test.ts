@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { repeatKey } from '../server/added'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { all, as, day, hr, hrCore, people, settle, unique } from './helpers'
 
@@ -145,14 +146,25 @@ describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD1
     await hr.action('completeStep', { step: legalOf(await detail(), 'de.OD8.instruction').id, answers: { on: day(-350), topics: 'Workplace, fire exits' } })
     await settle()
     expect(legalOf(await detail(), 'de.OD8.repeat')).toMatchObject({ state: 'open', due: yearAfter(day(-350)) })
-    // Given again and the onboarding closed before the repeat falls due: the next one comes in a run of its own.
-    await hr.action('completeStep', { step: legalOf(await detail(), 'de.OD8.repeat').id, answers: { on: day(-345), topics: 'Workplace, fire exits' } })
+    // Given again and the onboarding closed before the repeat falls due: the next one comes in a run of its own. Given
+    // a year before day 31, its timer waits until tomorrow (30 days ahead), so it cannot fire before HR closes the run.
+    const yearBefore = (d: string) => {
+      const at = new Date(`${d}T00:00:00Z`)
+      at.setUTCMonth(at.getUTCMonth() - 12)
+      return at.toISOString().slice(0, 10)
+    }
+    const given = yearBefore(day(31))
+    await hr.action('completeStep', { step: legalOf(await detail(), 'de.OD8.repeat').id, answers: { on: given, topics: 'Workplace, fire exits' } })
+    await settle()
     await hr.action('closeRun', { run: run.id, reason: 'Onboarding finished' })
+    await settle()
+    expect((await hr.collection('runs').list({ where: { employment }, limit: 5 })).some((r) => r.repeat)).toBe(false)
+    await hr.triggers.fire('repeatTimer', repeatKey(employment, 'de.OD8.repeat'))
     await settle()
     const again = (await hr.collection('runs').list({ where: { employment }, limit: 5 })).find((r) => r.repeat)!
     expect(again).toMatchObject({ state: 'open', repeat: true, person: people.employee.id })
     const d = await hr.action<Detail>('getRun', { run: again.id })
-    expect(d.steps.map((s) => [s.legal, s.state, s.due])).toEqual([['de.OD8.repeat', 'open', yearAfter(day(-345))]])
+    expect(d.steps.map((s) => [s.legal, s.state, s.due])).toEqual([['de.OD8.repeat', 'open', yearAfter(given)]])
     expect((await as('manager').action<Detail>('getRun', { run: again.id })).steps).toHaveLength(1)
   })
 

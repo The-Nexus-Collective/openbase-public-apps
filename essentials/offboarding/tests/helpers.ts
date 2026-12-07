@@ -15,9 +15,18 @@ export const unique = (s: string) => `${s} ${++n}-${Math.random().toString(36).s
 
 export const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
 
+/**
+ * Runs every waiting trigger. Test files run side by side on the platform, so another file's triggers may still be
+ * queued when one settle returns: settle again until nothing is open, a few times, before calling it a failure.
+ */
 export async function settle(): Promise<void> {
-  const res = await hr.triggers.settle()
-  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+  let open = 0
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const res = await hr.triggers.settle()
+    if (res.settled) return
+    open = res.open
+  }
+  throw new Error(`${open} trigger run(s) still open`)
 }
 
 type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?: 'DE' | 'PL' | 'NL'; account?: string | null; manager?: 'manager' | 'colleague'; workEmail?: string | null; exitType?: string; worksCouncil?: boolean; more?: Record<string, unknown> }

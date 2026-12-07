@@ -128,15 +128,28 @@ export async function updateRun(ctx: Ctx, id: string, change: (run: RunRec) => R
 
 /** Counts on the run for lists (§8); closes it once every step is done or skipped. */
 export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null> {
-  const steps = await stepsOf(ctx, runId)
-  const p = progress(steps.map(toRunStep), today())
-  const updated = await updateRun(ctx, runId, (run) => (run.total === p.total && run.finished === p.done + p.skipped && run.late === p.late ? null : { total: p.total, finished: p.done + p.skipped, late: p.late }))
-  if (!updated) return null
-  if (updated.state === 'open' && p.total > 0 && p.open === 0) {
-    // Steps finished at the same moment each try to close the run: read it again on a conflict; one closes it.
-    return (await endRun(ctx, runId, 'close', { closedAt: new Date().toISOString(), closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null })) ?? ctx.db.collection('runs').get(runId)
+  for (let attempt = 0; ; attempt++) {
+    // The run first, then its steps, written at the run's version: a refresh that counted steps another change has
+    // moved since meets a conflict and counts again, so the last count written is of the steps as they are.
+    const run = await ctx.db.collection('runs').get(runId)
+    if (!run) return null
+    if (run.state !== 'open') return run
+    const p = progress((await stepsOf(ctx, runId)).map(toRunStep), today())
+    let updated = run
+    if (run.total !== p.total || run.finished !== p.done + p.skipped || run.late !== p.late) {
+      try {
+        updated = await ctx.db.collection('runs').update(run.id, { total: p.total, finished: p.done + p.skipped, late: p.late }, { expectedVersion: run.version })
+      } catch (err) {
+        if (!(err instanceof OpenBaseError && err.status === 409) || attempt >= 5) throw err
+        continue
+      }
+    }
+    if (p.total > 0 && p.open === 0) {
+      // Steps finished at the same moment each try to close the run: read it again on a conflict; one closes it.
+      return (await endRun(ctx, runId, 'close', { closedAt: new Date().toISOString(), closedBy: isPerson(ctx) ? ctx.user.id : null, reason: null })) ?? ctx.db.collection('runs').get(runId)
+    }
+    return updated
   }
-  return updated
 }
 
 /** Does `work` again on a version conflict, up to three times: triggers of one run (steps done at once) may meet. */
