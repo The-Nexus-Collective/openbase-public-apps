@@ -9,6 +9,7 @@ import type { Key } from '../../shared/strings'
 import { DEFAULTS, settingsOn, type Settings } from '../../shared/settings'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
 import { HrScopes } from './scopes'
+import { SettingsReaders } from './settings-readers'
 import { WeekConditions } from './conditions'
 import { Table } from '../table'
 
@@ -173,6 +174,7 @@ export function SettingsPage() {
       )}
       {admin && entities.length > 0 && <HrScopes entities={entities} />}
       {admin && <WeekConditions />}
+      {admin && <SettingsReaders />}
       {open && (
         <SettingsDialog
           entity={open}

@@ -208,6 +208,8 @@
   "noMonthsHint": "Ein Monat erscheint, sobald darin Zeit erfasst ist.",
   "monthReaders": "Apps, die Monate für die Lohnabrechnung lesen",
   "monthReadersHint": "Eine Lohn-App liest den Monat jeder Person mit seinen Stunden, sobald er abgeschlossen ist. Keine App liest sie, solange du sie hier nicht anhakst.",
+  "settingsReaders": "Apps, die die Arbeitszeitwerte abfragen",
+  "settingsReadersHint": "Eine App wie HR Core nennt das Nachtzeitfenster und den Ausgleichszeitraum einer Gesellschaft auf ihren Dokumenten, so wie Time damit rechnet. Keine App fragt sie ab, solange du sie hier nicht anhakst.",
   "closeMonth": "Monat abschließen",
   "reopenMonth": "Monat wieder öffnen",
   "exportMonth": "Für die Lohnabrechnung exportieren",

@@ -1,4 +1,5 @@
-import type { ContractDefinition } from '@openbase/app-sdk'
+import type { ContractDefinition, ContractValueSchema } from '@openbase/app-sdk'
+import { SETTING_BASES } from './rules/core'
 import { ACCOUNT_KINDS } from './shared/states'
 
 /**
@@ -152,4 +153,54 @@ export const timeMonthContract: ContractDefinition = {
   events: { closed: { when: 'enters closed' }, reopened: { when: 'enters open' } },
 }
 
-export const CONTRACTS = { 'overtime-account@1': overtimeAccountContract, 'time-month@1': timeMonthContract }
+/** Where a value comes from: the law, Time's default (nothing set), or the legal entity's setting and the agreement it rests on. */
+export const VALUE_BASES = ['law', 'default', ...SETTING_BASES] as const
+const origin: Record<string, ContractValueSchema> = {
+  basis: { type: 'string', enum: [...VALUE_BASES] },
+  validFrom: { ...date, description: 'The day the legal entity’s setting applies from; empty for the law and the default.' },
+  reference: { type: 'string', description: 'Name and date of the agreement the setting rests on.' },
+  source: { type: 'string', description: 'The provision of the law, for the law and the default.' },
+}
+const clock = { type: 'string', minLength: 5, maxLength: 5 } as const
+
+/**
+ * `time-settings@1`, which Time defines and holds on its settings: the dated
+ * working-time values of a legal entity that other papers state, so they
+ * exist once. A record is a settings row (the legal entity and the day it
+ * applies from); the values come through `settings`. HR-only: Time admins,
+ * Time setup, Time payroll, HR for the legal entity, and the apps HR names in
+ * Time (HR Core's statement of terms, Onboarding); no app calls it by default.
+ * A global name: Time is published in the App Store.
+ */
+export const timeSettingsContract: ContractDefinition = {
+  label: { en: 'working-time settings', de: 'Arbeitszeiteinstellungen', nb: 'arbeidstidsinnstillinger', pl: 'ustawienia czasu pracy' },
+  fields: {
+    legalEntity: { type: 'ref', ref: 'legal-entity@1', required: true },
+    validFrom: { type: 'date', required: true },
+  },
+  actions: {
+    settings: {
+      description:
+        'The working-time values a legal entity has on a day (today when `on` is empty), as Time counts with them. `country` the rules that apply. `nightWindow` the night time: in Poland the legal entity’s 8 hours inside 21:00–07:00 (art. 151⁷ § 1 KP), in Germany 23:00–06:00 (§ 2 (3) ArbZG). `period` the settlement period that day (Poland, art. 129 KP): `months`, its first month of the year `startMonth`, and the span `from`–`to` holding `on`; none in Germany. `averagingWeeks` the span the daily hours average over (Germany, § 3 ArbZG). Each says its `basis`: the law, Time’s `default` while the legal entity set none, or the setting and the agreement it rests on (`validFrom`, `reference`). Neither is there for a country without rules. For papers that state them, e.g. the Polish statement of terms (art. 29 § 3 KP) or onboarding.',
+      apps: true,
+      input: { type: 'object', properties: { legalEntity: { type: 'string', ref: 'legal-entity@1' }, on: date }, required: ['legalEntity'] },
+      output: {
+        type: 'object',
+        properties: {
+          on: date,
+          country: { type: ['string', 'null'] },
+          nightWindow: { type: 'object', properties: { from: clock, to: clock, ...origin }, required: ['from', 'to', 'basis'] },
+          period: {
+            type: 'object',
+            properties: { months: { type: 'number', integer: true, minimum: 1, maximum: 12 }, startMonth: { type: 'number', integer: true, minimum: 1, maximum: 12 }, from: date, to: date, ...origin },
+            required: ['months', 'startMonth', 'from', 'to', 'basis'],
+          },
+          averagingWeeks: { type: 'number', integer: true, minimum: 1 },
+        },
+        required: ['on', 'country'],
+      },
+    },
+  },
+}
+
+export const CONTRACTS = { 'overtime-account@1': overtimeAccountContract, 'time-month@1': timeMonthContract, 'time-settings@1': timeSettingsContract }

@@ -208,6 +208,8 @@
   "noMonthsHint": "A month appears as soon as time is recorded in it.",
   "monthReaders": "Apps that read months for payroll",
   "monthReadersHint": "A payroll app reads each person's month with its hours once it is closed. No app reads them unless you tick it here.",
+  "settingsReaders": "Apps that ask the working-time values",
+  "settingsReadersHint": "An app such as HR Core states a legal entity's night window and settlement period on its papers, as Time counts with them. No app asks them unless you tick it here.",
   "closeMonth": "Close month",
   "reopenMonth": "Reopen month",
   "exportMonth": "Export for payroll",

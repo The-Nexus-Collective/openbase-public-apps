@@ -121,6 +121,14 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   readable by the person and their manager, so the contract has a
   collection of its own that triggers keep in step. `closedThrough` names a
   legal entity's last closed month (P8). Events `closed` and `reopened`.
+- `time-settings@1` on `settings`: a legal entity's working-time values on
+  a day (`settings`, action `legalEntityValues`): the night window, in
+  Poland the settlement period with its span, in Germany the 24 weeks hours
+  average over, each with its basis (law, Time's default, or the setting
+  and its agreement). For the papers that state them: HR Core's Polish
+  statement of terms (art. 29 § 3 KP) and Onboarding (OP17). HR-only: Time
+  admins, Time setup, Time payroll, HR for the legal entity, and the apps HR
+  ticks under Settings, a list of its own beside the month readers.
 
 ## What Time reads
 

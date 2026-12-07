@@ -208,6 +208,8 @@
   "noMonthsHint": "Miesiąc pojawia się, gdy tylko zostanie w nim zarejestrowany czas.",
   "monthReaders": "Aplikacje odczytujące miesiące do płac",
   "monthReadersHint": "Aplikacja płacowa odczytuje miesiąc każdej osoby z jego godzinami, gdy tylko zostanie zamknięty. Żadna aplikacja ich nie odczytuje, dopóki jej tu nie zaznaczysz.",
+  "settingsReaders": "Aplikacje odczytujące ustawienia czasu pracy",
+  "settingsReadersHint": "Aplikacja taka jak HR Core podaje w swoich dokumentach porę nocną i okres rozliczeniowy spółki, tak jak liczy je Time. Żadna aplikacja ich nie odczytuje, dopóki jej tu nie zaznaczysz.",
   "closeMonth": "Zamknij miesiąc",
   "reopenMonth": "Otwórz ponownie miesiąc",
   "exportMonth": "Eksportuj do płac",

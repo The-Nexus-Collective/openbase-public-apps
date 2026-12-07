@@ -237,7 +237,7 @@ const account = defineCollection({
   guarantees: { revision: true, retention: { years: 2 } },
 })
 
-/** The apps HR connects: those drawing time off in lieu from the account (`callers` of overtime-account@1) and those reading the months for payroll (time-month@1). */
+/** The apps HR connects: those drawing time off in lieu from the account (`callers` of overtime-account@1), those reading the months for payroll (time-month@1) and those asking the working-time values (time-settings@1). */
 const connections = defineCollection({
   label: 'Connected apps',
   classification: 'internal',
@@ -246,6 +246,7 @@ const connections = defineCollection({
   fields: {
     apps: f.apps({ label: 'Apps', description: 'Apps that may draw time off in lieu.' }),
     monthReaders: f.apps({ label: 'Apps reading months', description: 'Apps that read the months for payroll as themselves (time-month@1), e.g. Payroll data; none by default (T15).' }),
+    settingsReaders: f.apps({ label: 'Apps reading settings', description: 'Apps that ask a legal entity’s working-time values as themselves (time-settings@1), e.g. HR Core for the statement of terms; none by default.' }),
   },
 })
 
@@ -475,6 +476,13 @@ export default defineApp({
         states: { open: ['open'], closed: ['closed'] },
         // Payroll data asks which months closed from its own schedule, as itself, once HR names it.
         callers: 'connections.monthReaders',
+      },
+      'time-settings@1': {
+        collection: 'settings',
+        fields: { legalEntity: 'legalEntity', validFrom: 'validFrom' },
+        actions: { settings: 'legalEntityValues' },
+        // HR Core and Onboarding state the values on their papers, as themselves, once HR names them.
+        callers: 'connections.settingsReaders',
       },
     },
   },

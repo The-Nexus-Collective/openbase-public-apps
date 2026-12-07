@@ -208,6 +208,8 @@
   "noMonthsHint": "En måned vises så snart det er registrert tid i den.",
   "monthReaders": "Apper som leser måneder for lønn",
   "monthReadersHint": "En lønnsapp leser hver persons måned med timene når den er lukket. Ingen app leser dem før du krysser den av her.",
+  "settingsReaders": "Apper som spør etter arbeidstidsverdiene",
+  "settingsReadersHint": "En app som HR Core oppgir nattvinduet og avregningsperioden til en juridisk enhet i sine dokumenter, slik Time regner med dem. Ingen app spør etter dem før du krysser den av her.",
   "closeMonth": "Lukk måneden",
   "reopenMonth": "Åpne måneden igjen",
   "exportMonth": "Eksporter til lønn",

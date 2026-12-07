@@ -862,6 +862,11 @@
           "type": "apps",
           "label": "Apps reading months",
           "description": "Apps that read the months for payroll as themselves (time-month@1), e.g. Payroll data; none by default (T15)."
+        },
+        "settingsReaders": {
+          "type": "apps",
+          "label": "Apps reading settings",
+          "description": "Apps that ask a legal entity’s working-time values as themselves (time-settings@1), e.g. HR Core for the statement of terms; none by default."
         }
       }
     },
@@ -1543,6 +1548,10 @@
       "effect": "write",
       "description": "HR lets an app of the workspace read the months for payroll as itself (time-month@1), e.g. Payroll data (allowed: true), or stops it (false). No app reads them unless HR names it (T15)."
     },
+    "allowSettingsReader": {
+      "effect": "write",
+      "description": "HR lets an app of the workspace ask a legal entity’s working-time values as itself (time-settings@1), e.g. HR Core for the statement of terms (allowed: true), or stops it (false). No app asks them unless HR names it."
+    },
     "assignPolicy": {
       "effect": "write",
       "description": "HR assigns a policy to one or many people from a day, until a day or for good (§1). After `to` they fall back to their legal entity’s settings; a later assignment takes over from its own day. Time admins only."
@@ -1607,6 +1616,10 @@
       "effect": "read",
       "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set."
     },
+    "legalEntityValues": {
+      "effect": "read",
+      "description": "The working-time values a legal entity has on a day (today when `on` is empty): its night window, its settlement period (Poland) or the span hours average over (Germany), each with where it comes from (time-settings@1 settings). Time admins, Time setup, Time payroll, HR for the legal entity, and apps HR lets ask them."
+    },
     "listEntries": {
       "effect": "read",
       "description": "The time entries of a person from one day to another (at most a year), optionally in one state, with start, end, break, workday, state and note, for other programs through the API (§21) and the assistant: the caller’s own, or their reports’ and anyone’s for HR."
@@ -1659,6 +1672,10 @@
       "effect": "write",
       "description": "Sets a dated flag on a person for the country rules (T7): one of the kinds a pack reads, such as under-18, maternity-protection, senior-executive or exempt-from-hour-records, from a day and optionally until one, for one employment or all of the person’s. Never a reason: Time keeps no birth date, pregnancy or diagnosis. Time admins only; the person and HR read it, managers never."
     },
+    "settingsReaderApps": {
+      "effect": "read",
+      "description": "The apps of the workspace, those asking for time-settings@1 first, with whether HR lets them ask the working-time values."
+    },
     "timesheetDays": {
       "effect": "read",
       "description": "A person’s days from one day to another (at most 31): target hours from HR Core, hours worked, time off from Leave and hours per premium window, for the timesheet on the web and the phone. The person, their manager or HR."
@@ -1707,6 +1724,10 @@
       "time-month@1": {
         "collection": "payrollMonths",
         "consumer": "Payroll data: closes a legal entity's month with Time's last closed month and maps the hours to wage types (T15, P3, P8); HR Analytics later"
+      },
+      "time-settings@1": {
+        "collection": "settings",
+        "consumer": "HR Core: states the night window and settlement period on the Polish statement of terms (art. 29 § 3 KP); Onboarding (OP17). Both read them from Time instead of HR typing them twice"
       }
     }
   },
@@ -2133,6 +2154,14 @@
       "text": "A person must record time under MiLoG § 17 when HR flags them or Payroll data says their employment is a mini or short-term job (payroll-facts@1); without Payroll data's answer the flag alone decides. Such a person is reminded of a planned workday six days back still without time.",
       "enforcedBy": [
         "flags.access"
+      ]
+    },
+    {
+      "id": "R51",
+      "text": "A legal entity's working-time values are held for other papers as time-settings@1: its night window and, in Poland, its settlement period with the span holding the day, or in Germany the weeks hours average over, as Time counts with them on that day. Each says where it comes from: the law, Time's default while the company set none, or the company's setting from its day with the agreement it rests on. Only HR asks: Time admins, Time setup, Time payroll, HR for the legal entity, and the apps HR names for it, never the person or their manager and no app by default. Naming an app for these values lets it read nothing else.",
+      "enforcedBy": [
+        "legalEntityValues",
+        "allowSettingsReader"
       ]
     }
   ],
@@ -3405,6 +3434,74 @@
       "given": "Payroll data answers for two employments, one of them a mini job",
       "when": "Time asks whether records are required, also with an unknown, a refused and no answer",
       "then": "records are required for the mini job; otherwise HR's flag decides"
+    },
+    {
+      "id": "S117",
+      "rule": "R51",
+      "covers": [
+        "legalEntityValues"
+      ],
+      "expect": "allowed",
+      "given": "a Polish legal entity that set no working-time values",
+      "when": "HR asks its values on a day",
+      "then": "the night window is 22:00–06:00 and the settlement period one month, both Time's default with the provision they follow"
+    },
+    {
+      "id": "S118",
+      "rule": "R51",
+      "covers": [
+        "legalEntityValues"
+      ],
+      "expect": "allowed",
+      "given": "a Polish legal entity that set a night window of 21:00–05:00 and a three-month settlement period from February, in its work regulations, from a day",
+      "when": "HR asks its values before and after that day",
+      "then": "before it the defaults; after it the company's values, the period's span holding the day, the day they apply from and the agreement"
+    },
+    {
+      "id": "S119",
+      "rule": "R51",
+      "covers": [
+        "legalEntityValues"
+      ],
+      "expect": "allowed",
+      "given": "a German legal entity",
+      "when": "HR asks its values",
+      "then": "the night time of § 2 (3) ArbZG and the 24 weeks of § 3 ArbZG, both the law; no settlement period"
+    },
+    {
+      "id": "S120",
+      "rule": "R51",
+      "covers": [
+        "legalEntityValues"
+      ],
+      "expect": "refused",
+      "given": "a legal entity's working-time values",
+      "when": "an employee, a manager, or HR for another legal entity ask them",
+      "then": "they are refused; HR for that legal entity gets them until its scope ends"
+    },
+    {
+      "id": "S121",
+      "rule": "R51",
+      "covers": [
+        "allowSettingsReader",
+        "settingsReaderApps",
+        "legalEntityValues"
+      ],
+      "expect": "allowed",
+      "given": "an app such as HR Core that HR has not named",
+      "when": "HR names it, then takes it back",
+      "then": "it is refused before, gets HR's answer as itself while named, and is refused after"
+    },
+    {
+      "id": "S122",
+      "rule": "R51",
+      "covers": [
+        "closedThrough"
+      ],
+      "expect": "refused",
+      "given": "an app HR named to ask the working-time values",
+      "when": "it asks which month closed for payroll",
+      "then": "it is refused: the values let it read nothing else"
     }
   ],
   "answers": {},

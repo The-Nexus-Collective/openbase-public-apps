@@ -106,6 +106,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: payrollMonths.access, payrollMonths.lifecycle, allowMonthReader, closedThrough
 - **R50** A person must record time under MiLoG § 17 when HR flags them or Payroll data says their employment is a mini or short-term job (payroll-facts@1); without Payroll data's answer the flag alone decides. Such a person is reminded of a planned workday six days back still without time.
   - Enforced by: flags.access
+- **R51** A legal entity's working-time values are held for other papers as time-settings@1: its night window and, in Poland, its settlement period with the span holding the day, or in Germany the weeks hours average over, as Time counts with them on that day. Each says where it comes from: the law, Time's default while the company set none, or the company's setting from its day with the agreement it rests on. Only HR asks: Time admins, Time setup, Time payroll, HR for the legal entity, and the apps HR names for it, never the person or their manager and no app by default. Naming an app for these values lets it read nothing else.
+  - Enforced by: legalEntityValues, allowSettingsReader
 
 ## Scenarios
 
@@ -902,10 +904,53 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When Time asks whether records are required, also with an unknown, a refused and no answer
 - Then records are required for the mini job; otherwise HR's flag decides
 
+### S117 (R51)
+
+- Given a Polish legal entity that set no working-time values
+- When HR asks its values on a day
+- Then the night window is 22:00–06:00 and the settlement period one month, both Time's default with the provision they follow
+- Covers: legalEntityValues
+
+### S118 (R51)
+
+- Given a Polish legal entity that set a night window of 21:00–05:00 and a three-month settlement period from February, in its work regulations, from a day
+- When HR asks its values before and after that day
+- Then before it the defaults; after it the company's values, the period's span holding the day, the day they apply from and the agreement
+- Covers: legalEntityValues
+
+### S119 (R51)
+
+- Given a German legal entity
+- When HR asks its values
+- Then the night time of § 2 (3) ArbZG and the 24 weeks of § 3 ArbZG, both the law; no settlement period
+- Covers: legalEntityValues
+
+### S120 (R51) - refused
+
+- Given a legal entity's working-time values
+- When an employee, a manager, or HR for another legal entity ask them
+- Then they are refused; HR for that legal entity gets them until its scope ends
+- Covers: legalEntityValues
+
+### S121 (R51)
+
+- Given an app such as HR Core that HR has not named
+- When HR names it, then takes it back
+- Then it is refused before, gets HR's answer as itself while named, and is refused after
+- Covers: allowSettingsReader, settingsReaderApps, legalEntityValues
+
+### S122 (R51) - refused
+
+- Given an app HR named to ask the working-time values
+- When it asks which month closed for payroll
+- Then it is refused: the values let it read nothing else
+- Covers: closedThrough
+
 ## Shared data
 
 - Holds **overtime-account@1** in account, for Leave: its hour-based time off in lieu draws on Time's overtime account and is refused when it would overdraw (T13, L27)
 - Holds **time-month@1** in payrollMonths, for Payroll data: closes a legal entity's month with Time's last closed month and maps the hours to wage types (T15, P3, P8); HR Analytics later
+- Holds **time-settings@1** in settings, for HR Core: states the night window and settlement period on the Polish statement of terms (art. 29 § 3 KP); Onboarding (OP17). Both read them from Time instead of HR typing them twice
 - Asks for **employee@1**: finding a person's employee record by their Openbase account
 - Asks for **employment@1**: the employments a person records time for, with legal entity, location, manager and personnel number
 - Asks for **legal-entity@1**: the legal entities settings belong to, and the country that picks the country rule pack
