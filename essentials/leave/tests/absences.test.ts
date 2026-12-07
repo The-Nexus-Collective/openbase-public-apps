@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder, TEST_APPS } from '@openbase/app-sdk/testing'
 import { as, caller, company, day, hr, people, settle, type Company, type Made } from './helpers'
 
@@ -9,6 +9,11 @@ beforeAll(async () => {
 
 const employee = () => as('employee')
 const ledgerOf = async (absence: string) => (await hr.collection('ledger').list({ where: { absence }, limit: 50 })) as { amount: number; kind: string; year: number; part: string }[]
+
+// A fake Approvals app stays for the whole run unless removed: later files test leave without one.
+afterAll(async () => {
+  await hr.fakeHolders.remove('approval@1')
+})
 
 describe('requests', () => {
   it('[S4] a person asks for leave; it counts the working days, waits for a decision, and the manager is told when no Approvals app decides', async () => {
@@ -128,7 +133,7 @@ describe('Approvals (L13)', () => {
     await rejected.raise('rejected', rejected.refs[0]!)
     await settle()
     expect(await hr.collection('absences').get(other.id)).toMatchObject({ state: 'rejected', note: 'Busy week' })
-    await fakeHolder('approval@1', { records: [] })
+    await hr.fakeHolders.remove('approval@1')
   })
 })
 

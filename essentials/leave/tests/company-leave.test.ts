@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { partsOutside, type CountedDay } from '../shared/counting'
 import { as, company, hr, people, settle, type Company, type Made } from './helpers'
@@ -12,6 +12,11 @@ type Row = { id: string; state: string; startDate: string; endDate: string; amou
 const get = async (id: string) => (await hr.collection('absences').get(id)) as unknown as Row
 const taken = async (absence: string) => ((await hr.collection('ledger').list({ where: { absence }, limit: 50 })) as { amount: number }[]).reduce((s, e) => s + e.amount, 0)
 const days = (from: number, to: number): CountedDay[] => Array.from({ length: to - from + 1 }, (_, i) => ({ date: `2034-07-${String(from + i).padStart(2, '0')}`, share: 1, hours: 8, amount: 1 }))
+
+// A fake Approvals app stays for the whole run unless removed: later files test leave without one.
+afterAll(async () => {
+  await hr.fakeHolders.remove('approval@1')
+})
 
 describe('own leave under company leave (pure)', () => {
   it('keeps the days before and after the shutdown, each with its half day; a part of days off only goes', () => {
@@ -86,6 +91,6 @@ describe('company leave (L22)', () => {
     const told = (await as('colleague').notifications.list({ limit: 100 })).items
     expect(told.some((n) => n.record.id === inside.id)).toBe(true)
     // Later files expect no Approvals app.
-    await fakeHolder('approval@1', { records: [] })
+    await hr.fakeHolders.remove('approval@1')
   })
 })

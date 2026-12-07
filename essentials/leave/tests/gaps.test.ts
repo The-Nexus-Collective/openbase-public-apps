@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { as, company, hr, people, settle, type Company, type Made } from './helpers'
 
@@ -20,6 +20,11 @@ async function employments(exit: string | null): Promise<void> {
 beforeAll(async () => {
   c = await company('DE')
   await employments(null)
+})
+
+// A fake Approvals app stays for the whole run unless removed: later files test leave without one.
+afterAll(async () => {
+  await hr.fakeHolders.remove('approval@1')
 })
 
 describe('sick notes from the person (L10)', () => {
@@ -93,7 +98,7 @@ describe('Approvals and the API', () => {
     const summary = (call?.input.summary ?? []) as { label: string; value: string }[]
     expect(summary.find((l) => l.label === 'Team away then')?.value).toBe('1 / 1')
     expect(Number(summary.find((l) => l.label === 'Days left after')?.value)).toBeGreaterThan(0)
-    await fakeHolder('approval@1', { records: [] })
+    await hr.fakeHolders.remove('approval@1')
   })
 
   it('[S52] the API lists and gets absences as the caller may read them', async () => {
