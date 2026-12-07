@@ -51,6 +51,10 @@ direction words (`shared/offboarding.ts`):
 - **Setup** (`/setup`, HR (offboarding)): templates with rules, steps in order
   with responsible people, deadline and blocking; the step library; groups;
   every text per language; copy, archive, apply to open runs; the setup check.
+  A group member whose every HR Core `employee@1` record is `former` or
+  `erased` has left: a group gives them no steps, a group of only leavers
+  gives its steps to HR, and the setup check names it. Someone HR Core holds
+  no record of (an outside IT partner) stays.
 
 ## How it works
 

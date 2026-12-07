@@ -23,6 +23,7 @@ import {
 import { ANCHORS, EXTRA_ROLES, KINDS, LOCALES, PLACEHOLDERS, type Kind } from '../shared/offboarding'
 import { strings } from '../shared/strings'
 import { conflict, invalid, isHr, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
+import { leaversAmong } from './hr'
 import { packsMissing, requiredFor } from './packs'
 import { neutralPack } from '../rules/neutral'
 import { SIGN_DOCUMENTS, type SignDocument } from '../rules/offboarding'
@@ -65,7 +66,7 @@ export async function loadSetup(ctx: Ctx) {
 }
 
 /** The setup check of one template (§1.1), with the app's languages and placeholders. */
-export function problemsOf(template: Template, setup: Awaited<ReturnType<typeof loadSetup>>): Problem[] {
+export function problemsOf(template: Template, setup: Awaited<ReturnType<typeof loadSetup>>, gone?: ReadonlySet<string>): Problem[] {
   const countries = [...new Set(template.rules.map((r) => r.country).filter((c): c is string => !!c))]
   return [
     ...checkTemplate({
@@ -76,6 +77,7 @@ export function problemsOf(template: Template, setup: Awaited<ReturnType<typeof 
       placeholders: new Set(PLACEHOLDERS),
       required: requiredFor(countries, setup.library),
       dropped: setup.dropped.get(template.id),
+      ...(gone ? { gone } : {}),
     }),
     ...packsMissing(countries, setup.library).map((country) => ({ code: 'ofb.pack.missing', template: template.id, data: { country } })),
   ]
@@ -287,7 +289,7 @@ export const setupCheck = defineAction(
   app,
   {
     title: 'Check the setup',
-    description: 'The setup check of every template that is not archived (§1.1): steps without items, mails without a text in every language or without recipients, unknown placeholders, empty groups, archived steps still used. Each finding has a code shown in the reader’s language. HR (offboarding) only.',
+    description: 'The setup check of every template that is not archived (§1.1): steps without items, mails without a text in every language or without recipients, unknown placeholders, empty groups, groups whose members all left as HR Core says, archived steps still used. Each finding has a code shown in the reader’s language. HR (offboarding) only.',
     effect: 'read',
     input: {},
     output: { problems: f.json({ required: true }) },
@@ -295,7 +297,8 @@ export const setupCheck = defineAction(
   async (_input, ctx) => {
     await requireHr(ctx)
     const setup = await loadSetup(ctx)
-    return { problems: setup.templates.filter((t) => !t.archived).flatMap((t) => problemsOf(t, setup)) }
+    const gone = await leaversAmong(ctx, [...setup.groups.values()].flatMap((g) => g.members))
+    return { problems: setup.templates.filter((t) => !t.archived).flatMap((t) => problemsOf(t, setup, gone)) }
   },
 )
 

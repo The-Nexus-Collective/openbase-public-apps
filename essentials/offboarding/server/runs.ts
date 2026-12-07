@@ -19,7 +19,7 @@ import {
   type RunStep,
   type Texts,
 } from '../engine'
-import { employmentOf, exitOf, type Exit } from './hr'
+import { employmentOf, exitOf, leaversAmong, type Exit } from './hr'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { notifyHr } from './notices'
 import { loadSetup } from './setup'
@@ -72,12 +72,15 @@ export function leaverOf(run: RunRoles, day = today()): string | null {
 /** Who the run's relative roles stand for now. */
 export async function peopleOf(ctx: Ctx, run: RunRoles & { dottedLineManager?: string | null }, hr?: string[]): Promise<RunPeople> {
   const groups = await listAll(ctx, 'groups')
+  // People who left stay in a group until HR edits it; a step never goes to them, and a group of only leavers goes to HR.
+  const gone = await leaversAmong(ctx, groups.flatMap((g) => g.members ?? []))
   return {
     person: leaverOf(run),
     manager: run.supervisor ?? null,
     dottedLineManager: run.dottedLineManager ?? null,
     hr: hr ?? (await hrPeople(ctx)),
     groups: Object.fromEntries(groups.map((g) => [g.id, g.members ?? []])),
+    gone,
   }
 }
 
