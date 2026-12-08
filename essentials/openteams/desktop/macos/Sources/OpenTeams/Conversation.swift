@@ -617,7 +617,7 @@ struct MessageList: View {
             // further up it holds the top, so older messages paged in above move nothing in view.
             .scrollPosition(id: $position, anchor: stick ? .bottom : .top)
             .defaultScrollAnchor(thread && rebuilt == 0 ? .top : .bottom)
-            .modifier(FollowsPerson(stick: $stick))
+            .modifier(FollowsPerson { setStick($0) })
             .modifier(KeepsBottom(on: stick && !conv.hasNewer))
             .animation(.snappy(duration: 0.22), value: conv.messages.last?.key)
             .animation(.easeOut(duration: 0.2), value: loading)
@@ -626,9 +626,6 @@ struct MessageList: View {
             // row re-wraps in motion, fades its text and pulls the list off its place.
             .transaction { $0.animation = nil }
             .onChange(of: conv.scroll) { _, target in jump(proxy, target) }
-            // What is held changes with the side: the place at the bottom, or, from the next scroll
-            // on, the message at the top (none until then, so nothing is moved to the top).
-            .onChange(of: stick) { _, now in position = now ? "bottom" : nil }
             .onChange(of: conv.messages.last?.key) { _, last in
                 if (atBottom || stick) && !conv.hasNewer {
                     seen = last
@@ -649,7 +646,7 @@ struct MessageList: View {
                 if !atBottom || conv.hasNewer {
                     Button {
                         model.engine.showNewest(thread: thread)
-                        stick = true
+                        setStick(true)
                         position = "bottom"
                         // A lazy list scrolled into an empty region after its rows were replaced
                         // does not come back with scrollTo; a fresh one opens at its bottom.
@@ -684,10 +681,23 @@ struct MessageList: View {
         }
     }
 
+    /// What the scroll position holds changes in the same update as the side it is held at: the
+    /// place at the bottom, or, from the next scroll on, the message at the top (none until then).
+    /// The position names the message at the side held so far; with the other side it would move
+    /// that message there, almost a screen away.
+    private func setStick(_ value: Bool) {
+        guard stick != value else { return }
+        stick = value
+        position = value ? "bottom" : nil
+    }
+
     private func setBottom(_ value: Bool) {
         atBottom = value
         if value { seen = conv.messages.last?.key }
-        if value || !FollowsPerson.available { stick = value }
+        // From macOS 15 only the person's scrolling decides: the lazy list lays the marker out a
+        // little before it scrolls into view, so it would take the bottom while the person is still
+        // scrolling toward it.
+        if !FollowsPerson.available { setStick(value) }
         model.engine.setAtBottom(thread: thread, atBottom: value)
     }
 
@@ -702,10 +712,10 @@ struct MessageList: View {
         DispatchQueue.main.async {
             if let id = target.message {
                 let key = conv.messages.first { $0.id == id }?.key ?? id
-                stick = false
+                setStick(false)
                 withAnimation(.snappy) { proxy.scrollTo(key, anchor: .center) }
             } else {
-                stick = true
+                setStick(true)
                 // The conversation opens at its newest message already; a scroll on top of that
                 // lands by estimated row heights and moves it away again.
                 if thread || !atBottom { proxy.scrollTo("bottom", anchor: .bottom) }

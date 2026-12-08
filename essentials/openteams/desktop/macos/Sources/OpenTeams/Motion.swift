@@ -70,11 +70,14 @@ struct Breathing: ViewModifier {
     }
 }
 
-/// Whether the list should follow its newest message. On macOS 15 only the person's own
-/// scrolling decides it, so rows that grow below (an image arrives) do not count as leaving the
-/// bottom; before, the bottom marker going out of view decides it.
+/// Whether the list should follow its newest message. On macOS 15 the place of the list decides
+/// it: it stops as soon as the person scrolls away from the bottom, and starts again where the list
+/// comes to rest at the bottom. Rows that grow below (an image arrives) do not count as leaving it,
+/// and the person's scrolling toward the bottom is not taken over before they let go. Before macOS
+/// 15 the bottom marker going in and out of view decides it.
 struct FollowsPerson: ViewModifier {
-    @Binding var stick: Bool
+    let follow: (Bool) -> Void
+    @State private var scrolling = false
 
     static var available: Bool {
         if #available(macOS 15, *) { return true }
@@ -83,14 +86,32 @@ struct FollowsPerson: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(macOS 15, *) {
-            content.onScrollPhaseChange { old, new, context in
-                guard new == .idle, old == .interacting || old == .decelerating || old == .tracking else { return }
-                let g = context.geometry
-                stick = g.contentSize.height - (g.contentOffset.y + g.containerSize.height) < 40
-            }
+            content
+                .onScrollPhaseChange { old, new, context in
+                    scrolling = Self.person(new)
+                    if new == .idle && Self.person(old) { follow(Self.atBottom(context.geometry)) }
+                }
+                // While the person scrolls, leaving the bottom counts at once and arriving there
+                // when they let go. Otherwise only arriving counts: the last step of a scroll that
+                // lands after it settled, a jump there, rows that shrank, a list shorter than the view.
+                .onScrollGeometryChange(for: Bool.self, of: Self.atBottom) { _, now in
+                    if now != scrolling { follow(now) }
+                }
         } else {
             content
         }
+    }
+
+    @available(macOS 15, *)
+    private static func person(_ phase: ScrollPhase) -> Bool {
+        phase == .interacting || phase == .decelerating || phase == .tracking
+    }
+
+    /// By what is in view, which takes in the bar over the top of the list: the offset and the
+    /// container leave it out and put the bottom that far away.
+    @available(macOS 15, *)
+    private static func atBottom(_ g: ScrollGeometry) -> Bool {
+        g.contentSize.height - g.visibleRect.maxY < 40
     }
 }
 
