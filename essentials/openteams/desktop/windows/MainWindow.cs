@@ -61,7 +61,7 @@ internal sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "OpenTeams";
+        Title = "Teams";
         Handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         model = new Model(DispatcherQueue);
         sidebarHost = new Glide(sidebar, Ui.Subtle, pill: true).Host;
@@ -208,7 +208,7 @@ internal sealed partial class MainWindow : Window
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         var iconPath = Path.Combine(AppContext.BaseDirectory, "openteams.ico");
         if (File.Exists(iconPath)) brand.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(iconPath)), Width = 16, Height = 16 });
-        brand.Children.Add(new TextBlock { Text = "OpenTeams", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Secondary });
+        brand.Children.Add(new TextBlock { Text = "Teams", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Secondary });
         backButton.Click += (_, _) => model.Engine.GoBack();
         forwardButton.Click += (_, _) => model.Engine.GoForward();
         foreach (var b in new[] { backButton, forwardButton })
@@ -430,7 +430,7 @@ internal sealed partial class MainWindow : Window
     {
         signIn.Background = Ui.Theme("SolidBackgroundFillColorBaseBrush");
         var panel = new StackPanel { Spacing = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(new TextBlock { Text = L("Welcome to OpenTeams"), FontSize = 30, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new TextBlock { Text = L("Welcome to Teams"), FontSize = 30, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
         panel.Children.Add(new TextBlock { Text = L("Channels, direct messages and threads of your workspace."), Foreground = Ui.Secondary, HorizontalAlignment = HorizontalAlignment.Center });
         signInButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         signInButton.Click += (_, _) => model.Engine.SignIn();
@@ -934,7 +934,7 @@ internal sealed partial class MainWindow : Window
             AssistantPlace.All => L("Chats"),
             _ => title.Text,
         };
-        Title = shown.Length > 0 ? $"{count}{shown} – OpenTeams" : $"{count}OpenTeams";
+        Title = shown.Length > 0 ? $"{count}{shown} – Teams" : $"{count}Teams";
     }
 
     private bool switching;

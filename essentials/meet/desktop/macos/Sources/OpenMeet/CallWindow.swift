@@ -2,7 +2,7 @@ import AVFoundation
 import AppKit
 import SwiftUI
 
-/// The call in a window of its own, dark as in OpenTeams: before going in, while waiting to be
+/// The call in a window of its own, dark as in Teams: before going in, while waiting to be
 /// let in, and in it with everyone's video, the controls in a glass bar under them and the people
 /// or the chat in a panel at the side. The meeting's name, how long the call runs, the recording
 /// and the panels are in the toolbar. Closing the window keeps the call going; the main window
@@ -239,7 +239,7 @@ private struct Controls: View {
     }
 }
 
-/// Before going in, as in OpenTeams: the camera beside the meeting, with the microphone, speaker
+/// Before going in, as in Teams: the camera beside the meeting, with the microphone, speaker
 /// and camera to use. What the person picks stays for the next call.
 private struct MacPrejoin: View {
     @Environment(AppModel.self) private var model
@@ -428,7 +428,7 @@ extension View {
     }
 }
 
-/// A press that gives a little, as in OpenTeams.
+/// A press that gives a little, as in Teams.
 struct Springy: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

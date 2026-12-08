@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the words of the OpenTeams apps (iOS, macOS, Windows, Android): every key the code uses
+"""Checks the words of the Teams apps (iOS, macOS, Windows, Android): every key the code uses
 with L("…") or L(count: …, "…") is in every language, no language has a key the others lack or
 the code no longer uses, and every translation keeps the places (%@, %1$@) of the English text.
 
@@ -104,7 +104,7 @@ def main():
         print(p, file=sys.stderr)
     if problems:
         sys.exit(1)
-    print("The words of the OpenTeams apps are complete in " + ", ".join(LANGUAGES) + ".")
+    print("The words of the Teams apps are complete in " + ", ".join(LANGUAGES) + ".")
 
 
 if __name__ == "__main__":

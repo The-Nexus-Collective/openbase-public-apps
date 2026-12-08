@@ -7,7 +7,7 @@ struct OpenTeamsApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        Window("OpenTeams", id: "main") {
+        Window("Teams", id: "main") {
             // A floor beside the content, not a frame around it: a frame keeps the window at
             // 820 pt even where the content needs more (a side column open) and cuts its edges off.
             ZStack {
@@ -176,7 +176,7 @@ struct SignInPane: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
-            Text(L("Welcome to OpenTeams"))
+            Text(L("Welcome to Teams"))
                 .font(.largeTitle.weight(.semibold))
             Text(L("Channels, direct messages and threads of your workspace."))
                 .foregroundStyle(.secondary)

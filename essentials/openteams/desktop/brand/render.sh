@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders OpenTeams' desktop icons from the app's icon (../../brand/icon.svg), rounded on its
+# Renders Teams' desktop icons from the app's icon (../../brand/icon.svg), rounded on its
 # margin as desktops show programs: the PNG sizes Linux and macOS take (hicolor/) and the Windows
 # icon (openteams.ico, PNG entries). Needs the OpenBase.one repository (its icon script and
 # Chrome) and python3; the outputs are committed, so a build doesn't.

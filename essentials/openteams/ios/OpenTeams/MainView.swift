@@ -336,7 +336,7 @@ struct HomeList: View {
     }
 
     private var title: String {
-        model.sidebar.workspace.isEmpty ? "OpenTeams" : model.sidebar.workspace
+        model.sidebar.workspace.isEmpty ? "Teams" : model.sidebar.workspace
     }
 
     private var groups: [RowGroup] {

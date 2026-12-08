@@ -32,8 +32,8 @@ async function added(): Promise<string> {
   return (await admin().action<{ id: string }>('addOpenbaseApp', { app: TEST_APPS.caller.id, scopes: ['chat:write', 'channels:read'] })).id
 }
 
-describe('apps of the workspace in OpenTeams', () => {
-  it('[S51] an app that was not added is refused; a person posts, changes and deletes through the contract with their OpenTeams rights', async () => {
+describe('apps of the workspace in Teams', () => {
+  it('[S51] an app that was not added is refused; a person posts, changes and deletes through the contract with their Teams rights', async () => {
     const c = await newChannel()
     expect(await failure(caller().action('chatPost', { channel: channelRef(c.id), text: 'Hello' }))).toMatchObject({ status: 403, message: expect.stringMatching(/was not added/) })
 
@@ -53,7 +53,7 @@ describe('apps of the workspace in OpenTeams', () => {
     expect((await failure(employee().action('chatPost', { channel: channelRef(closed.id), text: 'Let me in' }))).status).toBe(404)
   })
 
-  it('[S52] only workspace admins add an app, once, with scopes OpenTeams knows', async () => {
+  it('[S52] only workspace admins add an app, once, with scopes Teams knows', async () => {
     expect((await failure(employee().action('addOpenbaseApp', { app: TEST_APPS.caller.id }))).status).toBe(403)
     expect((await failure(admin().action('addOpenbaseApp', { app: '0e5a7000-0000-4000-8000-0000000000ff' }))).status).toBe(404)
     expect((await failure(admin().action('addOpenbaseApp', { app: TEST_APPS.caller.id, scopes: ['admin'] }))).status).toBe(400)

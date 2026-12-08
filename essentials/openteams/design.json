@@ -1512,11 +1512,11 @@
     },
     "openbaseAppRequests": {
       "effect": "read",
-      "description": "For workspace admins: apps of the workspace that ask for OpenTeams channels or messages and were not added yet"
+      "description": "For workspace admins: apps of the workspace that ask for Teams channels or messages and were not added yet"
     },
     "addOpenbaseApp": {
       "effect": "write",
-      "description": "Adds an app of the workspace to OpenTeams with the scopes it may use; members then add it to channels"
+      "description": "Adds an app of the workspace to Teams with the scopes it may use; members then add it to channels"
     }
   },
   "rules": [
@@ -1830,7 +1830,7 @@
     },
     {
       "id": "R32",
-      "text": "Other apps post, change and delete messages and list channels through chat-message@1 and chat-channel@1, as through Slack's Web API, with two ways in: for a person, the same rights as in OpenTeams itself; for an app acting as itself, only after a workspace admin added it with scopes (which grants it the calls on the platform, closed by default), only in channels members added it to, only its own messages, never once it is switched off, and without a token.",
+      "text": "Other apps post, change and delete messages and list channels through chat-message@1 and chat-channel@1, as through Slack's Web API, with two ways in: for a person, the same rights as in Teams itself; for an app acting as itself, only after a workspace admin added it with scopes (which grants it the calls on the platform, closed by default), only in channels members added it to, only its own messages, never once it is switched off, and without a token.",
       "enforcedBy": [
         "chatPost",
         "chatUpdate",
@@ -2518,7 +2518,7 @@
       ],
       "expect": "refused",
       "given": "an app of the workspace",
-      "when": "an employee adds it, an admin adds an unknown app, asks for a scope OpenTeams does not know, adds it, adds it again and asks for a token",
+      "when": "an employee adds it, an admin adds an unknown app, asks for a scope Teams does not know, adds it, adds it again and asks for a token",
       "then": "only the admin adds it, once, with known scopes; it shows as an app of the workspace without a token and no longer as a request"
     },
     {

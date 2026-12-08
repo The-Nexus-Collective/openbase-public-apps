@@ -9,8 +9,8 @@
     <string name="meeting_ended">Møtet er over.</string>
     <string name="guest_link_copied">Gjestelenken er kopiert.</string>
     <string name="guest_link_copied_waits">Gjestelenken er kopiert – den som åpner den, venter til du slipper vedkommende inn.</string>
-    <string name="microphone_not_allowed">Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Innstillinger under OpenTeams.</string>
-    <string name="camera_not_allowed">Kameraet kan ikke slås på – tillat det i Innstillinger under OpenTeams.</string>
+    <string name="microphone_not_allowed">Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Innstillinger under Teams.</string>
+    <string name="camera_not_allowed">Kameraet kan ikke slås på – tillat det i Innstillinger under Teams.</string>
     <string name="opens_huddle">Åpner huddlen</string>
     <string name="back_to_meeting">Tilbake til møtet</string>
     <string name="mute_microphone">Demp</string>

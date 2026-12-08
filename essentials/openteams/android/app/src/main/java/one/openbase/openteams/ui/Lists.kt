@@ -139,7 +139,7 @@ private data class RowGroup(val id: String, val title: String, val rows: List<Ro
 fun HomeList(model: AppModel, openDrawer: () -> Unit) {
     var sheet by remember { mutableStateOf<ListSheet?>(null) }
     var folded by rememberSaveable { mutableStateOf(setOf<String>()) }
-    val title = model.sidebar.workspace.ifEmpty { "OpenTeams" }
+    val title = model.sidebar.workspace.ifEmpty { "Teams" }
     val rows = model.rows
     val unread = rows.filter { !it.muted && (it.unread > 0u || it.mentions > 0u) }
     val groups = buildList {

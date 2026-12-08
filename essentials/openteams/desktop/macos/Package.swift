@@ -1,5 +1,5 @@
 // swift-tools-version:5.9
-// OpenTeams for macOS: SwiftUI and AppKit on the Rust engine (../engine), which build.sh builds
+// Teams for macOS: SwiftUI and AppKit on the Rust engine (../engine), which build.sh builds
 // as a universal static library and whose Swift bindings it generates into Sources/.
 import Foundation
 import PackageDescription

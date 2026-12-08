@@ -7,7 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
-# The SDK's crate and OpenTeams' call come in through ../sdk.sh and build in this workspace.
+# The SDK's crate and Teams' call come in through ../sdk.sh and build in this workspace.
 [workspace]
 members = [".", "call", "sdk/openbase-desktop"]
 resolver = "3"

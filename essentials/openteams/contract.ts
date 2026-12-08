@@ -39,7 +39,7 @@ export const chatMessageContract: ContractDefinition = {
   },
   actions: {
     post: {
-      description: 'Posts a message into a channel, or as a reply in a thread, as Slack chat.postMessage does. The text is Slack mrkdwn. A person posts where they may write in OpenTeams; an app needs the chat:write scope and to be added to the channel.',
+      description: 'Posts a message into a channel, or as a reply in a thread, as Slack chat.postMessage does. The text is Slack mrkdwn. A person posts where they may write in Teams; an app needs the chat:write scope and to be added to the channel.',
       apps: true,
       input: {
         type: 'object',

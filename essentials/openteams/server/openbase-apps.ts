@@ -16,7 +16,7 @@ function scopesOf(asks: string[]): string[] {
 
 function recordOf(ref: string, what: string): string {
   const id = ref.split(':').pop() ?? ''
-  if (!UUID.test(id)) throw new OpenBaseError(400, 'invalid', `${what}: not a reference OpenTeams gave`)
+  if (!UUID.test(id)) throw new OpenBaseError(400, 'invalid', `${what}: not a reference Teams gave`)
   return id
 }
 
@@ -31,8 +31,8 @@ async function callingApp(ctx: Ctx): Promise<Caller | null> {
   if (!caller) return null
   const apps = await allApps(ctx)
   const a = apps.find((x) => x.openbaseApp?.includes(caller.id))
-  if (!a) throw new OpenBaseError(403, 'forbidden', `${caller.name} was not added to OpenTeams; a workspace admin adds it under Apps`)
-  if (a.disabled) throw new OpenBaseError(403, 'forbidden', `${caller.name} is switched off in OpenTeams`)
+  if (!a) throw new OpenBaseError(403, 'forbidden', `${caller.name} was not added to Teams; a workspace admin adds it under Apps`)
+  if (a.disabled) throw new OpenBaseError(403, 'forbidden', `${caller.name} is switched off in Teams`)
   return callerFor(ctx, a, apps)
 }
 
@@ -143,7 +143,7 @@ function chatActions(people: People) {
 
 const openbaseAppRequests = defineAction(
   app,
-  { description: 'For workspace admins: apps of the workspace that ask for OpenTeams channels or messages and were not added yet', effect: 'read', input: {} },
+  { description: 'For workspace admins: apps of the workspace that ask for Teams channels or messages and were not added yet', effect: 'read', input: {} },
   async (_input, ctx): Promise<OpenbaseAppRequest[]> => {
     await requireWorkspaceAdmin(ctx)
     const added = new Set((await allApps(ctx)).flatMap((a) => a.openbaseApp ?? []))
@@ -156,7 +156,7 @@ const openbaseAppRequests = defineAction(
 const addOpenbaseApp = defineAction(
   app,
   {
-    description: 'Adds an app of the workspace to OpenTeams with the scopes it may use; members then add it to channels',
+    description: 'Adds an app of the workspace to Teams with the scopes it may use; members then add it to channels',
     effect: 'write',
     input: { app: f.string({ required: true, maxLength: 64 }), scopes: f.json({ description: 'Scopes, of chat:write and channels:read; default: what its contracts ask for' }) },
   },

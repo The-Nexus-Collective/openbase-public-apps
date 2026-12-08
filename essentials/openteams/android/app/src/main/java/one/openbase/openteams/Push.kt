@@ -28,7 +28,7 @@ import uniffi.openteams_engine.Phase
 import uniffi.openteams_engine.PushDevice
 
 /**
- * Push straight from OpenBase.one through Firebase (device kind `fcm`): only OpenTeams'
+ * Push straight from OpenBase.one through Firebase (device kind `fcm`): only Teams'
  * notifications reach this app. The messages carry data only, and the app draws them: a
  * message as a notification of its conversation, a huddle's call on the full screen with the
  * ringtone, taken away when the server says the call ended. Without the build's Firebase

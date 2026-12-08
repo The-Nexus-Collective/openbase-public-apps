@@ -1,6 +1,6 @@
 [package]
 name = "openteams-call"
-description = "OpenTeams' meeting call: one LiveKit room with the device audio, pushed camera frames, screen share and pulled video frames"
+description = "Teams' meeting call: one LiveKit room with the device audio, pushed camera frames, screen share and pulled video frames"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

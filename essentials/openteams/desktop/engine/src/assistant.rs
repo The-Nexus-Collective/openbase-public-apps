@@ -1,4 +1,4 @@
-//! The person's own assistant in OpenTeams: the same assistant and chats as on the web. It shows
+//! The person's own assistant in Teams: the same assistant and chats as on the web. It shows
 //! as a contact at the top of the direct messages, its recent chats under it, and beside the open
 //! conversation, where it sees what is open there and can put a draft into the composer. The
 //! person sends a draft themselves; changes the assistant prepares wait for their decision.
@@ -303,14 +303,14 @@ impl Space {
 
     /// What the assistant sees beside the conversation, and what it may do there.
     fn assistant_window(&self) -> WindowContext {
-        let mut window = WindowContext { app: crate::STEM.into(), name: "OpenTeams".into(), state: String::new(), tools: Vec::new() };
+        let mut window = WindowContext { app: crate::APP.into(), name: "Teams".into(), state: String::new(), tools: Vec::new() };
         let chat = &self.assistant.chat;
         let Some(main) = self.main.as_ref().filter(|m| chat.beside.as_deref() == Some(m.key.channel.as_str())) else {
             return window;
         };
         let ctx = self.ctx();
         let title = ctx.channel_title(&main.key.channel);
-        let mut head = format!("The person has the conversation {title} open in OpenTeams, the team chat.");
+        let mut head = format!("The person has the conversation {title} open in Teams, the team chat.");
         if let Some(topic) = self.sidebar.as_ref().and_then(|s| s.row(&main.key.channel)).map(|r| r.topic.trim()).filter(|t| !t.is_empty()) {
             head.push_str(&format!(" Its topic: {topic}."));
         }
@@ -406,7 +406,7 @@ impl Space {
                                     post(Reply::Assistant(AssistantReply::Draft(AssistantDraft { thread: false, text: crate::model::lines(&text) })));
                                     WindowResult::done(call, "The draft is in the message field. The person sends it themselves.")
                                 }
-                                _ => WindowResult::failed(call, "OpenTeams offers no such tool here."),
+                                _ => WindowResult::failed(call, "Teams offers no such tool here."),
                             }
                         })
                         .collect()

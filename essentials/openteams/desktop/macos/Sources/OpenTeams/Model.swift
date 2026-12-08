@@ -49,7 +49,7 @@ final class AppModel {
     var searchQuery = ""
     var searchHere = false
     var searchOpen = false
-    /// macOS keeps OpenTeams from alerting or from badging its Dock icon (System Settings,
+    /// macOS keeps Teams from alerting or from badging its Dock icon (System Settings,
     /// Notifications), so new messages go unnoticed while the window is away.
     var notificationsBlocked = false
     /// "Not now" on the hint about it: hidden until the app starts again, so it keeps asking.

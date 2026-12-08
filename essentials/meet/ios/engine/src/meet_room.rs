@@ -1,6 +1,6 @@
 //! The meeting room as the engine sees it: who is there, what they send, the person's own
 //! microphone, camera and screen. The app builds with the `media` feature, which joins the room
-//! through [`openteams_call`] (OpenTeams' LiveKit call, which `../sdk.sh` puts beside the
+//! through [`openteams_call`] (Teams' LiveKit call, which `../sdk.sh` puts beside the
 //! engine); without it (the tests) there is no [`Connector`] and meetings open in the browser.
 
 use std::collections::HashMap;

@@ -1,8 +1,8 @@
-# OpenTeams
+# Teams
 
-The native desktop program of the essential `teams` (`../`, the web and phone app): channels,
+The native desktop program of the essential `openteams` (`../`, the web and phone app): channels,
 direct messages and threads of an OpenBase.one workspace. The manifest says
-`desktop: { name: 'OpenTeams', program: true }`; the store builds it for macOS and Windows and the
+`desktop: { name: 'Teams', program: true }`; the store builds it for macOS and Windows and the
 OpenBase.one Launcher installs and updates it.
 
 One Rust engine holds everything that is not drawing; each system draws it with its own toolkit,
@@ -38,7 +38,7 @@ again and redraws the rows whose content changed.
   Every workspace keeps its own connection, so switching is instant and badges stay current in the
   background. On the Mac only the other workspaces show their count, summed on the account button:
   the open one's is in Home, DMs and Activity. The Mac's Dock icon counts mentions and direct messages of all workspaces and
-  shows a dot for any other unread, as Slack does. macOS draws it only while OpenTeams may alert and
+  shows a dot for any other unread, as Slack does. macOS draws it only while Teams may alert and
   badge its icon, so while either is off in System Settings a card under the sidebar says so and
   opens the app's page there; *Not now* hides it until the next start.
 - **Signing out of one workspace**: with more than one, *Sign out of <workspace>* (a workspace's
@@ -173,7 +173,7 @@ again and redraws the rows whose content changed.
   stays away. *Accept* there goes into the huddle (`answer_call`), *Decline* is *Not now*
   (`decline_call`), also when the call woke the app before its workspace loaded.
 
-OpenTeams talks only to the `teams` app's own actions and data, the same ones the web app uses;
+Teams talks only to the `openteams` app's own actions and data, the same ones the web app uses;
 it needs the app installed in the workspace and says so when it is not.
 
 ## On the phone
@@ -210,7 +210,7 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
   so the page asks for another person), so workspaces of a second email sit next to the first,
   as on the Mac and the web.
 - **Push straight from OpenBase.one to Apple** (APNs, device kind `apns`, scoped to this app): the
-  phone hears only OpenTeams' notifications and its badge counts only those. A tap opens the
+  phone hears only Teams' notifications and its badge counts only those. A tap opens the
   conversation or thread at the message. While the app is in front, the live connection shows new
   messages as an in-app banner instead.
 - **Background**: attachments go up in the system's background session (they go on when the app
@@ -301,6 +301,12 @@ workspace and its tour stay in German, and so do its screenshots.
 | `packaging/` | macOS `Info.plist`, Windows installer (WiX v5). |
 | `sdk.sh` | Puts the desktop SDK's `openbase-desktop` crate (sign-in, workspaces, the app's routes, updates) beside the engine. |
 | `build.sh` | Builds one target into one package, as the desktop build machines call it (`openbase_guide("desktop")`), with the licenses inside. |
+
+The app is called Teams wherever people see it. The desktop program's machine name follows
+`desktop.name`: packages `teams-<version>-<target>`, bundle id `one.openbase.teams`, `teams.exe`.
+The rest keeps the earlier name, so installs, push and links keep working: the web app's slug
+(`openteams`), the iPhone and Android ids (`one.openbase.openteams`), the data folders and the
+code's own names (folders, targets, namespaces).
 
 ## Run it
 

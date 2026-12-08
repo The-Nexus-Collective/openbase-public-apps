@@ -12,7 +12,7 @@ OpenBase.one lays out its window as a Mac document window and adds a shell aroun
   colour. PdfCraft's document tabs show only while more than one document is open; its mode bar,
   Tools pane and rail are not drawn. The browser version keeps PdfCraft's own layout.
 
-- **Workspace rail** along the whole left edge, drawn as OpenTeams draws it: a tile per workspace
+- **Workspace rail** along the whole left edge, drawn as Teams draws it: a tile per workspace
   in the workspace's colour (the same in every OpenBase.one program), the person at the bottom
   with *Add workspace* and *Sign out*. The drive, the assistant and the toolbar work in the
   workspace chosen there; a link switches to its file's.

@@ -183,7 +183,7 @@ struct SignInView: View {
                 .frame(width: 96, height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-            Text(L("Welcome to OpenTeams"))
+            Text(L("Welcome to Teams"))
                 .font(.title.weight(.semibold))
                 .multilineTextAlignment(.center)
             Text(L("Channels, direct messages and threads of your workspace."))

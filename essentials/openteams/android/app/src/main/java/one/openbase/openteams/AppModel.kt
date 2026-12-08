@@ -42,7 +42,7 @@ sealed interface Route {
 
 enum class Tab { HOME, DIRECT, ACTIVITY, SEARCH }
 
-/** What another app shared into OpenTeams, waiting for the person to pick a conversation. */
+/** What another app shared into Teams, waiting for the person to pick a conversation. */
 data class Sharing(val text: String, val files: List<Uri>)
 
 /** Light, dark or as the system is. */

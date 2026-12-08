@@ -418,7 +418,7 @@ impl Core {
         }
     }
 
-    /// Every workspace runs, so it is known where OpenTeams is installed, and badges and
+    /// Every workspace runs, so it is known where Teams is installed, and badges and
     /// notifications come from all of them.
     fn start_all(&mut self) {
         let tenants: Vec<String> = self.workspaces.iter().map(|w| w.0.clone()).collect();
@@ -461,17 +461,17 @@ impl Core {
         });
     }
 
-    /// False only once a workspace answered that OpenTeams is not installed there.
+    /// False only once a workspace answered that Teams is not installed there.
     fn has_openteams(&self, tenant: &str) -> bool {
         self.spaces.get(tenant).is_none_or(|s| !s.not_installed)
     }
 
-    /// The workspaces shown: those with OpenTeams, in the order of the account.
+    /// The workspaces shown: those with Teams, in the order of the account.
     fn usable(&self) -> Vec<String> {
         self.workspaces.iter().map(|w| w.0.clone()).filter(|t| self.has_openteams(t)).collect()
     }
 
-    /// Leaves a workspace without OpenTeams for one with it, when there is one.
+    /// Leaves a workspace without Teams for one with it, when there is one.
     fn leave_if_not_installed(&mut self) {
         if self.current.as_deref().is_some_and(|c| !self.has_openteams(c))
             && let Some(other) = self.usable().into_iter().next()

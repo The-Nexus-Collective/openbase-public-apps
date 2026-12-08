@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- OpenTeams' Windows installer (WiX v5+), built by build.sh windows-x64 with
+<!-- Teams' Windows installer (WiX v5+), built by build.sh windows-x64 with
        wix build -arch x64 -d Version=… -d BinDir=… -d IconPath=… -d Site=… openteams.wxs
-     BinDir is the self-contained WinUI publish folder (openteams.exe, the engine, the .NET and
-     Windows App SDK runtimes, the licences); openteams.exe is the name the launcher looks for
+     BinDir is the self-contained WinUI publish folder (teams.exe, the engine, the .NET and
+     Windows App SDK runtimes, the licences); teams.exe is the name the launcher looks for
      (the program's id). Dual scope like the launcher's: it asks for a per-machine install the first
      time and keeps the scope on updates. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="OpenTeams" Manufacturer="OpenBase.one" Version="$(var.Version)" UpgradeCode="EB745204-EE2F-4064-B03D-10711726857B"
+  <Package Name="Teams" Manufacturer="OpenBase.one" Version="$(var.Version)" UpgradeCode="EB745204-EE2F-4064-B03D-10711726857B"
            Scope="perUserOrMachine" Compressed="yes" Language="1033">
-    <SummaryInformation Description="OpenTeams" Manufacturer="OpenBase.one" />
-    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of OpenTeams is already installed." />
+    <SummaryInformation Description="Teams" Manufacturer="OpenBase.one" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Teams is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="OpenTeams.ico" SourceFile="$(var.IconPath)" />
@@ -20,14 +20,14 @@
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="OpenbaseFolder" Name="Openbase">
-        <Directory Id="INSTALLFOLDER" Name="OpenTeams" />
+        <Directory Id="INSTALLFOLDER" Name="Teams" />
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="OpenbaseMenuFolder" Name="Openbase" />
     </StandardDirectory>
 
-    <Feature Id="Main" Title="OpenTeams" Level="1">
+    <Feature Id="Main" Title="Teams" Level="1">
       <ComponentGroupRef Id="OpenTeamsFiles" />
     </Feature>
   </Package>
@@ -35,20 +35,20 @@
   <Fragment>
     <ComponentGroup Id="OpenTeamsFiles" Directory="INSTALLFOLDER">
       <Component Id="OpenTeamsApp" Guid="1E2E7631-1246-4DE6-9F21-670B3A10A05A">
-        <File Id="OpenTeamsExe" Name="openteams.exe" Source="$(var.BinDir)\openteams.exe" KeyPath="yes" />
-        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\openteams.exe" Value="[#OpenTeamsExe]" Type="string" />
+        <File Id="OpenTeamsExe" Name="teams.exe" Source="$(var.BinDir)\teams.exe" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\teams.exe" Value="[#OpenTeamsExe]" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\OpenTeams" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
       </Component>
 
       <!-- Its own component with a registry key path, so uninstall removes the shortcut. -->
       <Component Id="OpenTeamsStartMenu" Directory="OpenbaseMenuFolder" Guid="B9576D76-901D-4B3F-86CB-C4FC9F76E147">
-        <Shortcut Id="OpenTeamsStartMenuShortcut" Name="OpenTeams" Description="Kanäle, Direktnachrichten und Threads deines Workspace" Target="[#OpenTeamsExe]" WorkingDirectory="INSTALLFOLDER" Icon="OpenTeams.ico" IconIndex="0" />
+        <Shortcut Id="OpenTeamsStartMenuShortcut" Name="Teams" Description="Kanäle, Direktnachrichten und Threads deines Workspace" Target="[#OpenTeamsExe]" WorkingDirectory="INSTALLFOLDER" Icon="OpenTeams.ico" IconIndex="0" />
         <RemoveFolder Id="RemoveOpenbaseMenuFolder" On="uninstall" />
         <RegistryValue Root="HKMU" Key="Software\OpenTeams\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
 
       <Files Include="$(var.BinDir)\**">
-        <Exclude Files="$(var.BinDir)\openteams.exe" />
+        <Exclude Files="$(var.BinDir)\teams.exe" />
       </Files>
     </ComponentGroup>
   </Fragment>

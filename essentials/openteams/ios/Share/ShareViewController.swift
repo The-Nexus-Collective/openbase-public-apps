@@ -180,12 +180,12 @@ struct ShareView: View {
                 case .starting:
                     ProgressView()
                 case .signedOut, .signingIn:
-                    ContentUnavailableView(L("Not signed in"), systemImage: "person.crop.circle.badge.exclamationmark", description: Text(L("Sign in to the OpenTeams app first.")))
+                    ContentUnavailableView(L("Not signed in"), systemImage: "person.crop.circle.badge.exclamationmark", description: Text(L("Sign in to the Teams app first.")))
                 case .ready:
                     list
                 }
             }
-            .navigationTitle("OpenTeams")
+            .navigationTitle("Teams")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { model.cancel() } }

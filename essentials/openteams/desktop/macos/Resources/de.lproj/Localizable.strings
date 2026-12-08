@@ -1,4 +1,4 @@
-/* OpenTeams for macOS. Keys are the English text; check-words.py checks that every language has every key the app uses. */
+/* Teams for macOS. Keys are the English text; check-words.py checks that every language has every key the app uses. */
 
 "%@ (you)" = "%@ (du)";
 "%@ in the meeting" = "%@ in der Besprechung";
@@ -139,7 +139,7 @@
 "Only in this conversation" = "Nur in diesem Gespräch";
 "Open" = "Öffnen";
 "Open large as a chat" = "Groß als Chat öffnen";
-"OpenTeams may not record the screen yet – allow it in System Settings under Privacy." = "OpenTeams darf den Bildschirm noch nicht aufnehmen – erlaube es in den Systemeinstellungen unter Datenschutz.";
+"Teams may not record the screen yet – allow it in System Settings under Privacy." = "Teams darf den Bildschirm noch nicht aufnehmen – erlaube es in den Systemeinstellungen unter Datenschutz.";
 "People" = "Personen";
 "People (⇧⌘P)" = "Personen (⇧⌘P)";
 "Phone" = "Telefon";
@@ -239,7 +239,7 @@
 "View" = "Ansicht";
 "View in thread" = "Im Thread ansehen";
 "Weak connection" = "Schwache Verbindung";
-"Welcome to OpenTeams" = "Willkommen bei OpenTeams";
+"Welcome to Teams" = "Willkommen bei Teams";
 "What can you do for me?" = "Was kannst du für mich tun?";
 "What did I miss?" = "Was habe ich verpasst?";
 "What do you want to share?" = "Was möchtest du teilen?";
@@ -281,7 +281,7 @@
 "Only visible to you" = "Nur für dich sichtbar";
 "Hide" = "Ausblenden";
 "%@ (optional)" = "%@ (optional)";
-"OpenTeams cannot show this field yet." = "Dieses Feld kann OpenTeams noch nicht anzeigen.";
+"Teams cannot show this field yet." = "Dieses Feld kann Teams noch nicht anzeigen.";
 "Suggested" = "Vorschläge";
 "Clear" = "Leeren";
 "Start a huddle" = "Huddle starten";
@@ -315,7 +315,7 @@
 "Remove from channel" = "Aus dem Kanal entfernen";
 "More" = "Mehr";
 "Notifications are off" = "Mitteilungen sind aus";
-"Turn them on to see new messages as alerts and as a red dot on the OpenTeams icon in the Dock." = "Schalte sie ein, um neue Nachrichten als Mitteilung und als roten Punkt am OpenTeams-Symbol im Dock zu sehen.";
+"Turn them on to see new messages as alerts and as a red dot on the Teams icon in the Dock." = "Schalte sie ein, um neue Nachrichten als Mitteilung und als roten Punkt am Teams-Symbol im Dock zu sehen.";
 "Workspaces" = "Workspaces";
 "New in your other workspaces" = "Neu in deinen anderen Workspaces";
 "You and your workspaces" = "Du und deine Workspaces";

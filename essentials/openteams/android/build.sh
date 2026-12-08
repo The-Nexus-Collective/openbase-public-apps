@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the OpenTeams Android app on the Rust engine it shares with the desktop and iPhone apps
+# Builds the Teams Android app on the Rust engine it shares with the desktop and iPhone apps
 # (../desktop/engine) and writes its packages into <out-dir>:
 #
 #   android/build.sh <android|android-debug> <out-dir>

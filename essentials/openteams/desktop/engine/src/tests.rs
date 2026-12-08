@@ -559,13 +559,13 @@ fn a_file_put_into_the_composer_goes_with_the_message() {
 fn a_workspace_without_openteams_stays_out_of_the_rail() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
-    let account = until(&engine, &rx, "only the workspace with OpenTeams", |e| Some(e.account()).filter(|a| a.workspaces.len() == 1));
+    let account = until(&engine, &rx, "only the workspace with Teams", |e| Some(e.account()).filter(|a| a.workspaces.len() == 1));
     assert_eq!(account.workspaces[0].id, demo::WORKSPACE);
     assert_eq!(account.problem, None);
     engine.select_workspace(demo::BARE.into());
     std::thread::sleep(Duration::from_millis(200));
     let account =
-        until(&engine, &rx, "still in the workspace with OpenTeams", |e| Some(e.account()).filter(|a| a.current.as_deref() == Some(demo::WORKSPACE)));
+        until(&engine, &rx, "still in the workspace with Teams", |e| Some(e.account()).filter(|a| a.current.as_deref() == Some(demo::WORKSPACE)));
     assert_eq!(account.workspaces.len(), 1);
 }
 
@@ -894,5 +894,5 @@ fn an_android_device_registers_for_firebase_and_an_iphone_for_apple() {
     );
     assert!(android.get("callToken").is_none());
     let iphone = crate::push_body(device(Some("c")), "apns", "ios");
-    assert_eq!((iphone["kind"].as_str(), iphone["callToken"].as_str(), iphone["app"].as_str()), (Some("apns"), Some("c"), Some(crate::STEM)));
+    assert_eq!((iphone["kind"].as_str(), iphone["callToken"].as_str(), iphone["app"].as_str()), (Some("apns"), Some("c"), Some(crate::APP)));
 }

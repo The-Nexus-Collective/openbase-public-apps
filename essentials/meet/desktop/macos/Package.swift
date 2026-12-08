@@ -11,7 +11,7 @@ let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let engineLib = ProcessInfo.processInfo.environment["OPENMEET_ENGINE_LIB"]
     ?? here.appendingPathComponent("../../ios/engine/target/universal").standardized.path
 
-/// The SDK the app is built with, as OpenTeams and Calendar name it. SwiftPM's build system stamps
+/// The SDK the app is built with, as Teams and Calendar name it. SwiftPM's build system stamps
 /// the binary with the deployment target as its SDK (14.0) unless told; macOS then draws the app
 /// as one built for macOS 14, in the old look without the floating sidebar and glass toolbar.
 /// Naming the real SDK to the linker keeps 14 as the oldest system it runs on and lets it look
@@ -43,7 +43,7 @@ let package = Package(
             linkerSettings: [
                 // WebRTC in the engine registers Objective-C classes and categories the linker
                 // would otherwise drop. The library is named here as well as in the module map:
-                // the linker applies -ObjC only to libraries on its command line (see OpenTeams).
+                // the linker applies -ObjC only to libraries on its command line (see Teams).
                 .unsafeFlags(["-L", engineLib, "-Xlinker", "-ObjC", "-lopenmeet_engine"]),
                 .unsafeFlags(sdkFlags),
                 .linkedFramework("Security"),

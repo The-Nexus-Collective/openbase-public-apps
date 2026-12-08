@@ -1,4 +1,4 @@
-/* OpenTeams for macOS. Keys are the English text; check-words.py checks that every language has every key the app uses. */
+/* Teams for macOS. Keys are the English text; check-words.py checks that every language has every key the app uses. */
 
 "%@ (you)" = "%@ (deg)";
 "%@ in the meeting" = "%@ i møtet";
@@ -139,7 +139,7 @@
 "Only in this conversation" = "Bare i denne samtalen";
 "Open" = "Åpne";
 "Open large as a chat" = "Åpne stort som chat";
-"OpenTeams may not record the screen yet – allow it in System Settings under Privacy." = "OpenTeams kan ikke ta opp skjermen ennå – tillat det i Systeminnstillinger under Personvern.";
+"Teams may not record the screen yet – allow it in System Settings under Privacy." = "Teams kan ikke ta opp skjermen ennå – tillat det i Systeminnstillinger under Personvern.";
 "People" = "Personer";
 "People (⇧⌘P)" = "Personer (⇧⌘P)";
 "Phone" = "Telefon";
@@ -239,7 +239,7 @@
 "View" = "Visning";
 "View in thread" = "Vis i tråden";
 "Weak connection" = "Svak forbindelse";
-"Welcome to OpenTeams" = "Velkommen til OpenTeams";
+"Welcome to Teams" = "Velkommen til Teams";
 "What can you do for me?" = "Hva kan du gjøre for meg?";
 "What did I miss?" = "Hva har jeg gått glipp av?";
 "What do you want to share?" = "Hva vil du dele?";
@@ -281,7 +281,7 @@
 "Only visible to you" = "Bare synlig for deg";
 "Hide" = "Skjul";
 "%@ (optional)" = "%@ (valgfritt)";
-"OpenTeams cannot show this field yet." = "OpenTeams kan ikke vise dette feltet ennå.";
+"Teams cannot show this field yet." = "Teams kan ikke vise dette feltet ennå.";
 "Suggested" = "Forslag";
 "Clear" = "Tøm";
 "Start a huddle" = "Start en huddle";
@@ -315,7 +315,7 @@
 "Remove from channel" = "Fjern fra kanalen";
 "More" = "Mer";
 "Notifications are off" = "Varslinger er slått av";
-"Turn them on to see new messages as alerts and as a red dot on the OpenTeams icon in the Dock." = "Slå dem på for å se nye meldinger som varsler og som en rød prikk på OpenTeams-symbolet i Dock.";
+"Turn them on to see new messages as alerts and as a red dot on the Teams icon in the Dock." = "Slå dem på for å se nye meldinger som varsler og som en rød prikk på Teams-symbolet i Dock.";
 "Workspaces" = "Arbeidsområder";
 "New in your other workspaces" = "Nytt i de andre arbeidsområdene dine";
 "You and your workspaces" = "Du og arbeidsområdene dine";

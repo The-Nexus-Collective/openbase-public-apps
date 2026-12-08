@@ -9,8 +9,8 @@
     <string name="meeting_ended">The meeting has ended.</string>
     <string name="guest_link_copied">The guest link is copied.</string>
     <string name="guest_link_copied_waits">The guest link is copied – whoever opens it waits until you let them in.</string>
-    <string name="microphone_not_allowed">Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams.</string>
-    <string name="camera_not_allowed">The camera cannot be turned on – allow it in Settings under OpenTeams.</string>
+    <string name="microphone_not_allowed">Without access to the microphone the others cannot hear you – allow it in Settings under Teams.</string>
+    <string name="camera_not_allowed">The camera cannot be turned on – allow it in Settings under Teams.</string>
     <string name="opens_huddle">Opens the huddle</string>
     <string name="back_to_meeting">Back to the meeting</string>
     <string name="mute_microphone">Mute</string>

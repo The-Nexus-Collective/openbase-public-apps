@@ -283,7 +283,7 @@ export async function markdownFromSlack(ctx: Ctx, text: string, apps: SlackAppRe
   return mrkdwn(replaced)
 }
 
-/** What an app posts: the text as OpenTeams keeps it, its blocks and whom `<!channel>` or `<!here>` addresses. */
+/** What an app posts: the text as Teams keeps it, its blocks and whom `<!channel>` or `<!here>` addresses. */
 export type AppContent = { text: string; blocks: SlackBlocks | null } & Reach
 
 export async function contentOf(ctx: Ctx, caller: Caller, p: Params): Promise<AppContent> {
@@ -725,7 +725,7 @@ export async function dispatch(ctx: Ctx, caller: Caller, method: string, p: Para
 
 const answer = (status: number, body: Answer, headers: Record<string, string> = {}): EndpointResponse => ({ status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers }, body })
 
-/** The Slack Web API for the workspace's Slack apps: their bot token is a server key of OpenTeams. */
+/** The Slack Web API for the workspace's Slack apps: their bot token is a server key of Teams. */
 export const slackApi = defineEndpoint(
   app,
   { name: 'slack', description: 'The Slack Web API for Slack apps the workspace connected; each runs with the bot token an admin made for it', server: true },

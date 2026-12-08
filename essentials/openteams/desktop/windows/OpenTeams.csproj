@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- OpenTeams for Windows: WinUI 3 on the Rust engine (../engine). build.sh builds the engine's
+  <!-- Teams for Windows: WinUI 3 on the Rust engine (../engine). build.sh builds the engine's
        openteams_engine.dll and generates its C# bindings into Engine/ (uniffi-bindgen-cs). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>OpenTeams</RootNamespace>
-    <AssemblyName>openteams</AssemblyName>
-    <Product>OpenTeams</Product>
+    <AssemblyName>teams</AssemblyName>
+    <Product>Teams</Product>
     <NeutralLanguage>en</NeutralLanguage>
     <Company>OpenBase.one</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest>

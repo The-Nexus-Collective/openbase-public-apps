@@ -63,11 +63,11 @@ case "$target" in
     case "$package" in
       *.msi)
         msiexec //i "$(cygpath -w "$package")" //qn ALLUSERS=1
-        exe="$(cygpath -u "$PROGRAMFILES")/Openbase/OpenTeams/openteams.exe"
+        exe="$(cygpath -u "$PROGRAMFILES")/Openbase/Teams/teams.exe"
         ;;
       *.zip)
         unzip -q "$package" -d "$RUNNER_TEMP/openteams"
-        exe="$RUNNER_TEMP/openteams/openteams.exe"
+        exe="$RUNNER_TEMP/openteams/teams.exe"
         ;;
     esac
     ;;

@@ -232,7 +232,7 @@ struct ShortcutsSheet: View {
     }
 }
 
-/// Under the sidebar while macOS keeps OpenTeams from alerting or badging the Dock icon: only
+/// Under the sidebar while macOS keeps Teams from alerting or badging the Dock icon: only
 /// the person can allow it, in System Settings, so the app asks for it as Slack does.
 struct NotificationsHint: View {
     @Environment(AppModel.self) private var model
@@ -241,7 +241,7 @@ struct NotificationsHint: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(L("Notifications are off"), systemImage: "bell.slash.fill")
                 .font(.callout.weight(.semibold))
-            Text(L("Turn them on to see new messages as alerts and as a red dot on the OpenTeams icon in the Dock."))
+            Text(L("Turn them on to see new messages as alerts and as a red dot on the Teams icon in the Dock."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
             HStack(spacing: 10) {

@@ -205,7 +205,7 @@ internal sealed class SlackFormDialog
                 p.Children.Add(time);
                 break;
             default:
-                p.Children.Add(Ui.Label(L("OpenTeams cannot show this field yet."), 12, Ui.Secondary));
+                p.Children.Add(Ui.Label(L("Teams cannot show this field yet."), 12, Ui.Secondary));
                 break;
         }
         if (field.Error is string error) p.Children.Add(Ui.Label(error, 12, new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE0, 0x1E, 0x1E))));

@@ -1,4 +1,4 @@
-// OpenTeams for Android phones and tablets: Jetpack Compose on the same Rust engine as the
+// Teams for Android phones and tablets: Jetpack Compose on the same Rust engine as the
 // desktop and iPhone apps (../../desktop/engine). `../build.sh` builds the engine for each ABI
 // into src/main/jniLibs, generates its Kotlin bindings into src/main/java/uniffi, copies WebRTC's
 // Java half to libs/libwebrtc.jar and sets:

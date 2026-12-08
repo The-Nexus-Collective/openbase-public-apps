@@ -1,4 +1,4 @@
-//! What the OpenTeams app's actions and records look like here, and the text rules the web
+//! What the Teams app's actions and records look like here, and the text rules the web
 //! screens follow: mentions as `@[Name](person:id)`, `[label](url)` links, `**bold**`.
 
 use std::collections::BTreeMap;

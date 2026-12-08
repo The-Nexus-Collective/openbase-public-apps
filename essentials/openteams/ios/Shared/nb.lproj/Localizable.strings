@@ -1,4 +1,4 @@
-/* OpenTeams for iPhone and iPad. Keys are the English text; check-words.py checks that every language has every key the app uses. */
+/* Teams for iPhone and iPad. Keys are the English text; check-words.py checks that every language has every key the app uses. */
 
 "%@ new" = "%@ nye";
 "(edited)" = "(redigert)";
@@ -87,7 +87,7 @@
 "Set status" = "Angi status";
 "Show profile" = "Vis profil";
 "Shows the members" = "Viser medlemmene";
-"Sign in to the OpenTeams app first." = "Logg inn i OpenTeams-appen først.";
+"Sign in to the Teams app first." = "Logg inn i Teams-appen først.";
 "Sign in with OpenBase.one" = "Logg inn med OpenBase.one";
 "Add workspace" = "Legg til arbeidsområde";
 "Sign out" = "Logg ut";
@@ -112,7 +112,7 @@
 "Until" = "Til";
 "uploading" = "lastes opp";
 "View in thread" = "Vis i tråden";
-"Welcome to OpenTeams" = "Velkommen til OpenTeams";
+"Welcome to Teams" = "Velkommen til Teams";
 "What's your status?" = "Hva er statusen din?";
 "Workspace" = "Arbeidsområde";
 "Workspaces" = "Arbeidsområder";
@@ -140,7 +140,7 @@
 "Only visible to you" = "Bare synlig for deg";
 "Hide" = "Skjul";
 "%@ (optional)" = "%@ (valgfritt)";
-"OpenTeams cannot show this field yet." = "OpenTeams kan ikke vise dette feltet ennå.";
+"Teams cannot show this field yet." = "Teams kan ikke vise dette feltet ennå.";
 "Time" = "Klokkeslett";
 "Appearance" = "Utseende";
 "Automatic" = "Automatisk";
@@ -270,8 +270,8 @@
 "%@ in the meeting|other" = "%@ i møtet";
 "Ask %@ about this conversation" = "Spør %@ om denne samtalen";
 "Switch camera" = "Bytt kamera";
-"The camera cannot be turned on – allow it in Settings under OpenTeams." = "Kameraet kan ikke slås på – tillat det i Innstillinger under OpenTeams.";
-"Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Innstillinger under OpenTeams.";
+"The camera cannot be turned on – allow it in Settings under Teams." = "Kameraet kan ikke slås på – tillat det i Innstillinger under Teams.";
+"Without access to the microphone the others cannot hear you – allow it in Settings under Teams." = "Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Innstillinger under Teams.";
 "%@ is inviting you to a huddle" = "%@ inviterer deg til en huddle";
 "is inviting you to a huddle" = "inviterer deg til en huddle";
 "Not now" = "Ikke nå";

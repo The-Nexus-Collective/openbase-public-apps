@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the OpenTeams iPhone and iPad app on the Rust engine it shares with the desktop apps
+# Builds the Teams iPhone and iPad app on the Rust engine it shares with the desktop apps
 # (../desktop/engine) and writes its one package into <out-dir>:
 #
 #   ios/build.sh <ios|ios-simulator> <out-dir>

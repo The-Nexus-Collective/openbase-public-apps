@@ -40,7 +40,7 @@ export type SlackAppRecord = {
 
 type SecretRow = { id: string; app: string; secret: string }
 
-/** What OpenTeams takes from a Slack app manifest. */
+/** What Teams takes from a Slack app manifest. */
 export type SlackManifest = {
   name: string
   description: string
@@ -77,7 +77,7 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
-/** A Slack app manifest, as JSON or YAML from the app's settings at api.slack.com, read into what OpenTeams keeps. */
+/** A Slack app manifest, as JSON or YAML from the app's settings at api.slack.com, read into what Teams keeps. */
 export function readManifest(text: string): SlackManifest {
   let raw: unknown
   try {
@@ -92,7 +92,7 @@ export function readManifest(text: string): SlackManifest {
   const settings = obj(m.settings)
   const name = str(obj(features.bot_user).display_name, 80) || str(display.name, 80)
   if (!name) issues.push('display_information.name: the app needs a name')
-  if (settings.socket_mode_enabled === true) issues.push('settings.socket_mode_enabled: OpenTeams sends events over HTTP; switch the app to request URLs')
+  if (settings.socket_mode_enabled === true) issues.push('settings.socket_mode_enabled: Teams sends events over HTTP; switch the app to request URLs')
   const scopes = [...new Set(strings(obj(obj(m.oauth_config).scopes).bot))]
   for (const s of scopes) if (!SCOPE.test(s)) issues.push(`oauth_config.scopes.bot: ${s.slice(0, 40)} is not a scope`)
   const subscriptions = obj(settings.event_subscriptions)
@@ -157,7 +157,7 @@ export async function sendSigned(ctx: Ctx, a: SlackAppRecord, url: string, body:
       'content-type': contentType,
       'x-slack-request-timestamp': String(timestamp),
       'x-slack-signature': await slackSignature(secret, timestamp, body),
-      'user-agent': 'OpenTeams (Slack-compatible)',
+      'user-agent': 'Teams (Slack-compatible)',
     },
   })
 }

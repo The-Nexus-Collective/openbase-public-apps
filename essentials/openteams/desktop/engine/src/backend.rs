@@ -1,4 +1,4 @@
-//! Where a workspace's OpenTeams answers from: the app's routes on the server as the person, or
+//! Where a workspace's Teams answers from: the app's routes on the server as the person, or
 //! the sample workspace of [`crate::demo`] for previews and screenshots without a server.
 
 use std::sync::Arc;

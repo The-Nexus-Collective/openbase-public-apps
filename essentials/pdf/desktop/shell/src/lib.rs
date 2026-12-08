@@ -1,7 +1,7 @@
 //! OpenPDF: PdfCraft as upstream builds it, inside an OpenBase.one shell.
 //!
 //! [`Shell`] wraps [`PdfCraftApp`] without changing it:
-//! - the workspaces and the person as a rail along the whole left edge, as in OpenTeams: the
+//! - the workspaces and the person as a rail along the whole left edge, as in Teams: the
 //!   drive, the assistant and the toolbar all work in the workspace chosen there, and a link
 //!   changes it;
 //! - a toolbar above PdfCraft's chrome, right of the rail, with the document's name, where it

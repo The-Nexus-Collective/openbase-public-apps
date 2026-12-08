@@ -68,7 +68,7 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: slackCommand, slackAction, slackRespond, dismissEphemeral, ephemerals.access, slackInteractions.access
 - **R31** A Slack app opens a form for a person with the trigger of their command or click, once and only shortly after. Required fields are checked before the form goes to the app; the app answers with errors at fields, a next step, a change or closing; a form the app does not take shows why, and closing reaches the app only when it asked for that.
   - Enforced by: slackSubmitView, slackCloseView, slackApi, slackViews.access, slackViews.unique(viewId)
-- **R32** Other apps post, change and delete messages and list channels through chat-message@1 and chat-channel@1, as through Slack's Web API, with two ways in: for a person, the same rights as in OpenTeams itself; for an app acting as itself, only after a workspace admin added it with scopes (which grants it the calls on the platform, closed by default), only in channels members added it to, only its own messages, never once it is switched off, and without a token.
+- **R32** Other apps post, change and delete messages and list channels through chat-message@1 and chat-channel@1, as through Slack's Web API, with two ways in: for a person, the same rights as in Teams itself; for an app acting as itself, only after a workspace admin added it with scopes (which grants it the calls on the platform, closed by default), only in channels members added it to, only its own messages, never once it is switched off, and without a token.
   - Enforced by: chatPost, chatUpdate, chatDelete, chatChannels, addOpenbaseApp, slackApps.openbaseApp
 - **R33** A conversation's huddle is the meeting room of its record: whoever may read the conversation joins it, whoever may write it moderates, and nobody else gets in. The conversation says who of the workspace is in it now, from the room itself, and nobody once it ended. One line in the conversation per huddle says who started it and, once it ended, who was in it and how long it lasted. The huddle's chat is the thread of that line, so it stays in the conversation after the call; nothing else of the call is kept.
   - Enforced by: huddleStarted, huddleJoined, huddleLeft, huddleEnded, channels.access, channels.huddle, messages.huddle
@@ -445,7 +445,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 ### S52 (R32) - refused
 
 - Given an app of the workspace
-- When an employee adds it, an admin adds an unknown app, asks for a scope OpenTeams does not know, adds it, adds it again and asks for a token
+- When an employee adds it, an admin adds an unknown app, asks for a scope Teams does not know, adds it, adds it again and asks for a token
 - Then only the admin adds it, once, with known scopes; it shows as an app of the workspace without a token and no longer as a request
 - Covers: addOpenbaseApp, openbaseAppRequests, slackAppsAdmin
 

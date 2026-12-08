@@ -1,7 +1,7 @@
 # Meet for the Mac
 
 Meet's Mac program: SwiftUI (`macos/`) on the Rust engine the iPhone and iPad app runs on
-(`../ios/engine`, exposed through UniFFI, with the call in LiveKit's WebRTC as in OpenTeams). The
+(`../ios/engine`, exposed through UniFFI, with the call in LiveKit's WebRTC as in Teams). The
 engine talks to Meet in every workspace of the account as the person, joins their meetings into
 one list and runs the call; the program only draws what it computed.
 
@@ -10,7 +10,7 @@ one list and runs the call; the program only draws what it computed.
   sheets, the rows of the list and the call's pieces (before going in, the tiles, the people, the
   chat, the bar of a running call) are the iPhone app's own files, with the few differences in
   `Platform.swift`. What only the Mac draws is in `macos/Sources/OpenMeet`, in macOS 26's look as
-  OpenTeams and Calendar have it: the window in Finder's style with the meetings in a floating glass
+  Teams and Calendar have it: the window in Finder's style with the meetings in a floating glass
   sidebar, the open meeting beside it, its name and time in the toolbar, search at the toolbar's end
   (`MainView.swift`); you and the workspaces shown (all or one alone) in a menu at the sidebar's foot
   (`Account.swift`), and the same workspaces in the View menu under ⌃⌘0 to ⌃⌘9; the call in a window

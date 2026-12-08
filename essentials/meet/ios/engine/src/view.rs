@@ -193,7 +193,7 @@ pub struct EnterView {
 
 const PALETTE: [u32; 10] = [0x4F46E5, 0x0EA5E9, 0x10B981, 0xF59E0B, 0xEF4444, 0xEC4899, 0x8B5CF6, 0x14B8A6, 0xF97316, 0x64748B];
 
-/// A colour that stays the same for one person on every device, as OpenTeams draws them.
+/// A colour that stays the same for one person on every device, as Teams draws them.
 pub fn color_of(id: &str) -> u32 {
     let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
     PALETTE[(hash % PALETTE.len() as u64) as usize]

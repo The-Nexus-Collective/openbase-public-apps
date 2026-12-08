@@ -760,7 +760,7 @@ const requestSlackFiles = defineAction(
   async (input, ctx): Promise<ImportView> => {
     await requireAdmin(ctx)
     const row = await importOf(ctx, input.id)
-    await ctx.http.origins.request({ origin: SLACK_FILES, purpose: 'Fetches the images and documents of a Slack export into OpenTeams' })
+    await ctx.http.origins.request({ origin: SLACK_FILES, purpose: 'Fetches the images and documents of a Slack export into Teams' })
     return viewOf(ctx, row)
   },
 )
@@ -783,7 +783,7 @@ const fetchSlackFiles = defineAction(
     await requireAdmin(ctx)
     const row = await importOf(ctx, input.id)
     const files = await filesOf(ctx, row)
-    if (files.approval !== 'approved') throw new OpenBaseError(409, 'conflict', `${SLACK_FILES} is not approved for OpenTeams yet; a workspace admin approves it under Admin, Outgoing requests`)
+    if (files.approval !== 'approved') throw new OpenBaseError(409, 'conflict', `${SLACK_FILES} is not approved for Teams yet; a workspace admin approves it under Admin, Outgoing requests`)
     if (row.status !== 'done') throw new OpenBaseError(409, 'conflict', 'The files come once the import is done')
     if (files.waiting) {
       const data: FilesRun = { import: row.id, round: 0 }

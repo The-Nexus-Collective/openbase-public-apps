@@ -10,7 +10,7 @@ let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let engineLib = ProcessInfo.processInfo.environment["CALENDAR_ENGINE_LIB"]
     ?? here.appendingPathComponent("../../ios/engine/target/universal").standardized.path
 
-/// The SDK the app is built with, as OpenTeams names it. SwiftPM's build system stamps the binary
+/// The SDK the app is built with, as Teams names it. SwiftPM's build system stamps the binary
 /// with the deployment target as its SDK (14.0) unless told; macOS then draws the app as one built
 /// for macOS 14, in the old look without the floating sidebar and glass toolbar. Naming the real
 /// SDK to the linker keeps 14 as the oldest system it runs on and lets it look current on newer ones.

@@ -1,4 +1,4 @@
-/* OpenTeams for macOS. Keys are the English text; check-words.py checks that every language has every key the app uses. */
+/* Teams for macOS. Keys are the English text; check-words.py checks that every language has every key the app uses. */
 
 "%@ (you)" = "%@ (you)";
 "%@ in the meeting" = "%@ in the meeting";
@@ -139,7 +139,7 @@
 "Only in this conversation" = "Only in this conversation";
 "Open" = "Open";
 "Open large as a chat" = "Open large as a chat";
-"OpenTeams may not record the screen yet – allow it in System Settings under Privacy." = "OpenTeams may not record the screen yet – allow it in System Settings under Privacy.";
+"Teams may not record the screen yet – allow it in System Settings under Privacy." = "Teams may not record the screen yet – allow it in System Settings under Privacy.";
 "People" = "People";
 "People (⇧⌘P)" = "People (⇧⌘P)";
 "Phone" = "Phone";
@@ -239,7 +239,7 @@
 "View" = "View";
 "View in thread" = "View in thread";
 "Weak connection" = "Weak connection";
-"Welcome to OpenTeams" = "Welcome to OpenTeams";
+"Welcome to Teams" = "Welcome to Teams";
 "What can you do for me?" = "What can you do for me?";
 "What did I miss?" = "What did I miss?";
 "What do you want to share?" = "What do you want to share?";
@@ -281,7 +281,7 @@
 "Only visible to you" = "Only visible to you";
 "Hide" = "Hide";
 "%@ (optional)" = "%@ (optional)";
-"OpenTeams cannot show this field yet." = "OpenTeams cannot show this field yet.";
+"Teams cannot show this field yet." = "Teams cannot show this field yet.";
 "Suggested" = "Suggested";
 "Clear" = "Clear";
 "Start a huddle" = "Start a huddle";
@@ -315,7 +315,7 @@
 "Remove from channel" = "Remove from channel";
 "More" = "More";
 "Notifications are off" = "Notifications are off";
-"Turn them on to see new messages as alerts and as a red dot on the OpenTeams icon in the Dock." = "Turn them on to see new messages as alerts and as a red dot on the OpenTeams icon in the Dock.";
+"Turn them on to see new messages as alerts and as a red dot on the Teams icon in the Dock." = "Turn them on to see new messages as alerts and as a red dot on the Teams icon in the Dock.";
 "Workspaces" = "Workspaces";
 "New in your other workspaces" = "New in your other workspaces";
 "You and your workspaces" = "You and your workspaces";

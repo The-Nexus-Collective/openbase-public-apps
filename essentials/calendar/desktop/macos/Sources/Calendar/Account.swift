@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// You and the shown workspaces at the foot of the sidebar, as in OpenTeams. Its system menu picks
+/// You and the shown workspaces at the foot of the sidebar, as in Teams. Its system menu picks
 /// every workspace together or one alone, and holds the settings and signing out.
 struct AccountButton: View {
     @Environment(AppModel.self) private var model

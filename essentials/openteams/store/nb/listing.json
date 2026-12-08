@@ -1,6 +1,6 @@
 {
-  "name": "OpenTeams",
+  "name": "Teams",
   "subtitle": "Chat for arbeidsområdet ditt",
   "description": "Offentlige og private kanaler, direktemeldinger, tråder, omtaler, reaksjoner og filer. Uleste meldinger og omtaler står ved hver kanal, varsler følger innstillingene dine, og søket finner bare det du har lov til å lese. Start et møte rett i kanalen med Meet. Også som eget program for Mac og Windows med arbeidsområdelinjen og assistenten.",
-  "releaseNotes": "OpenTeams som eksperimentell app: kanaler, direktemeldinger, tråder, reaksjoner, filer, søk, varsler og møter med Meet."
+  "releaseNotes": "Teams som eksperimentell app: kanaler, direktemeldinger, tråder, reaksjoner, filer, søk, varsler og møter med Meet."
 }

@@ -62,10 +62,10 @@ async function addApp(name = unique('Deploy'), opts: Parameters<typeof manifest>
 
 type SlackAnswer = Record<string, unknown> & { ok: boolean; error?: string }
 
-/** Calls the Slack Web API of OpenTeams as a Slack client does: JSON or a form, the bot token as bearer. */
+/** Calls the Slack Web API of Teams as a Slack client does: JSON or a form, the bot token as bearer. */
 /**
  * A revoked token is turned away by the platform (401), or, while the
- * platform still knows the key for a few seconds, by OpenTeams as Slack does.
+ * platform still knows the key for a few seconds, by Teams as Slack does.
  */
 async function refused(token: string): Promise<boolean> {
   const r = await slack(token, 'auth.test').catch(() => ({ status: 401, ok: false, error: 'invalid_auth' }))

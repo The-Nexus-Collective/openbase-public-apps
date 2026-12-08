@@ -13,9 +13,9 @@ const tag = () => Math.random().toString(36).slice(2, 8)
 const SIGNING = 'b0lt5ecretf0rtheend2endtest00001'
 
 /**
- * Hands Bolt the requests OpenTeams sends, the way Bolt's HTTP receiver would after checking the
+ * Hands Bolt the requests Teams sends, the way Bolt's HTTP receiver would after checking the
  * signature. The outbound calls of the app are scripted in tests, so this is where the bodies
- * OpenTeams made meet Bolt; everything Bolt sends back goes over HTTP to OpenTeams.
+ * Teams made meet Bolt; everything Bolt sends back goes over HTTP to Teams.
  */
 class Direct implements Receiver {
   private bolt: App | null = null
@@ -43,7 +43,7 @@ function served(address: string): string {
 }
 
 describe('a Bolt app in HTTP mode', () => {
-  it('gets events, answers with say, respond and a form through the OpenTeams Slack API; removing it closes the form', async () => {
+  it('gets events, answers with say, respond and a form through the Teams Slack API; removing it closes the form', async () => {
     const t = tag()
     const name = `Bolt ${t}`
     const command = `/bolt-${t}`

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds OpenTeams for one target and writes its one package into <out-dir>, as OpenBase.one's
+# Builds Teams for one target and writes its one package into <out-dir>, as OpenBase.one's
 # desktop build machines call it (openbase_guide("desktop")):
 #
 #   desktop/build.sh <macos-universal|windows-x64> <out-dir>
@@ -10,7 +10,7 @@
 # there (`cargo test` in engine/ runs the engine).
 #
 # The machine sets OPENBASE_DESKTOP_*; without them (a build by hand in the OpenBase.one repository)
-# the names default to OpenTeams' and the version to 0.0.0, which never asks for updates.
+# the names default to Teams' and the version to 0.0.0, which never asks for updates.
 #
 # Needs: cargo and python3 (or $PYTHON). On macOS Xcode 16 (swift, lipo, hdiutil, iconutil) and
 # both Rust targets (aarch64-apple-darwin, x86_64-apple-darwin). On Windows Git Bash, PowerShell,
@@ -33,10 +33,10 @@ export OPENBASE_DESKTOP_SDK="$sdk"
 target="${1:?target}"
 mkdir -p "${2:?out-dir}"
 out="$(cd "$2" && pwd)"
-stem="${OPENBASE_DESKTOP_STEM:-openteams}"
-name="${OPENBASE_DESKTOP_NAME:-OpenTeams}"
+stem="${OPENBASE_DESKTOP_STEM:-teams}"
+name="${OPENBASE_DESKTOP_NAME:-Teams}"
 version="${OPENBASE_DESKTOP_VERSION:-0.0.0}"
-bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.openteams}"
+bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.teams}"
 export OPENBASE_DESKTOP_VERSION="$version" OPENBASE_DESKTOP_BUNDLE="$bundle"
 base="$stem-$version-$target"
 numeric="${version%%[-+]*}"
@@ -48,7 +48,7 @@ bin="${CARGO_TARGET_DIR:-$engine/target}"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
-# licenses DIR TRIPLE: OpenTeams' own licenses and those of every crate the engine ships.
+# licenses DIR TRIPLE: Teams' own licenses and those of every crate the engine ships.
 licenses() {
   mkdir -p "$1"
   cp "$here/LICENSE-MIT" "$here/LICENSE-APACHE" "$1/"
@@ -142,7 +142,7 @@ EOF
       signtool sign /sha1 "$OPENBASE_SIGN_WIN_CERT" /fd sha256 /td sha256 /tr "${OPENBASE_SIGN_WIN_TIMESTAMP:-http://timestamp.digicert.com}" /d "$name" "$1"
       signtool verify /pa "$1"
     }
-    sign "$publish/openteams.exe"
+    sign "$publish/teams.exe"
     sign "$publish/openteams_engine.dll"
     licenses "$publish" "$triple"
     cat >>"$publish/THIRD-PARTY-LICENSES.txt" <<'EOF'

@@ -1,4 +1,4 @@
-/* The reasons macOS shows when OpenTeams asks for the camera, microphone and speech recognition. */
+/* The reasons macOS shows when Teams asks for the camera, microphone and speech recognition. */
 "NSCameraUsageDescription" = "Others in a meeting see you when you turn on your camera.";
 "NSMicrophoneUsageDescription" = "Others in a meeting hear you through your microphone.";
 "NSSpeechRecognitionUsageDescription" = "For captions in meetings, what you say is turned into text on this Mac.";

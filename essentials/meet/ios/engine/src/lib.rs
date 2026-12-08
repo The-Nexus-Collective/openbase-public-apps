@@ -1,7 +1,7 @@
 //! Meet's engine for the iPhone and iPad app and the Mac program (`../../desktop`): the
 //! account shared by every OpenBase.one app on the device, the meetings of every workspace the
 //! person belongs to in one list, getting in by a code, and the call itself, which runs in the app
-//! with the same room protocol as the browser and OpenTeams. The apps (SwiftUI) call the same
+//! with the same room protocol as the browser and Teams. The apps (SwiftUI) call the same
 //! [`Engine`] through UniFFI and only draw what it computed.
 //!
 //! The engine talks to Meet in each workspace exactly as its screens in the browser do (its

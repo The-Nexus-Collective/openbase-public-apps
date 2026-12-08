@@ -119,7 +119,7 @@ struct ScreenChooser: View {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 200)
                 } else if shown.isEmpty {
                     VStack(spacing: 10) {
-                        Text(windows ? L("No window to share is open.") : L("OpenTeams may not record the screen yet – allow it in System Settings under Privacy."))
+                        Text(windows ? L("No window to share is open.") : L("Teams may not record the screen yet – allow it in System Settings under Privacy."))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
                         if !windows {

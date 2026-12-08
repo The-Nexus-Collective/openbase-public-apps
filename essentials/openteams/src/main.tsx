@@ -90,7 +90,7 @@ function onNavigation(e: NavigationEvent) {
 
 mountApp({
   pages: {
-    '/': { title: 'OpenTeams', titles: titles('appName'), icon: 'message', component: HomePage },
+    '/': { title: 'Teams', titles: titles('appName'), icon: 'message', component: HomePage },
     '/activity': { title: 'Activity', titles: titles('activity'), icon: 'bell', nav: false, component: ActivityPage },
     '/search': { title: 'Search', titles: titles('search'), icon: 'search', nav: false, component: SearchPage },
     '/saved': { title: 'Saved', titles: titles('saved'), icon: 'save', nav: false, component: SavedPage },

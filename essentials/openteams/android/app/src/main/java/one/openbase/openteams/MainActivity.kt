@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         asking.launch(permissions.toTypedArray())
     }
 
-    /** Asks once whether OpenTeams may notify; the device is registered either way. */
+    /** Asks once whether Teams may notify; the device is registered either way. */
     fun askForNotifications() {
         if (Push.needsPermission(this)) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }

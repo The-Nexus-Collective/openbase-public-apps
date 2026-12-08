@@ -222,7 +222,7 @@ struct SlackFieldEditor: View {
                 set: { values = [SlackValue.format($0, time: time)] }
             ), displayedComponents: time ? .hourAndMinute : .date)
         case .button, .unsupported:
-            Text(L("OpenTeams cannot show this field yet.")).font(.footnote).foregroundStyle(.secondary)
+            Text(L("Teams cannot show this field yet.")).font(.footnote).foregroundStyle(.secondary)
         }
     }
 }

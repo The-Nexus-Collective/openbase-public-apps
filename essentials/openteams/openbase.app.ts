@@ -347,7 +347,7 @@ export const slackViews = defineCollection({
 })
 
 export default defineApp({
-  name: 'OpenTeams',
+  name: 'Teams',
   description: 'Channels, direct messages and threads for the workspace, with mentions, reactions, files, search, huddles and meetings',
   subtitle: 'Chat for your workspace',
   icon: 'message',
@@ -363,5 +363,5 @@ export default defineApp({
     },
   },
   services: ['web', 'http', 'meetings'],
-  desktop: { name: 'OpenTeams', program: true },
+  desktop: { name: 'Teams', program: true },
 })

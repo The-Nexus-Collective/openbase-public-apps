@@ -1,8 +1,8 @@
-//! OpenTeams' engine for the native desktop programs (SwiftUI/AppKit on macOS, WinUI on
+//! Teams' engine for the native desktop programs (SwiftUI/AppKit on macOS, WinUI on
 //! Windows): the account, the local store, the live connection, the outbox and the views. Both
 //! programs call the same [`Engine`] through UniFFI and only draw what it computed.
 //!
-//! The engine talks to the OpenTeams app of the chosen workspace exactly as its screens in the
+//! The engine talks to the Teams app of the chosen workspace exactly as its screens in the
 //! browser do (its actions, its records, its live changes), as the person: what they may not see
 //! never reaches the computer. With [`Config::demo`] it runs on a sample workspace instead, for
 //! previews, screenshots and measuring without a server.
@@ -59,8 +59,9 @@ use crate::view::{
 
 uniffi::setup_scaffolding!();
 
-/// The program's machine name and the web app it is the desktop variant of.
-pub const STEM: &str = "openteams";
+/// The slug of the web app the programs are the native variant of: `openteams`, though the app is
+/// called Teams and the desktop program's machine name is `teams`.
+pub const APP: &str = "openteams";
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -1022,7 +1023,7 @@ fn push_body(device: PushDevice, kind: &str, platform: &str) -> Value {
         "permission": if device.token.is_some() { "granted" } else { "denied" },
         "topic": device.topic,
         "sandbox": device.sandbox,
-        "app": STEM,
+        "app": APP,
         "label": device.label,
     });
     if let Some(token) = device.token {

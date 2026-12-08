@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- OpenTeams for Windows, Polish. Keys are the English text; check-words.py checks that every language has every key the app uses. -->
+<!-- Teams for Windows, Polish. Keys are the English text; check-words.py checks that every language has every key the app uses. -->
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -239,7 +239,7 @@
   <data name="Uploading …" xml:space="preserve"><value>Przesyłanie …</value></data>
   <data name="View in thread" xml:space="preserve"><value>Zobacz w wątku</value></data>
   <data name="Weak connection" xml:space="preserve"><value>Słabe połączenie</value></data>
-  <data name="Welcome to OpenTeams" xml:space="preserve"><value>Witamy w OpenTeams</value></data>
+  <data name="Welcome to Teams" xml:space="preserve"><value>Witamy w Teams</value></data>
   <data name="What can you do for me?" xml:space="preserve"><value>Co możesz dla mnie zrobić?</value></data>
   <data name="What did I miss?" xml:space="preserve"><value>Co mnie ominęło?</value></data>
   <data name="What do you want to share?" xml:space="preserve"><value>Co chcesz udostępnić?</value></data>
@@ -271,7 +271,7 @@
   <data name="Only visible to you" xml:space="preserve"><value>Widoczne tylko dla ciebie</value></data>
   <data name="Hide" xml:space="preserve"><value>Ukryj</value></data>
   <data name="%@ (optional)" xml:space="preserve"><value>%@ (opcjonalnie)</value></data>
-  <data name="OpenTeams cannot show this field yet." xml:space="preserve"><value>OpenTeams nie może jeszcze wyświetlić tego pola.</value></data>
+  <data name="Teams cannot show this field yet." xml:space="preserve"><value>Teams nie może jeszcze wyświetlić tego pola.</value></data>
   <data name="Add people" xml:space="preserve"><value>Dodaj osoby</value></data>
   <data name="Add" xml:space="preserve"><value>Dodaj</value></data>
   <data name="Add people to %@" xml:space="preserve"><value>Dodaj osoby do %@</value></data>

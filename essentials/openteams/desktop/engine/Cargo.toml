@@ -1,6 +1,6 @@
 [package]
 name = "openteams-engine"
-description = "OpenTeams' engine for the native programs: account, local cache, live changes, outbox, views"
+description = "Teams' engine for the native programs: account, local cache, live changes, outbox, views"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

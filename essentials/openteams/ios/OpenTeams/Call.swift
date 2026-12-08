@@ -97,7 +97,7 @@ final class CallModel {
             var allowed = true
             if app?.demo != true { allowed = await AVAudioApplication.requestRecordPermission() }
             if microphone && !allowed {
-                app?.say(L("Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams."))
+                app?.say(L("Without access to the microphone the others cannot hear you – allow it in Settings under Teams."))
             }
             if view?.huddle != true { UserDefaults.standard.set(cameraOn, forKey: "meetingCamera") }
             engine.joinMeeting(choice: JoinChoice(
@@ -176,7 +176,7 @@ final class CallModel {
                 try session.setActive(false, options: .notifyOthersOnDeactivation)
             }
         } catch {
-            NSLog("OpenTeams call audio: \(error.localizedDescription)")
+            NSLog("Teams call audio: \(error.localizedDescription)")
         }
     }
 
@@ -209,7 +209,7 @@ final class CallModel {
                 cameraProblem = !started
                 cameraLive = started
                 if !started {
-                    app?.say(L("The camera cannot be turned on – allow it in Settings under OpenTeams."))
+                    app?.say(L("The camera cannot be turned on – allow it in Settings under Teams."))
                     if isIn { engine.meetingCamera(on: false) } else { cameraOn = false }
                 }
             }

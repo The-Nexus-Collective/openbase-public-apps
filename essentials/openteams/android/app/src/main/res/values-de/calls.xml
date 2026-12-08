@@ -9,8 +9,8 @@
     <string name="meeting_ended">Die Besprechung ist zu Ende.</string>
     <string name="guest_link_copied">Der Gastlink ist kopiert.</string>
     <string name="guest_link_copied_waits">Der Gastlink ist kopiert – wer ihn öffnet, wartet, bis du ihn einlässt.</string>
-    <string name="microphone_not_allowed">Ohne Zugriff aufs Mikrofon hören dich die anderen nicht – erlaube ihn in den Einstellungen unter OpenTeams.</string>
-    <string name="camera_not_allowed">Die Kamera lässt sich nicht einschalten – erlaube sie in den Einstellungen unter OpenTeams.</string>
+    <string name="microphone_not_allowed">Ohne Zugriff aufs Mikrofon hören dich die anderen nicht – erlaube ihn in den Einstellungen unter Teams.</string>
+    <string name="camera_not_allowed">Die Kamera lässt sich nicht einschalten – erlaube sie in den Einstellungen unter Teams.</string>
     <string name="opens_huddle">Öffnet den Huddle</string>
     <string name="back_to_meeting">Zur Besprechung</string>
     <string name="mute_microphone">Stummschalten</string>

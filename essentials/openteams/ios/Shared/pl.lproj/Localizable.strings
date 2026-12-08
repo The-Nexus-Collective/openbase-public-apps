@@ -1,4 +1,4 @@
-/* OpenTeams for iPhone and iPad. Keys are the English text; check-words.py checks that every language has every key the app uses. */
+/* Teams for iPhone and iPad. Keys are the English text; check-words.py checks that every language has every key the app uses. */
 
 "%@ new" = "Nowe: %@";
 "(edited)" = "(edytowano)";
@@ -87,7 +87,7 @@
 "Set status" = "Ustaw status";
 "Show profile" = "Pokaż profil";
 "Shows the members" = "Pokazuje członków";
-"Sign in to the OpenTeams app first." = "Najpierw zaloguj się w aplikacji OpenTeams.";
+"Sign in to the Teams app first." = "Najpierw zaloguj się w aplikacji Teams.";
 "Sign in with OpenBase.one" = "Zaloguj się przez OpenBase.one";
 "Add workspace" = "Dodaj obszar roboczy";
 "Sign out" = "Wyloguj";
@@ -112,7 +112,7 @@
 "Until" = "Do";
 "uploading" = "przesyłanie";
 "View in thread" = "Zobacz w wątku";
-"Welcome to OpenTeams" = "Witamy w OpenTeams";
+"Welcome to Teams" = "Witamy w Teams";
 "What's your status?" = "Jaki jest twój status?";
 "Workspace" = "Obszar roboczy";
 "Workspaces" = "Obszary robocze";
@@ -140,7 +140,7 @@
 "Only visible to you" = "Widoczne tylko dla ciebie";
 "Hide" = "Ukryj";
 "%@ (optional)" = "%@ (opcjonalnie)";
-"OpenTeams cannot show this field yet." = "OpenTeams nie może jeszcze wyświetlić tego pola.";
+"Teams cannot show this field yet." = "Teams nie może jeszcze wyświetlić tego pola.";
 "Time" = "Godzina";
 "Appearance" = "Wygląd";
 "Automatic" = "Automatycznie";
@@ -270,8 +270,8 @@
 "%@ in the meeting|other" = "%@ osób na spotkaniu";
 "Ask %@ about this conversation" = "Zapytaj %@ o tę rozmowę";
 "Switch camera" = "Przełącz kamerę";
-"The camera cannot be turned on – allow it in Settings under OpenTeams." = "Nie można włączyć kamery – zezwól na nią w Ustawieniach w sekcji OpenTeams.";
-"Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Bez dostępu do mikrofonu inni cię nie usłyszą – zezwól na niego w Ustawieniach w sekcji OpenTeams.";
+"The camera cannot be turned on – allow it in Settings under Teams." = "Nie można włączyć kamery – zezwól na nią w Ustawieniach w sekcji Teams.";
+"Without access to the microphone the others cannot hear you – allow it in Settings under Teams." = "Bez dostępu do mikrofonu inni cię nie usłyszą – zezwól na niego w Ustawieniach w sekcji Teams.";
 "%@ is inviting you to a huddle" = "%@ zaprasza cię na huddle";
 "is inviting you to a huddle" = "zaprasza cię na huddle";
 "Not now" = "Nie teraz";

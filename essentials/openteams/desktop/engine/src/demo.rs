@@ -23,7 +23,7 @@ pub const ME: &str = "p-anna";
 pub const BUSY: &str = "c-produkt";
 pub const WORKSPACE: &str = "demo";
 pub const WORKSPACE_NAME: &str = "Nexus Collective";
-/// A second sample workspace where OpenTeams is not installed; it never shows.
+/// A second sample workspace where Teams is not installed; it never shows.
 /// The sample Slack app: `/deploy` answers only the person, `/deploy freigabe` opens a form,
 /// and its message in #vertrieb has a button and a choice.
 pub const SLACK_APP: &str = "a-deploy";
@@ -32,7 +32,7 @@ pub const SLACK_MESSAGE: &str = "m-deploy";
 pub const BARE: &str = "demo-bare";
 /// The sample meeting, as the meeting app of the sample workspace keeps it.
 pub const DEMO_MEETING: &str = "meeting@1:demo-meet:6c2f4e0a-1d7b-4c55-9a3e-0b8f2d61c7a4";
-pub const BARE_NAME: &str = "Ohne OpenTeams";
+pub const BARE_NAME: &str = "Ohne Teams";
 
 /// The sample people: id, name, how they are reachable, the status they set (emoji, text) and
 /// their role.
@@ -1225,7 +1225,7 @@ impl Backend for Demo {
     }
 }
 
-/// The sample workspace without OpenTeams: the app is not found there.
+/// The sample workspace without Teams: the app is not found there.
 pub struct Bare;
 
 impl Backend for Bare {

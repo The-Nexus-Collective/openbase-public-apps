@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Puts the OpenBase.one desktop SDK's shared crate (sign-in, workspaces, the app's routes, live
-# changes, meetings) and OpenTeams' meeting call (one LiveKit room with the device's audio and
+# changes, meetings) and Teams' meeting call (one LiveKit room with the device's audio and
 # video) beside the engine, where its Cargo workspace builds them:
 #
 #   ios/sdk.sh        (OPENBASE_DESKTOP_SDK names the SDK: the platform's `desktop/` folder)
@@ -27,4 +27,4 @@ rm -rf "$dest"
 mkdir -p "$dest"
 cp -R "$call/." "$dest/"
 rm -rf "$dest/target"
-echo "OpenTeams' meeting call from $call in $dest"
+echo "Teams' meeting call from $call in $dest"

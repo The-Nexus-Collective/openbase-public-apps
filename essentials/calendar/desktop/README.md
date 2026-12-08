@@ -9,7 +9,7 @@ only draws what it computed.
   the model, the event, the editor, the calendar rows and the settings are the iPhone app's own
   files, with the few differences in `Platform.swift`. What only the Mac draws is in
   `macos/Sources/Calendar`: the window in Finder's style, the sidebar a floating panel with the
-  month, the calendars and, at its foot as in OpenTeams, you and the shown workspaces, whose menu
+  month, the calendars and, at its foot as in Teams, you and the shown workspaces, whose menu
   picks all workspaces or one alone (`Account.swift`), the day and week as columns of hours (`TimeGrid.swift`), the month (`MonthGrid.swift`), the open event in the
   inspector (`Inspector.swift`) and the new-event popover (`QuickEditor.swift`).
 - **Mouse and keys.** Drag down a free column, or double-click it, to make an event in the

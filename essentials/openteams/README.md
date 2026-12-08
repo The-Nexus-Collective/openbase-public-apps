@@ -1,8 +1,8 @@
-# OpenTeams
+# Teams
 
 Chat for the workspace: public and private channels, direct messages with one or more colleagues,
 threads, mentions, reactions, files and voice or video clips, pinned and saved messages, drafts
-that follow the person across devices, search with filters, an activity view and notifications. OpenTeams is an official
+that follow the person across devices, search with filters, an activity view and notifications. Teams is an official
 OpenBase.one app that workspaces install from the App Store; it is built against the public SDK
 like any builder's app.
 
@@ -61,7 +61,7 @@ sound.
 
 ## Meetings
 
-Planned meetings are not OpenTeams' own. *Start meeting* in a conversation asks the
+Planned meetings are not Teams' own. *Start meeting* in a conversation asks the
 workspace's holder of `meeting@1` (normally Meet, `../meet`) for a meeting and posts it into
 the conversation with its join link; *Schedule meeting* does the same for a later time. Without
 a meeting app the person is told to install Meet.
@@ -91,7 +91,7 @@ Reading costs per page, like any web read of the workspace.
 
 ## Integrations
 
-Channel admins connect an integration in the channel details: OpenTeams creates an OS hook
+Channel admins connect an integration in the channel details: Teams creates an OS hook
 (`ctx.hooks.create`) whose secret address is shown once. Other services post to it, as text, JSON
 with `text`, or Slack-style `blocks` and `attachments`; the action `incoming` turns that into a
 message under the integration's name, written in the name of the admin who connected it. It stops
@@ -131,7 +131,7 @@ is reached. Files Slack no longer gives stay a note.
 
 ## Slack apps
 
-Apps built for Slack in HTTP mode (Bolt, `@slack/web-api` or plain HTTP) work with OpenTeams
+Apps built for Slack in HTTP mode (Bolt, `@slack/web-api` or plain HTTP) work with Teams
 without a code change: only their Slack API address and their addresses for events, commands and
 clicks change. Workspace admins add one under *Apps* from its manifest (YAML or JSON) and signing
 secret (`addSlackApp`); the bot token is a server key of the app (`ctx.apiKeys`) and is shown once,
@@ -156,12 +156,12 @@ connection that stays open.
   `ephemerals`. The web app shows an app's controls in the message menu and its forms as dialogs;
   the desktop programs and iOS draw them natively through the engine.
 
-`tests/slack-bolt.test.ts` runs a real Bolt app against OpenTeams: it gets an `app_mention`,
+`tests/slack-bolt.test.ts` runs a real Bolt app against Teams: it gets an `app_mention`,
 answers with `say`, answers a command with `respond` and opens a form with `views.open`.
 
 ## Apps of the workspace
 
-Other OpenBase.one apps of the workspace post into channels through two contracts OpenTeams
+Other OpenBase.one apps of the workspace post into channels through two contracts Teams
 defines and holds (ADR 0006), aligned with Slack's Web API and run by the same code:
 
 | Contract action | As in Slack | Server action |
@@ -171,8 +171,8 @@ defines and holds (ADR 0006), aligned with Slack's Web API and run by the same c
 | `chat-message@1` `update`, `delete` | `chat.update`, `chat.delete`, only its own messages | `chatUpdate`, `chatDelete` |
 
 Every action is marked `apps: true` and takes two kinds of callers: a person, through the same code
-as OpenTeams' own post, edit and delete with their OpenTeams rights, and an app acting as itself
-(`ctx.user.app`), through the Slack Web API code. Such an app is a `slackApps` record with `openbaseApp` set and no token. `openbaseApp` is an apps field that both held contracts name as `callers`, so the platform lets only added apps through (closed by default); OpenTeams then checks scopes, channels and switched-off itself.
+as Teams' own post, edit and delete with their Teams rights, and an app acting as itself
+(`ctx.user.app`), through the Slack Web API code. Such an app is a `slackApps` record with `openbaseApp` set and no token. `openbaseApp` is an apps field that both held contracts name as `callers`, so the platform lets only added apps through (closed by default); Teams then checks scopes, channels and switched-off itself.
 The Apps page lists the apps of the workspace that ask for the contracts (`openbaseAppRequests`,
 from `ctx.apps.list()`); a workspace admin allows one with scopes (`addOpenbaseApp`), members add
 it to channels as any Slack app, and switching it off or removing it works the same way. Its

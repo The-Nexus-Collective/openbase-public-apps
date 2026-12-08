@@ -1,4 +1,4 @@
-/* OpenTeams for iPhone and iPad. Keys are the English text; check-words.py checks that every language has every key the app uses. */
+/* Teams for iPhone and iPad. Keys are the English text; check-words.py checks that every language has every key the app uses. */
 
 "%@ new" = "%@ new";
 "(edited)" = "(edited)";
@@ -87,7 +87,7 @@
 "Set status" = "Set status";
 "Show profile" = "Show profile";
 "Shows the members" = "Shows the members";
-"Sign in to the OpenTeams app first." = "Sign in to the OpenTeams app first.";
+"Sign in to the Teams app first." = "Sign in to the Teams app first.";
 "Sign in with OpenBase.one" = "Sign in with OpenBase.one";
 "Add workspace" = "Add workspace";
 "Sign out" = "Sign out";
@@ -112,7 +112,7 @@
 "Until" = "Until";
 "uploading" = "uploading";
 "View in thread" = "View in thread";
-"Welcome to OpenTeams" = "Welcome to OpenTeams";
+"Welcome to Teams" = "Welcome to Teams";
 "What's your status?" = "What's your status?";
 "Workspace" = "Workspace";
 "Workspaces" = "Workspaces";
@@ -140,7 +140,7 @@
 "Only visible to you" = "Only visible to you";
 "Hide" = "Hide";
 "%@ (optional)" = "%@ (optional)";
-"OpenTeams cannot show this field yet." = "OpenTeams cannot show this field yet.";
+"Teams cannot show this field yet." = "Teams cannot show this field yet.";
 "Time" = "Time";
 "Appearance" = "Appearance";
 "Automatic" = "Automatic";
@@ -270,8 +270,8 @@
 "%@ in the meeting|other" = "%@ in the meeting";
 "Ask %@ about this conversation" = "Ask %@ about this conversation";
 "Switch camera" = "Switch camera";
-"The camera cannot be turned on – allow it in Settings under OpenTeams." = "The camera cannot be turned on – allow it in Settings under OpenTeams.";
-"Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams.";
+"The camera cannot be turned on – allow it in Settings under Teams." = "The camera cannot be turned on – allow it in Settings under Teams.";
+"Without access to the microphone the others cannot hear you – allow it in Settings under Teams." = "Without access to the microphone the others cannot hear you – allow it in Settings under Teams.";
 "%@ is inviting you to a huddle" = "%@ is inviting you to a huddle";
 "is inviting you to a huddle" = "is inviting you to a huddle";
 "Not now" = "Not now";

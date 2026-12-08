@@ -10,7 +10,7 @@ draws what it computed.
   the original), the list rows, the composer's state and the settings are the iPhone app's own
   files, with the few differences in `Platform.swift`. What only the Mac draws is in
   `macos/Sources/OpenMail`: the window in Mail's style with three columns, the sidebar with all
-  inboxes, the workspaces and their folders and, at its foot as in OpenTeams, you and the menu with
+  inboxes, the workspaces and their folders and, at its foot as in Teams, you and the menu with
   the settings and signing out (`Sidebar.swift`), the list (`MessageList.swift`), the reader with
   its toolbar (`Reader.swift`) and the composer, a window of its own per mail
   (`ComposeWindow.swift`). What the window has picked and searched is in `Desk.swift`.

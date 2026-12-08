@@ -1,4 +1,4 @@
-//! OpenTeams in one workspace: its sidebar, the open conversation and thread, people, the outbox
+//! Teams in one workspace: its sidebar, the open conversation and thread, people, the outbox
 //! and its live connection. Each workspace the person opened keeps its connection, so its tile
 //! shows mentions and direct messages while another workspace is in front.
 
@@ -440,7 +440,7 @@ impl Space {
         self.run(|b| Reply::Me(b.me()));
     }
 
-    /// Kept, so a workspace without OpenTeams stays out of view from the start.
+    /// Kept, so a workspace without Teams stays out of view from the start.
     fn installed(&mut self, yes: bool) {
         if self.not_installed == yes {
             self.kept(|s| s.set(&self.tenant, "installed", &Value::Bool(yes)));
@@ -458,7 +458,7 @@ impl Space {
         }
     }
 
-    /// Asks again whether OpenTeams is installed here now (an admin may have installed it).
+    /// Asks again whether Teams is installed here now (an admin may have installed it).
     pub fn probe(&self) {
         if self.not_installed && self.me.is_none() {
             self.ask_me();

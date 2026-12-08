@@ -9,8 +9,8 @@
     <string name="meeting_ended">Spotkanie się zakończyło.</string>
     <string name="guest_link_copied">Link dla gości jest skopiowany.</string>
     <string name="guest_link_copied_waits">Link dla gości jest skopiowany – kto go otworzy, poczeka, aż go wpuścisz.</string>
-    <string name="microphone_not_allowed">Bez dostępu do mikrofonu inni cię nie usłyszą – zezwól na niego w Ustawieniach w sekcji OpenTeams.</string>
-    <string name="camera_not_allowed">Nie można włączyć kamery – zezwól na nią w Ustawieniach w sekcji OpenTeams.</string>
+    <string name="microphone_not_allowed">Bez dostępu do mikrofonu inni cię nie usłyszą – zezwól na niego w Ustawieniach w sekcji Teams.</string>
+    <string name="camera_not_allowed">Nie można włączyć kamery – zezwól na nią w Ustawieniach w sekcji Teams.</string>
     <string name="opens_huddle">Otwiera huddle</string>
     <string name="back_to_meeting">Wróć do spotkania</string>
     <string name="mute_microphone">Wycisz</string>

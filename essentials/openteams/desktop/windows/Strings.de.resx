@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- OpenTeams for Windows, German. Keys are the English text; check-words.py checks that every language has every key the app uses. -->
+<!-- Teams for Windows, German. Keys are the English text; check-words.py checks that every language has every key the app uses. -->
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -239,7 +239,7 @@
   <data name="Uploading …" xml:space="preserve"><value>Wird hochgeladen …</value></data>
   <data name="View in thread" xml:space="preserve"><value>Im Thread ansehen</value></data>
   <data name="Weak connection" xml:space="preserve"><value>Schwache Verbindung</value></data>
-  <data name="Welcome to OpenTeams" xml:space="preserve"><value>Willkommen bei OpenTeams</value></data>
+  <data name="Welcome to Teams" xml:space="preserve"><value>Willkommen bei Teams</value></data>
   <data name="What can you do for me?" xml:space="preserve"><value>Was kannst du für mich tun?</value></data>
   <data name="What did I miss?" xml:space="preserve"><value>Was habe ich verpasst?</value></data>
   <data name="What do you want to share?" xml:space="preserve"><value>Was möchtest du teilen?</value></data>
@@ -271,7 +271,7 @@
   <data name="Only visible to you" xml:space="preserve"><value>Nur für dich sichtbar</value></data>
   <data name="Hide" xml:space="preserve"><value>Ausblenden</value></data>
   <data name="%@ (optional)" xml:space="preserve"><value>%@ (optional)</value></data>
-  <data name="OpenTeams cannot show this field yet." xml:space="preserve"><value>Dieses Feld kann OpenTeams noch nicht anzeigen.</value></data>
+  <data name="Teams cannot show this field yet." xml:space="preserve"><value>Dieses Feld kann Teams noch nicht anzeigen.</value></data>
   <data name="Add people" xml:space="preserve"><value>Personen hinzufügen</value></data>
   <data name="Add" xml:space="preserve"><value>Hinzufügen</value></data>
   <data name="Add people to %@" xml:space="preserve"><value>Personen zu %@ hinzufügen</value></data>
