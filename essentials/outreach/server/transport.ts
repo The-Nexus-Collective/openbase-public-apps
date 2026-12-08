@@ -54,7 +54,7 @@ export type TransportMailbox = {
   oauthTenantId?: string | null
 }
 
-export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const graphTokenUrl = (tenant: string) => `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`
 
 /** A short-lived access token, once per mailbox and run. */
@@ -128,7 +128,7 @@ export type OutgoingMail = {
   unsubscribe: string
 }
 
-function generateRfcMessageId(fromAddress: string): string {
+export function generateRfcMessageId(fromAddress: string): string {
   const domain = normalizeEmail(fromAddress).split('@')[1] || 'outreach.local'
   const rand = `${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 12)}`
   return `<ob.${rand}@${domain}>`

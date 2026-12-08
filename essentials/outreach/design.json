@@ -323,6 +323,10 @@
             "connected"
           ]
         },
+        "appPassword": {
+          "type": "boolean",
+          "label": "Signs in with the app password from InboxKit"
+        },
         "oauthClientId": {
           "type": "string",
           "label": "OAuth client ID",
@@ -1114,6 +1118,254 @@
           }
         }
       }
+    },
+    "mailboxOrders": {
+      "label": "Sending mailbox orders",
+      "classification": "sensitive",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "domain": {
+          "type": "string",
+          "required": true,
+          "label": "Domain name",
+          "maxLength": 253
+        },
+        "redirectUrl": {
+          "type": "string",
+          "required": true,
+          "label": "Redirect URL",
+          "maxLength": 500
+        },
+        "registrationYears": {
+          "type": "number",
+          "required": true,
+          "label": "Registration years",
+          "min": 1,
+          "max": 10,
+          "integer": true
+        },
+        "mailboxesJson": {
+          "type": "text",
+          "required": true,
+          "label": "Ordered mailboxes (JSON)",
+          "maxLength": 4000
+        },
+        "mailboxCount": {
+          "type": "number",
+          "required": true,
+          "label": "Mailbox count",
+          "min": 1,
+          "max": 5,
+          "integer": true
+        },
+        "renewalCycle": {
+          "type": "enum",
+          "required": true,
+          "label": "Mailbox renewal cycle",
+          "values": [
+            "monthly",
+            "quarterly",
+            "yearly"
+          ]
+        },
+        "domainPriceUsd": {
+          "type": "number",
+          "required": true,
+          "label": "Domain registration price (USD)",
+          "min": 0
+        },
+        "mailboxMonthlyUsd": {
+          "type": "number",
+          "required": true,
+          "label": "Mailbox price per month (USD)",
+          "min": 0
+        },
+        "mailboxDueNowUsd": {
+          "type": "number",
+          "required": true,
+          "label": "Mailboxes upfront total (USD)",
+          "min": 0
+        },
+        "warmupMonthlyUsd": {
+          "type": "number",
+          "required": true,
+          "label": "Warmup price per month (USD)",
+          "min": 0
+        },
+        "warmupDueNowUsd": {
+          "type": "number",
+          "required": true,
+          "label": "First month warmup total (USD)",
+          "min": 0
+        },
+        "totalDueNowUsd": {
+          "type": "number",
+          "required": true,
+          "label": "Total due now (USD)",
+          "min": 0
+        },
+        "monthlyRecurringUsd": {
+          "type": "number",
+          "required": true,
+          "label": "Monthly running cost (USD)",
+          "min": 0
+        },
+        "expiresAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Quote expires at"
+        },
+        "confirmCodeHash": {
+          "type": "string",
+          "required": true,
+          "label": "Confirm code SHA-256 hash",
+          "sensitive": "personal",
+          "maxLength": 64
+        },
+        "contactDetailsJson": {
+          "type": "text",
+          "label": "Registrant contact details (cleared after leaving quoted)",
+          "sensitive": "personal",
+          "maxLength": 4000
+        },
+        "inboxkitOrderId": {
+          "type": "string",
+          "label": "InboxKit order ID",
+          "maxLength": 160
+        },
+        "placedAt": {
+          "type": "datetime",
+          "label": "Order placed at"
+        },
+        "lastCheckedAt": {
+          "type": "datetime",
+          "label": "Last follow-up check"
+        },
+        "lastError": {
+          "type": "string",
+          "label": "Status note or error",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "quoted",
+            "placing",
+            "placed",
+            "ready",
+            "failed",
+            "unknown",
+            "expired"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "quoted",
+        "transitions": {
+          "startMailboxOrder": {
+            "from": [
+              "quoted"
+            ],
+            "to": "placing",
+            "by": [
+              "admin"
+            ],
+            "sets": [
+              "contactDetailsJson",
+              "placedAt"
+            ]
+          },
+          "confirmMailboxOrder": {
+            "from": [
+              "placing",
+              "unknown"
+            ],
+            "to": "placed",
+            "by": [
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "inboxkitOrderId",
+              "lastError"
+            ]
+          },
+          "markMailboxOrderReady": {
+            "from": [
+              "placed"
+            ],
+            "to": "ready",
+            "by": [
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "lastError"
+            ]
+          },
+          "failMailboxOrder": {
+            "from": [
+              "quoted",
+              "placing",
+              "placed",
+              "unknown"
+            ],
+            "to": "failed",
+            "by": [
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "contactDetailsJson",
+              "lastError"
+            ]
+          },
+          "markMailboxOrderUnknown": {
+            "from": [
+              "placing"
+            ],
+            "to": "unknown",
+            "by": [
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "lastError"
+            ]
+          },
+          "expireMailboxOrder": {
+            "from": [
+              "quoted"
+            ],
+            "to": "expired",
+            "by": [
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "contactDetailsJson",
+              "lastError"
+            ]
+          }
+        }
+      }
     }
   },
   "roles": {
@@ -1168,6 +1420,14 @@
       "effect": "write",
       "description": "Initiates InboxKit domain Client-ID authorization (Google or Microsoft/Azure) for InboxKit mailboxes and stores OAuth refresh credentials for direct HTTPS transport."
     },
+    "mailboxOrderStatus": {
+      "effect": "read",
+      "description": "Returns live status, line items, mailbox provisioning state, automatic sign-in progress and next step for a sending mailbox order without exposing codes, hashes or contact details."
+    },
+    "placeSendingOrder": {
+      "effect": "write",
+      "description": "Places a previously quoted domain and Google Workspace mailbox order with InboxKit after verifying the human-only confirmation code, live prices and single-submit lock (admin only, never connected agents)."
+    },
     "pollReplies": {
       "effect": "write",
       "description": "Checks the inboxes of connected mailboxes for replies and bounces now instead of at the next regular check (every 12 minutes)."
@@ -1184,6 +1444,10 @@
       "effect": "write",
       "description": "Queues a 1:1 warm workspace mailbox email for an opt-in, inbound or customer lead (never cold opt_out)."
     },
+    "quoteSendingMailboxes": {
+      "effect": "write",
+      "description": "Fetches live InboxKit prices for one sending domain (1 year), 1 to 5 Google mailboxes and warm-up, creates a 30-minute quote storing only a SHA-256 hash of a random confirm code, and displays the confirmation card widget."
+    },
     "recordEnrollmentsView": {
       "effect": "read",
       "description": "Returns sequences, active enrollments and send/reply history for a lead@1 or account@1 record extension surface."
@@ -1191,6 +1455,10 @@
     "resolveEscalation": {
       "effect": "write",
       "description": "Answers an escalated prospect product question, contributes the verified answer to Company Brain (knowledge@1) and proposes a reply in Pipeline."
+    },
+    "searchSendingDomains": {
+      "effect": "read",
+      "description": "Searches InboxKit for available, non-banned, non-premium, Google Workspace-ready sending domains with 1-year USD prices (admin only)."
     },
     "sendApprovedEmail": {
       "effect": "write",
@@ -1343,6 +1611,18 @@
       "text": "Workspace admins hold the Outreach Operator role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
       "enforcedBy": [
         "providerConfig.access"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Admins search available separate sending domains, generate live 30-minute quotes with a human-only confirmation code, and place each order at most once without retries after re-checking live prices and wiping registrant contact details. InboxKit Google mailboxes connect automatically through ctx.externalMail once smtp://smtp.gmail.com is approved, send without storing passwords, read replies over InboxKit's HTTPS message API, and keep existing warm-up rules.",
+      "enforcedBy": [
+        "searchSendingDomains",
+        "quoteSendingMailboxes",
+        "placeSendingOrder",
+        "mailboxOrderStatus",
+        "mailboxOrders.lifecycle",
+        "mailboxes.appPassword"
       ]
     }
   ],
@@ -1628,6 +1908,43 @@
       "given": "a Playbooks market, messaging angle and real Pipeline lead with dossier facts before any sequence exists",
       "when": "an operator previews step 1, a follow-up step, a no-fit lead and a cross-market lead via previewDraft",
       "then": "grounded sample emails and no-fit results are returned with zero sequences, enrollments, proposals or send logs created, and cross-market previews are refused"
+    },
+    {
+      "id": "S21",
+      "rule": "R11",
+      "covers": [
+        "searchSendingDomains",
+        "quoteSendingMailboxes",
+        "placeSendingOrder",
+        "mailboxOrderStatus",
+        "mailboxOrders.startMailboxOrder",
+        "mailboxOrders.confirmMailboxOrder",
+        "mailboxOrders.markMailboxOrderReady"
+      ],
+      "expect": "allowed",
+      "given": "an admin with a connected InboxKit API key",
+      "when": "they search available domains, quote a domain and Google mailboxes, confirm the order via the card code, approve smtp://smtp.gmail.com, run follow-up and pool sync, send steps and poll replies",
+      "then": "search filters ineligible domains, quote computes live totals without leaking the code, exactly one InboxKit order POST runs with contact details cleared, follow-up checks sign-in through ctx.externalMail (at most 3 per run), sends steps and follow-ups through ctx.externalMail, matches replies, bounces and unsubscribes via InboxKit's message API, keeps OAuth mailboxes on Gmail API, and connects hand-bought mailboxes through pool sync"
+    },
+    {
+      "id": "S22",
+      "rule": "R11",
+      "covers": [
+        "searchSendingDomains",
+        "quoteSendingMailboxes",
+        "placeSendingOrder",
+        "mailboxOrderStatus",
+        "mailboxOrders.startMailboxOrder",
+        "mailboxOrders.confirmMailboxOrder",
+        "mailboxOrders.markMailboxOrderReady",
+        "mailboxOrders.failMailboxOrder",
+        "mailboxOrders.markMailboxOrderUnknown",
+        "mailboxOrders.expireMailboxOrder"
+      ],
+      "expect": "refused",
+      "given": "non-admins, a connected external agent, invalid or missing prices, wrong confirm codes, expired quotes, rising prices, duplicate placement, per-domain errors, 5xx answers, outcome_unknown and rate_limited send errors",
+      "when": "those restricted or invalid operations, non-admin order transitions and failed sends occur",
+      "then": "non-admins and connected agents are refused, unknown and rising prices never POST to /api/orders, wrong, expired and reused codes never place a second order, per-domain errors fail the order, 5xx moves it to unknown without retry, expiry clears contact details, outcome_unknown stops the enrollment, and rate_limited releases the claim without a failed attempt"
     }
   ],
   "answers": {},

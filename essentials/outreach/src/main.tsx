@@ -327,6 +327,190 @@ function PoolHealthWidget() {
   )
 }
 
+type MailboxOrderStage = 'quoted' | 'placing' | 'ordered' | 'setting_up' | 'ready' | 'failed' | 'unknown' | 'expired'
+
+type MailboxOrderStatusView = {
+  id: string
+  status: 'quoted' | 'placing' | 'placed' | 'ready' | 'failed' | 'unknown' | 'expired'
+  stage: MailboxOrderStage
+  domain: string
+  redirectUrl: string
+  registrationYears: number
+  warmupEnabled: true
+  mailboxes: {
+    email: string
+    firstName: string
+    lastName: string
+    provisioned: boolean
+    oauthStatus: string | null
+    mailboxStatus: string | null
+    appPassword: boolean
+  }[]
+  renewalCycle: 'monthly' | 'quarterly' | 'yearly'
+  cycleMonths: 1 | 3 | 12
+  currency: 'USD'
+  pricing: {
+    domainUsd: number
+    mailboxMonthlyUsd: number
+    mailboxDueNowUsd: number
+    warmupMonthlyUsd: number
+    warmupDueNowUsd: number
+    totalDueNowUsd: number
+    monthlyRecurringUsd: number
+  }
+  expiresAt: string
+  placedAt: string | null
+  inboxkitOrderId: string | null
+  smtpApproved: boolean
+  provisionedCount: number
+  connectedCount: number
+  lastCheckedAt: string | null
+  error: string | null
+  nextStep: string | null
+}
+
+function orderStageTone(stage: MailboxOrderStage): Tone {
+  if (stage === 'ready') return 'success'
+  if (stage === 'failed') return 'danger'
+  if (stage === 'unknown') return 'warning'
+  if (stage === 'ordered' || stage === 'setting_up' || stage === 'placing') return 'info'
+  return 'neutral'
+}
+
+function MailboxOrderWidget({ order, code }: { order?: string; code?: string }) {
+  const t = useStrings()
+  const locale = useLocale()
+  const run = useRun()
+  const snap = useReadAction<MailboxOrderStatusView>(
+    app,
+    'mailboxOrderStatus',
+    order ? { order } : null,
+    { collections: ['mailboxOrders', 'mailboxes'] },
+  )
+  const place = useAction(app, 'placeSendingOrder')
+  const d = snap.data
+  if (!d) return null
+
+  const fmtUsd = (n: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(n)
+  const totalNowText = fmtUsd(d.pricing.totalDueNowUsd)
+  const monthlyText = fmtUsd(d.pricing.monthlyRecurringUsd)
+
+  return (
+    <Card>
+      <Stack gap="md">
+        <Stack direction="horizontal" justify="between" align="center" wrap>
+          <Stack gap="xs">
+            <Text weight="semibold">{d.domain}</Text>
+            <Text tone="muted" size="sm">{`${t.orderRedirect}: ${d.redirectUrl}`}</Text>
+          </Stack>
+          <Badge tone={orderStageTone(d.stage)}>{t.orderStages[d.stage]}</Badge>
+        </Stack>
+
+        <Section title={t.orderAddresses}>
+          <List>
+            {d.mailboxes.map((m) => (
+              <ListItem
+                key={m.email}
+                icon="mail"
+                title={m.email}
+                subtitle={`${m.firstName} ${m.lastName}`}
+                meta={
+                  d.stage === 'quoted' || d.stage === 'expired'
+                    ? undefined
+                    : m.oauthStatus === 'connected'
+                      ? t.orderMailboxConnected
+                      : m.provisioned
+                        ? t.orderMailboxWaitingSignIn
+                        : t.orderMailboxPending
+                }
+              />
+            ))}
+          </List>
+        </Section>
+
+        <Stack gap="xs">
+          <Stack direction="horizontal" justify="between">
+            <Text>{t.orderLineDomain}</Text>
+            <Text>{fmtUsd(d.pricing.domainUsd)}</Text>
+          </Stack>
+          <Stack direction="horizontal" justify="between">
+            <Text>{t.orderLineMailboxes(d.mailboxes.length, d.cycleMonths)}</Text>
+            <Text>{fmtUsd(d.pricing.mailboxDueNowUsd)}</Text>
+          </Stack>
+          <Stack direction="horizontal" justify="between">
+            <Text>{t.orderLineWarmup(d.mailboxes.length)}</Text>
+            <Text>{fmtUsd(d.pricing.warmupDueNowUsd)}</Text>
+          </Stack>
+          <Stack direction="horizontal" justify="between">
+            <Text weight="semibold">{t.orderTotalNow}</Text>
+            <Text weight="semibold">{totalNowText}</Text>
+          </Stack>
+          <Stack direction="horizontal" justify="between">
+            <Text>{t.orderMonthlyCost}</Text>
+            <Text>{t.orderMonthlyValue(monthlyText)}</Text>
+          </Stack>
+        </Stack>
+
+        <Text tone="muted" size="sm">{t.orderYearlyRenewalNote}</Text>
+
+        {d.stage === 'quoted' && order && code ? (
+          <Button
+            variant="primary"
+            icon="check"
+            loading={place.loading}
+            onPress={() => {
+              run(
+                place.run({ order, code }).finally(() => {
+                  snap.refresh()
+                }),
+                () => void notify(t.orderPlacedToast),
+              )
+            }}
+          >
+            {t.orderBuy(totalNowText)}
+          </Button>
+        ) : null}
+
+        {d.stage === 'ordered' || d.stage === 'setting_up' ? (
+          <Banner tone="info" title={t.orderProgress(d.provisionedCount, d.connectedCount, d.mailboxes.length)}>
+            {d.stage === 'ordered' ? t.orderStageBody.ordered : t.orderStageBody.setting_up}
+          </Banner>
+        ) : null}
+
+        {(d.stage === 'ordered' || d.stage === 'setting_up') && !d.smtpApproved ? (
+          <Banner tone="warning" title={t.orderNeedsSendingApprovalTitle}>
+            {t.orderNeedsSendingApprovalBody}
+          </Banner>
+        ) : null}
+
+        {d.stage === 'ready' ? (
+          <Banner tone="success" title={t.orderStages.ready}>
+            {t.orderStageBody.ready}
+          </Banner>
+        ) : null}
+
+        {d.stage === 'failed' ? (
+          <Banner tone="danger" title={t.orderStages.failed}>
+            {d.error ?? ''}
+          </Banner>
+        ) : null}
+
+        {d.stage === 'unknown' ? (
+          <Banner tone="warning" title={t.orderStages.unknown}>
+            {d.error ?? t.orderStageBody.unknown}
+          </Banner>
+        ) : null}
+
+        {d.stage === 'expired' ? (
+          <Banner tone="neutral" title={t.orderStages.expired}>
+            {t.orderStageBody.expired}
+          </Banner>
+        ) : null}
+      </Stack>
+    </Card>
+  )
+}
+
 function OverviewPage() {
   const t = useStrings()
   const navigate = useNavigate()
@@ -1429,5 +1613,6 @@ mountApp({
   },
   widgets: {
     poolHealth: PoolHealthWidget,
+    mailboxOrder: MailboxOrderWidget,
   },
 })

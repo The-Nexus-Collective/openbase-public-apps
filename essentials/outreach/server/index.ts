@@ -1,6 +1,7 @@
 import { f } from '@openbase/app-sdk'
 import { createWorker, defineAction, defineTrigger, OpenBaseError, widget } from '@openbase/app-sdk/server'
 import app, { MAILBOX_PROVIDERS, SEND_WINDOW_DAYS } from '../openbase.app'
+import { isAppPasswordCandidate, isAppPasswordMailbox } from './app-password'
 import {
   CONTINUE_MS,
   draftEnrollmentStep,
@@ -35,6 +36,16 @@ import {
   skipReason,
 } from './enroll'
 import { NOTE, noticeFields, notices } from './notices'
+import {
+  continueUnfinishedOrdersAfterDailySync,
+  expireMailboxOrder,
+  getMailboxOrderStatus,
+  placeSendingOrder,
+  quoteSendingMailboxes,
+  runOrderFollowup,
+  runPoolAppPasswordFollowup,
+  searchSendingDomains,
+} from './orders'
 import { buildOverview } from './overview'
 import {
   addMailboxes,
@@ -47,6 +58,7 @@ import {
   originOf,
   providerOf,
   readInboxKitStatus,
+  readSmtpGmailApproval,
   REQUIRED_ORIGINS,
   syncPool,
   syncPoolIfConnected,
@@ -89,7 +101,7 @@ const configureInboxKit = defineAction(
     effect: 'write',
     title: 'Configure InboxKit',
     description:
-      'Saves the InboxKit base URL (and optional workspace ID when choosing among several — not needed for a single workspace, as sync finds it automatically; never pass a placeholder), requests HTTPS access to InboxKit, Gmail and Microsoft Graph (so the assistant’s secure key card and Settings → Connections accept the InboxKit base URL and an admin can approve them under Admin → Outgoing requests), and creates health and unsubscribe webhooks (admin only). API keys are never action inputs — connect the InboxKit API key via the assistant’s secure key card or Settings → Connections → REST API (base URL https://api.inboxkit.com/v1, auth style bearer, test path /api/workspaces/list) and grant it to Outreach.',
+      'Saves the InboxKit base URL (and optional workspace ID when choosing among several — not needed for a single workspace, as sync finds it automatically; never pass a placeholder), requests access to InboxKit, Gmail SMTP (smtp://smtp.gmail.com), Gmail API and Microsoft Graph (so the assistant’s secure key card and Settings → Connections accept the InboxKit base URL and an admin can approve them under Admin → Outgoing requests), and creates health and unsubscribe webhooks (admin only). API keys are never action inputs — connect the InboxKit API key via the assistant’s secure key card or Settings → Connections → REST API (base URL https://api.inboxkit.com/v1, auth style bearer, test path /api/workspaces/list) and grant it to Outreach.',
     input: {
       inboxkitWorkspaceId: f.string({
         maxLength: 160,
@@ -144,7 +156,11 @@ const syncInboxKitPool = defineAction(
   },
   async (_input, ctx) => {
     requireAdmin(ctx, 'sync mailboxes from InboxKit')
-    return syncPool(ctx)
+    const res = await syncPool(ctx)
+    if ((await readSmtpGmailApproval(ctx)).approved) {
+      await continueUnfinishedOrdersAfterDailySync(ctx)
+    }
+    return res
   },
 )
 
@@ -253,12 +269,139 @@ const initiateMailboxOAuth = defineAction(
       lastError: null,
       oauthClientId: input.oauthClientId.trim(),
       ...(input.oauthClientSecret != null ? { oauthClientSecret: input.oauthClientSecret.trim() } : {}),
-      ...(input.oauthRefreshToken != null ? { oauthRefreshToken: input.oauthRefreshToken.trim() } : {}),
+      ...(input.oauthRefreshToken != null ? { oauthRefreshToken: input.oauthRefreshToken.trim(), appPassword: false } : {}),
       ...(input.oauthTenantId != null ? { oauthTenantId: input.oauthTenantId.trim() } : {}),
     })
     if (oauthStatus === 'connected') await armReplies(ctx)
     await scheduleCapacityReport(ctx)
     return { mailboxId: updated.id, oauthStatus: updated.oauthStatus, initiatedViaInboxKit }
+  },
+)
+
+const searchSendingDomainsAction = defineAction(
+  app,
+  {
+    effect: 'read',
+    title: 'Search sending domains',
+    description:
+      'Searches InboxKit for available sending domains by keyword or exact domain name with Google Workspace checks, returning only available, non-banned, non-premium, Google-ready domains with 1-year USD prices (admin only). Always recommend a separate sending domain and never the company’s main domain.',
+    input: {
+      keyword: f.string({
+        maxLength: 120,
+        label: 'Keyword',
+        description: 'Brand or domain keyword to search (required if domain is omitted), e.g. "northwind".',
+      }),
+      domain: f.string({
+        maxLength: 253,
+        label: 'Exact domain',
+        description: 'Exact domain name to check (required if keyword is omitted), e.g. "northwindreach.com".',
+      }),
+      tlds: f.json<string[]>({
+        label: 'Top-level domains',
+        description: 'Optional list of TLDs to search, e.g. ["com", "co"]. Defaults to ["com"].',
+      }),
+      limit: f.number({
+        integer: true,
+        min: 1,
+        max: 50,
+        label: 'Max results',
+        description: 'Maximum number of domains to check (1–50, default 20).',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    requireAdmin(ctx, 'search sending domains')
+    return searchSendingDomains(ctx, input)
+  },
+)
+
+const quoteSendingMailboxesAction = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Quote sending mailboxes',
+    description:
+      'Checks live InboxKit pricing for one sending domain (1 year), 1 to 5 Google Workspace mailboxes (charged for one full renewal cycle) and warm-up (always enabled, first month up front), computes total due now and monthly running cost without buying anything, and displays the confirmation card in the chat with a 30-minute Buy button (admin only). Always use a separate sending domain, never the company’s main domain.',
+    input: {
+      domain: f.string({
+        required: true,
+        maxLength: 253,
+        label: 'Domain name',
+        description: 'Exact available sending domain returned by searchSendingDomains, e.g. "northwindreach.com".',
+      }),
+      redirectUrl: f.string({
+        required: true,
+        maxLength: 500,
+        label: 'Redirect URL',
+        description: 'HTTPS website URL visitors to the sending domain are redirected to, e.g. "https://company.com".',
+      }),
+      mailboxes: f.json<Array<{ username: string; firstName: string; lastName: string }>>({
+        required: true,
+        label: 'Google mailboxes (1–5)',
+        description:
+          'Array of 1 to 5 Google Workspace mailboxes to create on this domain: [{ "username": "maya", "firstName": "Maya", "lastName": "Chen" }].',
+      }),
+      contactDetails: f.json<Record<string, string>>({
+        required: true,
+        label: 'Registrant contact details',
+        description:
+          'Registrant object: { "firstName", "lastName", "email", "phone", "addressLine1", "city", "state", "country", "postalCode" } plus optional "organization" and "addressLine2".',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    requireAdmin(ctx, 'quote sending domains and mailboxes')
+    return quoteSendingMailboxes(ctx, input)
+  },
+)
+
+const placeSendingOrderAction = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Buy quoted sending mailboxes',
+    description:
+      'Places a quoted domain and Google Workspace mailbox order with InboxKit and charges the InboxKit wallet (admin only; never callable by connected external agents). Requires the order ID and confirmation code held only by the human’s order card in the chat; re-checks live prices before ordering and never retries the purchase.',
+    input: {
+      order: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Order ID',
+        description: 'Mailbox order ID returned by quoteSendingMailboxes.',
+      }),
+      code: f.string({
+        required: true,
+        maxLength: 120,
+        label: 'Confirmation code',
+        description: 'One-time confirmation code from the human’s order card.',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    requireAdmin(ctx, 'place a sending mailbox order')
+    return placeSendingOrder(ctx, input)
+  },
+)
+
+const mailboxOrderStatusAction = defineAction(
+  app,
+  {
+    effect: 'read',
+    title: 'Show sending mailbox order status',
+    description:
+      'Shows the live state, line items, mailbox provisioning progress, automatic sign-in status and next step for a sending mailbox order (admin only). Never returns confirmation codes, hashes or registrant contact details.',
+    input: {
+      order: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Order ID',
+        description: 'Mailbox order ID returned by quoteSendingMailboxes.',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    requireAdmin(ctx, 'view mailbox order status')
+    return getMailboxOrderStatus(ctx, input.order)
   },
 )
 
@@ -912,16 +1055,21 @@ const setupStatus = defineAction(
     effect: 'read',
     title: 'Show Outreach setup progress',
     description:
-      'Shows what is set up in Outreach and the next step to finish setup: InboxKit REST API connection state (origin requested, workspace connection granted to Outreach, Admin → Outgoing requests approval, base URL, auth style and test path), connected mailboxes, pending mailbox sign-in (OAuth), sequences per market, sending hours, autopilot switch and reported sending capacity. Returns ordered done and missing checklists plus nextStep. Use poolOverview instead for live sending volume and unmatched replies.',
+      'Shows what is set up in Outreach and the next step to finish setup: InboxKit REST API connection state (origin requested, workspace connection granted to Outreach, Admin → Outgoing requests approval, base URL, auth style and test path), Gmail sending approval (smtp://smtp.gmail.com), searching and quoting a separate sending domain in chat when InboxKit is connected with no mailboxes yet, connected mailboxes, pending mailbox sign-in, sequences per market, sending hours, autopilot switch and reported sending capacity. Returns ordered done and missing checklists plus nextStep. Use poolOverview instead for live sending volume and unmatched replies.',
     input: {},
   },
   async (_input, ctx) => {
     const now = new Date()
-    const [cfg, capacity, sequences, marketsRes] = await Promise.all([
+    const [cfg, capacity, sequences, marketsRes, smtp, openOrders] = await Promise.all([
       workspaceConfig(ctx),
       loadCapacity(ctx, now),
       ctx.db.collection('sequences').list({ limit: 200 }),
       listRecords(ctx, 'market@1', { limit: 100 }),
+      readSmtpGmailApproval(ctx),
+      ctx.db
+        .collection('mailboxOrders')
+        .list({ where: { status: { in: ['placing', 'placed', 'unknown'] } }, limit: 10 })
+        .catch(() => []),
     ])
     const { status: inboxkit } = await readInboxKitStatus(ctx, cfg)
 
@@ -931,6 +1079,9 @@ const setupStatus = defineAction(
     const connectedMailboxes = mailboxes.filter((m) => m.oauthStatus === 'connected')
     const activeConnectedMailboxes = connectedMailboxes.filter((m) => m.status === 'active')
     const pendingOAuthMailboxes = mailboxes.filter((m) => m.oauthStatus !== 'connected')
+    const pendingAppPasswordMailboxes = pendingOAuthMailboxes.filter(isAppPasswordCandidate)
+    const needsSmtpApproval =
+      openOrders.length > 0 || mailboxes.some((m) => isAppPasswordMailbox(m) || isAppPasswordCandidate(m))
     const sendableSlots = slots.filter((s) => s.eff.cap > 0)
     const capacityToday = sendableSlots.reduce((sum, s) => sum + s.eff.cap, 0)
     const remainingDailyCapacity = sendableSlots.reduce((sum, s) => sum + s.remaining, 0)
@@ -955,17 +1106,42 @@ const setupStatus = defineAction(
       }
     }
 
+    if (needsSmtpApproval) {
+      if (smtp.approved) {
+        done.push('Sending through InboxKit Google mailboxes is approved under Admin → Outgoing requests.')
+      } else if (smtp.nextStep) {
+        missing.push(smtp.nextStep)
+        setNext(smtp.nextStep)
+      }
+    }
+
     // 1. Mailboxes connected and ready to send (uses the same effective capacity calculation as autopilot)
+    const signInStep =
+      pendingAppPasswordMailboxes.length > 0 && !smtp.approved && smtp.nextStep
+        ? smtp.nextStep
+        : pendingAppPasswordMailboxes.length > 0
+          ? 'Outreach signs in automatically to InboxKit Google mailboxes once ready; wait for follow-up or run syncInboxKitPool, or complete OAuth for other mailboxes with initiateMailboxOAuth on Outreach → Mailbox Pool.'
+          : 'Complete mailbox OAuth sign-in with initiateMailboxOAuth (get mailbox IDs from poolOverview) or on Outreach → Mailbox Pool.'
+
     if (mailboxes.length === 0) {
-      missing.push(
-        `No sending mailboxes are connected yet (add mailboxes with addMailboxes, or ${inboxkit.ready ? 'run syncInboxKitPool' : inboxkit.nextStep ?? 'connect InboxKit via Settings → Connections → REST API and run syncInboxKitPool'}).`,
-      )
-      setNext(
-        `Add sender mailboxes with addMailboxes, or ${inboxkit.ready ? 'run syncInboxKitPool to import from InboxKit' : inboxkit.nextStep ?? 'connect InboxKit via the assistant’s key card or Settings → Connections → REST API'}.`,
-      )
+      if (inboxkit.ready) {
+        missing.push(
+          'No sending mailboxes exist yet. Search for a separate sending domain (never the company’s main domain) with searchSendingDomains and quote mailboxes with quoteSendingMailboxes, or run syncInboxKitPool / addMailboxes.',
+        )
+        setNext(
+          'Search for a separate sending domain (never the company’s main domain) with searchSendingDomains and quote mailboxes with quoteSendingMailboxes in the chat, or run syncInboxKitPool if you already have mailboxes in InboxKit (or addMailboxes to paste them directly).',
+        )
+      } else {
+        missing.push(
+          `No sending mailboxes are connected yet (add mailboxes with addMailboxes, or ${inboxkit.nextStep ?? 'connect InboxKit via Settings → Connections → REST API and run syncInboxKitPool'}).`,
+        )
+        setNext(
+          `Add sender mailboxes with addMailboxes, or ${inboxkit.nextStep ?? 'connect InboxKit via the assistant’s key card or Settings → Connections → REST API'}.`,
+        )
+      }
     } else if (connectedMailboxes.length === 0) {
       missing.push(`${mailboxes.length} mailbox${mailboxes.length === 1 ? '' : 'es'} added, but none are connected yet.`)
-      setNext('Complete mailbox OAuth sign-in with initiateMailboxOAuth (get mailbox IDs from poolOverview) or on Outreach → Mailbox Pool.')
+      setNext(signInStep)
     } else if (sendableSlots.length === 0) {
       if (warmingConnected.length > 0) {
         const scores = warmingConnected
@@ -1011,16 +1187,17 @@ const setupStatus = defineAction(
       )
     }
 
-    // 2. Mailbox sign-in (OAuth) pending
+    // 2. Mailbox sign-in pending
     if (mailboxes.length > 0 && pendingOAuthMailboxes.length > 0) {
+      const onlyAppPasswordPending = pendingAppPasswordMailboxes.length === pendingOAuthMailboxes.length
       missing.push(
-        `${pendingOAuthMailboxes.length} mailbox${pendingOAuthMailboxes.length === 1 ? '' : 'es'} still waiting for mailbox sign-in (OAuth).`,
+        onlyAppPasswordPending
+          ? `${pendingOAuthMailboxes.length} mailbox${pendingOAuthMailboxes.length === 1 ? '' : 'es'} still waiting for automatic sign-in.`
+          : `${pendingOAuthMailboxes.length} mailbox${pendingOAuthMailboxes.length === 1 ? '' : 'es'} still waiting for mailbox sign-in (OAuth).`,
       )
-      setNext(
-        'Run poolOverview to see pending mailbox IDs, then complete OAuth sign-in with initiateMailboxOAuth or on Outreach → Mailbox Pool.',
-      )
+      setNext(signInStep)
     } else if (mailboxes.length > 0) {
-      done.push(`All ${mailboxes.length} mailbox${mailboxes.length === 1 ? '' : 'es'} completed OAuth sign-in.`)
+      done.push(`All ${mailboxes.length} mailbox${mailboxes.length === 1 ? '' : 'es'} are signed in.`)
     }
 
     // 3. A sequence per market
@@ -1107,6 +1284,7 @@ const setupStatus = defineAction(
       missing,
       nextStep,
       inboxkit,
+      smtp,
       mailboxes: {
         total: mailboxes.length,
         connected: connectedMailboxes.length,
@@ -1678,9 +1856,36 @@ const processInboundTimer = defineTrigger(
 
 const dailyPoolSync = defineTrigger(
   app,
-  { on: { schedule: 'daily', at: '05:30' }, as: 'app', description: 'Refreshes domains, mailboxes and warm-up scores from InboxKit once a day when InboxKit is in use, connected and approved, skipping cleanly without error while disconnected.' },
+  { on: { schedule: 'daily', at: '05:30' }, as: 'app', description: 'Refreshes domains, mailboxes and warm-up scores from InboxKit once a day when InboxKit is in use, connected and approved, skipping cleanly without error while disconnected, and continues any unfinished mailbox order follow-up.' },
   async (_event, ctx) => {
-    await syncPoolIfConnected(ctx)
+    const res = await syncPoolIfConnected(ctx)
+    if (res.status === 'synced') await continueUnfinishedOrdersAfterDailySync(ctx)
+  },
+)
+
+const expireMailboxOrderTick = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Expires an unconfirmed sending mailbox quote after 30 minutes and clears saved registrant contact details.' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as { order?: unknown }
+    if (typeof data.order === 'string') await expireMailboxOrder(ctx, data.order)
+  },
+)
+
+const orderFollowupTick = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Polls InboxKit after a sending mailbox order is placed (or during pool re-check), checks automatic sign-in for Google mailboxes via ctx.externalMail and marks mailboxes connected.' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as { order?: unknown; mode?: unknown; startedAt?: unknown }
+    if (typeof data.order === 'string') {
+      await runOrderFollowup(ctx, data.order, new Date())
+      return
+    }
+    if (data.mode === 'pool') {
+      await runPoolAppPasswordFollowup(ctx, typeof data.startedAt === 'string' ? data.startedAt : null, new Date())
+    }
   },
 )
 
@@ -2090,6 +2295,10 @@ export const actions = {
   addMailboxes: addMailboxesAction,
   assignMailbox,
   initiateMailboxOAuth,
+  searchSendingDomains: searchSendingDomainsAction,
+  quoteSendingMailboxes: quoteSendingMailboxesAction,
+  placeSendingOrder: placeSendingOrderAction,
+  mailboxOrderStatus: mailboxOrderStatusAction,
   setAutopilot,
   createSequence,
   setSendingHours,
@@ -2122,6 +2331,8 @@ export const triggers = {
   drainInboundReceipts,
   processInboundTimer,
   dailyPoolSync,
+  expireMailboxOrderTick,
+  orderFollowupTick,
   dailyCapacityReport,
   reportCapacityTick,
   startWarmupRamp,

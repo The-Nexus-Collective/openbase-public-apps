@@ -6,6 +6,8 @@ export const MAILBOX_PROVIDERS = ['GOOGLE', 'MICROSOFT', 'AZURE'] as const
 export const DOMAIN_STATUSES = ['provisioning', 'warming', 'ready', 'quarantined'] as const
 export const MAILBOX_STATUSES = ['warming', 'active', 'paused', 'quarantined'] as const
 export const OAUTH_STATUSES = ['unconfigured', 'initiated', 'connected'] as const
+export const MAILBOX_ORDER_STATUSES = ['quoted', 'placing', 'placed', 'ready', 'failed', 'unknown', 'expired'] as const
+export const RENEWAL_CYCLES = ['monthly', 'quarterly', 'yearly'] as const
 export const SEQUENCE_STATUSES = ['active', 'paused', 'archived'] as const
 export const ENROLLMENT_STATUSES = ['enrolled', 'drafted', 'replied', 'completed', 'stopped'] as const
 export const PROPOSAL_APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'blocked'] as const
@@ -123,6 +125,7 @@ export const mailboxes = defineCollection({
     lastError: f.string({ maxLength: 300, label: 'Last sending problem' }),
     signature: f.text({ maxLength: 2_000, label: 'Plain-text signature' }),
     oauthStatus: f.enum(OAUTH_STATUSES, { required: true, label: 'Direct HTTPS OAuth status' }),
+    appPassword: f.boolean({ label: 'Signs in with the app password from InboxKit' }),
     oauthClientId: f.string({ maxLength: 300, label: 'OAuth client ID' }),
     oauthClientSecret: f.string({ maxLength: 500, sensitive: 'personal', label: 'OAuth client secret' }),
     oauthRefreshToken: f.string({ maxLength: 2_000, sensitive: 'personal', label: 'OAuth refresh token' }),
@@ -436,6 +439,80 @@ export const escalations = defineCollection({
   },
 })
 
+export const mailboxOrders = defineCollection({
+  label: 'Sending mailbox orders',
+  classification: 'sensitive',
+  writes: 'actions',
+  // Only admins and `as: 'app'` follow-up/expiry triggers reach orders; confirm codes are never stored
+  // (only their SHA-256 hash) and registrant contact details are cleared as soon as an order leaves `quoted`.
+  access: { read: ['admin', 'app'], write: ['admin', 'app'], sensitive: ['admin', 'app'] },
+  lifecycle: {
+    field: 'status',
+    initial: 'quoted',
+    transitions: {
+      startMailboxOrder: {
+        from: ['quoted'],
+        to: 'placing',
+        by: ['admin'],
+        sets: ['contactDetailsJson', 'placedAt'],
+      },
+      confirmMailboxOrder: {
+        from: ['placing', 'unknown'],
+        to: 'placed',
+        by: ['admin', 'app'],
+        sets: ['inboxkitOrderId', 'lastError'],
+      },
+      markMailboxOrderReady: {
+        from: ['placed'],
+        to: 'ready',
+        by: ['admin', 'app'],
+        sets: ['lastError'],
+      },
+      failMailboxOrder: {
+        from: ['quoted', 'placing', 'placed', 'unknown'],
+        to: 'failed',
+        by: ['admin', 'app'],
+        sets: ['contactDetailsJson', 'lastError'],
+      },
+      markMailboxOrderUnknown: {
+        from: ['placing'],
+        to: 'unknown',
+        by: ['admin', 'app'],
+        sets: ['lastError'],
+      },
+      expireMailboxOrder: {
+        from: ['quoted'],
+        to: 'expired',
+        by: ['admin', 'app'],
+        sets: ['contactDetailsJson', 'lastError'],
+      },
+    },
+  },
+  fields: {
+    domain: f.string({ required: true, maxLength: 253, label: 'Domain name' }),
+    redirectUrl: f.string({ required: true, maxLength: 500, label: 'Redirect URL' }),
+    registrationYears: f.number({ required: true, integer: true, min: 1, max: 10, label: 'Registration years' }),
+    mailboxesJson: f.text({ required: true, maxLength: 4_000, label: 'Ordered mailboxes (JSON)' }),
+    mailboxCount: f.number({ required: true, integer: true, min: 1, max: 5, label: 'Mailbox count' }),
+    renewalCycle: f.enum(RENEWAL_CYCLES, { required: true, label: 'Mailbox renewal cycle' }),
+    domainPriceUsd: f.number({ required: true, min: 0, label: 'Domain registration price (USD)' }),
+    mailboxMonthlyUsd: f.number({ required: true, min: 0, label: 'Mailbox price per month (USD)' }),
+    mailboxDueNowUsd: f.number({ required: true, min: 0, label: 'Mailboxes upfront total (USD)' }),
+    warmupMonthlyUsd: f.number({ required: true, min: 0, label: 'Warmup price per month (USD)' }),
+    warmupDueNowUsd: f.number({ required: true, min: 0, label: 'First month warmup total (USD)' }),
+    totalDueNowUsd: f.number({ required: true, min: 0, label: 'Total due now (USD)' }),
+    monthlyRecurringUsd: f.number({ required: true, min: 0, label: 'Monthly running cost (USD)' }),
+    expiresAt: f.datetime({ required: true, label: 'Quote expires at' }),
+    confirmCodeHash: f.string({ required: true, maxLength: 64, sensitive: 'personal', label: 'Confirm code SHA-256 hash' }),
+    contactDetailsJson: f.text({ maxLength: 4_000, sensitive: 'personal', label: 'Registrant contact details (cleared after leaving quoted)' }),
+    inboxkitOrderId: f.string({ maxLength: 160, label: 'InboxKit order ID' }),
+    placedAt: f.datetime({ label: 'Order placed at' }),
+    lastCheckedAt: f.datetime({ label: 'Last follow-up check' }),
+    lastError: f.string({ maxLength: 500, label: 'Status note or error' }),
+    status: f.enum(MAILBOX_ORDER_STATUSES, { required: true, label: 'Status' }),
+  },
+})
+
 export default defineApp({
   name: 'Outreach',
   subtitle: '1:1 email outreach, mailbox pools and guardrails',
@@ -444,7 +521,7 @@ export default defineApp({
   icon: 'send',
   color: 'teal',
   category: 'sales',
-  services: ['ai', 'web', 'http', 'mailboxes'],
+  services: ['ai', 'web', 'http', 'mailboxes', 'externalMail'],
   connectors: ['http_api'],
   models: [MODEL],
   roles: {
@@ -471,11 +548,16 @@ export default defineApp({
     leadDeals,
     warmMessages,
     escalations,
+    mailboxOrders,
   },
   widgets: {
     poolHealth: {
       title: 'Mailbox Pool & Deliverability',
       description: 'Shows active vs warming vs quarantined mailboxes, ramped daily capacity remaining, due steps and reply metrics.',
+    },
+    mailboxOrder: {
+      title: 'Sending Mailbox Order',
+      description: 'Shows a quoted sending domain, mailboxes, upfront and monthly prices, lets an admin confirm and buy the order, and tracks provisioning and automatic sign-in progress.',
     },
   },
   contracts: {

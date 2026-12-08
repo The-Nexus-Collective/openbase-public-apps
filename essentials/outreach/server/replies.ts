@@ -481,7 +481,7 @@ export function classifyBounceSeverity(subject: string, body: string): BounceSev
   const hasDsnFields = /^(?:Action|Status|Will-Retry-Until):/im.test(haystack)
   if (!hasDsnFields) {
     const hardKeywords =
-      /address not found|no such user|user unknown|unknown user|does not exist|no mailbox|mailbox unavailable|recipient not found|recipient address rejected|adresse nicht gefunden|empfänger unbekannt|unbekannter empfänger|nicht zustellbar/i
+      /address not found|address could(?:n't| not) be found|no such user|user unknown|unknown user|does not exist|no mailbox|mailbox unavailable|recipient not found|recipient address rejected|adresse nicht gefunden|empfänger unbekannt|unbekannter empfänger|nicht zustellbar/i
     if (hardKeywords.test(haystack) || /\b55[0-4]\b|\b5\.\d{1,2}\.\d{1,3}\b/.test(haystack)) return 'hard'
     if (/\b4\.\d{1,2}\.\d{1,3}\b|\b4\d\d[ -]/.test(haystack)) return 'soft'
   }
@@ -669,7 +669,9 @@ export function classifyInboundRules(
   const isFromDaemon = DAEMON_RE.test(from)
   const hasDsnBodyEvidence =
     /^(?:Action:[ \t]*(?:failed|delayed)|Status:[ \t]*[45]\.\d+\.\d+|Final-Recipient:|Original-Recipient:)/im.test(msg.bodyText) ||
-    /\b55[0-4]\b[^\n]{0,120}\b5\.\d{1,2}\.\d{1,3}\b|\b5\.\d{1,2}\.\d{1,3}\b[^\n]{0,120}\b(?:rejected|unknown|not found|does not exist|unavailable|no such user|user unknown|recipient)\b/i.test(msg.bodyText)
+    /\b55[0-4]\b[^\n]{0,120}\b5\.\d{1,2}\.\d{1,3}\b|\b5\.\d{1,2}\.\d{1,3}\b[^\n]{0,120}\b(?:rejected|unknown|not found|does not exist|unavailable|no such user|user unknown|recipient)\b/i.test(msg.bodyText) ||
+    /\b55[0-4]\b[^\n]{0,120}\b(?:rejected|unknown|not found|does not exist|unavailable|no such user|user unknown|recipient|invalid|undeliverable)\b/i.test(msg.bodyText) ||
+    /(?:address not found|address could(?:n't| not) be found|wasn't delivered to|could not be delivered|delivery (?:status notification|has failed|incomplete)|undeliverable|no such user|user unknown|does not exist|mailbox unavailable|recipient address rejected|nicht zustellbar|empfänger unbekannt)/i.test(`${msg.subject}\n${msg.bodyText}`)
 
   const isStructuredDsn = hasMultipartDsn || Boolean(msg.hasDsnAttachment) || (isFromDaemon && hasDsnBodyEvidence)
   const dsnRecipients = isStructuredDsn ? extractDsnRecipients(msg.bodyText, msg.mailboxKey) : []
@@ -1084,7 +1086,8 @@ export async function findConfiguredMailbox(
  * matches when the message correlates to an actual outbound touch via indexed lookups:
  *   1. per-send opaque List-Unsubscribe mailto token from the send's recipient address, OR
  *   2. `In-Reply-To`/`References` (normalized RFC Message-ID or legacy externalMessageId) / `threadId`,
- * scoped to the sending mailbox (never scanning recent sends).
+ * scoped to the sending mailbox (never scanning recent sends), OR
+ *   3. for mailboxes read through InboxKit, the address this mailbox sent to.
  */
 export async function matchInboundTarget(
   ctx: Ctx,
@@ -1141,9 +1144,10 @@ export async function matchInboundTarget(
   const inboundThreadId = msg.threadId?.trim() || null
   if (replyRefList.length === 0 && !inboundThreadId) return null
 
-  // 2. Direct indexed lookups against cold-pool outbound sendLog touches on this mailbox.
+  // 2. Direct indexed lookups against cold-pool outbound sendLog touches (and resolved enrollment threadExternalId) on this mailbox.
   if (mbx) {
-    const [byRfc, byExt, byThread] = await Promise.all([
+    const addressed = rules.isStructuredDsn ? rules.dsnRecipients.slice(0, 20) : fromAddr ? [fromAddr] : []
+    const [byRfc, byExt, byThread, byAddress, byEnrollmentThread] = await Promise.all([
       replyRefList.length > 0
         ? ctx.db.collection('sendLog').list({
             where: { mailbox: mbx.id, direction: 'outbound', kind: 'sent', rfcMessageId: { in: replyRefList } },
@@ -1165,10 +1169,26 @@ export async function matchInboundTarget(
             limit: 20,
           })
         : Promise.resolve([]),
+      // InboxKit's message API has no In-Reply-To, and a follow-up with a new subject starts a new thread.
+      // Mail from a person this very mailbox wrote to (or a bounce about them) is about that mail.
+      mbx.appPassword && addressed.length > 0
+        ? ctx.db.collection('sendLog').list({
+            where: { mailbox: mbx.id, direction: 'outbound', kind: 'sent', recipientAddress: { in: addressed } },
+            orderBy: { field: 'createdAt', direction: 'desc' },
+            limit: 20,
+          })
+        : Promise.resolve([]),
+      inboundThreadId
+        ? ctx.db.collection('enrollments').list({
+            where: { mailbox: mbx.id, threadExternalId: inboundThreadId },
+            orderBy: { field: 'createdAt', direction: 'desc' },
+            limit: 20,
+          })
+        : Promise.resolve([]),
     ])
 
     const seenIds = new Set<string>()
-    const candidates = [...byRfc, ...byExt, ...byThread].filter((log) => {
+    const candidates = [...byRfc, ...byExt, ...byThread, ...byAddress].filter((log) => {
       if (seenIds.has(log.id)) return false
       seenIds.add(log.id)
       if (rules.isStructuredDsn && !rules.dsnRecipients.includes(normalizeEmail(log.recipientAddress))) return false
@@ -1183,6 +1203,26 @@ export async function matchInboundTarget(
         accountRef: enrollment?.accountRef ?? null,
         recipientAddress: normalizeEmail(matchedCold.recipientAddress),
         recipientName: enrollment?.recipientName ?? matchedCold.recipientAddress,
+        mailboxRecordId: mbx.id,
+        mailboxOwner: msg.mailboxOwner ?? mbx.owner ?? null,
+        senderName: msg.senderName ?? mbx.senderName ?? null,
+        senderSignature: msg.senderSignature ?? mbx.signature ?? null,
+      }
+    }
+
+    const enrCandidates = byEnrollmentThread.filter((enr) => {
+      if (rules.isStructuredDsn && !rules.dsnRecipients.includes(normalizeEmail(enr.recipientAddress))) return false
+      return true
+    })
+    const matchedEnr =
+      enrCandidates.find((enr) => matchesRecipient(enr.recipientAddress)) ?? (rules.isStructuredDsn ? null : enrCandidates[0] ?? null)
+    if (matchedEnr) {
+      return {
+        enrollment: matchedEnr,
+        leadRef: matchedEnr.leadRef,
+        accountRef: matchedEnr.accountRef ?? null,
+        recipientAddress: normalizeEmail(matchedEnr.recipientAddress),
+        recipientName: matchedEnr.recipientName,
         mailboxRecordId: mbx.id,
         mailboxOwner: msg.mailboxOwner ?? mbx.owner ?? null,
         senderName: msg.senderName ?? mbx.senderName ?? null,

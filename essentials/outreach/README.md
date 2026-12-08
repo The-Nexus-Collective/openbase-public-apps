@@ -1,6 +1,6 @@
 # Outreach
 
-1:1 cold and warm email from a pool of the team's own mailboxes (Google and Microsoft, bought and warmed through InboxKit). Mail leaves over Gmail REST or Microsoft Graph, one recipient per message, with an unsubscribe header and a suppression check before every send.
+1:1 cold and warm email from a pool of the team's own mailboxes (Google and Microsoft, bought and warmed through InboxKit). InboxKit Google mailboxes sign in automatically through `ctx.externalMail` (the platform fetches each mailbox's app password from InboxKit) and read replies over InboxKit's HTTPS message API. Direct OAuth mailboxes still send and read over Gmail REST or Microsoft Graph. Every send goes to one recipient with an unsubscribe header and a suppression check first.
 
 ## How the autopilot sends
 
@@ -28,7 +28,9 @@ enrolled ──(nextStepAt due, inside the market's hours)──▶ write the st
 | `drainInboundReceipts` | hourly (`:17`) | Drains any unfinished inbound receipts after a crash or transient failure, reusing persisted effect inputs without duplicating side-effects. |
 | `dailyCapacityReport` | daily 06:00 | Computes active sending mailboxes and daily first-touch slots per market (after subtracting follow-ups due in the next 24 hours, with a 25% floor) and reports them to Playbooks via `market@1.reportCapacity`. Also runs automatically after mailbox pool changes. |
 | `autopilotWatchdog` | hourly (`:07`) | Re-arms sending, reply-check and queued warm-mail timers if a run was lost. |
-| `dailyPoolSync` | daily 05:30 | Syncs domains, mailboxes and warm-up scores from InboxKit. |
+| `dailyPoolSync` | daily 05:30 | Syncs domains, mailboxes and warm-up scores from InboxKit and continues any unfinished mailbox order follow-up. |
+| `expireMailboxOrderTick` | 30 minutes after a quote | Expires unconfirmed sending mailbox quotes and clears saved registrant contact details. |
+| `orderFollowupTick` | every 10 minutes (2 minutes when more than 3 mailboxes wait; up to 48 hours) | Syncs ordered mailboxes from InboxKit, checks automatic sign-in with `ctx.externalMail.check` (at most 3 per run), marks mailboxes connected and moves the order to `ready`. Also connects hand-bought InboxKit Google mailboxes after daily pool sync. |
 
 Rules the autopilot keeps:
 
@@ -66,9 +68,11 @@ About 35 mailboxes at 30 a day give roughly 1,000 emails a day once all are ramp
 
 ## Setting it up
 
-1. **Admins** connect mailboxes on the Mailbox Pool / Settings page:
-   - **InboxKit (optional):** Connect your InboxKit API key via the assistant's secure key card or *Settings → Connections → REST API* (base URL `https://api.inboxkit.com/v1`, auth style `Bearer token`, test path `/api/workspaces/list`), grant that connection to **Outreach**, and approve `https://api.inboxkit.com` under *Admin → Outgoing requests*. Your InboxKit workspace ID is detected automatically on the first sync (only set it in Outreach Settings if your key has access to several workspaces). Outreach never stores the InboxKit API key in app records — the OS injects `Authorization: Bearer …` while Outreach sends the non-secret `X-Workspace-Id` header. Scheduled `dailyPoolSync` skips cleanly when InboxKit is not in use or disconnected.
-   - **Direct mailbox list:** Or paste mailboxes one per line (`address, sender name, refresh token, daily cap`). Direct Gmail/Microsoft OAuth tokens remain admin/app-restricted on each mailbox record.
+1. **Admins** connect mailboxes on the Mailbox Pool / Settings page (or order new ones in the OpenBase assistant chat):
+   - **InboxKit (optional):** Connect your InboxKit API key via the assistant's secure key card or *Settings → Connections → REST API* (base URL `https://api.inboxkit.com/v1`, auth style `Bearer token`, test path `/api/workspaces/list`), grant that connection to **Outreach**, and approve `https://api.inboxkit.com` and `smtp://smtp.gmail.com` on the approval cards in chat or under *Admin → Outgoing requests*. Your InboxKit workspace ID is detected automatically on the first sync. Outreach never stores the InboxKit API key or mailbox app passwords in app records. The platform injects `Authorization: Bearer ...` for InboxKit and fetches each mailbox's app password on demand when sending. Scheduled `dailyPoolSync` skips cleanly when InboxKit is not in use or disconnected.
+   - **Order domains and Google mailboxes in chat:** Once InboxKit is connected, an admin can search available separate sending domains (`searchSendingDomains`), request a live 30-minute quote with 1 to 5 Google Workspace mailboxes and warm-up enabled (`quoteSendingMailboxes`), and confirm the purchase directly on the `mailboxOrder` card in chat (`placeSendingOrder`). That action re-checks live prices, locks the order before calling InboxKit once, clears registrant contact details right away, and refuses connected external agents.
+   - **Automatic sign-in for InboxKit Google mailboxes:** No Google Cloud setup is needed. Once an admin approves `smtp://smtp.gmail.com`, Outreach verifies sign-in for newly ordered and hand-bought InboxKit Google mailboxes with `ctx.externalMail.check` (at most 3 checks per run), marks them connected, sends with `ctx.externalMail.send` (at most 3 sends per run), and reads replies through InboxKit's HTTPS message API. Existing warm-up rules still govern when a connected mailbox begins sending.
+   - **Direct mailbox list:** Or paste mailboxes one per line (`address, sender name, refresh token, daily cap`). Direct Gmail and Microsoft OAuth tokens stay admin and app restricted on each mailbox record.
 2. Install Playbooks and Pipeline (the GTM bundle) and create a market there with its time zone, consent basis and postal address.
 3. In **Pipeline**, give `cold_step_1` (or the proposal kind a sequence uses) a trust policy that approves automatically, with a daily cap of at least the planned volume (for example 1,000). Without it, every email waits for a person to approve it in Pipeline.
 4. Grant Outreach read access to Playbooks and Pipeline, call access to Pipeline's `propose` and `proposalStatus`, and add Outreach to the apps allowed to report outcomes and fetch briefings in Playbooks' permissions, so the autopilot can read leads, the market briefing (product profile, confirmed facts, lessons) and approvals while nobody is signed in.

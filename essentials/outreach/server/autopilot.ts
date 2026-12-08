@@ -2,6 +2,17 @@ import type { RecordOf } from '@openbase/app-sdk'
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { MODEL, type enrollments, type mailboxes, type sequences, type UsedDossierFact } from '../openbase.app'
 import {
+  findInboxKitThreadId,
+  isAppPasswordMailbox,
+  isTemporaryRefusal,
+  listInboxKitInbox,
+  MAX_APP_PASSWORD_SENDS_PER_RUN,
+  MAX_THREAD_ID_LOOKUPS_PER_RUN,
+  resolveInboxKitConnection,
+  sendAppPasswordMail,
+  type InboxKitAppPasswordConnection,
+} from './app-password'
+import {
   angleFromRecord,
   buildFirstTouchSystemPrompt,
   buildFirstTouchUserPrompt,
@@ -16,6 +27,8 @@ import {
 } from './drafter'
 import { COLD_EMAIL_MARKET_BASES, CONSENTED_BASES } from './enroll'
 import { NOTE, noticeFields, notices } from './notices'
+import { SMTP_GMAIL_ORIGIN } from './pool'
+import { recheckPoolSignIn } from './orders'
 import { normalizeMessageId, processInboundMessage, stopRecipientEnrollments } from './replies'
 import {
   addBusinessDays,
@@ -30,7 +43,7 @@ import {
   type EffectiveCap,
 } from './scheduler'
 import { callContract, errorText, normalizeEmail, readRecord, safeKey, sha256Hex, str, type Ctx } from './shared'
-import { accessToken, BudgetExhausted, HttpBudget, listInbox, MailboxAuthError, SendOutcomeUnknown, sendMail } from './transport'
+import { accessToken, BudgetExhausted, generateRfcMessageId, HttpBudget, listInbox, MailboxAuthError, SendOutcomeUnknown, sendMail } from './transport'
 
 export type EnrollmentRow = RecordOf<typeof enrollments>
 export type MailboxRow = RecordOf<typeof mailboxes>
@@ -55,6 +68,8 @@ export const MAX_FAILED_ATTEMPTS = 3
 const RUN_TIME_BUDGET_MS = 150_000
 const REPLY_OVERLAP_MS = 10 * MINUTE_MS
 const FIRST_POLL_LOOKBACK_MS = 3 * DAY_MS
+/** After an outage InboxKit inboxes are caught up one day per run, so the page limit never skips old replies. */
+const INBOXKIT_CATCH_UP_MS = DAY_MS
 const ACTIVE = ['enrolled', 'drafted'] as const
 
 const OPT_OUT_LINES: Record<string, string> = {
@@ -773,6 +788,12 @@ async function verifySequenceAndAngleForDispatch(
 
 // ---------------------------------------------------------------- delivery
 
+export type AppPasswordSendRunState = {
+  getConnection: () => Promise<InboxKitAppPasswordConnection>
+  sendsUsed: number
+  maxSends: number
+}
+
 export type DeliverInput = {
   enr: EnrollmentRow
   seq: SequenceRow
@@ -780,6 +801,7 @@ export type DeliverInput = {
   budget: HttpBudget
   tokens: Map<string, string>
   now: Date
+  appPassword?: AppPasswordSendRunState
 }
 
 export type DeliverResult = {
@@ -840,21 +862,37 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverRes
     return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, unclearSend(enr.currentStep)) }
   }
 
-  // Quick gate before OAuth refresh so unapproved/rejected drafts never waste mailbox auth calls.
-  const tokenWasCached = p.tokens.has(mbx.id)
+  // Quick gate before sign-in so unapproved/rejected drafts never waste mailbox auth calls.
+  const useAppPassword = isAppPasswordMailbox(mbx)
+  const tokenWasCached = useAppPassword || p.tokens.has(mbx.id)
   let approval = await checkApproval(ctx, enr)
   if (approval.state === 'pending') return { sent: false, pending: true, note: approval.note, enrollment: enr }
   if (approval.state === 'stop') {
     return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, approval.reason, approval.status) }
   }
 
-  // Sign in, then re-verify approval immediately before sending if sign-in performed network I/O.
-  const token = await accessToken(ctx, p.budget, mbx, p.tokens)
-  if (!tokenWasCached) {
-    approval = await checkApproval(ctx, enr)
-    if (approval.state === 'pending') return { sent: false, pending: true, note: approval.note, enrollment: enr }
-    if (approval.state === 'stop') {
-      return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, approval.reason, approval.status) }
+  let token: string | null = null
+  let inboxkitConn: InboxKitAppPasswordConnection | null = null
+  if (useAppPassword) {
+    if (!mbx.inboxkitMailboxId?.trim()) throw new MailboxAuthError('The mailbox is missing its InboxKit ID.')
+    if (p.appPassword && p.appPassword.sendsUsed >= p.appPassword.maxSends) {
+      throw new BudgetExhausted(SMTP_GMAIL_ORIGIN)
+    }
+    try {
+      inboxkitConn = p.appPassword ? await p.appPassword.getConnection() : await resolveInboxKitConnection(ctx, p.budget)
+    } catch {
+      // InboxKit is down or disconnected: the mail waits, it did not fail.
+      throw new BudgetExhausted(SMTP_GMAIL_ORIGIN)
+    }
+  } else {
+    // Sign in, then re-verify approval immediately before sending if sign-in performed network I/O.
+    token = await accessToken(ctx, p.budget, mbx, p.tokens)
+    if (!tokenWasCached) {
+      approval = await checkApproval(ctx, enr)
+      if (approval.state === 'pending') return { sent: false, pending: true, note: approval.note, enrollment: enr }
+      if (approval.state === 'stop') {
+        return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, approval.reason, approval.status) }
+      }
     }
   }
 
@@ -900,18 +938,51 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverRes
   seq = dispatchSeqCheck.seq
 
   const unsubscribeToken = generateUnsubscribeToken()
+  const unsubscribeUrl = `mailto:${mbx.address}?subject=unsubscribe%20${unsubscribeToken}`
   let sent: { messageId: string; rfcMessageId: string; threadId: string | null }
   try {
-    sent = await sendMail(ctx, p.budget, mbx.provider, token, {
-      fromAddress: mbx.address,
-      fromName: mbx.senderName,
-      toAddress: enr.recipientAddress,
-      toName: enr.recipientName,
-      subject,
-      body,
-      threadId: enr.threadExternalId ?? null,
-      unsubscribe: `mailto:${mbx.address}?subject=unsubscribe%20${unsubscribeToken}`,
-    })
+    if (useAppPassword) {
+      let inReplyTo: string | undefined
+      let references: string[] | undefined
+      if (enr.currentStep > 1) {
+        const priorLogs = await ctx.db.collection('sendLog').list({
+          where: { enrollment: enr.id, direction: 'outbound', kind: 'sent' },
+          orderBy: { field: 'createdAt', direction: 'asc' },
+          limit: 50,
+        })
+        const priorIds = priorLogs
+          .map((l) => (l.rfcMessageId ? normalizeMessageId(l.rfcMessageId) : ''))
+          .filter((id) => id.includes('@'))
+          .map((id) => `<${id}>`)
+        if (priorIds.length > 0) {
+          inReplyTo = priorIds[priorIds.length - 1]
+          references = priorIds.slice(-50)
+        }
+      }
+      if (p.appPassword) p.appPassword.sendsUsed += 1
+      sent = await sendAppPasswordMail(ctx, inboxkitConn!, mbx, {
+        fromName: mbx.senderName,
+        toAddress: enr.recipientAddress,
+        toName: enr.recipientName,
+        subject,
+        body,
+        rfcMessageId: generateRfcMessageId(mbx.address),
+        inReplyTo,
+        references,
+        unsubscribe: unsubscribeUrl,
+      })
+    } else {
+      sent = await sendMail(ctx, p.budget, mbx.provider, token!, {
+        fromAddress: mbx.address,
+        fromName: mbx.senderName,
+        toAddress: enr.recipientAddress,
+        toName: enr.recipientName,
+        subject,
+        body,
+        threadId: enr.threadExternalId ?? null,
+        unsubscribe: unsubscribeUrl,
+      })
+    }
   } catch (err) {
     if (err instanceof SendOutcomeUnknown) return { sent: false, enrollment: await stopEnrollment(ctx, claimed.id, unclearSend(enr.currentStep)) }
     await ctx.db.collection('enrollments').update(claimed.id, { sendingStep: null }).catch(() => null)
@@ -937,7 +1008,7 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverRes
   for (const f of stepFacts) {
     await ctx.db.collection('draftFacts').update(f.id, { sendLog: logged.id }).catch(() => null)
   }
-  const next = advanceData(sent.threadId)
+  const next = advanceData(sent.threadId ?? enr.threadExternalId ?? null)
   const enrollment = await ctx.db.collection('enrollments').transition(claimed.id, next.name, { data: next.data })
   await ctx.db.collection('mailboxes').update(mbx.id, { lastSentAt: now.toISOString(), lastError: null }).catch(() => null)
   const touchRes = await callContract(
@@ -972,14 +1043,26 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverRes
 const unclearSend = (step: number) =>
   `Unclear whether step ${step} went out (the mailbox did not answer). Stopped so it is not sent twice; check the sent folder.`
 
-async function markMailboxDisconnected(ctx: Ctx, mbx: MailboxRow, message: string): Promise<void> {
-  await ctx.db.collection('mailboxes').update(mbx.id, { oauthStatus: 'initiated', lastError: message.slice(0, 300) }).catch(() => null)
-  if (mbx.owner) {
+/** Later than the platform's 30-minute pause after refused sign-ins. */
+const SIGN_IN_RECHECK_MS = 35 * MINUTE_MS
+
+export async function markMailboxDisconnected(ctx: Ctx, mbx: MailboxRow, message: string): Promise<void> {
+  const isAppPassword = isAppPasswordMailbox(mbx)
+  const wasConnected = mbx.oauthStatus === 'connected'
+  await ctx.db
+    .collection('mailboxes')
+    .update(mbx.id, {
+      oauthStatus: isAppPassword ? 'unconfigured' : 'initiated',
+      lastError: message.slice(0, 300),
+    })
+    .catch(() => null)
+  if (isAppPassword) await recheckPoolSignIn(ctx, new Date(Date.now() + SIGN_IN_RECHECK_MS))
+  if (mbx.owner && (!isAppPassword || wasConnected)) {
     await ctx
       .notify({
         to: [mbx.owner],
         key: safeKey(`reconnect:${mbx.id}:${new Date().toISOString().slice(0, 10)}`),
-        ...noticeFields(notices.reconnect(mbx.address)),
+        ...noticeFields(isAppPassword ? notices.signInStopped(mbx.address) : notices.reconnect(mbx.address)),
         path: '/pool',
         record: { collection: 'mailboxes', id: mbx.id },
         group: 'outreach-health',
@@ -1015,6 +1098,11 @@ async function recheckLater(ctx: Ctx, enr: EnrollmentRow, now: Date, note?: stri
       { expectedVersion: enr.version },
     )
     .catch(() => null)
+}
+
+async function deferRefused(ctx: Ctx, enrollmentId: string, now: Date, err: unknown): Promise<void> {
+  const fresh = await ctx.db.collection('enrollments').get(enrollmentId)
+  if (fresh?.status === 'drafted') await recheckLater(ctx, fresh, now, errorText(err))
 }
 
 /** Enrollments from before scheduling existed have no due time; they are due now. */
@@ -1054,6 +1142,15 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
   const capacity = await loadCapacity(ctx, now)
   const budget = new HttpBudget()
   const tokens = new Map<string, string>()
+  let inboxkitConnPromise: Promise<InboxKitAppPasswordConnection> | null = null
+  const appPasswordState: AppPasswordSendRunState = {
+    getConnection: () => (inboxkitConnPromise ??= resolveInboxKitConnection(ctx, budget)),
+    sendsUsed: 0,
+    maxSends: MAX_APP_PASSWORD_SENDS_PER_RUN,
+  }
+  let appPasswordBudgetExhausted = false
+  const appPasswordDone = (mbx: MailboxRow) =>
+    isAppPasswordMailbox(mbx) && (appPasswordBudgetExhausted || appPasswordState.sendsUsed >= appPasswordState.maxSends)
   let drafts = 0
   let checks = 0
   const crowded = due.filter((r) => r.status === 'drafted').length > MAX_APPROVAL_CHECKS_PER_RUN || due.length >= DUE_SCAN_LIMIT
@@ -1109,6 +1206,10 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
           continue
         }
       } else {
+        if (appPasswordDone(free.mbx)) {
+          summary.more = true
+          continue
+        }
         if (checks >= MAX_APPROVAL_CHECKS_PER_RUN) {
           summary.more = true
           continue
@@ -1118,7 +1219,11 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
 
       const fresh = await ctx.db.collection('enrollments').get(enr.id)
       if (!fresh || fresh.status !== 'drafted') continue
-      const res = await deliverStep(ctx, { enr: fresh, seq, mbx: free.mbx, budget, tokens, now })
+      if (appPasswordDone(free.mbx)) {
+        summary.more = true
+        continue
+      }
+      const res = await deliverStep(ctx, { enr: fresh, seq, mbx: free.mbx, budget, tokens, now, appPassword: appPasswordState })
       if (res.angleStopped) {
         stoppedSeqs.add(seq.id)
         continue
@@ -1138,6 +1243,10 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
     } catch (err) {
       if (err instanceof BudgetExhausted) {
         summary.more = true
+        if (err.origin === SMTP_GMAIL_ORIGIN) {
+          appPasswordBudgetExhausted = true
+          continue
+        }
         break
       }
       if (err instanceof MailboxAuthError) {
@@ -1147,6 +1256,12 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
         continue
       }
       if (err instanceof OpenBaseError && err.code === 'conflict') continue
+      if (isTemporaryRefusal(err)) {
+        free.remaining = 0
+        summary.waiting += 1
+        await deferRefused(ctx, enr.id, now, err)
+        continue
+      }
       summary.failed += 1
       if ((await recordFailure(ctx, enr, err)) === 'stopped') summary.stopped += 1
     }
@@ -1175,9 +1290,14 @@ export async function sendOneNow(ctx: Ctx, enrollmentId: string, now: Date): Pro
     if (res.pending) return 'waiting'
     return res.enrollment.status === 'drafted' ? 'waiting' : 'stopped'
   } catch (err) {
+    if (err instanceof BudgetExhausted) return 'waiting'
     if (err instanceof MailboxAuthError) {
       await markMailboxDisconnected(ctx, slot.mbx, err.message)
       return 'failed'
+    }
+    if (isTemporaryRefusal(err)) {
+      await deferRefused(ctx, enr.id, now, err)
+      return 'waiting'
     }
     await recordFailure(ctx, enr, err)
     return 'failed'
@@ -1193,6 +1313,64 @@ export async function stopRecipient(ctx: Ctx, address: string, reason: string, k
 
 export type ReplySummary = { processed: number; polled: number; more: boolean }
 
+const THREAD_LOOKUP_LOOKBACK_MS = 14 * DAY_MS
+
+/**
+ * Resolves missing Gmail thread IDs for outbound app-password sends of the last 14 days
+ * (newest first, up to `lookupsRemaining` per run). `sendLog` is an immutable journal, so
+ * resolved thread IDs are persisted on the enrollment (`threadExternalId`), which
+ * `matchInboundTarget` checks alongside `sendLog.threadId`.
+ */
+async function resolveMissingThreadIds(
+  ctx: Ctx,
+  budget: HttpBudget,
+  conn: InboxKitAppPasswordConnection,
+  mbx: MailboxRow,
+  now: Date,
+  lookupsRemaining: number,
+): Promise<number> {
+  const uid = mbx.inboxkitMailboxId?.trim()
+  if (!uid || lookupsRemaining <= 0) return lookupsRemaining
+  const cutoff = new Date(now.getTime() - THREAD_LOOKUP_LOOKBACK_MS).toISOString()
+  const logs = await ctx.db.collection('sendLog').list({
+    where: {
+      mailbox: mbx.id,
+      direction: 'outbound',
+      kind: 'sent',
+      threadId: null,
+      createdAt: { gte: cutoff },
+    },
+    orderBy: { field: 'createdAt', direction: 'desc' },
+    limit: 50,
+  })
+  const enrollmentCache = new Map<string, EnrollmentRow | null>()
+  const resolvedEnrollments = new Set<string>()
+  let remaining = lookupsRemaining
+
+  for (const log of logs) {
+    if (remaining <= 0) break
+    const rfcId = log.rfcMessageId?.trim()
+    if (!rfcId || !log.enrollment) continue
+    if (resolvedEnrollments.has(log.enrollment)) continue
+    let enr = enrollmentCache.get(log.enrollment)
+    if (enr === undefined) {
+      enr = await ctx.db.collection('enrollments').get(log.enrollment)
+      enrollmentCache.set(log.enrollment, enr)
+    }
+    if (!enr || enr.threadExternalId?.trim()) {
+      resolvedEnrollments.add(log.enrollment)
+      continue
+    }
+    remaining -= 1
+    const threadId = await findInboxKitThreadId(ctx, budget, conn, uid, rfcId)
+    if (threadId) {
+      await ctx.db.collection('enrollments').update(enr.id, { threadExternalId: threadId }).catch(() => null)
+      resolvedEnrollments.add(log.enrollment)
+    }
+  }
+  return remaining
+}
+
 /** Reads new inbox messages of connected mailboxes, longest-unchecked first, within the run's request budget. */
 export async function runReplyPass(ctx: Ctx, now: Date, only?: string): Promise<ReplySummary> {
   const started = Date.now()
@@ -1205,12 +1383,17 @@ export async function runReplyPass(ctx: Ctx, now: Date, only?: string): Promise<
   )
   const budget = new HttpBudget()
   const tokens = new Map<string, string>()
+  let inboxkitConnPromise: Promise<InboxKitAppPasswordConnection> | null = null
+  const getInboxKitConnection = () => (inboxkitConnPromise ??= resolveInboxKitConnection(ctx, budget))
+  let threadLookupsRemaining = MAX_THREAD_ID_LOOKUPS_PER_RUN
+  let inboxkitExhausted = false
 
   for (const mbx of boxes) {
     if (Date.now() - started > RUN_TIME_BUDGET_MS) {
       summary.more = true
       break
     }
+    if (inboxkitExhausted && isAppPasswordMailbox(mbx)) continue
     const since = mbx.lastPolledAt ? new Date(Date.parse(mbx.lastPolledAt) - REPLY_OVERLAP_MS) : new Date(now.getTime() - FIRST_POLL_LOOKBACK_MS)
     // Skip completed receipts (including poll/workspace_mail unmatched receipts so overlap windows do not re-fetch them)
     // AND messages already recorded in the legacy sendLog journal before the upgrade, while keeping unfinished receipts
@@ -1240,8 +1423,28 @@ export async function runReplyPass(ctx: Ctx, now: Date, only?: string): Promise<
       return legacyCount > 0
     }
     try {
-      const token = await accessToken(ctx, budget, mbx, tokens)
-      const { items, complete } = await listInbox(ctx, budget, mbx.provider, token, since, seen)
+      const useAppPassword = isAppPasswordMailbox(mbx)
+      let items: Awaited<ReturnType<typeof listInbox>>['items']
+      let complete = true
+      let until: Date | null = null
+      if (useAppPassword) {
+        const uid = mbx.inboxkitMailboxId?.trim()
+        if (!uid) {
+          await ctx.db.collection('mailboxes').update(mbx.id, { lastError: 'Reply check failed: missing InboxKit mailbox ID.' }).catch(() => null)
+          continue
+        }
+        const conn = await getInboxKitConnection()
+        if (mbx.lastPolledAt && now.getTime() - since.getTime() > INBOXKIT_CATCH_UP_MS) until = new Date(since.getTime() + INBOXKIT_CATCH_UP_MS)
+        items = await listInboxKitInbox(ctx, budget, conn, uid, since, seen, until)
+        if (items.length > 0 && threadLookupsRemaining > 0) {
+          threadLookupsRemaining = await resolveMissingThreadIds(ctx, budget, conn, mbx, now, threadLookupsRemaining)
+        }
+      } else {
+        const token = await accessToken(ctx, budget, mbx, tokens)
+        const listedInbox = await listInbox(ctx, budget, mbx.provider, token, since, seen)
+        items = listedInbox.items
+        complete = listedInbox.complete
+      }
       let reached: string | null = null
       for (const msg of items) {
         const res = await processInboundMessage(
@@ -1262,7 +1465,7 @@ export async function runReplyPass(ctx: Ctx, now: Date, only?: string): Promise<
             fromEmail: msg.fromEmail,
             subject: msg.subject,
             bodyText: msg.bodyText || msg.snippet,
-            bodyIsPreview: Boolean(msg.bodyIsPreview || !msg.bodyText),
+            bodyIsPreview: msg.bodyIsPreview !== undefined ? msg.bodyIsPreview : !msg.bodyText,
             headers: msg.headers,
             receivedAt: msg.receivedAt,
           },
@@ -1271,14 +1474,20 @@ export async function runReplyPass(ctx: Ctx, now: Date, only?: string): Promise<
         if (res.handled && !res.duplicate) summary.processed += 1
         reached = msg.receivedAt ?? reached
       }
-      const mark = complete ? now.toISOString() : reached && (!mbx.lastPolledAt || reached > mbx.lastPolledAt) ? reached : mbx.lastPolledAt
+      const mark = complete
+        ? (until ?? now).toISOString()
+        : reached && (!mbx.lastPolledAt || reached > mbx.lastPolledAt)
+          ? reached
+          : mbx.lastPolledAt
       await ctx.db.collection('mailboxes').update(mbx.id, { lastPolledAt: mark ?? null, lastError: null })
       summary.polled += 1
-      if (!complete) summary.more = true
+      if (!complete || until) summary.more = true
     } catch (err) {
       if (err instanceof BudgetExhausted) {
         summary.more = true
-        break
+        if (!isAppPasswordMailbox(mbx)) break
+        inboxkitExhausted = true
+        continue
       }
       if (err instanceof MailboxAuthError) await markMailboxDisconnected(ctx, mbx, err.message)
       else await ctx.db.collection('mailboxes').update(mbx.id, { lastError: `Reply check failed: ${errorText(err)}`.slice(0, 300) }).catch(() => null)

@@ -1432,6 +1432,8 @@ describe('sending hours, spacing and the warmup ramp', () => {
       '/v1/api/mailboxes/list',
       '/v1/api/warmup/list',
       '/v1/api/mailboxes/client-id-request/initiate',
+      '/v1/api/mailboxes/show-credentials',
+      '/v1/api/email/message/list',
     ])
 
     // 1. Incompatible same-origin connections (narrower than all InboxKit routes, or wrong version) do not qualify.

@@ -4258,6 +4258,17 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     )
     // Pause all existing active mailboxes and add a connected mailbox that is still warming (0 sendable slots).
     const existingMailboxes = await adm.collection('mailboxes').list({ limit: 200 })
+    const unconnectedInboxKit = existingMailboxes.filter((m) => m.oauthStatus !== 'connected' && Boolean(m.inboxkitMailboxId?.trim()))
+    if (unconnectedInboxKit.length > 0) {
+      await adm.http.script(
+        unconnectedInboxKit.map(() => ({
+          match: 'POST https://api.inboxkit.com/v1/api/mailboxes/client-id-request/initiate',
+          status: 200,
+          body: JSON.stringify({ error: false, message: 'OK', data: { uid: 'req_w5_setup', status: 'queued' } }),
+        })),
+        { reset: true },
+      )
+    }
     const pausedIds: string[] = []
     for (const mbx of existingMailboxes) {
       if (mbx.oauthStatus !== 'connected') {

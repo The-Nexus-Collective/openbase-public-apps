@@ -42,6 +42,12 @@ export const notices = {
     pl: { title: `Połącz ponownie ${address}`, body: 'Logowanie przestało działać, więc Outreach przestał z niej wysyłać.' },
     nb: { title: `Koble til ${address} på nytt`, body: 'Innloggingen virker ikke lenger, så Outreach sluttet å sende fra den.' },
   }),
+  signInStopped: (address: string): Notice => ({
+    en: { title: `Sign-in failed for ${address}`, body: 'Automatic sign-in stopped working, so Outreach paused sending from it and will try again.' },
+    de: { title: `Anmeldung für ${address} fehlgeschlagen`, body: 'Die automatische Anmeldung funktioniert nicht mehr. Outreach pausiert den Versand darüber und versucht es erneut.' },
+    pl: { title: `Logowanie do ${address} nie powiodło się`, body: 'Automatyczne logowanie przestało działać, więc Outreach wstrzymał wysyłkę z tej skrzynki i spróbuje ponownie.' },
+    nb: { title: `Innloggingen for ${address} feilet`, body: 'Automatisk innlogging sluttet å virke, så Outreach satte sending fra den på pause og prøver igjen.' },
+  }),
   quarantined: (address: string, reason: string): Notice => ({
     en: { title: `Mailbox quarantined: ${address}`, body: reason },
     de: { title: `Postfach in Quarantäne: ${address}`, body: reason },

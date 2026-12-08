@@ -5,6 +5,11 @@ import { scheduleCapacityReport } from './capacity'
 import { DEFAULT_TARGET_CAP, parseMailboxList } from './scheduler'
 import { normalizeDomain, normalizeEmail, safeJsonParse, type Ctx } from './shared'
 
+export const SMTP_GMAIL_HOST = 'smtp.gmail.com'
+export const SMTP_GMAIL_PORT = 587 as const
+export const SMTP_GMAIL_ORIGIN = `smtp://${SMTP_GMAIL_HOST}`
+export const SMTP_GMAIL_PURPOSE = 'Send approved outreach mail from the Google mailboxes bought at InboxKit.'
+
 export const INBOXKIT_PROVIDER = {
   id: 'inboxkit',
   name: 'InboxKit',
@@ -18,11 +23,34 @@ export const INBOXKIT_PROVIDER = {
 
 export const REQUIRED_ORIGINS: { origin: string; purpose: string }[] = [
   { origin: INBOXKIT_PROVIDER.origin, purpose: INBOXKIT_PROVIDER.purpose },
+  { origin: SMTP_GMAIL_ORIGIN, purpose: SMTP_GMAIL_PURPOSE },
   { origin: 'https://oauth2.googleapis.com', purpose: 'Exchange Google OAuth refresh tokens for short-lived Gmail send and read access tokens.' },
   { origin: 'https://gmail.googleapis.com', purpose: 'Send 1:1 emails and poll thread replies and bounces directly through Gmail REST API.' },
   { origin: 'https://login.microsoftonline.com', purpose: 'Exchange Microsoft Entra OAuth refresh tokens for short-lived Graph access tokens.' },
   { origin: 'https://graph.microsoft.com', purpose: 'Send 1:1 emails and poll thread replies and bounces directly through Microsoft Graph.' },
 ]
+
+export type SmtpApprovalStatus = {
+  origin: string
+  approval: OriginApproval
+  approved: boolean
+  nextStep: string | null
+}
+
+/** Compares `smtp://` origin strings directly (`new URL('smtp://host').origin` is `"null"`). */
+export async function readSmtpGmailApproval(ctx: Ctx): Promise<SmtpApprovalStatus> {
+  const origins = await ctx.http.origins.list().catch(() => [])
+  const matched = origins.find((o) => o.origin === SMTP_GMAIL_ORIGIN)
+  const approval: OriginApproval =
+    matched?.status === 'approved' || matched?.status === 'pending' || matched?.status === 'rejected'
+      ? matched.status
+      : 'not_requested'
+  const approved = approval === 'approved'
+  const nextStep = approved
+    ? null
+    : `Approve sending: an admin must approve ${SMTP_GMAIL_ORIGIN} for Outreach on the approval card the assistant shows in the chat, or under Admin → Outgoing requests.`
+  return { origin: SMTP_GMAIL_ORIGIN, approval, approved, nextStep }
+}
 
 export type OriginApproval = 'approved' | 'pending' | 'rejected' | 'not_requested'
 
@@ -75,6 +103,8 @@ export function inboxkitRequiredPaths(baseUrl: string): string[] {
     `${basePath}/api/mailboxes/list`,
     `${basePath}/api/warmup/list`,
     `${basePath}/api/mailboxes/client-id-request/initiate`,
+    `${basePath}/api/mailboxes/show-credentials`,
+    `${basePath}/api/email/message/list`,
   ]
 }
 
@@ -315,12 +345,21 @@ type InboxKitPagedResponse<K extends string, T> = {
   limit?: number
 } & Partial<Record<K, T[]>>
 
-type InboxKitRequestStatus = Pick<InboxKitConnectionStatus, 'baseUrl' | 'origin' | 'originRequested' | 'originApproved'>
+export type InboxKitRequestStatus = Pick<InboxKitConnectionStatus, 'baseUrl' | 'origin' | 'originRequested' | 'originApproved'>
 
-function extractInboxKitMessage(body: string): string {
-  const parsed = safeJsonParse<{ message?: unknown; error?: unknown }>(body)
-  if (typeof parsed?.message === 'string' && parsed.message.trim()) return parsed.message.trim()
-  if (typeof parsed?.error === 'string' && parsed.error.trim()) return parsed.error.trim()
+export function extractInboxKitMessage(body: string): string {
+  const parsed = safeJsonParse<unknown>(body)
+  if (Array.isArray(parsed)) {
+    const messages = parsed
+      .map((item) => (item && typeof item === 'object' && typeof (item as { message?: unknown }).message === 'string' ? (item as { message: string }).message.trim() : ''))
+      .filter(Boolean)
+    if (messages.length > 0) return messages.join('; ')
+  }
+  if (parsed && typeof parsed === 'object') {
+    const obj = parsed as { message?: unknown; error?: unknown }
+    if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim()
+    if (typeof obj.error === 'string' && obj.error.trim()) return obj.error.trim()
+  }
   return body.trim()
 }
 
@@ -329,7 +368,7 @@ function extractInboxKitMessage(body: string): string {
  * the person would never read what InboxKit said. Not 403 or 409 either: those
  * mean a revoked connection here (`isConnectorRevokedError`).
  */
-const INBOXKIT_REFUSED = 422
+export const INBOXKIT_REFUSED = 422
 
 function inboxkitUnauthorizedError(status: InboxKitRequestStatus): OpenBaseError {
   return new OpenBaseError(
@@ -339,7 +378,7 @@ function inboxkitUnauthorizedError(status: InboxKitRequestStatus): OpenBaseError
   )
 }
 
-async function inboxkitRequest(
+export async function inboxkitRequest(
   ctx: Ctx,
   accountId: string,
   status: InboxKitRequestStatus,
@@ -413,7 +452,7 @@ async function fetchInboxKitPages<K extends string, T>(
   return all
 }
 
-async function resolveInboxKitWorkspace(
+export async function resolveInboxKitWorkspace(
   ctx: Ctx,
   cfg: Awaited<ReturnType<typeof workspaceConfig>>,
   accountId: string,
@@ -724,7 +763,7 @@ export async function addMailboxes(ctx: Ctx, input: AddMailboxesInput): Promise<
   const { entries, errors } = parseMailboxList(input.list)
   if (entries.length === 0) throw new OpenBaseError(400, 'empty_list', errors[0] ?? 'Paste at least one mailbox address, one per line.')
   if (entries.length > MAX_PASTED_MAILBOXES) throw new OpenBaseError(400, 'too_many', `Add at most ${MAX_PASTED_MAILBOXES} mailboxes at once.`)
-  await Promise.all(REQUIRED_ORIGINS.filter((o) => !o.origin.includes('inboxkit')).map((o) => ctx.http.origins.request(o)))
+  await Promise.all(REQUIRED_ORIGINS.filter((o) => o.origin.startsWith('https://') && !o.origin.includes('inboxkit')).map((o) => ctx.http.origins.request(o)))
   const clientId = input.oauthClientId?.trim() || null
   let added = 0
   let updated = 0
@@ -734,7 +773,7 @@ export async function addMailboxes(ctx: Ctx, input: AddMailboxesInput): Promise<
       ...(clientId ? { oauthClientId: clientId } : {}),
       ...(input.oauthClientSecret?.trim() ? { oauthClientSecret: input.oauthClientSecret.trim() } : {}),
       ...(input.oauthTenantId?.trim() ? { oauthTenantId: input.oauthTenantId.trim() } : {}),
-      ...(entry.refreshToken ? { oauthRefreshToken: entry.refreshToken } : {}),
+      ...(entry.refreshToken ? { oauthRefreshToken: entry.refreshToken, appPassword: false } : {}),
     }
     const [existing] = await ctx.db.collection('mailboxes').list({ where: { address: entry.address }, limit: 1 })
     const hasToken = Boolean(entry.refreshToken || existing?.oauthRefreshToken)
