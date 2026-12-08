@@ -1,13 +1,13 @@
 // swift-tools-version:5.9
-// OpenCal for macOS: SwiftUI on the Rust engine it shares with the iPhone and iPad app
+// Calendar for macOS: SwiftUI on the Rust engine it shares with the iPhone and iPad app
 // (../../ios/engine), which ../build.sh builds as a universal static library and whose Swift
-// bindings it generates into Sources/. Sources/OpenCal/Shared is the iPhone app's shared folder
+// bindings it generates into Sources/. Sources/Calendar/Shared is the iPhone app's shared folder
 // (a link), so both apps draw the event, the editor and the settings from the same code.
 import Foundation
 import PackageDescription
 
 let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-let engineLib = ProcessInfo.processInfo.environment["OPENCAL_ENGINE_LIB"]
+let engineLib = ProcessInfo.processInfo.environment["CALENDAR_ENGINE_LIB"]
     ?? here.appendingPathComponent("../../ios/engine/target/universal").standardized.path
 
 /// The SDK the app is built with, as OpenTeams names it. SwiftPM's build system stamps the binary
@@ -30,14 +30,14 @@ func sdkVersion() -> String? {
 let sdkFlags = sdkVersion().map { ["-Xlinker", "-platform_version", "-Xlinker", "macos", "-Xlinker", "14.0", "-Xlinker", $0] } ?? []
 
 let package = Package(
-    name: "OpenCal",
+    name: "Calendar",
     platforms: [.macOS(.v14)],
     targets: [
-        .systemLibrary(name: "opencal_engineFFI", path: "Sources/opencal_engineFFI"),
+        .systemLibrary(name: "calendar_engineFFI", path: "Sources/calendar_engineFFI"),
         .executableTarget(
-            name: "OpenCal",
-            dependencies: ["opencal_engineFFI"],
-            path: "Sources/OpenCal",
+            name: "Calendar",
+            dependencies: ["calendar_engineFFI"],
+            path: "Sources/Calendar",
             // The editor checks addresses with a regex literal, as Xcode builds the iPhone app.
             swiftSettings: [.enableUpcomingFeature("BareSlashRegexLiterals")],
             linkerSettings: [

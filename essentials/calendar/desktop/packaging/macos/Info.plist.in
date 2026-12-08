@@ -13,6 +13,8 @@
   </array>
   <key>CFBundleDisplayName</key>
   <string>@NAME@</string>
+  <key>LSHasLocalizedDisplayName</key>
+  <true/>
   <key>CFBundleName</key>
   <string>@NAME@</string>
   <key>CFBundleExecutable</key>

@@ -4,6 +4,7 @@
 //! app is told which.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -18,8 +19,8 @@ use crate::model::{CalendarPref, CalendarSummary, EventDetail, EventsPage, FreeB
 use crate::store::Store;
 use crate::view::{
     AccountView, AvailabilityView, BusySpan, CalendarSection, CalendarView, CalendarsView, EventDraft, EventRow, EventView, EventsView, Frequency,
-    GuestView, HolidayView, LinkView, MeetingHandoff, NoticeView, Phase, PrefsPatch, PrefsView, RepeatView, Scope, SpaceState, SuggestionView,
-    WeekStart, WorkspaceView,
+    GuestView, HolidayView, LinkView, MeetingHandoff, NoticeView, Phase, PrefsPatch, PrefsView, RepeatView, SaveResult, Scope, SpaceState,
+    SuggestionView, WeekStart, WorkspaceView,
 };
 use crate::{Config, Listener, Topic, lang, time};
 
@@ -47,7 +48,7 @@ pub enum Command {
     SigningIn,
     FinishSignIn(Result<Handed, String>, String),
     CancelSignIn,
-    SignOut,
+    SignOut(Vec<String>),
     Wake,
     RegisterPush(Value),
     Range(i64, i64),
@@ -55,15 +56,15 @@ pub enum Command {
     Hide(String, String, bool),
     Color(String, String, String),
     SetPrefs(PrefsPatch),
-    FreeBusy(String, Vec<String>, i64, i64),
+    FreeBusy(String, Vec<String>, i64, i64, Option<String>),
     Undo,
     JoinMeeting(String),
     Open(String),
     Close,
-    Save(Box<EventDraft>),
+    Save(Box<EventDraft>, Option<String>),
     Remove(String, Scope),
     Respond(String, String),
-    Suggest(String, String),
+    Suggest(String, String, Option<String>),
     OpenPush(String, String),
 }
 
@@ -83,6 +84,13 @@ pub struct Outcome {
     ok: &'static str,
     failed: &'static str,
     reopen: Option<String>,
+    request: Option<String>,
+}
+
+struct SaveAttempt {
+    request: String,
+    key: String,
+    input: Value,
 }
 
 pub enum Done {
@@ -91,12 +99,12 @@ pub enum Done {
     Overview(String, Result<Loaded, ApiError>),
     Events { tenant: String, generation: u64, result: Result<EventsPage, ApiError> },
     Detail { key: String, result: Box<Result<EventDetail, ApiError>> },
-    Changed { tenant: String, result: Result<Value, ApiError>, outcome: Outcome, before: Option<Snapshot> },
-    Busy(u64, Vec<AvailabilityView>),
+    Changed { epoch: u64, tenant: String, result: Result<Value, ApiError>, outcome: Outcome, before: Option<Snapshot> },
+    Busy(u64, Option<String>, Vec<AvailabilityView>),
     Joined { tenant: String, title: String, fallback: Option<String>, result: Result<Option<String>, ApiError> },
     Pref { tenant: String, result: Result<Value, ApiError> },
-    Suggested(String, Vec<SuggestionView>),
-    Pushed { tenant: String, uid: String, start: i64, result: Result<EventsPage, ApiError> },
+    Suggested(u64, Option<String>, Vec<SuggestionView>),
+    Pushed { epoch: u64, tenant: String, calendar: String, uid: String, start: i64, result: Result<EventsPage, ApiError> },
 }
 
 pub enum Input {
@@ -112,9 +120,12 @@ pub struct Views {
     pub events: Option<EventsView>,
     pub event: Option<EventView>,
     pub notice: Option<NoticeView>,
+    pub save_result: Option<SaveResult>,
     pub suggestions: Vec<SuggestionView>,
+    pub suggestion_request: Option<String>,
     pub jump: Option<i64>,
     pub availability: Vec<AvailabilityView>,
+    pub availability_request: Option<String>,
     pub meeting: Option<MeetingHandoff>,
     pub prefs: Option<PrefsView>,
 }
@@ -201,21 +212,27 @@ pub struct Core {
     to: i64,
     open: Option<Opening>,
     notice: Option<NoticeView>,
+    save_result: Option<SaveResult>,
+    save_attempt: Option<SaveAttempt>,
     /// The last change, to undo it.
     undo: Option<Snapshot>,
     suggestions: Vec<SuggestionView>,
-    asked: String,
+    asked: u64,
+    suggestion_request: Option<String>,
     availability: Vec<AvailabilityView>,
     busy_asked: u64,
+    availability_request: Option<String>,
     handoff: Option<MeetingHandoff>,
     jump: Option<i64>,
     push: Option<Value>,
+    account_epoch: Arc<AtomicU64>,
+    push_requests: Arc<Mutex<()>>,
     dirty: u32,
     refresh_due: f64,
 }
 
 pub fn spawn(config: Config, inbox: Sender<Input>, rx: Receiver<Input>, shared: Arc<Shared>) {
-    let _ = std::thread::Builder::new().name("opencal-engine".into()).spawn(move || {
+    let _ = std::thread::Builder::new().name("calendar-engine".into()).spawn(move || {
         let mut core = Core::start(&config, inbox, shared);
         core.run(&rx);
     });
@@ -235,7 +252,11 @@ impl Core {
         let store = if config.demo {
             Store::memory()
         } else {
-            Store::open(&std::path::Path::new(&config.data_dir).join("opencal.sqlite")).unwrap_or_else(|e| {
+            let dir = std::path::Path::new(&config.data_dir);
+            let current = dir.join("calendar.sqlite");
+            let legacy = dir.join("opencal.sqlite");
+            let path = if !current.exists() && legacy.is_file() { legacy } else { current };
+            Store::open(&path).unwrap_or_else(|e| {
                 log::warn!("no local store ({e}), keeping nothing");
                 Store::memory()
             })
@@ -256,14 +277,20 @@ impl Core {
             to: today + 35 * DAY,
             open: None,
             notice: None,
+            save_result: None,
+            save_attempt: None,
             undo: None,
             suggestions: Vec::new(),
-            asked: String::new(),
+            asked: 0,
+            suggestion_request: None,
             availability: Vec::new(),
             busy_asked: 0,
+            availability_request: None,
             handoff: None,
             jump: None,
             push: None,
+            account_epoch: Arc::new(AtomicU64::new(0)),
+            push_requests: Arc::new(Mutex::new(())),
             dirty: ACCOUNT | CALENDARS | EVENTS | EVENT | PREFS,
             refresh_due: time::now() + REFRESH_EVERY,
         };
@@ -294,7 +321,7 @@ impl Core {
 
     fn job(&self, name: &str, work: impl FnOnce() -> Done + Send + 'static) {
         let inbox = self.inbox.clone();
-        let _ = std::thread::Builder::new().name(format!("opencal-{name}")).spawn(move || {
+        let _ = std::thread::Builder::new().name(format!("calendar-{name}")).spawn(move || {
             let _ = inbox.send(Input::Done(work()));
         });
     }
@@ -338,12 +365,22 @@ impl Core {
 
     fn signed_out(&mut self) {
         self.phase = Phase::SignedOut;
+        self.account_epoch.fetch_add(1, Ordering::Relaxed);
+        self.push = None;
+        self.asked += 1;
+        self.busy_asked += 1;
+        self.suggestions.clear();
+        self.suggestion_request = None;
+        self.availability.clear();
+        self.availability_request = None;
+        self.save_result = None;
+        self.save_attempt = None;
         self.spaces.clear();
         self.open = None;
         self.undo = None;
         self.handoff = None;
         self.store.forget_all();
-        self.dirty |= ACCOUNT | CALENDARS | EVENTS | EVENT | PREFS;
+        self.dirty |= ACCOUNT | CALENDARS | EVENTS | EVENT | PREFS | SUGGESTIONS | AVAILABILITY;
     }
 
     /// The workspaces of the account now: new ones load, gone ones go, the order follows.
@@ -435,7 +472,7 @@ impl Core {
     fn register(&self, tenant: &str, device: Value) {
         let Some(space) = self.space(tenant) else { return };
         let backend = Arc::clone(&space.backend);
-        let _ = std::thread::Builder::new().name("opencal-push".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("calendar-push".into()).spawn(move || {
             if let Err(e) = backend.register_device(&device) {
                 log::info!("push not registered: {e}");
             }
@@ -463,25 +500,21 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             }
-            Command::SignOut => {
-                if let Acct::Server(desktop) = &self.account {
-                    desktop.sign_out();
-                }
-                self.signed_out();
-            }
+            Command::SignOut(installations) => self.sign_out(installations),
             Command::Wake => self.wake(),
-            Command::RegisterPush(device) => {
+            Command::RegisterPush(device) if self.phase == Phase::Ready => {
                 self.push = Some(device.clone());
                 for id in self.ids() {
                     self.register(&id, device.clone());
                 }
             }
+            Command::RegisterPush(_) => {}
             Command::Range(from, to) => self.range(from, to),
             Command::Refresh => self.refresh(),
             Command::Hide(workspace, calendar, hidden) => self.calendar_pref(&workspace, &calendar, json!({ "hidden": hidden })),
             Command::Color(workspace, calendar, color) => self.calendar_pref(&workspace, &calendar, json!({ "color": color })),
             Command::SetPrefs(patch) => self.set_prefs(&patch),
-            Command::FreeBusy(workspace, addresses, from, to) => self.free_busy(&workspace, addresses, from, to),
+            Command::FreeBusy(workspace, addresses, from, to, request) => self.free_busy(&workspace, addresses, from, to, request),
             Command::Undo => self.undo(),
             Command::JoinMeeting(key) => self.join_meeting(&key),
             Command::Open(key) => self.open(&key),
@@ -489,10 +522,10 @@ impl Core {
                 self.open = None;
                 self.dirty |= EVENT;
             }
-            Command::Save(draft) => self.save(*draft),
+            Command::Save(draft, request) => self.save(*draft, request),
             Command::Remove(key, scope) => self.remove(&key, scope),
             Command::Respond(key, answer) => self.respond(&key, answer),
-            Command::Suggest(workspace, query) => self.suggest(workspace, query),
+            Command::Suggest(workspace, query, request) => self.suggest(workspace, query, request),
             Command::OpenPush(workspace, path) => self.open_push(workspace, &path),
         }
     }
@@ -501,12 +534,45 @@ impl Core {
         self.spaces.iter().map(|s| s.id.clone()).collect()
     }
 
+    fn sign_out(&mut self, installations: Vec<String>) {
+        let cleanup = if let Acct::Server(desktop) = &self.account {
+            let tokens = desktop.tokens();
+            if let Err(e) = desktop.try_sign_out() {
+                log::warn!("could not clear the account: {e}");
+                self.say(lang::t().sign_out_failed);
+                return;
+            }
+            Some((Arc::clone(desktop), tokens))
+        } else {
+            None
+        };
+        self.signed_out();
+        if let Some((desktop, tokens)) = cleanup.filter(|_| !installations.is_empty()) {
+            let requests = Arc::clone(&self.push_requests);
+            let _ = std::thread::Builder::new().name("calendar-push-sign-out".into()).spawn(move || {
+                let _guard = requests.lock().unwrap_or_else(PoisonError::into_inner);
+                for installation in installations {
+                    for (_, token) in &tokens {
+                        match desktop.api().forget_device(token, &installation) {
+                            Ok(()) => break,
+                            Err(ApiError::Unauthorized) => continue,
+                            Err(e) => {
+                                log::info!("push device not removed: {e}");
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    }
+
     fn finish_sign_in(&mut self, handed: Result<Handed, String>, verifier: String) {
         let Acct::Server(desktop) = &self.account else { return };
         let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
         self.phase = Phase::SigningIn;
         self.dirty |= ACCOUNT;
-        let _ = std::thread::Builder::new().name("opencal-sign-in".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("calendar-sign-in".into()).spawn(move || {
             let token = handed.and_then(|h| match h {
                 Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &verifier).map_err(|e| e.to_string()),
                 Handed::Token(token) => Ok(token),
@@ -665,7 +731,7 @@ impl Core {
             }
             let (backend, tenant, id, body) = (Arc::clone(&space.backend), space.id.clone(), settings.id.clone(), body.clone());
             let inbox = self.inbox.clone();
-            let _ = std::thread::Builder::new().name("opencal-prefs".into()).spawn(move || {
+            let _ = std::thread::Builder::new().name("calendar-prefs".into()).spawn(move || {
                 let result = if id.is_empty() {
                     backend.me().and_then(|person| {
                         let mut record = body;
@@ -682,12 +748,13 @@ impl Core {
     }
 
     /// When the guests are busy around a time, for the editor.
-    fn free_busy(&mut self, workspace: &str, addresses: Vec<String>, from: i64, to: i64) {
+    fn free_busy(&mut self, workspace: &str, addresses: Vec<String>, from: i64, to: i64, request: Option<String>) {
         self.busy_asked += 1;
         let asked = self.busy_asked;
         let addresses: Vec<String> = addresses.into_iter().map(|a| a.trim().to_lowercase()).filter(|a| a.contains('@')).take(50).collect();
         let Some(backend) = self.space(workspace).map(|s| Arc::clone(&s.backend)).filter(|_| !addresses.is_empty() && to > from) else {
             self.availability.clear();
+            self.availability_request = request;
             self.dirty |= AVAILABILITY;
             return;
         };
@@ -712,7 +779,7 @@ impl Core {
                         .collect()
                 })
                 .unwrap_or_default();
-            Done::Busy(asked, items)
+            Done::Busy(asked, request, items)
         });
     }
 
@@ -747,20 +814,23 @@ impl Core {
 
     fn open_push(&mut self, workspace: String, path: &str) {
         let parts: Vec<String> = path.trim_start_matches('/').split('/').map(percent_decode).collect();
-        let [kind, _calendar, uid, start] = parts.as_slice() else { return };
+        let [kind, calendar, uid, start] = parts.as_slice() else { return };
         if kind != "e" {
             return;
         }
-        let start = time::seconds(start);
-        self.jump = Some(start);
-        self.dirty |= JUMP;
+        if self.phase != Phase::Ready {
+            return;
+        }
         let Some(backend) = self.space(&workspace).map(|s| Arc::clone(&s.backend)) else { return };
+        let start = time::seconds(start);
+        let epoch = self.account_epoch.load(Ordering::Relaxed);
+        let calendar = calendar.clone();
         let uid = uid.clone();
         self.job("push", move || {
             let result = backend
                 .read("events", &json!({ "from": time::iso(start - 1), "to": time::iso(start + DAY) }))
                 .and_then(|v| serde_json::from_value::<EventsPage>(v).map_err(|e| ApiError::Invalid(e.to_string())));
-            Done::Pushed { tenant: workspace, uid, start, result }
+            Done::Pushed { epoch, tenant: workspace, calendar, uid, start, result }
         });
     }
 
@@ -768,10 +838,23 @@ impl Core {
 
     /// Runs a change; with `undo_of` (calendar, uid) it keeps the event as it was first, so the
     /// person can put it back.
-    fn change(&self, tenant: &str, name: &'static str, input: Value, outcome: Outcome, undo_of: Option<(String, String)>) {
-        let Some(backend) = self.space(tenant).map(|s| Arc::clone(&s.backend)) else { return };
+    fn change(&mut self, tenant: &str, name: &'static str, input: Value, outcome: Outcome, undo_of: Option<(String, String)>) {
+        let Some(backend) = self.space(tenant).map(|s| Arc::clone(&s.backend)) else {
+            self.save_unavailable(outcome.request);
+            return;
+        };
         let tenant = tenant.to_string();
-        let key = format!("ios-{}-{}", name, (time::now() * 1000.0) as u64);
+        let (key, input) = if let Some(request) = &outcome.request {
+            let previous = self.save_attempt.take().filter(|attempt| attempt.request == *request);
+            // After a lost response the server may already have the original ETag and body on file.
+            let attempt = previous.unwrap_or_else(|| SaveAttempt { request: request.clone(), key: signin::random_hex(16), input });
+            let send = (attempt.key.clone(), attempt.input.clone());
+            self.save_attempt = Some(attempt);
+            send
+        } else {
+            (format!("ios-{}-{}", name, (time::now() * 1000.0) as u64), input)
+        };
+        let epoch = self.account_epoch.load(Ordering::Relaxed);
         self.job(name, move || {
             let before = undo_of.and_then(|(calendar, uid)| {
                 let ics = backend
@@ -782,11 +865,18 @@ impl Core {
                 Some(Snapshot { tenant: tenant.clone(), calendar, uid, ics })
             });
             let result = backend.action(name, &input, Some(&key));
-            Done::Changed { tenant, result, outcome, before }
+            Done::Changed { epoch, tenant, result, outcome, before }
         });
     }
 
-    fn save(&mut self, draft: EventDraft) {
+    fn save_unavailable(&mut self, request: Option<String>) {
+        if let Some(request) = request {
+            self.save_result = Some(SaveResult { request, saved: false });
+            self.say(lang::fill(lang::t().not_saved, lang::error(&ApiError::NotFound).as_str()));
+        }
+    }
+
+    fn save(&mut self, draft: EventDraft, request: Option<String>) {
         let t = lang::t();
         let mut event = json!({
             "title": draft.title,
@@ -824,11 +914,14 @@ impl Core {
         }
         let mut input = json!({ "calendar": draft.calendar, "event": event, "timeZone": draft.time_zone });
         let Some(key) = &draft.key else {
-            self.change(&draft.workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen: None }, None);
+            self.change(&draft.workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen: None, request }, None);
             return;
         };
-        let Some((workspace, inner)) = split_key(key) else { return };
-        let Some(o) = self.space(workspace).and_then(|s| s.occurrence(inner)).cloned() else { return };
+        let occurrence = split_key(key).and_then(|(workspace, inner)| Some((workspace, self.space(workspace)?.occurrence(inner)?.clone())));
+        let Some((workspace, o)) = occurrence else {
+            self.save_unavailable(request);
+            return;
+        };
         input["calendar"] = json!(o.calendar);
         input["uid"] = json!(o.uid);
         input["etag"] = json!(o.etag);
@@ -836,7 +929,7 @@ impl Core {
         if !o.editable {
             // Only the organizer changes an invitation; the person keeps their own reminders.
             input["event"] = json!({ "reminders": draft.reminders.clone().unwrap_or_default() });
-            self.change(workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen: Some(key.clone()) }, undo_of);
+            self.change(workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen: Some(key.clone()), request }, undo_of);
             return;
         }
         if o.recurring {
@@ -852,7 +945,7 @@ impl Core {
         } else {
             Some(key.clone())
         };
-        self.change(workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen }, undo_of);
+        self.change(workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen, request }, undo_of);
     }
 
     /// Deletes an event, or of a series some occurrences. For an invitation it declines; that
@@ -881,7 +974,7 @@ impl Core {
             input["recurrenceId"] = json!(rid);
         }
         let undo_of = o.editable.then(|| (o.calendar.clone(), o.uid.clone()));
-        self.change(&workspace, "remove", input, Outcome { ok: t.removed, failed: t.not_removed, reopen: None }, undo_of);
+        self.change(&workspace, "remove", input, Outcome { ok: t.removed, failed: t.not_removed, reopen: None, request: None }, undo_of);
     }
 
     /// Puts the event of the last change back as it was.
@@ -890,7 +983,7 @@ impl Core {
         let Some(before) = self.undo.take() else { return };
         let reopen = self.open.as_ref().filter(|o| o.occurrence.uid == before.uid).map(|o| o.key.clone());
         let input = json!({ "calendar": before.calendar, "uid": before.uid, "ics": before.ics });
-        self.change(&before.tenant, "restore", input, Outcome { ok: t.undone, failed: t.not_undone, reopen }, None);
+        self.change(&before.tenant, "restore", input, Outcome { ok: t.undone, failed: t.not_undone, reopen, request: None }, None);
     }
 
     /// Gets the person into the event's video meeting (an invited colleague is let in first)
@@ -951,12 +1044,13 @@ impl Core {
         }
         self.dirty |= EVENTS | EVENT;
         let input = json!({ "calendar": o.calendar, "uid": o.uid, "answer": answer });
-        self.change(&workspace, "respond", input, Outcome { ok: t.answered, failed: t.not_answered, reopen: None }, None);
+        self.change(&workspace, "respond", input, Outcome { ok: t.answered, failed: t.not_answered, reopen: None, request: None }, None);
     }
 
-    fn suggest(&mut self, workspace: String, query: String) {
+    fn suggest(&mut self, workspace: String, query: String, request: Option<String>) {
         let Some(backend) = self.space(&workspace).map(|s| Arc::clone(&s.backend)) else { return };
-        self.asked = query.clone();
+        self.asked += 1;
+        let asked = self.asked;
         self.job("suggest", move || {
             let items = backend
                 .read("suggest", &json!({ "query": query }))
@@ -964,7 +1058,7 @@ impl Core {
                 .and_then(|v| serde_json::from_value::<Suggestions>(v).ok())
                 .map(|s| s.items.into_iter().map(|i| SuggestionView { name: i.name, address: i.address }).collect())
                 .unwrap_or_default();
-            Done::Suggested(query, items)
+            Done::Suggested(asked, request, items)
         });
     }
 
@@ -980,11 +1074,12 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             },
-            Done::Workspaces(result) => match result {
+            Done::Workspaces(result) if self.phase == Phase::Ready => match result {
                 Ok(list) => self.adopt(list),
                 Err(ApiError::Unauthorized) => self.check_signed_in(),
                 Err(e) => log::info!("workspaces not refreshed: {e}"),
             },
+            Done::Workspaces(_) => {}
             Done::Overview(tenant, result) => self.overview_done(&tenant, result),
             Done::Events { tenant, generation, result } => self.events_done(&tenant, generation, result),
             Done::Detail { key, result } => {
@@ -1000,7 +1095,19 @@ impl Core {
                     self.dirty |= EVENT;
                 }
             }
-            Done::Changed { tenant, result, outcome, before } => {
+            Done::Changed { epoch, tenant, result, outcome, before } => {
+                if epoch != self.account_epoch.load(Ordering::Relaxed) {
+                    return;
+                }
+                if let Some(request) = outcome.request {
+                    let uncertain = matches!(&result, Err(ApiError::Network(_) | ApiError::Status(408 | 429 | 500..=599, _)))
+                        || matches!(&result, Err(ApiError::Status(409, message)) if message == "This call is still running");
+                    if !uncertain && self.save_attempt.as_ref().is_some_and(|attempt| attempt.request == request) {
+                        self.save_attempt = None;
+                    }
+                    self.save_result = Some(SaveResult { request, saved: result.is_ok() });
+                    self.dirty |= NOTICE;
+                }
                 match result {
                     Ok(_) => {
                         self.undo = before;
@@ -1015,9 +1122,10 @@ impl Core {
                     self.detail(&key);
                 }
             }
-            Done::Busy(asked, items) => {
+            Done::Busy(asked, request, items) => {
                 if asked == self.busy_asked {
                     self.availability = items;
+                    self.availability_request = request;
                     self.dirty |= AVAILABILITY;
                 }
             }
@@ -1036,21 +1144,29 @@ impl Core {
                 }
                 self.overview(&tenant);
             }
-            Done::Suggested(query, items) => {
-                if query != self.asked {
+            Done::Suggested(asked, request, items) => {
+                if asked != self.asked {
                     return;
                 }
                 self.suggestions = items;
+                self.suggestion_request = request;
                 self.dirty |= SUGGESTIONS;
             }
-            Done::Pushed { tenant, uid, start, result } => {
+            Done::Pushed { epoch, tenant, calendar, uid, start, result } => {
+                if epoch != self.account_epoch.load(Ordering::Relaxed) {
+                    return;
+                }
                 let Ok(page) = result else { return };
-                let Some(found) = page.items.into_iter().find(|e| e.uid == uid && time::seconds(&e.start) == start) else { return };
+                let Some(found) = page.items.into_iter().find(|e| e.calendar == calendar && e.uid == uid && time::seconds(&e.start) == start) else {
+                    return;
+                };
                 let key = row_key(&tenant, &found.key);
                 if let Some(space) = self.space_mut(&tenant) {
                     space.extra.retain(|e| e.key != found.key);
                     space.extra.push(found);
                 }
+                self.jump = Some(start);
+                self.dirty |= JUMP;
                 self.open(&key);
             }
         }
@@ -1151,10 +1267,14 @@ impl Core {
             }
             if dirty & NOTICE != 0 {
                 views.notice = self.notice.take();
+                if self.save_result.is_some() {
+                    views.save_result = self.save_result.take();
+                }
                 topics.push(Topic::Notice);
             }
             if dirty & SUGGESTIONS != 0 {
                 views.suggestions = self.suggestions.clone();
+                views.suggestion_request = self.suggestion_request.clone();
                 topics.push(Topic::Suggestions);
             }
             if dirty & JUMP != 0 {
@@ -1163,6 +1283,7 @@ impl Core {
             }
             if dirty & AVAILABILITY != 0 {
                 views.availability = self.availability.clone();
+                views.availability_request = self.availability_request.clone();
                 topics.push(Topic::Availability);
             }
             if dirty & MEETING != 0 {

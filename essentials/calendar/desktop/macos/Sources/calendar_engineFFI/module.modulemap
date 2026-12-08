@@ -1,0 +1,5 @@
+module calendar_engineFFI {
+    header "calendar_engineFFI.h"
+    link "calendar_engine"
+    export *
+}

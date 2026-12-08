@@ -1,9 +1,10 @@
-//! OpenCal's engine for the iPhone and iPad app and the Mac program (`../../desktop`): the
-//! account shared by every OpenBase.one app on the device, the calendars of every workspace the
-//! person belongs to, their events in one view, and the local cache. The apps (SwiftUI) call the
-//! same [`Engine`] through UniFFI and only draw what it computed.
+//! Calendar's engine for the iPhone and iPad app, the Android app (`../../android`) and the Mac
+//! program (`../../desktop`): the account shared by every OpenBase.one app on the device, the
+//! calendars of every workspace the person belongs to, their events in one view, and the local
+//! cache. The apps (SwiftUI, Jetpack Compose) call the same [`Engine`] through UniFFI and only
+//! draw what it computed.
 //!
-//! The engine talks to OpenCal in each workspace exactly as its screens in the browser do (its
+//! The engine talks to Calendar in each workspace exactly as its screens in the browser do (its
 //! actions and its collections), as the person: what they may not read never reaches the phone.
 //! Only the phone joins the calendars of the workspaces into one view. With [`Config::demo`] it
 //! runs on sample calendars instead, for previews and screenshots.
@@ -20,6 +21,7 @@ mod core;
 mod demo;
 mod lang;
 mod model;
+mod secrets;
 mod store;
 mod time;
 pub mod view;
@@ -31,9 +33,10 @@ use openbase_desktop::signin;
 use serde_json::{Value, json};
 
 use crate::core::{Command, Input, Shared};
+pub use crate::secrets::{SecretRead, SecretStore, use_secret_store};
 use crate::view::{
-    AccountView, AvailabilityView, CalendarView, CalendarsView, EventDraft, EventView, EventsView, MeetingHandoff, NoticeView, Phase, PrefsPatch,
-    PrefsView, Scope, SuggestionView, WeekStart,
+    AccountView, AvailabilityView, CalendarView, CalendarsView, EventDraft, EventView, EventsView, GuestAvailability, GuestSuggestions,
+    MeetingHandoff, NoticeView, Phase, PrefsPatch, PrefsView, SaveResult, Scope, SuggestionView, WeekStart,
 };
 
 uniffi::setup_scaffolding!();
@@ -118,7 +121,7 @@ impl Engine {
     }
 
     /// The sign-in page for the system's sign-in sheet, coming back to `redirect` (the app's own
-    /// scheme, e.g. `openbase://opencal/signed-in`). None for the sample calendars.
+    /// scheme, e.g. `openbase://calendar/signed-in`). None for the sample calendars.
     pub fn sign_in_url(&self, redirect: String) -> Option<String> {
         let origin = self.origin.as_ref()?;
         let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
@@ -150,7 +153,12 @@ impl Engine {
 
     /// Signs out of OpenBase.one on this phone, in every OpenBase.one app.
     pub fn sign_out(&self) {
-        self.send(Command::SignOut);
+        self.send(Command::SignOut(Vec::new()));
+    }
+
+    /// Signs out and removes this Android app's notification registrations.
+    pub fn sign_out_android(&self, installations: Vec<String>) {
+        self.send(Command::SignOut(installations));
     }
 
     /// The app came back to the front: the engine reads the account and the events again.
@@ -162,22 +170,16 @@ impl Engine {
         self.send(Command::Listen(listener));
     }
 
-    /// Registers the device for push in every workspace of the account, now and as they come.
+    /// Registers the device for push through Apple in every workspace of the account, now and as
+    /// they come.
     pub fn register_push(&self, device: PushDevice) {
-        let mut body: Value = json!({
-            "installation": device.installation,
-            "kind": "apns",
-            "platform": "ios",
-            "permission": if device.token.is_some() { "granted" } else { "denied" },
-            "topic": device.topic,
-            "sandbox": device.sandbox,
-            "app": backend::SLUG,
-            "label": device.label,
-        });
-        if let Some(token) = device.token {
-            body["token"] = json!(token);
-        }
-        self.send(Command::RegisterPush(body));
+        self.send(Command::RegisterPush(push_body(device, "apns", "ios")));
+    }
+
+    /// Registers an Android device for push through Firebase, as `register_push` does: `token`
+    /// is the registration token, `topic` the app's package name, `sandbox` off.
+    pub fn register_android_push(&self, device: PushDevice) {
+        self.send(Command::RegisterPush(push_body(device, "fcm", "android")));
     }
 
     pub fn account(&self) -> AccountView {
@@ -246,7 +248,17 @@ impl Engine {
     /// Asks when guests are busy between two times (seconds since 1970), in the workspace of the
     /// calendar; the answer comes as `availability`. No addresses clears it.
     pub fn free_busy(&self, workspace: String, addresses: Vec<String>, from: i64, to: i64) {
-        self.send(Command::FreeBusy(workspace, addresses, from, to));
+        self.send(Command::FreeBusy(workspace, addresses, from, to, None));
+    }
+
+    /// Associates the returned availability with the window the editor requested.
+    pub fn free_busy_for(&self, request: String, workspace: String, addresses: Vec<String>, from: i64, to: i64) {
+        self.send(Command::FreeBusy(workspace, addresses, from, to, Some(request)));
+    }
+
+    pub fn guest_availability(&self) -> Option<GuestAvailability> {
+        let views = self.shared.views();
+        Some(GuestAvailability { request: views.availability_request.clone()?, items: views.availability.clone() })
     }
 
     pub fn availability(&self) -> Vec<AvailabilityView> {
@@ -306,7 +318,16 @@ impl Engine {
 
     /// Creates an event or changes one; guests are invited and told about changes.
     pub fn save(&self, draft: EventDraft) {
-        self.send(Command::Save(Box::new(draft)));
+        self.send(Command::Save(Box::new(draft), None));
+    }
+
+    /// Reports completion and associates retries of this save with `request`.
+    pub fn save_with_result(&self, request: String, draft: EventDraft) {
+        self.send(Command::Save(Box::new(draft), Some(request)));
+    }
+
+    pub fn take_save_result(&self) -> Option<SaveResult> {
+        self.shared.views().save_result.take()
     }
 
     /// Deletes an event, or of a series this occurrence or the following ones.
@@ -321,7 +342,17 @@ impl Engine {
 
     /// People of the workspace to invite, for what is being typed.
     pub fn suggest(&self, workspace: String, query: String) {
-        self.send(Command::Suggest(workspace, query));
+        self.send(Command::Suggest(workspace, query, None));
+    }
+
+    /// Associates the returned suggestions with the editor's current search.
+    pub fn suggest_for(&self, request: String, workspace: String, query: String) {
+        self.send(Command::Suggest(workspace, query, Some(request)));
+    }
+
+    pub fn guest_suggestions(&self) -> Option<GuestSuggestions> {
+        let views = self.shared.views();
+        Some(GuestSuggestions { request: views.suggestion_request.clone()?, items: views.suggestions.clone() })
     }
 
     pub fn suggestions(&self) -> Vec<SuggestionView> {
@@ -332,6 +363,23 @@ impl Engine {
     pub fn open_push(&self, workspace: String, path: String) {
         self.send(Command::OpenPush(workspace, path));
     }
+}
+
+fn push_body(device: PushDevice, kind: &str, platform: &str) -> Value {
+    let mut body: Value = json!({
+        "installation": device.installation,
+        "kind": kind,
+        "platform": platform,
+        "permission": if device.token.is_some() { "granted" } else { "denied" },
+        "topic": device.topic,
+        "sandbox": device.sandbox,
+        "app": backend::SLUG,
+        "label": device.label,
+    });
+    if let Some(token) = device.token {
+        body["token"] = json!(token);
+    }
+    body
 }
 
 /// The language of the engine's own words, as the app's screens resolved it. Set it before

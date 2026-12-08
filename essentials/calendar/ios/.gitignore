@@ -1,7 +1,7 @@
 # build.sh generates these: the engine as an XCFramework with its Swift bindings and licenses,
 # and the Xcode project from project.yml.
 Built/
-OpenCal.xcodeproj/
-OpenCal/Info.plist
-OpenCal/OpenCal.entitlements
+Calendar.xcodeproj/
+Calendar/Info.plist
+Calendar/Calendar.entitlements
 build/

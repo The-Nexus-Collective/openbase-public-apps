@@ -1,4 +1,4 @@
-//! Where one workspace's OpenCal answers from: the app's routes on the server as the person, or
+//! Where one workspace's Calendar answers from: the app's routes on the server as the person, or
 //! the sample calendars of [`crate::demo`] for previews and screenshots without a server.
 
 use std::sync::Arc;
@@ -23,7 +23,7 @@ pub trait Backend: Send + Sync {
     fn update(&self, collection: &str, id: &str, patch: &Value) -> Result<Value>;
     /// The person's id in the workspace, for the records they own.
     fn me(&self) -> Result<String>;
-    /// This phone receives the person's OpenCal notifications in the workspace.
+    /// This phone receives the person's Calendar notifications in the workspace.
     fn register_device(&self, device: &Value) -> Result<()>;
 }
 

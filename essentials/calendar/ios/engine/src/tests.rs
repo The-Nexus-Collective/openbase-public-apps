@@ -243,6 +243,44 @@ fn a_calendar_takes_a_colour() {
 }
 
 #[test]
+fn editor_receives_the_matching_result_for_a_saved_or_unavailable_event() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    let mut result = None;
+    let draft = draft_of(&engine, "Calendar save check");
+    engine.save_with_result("android-test-save".into(), draft.clone());
+    until("the successful save", || {
+        result = engine.take_save_result();
+        result.is_some()
+    });
+    let outcome = result.take().unwrap();
+    assert_eq!(outcome.request, "android-test-save");
+    assert!(outcome.saved);
+
+    engine.save_with_result("android-test-missing".into(), EventDraft { key: Some("acme#removed".into()), ..draft });
+    until("the failed save", || {
+        result = engine.take_save_result();
+        result.is_some()
+    });
+    let outcome = result.unwrap();
+    assert_eq!(outcome.request, "android-test-missing");
+    assert!(!outcome.saved);
+}
+
+#[test]
+fn editor_lookups_keep_the_request_that_produced_the_result() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    let start = engine.events().from;
+    engine.free_busy_for("short-window".into(), "acme".into(), vec!["jonas@acme.example".into()], start, start + 86_400);
+    engine.free_busy_for("long-window".into(), "acme".into(), vec!["jonas@acme.example".into()], start, start + 3 * 86_400);
+    until("the longer availability window", || engine.guest_availability().is_some_and(|r| r.request == "long-window" && r.items.len() == 1));
+    engine.suggest_for("first".into(), "acme".into(), "an".into());
+    engine.suggest_for("latest".into(), "acme".into(), "jon".into());
+    until("the latest guest search", || engine.guest_suggestions().is_some_and(|r| r.request == "latest"));
+}
+
+#[test]
 fn guests_are_saved_with_their_role_and_their_busy_times_come() {
     let engine = demo();
     until("the events", || engine.events().items.len() == 13);

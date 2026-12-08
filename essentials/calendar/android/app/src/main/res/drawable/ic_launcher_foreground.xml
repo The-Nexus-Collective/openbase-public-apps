@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The store icon (../../../../brand/icon.svg), inside the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:scaleX="0.62" android:scaleY="0.62" android:translateX="194.6" android:translateY="194.6">
+        <path android:pathData="M274,242h476a72,72 0,0 1,72,72v436a72,72 0,0 1,-72,72h-476a72,72 0,0 1,-72,-72v-436a72,72 0,0 1,72,-72z" android:strokeColor="#2563eb" android:strokeWidth="44" />
+        <path android:pathData="M224,400h576" android:strokeColor="#2563eb" android:strokeWidth="44" />
+        <path android:pathData="M362,182v120M662,182v120" android:strokeColor="#2563eb" android:strokeWidth="44" android:strokeLineCap="round" />
+        <path android:pathData="M336,482h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#93b4f5" />
+        <path android:pathData="M486,482h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#93b4f5" />
+        <path android:pathData="M336,622h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#93b4f5" />
+        <path android:pathData="M486,622h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#93b4f5" />
+        <path android:pathData="M636,622h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#93b4f5" />
+        <path android:pathData="M636,482h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#2563eb" />
+    </group>
+</vector>

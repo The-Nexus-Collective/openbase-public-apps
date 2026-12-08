@@ -14,7 +14,7 @@ pub enum Phase {
 pub enum SpaceState {
     Loading,
     Ready,
-    /// OpenCal is not installed there, or the person may not use it.
+    /// Calendar is not installed there, or the person may not use it.
     Unavailable,
     /// The last load failed; what was kept still shows.
     Failed,
@@ -338,4 +338,22 @@ pub struct MeetingHandoff {
 pub struct SuggestionView {
     pub name: String,
     pub address: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GuestSuggestions {
+    pub request: String,
+    pub items: Vec<SuggestionView>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GuestAvailability {
+    pub request: String,
+    pub items: Vec<AvailabilityView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SaveResult {
+    pub request: String,
+    pub saved: bool,
 }

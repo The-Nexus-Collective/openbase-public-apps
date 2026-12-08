@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Builds OpenCal for the Mac and writes its one package into <out-dir>, as OpenBase.one's desktop
+# Builds Calendar for the Mac and writes its one package into <out-dir>, as OpenBase.one's desktop
 # build machines call it (openbase_guide("desktop")):
 #
 #   desktop/build.sh macos-universal <out-dir>
 #
 # The Mac app draws in SwiftUI (macos/) on the Rust engine it shares with the iPhone and iPad app
 # (../ios/engine, exposed through UniFFI); the event, the editor and the settings are the iPhone
-# app's own views (macos/Sources/OpenCal/Shared links to ../ios/OpenCal/Shared). There is no
-# Windows program: the launcher offers OpenCal there, and on Linux, in its own window.
+# app's own views (macos/Sources/Calendar/Shared links to ../ios/Calendar/Shared). There is no
+# Windows program: the launcher offers Calendar there, and on Linux, in its own window.
 #
 # The machine sets OPENBASE_DESKTOP_*; without them (a build by hand in the OpenBase.one repository)
-# the names default to OpenCal's and the version to 0.0.0, which never asks for updates.
+# the names default to Calendar's and the version to 0.0.0, which never asks for updates.
 #
 # Needs: cargo, python3 (or $PYTHON), Xcode 16 (swift, lipo, hdiutil, iconutil, sips) and both
 # Rust targets (aarch64-apple-darwin, x86_64-apple-darwin).
@@ -29,14 +29,14 @@ export OPENBASE_DESKTOP_SDK="$sdk"
 target="${1:?target}"
 mkdir -p "${2:?out-dir}"
 out="$(cd "$2" && pwd)"
-stem="${OPENBASE_DESKTOP_STEM:-opencal}"
-name="${OPENBASE_DESKTOP_NAME:-OpenCal}"
+stem="${OPENBASE_DESKTOP_STEM:-calendar}"
+name="${OPENBASE_DESKTOP_NAME:-Calendar}"
 version="${OPENBASE_DESKTOP_VERSION:-0.0.0}"
-bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.opencal}"
+bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.calendar}"
 base="$stem-$version-$target"
 
 if [ "$target" != macos-universal ]; then
-  echo "OpenCal has a program for macos-universal only, not $target" >&2
+  echo "Calendar has a program for macos-universal only, not $target" >&2
   exit 2
 fi
 
@@ -55,16 +55,16 @@ done
 # Only the static library in this folder, so the app links it in and ships no dylib.
 universal="$bin/universal"
 mkdir -p "$universal"
-lipo -create -output "$universal/libopencal_engine.a" \
-  "$bin/aarch64-apple-darwin/release/libopencal_engine.a" "$bin/x86_64-apple-darwin/release/libopencal_engine.a"
+lipo -create -output "$universal/libcalendar_engine.a" \
+  "$bin/aarch64-apple-darwin/release/libcalendar_engine.a" "$bin/x86_64-apple-darwin/release/libcalendar_engine.a"
 generated="$(mktemp -d)"
 (cd "$engine" && cargo run --release --features bindgen --bin uniffi-bindgen -- generate \
-  --library "$bin/aarch64-apple-darwin/release/libopencal_engine.dylib" --language swift --out-dir "$generated")
-mkdir -p "$macos/Sources/OpenCal/Engine"
-cp "$generated/opencal_engineFFI.h" "$macos/Sources/opencal_engineFFI/"
-cp "$generated/opencal_engine.swift" "$macos/Sources/OpenCal/Engine/"
-OPENCAL_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$macos"
-product="$(OPENCAL_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$macos" --show-bin-path)/OpenCal"
+  --library "$bin/aarch64-apple-darwin/release/libcalendar_engine.dylib" --language swift --out-dir "$generated")
+mkdir -p "$macos/Sources/Calendar/Engine"
+cp "$generated/calendar_engineFFI.h" "$macos/Sources/calendar_engineFFI/"
+cp "$generated/calendar_engine.swift" "$macos/Sources/Calendar/Engine/"
+CALENDAR_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$macos"
+product="$(CALENDAR_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$macos" --show-bin-path)/Calendar"
 
 app="$stage/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -72,7 +72,7 @@ cp "$product" "$app/Contents/MacOS/$name"
 sed -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" -e "s/@BUILD_SHA@/$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo local)/g" \
   "$here/packaging/macos/Info.plist.in" >"$app/Contents/Info.plist"
 # The icon is the iPhone app's, at every size the Mac asks for.
-icon="$ios/OpenCal/Assets.xcassets/AppIcon.appiconset/icon.png"
+icon="$ios/Calendar/Assets.xcassets/AppIcon.appiconset/icon.png"
 iconset="$(mktemp -d)/$name.iconset"
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do
@@ -80,13 +80,14 @@ for size in 16 32 128 256 512; do
   sips -z $((size * 2)) $((size * 2)) "$icon" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns -o "$app/Contents/Resources/$name.icns" "$iconset"
-# The words are the iPhone app's: one table per language for both.
+# The words are the iPhone app's, its name in each language too: one table per language for both.
 for lang in en de pl nb; do
   mkdir -p "$app/Contents/Resources/$lang.lproj"
-  cp "$ios/OpenCal/Resources/$lang.lproj/Localizable.strings" "$app/Contents/Resources/$lang.lproj/"
+  cp "$ios/Calendar/Resources/$lang.lproj/Localizable.strings" "$ios/Calendar/Resources/$lang.lproj/InfoPlist.strings" \
+    "$app/Contents/Resources/$lang.lproj/"
 done
 cp "$here/LICENSE-MIT" "$here/LICENSE-APACHE" "$app/Contents/Resources/"
-"${PYTHON:-python3}" "$sdk/third-party.py" "$engine" opencal-engine aarch64-apple-darwin >"$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
+"${PYTHON:-python3}" "$sdk/third-party.py" "$engine" calendar-engine aarch64-apple-darwin >"$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
 if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
   codesign --force --options runtime --timestamp --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$app"
   codesign --verify --strict --verbose=2 "$app"

@@ -272,7 +272,7 @@ impl Engine {
         self.send(Command::OpenPush(workspace, path));
     }
 
-    /// Opens the call of a meeting another app holds (OpenCal's video meetings), from an
+    /// Opens the call of a meeting another app holds (Calendar's video meetings), from an
     /// `openmeet://meeting?…` link: before the sign-in it waits for the workspaces.
     pub fn open_link(&self, url: String) {
         self.send(Command::OpenLink(url));

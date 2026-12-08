@@ -1,4 +1,4 @@
-//! Sample calendars of two workspaces, answered like OpenCal's actions, for previews,
+//! Sample calendars of two workspaces, answered like Calendar's actions, for previews,
 //! screenshots and tests without a server. Times are around today.
 
 use std::collections::BTreeMap;

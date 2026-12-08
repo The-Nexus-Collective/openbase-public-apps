@@ -1,4 +1,4 @@
-//! OpenCal's answers as its actions send them (`essentials/calendar/shared/calendar.ts`).
+//! Calendar's answers as its actions send them (`essentials/calendar/shared/calendar.ts`).
 
 use serde::{Deserialize, Serialize};
 
@@ -90,7 +90,7 @@ pub struct Occurrence {
     pub call: Option<String>,
 }
 
-/// The label OpenCal gives the conference of the video meeting it created for an event.
+/// The label Calendar gives the conference of the video meeting it created for an event.
 pub const VIDEO_LABEL: &str = "Video-Meeting";
 
 impl Occurrence {

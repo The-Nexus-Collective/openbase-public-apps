@@ -1,3 +1,3 @@
 .build/
-Sources/opencal_engineFFI/opencal_engineFFI.h
-Sources/OpenCal/Engine/
+Sources/calendar_engineFFI/calendar_engineFFI.h
+Sources/Calendar/Engine/

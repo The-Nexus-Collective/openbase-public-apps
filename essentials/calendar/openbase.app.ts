@@ -48,12 +48,12 @@ export const calls = defineCollection({
 })
 
 export default defineApp({
-  name: 'OpenCal',
+  name: 'Calendar',
   description: 'Your calendars and those of your team: plan, invite, answer, meet',
   icon: 'calendar',
   color: 'blue',
   category: 'communication',
-  desktop: { name: 'OpenCal', program: true, targets: ['macos-universal'] },
+  desktop: { name: 'Calendar', program: true, targets: ['macos-universal'] },
   services: ['calendars', 'contacts', 'meetings'],
   collections: { prefs, calendarPrefs, calls },
 })

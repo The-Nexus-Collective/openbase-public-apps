@@ -103,7 +103,7 @@ struct Sidebar: View {
     }
 }
 
-/// You at the foot of the sidebar, as in OpenTeams and OpenCal. Its menu holds the settings and
+/// You at the foot of the sidebar, as in OpenTeams and Calendar. Its menu holds the settings and
 /// signing out.
 struct AccountButton: View {
     @Environment(AppModel.self) private var model

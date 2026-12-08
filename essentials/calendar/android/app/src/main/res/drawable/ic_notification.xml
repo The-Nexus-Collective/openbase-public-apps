@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The store icon's calendar in one colour, for the status bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <path android:pathData="M274,242h476a72,72 0,0 1,72,72v436a72,72 0,0 1,-72,72h-476a72,72 0,0 1,-72,-72v-436a72,72 0,0 1,72,-72z" android:strokeColor="#ffffff" android:strokeWidth="64" />
+    <path android:pathData="M224,400h576" android:strokeColor="#ffffff" android:strokeWidth="64" />
+    <path android:pathData="M362,182v120M662,182v120" android:strokeColor="#ffffff" android:strokeWidth="64" android:strokeLineCap="round" />
+    <path android:pathData="M336,482h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#ffffff" />
+    <path android:pathData="M486,482h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#ffffff" />
+    <path android:pathData="M336,622h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#ffffff" />
+    <path android:pathData="M486,622h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#ffffff" />
+    <path android:pathData="M636,622h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#ffffff" />
+    <path android:pathData="M636,482h52a22,22 0,0 1,22,22v36a22,22 0,0 1,-22,22h-52a22,22 0,0 1,-22,-22v-36a22,22 0,0 1,22,-22z" android:fillColor="#ffffff" />
+</vector>

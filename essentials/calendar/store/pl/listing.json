@@ -1,6 +1,6 @@
 {
-  "name": "OpenCal",
+  "name": "Kalendarz",
   "subtitle": "Twoje kalendarze i kalendarze zespołu",
   "description": "Przeglądaj swoje kalendarze i kalendarze kont współdzielonych jako dzień, trzy dni, tydzień, miesiąc lub harmonogram. Planuj wydarzenia z powtarzaniem, gośćmi, przypomnieniami i spotkaniem wideo, odpowiadaj na zaproszenia, znajduj wolne terminy współpracowników i przesuwaj wydarzenia przeciąganiem. Kalendarze obsługują CalDAV, więc telefon i programy widzą to samo.",
-  "releaseNotes": "OpenCal jako aplikacja eksperymentalna: widoki kalendarza, planowanie z gośćmi i spotkaniami wideo, zaproszenia i wolne terminy."
+  "releaseNotes": "Kalendarz jako aplikacja eksperymentalna: widoki kalendarza, planowanie z gośćmi i spotkaniami wideo, zaproszenia i wolne terminy."
 }

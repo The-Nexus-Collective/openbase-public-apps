@@ -1,0 +1,4 @@
+# Kotlin's AutoCloseable has a close() of its own, which frees the engine: on Android the engine's
+# close (of the open event) is close_event.
+[bindings.kotlin.rename]
+"Engine.close" = "close_event"

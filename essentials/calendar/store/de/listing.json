@@ -1,6 +1,6 @@
 {
-  "name": "OpenCal",
+  "name": "Kalender",
   "subtitle": "Deine Kalender und die deines Teams",
   "description": "Sieh deine eigenen Kalender und die geteilter Konten als Tag, drei Tage, Woche, Monat oder Terminliste. Plane Termine mit Wiederholung, Gästen, Erinnerungen und Videomeeting, beantworte Einladungen, finde freie Zeiten von Kollegen und verschiebe Termine per Ziehen. Die Kalender sprechen CalDAV, Handy und Kalenderprogramme zeigen dasselbe.",
-  "releaseNotes": "OpenCal als experimentelle App: Kalenderansichten, Planen mit Gästen und Videomeetings, Einladungen und freie Zeiten."
+  "releaseNotes": "Kalender als experimentelle App: Kalenderansichten, Planen mit Gästen und Videomeetings, Einladungen und freie Zeiten."
 }

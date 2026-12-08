@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// You and the shown workspaces at the foot of the sidebar, as in OpenTeams and OpenCal. Its
+/// You and the shown workspaces at the foot of the sidebar, as in OpenTeams and Calendar. Its
 /// system menu picks every workspace together or one alone, names the workspaces that cannot be
 /// reached, and holds signing out.
 struct AccountButton: View {
