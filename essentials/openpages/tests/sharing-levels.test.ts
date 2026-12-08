@@ -26,19 +26,20 @@ const at = prepared(async () => {
 const titles = (q: Queried) => q.rows.map((r) => r.title).sort()
 
 describe('Can create on a database', () => {
-  it('[S908] lets a person who can create add rows and see only the rows they added', async () => {
-    const [mine, theirs] = await Promise.all([employee.action<Queried>('queryView', { database: at.db }), colleague.action<Queried>('queryView', { database: at.db })])
+  it('[S908] lets a person who can create add rows and see only the rows they added, and refuses rows from someone who may only view the database, who sees none of them', async () => {
+    const [mine, theirs, other, viewed] = await Promise.all([
+      employee.action<Queried>('queryView', { database: at.db }),
+      colleague.action<Queried>('queryView', { database: at.db }),
+      employee.collection('pages').get(at.bo),
+      member.action<Queried>('queryView', { database: at.db }),
+      expect(member.action('addRow', { database: at.db, title: 'Lunch' })).rejects.toMatchObject({ status: 403 }),
+    ])
     expect(mine.database).toMatchObject({ writable: false, adds: true })
     expect(titles(mine)).toEqual(['Taxi to the fair'])
     expect(titles(theirs)).toEqual(['Hotel in Lyon'])
-    expect(await employee.collection('pages').get(at.bo)).toBeNull()
-    await employee.action('renamePage', { id: at.ana, title: 'Taxi to the trade fair' })
-    expect((await employee.collection('pages').get(at.ana))?.title).toBe('Taxi to the trade fair')
-  })
-
-  it('[S908] refuses rows from someone who may only view the database, who sees none of them', async () => {
-    await expect(member.action('addRow', { database: at.db, title: 'Lunch' })).rejects.toMatchObject({ status: 403 })
-    expect((await member.action<Queried>('queryView', { database: at.db })).rows).toEqual([])
+    expect(other).toBeNull()
+    expect(viewed.rows).toEqual([])
+    expect(await employee.action('renamePage', { id: at.ana, title: 'Taxi to the trade fair' })).toMatchObject({ title: 'Taxi to the trade fair' })
   })
 
   it('[S905] shows the database writers every row', async () => {

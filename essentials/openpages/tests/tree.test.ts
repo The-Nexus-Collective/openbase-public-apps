@@ -17,7 +17,7 @@ beforeAll(async () => {
 })
 
 describe('spaces and the page tree', () => {
-  it('[S40] puts a new page inside a space, where everyone who may change the space reads and changes it', async () => {
+  it('[S40] [S58] puts a new page inside a space, where everyone who may change the space reads and changes it, and renames it keeping its slug, with the earlier title in the history', async () => {
     expect(entered.company).toBeTruthy()
     const page = await employee.action<Made>('createPage', { parent: entered.company, title: 'Onboarding Checklist' })
     expect(page).toMatchObject({ slug: 'onboarding-checklist', parent: entered.company, kind: 'page' })
@@ -29,6 +29,11 @@ describe('spaces and the page tree', () => {
     const [changed, below] = await Promise.all([employee.collection('pages').get(page.id), colleague.action<Made>('createPage', { parent: page.id, title: 'Badge Office Hours' })])
     expect(changed?.body).toContain('front desk')
     expect(below.parent).toBe(page.id)
+
+    const renamed = await employee.action<Made>('renamePage', { id: page.id, title: 'Onboarding' })
+    expect(renamed).toMatchObject({ title: 'Onboarding', slug: page.slug })
+    const [revisions] = await Promise.all([revisionsOf(page.id), expect(employee.action('renamePage', { id: page.id, title: '   ' })).rejects.toMatchObject({ status: 422 })])
+    expect(revisions.at(-1)).toMatchObject({ kind: 'manual_edit', title: 'Onboarding Checklist' })
   })
 
   it('[S41] refuses a new page from someone who may only view the place', async () => {
@@ -42,33 +47,30 @@ describe('spaces and the page tree', () => {
     expect(seen?.title).toBe('Staff Handbook')
   })
 
-  it('[S42] lets an admin create a space and say what everyone may do in it', async () => {
-    const space = await client.action<Made>('createSpace', { title: 'Projects Open', access: 'edit' })
-    const page = await member.action<Made>('createPage', { parent: space.id, title: 'Warehouse Move' })
-    const [seen, view] = await Promise.all([colleague.collection('pages').get(page.id), client.action<{ sharing: Sharing }>('pageView', { id: space.id })])
-    expect(seen?.title).toBe('Warehouse Move')
-    expect(view.sharing).toMatchObject({ everyone: 'edit', private: false, adminManaged: true })
-  })
-
-  it('[S43] refuses a space, or a change of what everyone may do in one, from someone who is no admin', async () => {
+  it('[S42] [S43] [S44] [S55] lets an admin create a space and say what everyone may do in it, refuses that from someone who is no admin, and closes it to everyone but the people named while admins still reach it', async () => {
     const [space] = await Promise.all([
       client.action<Made>('createSpace', { title: 'Projects Open', access: 'edit' }),
       expect(employee.action('createSpace', { title: 'Shadow Space', access: 'edit' })).rejects.toMatchObject({ status: 403 }),
       expect(client.action('setSpaceAccess', { id: entered.own, access: 'view' })).rejects.toMatchObject({ status: 404 }),
     ])
-    await Promise.all([
+    const [page] = await Promise.all([
+      member.action<Made>('createPage', { parent: space.id, title: 'Warehouse Move' }),
+      client.action('sharePage', { id: space.id, editors: [people.colleague.id] }),
       expect(employee.action('setSpaceAccess', { id: space.id, access: 'none' })).rejects.toMatchObject({ status: 403 }),
       expect(employee.action('renamePage', { id: space.id, title: 'Ours' })).rejects.toMatchObject({ status: 403 }),
       expect(employee.action('sharePage', { id: space.id, editors: [people.employee.id] })).rejects.toMatchObject({ status: 403 }),
       expect(employee.action('archivePage', { id: space.id })).rejects.toMatchObject({ status: 403 }),
       expect(employee.action('editPage', { id: space.id, title: 'Ours', body: 'Taken over.' })).rejects.toMatchObject({ status: 403 }),
     ])
-    expect((await client.collection('pages').get(space.id))?.title).toBe('Projects Open')
-  })
+    const [seen, view, kept] = await Promise.all([
+      as('manager').collection('pages').get(page.id),
+      client.action<{ sharing: Sharing }>('pageView', { id: space.id }),
+      client.collection('pages').get(space.id),
+    ])
+    expect(seen?.title).toBe('Warehouse Move')
+    expect(view.sharing).toMatchObject({ everyone: 'edit', private: false, adminManaged: true })
+    expect(kept?.title).toBe('Projects Open')
 
-  it('[S44] [S55] closes a space to everyone but the people named, and admins still reach it', async () => {
-    const space = await client.action<Made>('createSpace', { title: 'Projects Open', access: 'edit' })
-    const [page] = await Promise.all([member.action<Made>('createPage', { parent: space.id, title: 'Warehouse Move' }), client.action('sharePage', { id: space.id, editors: [people.colleague.id] })])
     const closed = await client.action<Sharing>('setSpaceAccess', { id: space.id, access: 'none' })
     expect(closed.everyone).toBe('none')
     const [hiddenPage, hiddenSpace, theirs, admins] = await Promise.all([
@@ -86,27 +88,6 @@ describe('spaces and the page tree', () => {
     expect((await client.action<Made>('renamePage', { id: page.id, title: 'Warehouse Move 2027' })).title).toBe('Warehouse Move 2027')
   })
 
-  it('[S45] gives every person a private space of their own on first use', async () => {
-    const first = entered
-    const [again, theirs, note] = await Promise.all([
-      employee.action<Entered>('enter', {}),
-      colleague.action<Entered>('enter', {}),
-      employee.action<Made>('createPage', { parent: first.own, title: 'Review Notes' }),
-    ])
-    expect(again.own).toBe(first.own)
-    expect(theirs.own).not.toBe(first.own)
-
-    await employee.action('editPage', { id: note.id, body: '## Next\n\nAsk for the [[onboarding-checklist]] review.' })
-    const [kept, view, space] = await Promise.all([
-      employee.collection('pages').get(note.id),
-      employee.action<{ sharing: Sharing; path: { id: string }[] }>('pageView', { id: note.id }),
-      employee.action<{ sharing: Sharing }>('pageView', { id: first.own }),
-    ])
-    expect(kept?.title).toBe('Review Notes')
-    expect(view.path.map((p) => p.id)).toEqual([first.own])
-    expect(space.sharing).toMatchObject({ private: true, adminManaged: false })
-  })
-
   it('[S60] never takes a page someone else made for a person\'s private space', async () => {
     const manager = as('manager')
     const company = (await manager.action<Entered>('enter', {})).company
@@ -122,11 +103,28 @@ describe('spaces and the page tree', () => {
     expect(theirs).toBeNull()
   })
 
-  it('[S46] keeps a private space closed to everyone else, admins included', async () => {
-    const own = entered.own
-    const note = await employee.action<Made>('createPage', { parent: own, title: 'Review Notes' })
+  it('[S45] [S46] gives every person a private space of their own on first use, closed to everyone else, admins included', async () => {
+    const first = entered
+    const [again, theirs, note] = await Promise.all([
+      employee.action<Entered>('enter', {}),
+      colleague.action<Entered>('enter', {}),
+      employee.action<Made>('createPage', { parent: first.own, title: 'Review Notes' }),
+    ])
+    expect(again.own).toBe(first.own)
+    expect(theirs.own).not.toBe(first.own)
+
     await employee.action('editPage', { id: note.id, body: '## Next\n\nAsk for the [[onboarding-checklist]] review.' })
-    expect((await employee.collection('links').list({ where: { page: note.id } })).length).toBe(1)
+    const [kept, view, space, links] = await Promise.all([
+      employee.collection('pages').get(note.id),
+      employee.action<{ sharing: Sharing; path: { id: string }[] }>('pageView', { id: note.id }),
+      employee.action<{ sharing: Sharing }>('pageView', { id: first.own }),
+      employee.collection('links').list({ where: { page: note.id } }),
+    ])
+    expect(kept?.title).toBe('Review Notes')
+    expect(view.path.map((p) => p.id)).toEqual([first.own])
+    expect(space.sharing).toMatchObject({ private: true, adminManaged: false })
+    expect(links.length).toBe(1)
+    const own = first.own
     await Promise.all(
       [client, colleague].flatMap((other) => [
         expect(other.collection('pages').get(own)).resolves.toBeNull(),
@@ -140,14 +138,6 @@ describe('spaces and the page tree', () => {
         expect(other.action<Tree>('tree', {}).then((t) => t.nodes.map((n) => n.id))).resolves.not.toContain(note.id),
       ]),
     )
-  })
-
-  it('[S58] renames a page and keeps its slug, with the earlier title in the history', async () => {
-    const page = await employee.action<Made>('createPage', { parent: entered.company, title: 'Onboarding Checklist' })
-    const renamed = await employee.action<Made>('renamePage', { id: page.id, title: 'Onboarding' })
-    expect(renamed).toMatchObject({ title: 'Onboarding', slug: page.slug })
-    const [revisions] = await Promise.all([revisionsOf(page.id), expect(employee.action('renamePage', { id: page.id, title: '   ' })).rejects.toMatchObject({ status: 422 })])
-    expect(revisions.at(-1)).toMatchObject({ kind: 'manual_edit', title: 'Onboarding Checklist' })
   })
 
   it('[S59] lists the spaces and pages a person may read as a tree', async () => {

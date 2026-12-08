@@ -65,15 +65,13 @@ describe('databases', () => {
     const made = await tasksDatabase(await employee.action<Entered>('enter', {}))
     const blank = await addTasks(made.ids, made.status, made.tags)
     await employee.action('setCell', { row: blank.id, property: made.ids.due, value: '2026-12-02', end: '2026-12-04' })
-    return made
+    return { ...made, blank }
   }
 
   let tasks: Awaited<ReturnType<typeof launchTasks>>
   beforeAll(async () => {
     tasks = await launchTasks()
   })
-
-  const ownTasks = () => tasksDatabase(tasks.ids)
 
   const csv = (name: string, text: string) => employee.files.save(new Blob([text]), { folder: null, name })
 
@@ -95,13 +93,8 @@ describe('databases', () => {
     await employee.action('addProperty', { database: people4.id, name: 'Note', type: 'text' })
   })
 
-  const checked = prepared(async () => {
-    const { ids, status, tags } = await ownTasks()
-    return { ids, blank: await addTasks(ids, status, tags) }
-  })
-
   it('[S101] adds rows with values and checks each value against its property', async () => {
-    const { ids, blank } = checked
+    const { ids, blank } = tasks
     const [set] = await Promise.all([
       colleague.action<Record<string, unknown>>('setCell', { row: blank.id, property: ids.due, value: '2026-12-02', end: '2026-12-04' }),
       expect(employee.action('setCell', { row: blank.id, property: ids.estimate, value: 'many' })).rejects.toMatchObject({ status: 422 }),
@@ -136,47 +129,6 @@ describe('databases', () => {
     expect(board.view.groupBy).toBe(ids.status)
     expect(board.q.groups!.map((g) => [g.label, g.rows.map((r) => r.title)])).toEqual([['', ['Pricing']], ['Todo', ['App store listing']], ['Doing', ['Landing page']], ['Done', ['Press kit']]])
     expect((await employee.action<{ groupBy: string }>('updateView', { view: board.view.id, groupBy: ids.estimate })).groupBy).toBe(ids.estimate)
-  })
-
-  const sorted = prepared(async () => {
-    const { ids, status, tags } = await ownTasks()
-    const [, view] = await Promise.all([
-      addTasks(ids, status, tags),
-      employee.action<{ id: string }>('createView', { database: ids.db, name: 'Biggest first', type: 'table', sorts: [{ property: ids.estimate, direction: 'desc' }] }),
-    ])
-    return { ids, view }
-  })
-
-  it('[S103] deletes a property with its values and views, and a new property reuses the slot empty', async () => {
-    const { ids, view } = sorted
-    await employee.action('deleteProperty', { database: ids.db, property: ids.estimate })
-    const [after, reused] = await Promise.all([
-      employee.action<Queried>('queryView', { database: ids.db }),
-      employee.action<Property>('addProperty', { database: ids.db, name: 'Points', type: 'number' }),
-    ])
-    expect(after.properties.some((p) => p.id === ids.estimate)).toBe(false)
-    expect(reused.slot).toBe('number1')
-    const [q, sortedRows] = await Promise.all([
-      employee.action<Queried>('queryView', { database: ids.db }),
-      employee.action<Queried>('queryView', { database: ids.db, view: view.id }).then((r) => r.rows),
-    ])
-    expect(q.rows.every((r) => r.values[reused.id] === null)).toBe(true)
-    expect(q.views.find((v) => v.name === 'Biggest first')!.id).toBe(view.id)
-    expect(sortedRows).toHaveLength(4)
-  })
-
-  const tagged = prepared(async () => {
-    const { ids, status, tags } = await ownTasks()
-    await addTasks(ids, status, tags)
-    return { ids, tags }
-  })
-
-  it('[S104] takes an option off every row when it is removed', async () => {
-    const { ids, tags } = tagged
-    await employee.action('changeProperty', { database: ids.db, property: ids.tags, options: tags.options!.filter((o) => o.label !== 'web') })
-    const q = await employee.action<Queried>('queryView', { database: ids.db })
-    expect(q.rows.find((r) => r.title === 'Press kit')!.values[ids.tags]).toEqual([option(tags, 'mobile')])
-    expect(q.rows.find((r) => r.title === 'Landing page')!.values[ids.tags]).toEqual([])
   })
 
   const linking = prepared(async () => {
@@ -304,31 +256,18 @@ describe('databases', () => {
     expect((await colleague.action<Queried>('queryView', { database: db })).rows.map((r) => r.title)).toEqual(['Stapler', 'Paper', 'Pens', 'Duct tape', 'Glue'])
   })
 
-  async function inventory() {
-    const db = await employee.action<{ id: string }>('createDatabase', { parent: tasks.ids.company, title: 'Inventory' })
-    await Promise.all(['A', 'B', 'C'].map((t) => employee.action('addRow', { database: db.id, title: t })))
-    await employee.action('archivePage', { id: db.id })
-    return db
-  }
-
   const stocked = prepared(async () => {
     const db = await employee.action<{ id: string }>('createDatabase', { parent: tasks.ids.company, title: 'Inventory' })
     await Promise.all(['A', 'B', 'C'].map((t) => employee.action('addRow', { database: db.id, title: t })))
     return db
   })
 
-  it('[S110] deletes a database, going on in steps', async () => {
+  it('[S110] deletes a database, going on in steps, and restores it with its rows', async () => {
     const db = stocked
     await employee.action('archivePage', { id: db.id })
     expect((await employee.action<Queried>('queryView', { database: db.id })).rows).toEqual([])
     await settle()
     expect(await employee.collection('cells').list({ where: { database: db.id, status: 'active' }, limit: 10 })).toEqual([])
-  })
-
-  const deleted = prepared(inventory)
-
-  it('[S110] restores a deleted database with its rows', async () => {
-    const db = deleted
     await employee.action('restorePage', { id: db.id })
     await settle()
     expect((await employee.action<Queried>('queryView', { database: db.id })).rows).toHaveLength(3)
@@ -480,5 +419,32 @@ describe('databases', () => {
         await expect(member.action('updateView', { view: mine.view, layout: { order: [], sizes: {} } })).rejects.toMatchObject({ status: 404 })
       })(),
     ])
+  })
+
+  it('[S103] deletes a property with its values and views, and a new property reuses the slot empty', async () => {
+    const { ids } = tasks
+    const view = await employee.action<{ id: string }>('createView', { database: ids.db, name: 'Biggest first, kept', type: 'table', sorts: [{ property: ids.estimate, direction: 'desc' }] })
+    await employee.action('deleteProperty', { database: ids.db, property: ids.estimate })
+    const [after, reused] = await Promise.all([
+      employee.action<Queried>('queryView', { database: ids.db }),
+      employee.action<Property>('addProperty', { database: ids.db, name: 'Points', type: 'number' }),
+    ])
+    expect(after.properties.some((p) => p.id === ids.estimate)).toBe(false)
+    expect(reused.slot).toBe('number1')
+    const [q, sortedRows] = await Promise.all([
+      employee.action<Queried>('queryView', { database: ids.db }),
+      employee.action<Queried>('queryView', { database: ids.db, view: view.id }).then((r) => r.rows),
+    ])
+    expect(q.rows.every((r) => r.values[reused.id] === null)).toBe(true)
+    expect(q.views.find((v) => v.name === 'Biggest first, kept')!.id).toBe(view.id)
+    expect(sortedRows).toHaveLength(4)
+  })
+
+  it('[S104] takes an option off every row when it is removed', async () => {
+    const { ids, tags } = tasks
+    await employee.action('changeProperty', { database: ids.db, property: ids.tags, options: tags.options!.filter((o) => o.label !== 'web') })
+    const q = await employee.action<Queried>('queryView', { database: ids.db })
+    expect(q.rows.find((r) => r.title === 'Press kit')!.values[ids.tags]).toEqual([option(tags, 'mobile')])
+    expect(q.rows.find((r) => r.title === 'Landing page')!.values[ids.tags]).toEqual([])
   })
 })

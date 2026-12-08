@@ -77,7 +77,7 @@ describe('suggested edits', () => {
     return made
   }
 
-  it('keeps what someone who may comment suggests without changing the page, and lists it for the people on the page', async () => {
+  it('keeps what someone who may comment suggests without changing the page, lists it for the people on the page, and refuses suggestions once the page is locked', async () => {
     const { page, block, blocks: before } = await standSetup()
 
     expect(await colleague.action('suggestEdits', { page, blocks: [{ id: block, content: adding(people.colleague.id) }] })).toEqual({ kept: [block], stale: [] })
@@ -85,9 +85,12 @@ describe('suggested edits', () => {
     expect(after).toEqual(before)
     expect(seen.suggestions).toEqual([{ id: expect.any(String), block, by: people.colleague.id, base: plain('Bring two chairs'), content: adding(people.colleague.id), mine: false }])
     expect(theirs.suggestions[0]?.mine).toBe(true)
+
+    await employee.action('setPageOptions', { id: page, locked: true })
+    await expect(colleague.action('suggestEdits', { page, blocks: [{ id: block, content: adding(people.colleague.id) }] })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('refuses changes that are more than suggestions, suggestions in someone else\'s name, and people who may only view', async () => {
+  it('refuses changes that are more than suggestions, suggestions in someone else\'s name, and people who may only view, and withdraws a whole set sent without a block', async () => {
     const { page, block } = await suggested()
     await Promise.all([
       (async () => {
@@ -101,6 +104,9 @@ describe('suggested edits', () => {
       expect(manager.collection('suggestions').insert({ page, author: people.manager.id, block, base: { inline: [] }, content: { inline: [] } })).rejects.toMatchObject({ status: expect.any(Number) }),
     ])
     expect((await employee.action<Pending>('pageSide', { page })).suggestions.map((s) => s.content)).toEqual([adding(people.colleague.id)])
+
+    expect(await colleague.action('suggestEdits', { page, blocks: [] })).toEqual({ kept: [], stale: [] })
+    expect((await employee.action<Pending>('pageSide', { page })).suggestions).toEqual([])
   })
 
   it('settles suggestions once taken in: editors any, others only their own', async () => {
@@ -109,17 +115,5 @@ describe('suggested edits', () => {
     await expect(manager.action('settleSuggestions', { page, ids: [mine!.id] })).rejects.toMatchObject({ status: 403 })
     expect(await employee.action('settleSuggestions', { page, ids: [mine!.id] })).toEqual({ settled: 1 })
     expect((await employee.action<Pending>('pageSide', { page })).suggestions).toEqual([])
-  })
-
-  it('withdraws a whole set of suggestions sent without a block', async () => {
-    const { page } = await suggested()
-    expect(await colleague.action('suggestEdits', { page, blocks: [] })).toEqual({ kept: [], stale: [] })
-    expect((await employee.action<Pending>('pageSide', { page })).suggestions).toEqual([])
-  })
-
-  it('refuses suggestions on a locked page', async () => {
-    const { page, block } = await standSetup()
-    await employee.action('setPageOptions', { id: page, locked: true })
-    await expect(colleague.action('suggestEdits', { page, blocks: [{ id: block, content: adding(people.colleague.id) }] })).rejects.toMatchObject({ status: 409 })
   })
 })

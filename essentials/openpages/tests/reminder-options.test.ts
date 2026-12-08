@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { FileRef } from '@openbase/app-sdk'
 import { dueAt } from '../server/reminders'
 import { as, client, people, settle } from './helpers'
 
@@ -54,50 +53,25 @@ describe('reminder options', () => {
     expect(new Date(dueAt({ date: '2030-05-06', remind: 'h1', zone: 'UTC' })!).toISOString()).toBe('2030-05-06T08:00:00.000Z')
   })
 
-  it('[S273] keeps a reminder that went off as due', async () => {
+  it('[S273] keeps a reminder that went off as due, and drops it once the date is taken out', async () => {
     const page = await copyOf(fixtures.dentist)
     await wentOff(page)
     expect((await employee.action<Listed>('reminders', { page })).reminders).toEqual([expect.objectContaining({ mention: 'd1', remind: 'm30', due: true })])
+    await employee.action('editPage', { id: page, body: 'Call no date' })
+    await settle()
+    await client.triggers.fire('extract', `reminders:${page}:later`)
+    await settle()
+    expect((await employee.action<Listed>('reminders', { page })).reminders).toEqual([])
   })
 
-  describe('a reminder that went off', () => {
-    let page = ''
-    beforeAll(async () => {
-      page = await copyOf(fixtures.dentist)
-      await wentOff(page)
-    })
-
-    it('[S273] drops a reminder that went off once the date is taken out', async () => {
-      await employee.action('editPage', { id: page, body: 'Call no date' })
-      await settle()
-      await client.triggers.fire('extract', `reminders:${page}:later`)
-      await settle()
-      expect((await employee.action<Listed>('reminders', { page })).reminders).toEqual([])
-    })
-  })
-
-  it('[S274] reminds the people mentioned in the block of the date too', async () => {
-    const page = await copyOf(fixtures.supplier)
+  it('[S274] reminds the people mentioned in the block of the date too, and stops reminding the people taken out of it', async () => {
+    const [page, file] = await Promise.all([copyOf(fixtures.supplier), upload(envelope(dated('d2', day(6), '15:00')))])
     await withColleague(page)
-    expect((await colleague.action<Listed>('reminders', { page })).reminders).toEqual([expect.objectContaining({ mention: 'd2', remind: 'h1', by: people.employee.id, at: `${day(6)}T14:00:00.000Z` })])
-  })
-
-  describe('a reminder of the people in the block of the date', () => {
-    const at = { page: '', file: null as unknown as FileRef }
-    beforeAll(async () => {
-      const [page, file] = await Promise.all([copyOf(fixtures.supplier), upload(envelope(dated('d2', day(6), '15:00')))])
-      await withColleague(page)
-      Object.assign(at, { page, file })
-    })
-
-    it('[S274] stops reminding the people taken out of the block of the date', async () => {
-      const { page, file } = at
-      const [before] = await Promise.all([colleague.action<Listed>('reminders', { page }), employee.collection('pages').update(page, { content: file })])
-      expect(before.reminders).toHaveLength(1)
-      await settle()
-      await client.triggers.fire('extract', `extract:${page}`)
-      await settle()
-      expect((await colleague.action<Listed>('reminders', { page })).reminders).toEqual([])
-    })
+    const [before] = await Promise.all([colleague.action<Listed>('reminders', { page }), employee.collection('pages').update(page, { content: file })])
+    expect(before.reminders).toEqual([expect.objectContaining({ mention: 'd2', remind: 'h1', by: people.employee.id, at: `${day(6)}T14:00:00.000Z` })])
+    await settle()
+    await client.triggers.fire('extract', `extract:${page}`)
+    await settle()
+    expect((await colleague.action<Listed>('reminders', { page })).reminders).toEqual([])
   })
 })

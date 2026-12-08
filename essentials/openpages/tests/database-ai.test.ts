@@ -19,38 +19,31 @@ const valuesOf = async (row: string) => (await writer.action<Read>('row', { page
 const option = (p: Property, label: string) => p.options!.find((o) => o.label === label)!.id
 
 describe('properties the AI fills', () => {
-  it('fills a text from the row and its page', async () => {
+  it('fills a text from the row and its page, and a select and a multi-select with the options the AI names', async () => {
     const db = await database('IT requests')
-    const [summary, laptop] = await Promise.all([
-      writer.action<Property>('addProperty', { database: db, name: 'Summary', type: 'text', ai: { instruction: 'Write the AIFILL-SUMMARY of the request.' } }),
+    const [[summary, urgency, teams], laptop] = await Promise.all([
+      (async () => {
+        const summary = await writer.action<Property>('addProperty', { database: db, name: 'Summary', type: 'text', ai: { instruction: 'Write the AIFILL-SUMMARY of the request.' } })
+        const urgency = await writer.action<Property>('addProperty', { database: db, name: 'Urgency', type: 'select', options: [{ label: 'Low' }, { label: 'High' }], ai: { instruction: 'Pick the AIFILL-URGENCY.' } })
+        const teams = await writer.action<Property>('addProperty', { database: db, name: 'Teams', type: 'multi', options: [{ label: 'IT' }, { label: 'Finance' }, { label: 'Legal' }], ai: { instruction: 'Pick the AIFILL-TEAMS.' } })
+        return [summary, urgency, teams] as const
+      })(),
       writer.action<Made>('addRow', { database: db, title: 'New laptop' }).then(async (row) => {
         await writer.action('editPage', { id: row.id, body: 'My laptop broke; I need a new one by Friday.' })
         return row.id
       }),
-      writer.ai.script([{ match: 'AIFILL-SUMMARY', text: 'Replace a broken laptop by Friday.' }]),
-    ])
-    expect(summary.ai).toEqual({ instruction: 'Write the AIFILL-SUMMARY of the request.', auto: false })
-    expect(await writer.action('fillWithAi', { database: db, property: summary.id, row: laptop })).toEqual({ filled: 1, more: false })
-    expect((await valuesOf(laptop))[summary.id]).toBe('Replace a broken laptop by Friday.')
-  })
-
-  it('fills a select and a multi-select with the options the AI names', async () => {
-    const db = await database('IT requests')
-    const [[urgency, teams], laptop] = await Promise.all([
-      (async () => {
-        const urgency = await writer.action<Property>('addProperty', { database: db, name: 'Urgency', type: 'select', options: [{ label: 'Low' }, { label: 'High' }], ai: { instruction: 'Pick the AIFILL-URGENCY.' } })
-        const teams = await writer.action<Property>('addProperty', { database: db, name: 'Teams', type: 'multi', options: [{ label: 'IT' }, { label: 'Finance' }, { label: 'Legal' }], ai: { instruction: 'Pick the AIFILL-TEAMS.' } })
-        return [urgency, teams] as const
-      })(),
-      writer.action<Made>('addRow', { database: db, title: 'New laptop' }).then((row) => row.id),
       writer.ai.script([
+        { match: 'AIFILL-SUMMARY', text: 'Replace a broken laptop by Friday.' },
         { match: 'AIFILL-URGENCY', text: 'High.' },
         { match: 'AIFILL-TEAMS', text: 'IT | Finance' },
       ]),
     ])
+    expect(summary.ai).toEqual({ instruction: 'Write the AIFILL-SUMMARY of the request.', auto: false })
+    expect(await writer.action('fillWithAi', { database: db, property: summary.id, row: laptop })).toEqual({ filled: 1, more: false })
     await writer.action('fillWithAi', { database: db, property: urgency.id, row: laptop })
     expect(await writer.action('fillWithAi', { database: db, property: teams.id, row: laptop })).toEqual({ filled: 1, more: false })
     const filled = await valuesOf(laptop)
+    expect(filled[summary.id]).toBe('Replace a broken laptop by Friday.')
     expect(filled[urgency.id]).toBe(option(urgency, 'High'))
     expect(filled[teams.id]).toEqual([option(teams, 'IT'), option(teams, 'Finance')])
   })

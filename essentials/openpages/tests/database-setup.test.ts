@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people, settle } from './helpers'
+import { as, people, prepared, settle } from './helpers'
 
 type Made = { id: string; view: string }
 type Option = { id: string; label: string; group?: string }
@@ -33,9 +33,13 @@ beforeAll(async () => {
 })
 
 describe('the New database dialog', () => {
-  it('makes a database from a suggested template with its properties, views and page template', async () => {
+  it('makes a database from a suggested template with its properties, views and page template, and starts a new row from it with its page template', async () => {
     const made = await employee.action<Made>('createDatabase', { parent: own, title: 'Tasks', setup: TASKS })
-    const [q, tpl] = await Promise.all([employee.action<Queried>('queryView', { database: made.id }), employee.action<Templates>('rowTemplates', { database: made.id })])
+    const [q, tpl, row] = await Promise.all([
+      employee.action<Queried>('queryView', { database: made.id }),
+      employee.action<Templates>('rowTemplates', { database: made.id }),
+      employee.action<{ id: string }>('addRow', { database: made.id, title: 'Plan the offsite' }),
+    ])
     expect(q.properties.map((p) => [p.name, p.type])).toEqual([['Status', 'status'], ['Assignee', 'person'], ['Due', 'date'], ['Priority', 'select']])
     expect(q.properties[0]!.options!.map((o) => o.group)).toEqual(['todo', 'progress', 'done'])
     expect(q.views.map((v) => [v.name, v.type])).toEqual([['All tasks', 'table'], ['Board', 'board'], ['Calendar', 'calendar']])
@@ -43,11 +47,6 @@ describe('the New database dialog', () => {
     expect(q.views[2]!.dateBy).toBe(q.properties[2]!.id)
     expect(tpl.templates.map((t) => t.title)).toEqual(['New task'])
     expect(tpl.defaultTemplate).toBe(tpl.templates[0]!.id)
-  })
-
-  it('starts a new row of a database from a suggested template with its page template', async () => {
-    const made = await employee.action<Made>('createDatabase', { parent: own, title: 'Tasks', setup: TASKS })
-    const row = await employee.action<{ id: string }>('addRow', { database: made.id, title: 'Plan the offsite' })
     expect((await employee.collection('pages').get(row.id))?.body).toContain('Done when')
   })
 
@@ -91,8 +90,17 @@ describe('the New database dialog', () => {
 })
 
 describe('the row peek and the column menu', () => {
+  const db = prepared(async () => {
+    const made = await employee.action<Made>('createDatabase', { parent: own, title: 'Notes' })
+    const [, amount] = await Promise.all([
+      employee.action('addProperty', { database: made.id, name: 'Kind', type: 'text' }),
+      employee.action<Property>('addProperty', { database: made.id, name: 'Amount', type: 'number', format: 'euro' }),
+      employee.action('sharePage', { id: made.id, viewers: [people.colleague.id] }),
+    ])
+    return { ...made, amount }
+  })
+
   it('describes a view under its tabs', async () => {
-    const db = await employee.action<Made>('createDatabase', { parent: own, title: 'Hiring' })
     const changed = await employee.action<View>('updateView', { view: db.view, description: 'Everyone we talk to this quarter' })
     expect(changed.description).toBe('Everyone we talk to this quarter')
     expect((await employee.action<Queried>('queryView', { database: db.id })).view.description).toBe('Everyone we talk to this quarter')
@@ -100,45 +108,27 @@ describe('the row peek and the column menu', () => {
   })
 
   it('says whether a row is empty, a template or a favourite', async () => {
-    const db = await employee.action<Made>('createDatabase', { parent: own, title: 'Notes' })
-    await employee.action('addProperty', { database: db.id, name: 'Kind', type: 'text' })
     const row = await employee.action<{ id: string }>('addRow', { database: db.id, title: 'Monday' })
     expect((await employee.action<RowRead>('row', { page: row.id })).row).toMatchObject({ empty: true, template: false, favorite: false })
     await Promise.all([employee.action('editPage', { id: row.id, body: 'We met.' }), employee.action('favorite', { page: row.id, on: true })])
     expect((await employee.action<RowRead>('row', { page: row.id })).row).toMatchObject({ empty: false, favorite: true })
   })
 
-  describe('a property duplicated', () => {
-    const deals = async () => {
-      const db = await employee.action<Made>('createDatabase', { parent: own, title: 'Deals' })
-      const amount = await employee.action<Property>('addProperty', { database: db.id, name: 'Amount', type: 'number', format: 'euro' })
-      return { db, amount }
-    }
-    const made = {} as Record<'copied' | 'refused', Awaited<ReturnType<typeof deals>>>
+  it('duplicates a property with its values', async () => {
+    const { amount } = db
+    const row = await employee.action<{ id: string }>('addRow', { database: db.id, title: 'Acme', values: { [amount.id]: 400 } })
 
-    beforeAll(async () => {
-      const [copied, refused] = await Promise.all([deals(), deals()])
-      Object.assign(made, { copied, refused })
-    })
+    const copy = await employee.action<{ property: Property; copying: boolean }>('duplicateProperty', { database: db.id, property: amount.id })
+    await settle()
+    expect(copy.property.name).toBe('Amount (1)')
+    expect((await employee.action<RowRead>('row', { page: row.id })).row.values[copy.property.id]).toBe(400)
+  })
 
-    it('duplicates a property with its values', async () => {
-      const { db, amount } = made.copied
-      const row = await employee.action<{ id: string }>('addRow', { database: db.id, title: 'Acme', values: { [amount.id]: 400 } })
-
-      const copy = await employee.action<{ property: Property; copying: boolean }>('duplicateProperty', { database: db.id, property: amount.id })
-      await settle()
-      expect(copy.property.name).toBe('Amount (1)')
-      expect((await employee.action<RowRead>('row', { page: row.id })).row.values[copy.property.id]).toBe(400)
-    })
-
-    it('refuses to duplicate a unique ID, or for a reader', async () => {
-      const { db, amount } = made.refused
-      const id = await employee.action<Property>('addProperty', { database: db.id, name: 'ID', type: 'uniqueId' })
-      await Promise.all([
-        expect(employee.action('duplicateProperty', { database: db.id, property: id.id })).rejects.toMatchObject({ status: 409 }),
-        employee.action('sharePage', { id: db.id, viewers: [people.colleague.id] }),
-      ])
-      await expect(colleague.action('duplicateProperty', { database: db.id, property: amount.id })).rejects.toMatchObject({ status: 403 })
-    })
+  it('refuses to duplicate a unique ID, or for a reader', async () => {
+    const id = await employee.action<Property>('addProperty', { database: db.id, name: 'ID', type: 'uniqueId' })
+    await Promise.all([
+      expect(employee.action('duplicateProperty', { database: db.id, property: id.id })).rejects.toMatchObject({ status: 409 }),
+      expect(colleague.action('duplicateProperty', { database: db.id, property: db.amount.id })).rejects.toMatchObject({ status: 403 }),
+    ])
   })
 })

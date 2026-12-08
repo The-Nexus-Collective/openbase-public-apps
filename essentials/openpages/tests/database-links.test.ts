@@ -67,7 +67,7 @@ describe('sub-items', () => {
       return { db, parent, epic, task, other }
     })
 
-    it('shows sub-items flat, and keeps the relation when sub-items are off', async () => {
+    it('shows sub-items flat, keeps the relation when sub-items are off, and turns them on again with it, or a new one once it is deleted', async () => {
       const { db, parent, epic, task, other } = at
       const [flat] = await Promise.all([
         employee.action<{ subItems: { display: string } }>('setSubItems', { database: db, on: true, display: 'flat' }),
@@ -84,19 +84,6 @@ describe('sub-items', () => {
       expect(off.properties.some((p) => p.id === parent)).toBe(true)
       expect(off.rows.find((r) => r.id === task)?.values[parent]).toEqual([epic])
       expect(read.row.subItems).toBeNull()
-    })
-  })
-
-  describe('sub-items turned on again', () => {
-    const at = prepared(async () => {
-      const db = await database('Roadmap')
-      const parent = (await employee.action<{ subItems: { property: string } }>('setSubItems', { database: db, on: true, display: 'flat' })).subItems.property
-      await employee.action('setSubItems', { database: db, on: false })
-      return { db, parent }
-    })
-
-    it('turns sub-items on again with the relation it had, and with a new one once that is deleted', async () => {
-      const { db, parent } = at
       const again = await employee.action<{ subItems: { property: string; display: string } }>('setSubItems', { database: db, on: true })
       expect(again.subItems).toMatchObject({ property: parent, display: 'flat' })
       await employee.action('deleteProperty', { database: db, property: parent })
@@ -108,11 +95,11 @@ describe('sub-items', () => {
 })
 
 describe('dependencies', () => {
-  async function launch(title: string, shift?: string) {
+  async function launch(title: string) {
     const setup = { properties: [{ name: 'When', type: 'date' }], views: [{ name: 'Timeline', type: 'timeline', by: 'When' }] }
     const { id: db, view: timeline } = await employee.action<{ id: string; view: string }>('createDatabase', { parent: own, title, setup })
     const [{ dependencies }, { properties }] = await Promise.all([
-      employee.action<{ dependencies: { on: boolean; property: string; shift: string } }>('setDependencies', { database: db, on: true, name: 'Blocked by', ...(shift ? { shift } : {}) }),
+      employee.action<{ dependencies: { on: boolean; property: string; shift: string } }>('setDependencies', { database: db, on: true, name: 'Blocked by' }),
       query(db),
     ])
     const when = properties.find((p) => p.name === 'When')!.id
@@ -141,13 +128,9 @@ describe('dependencies', () => {
       expect(read.row.blocking?.rows.map((r) => r.title).sort()).toEqual(['Build', 'Docs'])
       expect(q.dependencies).toEqual(dependencies)
     })
-  })
 
-  describe('a row moved on a timeline', () => {
-    const at = prepared(() => launch('Launch'))
-
-    it('shifts the rows a row blocks when it moves on a timeline, but not locked rows', async () => {
-      const { db, when, timeline, design } = at
+    it('shifts the rows a row blocks when it moves on a timeline but not locked rows, by as many days and off weekends when asked, nothing outside a timeline or while shifting is off, and keeps the links when dependencies are off', async () => {
+      const { db, when, timeline, blockedBy, design, build, ship } = at
       await employee.action('setCells', { row: design, values: { [when]: '2026-12-03', [`${when}:end`]: '2026-12-05' }, view: timeline })
       expect(await dates(db, timeline, when)).toEqual({
         Design: { start: '2026-12-03', end: '2026-12-05' },
@@ -155,35 +138,25 @@ describe('dependencies', () => {
         Docs: { start: '2026-12-02', end: null },
         Ship: { start: '2026-12-09', end: null },
       })
-    })
-  })
 
-  describe('a row changed outside a timeline', () => {
-    const at = prepared(() => launch('Launch'))
+      await employee.action('setCells', { row: build, values: { [when]: '2026-12-10', [`${when}:end`]: '2026-12-12' } })
+      expect((await dates(db, timeline, when)).Ship).toEqual({ start: '2026-12-09', end: null })
 
-    it('shifts nothing when a row changes outside a timeline', async () => {
-      const { db, when, timeline, build } = at
-      await employee.action('setCells', { row: build, values: { [when]: '2026-12-08', [`${when}:end`]: '2026-12-10' } })
-      expect((await dates(db, timeline, when)).Ship).toEqual({ start: '2026-12-06', end: null })
-    })
-  })
+      const keep = await employee.action<{ dependencies: { shift: string; weekends?: boolean } }>('setDependencies', { database: db, on: true, shift: 'keep', weekends: true })
+      expect(keep.dependencies).toMatchObject({ shift: 'keep', weekends: true })
+      await employee.action('setCells', { row: design, values: { [when]: '2026-12-05', [`${when}:end`]: '2026-12-07' }, view: timeline })
+      expect(await dates(db, timeline, when)).toEqual({
+        Design: { start: '2026-12-05', end: '2026-12-07' },
+        Build: { start: '2026-12-14', end: '2026-12-16' },
+        Docs: { start: '2026-12-02', end: null },
+        Ship: { start: '2026-12-11', end: null },
+      })
 
-  describe('a row moved while shifting is off', () => {
-    const at = prepared(() => launch('Launch', 'none'))
-
-    it('shifts nothing while shifting is off', async () => {
-      const { db, when, timeline, design, dependencies } = at
-      expect(dependencies.shift).toBe('none')
+      const none = await employee.action<{ dependencies: { shift: string } }>('setDependencies', { database: db, on: true, shift: 'none' })
+      expect(none.dependencies.shift).toBe('none')
       await employee.action('setCells', { row: design, values: { [when]: '2026-12-20' }, view: timeline })
-      expect((await dates(db, timeline, when)).Build).toEqual({ start: '2026-12-02', end: '2026-12-04' })
-    })
-  })
+      expect((await dates(db, timeline, when)).Build).toEqual({ start: '2026-12-14', end: '2026-12-16' })
 
-  describe('dependencies turned off', () => {
-    const at = prepared(() => launch('Launch'))
-
-    it('keeps the links when dependencies are off', async () => {
-      const { db, timeline, blockedBy, build, ship } = at
       await employee.action('setDependencies', { database: db, on: false })
       const off = await query(db, timeline)
       expect(off.dependencies).toBeNull()

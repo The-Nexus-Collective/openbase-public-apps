@@ -86,11 +86,10 @@ describe('rows past the first window', () => {
 
 const employee = as('employee')
 
-const rows = { db: '', ids: [] as string[] }
+const rows = { db: '' }
 beforeAll(async () => {
-  const { own } = await employee.action<{ own: string }>('enter', {})
-  rows.db = (await employee.action<{ id: string }>('createDatabase', { parent: own, title: 'Orders' })).id
-  for (const title of ['A', 'B', 'C', 'D']) rows.ids.push((await employee.action<{ id: string }>('addRow', { database: rows.db, title })).id)
+  const [{ own }, saved] = await Promise.all([employee.action<{ own: string }>('enter', {}), employee.files.save(new Blob(['Name\nA\nB\nC\nD\n']), { folder: null, name: 'Orders.csv' })])
+  rows.db = (await employee.action<{ id: string }>('importCsv', { parent: own, file: saved.id })).id
 })
 
 describe('reading a view from a later row', () => {

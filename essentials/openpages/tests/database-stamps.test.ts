@@ -43,24 +43,14 @@ describe('properties that fill themselves in', () => {
 })
 
 describe('last edited by', () => {
-  async function errand() {
+  it('names the maker until someone changes a value, then who changed it, and who last changed the title', async () => {
     const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Shared errands' })).id
     const [note, by] = await Promise.all([addProperty(db, 'Note', 'text'), addProperty(db, 'Changed by', 'editedBy')])
     const row = (await employee.action<Made>('addRow', { database: db, title: 'Bank' })).id
     const value = async () => (await employee.action<{ rows: Row[] }>('queryView', { database: db })).rows.find((r) => r.id === row)!.values[by]
-    return { note, row, value }
-  }
-
-  it('names the maker until someone changes a value, and then who changed it', async () => {
-    const { note, row, value } = await errand()
     expect(await value()).toBe(people.employee.id)
     await colleague.action('setCell', { row, property: note, value: 'Open at nine' })
     expect(await value()).toBe(people.colleague.id)
-  })
-
-  it('names who last changed the title', async () => {
-    const { note, row, value } = await errand()
-    await colleague.action('setCell', { row, property: note, value: 'Open at nine' })
     await employee.action('renamePage', { id: row, title: 'Bank visit' })
     expect(await value()).toBe(people.employee.id)
   })

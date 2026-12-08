@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Block, Envelope } from '../shared/blocks/types'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Moved = { page: string; blocks: number; comments: number; renamed: Record<string, string> }
@@ -34,8 +34,10 @@ describe('moving blocks to another page', () => {
     return { from: from.id, to: to.id, list: blocks.find((b) => textOf(b) === 'Blue for staff')! }
   }
 
-  it('adds the blocks with what is inside them to the end of the other page, and their comment threads follow', async () => {
-    const { from, to, list } = await twoPages()
+  const pages = prepared(twoPages)
+
+  it('adds the blocks with what is inside them to the end of the other page, their comment threads follow, and a block gets a new id when the page it goes to already has that id', async () => {
+    const { from, to, list } = pages
     expect(list.children).toHaveLength(1)
 
     const [[root, reply], other] = await Promise.all([
@@ -62,20 +64,17 @@ describe('moving blocks to another page', () => {
     expect(rootNow).toMatchObject({ page: to, block: list.id })
     expect(replyNow).toMatchObject({ page: to })
     expect(otherNow).toMatchObject({ page: from })
-  })
 
-  it('gives a block a new id when the page it goes to already has that id', async () => {
-    const { from, to, list } = await twoPages()
-    await employee.action<Moved>('moveBlocks', { from, to, blocks: [list] })
-    const moved = await employee.action<Moved>('moveBlocks', { from, to, blocks: [list] })
-    const fresh = moved.renamed[list.id]
+    const again = await employee.action<Moved>('moveBlocks', { from, to, blocks: [list] })
+    const fresh = again.renamed[list.id]
     expect(fresh).toBeTruthy()
     expect(fresh).not.toBe(list.id)
     expect((await blocksOf(to)).map((b) => b.id)).toEqual(expect.arrayContaining([list.id, fresh]))
   })
 
   it('refuses the same page, blocks holding a page, a locked page, and a page the person may only read', async () => {
-    const [{ from, to, list }, locked] = await Promise.all([twoPages(), page('Gate log', 'Opened at six')])
+    const { from, to, list } = pages
+    const locked = await page('Gate log', 'Opened at six')
     const inner = { id: 'holds-page', type: 'subpage', props: { page: to, title: 'Gate rules' }, content: [], children: [] }
     await Promise.all([
       expect(employee.action('moveBlocks', { from, to: from, blocks: [list] })).rejects.toMatchObject({ status: 409 }),

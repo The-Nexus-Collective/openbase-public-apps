@@ -34,14 +34,8 @@ describe('suggesting whole blocks without edit access', () => {
     expect(suggestions).toEqual([expect.objectContaining({ block: 'new-1', by: people.colleague.id, base: [], after: blocks[0]!.id, content: added('Bring your badge') })])
   })
 
-  it('keeps a block suggested for removal as all its words removed', async () => {
-    const { page, blocks } = await sharedPage('Old Rules', 'No phones')
-    const kept = await colleague.action<{ kept: string[] }>('suggestEdits', { page, blocks: [{ id: blocks[0]!.id, content: removed('No phones') }] })
-    expect(kept.kept).toEqual([blocks[0]!.id])
-  })
-
-  it('refuses a new block after one the page does not have, or with words that are not only added by the person', async () => {
-    const { page, blocks } = await sharedPage('Lunch', 'At noon')
+  it('refuses a new block after one the page does not have, or with words that are not only added by the person, and keeps a block suggested for removal as all its words removed', async () => {
+    const { page, blocks } = await sharedPage('Lunch', 'No phones')
     const res = await colleague.action<{ kept: string[]; stale: string[] }>('suggestEdits', {
       page,
       blocks: [
@@ -51,5 +45,7 @@ describe('suggesting whole blocks without edit access', () => {
       ],
     })
     expect(res).toEqual({ kept: [], stale: ['new-2', 'new-3', 'new-4'] })
+    const kept = await colleague.action<{ kept: string[] }>('suggestEdits', { page, blocks: [{ id: blocks[0]!.id, content: removed('No phones') }] })
+    expect(kept.kept).toEqual([blocks[0]!.id])
   })
 })

@@ -25,26 +25,25 @@ describe('moving, deleting and placing pages', () => {
 
   const movedPlan = () => launchPlan(entered.company)
 
-  it('[S51] moves a page with everything inside it, which then follows its new place', async () => {
-    const ids = await launchPlan()
+  it('[S51] [S52] [S54] moves a page with everything inside it, which then follows its new place, and refuses a move into a place the person may not change, below itself, or of a space, and deleting the spaces people rely on', async () => {
+    const [ids, handbook] = await Promise.all([launchPlan(), client.action<Made>('createSpace', { title: 'Policies To Read', access: 'view' }).then((s) => s.id)])
     expect(await member.collection('pages').get(ids.budget)).toBeNull()
 
     const moved = await employee.action<Made>('movePage', { id: ids.plan, parent: ids.company })
     expect(moved.parent).toBe(ids.company)
-    const [plan, budget] = await Promise.all([member.collection('pages').get(ids.plan), member.collection('pages').get(ids.budget)])
-    expect(plan?.title).toBe('Launch Plan')
-    expect(budget?.title).toBe('Launch Budget')
-  })
-
-  it('[S52] refuses a move into a place the person may not change, below itself, or of a space', async () => {
-    const [ids, handbook] = await Promise.all([movedPlan(), client.action<Made>('createSpace', { title: 'Policies To Read', access: 'view' }).then((s) => s.id)])
-    await Promise.all([
+    const [plan, budget] = await Promise.all([
+      member.collection('pages').get(ids.plan),
+      member.collection('pages').get(ids.budget),
       expect(member.action('movePage', { id: ids.plan, parent: handbook })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('movePage', { id: ids.plan, parent: ids.own })).rejects.toMatchObject({ status: 404 }),
       expect(employee.action('movePage', { id: ids.plan, parent: ids.budget })).rejects.toMatchObject({ status: 400 }),
       expect(client.action('movePage', { id: handbook, parent: ids.company })).rejects.toMatchObject({ status: 409 }),
+      expect(client.action('archivePage', { id: ids.company })).rejects.toMatchObject({ status: 409 }),
+      expect(employee.action('archivePage', { id: ids.own })).rejects.toMatchObject({ status: 409 }),
     ])
-    expect((await employee.collection('pages').get(ids.plan))?.parent).toBe(ids.company)
+    expect(plan?.title).toBe('Launch Plan')
+    expect(budget?.title).toBe('Launch Budget')
+    expect(await employee.collection('pages').get(ids.plan)).toMatchObject({ parent: ids.company, status: 'active' })
   })
 
   it('[S53] deletes a page with every page inside it and restores them together', async () => {
@@ -72,15 +71,6 @@ describe('moving, deleting and placing pages', () => {
     await employee.action('restorePage', { id: ids.plan })
     expect((await employee.collection('pages').get(ids.budget))?.status).toBe('archived')
     expect((await employee.action<Made>('restorePage', { id: ids.budget })).status).toBe('active')
-  })
-
-  it('[S54] never deletes the spaces people rely on', async () => {
-    const ids = await movedPlan()
-    await Promise.all([
-      expect(client.action('archivePage', { id: ids.company })).rejects.toMatchObject({ status: 409 }),
-      expect(employee.action('archivePage', { id: ids.own })).rejects.toMatchObject({ status: 409 }),
-    ])
-    expect((await employee.collection('pages').get(ids.plan))?.status).toBe('active')
   })
 
   it('[S57] gives a title whose slug another person holds privately a page of its own, without touching theirs', async () => {
@@ -118,8 +108,16 @@ describe('deleted pages: finding them and bringing them back elsewhere', () => {
     return { own, company, room, shelf, rota, draft }
   }
 
-  it('[S163] lists the deleted pages with who deleted them and where they were, found by title, person and space', async () => {
-    const ids = await trashed()
+  it('[S163] [S164] lists the deleted pages with who deleted them and where they were, found by title, person and space, and refuses restoring into a place the person may not change, a deleted one or with a page deleted with others', async () => {
+    const [ids, wing, viewOnly] = await Promise.all([
+      trashed(),
+      (async () => {
+        const wing = (await employee.action<Made>('createPage', { parent: entered.company, title: 'Old Wing' })).id
+        await employee.action('archivePage', { id: wing })
+        return wing
+      })(),
+      client.action<Made>('createSpace', { title: 'Reception Notices', access: 'view' }).then((s) => s.id),
+    ])
 
     const [all, named, theirs, inOwn, colleagues] = await Promise.all([
       employee.action<Trash>('deletedPages', {}),
@@ -127,6 +125,11 @@ describe('deleted pages: finding them and bringing them back elsewhere', () => {
       employee.action<Trash>('deletedPages', { by: people.colleague.id }).then((t) => t.pages),
       employee.action<Trash>('deletedPages', { space: ids.own }).then((t) => t.pages),
       colleague.action<Trash>('deletedPages', {}),
+      expect(employee.action('restorePage', { id: ids.shelf, parent: ids.company })).rejects.toMatchObject({ status: 409 }),
+      expect(employee.action('restorePage', { id: ids.room, parent: ids.own })).rejects.toMatchObject({ status: 409 }),
+      expect(employee.action('restorePage', { id: ids.room, parent: wing })).rejects.toMatchObject({ status: 409 }),
+      expect(member.action('restorePage', { id: ids.draft, parent: ids.company })).rejects.toMatchObject({ status: 404 }),
+      expect(member.action('restorePage', { id: ids.rota, parent: viewOnly })).rejects.toMatchObject({ status: 403 }),
     ])
     const ours = all.pages.filter((p) => [ids.room, ids.shelf, ids.rota, ids.draft].includes(p.id))
     expect(ours.map((p) => [p.title, p.trashedBy, p.space?.id, p.parent?.id, p.restorable])).toEqual([
@@ -162,56 +165,34 @@ describe('deleted pages: finding them and bringing them back elsewhere', () => {
     expect(inHall.places).toEqual(expect.arrayContaining([{ id: hall, title: 'Lobby Hall' }, { id: desk, title: 'Lobby Desk' }]))
   })
 
-  it('[S164] restores a deleted page into another place the person may change, with the pages deleted with it', async () => {
+  it('[S164] restores a deleted page into another place the person may change, with the pages deleted with it, and when the page it sat in is deleted too', async () => {
     const { company } = entered
-    const [[room, shelf], wing] = await Promise.all([
+    const [[room, shelf], wing, [east, keys]] = await Promise.all([
       (async () => {
         const room = (await employee.action<Made>('createPage', { parent: company, title: 'Archive Room' })).id
         return [room, (await employee.action<Made>('createPage', { parent: room, title: 'Shelf Plan' })).id] as const
       })(),
       employee.action<Made>('createPage', { parent: company, title: 'Old Wing' }).then((p) => p.id),
+      (async () => {
+        const east = (await employee.action<Made>('createPage', { parent: company, title: 'East Wing' })).id
+        return [east, (await employee.action<Made>('createPage', { parent: east, title: 'Wing Keys' })).id] as const
+      })(),
     ])
-    await employee.action('archivePage', { id: room })
-    await employee.action('restorePage', { id: room, parent: wing })
-    const [roomNow, shelfNow, deleted] = await Promise.all([
-      employee.collection('pages').get(room),
-      employee.collection('pages').get(shelf),
-      employee.action<Trash>('deletedPages', {}),
-    ])
-    expect(roomNow).toMatchObject({ status: 'active', parent: wing })
-    expect(shelfNow).toMatchObject({ status: 'active', parent: room })
-    expect(deleted.pages.map((p) => p.id)).not.toContain(room)
-  })
-
-  it('[S164] restores a page into another place when the page it sat in is deleted too', async () => {
-    const { company } = entered
-    const wing = (await employee.action<Made>('createPage', { parent: company, title: 'Old Wing' })).id
-    const keys = (await employee.action<Made>('createPage', { parent: wing, title: 'Wing Keys' })).id
-    await employee.action('archivePage', { id: keys })
-    await employee.action('archivePage', { id: wing })
+    await Promise.all([employee.action('archivePage', { id: room }), employee.action('archivePage', { id: keys })])
+    await Promise.all([employee.action('restorePage', { id: room, parent: wing }), employee.action('archivePage', { id: east })])
     await expect(employee.action('restorePage', { id: keys })).rejects.toMatchObject({ status: 409 })
 
     const back = await employee.action<Made>('restorePage', { id: keys, parent: company })
     expect(back).toMatchObject({ status: 'active', parent: company })
-    expect((await employee.collection('pages').get(keys))?.trashedBy ?? null).toBeNull()
-  })
-
-  it('[S164] refuses restoring into a place the person may not change, a deleted one or with a page deleted with others', async () => {
-    const [ids, wing, viewOnly] = await Promise.all([
-      trashed(),
-      (async () => {
-        const wing = (await employee.action<Made>('createPage', { parent: entered.company, title: 'Old Wing' })).id
-        await employee.action('archivePage', { id: wing })
-        return wing
-      })(),
-      client.action<Made>('createSpace', { title: 'Reception Notices', access: 'view' }).then((s) => s.id),
+    const [roomNow, shelfNow, keysNow, deleted] = await Promise.all([
+      employee.collection('pages').get(room),
+      employee.collection('pages').get(shelf),
+      employee.collection('pages').get(keys),
+      employee.action<Trash>('deletedPages', {}),
     ])
-    await Promise.all([
-      expect(employee.action('restorePage', { id: ids.shelf, parent: ids.company })).rejects.toMatchObject({ status: 409 }),
-      expect(employee.action('restorePage', { id: ids.room, parent: ids.own })).rejects.toMatchObject({ status: 409 }),
-      expect(employee.action('restorePage', { id: ids.room, parent: wing })).rejects.toMatchObject({ status: 409 }),
-      expect(member.action('restorePage', { id: ids.draft, parent: ids.company })).rejects.toMatchObject({ status: 404 }),
-      expect(member.action('restorePage', { id: ids.rota, parent: viewOnly })).rejects.toMatchObject({ status: 403 }),
-    ])
+    expect(roomNow).toMatchObject({ status: 'active', parent: wing })
+    expect(shelfNow).toMatchObject({ status: 'active', parent: room })
+    expect(keysNow?.trashedBy ?? null).toBeNull()
+    expect(deleted.pages.map((p) => p.id)).not.toContain(room)
   })
 })

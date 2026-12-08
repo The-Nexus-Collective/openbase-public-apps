@@ -70,9 +70,12 @@ describe('place properties', () => {
 })
 
 describe('changing a property type', () => {
-  it('turns text into an email address with its values, and then refuses text that is no address', async () => {
+  it('turns text into an email address with its values and then refuses text that is no address, turns an email into a phone, and refuses types that do not convert', async () => {
     const db = (await created('Contacts')).id
-    const contact = await employee.action<Property>('addProperty', { database: db, name: 'Contact', type: 'text' })
+    const [contact, size] = await Promise.all([
+      employee.action<Property>('addProperty', { database: db, name: 'Contact', type: 'text' }),
+      employee.action<Property>('addProperty', { database: db, name: 'Size', type: 'number' }),
+    ])
     const row = (await employee.action<Made>('addRow', { database: db, title: 'Harbour Bakery', values: { [contact.id]: 'orders@harbour.example' } })).id
 
     const asEmail = await employee.action<Property>('changeProperty', { database: db, property: contact.id, type: 'email' })
@@ -80,18 +83,10 @@ describe('changing a property type', () => {
     const [queried] = await Promise.all([
       employee.action<{ rows: Row[] }>('queryView', { database: db }),
       expect(employee.action('setCell', { row, property: contact.id, value: 'no address' })).rejects.toMatchObject({ status: 422 }),
+      expect(employee.action('changeProperty', { database: db, property: size.id, type: 'files' })).rejects.toThrow(),
     ])
     expect(queried.rows[0]!.values[contact.id]).toBe('orders@harbour.example')
-  })
-
-  it('turns an email into a phone, and refuses types that do not convert', async () => {
-    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Contacts', setup: { properties: [{ name: 'Contact', type: 'email' }, { name: 'Size', type: 'number' }], views: [] } })).id
-    const { properties } = await employee.action<{ properties: (Property & { name: string })[] }>('queryView', { database: db })
-    const [contact, size] = ['Contact', 'Size'].map((name) => properties.find((p) => p.name === name)!)
-    await Promise.all([
-      expect(employee.action<Property>('changeProperty', { database: db, property: contact!.id, type: 'phone' })).resolves.toMatchObject({ type: 'phone' }),
-      expect(employee.action('changeProperty', { database: db, property: size!.id, type: 'files' })).rejects.toThrow(),
-    ])
+    await expect(employee.action<Property>('changeProperty', { database: db, property: contact.id, type: 'phone' })).resolves.toMatchObject({ type: 'phone' })
   })
 })
 

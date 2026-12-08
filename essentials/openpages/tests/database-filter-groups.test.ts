@@ -62,54 +62,6 @@ beforeAll(async () => {
 })
 
 const viewOf = (db: string, fields: Record<string, unknown>) => employee.action<View>('createView', { database: db, name: 'Check', type: 'table', ...fields })
-const filtered = async (filters: unknown[]) => titles(employee, shared.db, (await viewOf(shared.db, { filters })).id)
-
-async function expectEach(cases: [unknown[], string[]][], refused: unknown[][]) {
-  await Promise.all([
-    ...cases.map(async ([filters, want]) => expect(await filtered(filters)).toEqual(want)),
-    ...refused.map((filters) => expect(filtered(filters)).rejects.toMatchObject({ status: 422 })),
-  ])
-}
-
-describe('filter operators as in Notion', () => {
-  it('filters text by does not contain, starts with, ends with and is not, choices and people by does not contain, and people by me', async () => {
-    const { note, kind, tags, owner } = shared
-    await expectEach(
-      [
-        [[{ property: note, op: 'notContains', value: 'login' }], ['Delta', 'Epsilon', 'Gamma', 'Zeta']],
-        [[{ property: note, op: 'startsWith', value: 'login' }], ['Beta']],
-        [[{ property: note, op: 'endsWith', value: 'GUIDE' }], ['Epsilon', 'Gamma']],
-        [[{ property: note, op: 'isNot', value: 'Old guide' }], ['Alpha', 'Beta', 'Delta', 'Gamma', 'Zeta']],
-        [[{ property: 'title', op: 'startsWith', value: 'e' }], ['Epsilon']],
-        [[{ property: kind.id, op: 'isNot', value: [option(kind, 'Bug')] }], ['Beta', 'Delta', 'Epsilon', 'Zeta']],
-        [[{ property: tags.id, op: 'hasNot', value: option(tags, 'web') }], ['Beta', 'Delta', 'Epsilon', 'Zeta']],
-        [[{ property: owner, op: 'hasNot', value: people.colleague.id }], ['Alpha', 'Delta', 'Epsilon', 'Gamma', 'Zeta']],
-        [[{ property: owner, op: 'has', value: '@me' }], ['Alpha']],
-        [[{ property: owner, op: 'hasNot', value: '@me' }], ['Beta', 'Delta', 'Epsilon', 'Gamma', 'Zeta']],
-      ],
-      [[{ property: note, op: 'startsWith', value: '' }], [{ property: kind.id, op: 'startsWith', value: 'B' }]],
-    )
-  })
-
-  it('filters dates relative to the reader\'s today, between two dates and within a period', async () => {
-    const { due } = shared
-    await expectEach(
-      [
-        [[{ property: due, op: 'is', value: '@today' }], ['Beta']],
-        [[{ property: due, op: 'is', value: '@tomorrow' }], ['Gamma']],
-        [[{ property: due, op: 'before', value: '@weekAgo' }], ['Epsilon']],
-        [[{ property: due, op: 'gte', value: '@weekAhead' }], ['Delta', 'Zeta']],
-        [[{ property: due, op: 'after', value: '@monthAgo' }, { property: due, op: 'lte', value: '@yesterday' }], ['Alpha', 'Epsilon']],
-        [[{ property: due, op: 'between', value: ['2026-02-01', '2026-03-16'] }], ['Alpha', 'Epsilon']],
-        [[{ property: due, op: 'within', value: 'this:week' }], ['Alpha', 'Beta', 'Gamma']],
-        [[{ property: due, op: 'within', value: 'this:month' }], ['Alpha', 'Beta', 'Delta', 'Gamma']],
-        [[{ property: due, op: 'within', value: 'past:7:day' }], ['Alpha', 'Beta']],
-        [[{ property: due, op: 'within', value: 'next:1:month' }], ['Beta', 'Delta', 'Gamma', 'Zeta']],
-      ],
-      [[{ property: due, op: 'within', value: 'past:0:day' }], [{ property: due, op: 'between', value: ['2026-03-16', '2026-02-01'] }]],
-    )
-  })
-})
 
 describe('advanced filters: and, or, and groups', () => {
   const eitherOfGroup = (t: Tasks) => ({

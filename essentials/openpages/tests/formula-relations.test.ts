@@ -29,9 +29,11 @@ describe('formulas over relations and people when rows are read', () => {
       employee.action<{ id: string }>('addRow', { database: made.tasks, title: 'Draft', values: { [made.points.id]: 2 } }),
       employee.action<{ id: string }>('addRow', { database: made.tasks, title: 'Ship', values: { [made.points.id]: 8 } }),
     ])
-    await employee.action('addRow', { database: made.db, title: 'Launch', values: { [made.link.id]: [a.id, b.id], [made.owners.id]: [people.employee.id, people.colleague.id] } })
-    const total = await employee.action<Property>('addProperty', { database: made.db, name: 'Points', type: 'formula', formula: 'prop("Tasks").map(current.prop("Points")).sum()' })
-    const who = await employee.action<Property>('addProperty', { database: made.db, name: 'Who', type: 'formula', formula: 'prop("Owners").sort().join(", ")' })
+    const [, total, who] = await Promise.all([
+      employee.action('addRow', { database: made.db, title: 'Launch', values: { [made.link.id]: [a.id, b.id], [made.owners.id]: [people.employee.id, people.colleague.id] } }),
+      employee.action<Property>('addProperty', { database: made.db, name: 'Points', type: 'formula', formula: 'prop("Tasks").map(current.prop("Points")).sum()' }),
+      employee.action<Property>('addProperty', { database: made.db, name: 'Who', type: 'formula', formula: 'prop("Owners").sort().join(", ")' }),
+    ])
     const row = (await colleague.action<Queried>('queryView', { database: made.db })).rows.find((r) => r.title === 'Launch')!
     expect(row.values[total.id]).toBe(10)
     expect(row.values[who.id]).toBe(`${people.colleague.name}, ${people.employee.name}`)

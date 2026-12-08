@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest'
-import { as, people } from './helpers'
+import { describe, expect, it } from 'vitest'
+import { as, people, prepared } from './helpers'
 
 type Made = { id: string }
 type Option = { id: string; label: string }
@@ -13,26 +13,24 @@ const colleague = as('colleague')
 
 const PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
 
-let own = ''
-beforeAll(async () => {
-  own = (await employee.action<{ own: string }>('enter', {})).own
-})
-
-async function tracker(title: string) {
+const ids = prepared(async () => {
+  const { own } = await employee.action<{ own: string }>('enter', {})
   const setup = { properties: [{ name: 'Stage', type: 'status', options: [{ label: 'Not started' }, { label: 'In progress' }, { label: 'Done' }] }, { name: 'Team', type: 'select', options: ['Web', 'Mobile'] }], views: [] }
-  const db = (await employee.action<Made>('createDatabase', { parent: own, title, setup })).id
+  const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Tracker', setup })).id
   const { properties, views } = await employee.action<Queried>('queryView', { database: db })
   const named = (name: string) => properties.find((p) => p.name === name)!
   const [stage, team] = [named('Stage'), named('Team')]
   return { db, first: views[0]!.id, stage: stage.id, team: team.id, todo: stage.options![0]!.id, doing: stage.options![1]!.id, web: team.options![0]!.id, mobile: team.options![1]!.id }
-}
+})
 
 describe('view tabs', () => {
   it('[S900] moves a view between two others by its position, for whoever may change the database', async () => {
-    const { db, first } = await tracker('Ordered')
-    const second = await employee.action<View>('createView', { database: db, name: 'Board', type: 'board' })
+    const { db, first } = ids
+    const [second] = await Promise.all([
+      employee.action<View>('createView', { database: db, name: 'Board', type: 'board' }),
+      employee.action('sharePage', { id: db, viewers: [people.colleague.id] }),
+    ])
     const third = await employee.action<View>('createView', { database: db, name: 'List', type: 'list' })
-    await employee.action('sharePage', { id: db, viewers: [people.colleague.id] })
     const listed = (await employee.action<Queried>('queryView', { database: db })).views
     const position = (listed[0]!.position + listed[1]!.position) / 2
     const [moved] = await Promise.all([
@@ -46,7 +44,7 @@ describe('view tabs', () => {
   })
 
   it('[S901] keeps whether the view tabs show icons, text or both, and refuses anything else', async () => {
-    const { db, first } = await tracker('Tabs')
+    const { db, first } = ids
     const [icons] = await Promise.all([
       employee.action<View>('updateView', { view: first, display: { tabs: 'icon' } }),
       expect(employee.action('updateView', { view: first, display: { tabs: 'emoji' } })).rejects.toMatchObject({ status: 422 }),
@@ -59,7 +57,6 @@ describe('view tabs', () => {
 
 describe('board lanes and covers', () => {
   it('[S902] gives a board grouped twice a lane per value of its sub-group, and a card moved to another lane and column changes both values', async () => {
-    const ids = await tracker('Lanes')
     const [board, a, b] = await Promise.all([
       employee.action<View>('createView', { database: ids.db, name: 'Board', type: 'board', groupBy: ids.stage, subGroupBy: ids.team }),
       employee.action<Made>('addRow', { database: ids.db, title: 'Login', values: { [ids.stage]: ids.todo, [ids.team]: ids.web } }),
@@ -80,7 +77,6 @@ describe('board lanes and covers', () => {
   })
 
   it('[S903] shows the part of a row cover its page shows on the board card', async () => {
-    const ids = await tracker('Covers')
     const [board, row, file] = await Promise.all([
       employee.action<View>('createView', { database: ids.db, name: 'Board', type: 'board', groupBy: ids.stage, display: { cardPreview: 'cover' } }),
       employee.action<Made>('addRow', { database: ids.db, title: 'Launch', values: { [ids.stage]: ids.todo } }),

@@ -31,33 +31,23 @@ describe('suggestions for whole blocks', () => {
     expect(await changesOf(page)).toMatchObject([{ block: `b-${ids[0]}`, by: people.colleague.id, change: { kind: 'move', after: ids[1], before: ids[2], parent: null } }])
   })
 
-  it('keeps a suggested new picture and the removal of a block', async () => {
+  it('keeps a suggested new picture and the removal of a block, also when the person sends their text suggestions', async () => {
     const { page, ids } = await sharedPage('Plan', 'Floor plan\n\nOld note')
     await colleague.action('suggestBlockChange', { page, block: 'pic-1', change: { kind: 'add', after: ids[0], block: { id: 'pic-1', type: 'image', props: { url: 'https://example.com/plan.png' }, children: [] } } })
     await colleague.action('suggestBlockChange', { page, block: ids[1], change: { kind: 'remove' } })
+    await colleague.action('suggestEdits', { page, blocks: [] })
     expect((await changesOf(page)).map((s) => s.change!.kind).sort()).toEqual(['add', 'remove'])
   })
 
-  it('keeps a turn into another type, one change per block and person', async () => {
+  it('keeps a turn into another type, one change per block and person, and refuses a change that names no block of the page, and someone who may only read', async () => {
     const { page, ids } = await sharedPage('Agenda', 'Topics')
-    await colleague.action('suggestBlockChange', { page, block: ids[0], change: { kind: 'turn', type: 'heading', props: { level: 2 } } })
-    await colleague.action('suggestBlockChange', { page, block: ids[0], change: { kind: 'turn', type: 'quote', props: {} } })
-    expect(await changesOf(page)).toMatchObject([{ change: { kind: 'turn', type: 'quote' } }])
-  })
-
-  it('keeps block changes when the person sends their text suggestions', async () => {
-    const { page, ids } = await sharedPage('Kept', 'One\n\nTwo')
-    await colleague.action('suggestBlockChange', { page, block: ids[1], change: { kind: 'remove' } })
-    await colleague.action('suggestEdits', { page, blocks: [] })
-    expect(await changesOf(page)).toHaveLength(1)
-  })
-
-  it('refuses a change that names no block of the page, and someone who may only read', async () => {
-    const { page, ids } = await sharedPage('Refused', 'Only')
     await Promise.all([
+      colleague.action('suggestBlockChange', { page, block: ids[0], change: { kind: 'turn', type: 'heading', props: { level: 2 } } }),
       expect(colleague.action('suggestBlockChange', { page, block: 'nope', change: { kind: 'remove' } })).rejects.toMatchObject({ status: 422 }),
       expect(colleague.action('suggestBlockChange', { page, block: ids[0], change: { kind: 'turn', type: 'nonsense', props: {} } })).rejects.toMatchObject({ status: 422 }),
       expect(member.action('suggestBlockChange', { page, block: ids[0], change: { kind: 'remove' } })).rejects.toBeTruthy(),
     ])
+    await colleague.action('suggestBlockChange', { page, block: ids[0], change: { kind: 'turn', type: 'quote', props: {} } })
+    expect(await changesOf(page)).toMatchObject([{ change: { kind: 'turn', type: 'quote' } }])
   })
 })

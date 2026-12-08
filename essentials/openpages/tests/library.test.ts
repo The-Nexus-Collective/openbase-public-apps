@@ -70,7 +70,7 @@ describe('library', () => {
     expect(earlier.hits.map((h) => h.page)).toEqual([mine.id])
   })
 
-  it('[S183] shows admins every page on the web, every form open to anyone and every page with an open share link, and nobody else', async () => {
+  it('[S183] shows admins every page on the web, every form open to anyone and every page with an open share link, and nobody else, and leaves a page off once its last share link is revoked', async () => {
     const { own } = await entered()
     const [page, db] = await Promise.all([
       employee.action<Made>('createPage', { parent: own, title: 'Supplier Price Sheet' }),
@@ -81,7 +81,7 @@ describe('library', () => {
       const form = (await employee.action<{ form: { id: string } | null }>('queryView', { database: db.id, view: view.id })).form!
       await employee.action('setForm', { form: form.id, title: 'Ask a supplier', audience: 'anyone' })
     }
-    await Promise.all([
+    const [link, later] = await Promise.all([
       employee.action<Shared>('createShareLink', { page: page.id }),
       employee.action<Shared>('createShareLink', { page: page.id, expiresAt: '2999-01-01T00:00:00.000Z' }),
       openForm(),
@@ -91,17 +91,9 @@ describe('library', () => {
     expect(seen.links.find((l) => l.page === page.id)).toMatchObject({ title: null, links: 2, ends: null, by: [people.employee.id] })
     expect(seen.forms.find((f) => f.database === db.id)).toMatchObject({ title: 'Ask a supplier', open: true })
     expect(Array.isArray(seen.published)).toBe(true)
-  })
 
-  it('[S183] leaves a page off the overview once its last share link is revoked', async () => {
-    const page = await employee.action<Made>('createPage', { parent: (await entered()).own, title: 'Supplier Price Sheet' })
-    const [link, later] = await Promise.all([
-      employee.action<Shared>('createShareLink', { page: page.id }),
-      employee.action<Shared>('createShareLink', { page: page.id, expiresAt: '2999-01-01T00:00:00.000Z' }),
-    ])
     await employee.action('revokeShareLink', { page: page.id, id: link.link.id })
-    const seen = await client.action<Overview>('publicPages', {})
-    expect(seen.links.find((l) => l.page === page.id)).toMatchObject({ links: 1, ends: '2999-01-01T00:00:00.000Z' })
+    expect((await client.action<Overview>('publicPages', {})).links.find((l) => l.page === page.id)).toMatchObject({ links: 1, ends: '2999-01-01T00:00:00.000Z' })
     await employee.action('revokeShareLink', { page: page.id, id: later.link.id })
     expect((await client.action<Overview>('publicPages', {})).links.map((l) => l.page)).not.toContain(page.id)
   })

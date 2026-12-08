@@ -8,11 +8,6 @@ type Queried = { groups: Group[] | null; sections: { value: string; rows: string
 
 const employee = as('employee')
 
-async function database(title: string) {
-  const { own } = await employee.action<{ own: string }>('enter', {})
-  return (await employee.action<{ id: string }>('createDatabase', { parent: own, title })).id
-}
-
 describe('grouping by more kinds of property', () => {
   it('puts dates into relative, week, month and year groups', () => {
     expect(dateGroup('2026-12-02', 'relative', '2026-12-01')).toBe('tomorrow')
@@ -35,22 +30,24 @@ describe('grouping by more kinds of property', () => {
     expect(sortGroups(groups, { groupOrder: ['a', '__none'] }).map((g) => g.id)).toEqual(['a', '__none', 'b'])
   })
 
-  it('groups a board by multi-select, a row in each of its options', async () => {
-    const db = await database('Tags board')
-    const tags = await employee.action<Property>('addProperty', { database: db, name: 'Tags', type: 'multi', options: [{ label: 'Red' }, { label: 'Blue' }] })
+  it('groups a board by multi-select, a row in each of its options, and a list by the month of a date', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<{ id: string }>('createDatabase', { parent: own, title: 'Tags board' })).id
+    const [tags, when] = await Promise.all([
+      employee.action<Property>('addProperty', { database: db, name: 'Tags', type: 'multi', options: [{ label: 'Red' }, { label: 'Blue' }] }),
+      employee.action<Property>('addProperty', { database: db, name: 'When', type: 'date' }).then((p) => p.id),
+    ])
     const [red, blue] = tags.options!.map((o) => o.id)
-    await employee.action('addRow', { database: db, title: 'Both', values: { [tags.id]: [red, blue] } })
-    const board = await employee.action<{ id: string }>('createView', { database: db, name: 'Board', type: 'board', groupBy: tags.id, display: { groupSort: 'asc' } })
-    const q = await employee.action<Queried>('queryView', { database: db, view: board.id })
-    expect(q.groups!.map((g) => [g.label, g.rows.map((r) => r.title)])).toEqual([['', []], ['Blue', ['Both']], ['Red', ['Both']]])
-  })
-
-  it('groups a list by the month of a date', async () => {
-    const db = await database('Dated list')
-    const when = (await employee.action<Property>('addProperty', { database: db, name: 'When', type: 'date' })).id
-    const row = await employee.action<{ id: string }>('addRow', { database: db, title: 'Launch', values: { [when]: '2026-03-14' } })
-    const list = await employee.action<{ id: string }>('createView', { database: db, name: 'By month', type: 'list', groupBy: when, display: { groupDate: 'month' } })
-    const q = await employee.action<Queried>('queryView', { database: db, view: list.id })
-    expect(q.sections!.map((s) => [s.value, s.rows])).toEqual([['__none', []], ['2026-03', [row.id]]])
+    const [row, board, list] = await Promise.all([
+      employee.action<{ id: string }>('addRow', { database: db, title: 'Both', values: { [tags.id]: [red, blue], [when]: '2026-03-14' } }),
+      employee.action<{ id: string }>('createView', { database: db, name: 'Board', type: 'board', groupBy: tags.id, display: { groupSort: 'asc' } }),
+      employee.action<{ id: string }>('createView', { database: db, name: 'By month', type: 'list', groupBy: when, display: { groupDate: 'month' } }),
+    ])
+    const [byTag, byMonth] = await Promise.all([
+      employee.action<Queried>('queryView', { database: db, view: board.id }),
+      employee.action<Queried>('queryView', { database: db, view: list.id }),
+    ])
+    expect(byTag.groups!.map((g) => [g.label, g.rows.map((r) => r.title)])).toEqual([['', []], ['Blue', ['Both']], ['Red', ['Both']]])
+    expect(byMonth.sections!.map((s) => [s.value, s.rows])).toEqual([['__none', []], ['2026-03', [row.id]]])
   })
 })

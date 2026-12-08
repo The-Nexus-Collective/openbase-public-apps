@@ -46,10 +46,11 @@ describe('more filters and templates', () => {
       at.db = await database('Tagged')
       const rel = (await employee.action<Property>('addProperty', { database: at.db, name: 'Tags', type: 'relation', relation: at.db })).id
       at.roll = (await employee.action<Property>('addProperty', { database: at.db, name: 'Names', type: 'rollup', rollup: { relation: rel, property: 'title', aggregate: 'original' } })).id
-      const red = await employee.action<Made>('addRow', { database: at.db, title: 'red' })
-      const blue = await employee.action<Made>('addRow', { database: at.db, title: 'blue' })
-      await employee.action('addRow', { database: at.db, title: 'Both', values: { [rel]: [red.id, blue.id] } })
-      await employee.action('addRow', { database: at.db, title: 'Red', values: { [rel]: [red.id] } })
+      const [red, blue] = await Promise.all([employee.action<Made>('addRow', { database: at.db, title: 'red' }), employee.action<Made>('addRow', { database: at.db, title: 'blue' })])
+      await Promise.all([
+        employee.action('addRow', { database: at.db, title: 'Both', values: { [rel]: [red.id, blue.id] } }),
+        employee.action('addRow', { database: at.db, title: 'Red', values: { [rel]: [red.id] } }),
+      ])
     })
     const each = (e: string) => employee.action<Made>('createView', { database: at.db, name: e, type: 'table', filters: [{ property: at.roll, op: 'is', value: 'red', each: e }] })
 

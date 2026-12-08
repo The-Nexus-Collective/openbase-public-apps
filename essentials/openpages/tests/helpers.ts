@@ -6,9 +6,15 @@ export const client = createTestClient(app)
 export const as = (persona: TestPersona) => createTestClient(app, { as: persona })
 export const people = TEST_PEOPLE
 
-export async function home(by = client): Promise<string> {
-  const { company, own } = await by.action<{ own: string; company: string | null }>('enter', {})
-  return company ?? own
+const homes = new WeakMap<object, Promise<string>>()
+
+export function home(by = client): Promise<string> {
+  let place = homes.get(by)
+  if (!place) {
+    place = by.action<{ own: string; company: string | null }>('enter', {}).then(({ company, own }) => company ?? own)
+    homes.set(by, place)
+  }
+  return place
 }
 
 export async function newPage(title: string, body?: string, opts: { by?: ReturnType<typeof as>; parent?: string } = {}) {

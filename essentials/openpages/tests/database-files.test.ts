@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, people, settle } from './helpers'
+import { as, people, prepared, settle } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; type: string; slot: string; prefix?: string }
@@ -27,20 +27,21 @@ async function database(title: string): Promise<string> {
 const ids = (q: Queried) => q.rows.map((r) => r.title)
 
 describe('files and media', () => {
-  async function siteVisits(names: string[]) {
-    const [db, ...files] = await Promise.all([database('Site visits'), ...names.map((name) => upload(employee, name))])
+  const at = prepared(async () => {
+    const [db, gate, fence, mine] = await Promise.all([database('Site visits'), upload(employee, 'gate.png'), upload(employee, 'fence.png'), upload(colleague, 'mine.png')])
     const [photos, north] = await Promise.all([
       employee.action<Property>('addProperty', { database: db, name: 'Photos', type: 'files' }),
       employee.action<Made>('addRow', { database: db, title: 'North gate' }).then((m) => m.id),
       employee.action<Made>('addRow', { database: db, title: 'South gate' }),
+      employee.action('sharePage', { id: db, viewers: [people.colleague.id] }),
     ])
-    const attached: Values[] = []
-    for (const file of files) attached.push(await employee.action<Values>('attachCellFile', { row: north, property: photos.id, file }))
-    return { db, photos, north, attached }
-  }
+    const first = await employee.action<Values>('attachCellFile', { row: north, property: photos.id, file: gate })
+    const second = await employee.action<Values>('attachCellFile', { row: north, property: photos.id, file: fence })
+    return { db, photos, north, attached: [first, second], mine }
+  })
 
   it('attaches files to a row and shows them in every read', async () => {
-    const { photos, north, attached } = await siteVisits(['gate.png', 'fence.png'])
+    const { photos, north, attached } = at
     expect(photos).toMatchObject({ type: 'files', slot: '' })
     expect(attached[0]![photos.id]!.map((f) => f.file.name)).toEqual(['gate.png'])
     const [read, downloaded] = await Promise.all([
@@ -55,7 +56,7 @@ describe('files and media', () => {
   })
 
   it('filters rows by their files, and refuses to sort by them', async () => {
-    const { db, photos } = await siteVisits(['gate.png'])
+    const { db, photos } = at
     const viewed = async (op: string) => {
       const view = await employee.action<Made>('createView', { database: db, name: op, type: 'table', filters: [{ property: photos.id, op }] })
       return { view: view.id, titles: ids(await employee.action<Queried>('queryView', { database: db, view: view.id })) }
@@ -66,38 +67,29 @@ describe('files and media', () => {
     await expect(employee.action('updateView', { view: filled.view, sorts: [{ property: photos.id, direction: 'asc' }] })).rejects.toMatchObject({ status: 422 })
   })
 
-  it('keeps people who may not change the row from attaching or taking off its files', async () => {
-    const [{ photos, north, attached }, mine] = await Promise.all([siteVisits(['gate.png']), upload(colleague, 'mine.png')])
-    await Promise.all([
+  it('shares the files of a row with whoever may read it, and keeps them from attaching or taking off its files', async () => {
+    const { photos, north, attached, mine } = at
+    const [seen] = await Promise.all([
+      colleague.action<{ row: { values: Values; writable: boolean } }>('row', { page: north }),
       expect(colleague.action('attachCellFile', { row: north, property: photos.id, file: mine })).rejects.toThrow(),
       expect(colleague.action('removeCellFile', { id: attached[0]![photos.id]![0]!.id })).rejects.toThrow(),
     ])
+    expect(seen.row.writable).toBe(false)
+    expect(seen.row.values[photos.id]!.map((f) => f.file.name)).toEqual(['gate.png', 'fence.png'])
+    expect((await colleague.files.download(seen.row.values[photos.id]![0]!.file.id)).size).toBe(PIXEL.length)
   })
 
   it('takes a file off a row', async () => {
-    const { photos, attached } = await siteVisits(['gate.png', 'fence.png'])
+    const { photos, attached } = at
     const left = await employee.action<Values>('removeCellFile', { id: attached[1]![photos.id]![0]!.id })
     expect(left[photos.id]!.map((f) => f.file.name)).toEqual(['fence.png'])
   })
 
   it('takes the files away with their property', async () => {
-    const { db, photos } = await siteVisits(['gate.png'])
+    const { db, photos } = at
     await employee.action('deleteProperty', { database: db, property: photos.id })
     await settle()
     expect(await employee.collection('cellFiles').list({ where: { database: db }, limit: 5 })).toEqual([])
-  })
-
-  it('shares the files of a row with whoever may read it', async () => {
-    const [db, file] = await Promise.all([database('Receipts'), upload(employee, 'taxi.png')])
-    const [scans, row] = await Promise.all([
-      employee.action<Property>('addProperty', { database: db, name: 'Scans', type: 'files' }),
-      employee.action<Made>('addRow', { database: db, title: 'Taxi' }).then((m) => m.id),
-    ])
-    await Promise.all([employee.action('attachCellFile', { row, property: scans.id, file }), employee.action('sharePage', { id: db, viewers: [people.colleague.id] })])
-    const seen = await colleague.action<{ row: { values: Values; writable: boolean } }>('row', { page: row })
-    expect(seen.row.writable).toBe(false)
-    expect(seen.row.values[scans.id]!.map((f) => f.file.name)).toEqual(['taxi.png'])
-    expect((await colleague.files.download(seen.row.values[scans.id]![0]!.file.id)).size).toBe(PIXEL.length)
   })
 })
 
@@ -110,7 +102,7 @@ describe('unique ID', () => {
   }
   const nine = (db: string) => Promise.all(Array.from({ length: 9 }, (_, i) => employee.action('addRow', { database: db, title: `Task ${i + 2}` })))
 
-  it('numbers every row once, also when rows are made at the same time', async () => {
+  it('numbers every row once, also when rows are made at the same time, and never gives a number twice', async () => {
     const { db, first, id } = await numbered()
     expect(id).toMatchObject({ type: 'uniqueId', prefix: 'TASK' })
     await Promise.all([
@@ -125,15 +117,10 @@ describe('unique ID', () => {
     const numbers = all.map((r) => r.values[id.id] as number).sort((a, b) => a - b)
     expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(all.find((r) => r.id === first)!.values[id.id]).toBe(1)
-  })
 
-  it('never gives a number twice', async () => {
-    const db = await database('Tasks')
-    const id = await employee.action<Property>('addProperty', { database: db, name: 'ID', type: 'uniqueId', prefix: 'TASK' })
-    const first = (await employee.action<Made>('addRow', { database: db, title: 'Task 1' })).id
-    await employee.action('archivePage', { id: first })
-    const next = (await employee.action<Made>('addRow', { database: db, title: 'Task 2' })).id
-    expect((await employee.action<{ row: { values: Record<string, number> } }>('row', { page: next })).row.values[id.id]).toBe(2)
+    await employee.action('archivePage', { id: all.find((r) => r.values[id.id] === 10)!.id })
+    const next = (await employee.action<Made>('addRow', { database: db, title: 'Task 11' })).id
+    expect((await employee.action<{ row: { values: Record<string, number> } }>('row', { page: next })).row.values[id.id]).toBe(11)
   })
 
   it('filters, sorts and finds rows by their number, with or without the prefix', async () => {

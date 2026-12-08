@@ -26,47 +26,30 @@ describe('comments', () => {
     return shared
   }
 
-  it('[S81] lets everyone who may comment on a page comment on it', async () => {
+  it('[S81] lets everyone who may comment on a page comment on it, the author change it, someone who may change the page remove any comment, and keeps the mentions to the people who are there', async () => {
     const shared = await boothNotes()
-    const theirs = (await colleague.action<{ id: string }>('addComment', { page: shared.id, text: `Can we move the screen left? ${mention('employee')}` })).id
-    await employee.action<{ id: string }>('addComment', { page: shared.id, text: 'Yes, by Friday.' })
+    const gone = '00000000-0000-4000-8000-000000000999'
+    const asked = `Can we move the screen left? cc @[Gone](person:${gone}) ${mention('employee')}`
+    const theirs = (await colleague.action<{ id: string }>('addComment', { page: shared.id, text: asked })).id
+    const mine = (await employee.action<{ id: string }>('addComment', { page: shared.id, text: 'Yes, by Friday.' })).id
     const [kept, seen] = await Promise.all([employee.collection('comments').get(theirs), colleague.action<Listed>('comments', { page: shared.id })])
     expect(kept).toMatchObject({ author: people.colleague.id, mentions: [people.employee.id] })
     expect(seen.comments.map((c) => [c.text, c.mine, c.removable])).toEqual([
-      [`Can we move the screen left? ${mention('employee')}`, true, true],
+      [asked, true, true],
       ['Yes, by Friday.', false, false],
     ])
-  })
 
-  it('[S81] lets the author of a comment change it', async () => {
-    const shared = await boothNotes()
-    const theirs = (await colleague.action<{ id: string }>('addComment', { page: shared.id, text: `Can we move the screen left? ${mention('employee')}` })).id
-    await colleague.action('editComment', { id: theirs, text: 'Can we move the screen to the left wall?' })
-    const [seen] = await Promise.all([
+    await colleague.action('editComment', { id: theirs, text: `Can we move the screen to the left wall? cc @[Gone](person:${gone})` })
+    const [listed, changed] = await Promise.all([
       employee.action<Listed>('comments', { page: shared.id }),
+      employee.collection('comments').get(theirs),
       expect(employee.action('editComment', { id: theirs, text: 'Leave the screen where it is.' })).rejects.toMatchObject({ status: 403 }),
     ])
-    expect(seen.comments[0]).toMatchObject({ text: 'Can we move the screen to the left wall?', edited: true, mine: false, removable: true })
-  })
+    expect(listed.comments[0]).toMatchObject({ text: `Can we move the screen to the left wall? cc @[Gone](person:${gone})`, edited: true, mine: false, removable: true })
+    expect(changed?.mentions ?? []).toEqual([])
 
-  it('[S81] lets someone who may change the page remove any comment', async () => {
-    const shared = await boothNotes()
-    const [theirs, mine] = await Promise.all([
-      colleague.action<{ id: string }>('addComment', { page: shared.id, text: 'Can we move the screen left?' }).then((c) => c.id),
-      employee.action<{ id: string }>('addComment', { page: shared.id, text: 'Yes, by Friday.' }).then((c) => c.id),
-    ])
     await employee.action('removeComment', { id: theirs })
     expect((await colleague.action<Listed>('comments', { page: shared.id })).comments.map((c) => c.id)).toEqual([mine])
-  })
-
-  it('[S81] keeps the mentions of a comment to the people who are there, also after a change', async () => {
-    const shared = await boothNotes()
-    const gone = '00000000-0000-4000-8000-000000000999'
-    const stray = (await colleague.action<{ id: string }>('addComment', { page: shared.id, text: `cc @[Gone](person:${gone}) and ${mention('employee')}` })).id
-    expect((await employee.collection('comments').get(stray))?.mentions).toEqual([people.employee.id])
-    await colleague.action('editComment', { id: stray, text: `cc @[Gone](person:${gone})` })
-    expect((await employee.collection('comments').get(stray))?.mentions ?? []).toEqual([])
-    await colleague.action('removeComment', { id: stray })
   })
 
   it('keeps people the page is shared with to view from commenting, also through the data API', async () => {
@@ -137,7 +120,7 @@ describe('comments on a property of a row', () => {
 })
 
 describe('reactions on comments', () => {
-  it('[S160] lets everyone who may comment react with an emoji, counts who reacted, and takes a reaction off when given again', async () => {
+  it('[S160] [S161] lets everyone who may comment react with an emoji, counts who reacted, takes a reaction off when given again, and refuses reactions on an archived page', async () => {
     const page = await employee.action<Made>('createPage', { parent: entered.own, title: 'Stand Lighting Notes' })
     await employee.action('sharePage', { id: page.id, commenters: [people.colleague.id], viewers: [people.manager.id] })
     const said = (await employee.action<{ id: string }>('addComment', { page: page.id, text: 'Warm white, not cold.' })).id
@@ -157,40 +140,29 @@ describe('reactions on comments', () => {
       ['👍', 1, false],
       ['🎉', 1, false],
     ])
+
+    await employee.action('archivePage', { id: page.id })
+    await expect(colleague.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 409 })
   })
 
-  async function carpetNotes() {
+  it('[S161] refuses reactions from people who may only view, words that are no emoji, and reactions written past the actions, and removing a comment takes its reactions along', async () => {
     const page = await employee.action<Made>('createPage', { parent: entered.own, title: 'Stand Carpet Notes' })
     const [said] = await Promise.all([
       employee.action<{ id: string }>('addComment', { page: page.id, text: 'Blue carpet, please.' }).then((c) => c.id),
       employee.action('sharePage', { id: page.id, commenters: [people.colleague.id], viewers: [people.manager.id] }),
     ])
-    return { page, said }
-  }
-
-  it('[S161] refuses reactions from people who may only view, words that are no emoji, and reactions written past the actions', async () => {
-    const { page, said } = await carpetNotes()
     await Promise.all([
       expect(manager.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 403 }),
       expect(member.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 404 }),
       expect(colleague.action('reactToComment', { id: said, emoji: 'yes' })).rejects.toMatchObject({ status: 409 }),
       expect(colleague.action('reactToComment', { id: said, emoji: '123' })).rejects.toMatchObject({ status: 409 }),
       expect(colleague.collection('reactions').insert({ page: page.id, comment: said, person: people.colleague.id, emoji: '👍' })).rejects.toMatchObject({ status: expect.any(Number) }),
+      colleague.action('reactToComment', { id: said, emoji: '❤️' }),
+      employee.action('reactToComment', { id: said, emoji: '🇳🇴' }),
     ])
-  })
-
-  it('[S161] removing a comment takes its reactions along', async () => {
-    const { said } = await carpetNotes()
-    await Promise.all([colleague.action('reactToComment', { id: said, emoji: '❤️' }), employee.action('reactToComment', { id: said, emoji: '🇳🇴' })])
     expect(await employee.collection('reactions').list({ where: { comment: said } })).toHaveLength(2)
     await employee.action('removeComment', { id: said })
     expect(await employee.collection('reactions').list({ where: { comment: said } })).toHaveLength(0)
-  })
-
-  it('[S161] refuses reactions on an archived page', async () => {
-    const { page, said } = await carpetNotes()
-    await employee.action('archivePage', { id: page.id })
-    await expect(colleague.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 409 })
   })
 })
 

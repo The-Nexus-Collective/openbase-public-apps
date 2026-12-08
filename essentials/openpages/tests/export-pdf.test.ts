@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
 import { printDocument, resolvePath } from '../src/exporting'
 import type { Exported } from '../server/exporting'
-import { as, settle } from './helpers'
+import { as, prepared } from './helpers'
 
 type Made = { id: string }
 type PdfExport = { id: string; status: 'rendering' | 'done' | 'failed'; file: FileRef | null; error: string | null }
@@ -75,25 +75,21 @@ describe('PDF export', () => {
     return { exported, doc, started: await by.action<PdfExport>('exportPdf', { page, source, files: doc.files, size: 'Letter', scale: 90 }) }
   }
 
-  it('[S151] makes a PDF of a page with its picture and the pages inside it', async () => {
+  const priced = prepared(async () => {
     const [root, picture] = await Promise.all([create(own, 'Price list'), employee.files.upload(new Blob([PIXEL], { type: 'image/png' }), { collection: 'assets', field: 'file', name: 'logo.png' })])
     const [inside] = await Promise.all([create(root, 'Shipping'), employee.action('attachAsset', { page: root, file: picture })])
     await Promise.all([employee.action('editPage', { id: inside, body: 'Free from 50 EUR.' }), employee.action('editPage', { id: root, body: `Prices for 2027.\n\n![Logo](file:${picture.id})` })])
-
-    const { exported, doc, started } = await pdfOf(employee, root, true)
-    expect(exported.pages.map((p) => p.title)).toEqual(['Price list', 'Shipping'])
-    expect(exported.pages[0]!.markdown).toContain(`![Logo](file:${picture.id})`)
-    expect(doc.files).toEqual([picture.id])
-    expect(doc.html).toContain('Free from 50 EUR.')
-    expect(started.status).not.toBe('failed')
+    return { root, picture: picture.id, ...(await pdfOf(employee, root, true)) }
   })
 
-  it('[S151] makes the PDF in the background, for the person to download', async () => {
-    const root = await create(own, 'Price list')
-    const { started } = await pdfOf(employee, root, true)
+  it('[S151] makes a PDF of a page with its picture and the pages inside it, in the background, for the person to download', async () => {
+    const { picture, exported, doc, started } = priced
+    expect(exported.pages.map((p) => p.title)).toEqual(['Price list', 'Shipping'])
+    expect(exported.pages[0]!.markdown).toContain(`![Logo](file:${picture})`)
+    expect(doc.files).toEqual([picture])
+    expect(doc.html).toContain('Free from 50 EUR.')
     expect(started.status).not.toBe('failed')
 
-    await settle()
     const done = await employee.action<PdfExport>('pdfExport', { id: started.id })
     expect(done).toMatchObject({ id: started.id, status: 'done', error: null, file: { name: 'Price list.pdf', contentType: 'application/pdf' } })
     const bytes = new Uint8Array(await (await employee.files.download(done.file!.id)).arrayBuffer())
@@ -102,14 +98,14 @@ describe('PDF export', () => {
   })
 
   it('[S152] refuses someone else\'s export, a page the person may not read, and files that are not ids', async () => {
-    const [page, source] = await Promise.all([create(own, 'Price list'), html(employee, '<p>x</p>')])
-    const [{ started }] = await Promise.all([
-      pdfOf(employee, page, false),
+    const { root: page, started } = priced
+    const source = await html(employee, '<p>x</p>')
+    await Promise.all([
       expect(pdfOf(colleague, page, false)).rejects.toMatchObject({ status: 404 }),
       expect(employee.action('exportPdf', { page, source, files: ['../etc'], size: 'A4', scale: 100 })).rejects.toMatchObject({ status: 400 }),
       expect(employee.action('exportPdf', { page, source, files: [], size: 'A5', scale: 100 })).rejects.toMatchObject({ status: 400 }),
       expect(employee.action('exportPdf', { page, source, files: [], size: 'A4', scale: 5 })).rejects.toMatchObject({ status: 400 }),
+      expect(colleague.action('pdfExport', { id: started.id })).rejects.toMatchObject({ status: 404 }),
     ])
-    await expect(colleague.action('pdfExport', { id: started.id })).rejects.toMatchObject({ status: 404 })
   })
 })

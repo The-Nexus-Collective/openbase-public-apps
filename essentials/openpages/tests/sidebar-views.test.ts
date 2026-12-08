@@ -6,10 +6,12 @@ type Sidebar = { views: { id: string; name: string; database: { id: string; titl
 
 const employee = as('employee')
 const member = as('member')
+let entered: Promise<{ own: string; company: string }> | undefined
+const places = () => (entered ??= employee.action<{ own: string; company: string }>('enter', {}))
 
 describe('database views in the sidebar', () => {
   it('reads the rows of each view the person keeps in the sidebar, as the view keeps them, and leaves out what they may not read', async () => {
-    const { company, own } = await employee.action<{ own: string; company: string }>('enter', {})
+    const { company, own } = await places()
     const [db, secret] = await Promise.all([
       employee.action<Made>('createDatabase', { parent: company, title: 'Tasks' }).then((m) => m.id),
       employee.action<Made>('createDatabase', { parent: own, title: 'Secret' }).then((m) => m.id),
@@ -37,7 +39,7 @@ describe('database views in the sidebar', () => {
   })
 
   it('keeps the rows and their order of views that filter and sort by a formula, a title or the person\'s own filter, as the view itself reads them', async () => {
-    const { company } = await employee.action<{ company: string }>('enter', {})
+    const { company } = await places()
     const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Prices', setup: { properties: [{ name: 'Price', type: 'number' }], views: [] } })).id
     const [price, double] = await Promise.all([
       employee.action<{ properties: { id: string; name: string }[] }>('queryView', { database: db }).then((q) => q.properties.find((p) => p.name === 'Price')!.id),

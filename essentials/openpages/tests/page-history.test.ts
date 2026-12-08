@@ -41,8 +41,9 @@ describe('updates and version history of a page', () => {
 
   async function savedFromEditor() {
     const { page } = await editedTwice()
-    await employee.collection('pages').update(page, { content: await upload() })
-    return page
+    const file = await upload()
+    await employee.collection('pages').update(page, { content: file })
+    return { page, file: file.id }
   }
 
   it('keeps each change of the text, the title and the icon with who made it, for everyone who reads the page', async () => {
@@ -65,34 +66,15 @@ describe('updates and version history of a page', () => {
     expect(updates[2]!.file).toBe(read!.content!.id)
   })
 
-  describe('a change saved from the editor', () => {
+  describe('a page saved from the editor after two edits', () => {
     const at = { page: '', file: '' }
     beforeAll(async () => {
-      const page = (await employee.action<Made>('createPage', { parent: own, title: 'Offsite Plan' })).id
-      const [, file] = await Promise.all([employee.action('editPage', { id: page, body: 'We meet on Tuesday.' }), upload()])
-      await employee.collection('pages').update(page, { content: file })
+      Object.assign(at, await savedFromEditor())
       await settle()
-      Object.assign(at, { page, file: file.id })
     })
 
-    it('notes a change saved from the editor once its text is written', async () => {
+    it('lists the versions, shows what a version changed, and notes the change once its text is written', async () => {
       const { page, file } = at
-      await client.triggers.fire('extract', `extract:${page}`)
-      await settle()
-      const [last] = (await employee.action<{ updates: PageUpdate[] }>('pageUpdates', { page })).updates
-      expect(last).toMatchObject({ kind: 'text', by: people.employee.id, file })
-      expect(added(last!.diff)).toEqual(['Wednesday.'])
-    })
-  })
-
-  describe('a page saved from the editor after two edits', () => {
-    let page = ''
-    beforeAll(async () => {
-      page = await savedFromEditor()
-      await settle()
-    })
-
-    it('lists the versions and shows what a version changed', async () => {
       const { versions } = await colleague.action<{ versions: PageVersion[] }>('versionHistory', { page })
       expect(versions.length).toBeGreaterThanOrEqual(3)
       expect(versions[0]).toMatchObject({ current: true, by: people.employee.id, name: null })
@@ -105,10 +87,16 @@ describe('updates and version history of a page', () => {
       expect(diff).toMatchObject({ file: versions[0]!.id, before: older, changed: ['p1'] })
       expect(diff.changes).toBeGreaterThan(0)
       expect(added(diff.diff)).toContain('Wednesday.')
+
+      await client.triggers.fire('extract', `extract:${page}`)
+      await settle()
+      const [last] = (await employee.action<{ updates: PageUpdate[] }>('pageUpdates', { page })).updates
+      expect(last).toMatchObject({ kind: 'text', by: people.employee.id, file })
+      expect(added(last!.diff)).toEqual(['Wednesday.'])
     })
   })
 
-  it('names a version', async () => {
+  it('names a version and unnames it', async () => {
     const { page, older } = await editedTwice()
     const [named] = await Promise.all([
       manager.action('nameVersion', { page, file: older, name: '  Before   the move ' }),
@@ -117,11 +105,6 @@ describe('updates and version history of a page', () => {
     ])
     expect(named).toEqual({ file: older, name: 'Before the move' })
     expect((await colleague.action<{ versions: PageVersion[] }>('versionHistory', { page })).versions[1]).toMatchObject({ id: older, name: 'Before the move' })
-  })
-
-  it('unnames a version', async () => {
-    const { page, older } = await editedTwice()
-    await manager.action('nameVersion', { page, file: older, name: 'Before the move' })
     expect(await manager.action('nameVersion', { page, file: older, name: '' })).toEqual({ file: older, name: null })
     expect((await colleague.action<{ versions: PageVersion[] }>('versionHistory', { page })).versions[1]!.name).toBeNull()
   })

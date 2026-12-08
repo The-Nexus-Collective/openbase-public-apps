@@ -132,13 +132,16 @@ describe('reminders on dates mentioned on a page', () => {
       await Promise.all([expect(rowsOf(page)).resolves.toEqual([]), expect(pending(page)).resolves.toEqual([])])
     })
 
-    it('holds the reminders of pages in the trash, with the pages inside', async () => {
+    it('holds the reminders of pages in the trash, with the pages inside, and brings them back on restore', async () => {
       const { page, parent } = saved.held
       await employee.action('archivePage', { id: parent })
       await settle()
       const [rows, waiting] = await Promise.all([rowsOf(page), pending(page)])
       expect(rows.map((r) => r.timer)).toEqual([''])
       expect(waiting).toEqual([])
+      await employee.action('restorePage', { id: parent })
+      await settle()
+      expect(await pending(page)).toEqual([expect.objectContaining({ at: `${day(25)}T09:00:00.000Z` })])
     })
   })
 
@@ -172,24 +175,6 @@ describe('reminders on dates mentioned on a page', () => {
       expect(heard).toEqual([])
       expect(rows).toEqual([])
       expect(runs.filter((r) => r.event.kind === 'timer' && r.event.key === timer)).toContainEqual(expect.objectContaining({ status: 'done', actor: people.colleague.id }))
-    })
-  })
-
-  describe('a page restored from the trash', () => {
-    let restored: Saved = { page: '', parent: '' }
-
-    beforeAll(async () => {
-      restored = await prepare({ title: 'Q3 Hiring', content: envelope(dated('m6', day(25))), inside: true, reminder: { mention: 'm6', date: day(25) } })
-      await extract([restored.page])
-      await employee.action('archivePage', { id: restored.parent })
-      await settle()
-    })
-
-    it('brings the reminders of pages in the trash back on restore', async () => {
-      const { page, parent } = restored
-      await employee.action('restorePage', { id: parent })
-      await settle()
-      expect(await pending(page)).toEqual([expect.objectContaining({ at: `${day(25)}T09:00:00.000Z` })])
     })
   })
 })

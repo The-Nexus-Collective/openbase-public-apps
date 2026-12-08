@@ -11,13 +11,9 @@ type CellFile = { id: string; file: unknown; link: { url: string; connector: str
 const employee = as('employee')
 const DOC = 'https://docs.google.com/document/d/1PlanAbCdEf/edit'
 
-async function database(title: string): Promise<string> {
-  const { own } = await employee.action<{ own: string }>('enter', {})
-  return (await employee.action<Made>('createDatabase', { parent: own, title })).id
-}
-
 async function filesAndRow(title: string): Promise<{ files: Property; row: string }> {
-  const db = await database(title)
+  const { own } = await employee.action<{ own: string }>('enter', {})
+  const db = (await employee.action<Made>('createDatabase', { parent: own, title })).id
   const [files, row] = await Promise.all([
     employee.action<Property>('addProperty', { database: db, name: 'Files', type: 'files' }),
     employee.action<Made>('addRow', { database: db, title: 'Acme' }),
@@ -40,7 +36,7 @@ describe('files in cloud storage', () => {
     expect(unsupported).toMatchObject({ state: 'unsupported', connector: null, name: 'report.pdf' })
   })
 
-  it('[S244] keeps cloud files in a Files & media property next to uploads and takes them off', async () => {
+  it('[S244] [S246] keeps cloud files in a Files & media property next to uploads, takes them off, and copies them with a duplicated row', async () => {
     const { files, row } = await filesAndRow('Contracts')
     const values = await employee.action<Record<string, CellFile[]>>('attachCellLink', { row, property: files.id, url: DOC })
     expect(values[files.id]).toEqual([{ id: expect.any(String), file: null, link: { url: DOC, connector: 'google_workspace', name: 'Test file 1PlanAbCdEf', kind: 'file', mediaType: 'application/pdf' } }])
@@ -51,14 +47,10 @@ describe('files in cloud storage', () => {
     expect(more[files.id]!.map((f) => f.link?.name)).toEqual(['Test file 1PlanAbCdEf', 'missing42-Old.pdf'])
     const after = await employee.action<Record<string, CellFile[]>>('removeCellFile', { id: more[files.id]![0]!.id })
     expect(after[files.id]!.map((f) => f.link?.name)).toEqual(['missing42-Old.pdf'])
-  })
 
-  it('[S246] copies cloud files with a duplicated row', async () => {
-    const { files, row } = await filesAndRow('Deals')
-    await employee.action('attachCellLink', { row, property: files.id, url: DOC })
     const { ids: [copy] } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [row] })
     const copied = await employee.action<{ row: { values: Record<string, CellFile[]> } }>('row', { page: copy! })
-    expect(copied.row.values[files.id]!.map((f) => f.link?.url)).toEqual([DOC])
+    expect(copied.row.values[files.id]!.map((f) => f.link?.name)).toEqual(['missing42-Old.pdf'])
   })
 
   it('[S245] knows cloud links on the page and keeps a cloud-file block in Markdown', () => {

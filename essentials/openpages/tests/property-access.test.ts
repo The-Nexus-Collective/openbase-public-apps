@@ -1,6 +1,6 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { PropertyAccess } from '../shared/property-access'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Prop = { id: string; slot: string }
@@ -10,13 +10,9 @@ describe('property access in a database', () => {
   const employee = as('employee')
   const colleague = as('colleague')
   const member = as('member')
-  let ownSpace: Promise<string> | undefined
-  const own = () => (ownSpace ??= employee.action<Entered>('enter', {}).then((e) => e.own))
-  beforeAll(async () => {
-    await own()
-  })
-  async function deals() {
-    const db = (await employee.action<{ id: string }>('createDatabase', { parent: await own(), title: 'Deals', setup: { properties: [{ name: 'Amount', type: 'number' }, { name: 'Owner', type: 'person' }], views: [] } })).id
+  const ids = prepared(async () => {
+    const { own } = await employee.action<Entered>('enter', {})
+    const db = (await employee.action<{ id: string }>('createDatabase', { parent: own, title: 'Deals', setup: { properties: [{ name: 'Amount', type: 'number' }, { name: 'Owner', type: 'person' }], views: [] } })).id
     const [{ properties }] = await Promise.all([
       employee.action<{ properties: (Prop & { name: string })[] }>('queryView', { database: db }),
       employee.action('sharePage', { id: db, editors: [people.employee.id], contributors: [people.colleague.id, people.member.id] }),
@@ -27,37 +23,28 @@ describe('property access in a database', () => {
       employee.action('setPropertyAccess', { database: db, property: amount, access: { default: 'none', except: [{ person: people.employee.id, level: 'write' }, { property: owner, level: 'read' }] } }),
     ])
     return { db, row: made.id, amount, owner }
-  }
+  })
 
-  it('[S184] hides a property from everyone its access leaves out, on every read, and refuses their edits', async () => {
-    const ids = await deals()
+  it('[S184] [S185] hides a property from everyone its access leaves out, on every read, refuses their edits, and sorts and filters by it only among what the person reads', async () => {
     const [seen, cells, theirs, ours] = await Promise.all([
-      member.action<Queried>('queryView', { database: ids.db }),
+      member.action<Queried & { view: { id: string } }>('queryView', { database: ids.db }),
       member.collection('cells').list({ where: { database: ids.db } }),
       colleague.action<Queried>('queryView', { database: ids.db }),
       employee.action<Queried>('queryView', { database: ids.db }),
+      expect(member.action('setCell', { row: ids.row, property: ids.amount, value: 1 })).rejects.toMatchObject({ status: 403 }),
+      expect(colleague.action('setCell', { row: ids.row, property: ids.amount, value: 1 })).rejects.toMatchObject({ status: 403 }),
     ])
+    expect(seen.rows).toHaveLength(1)
     expect(seen.rows[0]?.values[ids.amount] ?? null).toBeNull()
     expect(seen.myAccess[ids.amount]).toBe('none')
     expect(JSON.stringify(cells)).not.toContain('90000')
     expect(theirs.rows[0]?.values[ids.amount]).toBe(90000)
     expect(ours.rows[0]?.values[ids.amount]).toBe(90000)
-    await Promise.all([
-      expect(member.action('setCell', { row: ids.row, property: ids.amount, value: 1 })).rejects.toMatchObject({ status: 403 }),
-      expect(colleague.action('setCell', { row: ids.row, property: ids.amount, value: 1 })).rejects.toMatchObject({ status: 403 }),
-    ])
-  })
-
-  it('[S185] sorts and filters by a hidden property only among what the person reads', async () => {
-    const ids = await deals()
-    const view = await member.action<Queried & { view: { id: string } }>('queryView', { database: ids.db })
-    expect(view.rows).toHaveLength(1)
-    await member.action('setMyView', { view: view.view.id, filters: [{ property: ids.amount, op: 'gt', value: 1000 }], sorts: [{ property: ids.amount, direction: 'desc' }] })
+    await member.action('setMyView', { view: seen.view.id, filters: [{ property: ids.amount, op: 'gt', value: 1000 }], sorts: [{ property: ids.amount, direction: 'desc' }] })
     expect((await member.action<Queried>('queryView', { database: ids.db })).rows).toHaveLength(0)
   })
 
   it('[S186] lets only people with full access set it, and opens the property again when it is taken away', async () => {
-    const ids = await deals()
     await Promise.all([
       expect(colleague.action('setPropertyAccess', { database: ids.db, property: ids.amount, access: null })).rejects.toMatchObject({ status: 403 }),
       expect(member.action('deleteProperty', { database: ids.db, property: ids.amount })).rejects.toMatchObject({ status: 403 }),

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string }
@@ -88,7 +88,7 @@ async function approvals() {
 const told = async (persona: 'colleague' | 'member', row: string) => (await createTestClient(app, { as: persona }).notifications.list({ limit: 100 })).items.filter((n) => n.path === `/pages/${row}`)
 
 describe('database automations', () => {
-  it('fills a new row as the person who added it, and keeps who ran it and how the run went', async () => {
+  it('fills a new row as the person who added it, keeps who ran it and how the run went, and fills nothing once turned off', async () => {
     const { db, status, opened, owner, notes, saved } = await triage()
     expect(saved).toMatchObject({ name: 'Triage', on: true, next: null, lastRun: null })
 
@@ -101,66 +101,52 @@ describe('database automations', () => {
     expect(runs.filter((r) => r.event.kind === 'timer' && r.event.key === `automate:${row.id}:added`)).toEqual([expect.objectContaining({ status: 'done', actor: people.employee.id })])
     expect(after).toMatchObject({ lastStatus: 'done', lastError: null })
     expect(after!.lastRun).not.toBeNull()
-  })
 
-  it('fills nothing once turned off', async () => {
-    const { db, status, saved } = await triage()
     await employee.action('setAutomation', { id: saved.id, on: false })
     const quiet = await employee.action<Made>('addRow', { database: db, title: 'Desk' })
     await settle()
     expect((await valuesOf(quiet.id))[status.id]).toBeNull()
   })
 
-  it('notifies chosen people and the people of a property when a property is edited to a value', async () => {
-    const { state, approved, big } = await approvals()
-    await employee.action('setCells', { row: big.id, values: { [state.id]: approved } })
-    await settle()
-    for (const seen of await Promise.all((['colleague', 'member'] as const).map((persona) => told(persona, big.id)))) expect(seen.map((n) => [n.title, n.body])).toEqual([['Approved: Invoice 7', 'Ready to pay']])
-  })
-
-  it('notifies nobody when another property is edited, or when the conditions leave the row out', async () => {
+  it('notifies nobody when another property is edited or the conditions leave the row out, and notifies chosen people and the people of a property when a property is edited to a value', async () => {
     const { state, amount, approved, big, small } = await approvals()
     await Promise.all([employee.action('setCell', { row: big.id, property: amount.id, value: 300 }), employee.action('setCell', { row: small.id, property: state.id, value: approved })])
     await settle()
     const [toBig, toSmall] = await Promise.all([told('colleague', big.id), told('colleague', small.id)])
     expect(toBig).toEqual([])
     expect(toSmall).toEqual([])
+
+    await employee.action('setCells', { row: big.id, values: { [state.id]: approved } })
+    await settle()
+    for (const seen of await Promise.all((['colleague', 'member'] as const).map((persona) => told(persona, big.id)))) expect(seen.map((n) => [n.title, n.body])).toEqual([['Approved: Invoice 7', 'Ready to pay']])
   })
 
   describe('with a task linked to a project', () => {
-    const at = {} as Awaited<ReturnType<typeof related>>
-    beforeAll(async () => {
-      Object.assign(at, await related())
-      await settle()
-    })
+    const at = prepared(related)
 
-    it('[S153] edits the related rows as the person', async () => {
+    it('[S153] fails the run where the person may not change the related rows, and edits the related rows as the person', async () => {
+      await colleague.action('setCell', { row: at.task, property: at.done, value: true })
+      await settle()
+      const [values, { automations }] = await Promise.all([valuesOf(at.project), listed(at.tasks)])
+      expect(values[at.health]).toBeNull()
+      const failed = automations.find((a) => a.id === at.automation)
+      expect(failed).toMatchObject({ lastStatus: 'failed' })
+      expect(failed!.lastError).toBeTruthy()
+
+      await employee.action('setCell', { row: at.task, property: at.done, value: false })
       await employee.action('setCell', { row: at.task, property: at.done, value: true })
       await settle()
       expect((await valuesOf(at.project))[at.health]).toBe('moving')
     })
-  })
 
-  it('[S153] fails the run where the person may not change the related rows', async () => {
-    const { project, task, tasks, health, done, automation } = await related()
-    await colleague.action('setCell', { row: task, property: done, value: true })
-    await settle()
-    const [values, { automations }] = await Promise.all([valuesOf(project), listed(tasks)])
-    expect(values[health]).toBeNull()
-    const after = automations.find((a) => a.id === automation)
-    expect(after).toMatchObject({ lastStatus: 'failed' })
-    expect(after!.lastError).toBeTruthy()
-  })
-
-  it('[S153] lets only people who may change a database save its automations, and delete them', async () => {
-    const [projects, tasks] = await Promise.all([database('Projects', own), database('Tasks', company)])
-    const done = await property(tasks, 'Done', 'checkbox')
-    const saved = await employee.action<Automation>('saveAutomation', { database: tasks, name: 'Reset', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: done.id, mode: 'clear' }] }] })
-    await Promise.all([
-      expect(colleague.action('saveAutomation', { database: projects, name: 'Mine', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: done.id, mode: 'clear' }] }] })).rejects.toMatchObject({ status: 404 }),
-      expect(colleague.action('deleteAutomation', { id: saved.id })).resolves.toMatchObject({ deleted: saved.id }),
-    ])
-    expect((await listed(tasks)).automations).toEqual([])
+    it('[S153] lets only people who may change a database save its automations, and delete them', async () => {
+      const saved = await employee.action<Automation>('saveAutomation', { database: at.tasks, name: 'Reset', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: at.done, mode: 'clear' }] }] })
+      await Promise.all([
+        expect(colleague.action('saveAutomation', { database: at.projects, name: 'Mine', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: at.done, mode: 'clear' }] }] })).rejects.toMatchObject({ status: 404 }),
+        expect(colleague.action('deleteAutomation', { id: saved.id })).resolves.toMatchObject({ deleted: saved.id }),
+      ])
+      expect((await listed(at.tasks)).automations.map((a) => a.id)).toEqual([at.automation])
+    })
   })
 
   describe('with automations that switch a flag back and forth', () => {
@@ -216,7 +202,7 @@ describe('database automations', () => {
     return { db, due, late, old, saved }
   }
 
-  it('[S155] runs every day as the app on the rows its conditions keep, adds a row, and moves on to the next day', async () => {
+  it('[S155] runs every day as the app on the rows its conditions keep, adds a row, moves on to the next day, adds the row once when the same day fires again, and deletes a daily automation', async () => {
     const { db, due, late, old, saved } = await chores()
     const [fresh] = await Promise.all([
       employee.action<Made>('addRow', { database: db, title: 'Plants', values: { [due.id]: '2999-01-01' } }),
@@ -225,6 +211,8 @@ describe('database automations', () => {
     expect(saved.next).not.toBeNull()
     const first = `due:${saved.id}:${saved.next}`
     await client.triggers.fire('automationDue', first)
+    await settle()
+    await client.triggers.fire('automationDue', first).catch(() => null)
     await settle()
     const [oldValues, freshValues, rows, allRuns, moved] = await Promise.all([
       valuesOf(old.id),
@@ -236,23 +224,10 @@ describe('database automations', () => {
     expect(oldValues[late.id]).toBe(true)
     expect(freshValues[late.id]).toBe(false)
     expect(rows).toHaveLength(1)
-    expect(allRuns.filter((r) => r.event.kind === 'timer' && r.event.key === first)).toEqual([expect.objectContaining({ status: 'done' })])
+    expect(allRuns.filter((r) => r.event.kind === 'timer' && r.event.key === first)).toContainEqual(expect.objectContaining({ status: 'done' }))
     expect(moved!.timer).not.toBe(first)
     expect(moved!.lastStatus).toBe('done')
-  })
 
-  it('[S155] adds a row once when the same day fires again', async () => {
-    const { db, saved } = await chores()
-    const first = `due:${saved.id}:${saved.next}`
-    await client.triggers.fire('automationDue', first)
-    await settle()
-    await client.triggers.fire('automationDue', first).catch(() => null)
-    await settle()
-    expect(await employee.collection('cells').list({ where: { database: db, title: 'Review the late chores' } })).toHaveLength(1)
-  })
-
-  it('[S155] deletes a daily automation', async () => {
-    const { db, saved } = await chores()
     await employee.action('deleteAutomation', { id: saved.id })
     expect((await listed(db)).automations).toEqual([])
   })

@@ -13,9 +13,10 @@ const PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ
 
 type Entered = { own: string; company: string | null }
 
+let entered: Promise<Entered> | undefined
 async function publish(title: string, body: string, indexed: boolean): Promise<string> {
-  const entered = await admin.action<Entered>('enter', {})
-  const made = await admin.action<{ id: string }>('createPage', { parent: entered.own, title })
+  const { own } = await (entered ??= admin.action<Entered>('enter', {}))
+  const made = await admin.action<{ id: string }>('createPage', { parent: own, title })
   await admin.action('editPage', { id: made.id, body })
   return (await admin.action<{ slug: string }>('publishPage', { page: made.id, indexed })).slug
 }
@@ -23,8 +24,10 @@ async function publish(title: string, body: string, indexed: boolean): Promise<s
 describe('the published site for visitors', () => {
   it('[S800] lets admins give the site an icon that visitors load, and take it away', async () => {
     const icon = await admin.files.upload(new Blob([PIXEL], { type: 'image/png' }), { collection: 'site', field: 'icon', name: 'icon.png' })
-    await expect(employee.action('setSiteIcon', { icon })).rejects.toMatchObject({ status: 403 })
-    const set = await admin.action<{ icon: { id: string } | null }>('setSiteIcon', { icon })
+    const [, set] = await Promise.all([
+      expect(employee.action('setSiteIcon', { icon })).rejects.toMatchObject({ status: 403 }),
+      admin.action<{ icon: { id: string } | null }>('setSiteIcon', { icon }),
+    ])
     expect(set.icon?.id).toBe(icon.id)
     const [seen] = await visitor.collection('site').list({ limit: 1 })
     expect((seen?.icon as { id: string } | null | undefined)?.id).toBe(icon.id)
@@ -32,9 +35,9 @@ describe('the published site for visitors', () => {
     expect(cleared.icon).toBeNull()
   })
 
-  it('[S801] finds the pages search engines may find for visitors, by every word', async () => {
+  it('[S801] [S803] finds the pages search engines may find for visitors, by every word, and leaves pages they may not find out', async () => {
     const word = `zephyr${Date.now().toString(36)}`
-    const listed = await publish('Listed handbook', `The ${word} rules for travel.`, true)
+    const [listed] = await Promise.all([publish('Listed handbook', `The ${word} rules for travel.`, true), publish('Hidden handbook', `The ${word} rules for travel, not listed.`, false)])
     const [found, none, blank] = await Promise.all([
       visitor.action<{ hits: SiteHit[] }>('searchSite', { query: `${word} travel` }),
       visitor.action<{ hits: SiteHit[] }>('searchSite', { query: `${word} nowhere` }),
@@ -45,12 +48,6 @@ describe('the published site for visitors', () => {
     expect(found.hits[0]!.snippet).toContain(word)
     expect(none.hits).toEqual([])
     expect(blank.hits).toEqual([])
-  })
-
-  it('[S803] leaves pages on the web that search engines may not find out of the site search', async () => {
-    const word = `quasar${Date.now().toString(36)}`
-    await publish('Hidden handbook', `The ${word} rules, not listed.`, false)
-    expect((await visitor.action<{ hits: SiteHit[] }>('searchSite', { query: word })).hits).toEqual([])
   })
 })
 

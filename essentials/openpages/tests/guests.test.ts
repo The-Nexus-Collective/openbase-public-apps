@@ -29,9 +29,15 @@ describe('a guest from outside the workspace', () => {
     return { own, shared, inside, other }
   }
 
-  it('is invited by e-mail by someone with full access and reaches only that page and what is inside it', async () => {
+  it('is invited by e-mail by someone with full access, reaches only that page and what is inside it, and loses it at once when taken off it, while a member who signs in with the address is added as a member', async () => {
     const ids = await clientBrief()
-    expect(await guest.collection('pages').get(ids.shared)).toBeNull()
+    const [before, invitedMember] = await Promise.all([
+      guest.collection('pages').get(ids.shared),
+      employee.action<Invited>('inviteToPage', { page: ids.other, email: TEST_EMAILS.colleague, level: 'edit' }),
+    ])
+    expect(before).toBeNull()
+    expect(invitedMember.invited).toEqual({ id: people.colleague.id, name: people.colleague.name, guest: false })
+    expect(invitedMember.contributors).toEqual([people.colleague.id])
 
     const shared = await employee.action<Invited>('inviteToPage', { page: ids.shared, email: TEST_EMAILS.guest, level: 'view' })
     expect(shared.invited).toEqual({ id: people.guest.id, name: people.guest.name, guest: true })
@@ -49,45 +55,30 @@ describe('a guest from outside the workspace', () => {
     expect(other).toBeNull()
     expect(own).toBeNull()
     expect(guestEntered).toMatchObject({ own: null, company: null })
+
+    await employee.action('sharePage', { id: ids.shared, viewers: [] })
+    const [sharedAfter, insideAfter] = await Promise.all([guest.collection('pages').get(ids.shared), guest.collection('pages').get(ids.inside)])
+    expect(sharedAfter).toBeNull()
+    expect(insideAfter).toBeNull()
   })
 
-  it('takes the level it was given, and a new level replaces the old one', async () => {
+  it('takes the level it was given and a new level replaces the old one, cannot invite anyone, and people who can edit but not share cannot invite guests', async () => {
     const ids = await clientBrief('view')
     const [listed] = await Promise.all([
       guest.action<Listed>('comments', { page: ids.shared }),
       expect(guest.action('addComment', { page: ids.shared, text: 'Looks good' })).rejects.toMatchObject({ status: 403 }),
+      expect(guest.action('inviteToPage', { page: ids.shared, email: TEST_EMAILS.member, level: 'view' })).rejects.toMatchObject({ status: 403 }),
+      employee.action('sharePage', { id: ids.shared, contributors: [people.colleague.id] }),
     ])
     expect(listed.commenting).toBe(false)
-    const now = await employee.action<Invited>('inviteToPage', { page: ids.shared, email: TEST_EMAILS.guest, level: 'comment' })
+    const [now] = await Promise.all([
+      employee.action<Invited>('inviteToPage', { page: ids.shared, email: TEST_EMAILS.guest, level: 'comment' }),
+      expect(colleague.action('inviteToPage', { page: ids.shared, email: TEST_EMAILS.guest, level: 'view' })).rejects.toMatchObject({ status: 403 }),
+    ])
     expect([now.viewers, now.commenters]).toEqual([[], [people.guest.id]])
     await Promise.all([
       guest.action('addComment', { page: ids.shared, text: 'Looks good' }),
       expect(guest.action('editPage', { id: ids.shared, body: '## Changed' })).rejects.toMatchObject({ status: 403 }),
     ])
-  })
-
-  it('cannot invite anyone, and people who can edit but not share cannot invite guests', async () => {
-    const ids = await clientBrief('view')
-    await Promise.all([
-      expect(guest.action('inviteToPage', { page: ids.shared, email: TEST_EMAILS.member, level: 'view' })).rejects.toMatchObject({ status: 403 }),
-      employee.action('sharePage', { id: ids.shared, contributors: [people.colleague.id] }),
-    ])
-    await expect(colleague.action('inviteToPage', { page: ids.shared, email: TEST_EMAILS.guest, level: 'view' })).rejects.toMatchObject({ status: 403 })
-  })
-
-  it('adds a member who signs in with the address as a member, without a guest', async () => {
-    const ids = await clientBrief()
-    const shared = await employee.action<Invited>('inviteToPage', { page: ids.other, email: TEST_EMAILS.colleague, level: 'edit' })
-    expect(shared.invited).toEqual({ id: people.colleague.id, name: people.colleague.name, guest: false })
-    expect(shared.contributors).toEqual([people.colleague.id])
-  })
-
-  it('loses the page at once when taken off it', async () => {
-    const ids = await clientBrief('comment')
-    expect((await guest.collection('pages').get(ids.shared))?.title).toBe('Client Brief')
-    await employee.action('sharePage', { id: ids.shared, commenters: [] })
-    const [sharedPage, inside] = await Promise.all([guest.collection('pages').get(ids.shared), guest.collection('pages').get(ids.inside)])
-    expect(sharedPage).toBeNull()
-    expect(inside).toBeNull()
   })
 })

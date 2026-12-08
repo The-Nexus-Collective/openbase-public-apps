@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Entered = { own: string; company: string }
 type Property = { id: string; name: string; type: string; formula?: string }
@@ -52,8 +52,10 @@ async function costsAndTrips() {
 }
 
 describe('formulas and rollups', () => {
+  const prices = prepared(priceList)
+
   it('[S146] works out a formula for each row, filters and sorts by it', async () => {
-    const { db, price, row, double, label } = await priceList()
+    const { db, price, row, double, label } = prices
     const dear = async () => {
       const view = await employee.action<{ id: string }>('createView', { database: db, name: 'Dear', type: 'table', filters: [{ property: double.id, op: 'gt', value: 4 }], sorts: [{ property: double.id, direction: 'desc' }] })
       return (await colleague.action<Queried>('queryView', { database: db, view: view.id })).rows.map((r) => r.title)
@@ -74,14 +76,14 @@ describe('formulas and rollups', () => {
   })
 
   it('[S146] keeps a formula right when a property it reads is renamed', async () => {
-    const { db, price, double } = await priceList()
+    const { db, price, double } = prices
     await employee.action('changeProperty', { database: db, property: price.id, name: 'Cost' })
     const renamed = await colleague.action<Queried>('queryView', { database: db })
     expect(renamed.properties.find((p) => p.id === double.id)?.formula).toBe('prop("Cost") * 2')
     expect(of(renamed, 'Plums')[double.id]).toBe(10)
   })
 
-  it('[S147] rolls up linked rows the reader may read, and nothing from a database they may not read', async () => {
+  it('[S147] rolls up linked rows the reader may read, nothing from a database they may not read, and leaves a deleted linked row out', async () => {
     const { costs, trips, amount, hotel, train, link } = await costsAndTrips()
     const [total, , listed, items] = await Promise.all([
       employee.action<Property>('addProperty', { database: trips.id, name: 'Total', type: 'rollup', rollup: { relation: link.id, property: amount.id, aggregate: 'sum' } }),
@@ -97,14 +99,7 @@ describe('formulas and rollups', () => {
     expect(mine.rows[0]!.values[items.id]).toBe('Hotel, Train')
     expect(theirs.rows[0]!.values[total.id]).toMatchObject({ error: expect.any(String) })
     expect(JSON.stringify(theirs)).not.toContain('Hotel')
-  })
 
-  it('[S147] leaves a deleted linked row out of the rollup', async () => {
-    const { trips, amount, hotel, train, link } = await costsAndTrips()
-    const [total] = await Promise.all([
-      employee.action<Property>('addProperty', { database: trips.id, name: 'Total', type: 'rollup', rollup: { relation: link.id, property: amount.id, aggregate: 'sum' } }),
-      employee.action('addRow', { database: trips.id, title: 'Berlin', values: { [link.id]: [hotel.id, train.id] } }),
-    ])
     await employee.action('archivePage', { id: train.id })
     expect((await employee.action<Queried>('queryView', { database: trips.id })).rows[0]!.values[total.id]).toBe(120)
   })

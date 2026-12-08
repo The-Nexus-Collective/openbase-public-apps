@@ -27,35 +27,37 @@ async function blocksOf(page: string): Promise<Block[]> {
 
 const rota = { v: 1, blocks: [{ id: 'b1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'On call: Ann', styles: {} }], children: [] }], provenance: {} }
 
-async function syncedPair(locked = false) {
-  const [source, host, file] = await Promise.all([
+async function syncedPair() {
+  const [source, host, locked, file] = await Promise.all([
     create('Rota'),
     create('Weekly'),
+    create('Weekly locked'),
     employee.files.upload(new Blob([JSON.stringify(rota)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' }),
   ])
   await employee.collection('pages').update(source, { content: file })
-  await edit(host, `Intro\n\n[Rota](/pages/${source}#b1 "synced")`)
-  if (locked) await employee.action('setPageOptions', { id: host, locked: true })
-  return { source, block: 'b1', host }
+  await Promise.all([edit(host, `Intro\n\n[Rota](/pages/${source}#b1 "synced")`), edit(locked, `[Rota](/pages/${source}#b1 "synced")`)])
+  await employee.action('setPageOptions', { id: locked, locked: true })
+  return { source, block: 'b1', host, locked }
 }
 
 describe('the original of a synced block', () => {
   describe('a block shown on another page', () => {
-    const at = { source: '', block: '', host: '' }
+    const at = { source: '', block: '', host: '', locked: '' }
     beforeAll(async () => {
       Object.assign(at, await syncedPair())
     })
 
-    it('counts the pages that show it, and Unsync all gives each its own copy', async () => {
-      const { source, block, host } = at
-      expect((await employee.action<{ copies: unknown[] }>('pageSide', { page: source })).copies).toEqual([{ block, pages: 1 }])
+    it('counts the pages that show it, and Unsync all gives each its own copy but leaves a locked page synced and says so', async () => {
+      const { source, block, host, locked } = at
+      expect((await employee.action<{ copies: unknown[] }>('pageSide', { page: source })).copies).toEqual([{ block, pages: 2 }])
 
-      expect(await employee.action('unsyncAll', { page: source, block })).toEqual({ unsynced: 1, skipped: 0 })
-      const [after, copies] = await Promise.all([blocksOf(host), employee.action<{ copies: unknown[] }>('pageSide', { page: source })])
+      expect(await employee.action('unsyncAll', { page: source, block })).toEqual({ unsynced: 1, skipped: 1 })
+      const [after, still, copies] = await Promise.all([blocksOf(host), blocksOf(locked), employee.action<{ copies: unknown[] }>('pageSide', { page: source })])
+      expect(still.map((b) => b.type)).toContain('synced')
       expect(after.map((b) => b.type)).toEqual(['paragraph', 'paragraph'])
       expect(after[1]).toMatchObject({ content: [{ text: 'On call: Ann' }] })
       expect(after[1]!.id).not.toBe(block)
-      expect(copies.copies).toEqual([])
+      expect(copies.copies).toEqual([{ block, pages: 1 }])
     })
   })
 
@@ -80,19 +82,6 @@ describe('the original of a synced block', () => {
       expect(blocks[0]!.type).toBe('image')
       expect(url).not.toBe(`file:${file.id}`)
       expect((await employee.collection('assets').list({ where: { page: host } })).map((a) => `file:${(a.file as FileRef).id}`)).toEqual([url])
-    })
-  })
-
-  describe('a block shown on a locked page', () => {
-    const at = { source: '', block: '', host: '' }
-    beforeAll(async () => {
-      Object.assign(at, await syncedPair(true))
-    })
-
-    it('leaves a locked page synced and says so', async () => {
-      const { source, block, host } = at
-      expect(await employee.action('unsyncAll', { page: source, block })).toEqual({ unsynced: 0, skipped: 1 })
-      expect((await blocksOf(host)).map((b) => b.type)).toContain('synced')
     })
   })
 })

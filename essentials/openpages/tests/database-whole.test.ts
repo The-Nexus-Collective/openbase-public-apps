@@ -6,17 +6,14 @@ type Queried = { database: { description: string | null }; rows: { title: string
 
 const employee = as('employee')
 
-async function database(title: string) {
-  const { own } = await employee.action<{ own: string }>('enter', {})
-  return (await employee.action<Made>('createDatabase', { parent: own, title })).id
-}
+let entered: Promise<string> | undefined
+const own = () => (entered ??= employee.action<{ own: string }>('enter', {}).then((e) => e.own))
+const database = async (title: string) => (await employee.action<Made>('createDatabase', { parent: await own(), title })).id
 
 describe('a database as a whole', () => {
   it('shows the description of a database and the icon of a view', async () => {
-    const db = await database('Described')
-    await employee.action('describeDatabase', { database: db, description: 'Everything we ship' })
-    const view = (await employee.action<{ views: Made[] }>('queryView', { database: db })).views[0]!.id
-    await employee.action('updateView', { view, display: { icon: '🚀' } })
+    const { id: db, view } = await employee.action<{ id: string; view: string }>('createDatabase', { parent: await own(), title: 'Described' })
+    await Promise.all([employee.action('describeDatabase', { database: db, description: 'Everything we ship' }), employee.action('updateView', { view, display: { icon: '🚀' } })])
     const read = await employee.action<Queried>('queryView', { database: db, view })
     expect(read.database.description).toBe('Everything we ship')
     expect(read.view.display.icon).toBe('🚀')
@@ -25,13 +22,15 @@ describe('a database as a whole', () => {
   describe('a linked view in a template filtered on this page', () => {
     const at = { tasks: '', project: '' }
     beforeAll(async () => {
-      const projects = await database('Projects')
-      at.tasks = await database('Tasks')
-      const rel = (await employee.action<Made>('addProperty', { database: at.tasks, name: 'Project', type: 'relation', relation: projects })).id
-      const tpl = await employee.action<Made>('addRow', { database: projects, title: 'New project' })
-      await employee.action('setTemplate', { page: tpl.id, on: true })
+      const [projects, tasks] = await Promise.all([database('Projects'), database('Tasks')])
+      at.tasks = tasks
       const envelope = { v: 1, blocks: [{ id: 'lv1', type: 'linkedView', props: { page: at.tasks, title: '' }, children: [] }], provenance: {} }
-      const file = await employee.files.upload(new Blob([JSON.stringify(envelope)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' })
+      const [rel, tpl, file] = await Promise.all([
+        employee.action<Made>('addProperty', { database: at.tasks, name: 'Project', type: 'relation', relation: projects }).then((p) => p.id),
+        employee.action<Made>('addRow', { database: projects, title: 'New project' }),
+        employee.files.upload(new Blob([JSON.stringify(envelope)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' }),
+      ])
+      await employee.action('setTemplate', { page: tpl.id, on: true })
       await employee.collection('pages').update(tpl.id, { content: file })
       await settle()
       await employee.action('createView', { database: at.tasks, name: 'Its tasks', type: 'table', holder: `${tpl.id}:lv1`, filters: [{ property: rel, op: 'has', value: '@thisPage' }] })

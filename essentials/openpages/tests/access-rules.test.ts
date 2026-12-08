@@ -17,6 +17,7 @@ beforeAll(async () => {
 })
 
 const ownDatabase = (title: string) => employee.action<{ id: string; view: string }>('createDatabase', { parent: places.own, title })
+const versionOf = async (id: string) => (await client.collection('pages').get(id))!.version
 
 async function told(persona: 'employee' | 'colleague', page: string) {
   const { items } = await createTestClient(app, { as: persona }).notifications.list({ limit: 50 })
@@ -24,46 +25,29 @@ async function told(persona: 'employee' | 'colleague', page: string) {
 }
 
 describe('access levels and space security', () => {
-  it('[S260] lets someone who can edit content add and rename rows', async () => {
+  it('[S260] lets someone who can edit content add and rename rows, and keeps them off the properties, views, name and look until they can edit', async () => {
     const db = await ownDatabase('Reading List')
     await employee.action('sharePage', { id: db.id, rowEditors: [people.colleague.id] })
-    const row = await colleague.action<Made>('addRow', { database: db.id, title: 'Dune' })
-    await expect(colleague.action('renamePage', { id: row.id, title: 'Dune Messiah' })).resolves.toMatchObject({ title: 'Dune Messiah' })
-  })
-
-  it('[S260] keeps someone who can edit content off the properties and views until they can edit', async () => {
-    const db = await ownDatabase('Film List')
-    await employee.action('sharePage', { id: db.id, rowEditors: [people.colleague.id] })
     await Promise.all([
+      expect(colleague.action<Made>('addRow', { database: db.id, title: 'Dune' }).then((row) => colleague.action('renamePage', { id: row.id, title: 'Dune Messiah' }))).resolves.toMatchObject({ title: 'Dune Messiah' }),
       expect(colleague.action('addProperty', { database: db.id, name: 'Rating', type: 'number' })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('createView', { database: db.id, name: 'Board', type: 'board' })).rejects.toMatchObject({ status: 403 }),
-    ])
-    await employee.action('sharePage', { id: db.id, contributors: [people.colleague.id], rowEditors: [] })
-    await expect(colleague.action('addProperty', { database: db.id, name: 'Rating', type: 'number' })).resolves.toMatchObject({ name: 'Rating' })
-  })
-
-  it('[S260] keeps someone who can edit content from renaming the database or changing its look', async () => {
-    const db = await ownDatabase('Wine List')
-    await employee.action('sharePage', { id: db.id, rowEditors: [people.colleague.id] })
-    await Promise.all([
       expect(colleague.action('renamePage', { id: db.id, title: 'Beer List' })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('setPageLook', { id: db.id, icon: '🍷' })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('setPageOptions', { id: db.id, fullWidth: true })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('describeDatabase', { database: db.id, description: 'Reds' })).rejects.toMatchObject({ status: 403 }),
     ])
+    await employee.action('sharePage', { id: db.id, contributors: [people.colleague.id], rowEditors: [] })
+    await expect(colleague.action('addProperty', { database: db.id, name: 'Rating', type: 'number' })).resolves.toMatchObject({ name: 'Rating' })
   })
 
-  it('keeps Can edit content to databases', async () => {
-    const page = await employee.action<Made>('createPage', { parent: places.own, title: 'Packing List' })
+  it('[S261] tells the people with full access when someone who may only read asks to edit, and keeps Can edit content to databases', async () => {
+    const page = await employee.action<Made>('createPage', { parent: places.own, title: 'Garden Plan' })
     await Promise.all([
+      employee.action('sharePage', { id: page.id, viewers: [people.colleague.id] }),
       expect(employee.action('sharePage', { id: page.id, rowEditors: [people.colleague.id] })).rejects.toMatchObject({ status: 409 }),
       expect(employee.action('inviteToPage', { page: page.id, email: TEST_EMAILS.colleague, level: 'content' })).rejects.toMatchObject({ status: 409 }),
     ])
-  })
-
-  it('[S261] tells the people with full access when someone who may only read asks to edit', async () => {
-    const page = await employee.action<Made>('createPage', { parent: places.own, title: 'Garden Plan' })
-    await employee.action('sharePage', { id: page.id, viewers: [people.colleague.id] })
     expect(await colleague.action('requestEditAccess', { page: page.id, note: 'I want to add the roses' })).toEqual({ asked: 1 })
     const [tellings] = await Promise.all([told('employee', page.id), expect(employee.action('requestEditAccess', { page: page.id })).rejects.toMatchObject({ status: 409 })])
     expect(tellings).toEqual([expect.stringContaining(people.colleague.name)])
@@ -101,47 +85,22 @@ describe('access levels and space security', () => {
     expect(theirs).toMatchObject({ noExport: true, manage: false })
   })
 
-  it('[S263] keeps a page shared on its own in a space without export from being exported', async () => {
-    const space = await client.action<Made>('createSpace', { title: 'Board Minutes', access: 'none', type: 'closed' })
-    const page = await client.action<Made>('createPage', { parent: space.id, title: 'Q3 Minutes' })
-    await client.action('sharePage', { id: page.id, viewers: [people.colleague.id] })
-    await client.action('setSpaceRules', { id: space.id, noExport: true })
-    await settle()
-    await expect(colleague.action('exportPages', { page: page.id })).rejects.toMatchObject({ status: 409 })
-  })
-
-  it('[S263] keeps guests off a page shared on its own in a space without guests, and lists the guests it was shared with before', async () => {
-    const space = await client.action<Made>('createSpace', { title: 'Payroll', access: 'none', type: 'closed' })
-    const page = await client.action<Made>('createPage', { parent: space.id, title: 'Bonus Plan' })
-    await client.action('sharePage', { id: page.id, viewers: [people.guest.id], editors: [people.colleague.id] })
-    await client.action('setSpaceRules', { id: space.id, noGuests: true })
-    await settle()
-    const [rules] = await Promise.all([
-      client.action('spaceRules', { id: space.id }),
-      expect(colleague.action('inviteToPage', { page: page.id, email: TEST_EMAILS.guest, level: 'edit' })).rejects.toMatchObject({ status: 409 }),
-    ])
-    expect(rules).toMatchObject({ noGuests: true, guestShares: [{ id: page.id, title: 'Bonus Plan' }] })
-  })
-
-  async function audit() {
+  it('[S263] puts a space\'s rules on the pages shared on their own once, keeping them from export and guests, and lists the guests they were shared with before', async () => {
     const space = await client.action<Made & { version: number }>('createSpace', { title: 'Audit', access: 'none', type: 'closed' })
     const page = await client.action<Made>('createPage', { parent: space.id, title: 'Findings' })
-    await client.action('sharePage', { id: page.id, viewers: [people.colleague.id] })
-    return { space, page }
-  }
-  const versionOf = async (id: string) => (await client.collection('pages').get(id))!.version
-
-  it('[S263] puts a space\'s rules on the pages shared on their own when the rules change', async () => {
-    const { space, page } = await audit()
-    await client.action('setSpaceRules', { id: space.id, noExport: true })
+    await client.action('sharePage', { id: page.id, viewers: [people.guest.id], editors: [people.colleague.id] })
+    await client.action('setSpaceRules', { id: space.id, noExport: true, noGuests: true })
     await settle()
-    const [after, shared] = await Promise.all([versionOf(space.id), client.collection('pages').get(page.id)])
+    const [after, shared, rules] = await Promise.all([
+      versionOf(space.id),
+      client.collection('pages').get(page.id),
+      client.action('spaceRules', { id: space.id }),
+      expect(colleague.action('exportPages', { page: page.id })).rejects.toMatchObject({ status: 409 }),
+      expect(colleague.action('inviteToPage', { page: page.id, email: TEST_EMAILS.guest, level: 'edit' })).rejects.toMatchObject({ status: 409 }),
+    ])
     expect(after).toBe(space.version + 2)
-    expect(shared).toMatchObject({ noExport: true })
-  })
-
-  it('[S263] does not put a space\'s rules on the pages shared on their own again when the space is renamed', async () => {
-    const { space } = await audit()
+    expect(shared).toMatchObject({ noExport: true, noGuests: true })
+    expect(rules).toMatchObject({ noGuests: true, guestShares: [{ id: page.id, title: 'Findings' }] })
     const renamed = await client.action<{ version: number }>('renamePage', { id: space.id, title: 'Audit 2027' })
     await settle()
     expect(await versionOf(space.id)).toBe(renamed.version)
@@ -174,21 +133,18 @@ describe('access levels and space security', () => {
     return space
   }
 
-  it('[S264] lets only owners change the top of a space', async () => {
+  it('[S264] lets only owners change the top of a space, and members add members when allowed', async () => {
     const space = await studio()
-    const inside = await colleague.action<Made>('createPage', { parent: space.id, title: 'Rules' })
-    await client.action('setSpaceRules', { id: space.id, ownersArrange: true })
+    const [inside] = await Promise.all([
+      colleague.action<Made>('createPage', { parent: space.id, title: 'Rules' }),
+      expect(colleague.action('setSpaceMember', { id: space.id, person: people.member.id, role: 'member' })).rejects.toMatchObject({ status: 403 }),
+    ])
+    await client.action('setSpaceRules', { id: space.id, ownersArrange: true, membersInvite: true })
     await Promise.all([
       expect(colleague.action('createPage', { parent: space.id, title: 'Slots' })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('createPage', { parent: inside.id, title: 'Slots' })).resolves.toMatchObject({ title: 'Slots' }),
+      colleague.action('setSpaceMember', { id: space.id, person: people.member.id, role: 'member' }),
     ])
-  })
-
-  it('[S264] lets members add members when allowed', async () => {
-    const space = await studio()
-    await expect(colleague.action('setSpaceMember', { id: space.id, person: people.member.id, role: 'member' })).rejects.toMatchObject({ status: 403 })
-    await client.action('setSpaceRules', { id: space.id, membersInvite: true })
-    await colleague.action('setSpaceMember', { id: space.id, person: people.member.id, role: 'member' })
     const [members] = await Promise.all([
       colleague.action<{ invite: boolean; manage: boolean }>('spaceMembers', { id: space.id }),
       expect(colleague.action('setSpaceMember', { id: space.id, person: people.employee.id, role: 'owner' })).rejects.toMatchObject({ status: 403 }),

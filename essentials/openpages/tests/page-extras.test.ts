@@ -42,28 +42,22 @@ async function sharedWithCover() {
 }
 
 describe('the cover of a page', () => {
-  it('keeps where the cover is shown', async () => {
+  it('keeps where the cover is shown, and takes the picture of a web page as the cover', async () => {
     const { page, asset } = await sharedWithCover()
     await employee.action('setPageLook', { id: page, cover: asset })
     expect(await employee.action('setPageLook', { id: page, coverY: 20 })).toMatchObject({ cover: asset, coverY: 20 })
     const [viewed] = await Promise.all([
       colleague.action<Viewed>('pageView', { id: page }),
       expect(colleague.action('setPageLook', { id: page, coverY: 80 })).rejects.toMatchObject({ status: 403 }),
-    ])
-    expect(viewed.look.coverY).toBe(20)
-  })
-
-  it('takes the picture of a web page as the cover', async () => {
-    const { page, asset } = await sharedWithCover()
-    await employee.action('setPageLook', { id: page, cover: asset, coverY: 20 })
-    const linked = await employee.action<{ cover: string }>('coverFromLink', { page, url: 'https://museum.example/painting' })
-    expect(linked.cover).not.toBe(asset)
-    const [viewed] = await Promise.all([
-      colleague.action<Viewed>('pageView', { id: page }),
       expect(colleague.action('coverFromLink', { page, url: 'https://museum.example/painting' })).rejects.toMatchObject({ status: 403 }),
       expect(employee.action('coverFromLink', { page, url: 'http://169.254.169.254/latest' })).rejects.toMatchObject({ status: 400 }),
     ])
-    expect([viewed.look.cover !== null, viewed.look.coverY]).toEqual([true, null])
+    expect(viewed.look.coverY).toBe(20)
+
+    const linked = await employee.action<{ cover: string }>('coverFromLink', { page, url: 'https://museum.example/painting' })
+    expect(linked.cover).not.toBe(asset)
+    const relinked = await colleague.action<Viewed>('pageView', { id: page })
+    expect([relinked.look.cover !== null, relinked.look.coverY]).toEqual([true, null])
   })
 })
 
@@ -116,53 +110,35 @@ describe('a page turned into a wiki', () => {
     return made
   }
 
-  it('gives a page outside a wiki no owner or verification', async () => {
-    const { inside } = await handbook()
-    const [viewed] = await Promise.all([
+  it('gives a page outside a wiki no owner or verification, and turns a page into a wiki for someone with full access, never a private space, and the pages inside show it', async () => {
+    const { wiki, inside } = await handbook()
+    const [outside] = await Promise.all([
       employee.action<Viewed>('pageView', { id: inside }),
       expect(employee.action('verifyPage', { page: inside })).rejects.toMatchObject({ status: 409 }),
-    ])
-    expect(viewed.wiki).toBeNull()
-  })
-
-  it('turns a page into a wiki for someone with full access, never a private space, and the pages inside show it', async () => {
-    const { wiki, inside } = await handbook()
-    await expect(colleague.action('turnIntoWiki', { page: wiki, on: true })).rejects.toMatchObject({ status: 403 })
-    expect(await employee.action('turnIntoWiki', { page: wiki, on: true })).toEqual({ page: wiki, wiki: true })
-    const [viewed] = await Promise.all([
-      employee.action<Viewed>('pageView', { id: inside }),
+      expect(colleague.action('turnIntoWiki', { page: wiki, on: true })).rejects.toMatchObject({ status: 403 }),
       expect(employee.action('turnIntoWiki', { page: await ownSpace(), on: true })).rejects.toMatchObject({ status: 409 }),
     ])
-    expect(viewed.wiki).toEqual({ root: { id: wiki, title: 'Handbook' }, owner: null, verified: null })
+    expect(outside.wiki).toBeNull()
+    expect(await employee.action('turnIntoWiki', { page: wiki, on: true })).toEqual({ page: wiki, wiki: true })
+    expect((await employee.action<Viewed>('pageView', { id: inside })).wiki).toEqual({ root: { id: wiki, title: 'Handbook' }, owner: null, verified: null })
   })
 
-  it('gives a wiki page an owner, set by someone who may change it', async () => {
-    const { inside } = await wikiHandbook()
+  it('gives a wiki page an owner and a verification until a date, by someone who may change them, and the verification runs out or is taken away with the wiki state once the page is no wiki', async () => {
+    const { wiki, inside } = await wikiHandbook()
+    const until = new Date(Date.now() + 30 * DAY).toISOString()
     const [owned] = await Promise.all([
       manager.action<WikiState>('setPageOwner', { page: inside, owner: people.manager.id }),
       expect(colleague.action('setPageOwner', { page: inside, owner: people.colleague.id })).rejects.toMatchObject({ status: 403 }),
-    ])
-    expect(owned.owner).toBe(people.manager.id)
-  })
-
-  it('verifies a wiki page until a date, by someone who may change it, and the verification runs out', async () => {
-    const { inside } = await wikiHandbook()
-    const until = new Date(Date.now() + 30 * DAY).toISOString()
-    const [verified] = await Promise.all([
-      manager.action<WikiState>('verifyPage', { page: inside, until }),
       expect(colleague.action('verifyPage', { page: inside })).rejects.toMatchObject({ status: 403 }),
     ])
+    expect(owned.owner).toBe(people.manager.id)
+    const verified = await manager.action<WikiState>('verifyPage', { page: inside, until })
     expect(verified.verified).toMatchObject({ by: people.manager.id, expired: false })
     expect(Date.parse(verified.verified!.until!)).toBe(Date.parse(until))
 
     await client.triggers.fire('expireVerification', `verify:${inside}:wiki`)
     await settle()
     expect((await colleague.action<Viewed>('pageView', { id: inside })).wiki?.verified).toMatchObject({ expired: true, by: people.manager.id })
-  })
-
-  it('takes a verification away, and the wiki state once the page is no wiki', async () => {
-    const { wiki, inside } = await wikiHandbook()
-    await manager.action('verifyPage', { page: inside, until: new Date(Date.now() + 30 * DAY).toISOString() })
     expect((await manager.action<WikiState>('unverifyPage', { page: inside })).verified).toBeNull()
     await employee.action('turnIntoWiki', { page: wiki, on: false })
     expect((await employee.action<Viewed>('pageView', { id: inside })).wiki).toBeNull()

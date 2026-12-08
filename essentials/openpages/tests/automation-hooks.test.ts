@@ -60,27 +60,17 @@ describe('automations that send webhooks and Slack notifications', () => {
     return { db, saved, row }
   }
 
-  it('[S192] tries a webhook again after a server error', async () => {
-    const { db, saved } = await flaky()
+  it('[S192] tries a webhook again after a server error, and gives up after the third try', async () => {
+    const { db, saved, row } = await flaky()
     const failed = (await listed(db)).find((a) => a.id === saved.id)
     expect(failed).toMatchObject({ lastStatus: 'failed' })
     expect(failed!.lastError).toContain('trying again')
-  })
-
-  describe('after a second try failed', () => {
-    const at = {} as Awaited<ReturnType<typeof flaky>>
-    beforeAll(async () => {
-      Object.assign(at, await flaky())
-      await client.triggers.fire('automationDue', `hook:automate:${at.row.id}:added:0:2`)
-      await settle()
-    })
-
-    it('[S192] gives up on a webhook after the third try', async () => {
-      await client.triggers.fire('automationDue', `hook:automate:${at.row.id}:added:0:3`)
-      await settle()
-      const given = (await listed(at.db)).find((a) => a.id === at.saved.id)
-      expect(given).toMatchObject({ lastStatus: 'failed', lastError: `${HOOK} answered 500` })
-    })
+    await client.triggers.fire('automationDue', `hook:automate:${row.id}:added:0:2`)
+    await settle()
+    await client.triggers.fire('automationDue', `hook:automate:${row.id}:added:0:3`)
+    await settle()
+    const given = (await listed(db)).find((a) => a.id === saved.id)
+    expect(given).toMatchObject({ lastStatus: 'failed', lastError: `${HOOK} answered 500` })
   })
 
   async function deals() {
@@ -92,25 +82,18 @@ describe('automations that send webhooks and Slack notifications', () => {
     return { db, pressed }
   }
 
-  it('[S187] runs an automation from a button pressed on a row', async () => {
-    const { db, pressed } = await deals()
+  it('[S187] runs a pressed automation only when pressed and only on its own database, and runs it from a button pressed on a row', async () => {
+    const [{ db, pressed }, other] = await Promise.all([deals(), database('Other')])
     const [button, row] = await Promise.all([
       employee.action<Property & { button: { automation?: string } }>('addProperty', { database: db, name: 'Ping', type: 'button', button: { automation: pressed.id } }),
       employee.action<Made>('addRow', { database: db, title: 'Big deal' }),
+      expect(employee.action('addProperty', { database: other, name: 'Ping', type: 'button', button: { automation: pressed.id } })).rejects.toThrow(),
     ])
     expect(button.button).toEqual({ automation: pressed.id })
+    await settle()
+    expect((await listed(db))[0]).toMatchObject({ lastStatus: null })
     await employee.action('pressButton', { row: row.id, property: button.id })
     await settle()
     expect((await listed(db))[0]).toMatchObject({ lastStatus: 'done' })
-  })
-
-  it('[S187] runs a pressed automation only when pressed, and only on its own database', async () => {
-    const [{ db, pressed }, other] = await Promise.all([deals(), database('Other')])
-    await Promise.all([
-      employee.action<Made>('addRow', { database: db, title: 'Big deal' }),
-      expect(employee.action('addProperty', { database: other, name: 'Ping', type: 'button', button: { automation: pressed.id } })).rejects.toThrow(),
-    ])
-    await settle()
-    expect((await listed(db))[0]).toMatchObject({ lastStatus: null })
   })
 })

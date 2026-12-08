@@ -12,20 +12,22 @@ const employee = as('employee')
 const member = as('member')
 const visitor = createTestClient(app, { as: 'visitor' })
 
+let entered: Promise<Entered> | undefined
 async function ownPage(title: string, parent?: string) {
-  const { own } = await employee.action<Entered>('enter', {})
+  const { own } = await (entered ??= employee.action<Entered>('enter', {}))
   return (await employee.action<{ id: string }>('createPage', { parent: parent ?? own, title })).id
 }
 
 describe('how a page on the web is shown', () => {
-  const moved = prepared(async () => {
-    const page = await ownPage('Opening Hours')
+  const menu = prepared(async () => {
+    const page = await ownPage('Menu')
+    await employee.action('editPage', { id: page, body: 'Soup of the day and fresh bread.' })
     return { page, made: await employee.action<Publication>('publishPage', { page }) }
   })
 
-  it('[S267] moves a page to the address its publisher chose and keeps it when published again', async () => {
-    const { page, made } = moved
-    const chosen = `opening-hours-${made.slug.slice(-6)}`
+  it('[S267] moves a page to the address its publisher chose and keeps it when published again, and shows the title and description chosen for search engines', async () => {
+    const { page, made } = menu
+    const chosen = `menu-${made.slug.slice(-6)}`
     expect(await employee.action<Options>('setPublishOptions', { page, slug: chosen })).toMatchObject({ slug: chosen, ownSlug: true })
     const [options, published] = await Promise.all([
       employee.action<Options>('publishOptions', { page }),
@@ -36,30 +38,20 @@ describe('how a page on the web is shown', () => {
     expect(options).toMatchObject({ slug: chosen, ownSlug: true, seoTitle: null })
     expect(published).toMatchObject({ slug: chosen })
     expect(await employee.action<Publication>('publishPage', { page })).toMatchObject({ slug: chosen })
-  })
 
-  const menu = prepared(async () => {
-    const page = await ownPage('Menu')
-    await employee.action('editPage', { id: page, body: 'Soup of the day and fresh bread.' })
-    return { page, made: await employee.action<Publication>('publishPage', { page }) }
-  })
-
-  it('[S267] shows the title and description chosen for search engines', async () => {
-    const { page, made } = menu
     await employee.action('setPublishOptions', { page, seoTitle: 'Lunch menu', seoDescription: 'What the canteen serves this week' })
-    const [row] = await member.collection('published').list({ where: { slug: made.slug } })
+    const [row] = await member.collection('published').list({ where: { slug: chosen } })
     expect(row).toMatchObject({ seoTitle: 'Lunch menu', description: 'What the canteen serves this week', title: 'Menu' })
     await employee.action('setPublishOptions', { page, seoDescription: '' })
-    expect((await member.collection('published').list({ where: { slug: made.slug } }))[0]).toMatchObject({ description: 'Soup of the day and fresh bread.' })
+    expect((await member.collection('published').list({ where: { slug: chosen } }))[0]).toMatchObject({ description: 'Soup of the day and fresh bread.' })
   })
 
   const guide = prepared(async () => {
     const page = async (title: string, parent: string) => (await employee.action<{ id: string }>('createPage', { parent, title })).id
     const root = await ownPage('Field Guide')
-    await page('Owls', await page('Birds', root))
+    const owlsPage = await page('Owls', await page('Birds', root))
     const made = await employee.action<Publication>('publishPage', { page: root, children: true })
-    const birds = (await visitor.action<{ inside: { slug: string }[] }>('publishedPage', { slug: made.slug })).inside[0]!.slug
-    const owls = (await visitor.action<{ inside: { slug: string }[] }>('publishedPage', { slug: birds })).inside[0]!.slug
+    const owls = (await employee.action<{ publication: Publication }>('publication', { page: owlsPage })).publication.slug
     return { made, owls }
   })
 
@@ -80,7 +72,7 @@ describe('how a page on the web is shown', () => {
   })
 
   const prices = prepared(async () => {
-    const { own } = await employee.action<Entered>('enter', {})
+    const { own } = await (entered ??= employee.action<Entered>('enter', {}))
     const db = await employee.action<{ id: string }>('createDatabase', { parent: own, title: 'Snack Prices' })
     const price = await employee.action<{ id: string }>('addProperty', { database: db.id, name: 'Price', type: 'number' })
     const double = await employee.action<{ id: string }>('addProperty', { database: db.id, name: 'Double', type: 'formula', formula: 'prop("Price") * 2' })

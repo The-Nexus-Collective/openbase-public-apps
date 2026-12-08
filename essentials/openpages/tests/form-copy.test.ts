@@ -20,22 +20,18 @@ async function formWithEmail() {
 }
 
 describe('a copy of each form answer by mail', () => {
-  it('[S850] sends copies only from a form that asks for an email address', async () => {
-    const { form, email } = await formWithEmail()
+  it('[S850] [S851] sends copies only from a form that asks for an email address, mails the copy from the app\'s shared mailbox and keeps copies on', async () => {
+    const { db, form, email } = await formWithEmail()
     await expect(employee.action('setForm', { form, look: { copy: true } })).rejects.toMatchObject({ status: 422 })
     const saved = await employee.action<FormState>('setForm', { form, questions: [{ property: 'title', required: true }, { property: email }], look: { copy: true, copyIssue: 'mail_off' } })
     expect(saved.look).toEqual({ copy: true })
     await expect(employee.action('setForm', { form, questions: [{ property: 'title', required: true }] })).rejects.toMatchObject({ status: 422 })
-  })
-
-  it('[S851] mails the copy from the app\'s shared mailbox and keeps copies on', async () => {
-    const { db, form, email } = await formWithEmail()
-    await employee.action('setForm', { form, questions: [{ property: 'title', required: true }, { property: email }], look: { copy: true } })
     await settle()
     const made = await employee.action<Made>('submitForm', { form, answers: { title: 'Ada', [email]: 'ada@example.com' }, language: 'de' })
     await settle()
     expect(made.id).toBeTruthy()
-    expect((await employee.collection('forms').get(form))?.look).toEqual({ copy: true })
-    expect((await employee.action<{ rows: unknown[] }>('queryView', { database: db })).rows).toHaveLength(1)
+    const [stored, { rows }] = await Promise.all([employee.collection('forms').get(form), employee.action<{ rows: unknown[] }>('queryView', { database: db })])
+    expect(stored?.look).toEqual({ copy: true })
+    expect(rows).toHaveLength(1)
   })
 })

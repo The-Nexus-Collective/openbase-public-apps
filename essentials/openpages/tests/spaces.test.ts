@@ -19,7 +19,7 @@ beforeAll(async () => {
 })
 
 describe('spaces as teamspaces', () => {
-  it('lets everyone see and join an open space, and members change everything in it', async () => {
+  it('lets everyone see and join an open space, and members change everything in it until they leave', async () => {
     const space = await client.action<Made>('createSpace', { title: 'Choir Rehearsals', access: 'none', type: 'open' })
     await Promise.all([
       expect(listed(member, space.id)).resolves.toMatchObject({ type: 'open', readable: false, role: null }),
@@ -31,26 +31,16 @@ describe('spaces as teamspaces', () => {
     const [view, card] = await Promise.all([member.action<{ sharing: { mayShare: boolean } }>('pageView', { id: page.id }), listed(member, space.id)])
     expect(view.sharing.mayShare).toBe(true)
     expect(card).toMatchObject({ readable: true, role: 'member', manage: false })
-  })
-
-  it('lets members of an open space change it only until they leave', async () => {
-    const space = await client.action<Made>('createSpace', { title: 'Choir Rehearsals', access: 'none', type: 'open' })
-    await member.action('joinSpace', { id: space.id })
-    const page = await member.action<Made>('createPage', { parent: space.id, title: 'Tenor Parts' })
     expect(await member.action('leaveSpace', { id: space.id })).toEqual({ id: space.id, left: true })
     expect(await member.collection('pages').get(page.id)).toBeNull()
   })
 
-  it('shows a closed space to everyone by its card, and takes members only by invitation', async () => {
+  it('shows a closed space to everyone by its card with its name, and takes members only by invitation', async () => {
     const space = await client.action<Made>('createSpace', { title: 'Board Papers', access: 'none', type: 'closed', description: 'Minutes and votes' })
     await Promise.all([
       expect(listed(colleague, space.id)).resolves.toMatchObject({ type: 'closed', readable: false, description: 'Minutes and votes' }),
       expect(colleague.action('joinSpace', { id: space.id })).rejects.toMatchObject({ status: 409 }),
     ])
-  })
-
-  it('keeps the card of a closed space with its name', async () => {
-    const space = await client.action<Made>('createSpace', { title: 'Board Papers', access: 'none', type: 'closed', description: 'Minutes and votes' })
     await client.action('renamePage', { id: space.id, title: 'Board Papers 2027' })
     await settle()
     expect((await listed(colleague, space.id))?.title).toBe('Board Papers 2027')
@@ -103,25 +93,21 @@ describe('spaces as teamspaces', () => {
     }
   })
 
-  it('turns a page at the top of a space into a space with the pages inside it', async () => {
-    const page = await client.action<Made>('createPage', { parent: company, title: 'Garden Project' })
+  it('turns a page at the top of a space into a space with the pages inside it, and sends a page without text to the trash', async () => {
+    const [page, empty] = await Promise.all([client.action<Made>('createPage', { parent: company, title: 'Garden Project' }), client.action<Made>('createPage', { parent: company, title: 'Empty Shell' })])
     const [inside] = await Promise.all([
       client.action<Made>('createPage', { parent: page.id, title: 'Seed List' }),
       client.action('editPage', { id: page.id, body: 'Beds by the wall.' }),
       expect(employee.action('turnIntoSpace', { id: page.id })).rejects.toMatchObject({ status: 403 }),
+      client.action('turnIntoSpace', { id: empty.id }),
     ])
 
     const space = await client.action<Made>('turnIntoSpace', { id: page.id })
     expect(space).toMatchObject({ kind: 'space', title: 'Garden Project' })
-    const [moved, turned, card] = await Promise.all([colleague.collection('pages').get(inside.id), client.collection('pages').get(page.id), listed(colleague, space.id)])
+    const [moved, turned, card, emptied] = await Promise.all([colleague.collection('pages').get(inside.id), client.collection('pages').get(page.id), listed(colleague, space.id), client.collection('pages').get(empty.id)])
     expect(moved?.parent).toBe(space.id)
     expect(turned?.parent).toBe(space.id)
     expect(card).toMatchObject({ type: 'open', readable: true })
-  })
-
-  it('sends a page without text to the trash when it turns into a space', async () => {
-    const empty = await client.action<Made>('createPage', { parent: company, title: 'Empty Shell' })
-    await client.action('turnIntoSpace', { id: empty.id })
-    expect((await client.collection('pages').get(empty.id))?.status).toBe('archived')
+    expect(emptied?.status).toBe('archived')
   })
 })

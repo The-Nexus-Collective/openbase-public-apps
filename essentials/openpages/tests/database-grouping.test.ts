@@ -96,7 +96,7 @@ describe('grouped views, calculations and display settings', () => {
   })
 
   it('[S175] takes the sub-groups away, and then the groups', async () => {
-    const table = await byStage()
+    const table = ids.table
     expect(await employee.action<View>('updateView', { view: table, clearSubGroup: true })).toMatchObject({ groupBy: ids.status, subGroupBy: null })
     await employee.action('updateView', { view: table, subGroupBy: ids.priority })
     expect(await employee.action<View>('updateView', { view: table, clearGroup: true })).toMatchObject({ groupBy: null, subGroupBy: null })
@@ -105,7 +105,7 @@ describe('grouped views, calculations and display settings', () => {
 
   const calculations = () => ({ [ids.amount]: 'sum', [ids.due]: 'dateRange', [ids.done]: 'percentChecked', [ids.note]: 'countUnique', title: 'countAll' })
 
-  it('[S176] calculates over every row the view keeps, in total and per group', async () => {
+  it('[S176] calculates over every row the view keeps, in total and per group, and over only the rows a filter keeps', async () => {
     const table = await byStage()
     await employee.action('updateView', { view: table, display: { calculations: calculations() } })
     await employee.action('updateView', { view: table, display: { calculations: { [ids.amount]: 'median' } } })
@@ -117,11 +117,6 @@ describe('grouped views, calculations and display settings', () => {
     expect(q.calculations[ids.note]).toEqual({ kind: 'count', value: 2 })
     expect(q.calculations.title).toEqual({ kind: 'count', value: 4 })
     expect(q.sections!.find((s) => s.value === ids.doing)!.calculations[ids.amount]).toEqual({ kind: 'number', value: 32.5 })
-  })
-
-  it('[S176] calculates over only the rows a filter keeps', async () => {
-    const table = await byStage()
-    await employee.action('updateView', { view: table, display: { calculations: { ...calculations(), [ids.amount]: 'median' } } })
     await employee.action('updateView', { view: table, filters: [{ property: ids.amount, op: 'gte', value: 10 }] })
     const filtered = await employee.action<Queried>('queryView', { database: ids.db, view: table })
     expect(filtered.calculations.title).toEqual({ kind: 'count', value: 3 })

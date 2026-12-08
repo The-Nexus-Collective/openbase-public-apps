@@ -26,52 +26,47 @@ describe('deleting pages forever', () => {
     own = mine.own
   })
 
-  it('lists a page in the trash as one its owner may restore or delete for good, for the days the workspace keeps it', async () => {
-    const plan = await create(company, 'Retreat Plan')
-    await employee.action('archivePage', { id: plan })
-    const trash = await employee.action<Deleted>('deletedPages', {})
-    expect(trash.pages.find((p) => p.id === plan)).toMatchObject({ restorable: true, erasable: true })
-    expect(trash.days).toBe(30)
-  })
-
   describe('with the pages inside it', () => {
     const made = prepared(async () => {
       const plan = await create(company, 'Retreat Plan')
       const budget = await create(plan, 'Retreat Budget')
-      const [revisions] = await Promise.all([client.collection('revisions').list({ where: { page: budget } }), member.action('addComment', { page: budget, text: 'Too expensive?' })])
+      const [revisions] = await Promise.all([
+        client.collection('revisions').list({ where: { page: budget } }),
+        member.action('addComment', { page: budget, text: 'Too expensive?' }),
+        member.action('favorite', { page: budget, on: true }),
+        member.action('visit', { page: budget }),
+        colleague.action('follow', { page: budget, on: true }),
+      ])
       return { plan, budget, revisions: revisions.length }
     })
 
-    it('deletes a page in the trash for good with the pages inside it, their versions and comments', async () => {
+    it('lists a page in the trash as one its owner may restore or delete for good, for the days the workspace keeps it, and deletes it for good with the pages inside it, their versions, comments, and the favourites, visits and follows of others', async () => {
       const { plan, budget } = made
       expect(made.revisions).toBeGreaterThan(0)
       await employee.action('archivePage', { id: plan })
+      const trash = await employee.action<Deleted>('deletedPages', {})
+      expect(trash.pages.find((p) => p.id === plan)).toMatchObject({ restorable: true, erasable: true })
+      expect(trash.days).toBe(30)
 
       expect(await employee.action('deleteForever', { ids: [plan] })).toEqual({ deleted: [plan] })
       await settle()
-      const [, , revisionsAfter, comments, trashAfter] = await Promise.all([
+      const [, , revisionsAfter, comments, trashAfter, favorites, visits, follows] = await Promise.all([
         gone(plan),
         gone(budget),
         client.collection('revisions').list({ where: { page: budget } }),
         client.collection('comments').list({ where: { page: budget } }),
         employee.action<Deleted>('deletedPages', {}),
+        member.action('favorites', {}),
+        member.collection('visits').list({ where: { page: budget } }),
+        colleague.collection('follows').list({ where: { page: budget } }),
       ])
       expect(revisionsAfter).toEqual([])
       expect(comments).toEqual([])
       expect(trashAfter.pages.some((p) => p.id === plan)).toBe(false)
+      expect(favorites).toEqual({ pages: [] })
+      expect(visits).toEqual([])
+      expect(follows).toEqual([])
     })
-  })
-
-  it('lets the favourites, visits and follows of others go with a page deleted for good', async () => {
-    const page = await create(company, 'Retreat Menu')
-    await Promise.all([member.action('favorite', { page, on: true }), member.action('visit', { page }), colleague.action('follow', { page, on: true })])
-    await employee.action('archivePage', { id: page })
-    await employee.action('deleteForever', { ids: [page] })
-    await settle()
-    const [favorites, visits, follows] = await Promise.all([member.action('favorites', {}), member.collection('visits').list({ where: { page } }), colleague.collection('follows').list({ where: { page } })])
-    expect(favorites).toEqual({ pages: [] })
-    expect(visits).toEqual([])
-    expect(follows).toEqual([])
   })
 
   it('deletes forever only pages in the trash, deleted on their own, by people with full access', async () => {

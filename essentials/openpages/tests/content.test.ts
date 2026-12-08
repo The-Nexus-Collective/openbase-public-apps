@@ -51,23 +51,18 @@ async function serverRoom(): Promise<{ page: string; held: Edited }> {
 }
 
 describe('what a page says, as blocks', () => {
-  it('[S68] writes the blocks with a change', async () => {
+  it('[S68] [S71] writes the blocks with every change, leaves the blocks a change did not touch as they were, and restores a revision with the very blocks the page held then', async () => {
     const page = await create(ids.company, 'Server Room')
     expect((await employee.collection('pages').get(page))?.content ?? null).toBeNull()
 
-    const edited = await edit(page, NINETEEN)
-    const first = await download(edited.content!.id)
-    expect(edited).toMatchObject({ body: NINETEEN, extractedFrom: first.file, content: { contentType: 'application/json' } })
+    const once = await edit(page, NINETEEN)
+    const first = await download(once.content!.id)
+    expect(once).toMatchObject({ body: NINETEEN, extractedFrom: first.file, content: { contentType: 'application/json' } })
     expect(first.envelope.v).toBe(1)
     expect(first.envelope.blocks.map((b) => b.type)).toEqual(['heading', 'paragraph', 'heading', 'paragraph'])
-  })
 
-  it('[S68] writes the blocks with every change and leaves the blocks a change did not touch as they were', async () => {
-    const page = await create(ids.company, 'Server Room')
-    const once = await edit(page, NINETEEN)
     const again = await edit(page, TWENTY_ONE)
-    const [first, second, versions, revisions] = await Promise.all([
-      download(once.content!.id),
+    const [second, versions, revisions] = await Promise.all([
       download(again.content!.id),
       employee.files.versions({ collection: 'pages', id: page, field: 'content' }),
       revisionsOf(page),
@@ -77,6 +72,15 @@ describe('what a page says, as blocks', () => {
     expect(second.envelope.blocks[3]?.id).not.toBe(first.envelope.blocks[3]?.id)
     expect(versions.map((v) => v.id)).toEqual([second.file, first.file])
     expect(revisions.at(-1)).toMatchObject({ kind: 'manual_edit', contentBefore: first.file })
+
+    await edit(page, '## Access\n\nNo entry during the audit.')
+    const [after] = await Promise.all([revisionsOf(page), employee.action('revertPage', { page, number: again.version })])
+    expect(after.find((r) => r.number === again.version)?.contentBefore).toBe(second.file)
+    const reverted = await employee.collection('pages').get(page)
+    const restored = await download(reverted!.content!.id)
+    expect(restored.file).not.toBe(second.file)
+    expect(restored.envelope).toEqual(second.envelope)
+    expect(reverted?.body).toBe(TWENTY_ONE)
   })
 
   it('[S69] reads content saved without its text into the markdown before the body has it', async () => {
@@ -117,11 +121,15 @@ describe('what a page says, as blocks', () => {
       expect(revisions.filter((r) => r.kind === 'manual_edit')).toHaveLength(2)
     })
 
-    it('[S70] keeps the last text when the file saved is no content', async () => {
+    it('[S70] keeps the last text when the file saved is no content, and puts it right with the next change through the app', async () => {
       const { page, file, body } = saved.garbage
       const [after, read] = await Promise.all([employee.collection('pages').get(page), employee.action<Read>('readPage', { page })])
       expect(after).toMatchObject({ body, extractedFrom: file.id })
       expect(read.markdown).toContain('Set to 21 degrees.')
+      const edited = await edit(page, '## Access\n\nBadge and key needed.')
+      const mended = await download(edited.content!.id)
+      expect(mended.envelope.blocks.map((b) => b.type)).toEqual(['heading', 'paragraph'])
+      expect(edited.extractedFrom).toBe(mended.file)
     })
 
     it('[S73] keeps the start of a text too long for a body, and reads the whole', async () => {
@@ -134,30 +142,6 @@ describe('what a page says, as blocks', () => {
       expect(read.markdown).toContain('Entry 29. ')
       expect(page?.body).not.toContain('Entry 29. ')
     })
-  })
-
-  it('[S70] puts content that is no page right with the next change through the app', async () => {
-    const [page, file] = await Promise.all([create(ids.company, 'Server Room'), upload('not a page at all')])
-    await edit(page, TWENTY_ONE)
-    await employee.collection('pages').update(page, { content: file })
-    const edited = await edit(page, '## Access\n\nBadge and key needed.')
-    const mended = await download(edited.content!.id)
-    expect(mended.envelope.blocks.map((b) => b.type)).toEqual(['heading', 'paragraph'])
-    expect(edited.extractedFrom).toBe(mended.file)
-  })
-
-  it('[S71] restores a revision with the very blocks the page held then', async () => {
-    const page = await create(ids.company, 'Server Room')
-    const last = await edit(page, TWENTY_ONE)
-    await edit(page, '## Access\n\nNo entry during the audit.')
-    const [held, revisions] = await Promise.all([download(last.content!.id), revisionsOf(page), employee.action('revertPage', { page, number: last.version })])
-    expect(revisions.find((r) => r.number === last.version)?.contentBefore).toBe(held.file)
-
-    const reverted = await employee.collection('pages').get(page)
-    const restored = await download(reverted!.content!.id)
-    expect(restored.file).not.toBe(held.file)
-    expect(restored.envelope).toEqual(held.envelope)
-    expect(reverted?.body).toBe(TWENTY_ONE)
   })
 
   it('[S72] refuses content from someone who may only view the page', async () => {

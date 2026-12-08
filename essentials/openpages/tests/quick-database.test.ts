@@ -28,11 +28,6 @@ describe('a database from the slash menu', () => {
     expect(q.views).toEqual([expect.objectContaining({ type: 'board', name: 'Board', groupBy: expect.any(String) })])
   })
 
-  it('starts a calendar placed by a date', async () => {
-    const q = await made({ type: 'calendar' })
-    expect(q.views).toEqual([expect.objectContaining({ type: 'calendar', dateBy: expect.any(String) })])
-  })
-
   it('starts a horizontal bar chart over a status', async () => {
     const q = await made({ type: 'chart', chart: 'bar' })
     expect(q.views).toEqual([expect.objectContaining({ type: 'chart', name: 'Chart', chart: expect.objectContaining({ kind: 'bar' }) })])

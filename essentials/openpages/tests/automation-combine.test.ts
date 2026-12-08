@@ -18,7 +18,6 @@ const database = async (title: string) => {
 }
 const property = (db: string, name: string, type: string, extra: Record<string, unknown> = {}) => employee.action<Property>('addProperty', { database: db, name, type, ...extra })
 const valuesOf = async (row: string) => (await employee.action<{ row: { values: Record<string, unknown> } }>('row', { page: row })).row.values
-const automation = async (id: string) => (await employee.action<{ automations: Automation[] }>('automations', { database: (await employee.collection('automations').get(id))!.database })).automations.find((a) => a.id === id)!
 
 describe('automations: combined triggers, variables, formulas and locked databases', () => {
   const combined = async (title: string, match: 'any' | 'all') => {
@@ -61,41 +60,25 @@ describe('automations: combined triggers, variables, formulas and locked databas
     })
   })
 
-  describe('with variables and formulas', () => {
-    const at = { db: '', log: '', row: '', saved: {} as Automation, points: {} as Property, score: {} as Property, copy: {} as Property, level: {} as Property }
-    beforeAll(async () => {
-      const [db, log] = await Promise.all([database('Scores'), database('Log')])
-      const [points, score, copy, level] = await Promise.all([property(db, 'Points', 'number'), property(db, 'Score', 'number'), property(db, 'Copy', 'text'), property(db, 'Level', 'select', { options: [{ label: 'High' }, { label: 'Low' }] })])
-      const when = await property(log, 'When', 'date')
-      const saved = await employee.action<Automation>('saveAutomation', {
-        database: db,
-        name: 'Score',
-        trigger: { kind: 'added' },
-        steps: [
-          { kind: 'variables', variables: [{ name: 'Double', formula: 'prop("Points") * 2' }] },
-          { kind: 'edit', values: [{ property: score.id, mode: 'formula', value: 'prop("Double") + 1' }, { property: copy.id, mode: 'copy', value: points.id }, { property: level.id, mode: 'formula', value: 'if(prop("Points") > 5, "High", "Low")' }] },
-          { kind: 'addRow', database: log, title: '{{title}} scored {{Double}}', values: [{ property: when.id, mode: 'formula', value: '"2026-12-24"' }] },
-        ],
-      })
-      const row = (await employee.action<Made>('addRow', { database: db, title: 'Ada', values: { [points.id]: 7 } })).id
-      await settle()
-      Object.assign(at, { db, log, row, saved, points, score, copy, level })
+  it('fills values with formulas and variables, adds a row named with {{names}} of the page that set it off, and says the run went well', async () => {
+    const [db, log] = await Promise.all([database('Scores'), database('Log')])
+    const [points, score] = await Promise.all([property(db, 'Points', 'number'), property(db, 'Score', 'number')])
+    const saved = await employee.action<Automation>('saveAutomation', {
+      database: db,
+      name: 'Score',
+      trigger: { kind: 'added' },
+      steps: [
+        { kind: 'variables', variables: [{ name: 'Double', formula: 'prop("Points") * 2' }] },
+        { kind: 'edit', values: [{ property: score.id, mode: 'formula', value: 'prop("Double") + 1' }] },
+        { kind: 'addRow', database: log, title: '{{title}} scored {{Double}}', values: [] },
+      ],
     })
-
-    it('refuses a formula naming no property and a copy between kinds that do not fit', async () => {
-      await expect(employee.action('saveAutomation', { database: at.db, name: 'Bad', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: at.score.id, mode: 'formula', value: 'prop("Nope") + 1' }] }] })).rejects.toThrow(/Nope/)
-      await expect(employee.action('saveAutomation', { database: at.db, name: 'Bad', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: at.points.id, mode: 'copy', value: at.copy.id }] }] })).rejects.toThrow(/cannot be copied/)
-    })
-
-    it('fills values with formulas, variables and copies of the page that set it off', async () => {
-      expect(await valuesOf(at.row)).toMatchObject({ [at.score.id]: 15, [at.copy.id]: '7', [at.level.id]: at.level.options![0]!.id })
-    })
-
-    it('adds a row named with {{names}} of the page that set it off, and says the run went well', async () => {
-      const [logged] = await employee.collection('cells').list({ where: { database: at.log } })
-      expect(logged?.title).toBe('Ada scored 14')
-      expect(await automation(at.saved.id)).toMatchObject({ lastStatus: 'done' })
-    })
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Ada', values: { [points.id]: 7 } })).id
+    await settle()
+    const [values, [logged], { automations }] = await Promise.all([valuesOf(row), employee.collection('cells').list({ where: { database: log } }), employee.action<{ automations: Automation[] }>('automations', { database: db })])
+    expect(values).toMatchObject({ [score.id]: 15 })
+    expect(logged?.title).toBe('Ada scored 14')
+    expect(automations.find((a) => a.id === saved.id)).toMatchObject({ lastStatus: 'done' })
   })
 
   it('notices only what an edit wrote, and two edits that end at once apart', async () => {

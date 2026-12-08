@@ -97,7 +97,7 @@ describe('templates', () => {
 
   const reported = prepared(() => bugs('## Steps to reproduce\n\nFound @today.'))
 
-  it('[S133] starts new rows from a template row and leaves template rows out of views', async () => {
+  it('[S133] starts new rows from a template row and leaves template rows out of views, and from the default template row unless asked for a blank one', async () => {
     const { db, status, fresh, tplRow } = reported
     expect((await employee.action<Queried>('queryView', { database: db })).rows).toEqual([])
     const fromTpl = await employee.action<{ id: string }>('addRow', { database: db, template: tplRow, today: '2026-11-24' })
@@ -105,12 +105,7 @@ describe('templates', () => {
     expect(queried.rows.map((r) => r.id)).toEqual([fromTpl.id])
     expect(queried.rows[0]).toMatchObject({ title: 'Bug report', values: { [status]: fresh } })
     expect(read.markdown).toContain('Found 2026-11-24.')
-  })
 
-  const defaulted = prepared(() => bugs())
-
-  it('[S133] starts new rows from the default template row unless asked for a blank one', async () => {
-    const { db, status, fresh, tplRow } = defaulted
     await employee.action('setDefaultTemplate', { database: db, template: tplRow })
     const [templates, byDefault, blank] = await Promise.all([
       employee.action('rowTemplates', { database: db }),
@@ -168,9 +163,9 @@ describe('synced blocks and export', () => {
       await page(root, 'logo.png')
       return { child, requests }
     }
-    const [{ child, requests }, synced_, file] = await Promise.all([
+    const synced_ = shown
+    const [{ child, requests }, file] = await Promise.all([
       childOf(),
-      synced(),
       employee.files.upload(new Blob([PIXEL], { type: 'image/png' }), { collection: 'assets', field: 'file', name: 'logo.png' }),
     ])
     const filled = async () => {
@@ -282,24 +277,18 @@ describe('bringing in a Notion export', () => {
 })
 
 describe('refusing archives', () => {
-  it('[S137] refuses archives that reach outside themselves', async () => {
-    const escaping = await runImport(colleague, colleagueOwn, { '../evil.md': strToU8('# Evil\n') })
-    expect(escaping).toMatchObject({ phase: 'failed' })
-    expect(escaping.error).toMatch(/outside/)
-  })
-
-  it('[S137] refuses archives that unpack to far more than they hold', async () => {
-    const bomb = await runImport(colleague, colleagueOwn, lyingZip({ 'Big.md': new Uint8Array(2_000_000) }))
-    expect(bomb).toMatchObject({ phase: 'failed', resumable: false })
-    expect(bomb.error).toMatch(/far more than it takes up|more than can be brought in/)
-  })
-
-  it('[S137] refuses an export in several parts, a table that is too wide and an archive with nothing to bring in', async () => {
-    const [parts, wide, empty] = await Promise.all([
+  it('[S137] refuses archives that reach outside themselves or unpack to far more than they hold, an export in several parts, a table that is too wide and an archive with nothing to bring in', async () => {
+    const [escaping, bomb, parts, wide, empty] = await Promise.all([
+      runImport(colleague, colleagueOwn, { '../evil.md': strToU8('# Evil\n') }),
+      runImport(colleague, colleagueOwn, lyingZip({ 'Big.md': new Uint8Array(2_000_000) })),
       runImport(colleague, colleagueOwn, zipSync({ 'Part-1.zip': zipSync({ 'A.md': strToU8('# A') }), 'Part-2.zip': zipSync({ 'B.md': strToU8('# B') }) })),
       runImport(colleague, colleagueOwn, { 'Wide.csv': strToU8(Array.from({ length: 78 }, (_, i) => `c${i}`).join(',') + '\nx\n') }),
       runImport(colleague, colleagueOwn, { 'notes.rtf': strToU8('hello') }),
     ])
+    expect(escaping).toMatchObject({ phase: 'failed' })
+    expect(escaping.error).toMatch(/outside/)
+    expect(bomb).toMatchObject({ phase: 'failed', resumable: false })
+    expect(bomb.error).toMatch(/far more than it takes up|more than can be brought in/)
     expect(parts.error).toMatch(/several parts/)
     expect(wide).toMatchObject({ phase: 'failed', resumable: false })
     expect(wide.error).toMatch(/columns/)
@@ -346,7 +335,7 @@ describe('steps of an import', () => {
 
   const deletedOnTheWay = prepared(() => startNotes('Imports stopped', 3))
 
-  it('[S138] stops where it was when its place is deleted on the way', async () => {
+  it('[S138] stops where it was when its place is deleted on the way, and goes on after the stop where it was', async () => {
     const started = deletedOnTheWay
     let state = await colleague.action<ImportState>('runImport', { import: started.state.id })
     expect(state).toMatchObject({ phase: 'creating', total: 3 })
@@ -355,26 +344,12 @@ describe('steps of an import', () => {
     await colleague.action('archivePage', { id: started.place })
     state = await colleague.action<ImportState>('runImport', { import: state.id })
     expect(state).toMatchObject({ phase: 'failed', resumable: true, made: 2 })
-  })
-
-  const stopped = prepared(async () => {
-    const { place, state: started } = await startNotes('Imports after a stop', 1)
-    const running = await colleague.action<ImportState>('runImport', { import: started.id })
-    await colleague.action('archivePage', { id: place })
-    return { place, running, stopped: await colleague.action<ImportState>('runImport', { import: running.id }) }
-  })
-
-  it('[S138] goes on after a stop where it was', async () => {
-    const { place, running } = stopped
-    let state = stopped.stopped
-    expect(running).toMatchObject({ phase: 'creating', total: 1 })
-    expect(state).toMatchObject({ phase: 'failed', resumable: true })
-    await colleague.action('restorePage', { id: place })
+    await colleague.action('restorePage', { id: started.place })
     state = await colleague.action<ImportState>('resumeImport', { import: state.id })
     expect(state.phase).toBe('creating')
     for (let i = 0; i < 10 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await colleague.action<ImportState>('runImport', { import: state.id })
-    expect(state).toMatchObject({ phase: 'done', made: 1, filled: 1 })
-    expect((await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })).map((p) => p.title)).toEqual(['Note 0'])
+    expect(state).toMatchObject({ phase: 'done', made: 3, filled: 3 })
+    expect((await colleague.collection('pages').list({ where: { parent: started.place, status: 'active' }, limit: 100 })).map((p) => p.title).sort()).toEqual(['Note 0', 'Note 1', 'Note 2'])
   })
 
   const brought = prepared(async () => {

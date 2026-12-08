@@ -24,7 +24,7 @@ describe('duplicating rows', () => {
   describe('a row with values, a relation and text', () => {
     const at = prepared(async () => {
       const setup = { properties: [{ name: 'Stage', type: 'select', options: ['Open', 'Done'] }, { name: 'Hours', type: 'number' }] }
-      const [clients, db] = await Promise.all([database('Clients').then((d) => d.id), employee.action<Made>('createDatabase', { parent: own, title: 'Work', setup }).then((d) => d.id)])
+      const [clients, { id: db, view }] = await Promise.all([database('Clients').then((d) => d.id), employee.action<{ id: string; view: string }>('createDatabase', { parent: own, title: 'Work', setup })])
       const [acme, { properties }, client] = await Promise.all([
         employee.action<Made>('addRow', { database: clients, title: 'Acme' }).then((r) => r.id),
         read(db),
@@ -34,7 +34,7 @@ describe('duplicating rows', () => {
       const hours = properties.find((p) => p.type === 'number')!.id
       const plan = (await employee.action<Made>('addRow', { database: db, title: 'Plan', values: { [stage.id]: option(stage, 'Open'), [hours]: 4, [client]: [acme] } })).id
       await employee.action('editPage', { id: plan, body: 'Write it down first.' })
-      return { db, acme, stage, hours, client, plan }
+      return { db, view, acme, stage, hours, client, plan }
     })
 
     it('copies a row with its values, relations and what it says', async () => {
@@ -47,6 +47,14 @@ describe('duplicating rows', () => {
       expect(copy.values[client]).toEqual([acme])
       expect(page?.body).toBe('Write it down first.')
     })
+
+    it('keeps side, center or full page per view', async () => {
+      const { db, view } = at
+      expect((await read(db, view)).view.openIn).toBe('side')
+      await employee.action('updateView', { view, openIn: 'page' })
+      const [opened] = await Promise.all([read(db, view), expect(employee.action('updateView', { view, openIn: 'window' })).rejects.toBeTruthy()])
+      expect(opened.view.openIn).toBe('page')
+    })
   })
 
   describe('several rows, one a sub-item', () => {
@@ -58,37 +66,23 @@ describe('duplicating rows', () => {
       ])
       const parent = subItems.property
       const build = (await employee.action<Made>('addRow', { database: db, title: 'Build', values: { [parent]: [plan] } })).id
-      await employee.action('addRow', { database: db, title: 'Ship' })
-      return { db, parent, plan, build }
+      const ship = (await employee.action<Made>('addRow', { database: db, title: 'Ship' })).id
+      return { db, parent, plan, build, ship }
     })
 
-    it('copies each of several rows right after itself, keeping the row it is a sub-item of', async () => {
-      const { db, parent, plan, build } = at
+    it('copies each of several rows right after itself, keeping the row it is a sub-item of, and keeps a template row a template', async () => {
+      const { db, parent, plan, build, ship } = at
       const { ids } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [plan, build] })
       expect(ids).toHaveLength(2)
       const rows = (await read(db)).rows
       expect(rows.map((r) => r.title)).toEqual(['Plan', 'Plan', 'Build', 'Build', 'Ship'])
       expect(rows.find((r) => r.id === ids[1])!.values[parent]).toEqual([plan])
+
+      await employee.action('setTemplate', { page: ship, on: true })
+      const { ids: [copy] } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [ship] })
+      const templates = await employee.action<{ templates: { id: string }[] }>('rowTemplates', { database: db })
+      expect(templates.templates.map((t) => t.id).sort()).toEqual([ship, copy].sort())
     })
-  })
-
-  it('copies rows only for people who may change the database, only rows, and at least one', async () => {
-    const db = (await database('Work')).id
-    const [row] = await Promise.all([employee.action<Made>('addRow', { database: db, title: 'Plan' }), employee.action('sharePage', { id: db, viewers: [people.colleague.id] })])
-    await Promise.all([
-      expect(colleague.action('duplicateRows', { rows: [row.id] })).rejects.toMatchObject({ status: 403 }),
-      expect(employee.action('duplicateRows', { rows: [db] })).rejects.toMatchObject({ status: 404 }),
-      expect(employee.action('duplicateRows', { rows: [] })).rejects.toMatchObject({ status: 422 }),
-    ])
-  })
-
-  it('keeps a template row a template', async () => {
-    const db = (await database('Work')).id
-    const ship = (await employee.action<Made>('addRow', { database: db, title: 'Ship' })).id
-    await employee.action('setTemplate', { page: ship, on: true })
-    const { ids } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [ship] })
-    const templates = await employee.action<{ templates: { id: string }[] }>('rowTemplates', { database: db })
-    expect(templates.templates.map((t) => t.id).sort()).toEqual([ship, ids[0]].sort())
   })
 })
 
@@ -108,7 +102,7 @@ describe('editing and deleting selected rows', () => {
     return { db, stage, hours, plan, build, ship }
   })
 
-  it('sets one property on every selected row and deletes them together', async () => {
+  it('sets one property on every selected row and deletes them together, only for people who may change the database, only rows, and at least one', async () => {
     const { db, stage, hours, plan, build, ship } = at
     const [edited] = await Promise.all([
       employee.action('editRows', { rows: [plan, build, ship], values: { [stage.id]: option(stage, 'Done'), [hours]: null } }),
@@ -116,6 +110,9 @@ describe('editing and deleting selected rows', () => {
       expect(employee.action('editRows', { rows: [plan], values: { [stage.id]: 'nope' } })).rejects.toMatchObject({ status: 422 }),
       expect(colleague.action('archiveRows', { rows: [plan, build] })).rejects.toMatchObject({ status: 403 }),
       expect(employee.action('archiveRows', { rows: [db] })).rejects.toMatchObject({ status: 404 }),
+      expect(colleague.action('duplicateRows', { rows: [plan] })).rejects.toMatchObject({ status: 403 }),
+      expect(employee.action('duplicateRows', { rows: [db] })).rejects.toMatchObject({ status: 404 }),
+      expect(employee.action('duplicateRows', { rows: [] })).rejects.toMatchObject({ status: 422 }),
     ])
     expect(edited).toEqual({ edited: 3 })
     const queried = await read(db)
@@ -123,6 +120,16 @@ describe('editing and deleting selected rows', () => {
 
     expect(await employee.action('archiveRows', { rows: [plan, ship] })).toEqual({ deleted: 2 })
     expect((await read(db)).rows.map((r) => r.title)).toEqual(['Build'])
+  })
+
+  it('copies only its properties and one table when asked to leave the rest, and nothing for someone who may not add pages there', async () => {
+    const { db } = at
+    const made = await employee.action<{ id: string; copying: boolean }>('duplicateDatabase', { id: db, title: 'Empty work', rows: false, views: false, automations: false, templates: false })
+    expect(made.copying).toBe(false)
+    const [copy, page] = await Promise.all([read(made.id), employee.collection('pages').get(made.id), expect(colleague.action('duplicateDatabase', { id: db, title: 'Mine' })).rejects.toMatchObject({ status: 404 })])
+    expect(copy.rows).toHaveLength(0)
+    expect(copy.views.map((v) => v.name)).toEqual(['Table'])
+    expect(page?.parent).toBe(own)
   })
 })
 
@@ -143,30 +150,5 @@ describe('duplicating a database', () => {
       expect((await read(inside!.id)).rows.map((r) => r.title)).toEqual(['Night'])
       expect(original.rows.map((r) => r.title)).toEqual(['Night'])
     })
-  })
-
-  it('copies only its properties and one table when asked to leave the rest, and nothing for someone who may not add pages there', async () => {
-    const db = (await database('Work')).id
-    await Promise.all([
-      employee.action('addProperty', { database: db, name: 'Hours', type: 'number' }),
-      employee.action('addRow', { database: db, title: 'Plan' }),
-    ])
-    const made = await employee.action<{ id: string; copying: boolean }>('duplicateDatabase', { id: db, title: 'Empty work', rows: false, views: false, automations: false, templates: false })
-    expect(made.copying).toBe(false)
-    const [copy, page] = await Promise.all([read(made.id), employee.collection('pages').get(made.id), employee.action('sharePage', { id: db, viewers: [people.colleague.id] })])
-    expect(copy.rows).toHaveLength(0)
-    expect(copy.views.map((v) => v.name)).toEqual(['Table'])
-    expect(page?.parent).toBe(own)
-    await expect(colleague.action('duplicateDatabase', { id: db, title: 'Mine' })).rejects.toMatchObject({ status: 404 })
-  })
-})
-
-describe('how a view opens its rows', () => {
-  it('keeps side, center or full page per view', async () => {
-    const { id: db, view } = await database('Work')
-    expect((await read(db, view)).view.openIn).toBe('side')
-    await employee.action('updateView', { view, openIn: 'page' })
-    const [opened] = await Promise.all([read(db, view), expect(employee.action('updateView', { view, openIn: 'window' })).rejects.toBeTruthy()])
-    expect(opened.view.openIn).toBe('page')
   })
 })

@@ -26,30 +26,23 @@ async function trip() {
 }
 
 describe('a page made from the sidebar inside another page', () => {
-  it('waits for its Page block in the page it sits in', async () => {
-    const { parent, inside, inSpace, children } = await trip()
-    const [before, loose] = await Promise.all([children(), employee.collection('pages').get(inSpace), employee.action('placePages', { parent, pages: [inside] })])
+  it('waits for its Page block in the page it sits in, is placed only by someone who may change that page, and once the page holds its Page block', async () => {
+    const { own: space, parent, inside, quiet, inSpace, children } = await trip()
+    const [before, loose] = await Promise.all([
+      children(),
+      employee.collection('pages').get(inSpace),
+      employee.action('placePages', { parent, pages: [inside] }),
+      expect(colleague.action('placePages', { parent, pages: [inside] })).rejects.toMatchObject({ status: 404 }),
+    ])
     expect(before.map((c) => [c.title, c.unplaced]).sort()).toEqual([['Budget', false], ['Packing', true]])
     expect(loose?.unplaced).not.toBe(true)
     expect((await children()).find((c) => c.id === inside)?.unplaced).toBe(true)
-  })
 
-  it('is placed once the page it sits in holds its Page block', async () => {
-    const { own: space, parent, inside, quiet, inSpace, children } = await trip()
     await employee.action('editPage', { id: parent, body: `Plans.\n\n[Packing](/pages/${inside} "page")` })
     await employee.action('openPage', { id: parent })
     await employee.action('placePages', { parent, pages: [inside, quiet, inSpace] })
-    const [placed, loose] = await Promise.all([children(), employee.collection('pages').get(inSpace)])
+    const [placed, kept] = await Promise.all([children(), employee.collection('pages').get(inSpace)])
     expect(placed.every((c) => !c.unplaced)).toBe(true)
-    expect(loose?.parent).toBe(space)
-  })
-
-  it('is placed only by someone who may change the page it sits in', async () => {
-    const parent = (await employee.action<{ id: string }>('createPage', { parent: await own(), title: 'Diary' })).id
-    const [inside] = await Promise.all([
-      employee.action<{ id: string }>('createPage', { parent, title: 'Monday', inBody: true }),
-      employee.action('editPage', { id: parent, body: 'Mine.' }),
-    ])
-    await expect(colleague.action('placePages', { parent, pages: [inside.id] })).rejects.toMatchObject({ status: 404 })
+    expect(kept?.parent).toBe(space)
   })
 })

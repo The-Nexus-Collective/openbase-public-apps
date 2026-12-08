@@ -25,14 +25,15 @@ describe('dashboard views', () => {
     ids.team = team.id
     ;[option.red, option.blue] = team.options!.map((o) => o.id) as [string, string]
     ids.points = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Points', type: 'number' })).id
-    await Promise.all([
+    const [, , , views, open] = await Promise.all([
       employee.action('addRow', { database: ids.db, title: 'A', values: { [ids.stage]: option.todo, [ids.team]: option.red, [ids.points]: 3 } }),
       employee.action('addRow', { database: ids.db, title: 'B', values: { [ids.stage]: option.todo, [ids.team]: option.blue, [ids.points]: 5 } }),
       employee.action('addRow', { database: ids.db, title: 'C', values: { [ids.stage]: option.done, [ids.team]: option.red, [ids.points]: 8 } }),
+      employee.action<{ views: { id: string }[] }>('queryView', { database: ids.db }),
+      employee.action<Made>('createView', { database: ids.db, name: 'Open', type: 'table', filters: [{ property: ids.stage, op: 'is', value: option.todo }] }),
     ])
-    const views = await employee.action<{ views: { id: string }[] }>('queryView', { database: ids.db })
     ids.table = views.views[0]!.id
-    ids.open = (await employee.action<Made>('createView', { database: ids.db, name: 'Open', type: 'table', filters: [{ property: ids.stage, op: 'is', value: option.todo }] })).id
+    ids.open = open.id
     await settle()
   })
 
@@ -60,10 +61,12 @@ describe('dashboard views', () => {
     const q = await employee.action<Queried>('queryView', { database: ids.db, view: view.id })
     expect(q.tiles!.map((t) => t.data!.total)).toEqual([2, 2])
     const form = await employee.action<Made>('createView', { database: ids.db, name: 'Ask', type: 'form' })
-    await expect(employee.action('setDashboard', { view: view.id, tiles: [{ view: form.id, chart: { kind: 'number' } }] })).rejects.toThrow(/table, board/)
-    await expect(employee.action('setDashboard', { view: view.id, tiles: [{ view: view.id, chart: { kind: 'number' } }] })).rejects.toThrow(/table, board/)
-    await expect(employee.action('setDashboard', { view: view.id, tiles: [{ view: ids.table, width: 5 }] })).rejects.toThrow(/1 to 4 columns/)
-    await expect(colleague.action('setDashboard', { view: view.id, tiles: [] })).rejects.toThrow()
+    await Promise.all([
+      expect(employee.action('setDashboard', { view: view.id, tiles: [{ view: form.id, chart: { kind: 'number' } }] })).rejects.toThrow(/table, board/),
+      expect(employee.action('setDashboard', { view: view.id, tiles: [{ view: view.id, chart: { kind: 'number' } }] })).rejects.toThrow(/table, board/),
+      expect(employee.action('setDashboard', { view: view.id, tiles: [{ view: ids.table, width: 5 }] })).rejects.toThrow(/1 to 4 columns/),
+      expect(colleague.action('setDashboard', { view: view.id, tiles: [] })).rejects.toThrow(),
+    ])
     await employee.action('setDashboard', { view: view.id, tiles: [] })
     expect((await employee.action<Queried>('queryView', { database: ids.db, view: view.id })).tiles).toEqual([])
   })

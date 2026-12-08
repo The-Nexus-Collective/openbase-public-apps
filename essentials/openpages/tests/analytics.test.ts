@@ -54,17 +54,16 @@ describe('who viewed a page, counted by day', () => {
 describe('page analytics', () => {
   const order = async (page: string) => (await employee.action<Analytics>('pageAnalytics', { page })).people.map((p) => p.person)
 
-  async function visited(twice = false) {
+  async function visited() {
     const page = await create('Quarterly Numbers')
     await employee.action('sharePage', { id: page, viewers: [people.colleague.id], editors: [people.manager.id] })
     await colleague.action('visit', { page })
-    if (twice) await colleague.action('visit', { page })
     await manager.action('visit', { page })
     return page
   }
 
-  it('counts who opens a page and shows it only to people who may change the page', async () => {
-    const page = await visited(true)
+  it('counts who opens a page and shows it only to people who may change the page, lists the person who viewed last first, a view within minutes of their last one counting with it, and names who made the page and who changed it last', async () => {
+    const page = await visited()
 
     const [seen, quarter] = await Promise.all([
       employee.action<Analytics>('pageAnalytics', { page, days: 30 }),
@@ -84,25 +83,17 @@ describe('page analytics', () => {
     ])
     expect(seen.history).toEqual({ page: true, workspace: true, admin: false, mine: true })
     expect(quarter.days).toHaveLength(90)
+
+    await employee.action('visit', { page })
+    await Promise.all([colleague.action('visit', { page }), manager.action('editPage', { id: page, body: 'Written by the manager.' })])
+    const later = await employee.action<Analytics>('pageAnalytics', { page })
+    expect(later.people.map((p) => p.person)).toEqual([people.employee.id, people.manager.id, people.colleague.id])
+    expect([later.views, later.viewers]).toEqual([3, 3])
+    expect(later.editors.createdBy).toBe(people.employee.id)
+    expect(later.editors.recent.map((e) => e.person)).toContain(people.manager.id)
   })
 
-  it('keeps the views from people who may only read the page, also through the data API', async () => {
-    const page = await visited()
-    await employee.action('sharePage', { id: page, viewers: [people.colleague.id, people.member.id], editors: [people.manager.id] })
-    const [memberViews, colleagueViews, managerViews, analytics] = await Promise.all([
-      member.collection('pageViews').list({ where: { page } }),
-      colleague.collection('pageViews').list({ where: { page } }),
-      manager.collection('pageViews').list({ where: { page } }),
-      employee.action<Analytics>('pageAnalytics', { page }),
-      expect(member.action('pageAnalytics', { page })).rejects.toMatchObject({ status: 403 }),
-    ])
-    expect(memberViews).toEqual([])
-    expect(colleagueViews.map((v) => v.person)).toEqual([people.colleague.id])
-    expect(managerViews.map((v) => v.person).sort()).toEqual([people.colleague.id, people.manager.id].sort())
-    expect(analytics.viewers).toBe(2)
-  })
-
-  it('keeps no views and shows nobody while view history is off for the page', async () => {
+  it('keeps no views and shows nobody while view history is off for the page, shows the people again once it is back on, and keeps the views from people who may only read the page, also through the data API', async () => {
     const page = await visited()
     const [, off] = await Promise.all([
       expect(colleague.action('setViewHistory', { page, on: false })).rejects.toMatchObject({ status: 403 }),
@@ -112,22 +103,21 @@ describe('page analytics', () => {
     await colleague.action('visit', { page })
     const hidden = await employee.action<Analytics>('pageAnalytics', { page })
     expect([hidden.views, hidden.people, hidden.history.page]).toEqual([2, [], false])
-  })
 
-  it('shows the people again once view history is back on for the page', async () => {
-    const page = await visited()
-    await manager.action('setViewHistory', { page, on: false })
     await employee.action('setViewHistory', { page, on: true })
-    expect(await order(page)).toEqual([people.manager.id, people.colleague.id])
-  })
-
-  it('lists the person who viewed last first, a view within minutes of their last one counting with it', async () => {
-    const page = await visited()
-    await employee.action('visit', { page })
-    await colleague.action('visit', { page })
-    const seen = await employee.action<Analytics>('pageAnalytics', { page })
-    expect(seen.people.map((p) => p.person)).toEqual([people.employee.id, people.manager.id, people.colleague.id])
-    expect([seen.views, seen.viewers]).toEqual([3, 3])
+    await employee.action('sharePage', { id: page, viewers: [people.colleague.id, people.member.id], editors: [people.manager.id] })
+    const [memberViews, colleagueViews, managerViews, analytics] = await Promise.all([
+      member.collection('pageViews').list({ where: { page } }),
+      colleague.collection('pageViews').list({ where: { page } }),
+      manager.collection('pageViews').list({ where: { page } }),
+      employee.action<Analytics>('pageAnalytics', { page }),
+      expect(member.action('pageAnalytics', { page })).rejects.toMatchObject({ status: 403 }),
+    ])
+    expect(analytics.people.map((p) => p.person)).toEqual([people.manager.id, people.colleague.id])
+    expect(memberViews).toEqual([])
+    expect(colleagueViews.map((v) => v.person)).toEqual([people.colleague.id])
+    expect(managerViews.map((v) => v.person).sort()).toEqual([people.colleague.id, people.manager.id].sort())
+    expect(analytics.viewers).toBe(2)
   })
 
   it('lets only workspace admins turn view history off for every page', async () => {
@@ -147,30 +137,18 @@ describe('page analytics', () => {
 })
 
 describe('faces at the top of a page', () => {
-  it('shows who else opened the page lately, newest first, to people who may change it, and nobody to readers', async () => {
+  it('shows who else opened the page lately, newest first, to people who may change it, with the rest of what sits beside the page in one read, nobody to readers, and refuses someone who may not read it', async () => {
     const page = await create('Stand-up Notes')
     await employee.action('sharePage', { id: page, viewers: [people.colleague.id], editors: [people.manager.id] })
     await Promise.all([colleague.action('visit', { page }), employee.action('visit', { page })])
     await manager.action('visit', { page })
-    const [seen, reader] = await Promise.all([
-      employee.action<{ visitors: { person: string; at: string }[] }>('pageSide', { page }),
-      colleague.action<{ visitors: unknown[] }>('pageSide', { page }),
-    ])
-    expect(seen.visitors.map((p) => p.person)).toEqual([people.manager.id, people.colleague.id])
-    expect(reader.visitors).toEqual([])
-  })
-
-  it('gives the same faces with the rest of what sits beside the page in one read, and refuses someone who may not read it', async () => {
-    const page = await create('Planning Notes')
-    await employee.action('sharePage', { id: page, viewers: [people.colleague.id], editors: [people.manager.id] })
-    await manager.action('visit', { page })
-    type Side = { synced: unknown[]; copies: unknown[]; suggestions: unknown[]; visitors: { person: string }[] }
+    type Side = { synced: unknown[]; copies: unknown[]; suggestions: unknown[]; visitors: { person: string; at: string }[] }
     const [mine, reader] = await Promise.all([
       employee.action<Side>('pageSide', { page }),
       colleague.action<Side>('pageSide', { page }),
       expect(member.action('pageSide', { page })).rejects.toMatchObject({ status: 404 }),
     ])
-    expect(mine).toEqual({ synced: [], copies: [], suggestions: [], visitors: [expect.objectContaining({ person: people.manager.id })] })
+    expect(mine).toEqual({ synced: [], copies: [], suggestions: [], visitors: [expect.objectContaining({ person: people.manager.id }), expect.objectContaining({ person: people.colleague.id })] })
     expect(reader.visitors).toEqual([])
   })
 
@@ -208,14 +186,5 @@ describe('each reader\'s own view history, and who edited a page', () => {
       await colleague.action('setMyViewHistory', { shown: true })
     }
     expect((await employee.action<Analytics>('pageAnalytics', { page })).people.map((p) => p.person).sort()).toEqual([people.colleague.id, people.manager.id].sort())
-  })
-
-  it('names who made the page and who changed it last', async () => {
-    const page = await create('Editors Page')
-    await employee.action('sharePage', { id: page, editors: [people.manager.id] })
-    await manager.action('editPage', { id: page, body: 'Written by the manager.' })
-    const seen = await employee.action<Analytics>('pageAnalytics', { page })
-    expect(seen.editors.createdBy).toBe(people.employee.id)
-    expect(seen.editors.recent.map((e) => e.person)).toContain(people.manager.id)
   })
 })

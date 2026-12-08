@@ -23,7 +23,7 @@ describe('page access rules, feed comments and option order', () => {
     own = (await employee.action<{ own: string }>('enter', {})).own
   })
 
-  it('shares each row with the people of a person property', async () => {
+  it('shares each row with the people of a person property, a row added later too, and takes a row off the people who leave it', async () => {
     const { db, who } = await reviews()
     const early = (await employee.action<Made>('addRow', { database: db, title: 'Early', values: { [who]: [people.colleague.id] } })).id
     await settle()
@@ -33,44 +33,31 @@ describe('page access rules, feed comments and option order', () => {
       expect(employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'owner' }] })).rejects.toMatchObject({ status: 422 }),
     ])
     expect(await employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })).toMatchObject({ changed: 1 })
-    const [row, database] = await Promise.all([colleague.collection('pages').get(early), colleague.collection('pages').get(db)])
+    const [row, database, late] = await Promise.all([
+      colleague.collection('pages').get(early),
+      colleague.collection('pages').get(db),
+      employee.action<Made>('addRow', { database: db, title: 'Late', values: { [who]: [people.colleague.id] } }).then((m) => m.id),
+    ])
     expect(row?.title).toBe('Early')
     expect(database).toBeNull()
+    await employee.action('setCell', { row: early, property: who, value: [] })
+    await settle()
+    const [left, added] = await Promise.all([colleague.collection('pages').get(early), colleague.collection('pages').get(late)])
+    expect(left).toBeNull()
+    expect(added?.contributors).toEqual([people.colleague.id])
   })
 
-  it('shares a row added later with the people of a person property', async () => {
-    const { db, who } = await reviews()
-    await employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })
-    const late = (await employee.action<Made>('addRow', { database: db, title: 'Late', values: { [who]: [people.colleague.id] } })).id
-    await settle()
-    expect((await colleague.collection('pages').get(late))?.contributors).toEqual([people.colleague.id])
-  })
-
-  it('takes a row off the people who leave its person property', async () => {
-    const { db, who } = await reviews()
-    const row = (await employee.action<Made>('addRow', { database: db, title: 'Leaving', values: { [who]: [people.colleague.id] } })).id
-    await settle()
-    expect(await employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })).toMatchObject({ changed: 1 })
-    await employee.action('setCell', { row, property: who, value: [] })
-    await settle()
-    expect(await colleague.collection('pages').get(row)).toBeNull()
-  })
-
-  it('shows the latest comments on a feed card and takes a comment there', async () => {
+  it('shows the latest comments on a feed card and takes a comment there, and keeps select options in the order they are dragged into', async () => {
     const db = await database('Updates')
-    const feed = (await employee.action<Made>('createView', { database: db, name: 'Feed', type: 'feed' })).id
-    const row = (await employee.action<Made>('addRow', { database: db, title: 'Shipped' })).id
-    await employee.action('addComment', { page: row, text: 'Nice work' })
-    const q = await employee.action<{ posts: Record<string, Post> }>('queryView', { database: db, view: feed })
-    expect(q.posts[row]).toMatchObject({ commentCount: 1, comments: [{ by: people.employee.id, text: 'Nice work' }] })
-  })
-
-  it('keeps select options in the order they are dragged into', async () => {
-    const db = await database('Order')
-    const p = await employee.action<Property>('addProperty', { database: db, name: 'Size', type: 'select', options: [{ label: 'S' }, { label: 'M' }, { label: 'L' }] })
+    const [feed, row, p] = await Promise.all([
+      employee.action<Made>('createView', { database: db, name: 'Feed', type: 'feed' }).then((v) => v.id),
+      employee.action<Made>('addRow', { database: db, title: 'Shipped' }).then((r) => r.id),
+      employee.action<Property>('addProperty', { database: db, name: 'Size', type: 'select', options: [{ label: 'S' }, { label: 'M' }, { label: 'L' }] }),
+    ])
     const [s, m, l] = p.options!
-    await employee.action('changeProperty', { database: db, property: p.id, options: [l, s, m] })
-    const q = await employee.action<{ properties: Property[] }>('queryView', { database: db })
+    await Promise.all([employee.action('addComment', { page: row, text: 'Nice work' }), employee.action('changeProperty', { database: db, property: p.id, options: [l, s, m] })])
+    const q = await employee.action<{ posts: Record<string, Post>; properties: Property[] }>('queryView', { database: db, view: feed })
+    expect(q.posts[row]).toMatchObject({ commentCount: 1, comments: [{ by: people.employee.id, text: 'Nice work' }] })
     expect(q.properties.find((x) => x.id === p.id)?.options?.map((o) => o.label)).toEqual(['L', 'S', 'M'])
   })
 })

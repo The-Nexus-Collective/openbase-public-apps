@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; name?: string; options?: { id: string; label: string }[] }
@@ -112,31 +112,37 @@ describe('conditional colour, display options and linked views', () => {
     return { db, size, big, small, view }
   }
 
-  it('colours the rows a colour rule matches, first rule first', async () => {
-    const { db, big, small, view } = await sized('Colours')
-    const [read] = await Promise.all([
+  it('colours the rows a colour rule matches, first rule first, only the rows the view reads, and draws a number chart of every row the view keeps', async () => {
+    const { db, size, big, small, view } = await sized('Colours')
+    const [read, chart] = await Promise.all([
       employee.action<{ colors: Record<string, string>; view: { display: Record<string, unknown> } }>('queryView', { database: db, view }),
+      employee.action<View>('createView', { database: db, name: 'Total', type: 'chart', chart: { kind: 'number', measure: 'sum', of: size } }),
       expect(employee.action('updateView', { view, display: { colors: [{ color: 'teal', filters: [] }] } })).rejects.toMatchObject({ status: 422 }),
     ])
     expect(read.colors).toEqual({ [big.id]: 'red', [small.id]: 'green' })
     expect(read.view.display).toMatchObject({ showTitle: false, showIcons: false, verticalLines: true, colors: [{ color: 'red', match: 'and', groups: [] }, { color: 'green', match: 'or' }] })
-  })
-
-  it('colours only the rows the view reads', async () => {
-    const { db, size, small, view } = await sized('Colours')
-    await employee.action('updateView', { view, filters: [{ property: size, op: 'lt', value: 5 }] })
+    const [, totals] = await Promise.all([
+      employee.action('updateView', { view, filters: [{ property: size, op: 'lt', value: 5 }] }),
+      employee.action<{ chart: { total: number; groups: unknown[] } }>('queryView', { database: db, view: chart.id }),
+    ])
+    expect(totals.chart.total).toBe(15)
+    expect(totals.chart.groups).toHaveLength(1)
     expect((await employee.action<{ colors: Record<string, string> }>('queryView', { database: db, view })).colors).toEqual({ [small.id]: 'green' })
   })
 
-  it('lays out the page of every row: properties at the top, hidden ones and empty ones left out', async () => {
+  const laid = prepared(async () => {
     const db = await database('Layout')
-    const size = await addProperty(db, 'Size', 'number')
-    const note = await addProperty(db, 'Note', 'text')
+    const [size, note, link] = await Promise.all([addProperty(db, 'Size', 'number'), addProperty(db, 'Note', 'text'), employee.action<Property>('addProperty', { database: db, name: 'Tasks', type: 'relation', relation: db }).then((p) => p.id)])
     const [row] = await Promise.all([employee.action<Made>('addRow', { database: db, title: 'One' }), employee.action('sharePage', { id: db, viewers: [people.colleague.id] })])
+    return { db, size, note, link, row: row.id }
+  })
+
+  it('lays out the page of every row: properties at the top, hidden ones and empty ones left out', async () => {
+    const { db, size, note, row } = laid
     const set = await employee.action<{ layout: { top: string[]; hidden: string[]; hideEmpty: boolean; collapsed: boolean } }>('setPageLayout', { database: db, top: [size], hidden: [note], hideEmpty: true })
     expect(set.layout).toEqual({ top: [size], hidden: [note], hideEmpty: true, collapsed: false, whenEmpty: [], icons: true })
     const [read, queried] = await Promise.all([
-      employee.action<{ row: { layout: unknown } }>('row', { page: row.id }),
+      employee.action<{ row: { layout: unknown } }>('row', { page: row }),
       employee.action<{ pageLayout: unknown }>('queryView', { database: db }),
       expect(employee.action('setPageLayout', { database: db, top: [size], hidden: [size] })).rejects.toMatchObject({ status: 422 }),
       expect(employee.action('setPageLayout', { database: db, top: ['nope'] })).rejects.toMatchObject({ status: 422 }),
@@ -147,9 +153,8 @@ describe('conditional colour, display options and linked views', () => {
   })
 
   it('hides a property while it is empty, turns the property icons off, and goes back to the original layout', async () => {
-    const db = await database('Layout per property')
-    const size = await addProperty(db, 'Size', 'number')
-    const note = await addProperty(db, 'Note', 'text')
+    const { db, size, note } = laid
+    await employee.action('setPageLayout', { database: db, reset: true })
     const set = await employee.action<{ layout: unknown }>('setPageLayout', { database: db, top: [size], whenEmpty: [note, size], icons: false })
     expect(set.layout).toMatchObject({ top: [size], whenEmpty: [note], icons: false, hideEmpty: false })
     expect(await employee.action('setPageLayout', { database: db, reset: true })).toEqual({ layout: null })
@@ -157,9 +162,7 @@ describe('conditional colour, display options and linked views', () => {
   })
 
   it('groups properties into named sections and a details panel, each property in one place', async () => {
-    const db = await database('Sections')
-    const size = await addProperty(db, 'Size', 'number')
-    const note = await addProperty(db, 'Note', 'text')
+    const { db, size, note } = laid
     type Laid = { layout: { sections?: { id: string; name: string; properties: string[] }[]; details?: string[] } }
     const set = await employee.action<Laid>('setPageLayout', { database: db, sections: [{ name: '  Money ', properties: [size] }], details: [note] })
     expect(set.layout.sections).toEqual([{ id: expect.stringMatching(/^s/), name: 'Money', properties: [size] }])
@@ -173,9 +176,7 @@ describe('conditional colour, display options and linked views', () => {
   })
 
   it('shows a row page in tabs of its relation properties only', async () => {
-    const [db, other] = await Promise.all([database('Tabbed'), database('Linked')])
-    const note = await addProperty(db, 'Note', 'text')
-    const link = (await employee.action<Property>('addProperty', { database: db, name: 'Tasks', type: 'relation', relation: other })).id
+    const { db, note, link } = laid
     const set = await employee.action<{ layout: unknown }>('setPageLayout', { database: db, structure: 'tabbed', tabs: [link] })
     expect(set.layout).toMatchObject({ structure: 'tabbed', tabs: [link] })
     await expect(employee.action('setPageLayout', { database: db, tabs: [note] })).rejects.toMatchObject({ status: 422 })
@@ -213,15 +214,5 @@ describe('conditional colour, display options and linked views', () => {
     expect(pages.find((p) => p.id === tpl.id)).toMatchObject({ template: db })
     const [queried] = await Promise.all([employee.action<Queried>('queryView', { database: db }), employee.action('favorite', { page: tpl.id, on: false })])
     expect(queried.rows.map((r) => r.id)).toContain(made.id)
-  })
-
-  it('draws a number chart of every row the view keeps', async () => {
-    const db = await database('Figures')
-    const size = await addProperty(db, 'Size', 'number')
-    await Promise.all([2, 3, 5].map((n) => employee.action('addRow', { database: db, title: `Row ${n}`, values: { [size]: n } })))
-    const chart = await employee.action<View>('createView', { database: db, name: 'Total', type: 'chart', chart: { kind: 'number', measure: 'sum', of: size } })
-    const read = await employee.action<{ chart: { total: number; groups: unknown[] } }>('queryView', { database: db, view: chart.id })
-    expect(read.chart.total).toBe(10)
-    expect(read.chart.groups).toHaveLength(1)
   })
 })

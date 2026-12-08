@@ -39,20 +39,14 @@ afterAll(async () => {
 })
 
 describe('turning member publishing off', () => {
-  it("[S652] takes members' pages off the web", async () => {
-    await expect(visitor.action('publishedPage', { slug: at.members })).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("[S652] keeps admins' pages on the web", async () => {
-    await expect(visitor.action<Slug>('publishedPage', { slug: at.admins })).resolves.toMatchObject({ slug: at.admins })
-  })
-
-  it("[S652] closes members' forms to the workspace", async () => {
-    expect((await employee.action<{ form: { audience: string } }>('queryView', { database: at.db, view: at.view })).form.audience).toBe('workspace')
-  })
-
-  it("[S652] ends members' share links", async () => {
-    const { links } = await admin.action<{ links: { id: string; revokedAt: string | null }[] }>('shareLinks', { page: at.linked })
+  it("[S652] takes members' pages off the web, keeps admins' pages on it, closes members' forms to the workspace and ends members' share links", async () => {
+    const [, , queried, { links }] = await Promise.all([
+      expect(visitor.action('publishedPage', { slug: at.members })).rejects.toMatchObject({ status: 404 }),
+      expect(visitor.action<Slug>('publishedPage', { slug: at.admins })).resolves.toMatchObject({ slug: at.admins }),
+      employee.action<{ form: { audience: string } }>('queryView', { database: at.db, view: at.view }),
+      admin.action<{ links: { id: string; revokedAt: string | null }[] }>('shareLinks', { page: at.linked }),
+    ])
+    expect(queried.form.audience).toBe('workspace')
     expect(links.find((l) => l.id === at.link)?.revokedAt).toEqual(expect.any(String))
   })
 })

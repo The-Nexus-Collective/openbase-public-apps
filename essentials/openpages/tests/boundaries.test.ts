@@ -8,13 +8,13 @@ const employee = as('employee')
 const colleague = as('colleague')
 const manager = as('manager')
 
-describe('the line between private and shared places', () => {
-  let entered: Promise<Entered> | undefined
-  const places = () => (entered ??= employee.action<Entered>('enter', {}))
-  beforeAll(async () => {
-    await places()
-  })
+let entered: Promise<Entered> | undefined
+const places = () => (entered ??= employee.action<Entered>('enter', {}))
+beforeAll(async () => {
+  await places()
+})
 
+describe('the line between private and shared places', () => {
   it('[S62] refuses moving a shared page into a private space, and a page out of a place the person may not change', async () => {
     const { own, company } = await places()
     const [open, stipend] = await Promise.all([
@@ -38,21 +38,6 @@ describe('the line between private and shared places', () => {
     expect(tiersNow?.parent).toBe(stipend)
   })
 
-  it('[S65] refuses deleting a page from someone who may only view it, and leaves the pages inside it as they were', async () => {
-    const { own } = await places()
-    const outer = await employee.action<Made>('createPage', { parent: own, title: 'Garden Party' })
-    const inside = await employee.action<Made>('createPage', { parent: outer.id, title: 'Garden Party Guests' })
-    await Promise.all([
-      employee.action('sharePage', { id: outer.id, viewers: [people.colleague.id] }),
-      employee.action('sharePage', { id: inside.id, editors: [people.colleague.id] }),
-    ])
-
-    await expect(colleague.action('archivePage', { id: outer.id })).rejects.toMatchObject({ status: 403 })
-    const kept = await employee.collection('pages').get(inside.id)
-    expect(kept).toMatchObject({ status: 'active' })
-    expect(kept?.trashRoot ?? null).toBeNull()
-  })
-
   it('[S67] leaves restoring and reverting a shared space to admins', async () => {
     const space = await client.action<Made>('createSpace', { title: 'Lab Notes Hub', access: 'edit' })
     await Promise.all([
@@ -67,51 +52,47 @@ describe('the line between private and shared places', () => {
 })
 
 describe('checks that run alongside the reads they guard', () => {
-  it('refuses a viewer renaming, reordering, editing a cell and commenting on a block, and writes nothing', async () => {
-    const { own } = await employee.action<Entered>('enter', {})
+  it('[S65] refuses a viewer renaming, reordering, editing a cell, commenting on a block and deleting, writes nothing, and still lets the person who may change the pages do it', async () => {
+    const { own } = await places()
     const outer = await employee.action<Made>('createPage', { parent: own, title: 'Hiking Club' })
-    const [first, second, db] = await Promise.all([
+    const [first, second, maps, db] = await Promise.all([
       employee.action<Made>('createPage', { parent: outer.id, title: 'Hiking Routes' }),
       employee.action<Made>('createPage', { parent: outer.id, title: 'Hiking Gear' }),
+      employee.action<Made>('createPage', { parent: outer.id, title: 'Hiking Maps' }),
       employee.action<Made>('createDatabase', { parent: outer.id, title: 'Hiking Trips' }),
     ])
     const [notes, row] = await Promise.all([
       employee.action<{ id: string }>('addProperty', { database: db.id, name: 'Notes', type: 'text' }),
       employee.action<{ id: string }>('addRow', { database: db.id, title: 'Glacier Walk' }),
+      employee.action('sharePage', { id: outer.id, viewers: [people.colleague.id] }),
+      employee.action('sharePage', { id: maps.id, editors: [people.colleague.id] }),
     ])
-    await employee.action('setCell', { row: row.id, property: notes.id, value: 'Bring crampons' })
-    await employee.action('sharePage', { id: outer.id, viewers: [people.colleague.id] })
-    const before = await employee.collection('pages').get(second.id)
+    const [before] = await Promise.all([
+      employee.collection('pages').get(second.id),
+      employee.action('setCell', { row: row.id, property: notes.id, value: 'Bring crampons' }),
+    ])
 
     await Promise.all([
       expect(colleague.action('renamePage', { id: first.id, title: 'Renamed Routes' })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('movePage', { id: second.id, parent: outer.id, before: first.id })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('setCell', { row: row.id, property: notes.id, value: 'No crampons' })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('addComment', { page: first.id, text: 'Nice route', block: 'b1' })).rejects.toMatchObject({ status: 403 }),
+      expect(colleague.action('archivePage', { id: outer.id })).rejects.toMatchObject({ status: 403 }),
     ])
 
-    const [firstNow, secondNow, view, comments] = await Promise.all([
+    const [firstNow, secondNow, mapsNow, view, comments] = await Promise.all([
       employee.collection('pages').get(first.id),
       employee.collection('pages').get(second.id),
+      employee.collection('pages').get(maps.id),
       employee.action<{ rows: { id: string; values: Record<string, unknown> }[] }>('queryView', { database: db.id }),
       employee.collection('comments').list({ where: { page: first.id } }),
     ])
     expect(firstNow?.title).toBe('Hiking Routes')
     expect(secondNow?.position).toBe(before?.position)
+    expect(mapsNow).toMatchObject({ status: 'active' })
+    expect(mapsNow?.trashRoot ?? null).toBeNull()
     expect(view.rows.find((r) => r.id === row.id)?.values[notes.id]).toBe('Bring crampons')
     expect(comments).toEqual([])
-  })
-
-  it('still renames, reorders, edits a cell and comments for the person who may change the pages', async () => {
-    const { own } = await employee.action<Entered>('enter', {})
-    const outer = await employee.action<Made>('createPage', { parent: own, title: 'Book Club' })
-    const first = await employee.action<Made>('createPage', { parent: outer.id, title: 'Book List' })
-    const second = await employee.action<Made>('createPage', { parent: outer.id, title: 'Book Votes' })
-    const db = await employee.action<Made>('createDatabase', { parent: outer.id, title: 'Book Loans' })
-    const [notes, row] = await Promise.all([
-      employee.action<{ id: string }>('addProperty', { database: db.id, name: 'Notes', type: 'text' }),
-      employee.action<{ id: string }>('addRow', { database: db.id, title: 'Dune' }),
-    ])
 
     const [renamed, values, comment] = await Promise.all([
       employee.action<{ title: string }>('renamePage', { id: first.id, title: 'Reading List' }),
@@ -119,11 +100,10 @@ describe('checks that run alongside the reads they guard', () => {
       employee.action<{ id: string }>('addComment', { page: first.id, text: 'Add more sci-fi' }),
     ])
     await employee.action('movePage', { id: second.id, parent: outer.id, before: first.id })
-
     expect(renamed.title).toBe('Reading List')
     expect(values[notes.id]).toBe('Due Friday')
-    const [firstNow, secondNow, made] = await Promise.all([employee.collection('pages').get(first.id), employee.collection('pages').get(second.id), employee.collection('comments').get(comment.id)])
-    expect(secondNow!.position!).toBeLessThan(firstNow!.position!)
+    const [firstMoved, secondMoved, made] = await Promise.all([employee.collection('pages').get(first.id), employee.collection('pages').get(second.id), employee.collection('comments').get(comment.id)])
+    expect(secondMoved!.position!).toBeLessThan(firstMoved!.position!)
     expect(made?.text).toBe('Add more sci-fi')
   })
 })
