@@ -1,5 +1,5 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { onMonthDay, round, yearOf, type Day, type Facts, type Span } from '../rules/core'
+import { onMonthDay, round, yearOf, yearSpan, type Day, type Facts, type Span, type WorkingTime } from '../rules/core'
 import type { AccountUnit, Booking, LeavePack, LongAbsence, NoticeSent, SickSpan } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import {
@@ -211,6 +211,16 @@ function bookingsIn(state: AccountState, year: number): Booking[] {
     .map(({ a, days }) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, amount: round(days.reduce((s, d) => s + d.amount, 0), 4), days: days.map((d) => ({ date: d.date, amount: d.amount })), planned: Boolean(a.planned) }))
 }
 
+/**
+ * The statutory part a whole leave year at one working time gives: the pack's grants for someone employed the
+ * whole year on it, with nothing from a previous employer. What the contract gives beyond it is contractual.
+ */
+export function fullStatutoryYear(state: Pick<AccountState, 'pack' | 'facts' | 'yearStart'>, year: number, w: WorkingTime): number {
+  const first = yearSpan(year, state.yearStart).from
+  const facts: Facts = { ...state.facts, start: state.facts.start < first ? state.facts.start : first, exit: null, previous: {}, workingTime: [{ ...w, from: '1900-01-01', to: null }] }
+  return round(state.pack.entitlement({ facts, year, bookings: [] }).reduce((s, x) => s + x.amount, 0), 4)
+}
+
 export type Plan = {
   grants: Entry[]
   bookings: Entry[]
@@ -236,8 +246,7 @@ export function planAccount(state: AccountState, opts: { reserve?: boolean } = {
     // A grant is posted from its day on (a first job's monthly twelfths, PL5); a later year's grant ahead, so the year can be planned.
     const current = leaveYearOf(state.today, state.yearStart)
     const g = state.pack.entitlement({ facts: state.facts, year, bookings: bookingsIn(state, year) }).filter((x) => x.on <= state.today || year > current)
-    const statutory = g.reduce((s, x) => s + x.amount, 0)
-    const { contractual, company } = companyTargets({ facts: state.facts, year, yearStart: state.yearStart, unit: state.unit, statutory, policy: policyIn(state, year) })
+    const { contractual, company } = companyTargets({ facts: state.facts, year, yearStart: state.yearStart, unit: state.unit, fullYear: (w) => fullStatutoryYear(state, year, w), policy: policyIn(state, year) })
     grants.push(...grantEntries({ year, grants: g, contractual, company, posted: state.posted }))
   }
   grants.push(...carryCaps(state, grants))
@@ -434,9 +443,34 @@ function entriesOf(state: AccountState, employment: Employment, person: string):
 /** One year and part of the account as the person sees it; `paidOut` is what was paid in lieu at the exit, not taken. */
 export type Line = { year: number; part: Part; granted: number; taken: number; paidOut: number; left: number; expiresOn: Day | null }
 
+/**
+ * What the app posts toward a target, as differences, nets per target before it shows: a grant per kind and day
+ * (as `grantEntries` keys it), an expiry per rule. An exit that prorated the year and was taken back leaves the
+ * grant as it was, not as granted plus taken (OPEN-250). HR's adjustments and the bookings show as they are.
+ */
+function netted(entries: readonly Entry[]): Entry[] {
+  const out: Entry[] = []
+  const sums = new Map<string, Entry>()
+  for (const e of entries) {
+    const k = e.kind === 'grant' ? `${e.year}:${e.part}:grant|${e.label ?? ''}|${e.on ?? ''}` : e.kind === 'expiry' ? `${e.year}:${e.part}:expiry|${e.rule ?? ''}` : null
+    if (k === null) {
+      out.push(e)
+      continue
+    }
+    const sum = sums.get(k)
+    if (sum) sum.amount = round(sum.amount + e.amount, 6)
+    else {
+      const first = { ...e }
+      sums.set(k, first)
+      out.push(first)
+    }
+  }
+  return out
+}
+
 function linesOf(entries: readonly Entry[], expiry: (year: number, part: Part) => Day | null): Line[] {
   const lines = new Map<string, Line>()
-  for (const e of entries) {
+  for (const e of netted(entries)) {
     const k = `${e.year}:${e.part}`
     const l = lines.get(k) ?? { year: e.year, part: e.part, granted: 0, taken: 0, paidOut: 0, left: 0, expiresOn: expiry(e.year, e.part) }
     if (e.kind === 'payout') l.paidOut = round(l.paidOut - e.amount, 4)

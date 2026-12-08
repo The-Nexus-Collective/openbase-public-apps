@@ -1,4 +1,4 @@
-import { defineAction } from '@openbase/app-sdk/server'
+import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, isDay, rulesState } from '../rules/core'
@@ -8,8 +8,9 @@ import type { Team } from '../shared/teams'
 import { typesOf } from './absences'
 import { accountLines, isNoCountry, stateOf } from './account'
 import { employmentsOf, formats, plannedDays } from './hr'
+import { holidaysOf, keptHolidays, windowOf } from './holidays'
 import { forbidden, invalid, isHr, isPerson, listAll, manages, notFound, type Absence, type Ctx } from './model'
-import { dayOf, runningEmployment, zonesOf } from './zones'
+import { runningEmployment, zonesOf } from './zones'
 
 /** An app calling absence@1 as itself must be allowed under Connected apps. */
 async function checkCaller(ctx: Ctx): Promise<void> {
@@ -189,32 +190,32 @@ export const getAbsence = defineAction(
   },
 )
 
-/** How far ahead the person's page lists holidays and company days. */
-const HOLIDAYS_AHEAD_DAYS = 364
-
 export const holidays = defineAction(
   app,
   {
     description:
-      'The public holidays of the person’s location and the company days of their legal entity from today for a year, as HR Core plans their days (the caller when person is left out; the manager reads their reports’, HR everyone’s). A half day shows as half. Without HR Core’s personDays, at most the next 93 days.',
+      'The public holidays of the person’s location and the company days of their legal entity from today for a year, as HR Core plans their days (the caller when person is left out; the manager reads their reports’, HR everyone’s). A half day shows as half. Without HR Core’s personDays, at most the next 93 days. A request that may only read data (an agent, a key) gets them as the nightly run last read them from HR Core, with `readOn` that day; otherwise `readOn` is empty.',
     effect: 'read',
     api: true,
     input: { person: f.person({ label: 'Person' }) },
-    output: { days: f.json({ required: true }) },
+    output: { days: f.json({ required: true }), readOn: f.date({ description: 'The day the days were read from HR Core, when they are the nightly run’s; empty when read now.' }) },
   },
   async (input, ctx) => {
     const person = input.person ?? ctx.user.id
     if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR for leave read these days')
     const employment = await runningEmployment(ctx, await employmentsOf(ctx, person))
-    if (!employment) return { days: [] }
-    const from = await dayOf(ctx, employment)
-    const to = employment.exit && employment.exit < addDays(from, HOLIDAYS_AHEAD_DAYS) ? employment.exit : addDays(from, HOLIDAYS_AHEAD_DAYS)
-    if (to < from) return { days: [] }
-    const plan = await plannedDays(ctx, employment.ref, from, to)
-    const days = plan
-      .filter((d) => d.reason === 'holiday' || d.reason === 'company-day')
-      .map((d) => ({ date: d.date, kind: d.reason, name: d.holiday ?? null, half: d.scheduled > 0 && d.hours > 0 && d.hours < d.scheduled }))
-    return { days }
+    if (!employment) return { days: [], readOn: null }
+    const window = await windowOf(ctx, employment)
+    if (!window) return { days: [], readOn: null }
+    try {
+      return { days: holidaysOf(await plannedDays(ctx, employment.ref, window.from, window.to)), readOn: null }
+    } catch (err) {
+      // A request that may only read data cannot ask HR Core: the platform counts a contract call as a write and
+      // refuses it with 403 (OPEN-248). Leave already checked who may read, so it answers from what it keeps.
+      if (!(err instanceof OpenBaseError) || err.status !== 403) throw err
+      const own = await keptHolidays(ctx, employment.ref, window.from, window.to)
+      return own ?? { days: [], readOn: null }
+    }
   },
 )
 

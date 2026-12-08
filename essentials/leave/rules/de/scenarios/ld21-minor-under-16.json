@@ -1,0 +1,29 @@
+{
+  "id": "ld21-minor-under-16",
+  "obligations": [
+    "LD21"
+  ],
+  "title": "Not yet 16 at the start of 2027 (18 on 1 April 2029): 30 working days on a six-day week, 25 at five days",
+  "fn": "entitlement",
+  "facts": {
+    "start": "2026-08-03",
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-08-03",
+        "to": "2029-03-31"
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 25,
+      "kind": "annual",
+      "rule": "de.LD21.minor"
+    }
+  ]
+}

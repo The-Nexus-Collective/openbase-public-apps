@@ -269,11 +269,8 @@ function plannedOf(raw: unknown, date: Day): PlannedDay {
   return { date, hours: num(r.hours) ?? 0, scheduled: num(r.scheduled) ?? 0, reason, ...(str(r.holiday) ? { holiday: str(r.holiday)! } : {}) }
 }
 
-/**
- * The planned hours of each day from HR Core (`personDays`, with holidays and company days applied). While HR
- * Core does not offer `personDays` on its contract yet (OPEN-186), each day is asked with `plannedHours`.
- */
-export async function plannedDays(ctx: Ctx, employment: string, from: Day, to: Day): Promise<PlannedDay[]> {
+/** HR Core's `personDays` for a range in one call; null where its holder does not offer it. */
+export async function personDays(ctx: Ctx, employment: string, from: Day, to: Day): Promise<PlannedDay[] | null> {
   if (to < from) throw invalid('The period ends before it starts')
   if (addDays(from, 365) < to) throw invalid('At most a year at a time')
   try {
@@ -285,6 +282,16 @@ export async function plannedDays(ctx: Ctx, employment: string, from: Day, to: D
   } catch (err) {
     if (!(err instanceof OpenBaseError) || (err.status !== 400 && err.status !== 404)) throw err
   }
+  return null
+}
+
+/**
+ * The planned hours of each day from HR Core (`personDays`, with holidays and company days applied). While HR
+ * Core does not offer `personDays` on its contract yet (OPEN-186), each day is asked with `plannedHours`.
+ */
+export async function plannedDays(ctx: Ctx, employment: string, from: Day, to: Day): Promise<PlannedDay[]> {
+  const range = await personDays(ctx, employment, from, to)
+  if (range) return range
   const out: PlannedDay[] = []
   for (const d of eachDay({ from, to: minDay(to, addDays(from, 92)) })) {
     const res = await formats(ctx).call('working-time@1', 'plannedHours', { employment, date: d })

@@ -1,6 +1,7 @@
 import {
   addDays,
   addMonths,
+  addYears,
   daysBetween,
   clampSetting,
   createValues,
@@ -51,8 +52,29 @@ function daysPerWeek(facts: Facts, on: Day): number {
   return (before ?? list[0])?.daysPerWeek ?? 5
 }
 
-/** § 3 BUrlG: 24 working days on a six-day week, scaled to the days a week, for one twelfth of a year. */
-const twelfth = (facts: Facts, on: Day) => (values.get<number>('de.leave.minimumSixDayWeek', on) * daysPerWeek(facts, on)) / 6 / 12
+/**
+ * § 19 (2) JArbSchG (LD21): the working days on a six-day week a minor is owed in a year, by their age at its start:
+ * 30 not yet 16, 27 not yet 17, 25 not yet 18; null for an adult. Read from HR's dated flag `under-18`, whose end is
+ * the day before the 18th birthday, so no date of birth is kept in Leave (L15). Without an end the tier is not
+ * known and the lowest, 25, applies. Not checked by a lawyer (Max to confirm, OPEN-220 D10).
+ */
+function minorWorkdays(facts: Facts, year: number): { days: number; key: string } | null {
+  const y = yearSpan(year)
+  const flag = facts.flags.find((f) => f.kind === 'under-18' && f.from <= y.to && (f.to === null || f.to >= y.from))
+  if (!flag) return null
+  const eighteen = flag.to ? addDays(flag.to, 1) : null
+  const key = eighteen && y.from < addYears(eighteen, -2) ? 'de.leave.minorSixDayWeek.under16' : eighteen && y.from < addYears(eighteen, -1) ? 'de.leave.minorSixDayWeek.under17' : 'de.leave.minorSixDayWeek.under18'
+  return { days: values.get<number>(key, y.from), key }
+}
+
+/** The working days on a six-day week a year owes: § 3 BUrlG's 24, or a minor's more under § 19 JArbSchG. */
+function sixDayWeek(facts: Facts, year: number): number {
+  const law = values.get<number>('de.leave.minimumSixDayWeek', `${year}-01-01`)
+  return Math.max(law, minorWorkdays(facts, year)?.days ?? 0)
+}
+
+/** § 3 BUrlG (§ 19 JArbSchG for a minor): the working days on a six-day week, scaled to the days a week, for one twelfth of a year. */
+const twelfth = (facts: Facts, on: Day) => (sixDayWeek(facts, yearOf(on)) * daysPerWeek(facts, on)) / 6 / 12
 
 /** Full months of employment counted from `from` (15 August to 14 September is one), not past `to`. */
 function employmentMonths(from: Day, to: Day): Day[] {
@@ -95,7 +117,7 @@ function caseOf(facts: Facts, year: number): Case | null {
 function statutory(facts: Facts, year: number): { amount: number; rule: string } | null {
   const c = caseOf(facts, year)
   if (!c) return null
-  if (c.kind === 'full') return { amount: fullYear(facts, year), rule: 'de.LD1.annual' }
+  if (c.kind === 'full') return { amount: fullYear(facts, year), rule: minorWorkdays(facts, year) ? 'de.LD21.minor' : 'de.LD1.annual' }
   const months = employmentMonths(c.from, c.to)
   const raw = months.reduce((s, m) => s + twelfth(facts, m), 0)
   return { amount: roundProRata(raw, c.from), rule: 'de.LD2.pro-rata' }
@@ -138,7 +160,8 @@ function entitlement({ facts, year, bookings }: { facts: Facts; year: number; bo
       rule = 'de.LD2.keep-taken'
     }
   }
-  const grants: Grant[] = [{ year, on, amount, kind: 'annual', rule, keys: ['de.leave.minimumSixDayWeek', 'de.leave.waitingMonths', 'de.leave.proRata.roundUpFrom'] }]
+  const minor = minorWorkdays(facts, year)
+  const grants: Grant[] = [{ year, on, amount, kind: 'annual', rule, keys: ['de.leave.minimumSixDayWeek', ...(minor ? [minor.key] : []), 'de.leave.waitingMonths', 'de.leave.proRata.roundUpFrom'] }]
   // § 6 (1) BUrlG: what the previous employer granted in the same year is not granted again (LD3).
   const previous = yearOf(facts.start) === year ? (facts.previous.leaveGranted ?? 0) : 0
   if (previous > 0) grants.push({ year, on, amount: -Math.min(previous, amount), kind: 'previous', rule: 'de.LD3.previous', keys: [] })
@@ -325,13 +348,15 @@ export const dePack: LeavePack = {
   values: VALUES,
   rooms: ROOMS,
   // § 45 (2) SGB V: a single parent has twice the days for a sick child.
-  flags: ['single-parent'],
+  // `under-18`: HR's dated flag for a minor, from the start (or hire) to the day before the 18th birthday (LD21), as Time keeps it.
+  flags: ['single-parent', 'under-18'],
   reviewed: null,
   types: TYPES,
   rules: [
     'de.LD1.annual',
     'de.LD20.extra',
     'de.LD20.pro-rata',
+    'de.LD21.minor',
     'de.LD2.pro-rata',
     'de.LD2.keep-taken',
     'de.LD3.previous',

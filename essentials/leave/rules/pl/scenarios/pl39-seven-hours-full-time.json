@@ -1,0 +1,40 @@
+{
+  "id": "pl39-seven-hours-full-time",
+  "obligations": [
+    "PL39",
+    "PL7"
+  ],
+  "title": "With the 7-hour norm, 35 hours a week is full time: 20 days of 7 hours = 140 hours, not 18 days (OPEN-220 P08)",
+  "fn": "entitlement",
+  "facts": {
+    "flags": [
+      {
+        "kind": "reduced-daily-norm",
+        "from": "2021-06-01",
+        "to": null
+      }
+    ],
+    "workingTime": [
+      {
+        "from": "2021-06-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 35,
+        "daysPerWeek": 5,
+        "fte": 0.875,
+        "contractualLeave": null
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 140,
+      "kind": "annual",
+      "rule": "pl.PL1.annual"
+    }
+  ]
+}

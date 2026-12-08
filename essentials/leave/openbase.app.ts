@@ -391,6 +391,27 @@ const births = defineCollection({
   },
 })
 
+/**
+ * The public holidays and company days of one employment for about a year ahead, as HR Core planned them on
+ * `readOn` (OPEN-248). The nightly run keeps it, so `holidays` still answers a request that may only read data (an
+ * agent or a key), where asking HR Core is refused. Only the app writes it.
+ */
+const holidaysAhead = defineCollection({
+  label: 'Holidays ahead',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: [...TEAM], write: ['app'] },
+  unique: [['employment']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    from: f.date({ required: true, label: 'From' }),
+    to: f.date({ required: true, label: 'Until' }),
+    days: f.json({ label: 'Days', description: 'Each holiday or company day: date, kind (holiday or company-day), name and whether it is a half day.' }),
+    readOn: f.date({ required: true, label: 'Read on', description: 'The day the days were read from HR Core.' }),
+  },
+})
+
 /** The apps admins allowed to call absence@1 as themselves (`absentOn`, `days`): Time, Approvals, shift planning. */
 const connections = defineCollection({
   label: 'Connected apps',
@@ -429,7 +450,7 @@ export default defineApp({
     leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
     leaveHealth: { label: 'HR (leave, health)', description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
   },
-  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, connections, payrollReaders, ...importCollections() },
+  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, connections, payrollReaders, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...READS],

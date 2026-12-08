@@ -47,9 +47,20 @@ function unit({ facts, on }: { facts: Facts; on: Day }): AccountUnit {
   return { unit: 'hours', hoursPerDay: hoursPerDay(facts, on), partDays: 'below-one-day' }
 }
 
+/**
+ * A working time's share of full time on a day. With the lower daily norm (art. 15 of the act on vocational
+ * rehabilitation, PL39) full time is 7 hours a day, 35 a week, so a 35-hour week counts as full time and not as
+ * 35/40 of HR Core's full time (OPEN-220 P08).
+ */
+const fteOf = (facts: Facts, w: { fte: number } | undefined, on: Day): number => {
+  const fte = w?.fte ?? 1
+  if (!flagOn(facts, 'reduced-daily-norm', on)) return Math.min(1, fte)
+  return Math.min(1, round((fte * values.get<number>('pl.leave.hoursPerDay', on)) / values.get<number>('pl.leave.hoursPerDayReduced', on), 6))
+}
+
 const fteOn = (facts: Facts, on: Day): number => {
   const hit = facts.workingTime.find((w) => w.from <= on && (w.to === null || on <= w.to)) ?? [...facts.workingTime].filter((w) => w.from <= on).pop() ?? facts.workingTime[0]
-  return Math.min(1, hit?.fte ?? 1)
+  return fteOf(facts, hit, on)
 }
 
 /** The day leave seniority reaches 10 years (PQ3), or null when HR Core holds no fact yet. */
@@ -74,7 +85,7 @@ function periods(facts: Facts, span: Span): { span: Span; fte: number }[] {
   const out: { span: Span; fte: number }[] = []
   for (const w of facts.workingTime) {
     const cut = intersect(span, { from: w.from, to: w.to ?? '9999-12-31' })
-    if (cut) out.push({ span: cut, fte: Math.min(1, w.fte) })
+    if (cut) out.push({ span: cut, fte: fteOf(facts, w, cut.from) })
   }
   return out.length ? out : [{ span, fte: fteOn(facts, span.from) }]
 }

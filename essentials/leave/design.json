@@ -1591,6 +1591,63 @@
         "purgeAfterDays": 30
       }
     },
+    "holidaysAhead": {
+      "label": "Holidays ahead",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "manager",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "from": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "to": {
+          "type": "date",
+          "required": true,
+          "label": "Until"
+        },
+        "days": {
+          "type": "json",
+          "label": "Days",
+          "description": "Each holiday or company day: date, kind (holiday or company-day), name and whether it is a half day."
+        },
+        "readOn": {
+          "type": "date",
+          "required": true,
+          "label": "Read on",
+          "description": "The day the days were read from HR Core."
+        }
+      },
+      "unique": [
+        [
+          "employment"
+        ]
+      ]
+    },
     "connections": {
       "label": "Connected apps",
       "access": {
@@ -2016,7 +2073,7 @@
     },
     "holidays": {
       "effect": "read",
-      "description": "The public holidays of the person’s location and the company days of their legal entity from today for a year, as HR Core plans their days (the caller when person is left out; the manager reads their reports’, HR everyone’s). A half day shows as half. Without HR Core’s personDays, at most the next 93 days."
+      "description": "The public holidays of the person’s location and the company days of their legal entity from today for a year, as HR Core plans their days (the caller when person is left out; the manager reads their reports’, HR everyone’s). A half day shows as half. Without HR Core’s personDays, at most the next 93 days. A request that may only read data (an agent, a key) gets them as the nightly run last read them from HR Core, with `readOn` that day; otherwise `readOn` is empty."
     },
     "teams": {
       "effect": "read",
@@ -2473,7 +2530,7 @@
     },
     {
       "id": "R38",
-      "text": "The person's page lists the public holidays and company days of the coming year as HR Core plans their days, a half day as half; the manager reads their reports' and HR everyone's.",
+      "text": "The person's page lists the public holidays and company days of the coming year as HR Core plans their days, a half day as half; the manager reads their reports' and HR everyone's. A request that may only read data gets them as Leave last kept them, with the day it read them.",
       "enforcedBy": [
         "holidays"
       ]
@@ -3879,6 +3936,17 @@
       "given": "an imported sick period",
       "when": "payroll reads the month",
       "then": "it is there with its e-ZLA received, like any other sick period"
+    },
+    {
+      "id": "S112",
+      "rule": "R38",
+      "covers": [
+        "holidays"
+      ],
+      "expect": "allowed",
+      "given": "the account sync kept the person's holidays ahead, and HR Core refuses the call because the request may only read data",
+      "when": "the person and their manager ask for the person's days, and a colleague does",
+      "then": "the person and the manager see the kept holiday with the day it was read; the colleague is refused; nobody but the app writes the kept days"
     }
   ],
   "confirmed": true

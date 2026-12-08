@@ -27,6 +27,45 @@
       "note": "in force earlier, start not checked"
     },
     {
+      "key": "de.leave.minorSixDayWeek.under16",
+      "value": 30,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 19 (2) JArbSchG: not yet 16 at the start of the calendar year",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/__19.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.minorSixDayWeek.under17",
+      "value": 27,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 19 (2) JArbSchG: not yet 17 at the start of the calendar year",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/__19.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.minorSixDayWeek.under18",
+      "value": 25,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 19 (2) JArbSchG: not yet 18 at the start of the calendar year",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/__19.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
       "key": "de.leave.waitingMonths",
       "value": 6,
       "unit": "months",

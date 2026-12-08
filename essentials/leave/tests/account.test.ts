@@ -70,16 +70,27 @@ describe('the order of use (L6)', () => {
 })
 
 describe('grants', () => {
-  it('[S3] the contractual part is the contract’s days per working-time period minus the statutory part, pro rata and rounded up to the half day (L1, L7)', () => {
+  it('[S3] the contractual part is the contract’s days per working-time period beyond a whole statutory year at that working time, pro rata and rounded up to the half day (L1, L7)', () => {
     const unit = { unit: 'days' as const, halfDays: true }
-    expect(companyTargets({ facts: facts(), year: 2027, yearStart: '01-01', unit, statutory: 20, policy: DEFAULT_POLICY })).toEqual({ contractual: 10, company: 0 })
+    const twenty = () => 20
+    expect(companyTargets({ facts: facts(), year: 2027, yearStart: '01-01', unit, fullYear: twenty, policy: DEFAULT_POLICY })).toEqual({ contractual: 10, company: 0 })
     const joiner = facts({ start: '2027-08-01' })
-    expect(companyTargets({ facts: joiner, year: 2027, yearStart: '01-01', unit, statutory: 7, policy: { ...DEFAULT_POLICY, extraDays: 2 } })).toEqual({ contractual: 5.5, company: 1 })
+    expect(companyTargets({ facts: joiner, year: 2027, yearStart: '01-01', unit, fullYear: twenty, policy: { ...DEFAULT_POLICY, extraDays: 2 } })).toEqual({ contractual: 4.5, company: 1 })
     const parttime = facts({ workingTime: [{ from: '2020-01-01', to: '2027-06-30', kind: 'fixed', weeklyHours: 40, daysPerWeek: 5, fte: 1, contractualLeave: 30 }, { from: '2027-07-01', to: null, kind: 'fixed', weeklyHours: 24, daysPerWeek: 3, fte: 0.6, contractualLeave: 18 }] })
-    expect(companyTargets({ facts: parttime, year: 2027, yearStart: '01-01', unit, statutory: 0, policy: DEFAULT_POLICY }).contractual).toBe(24)
-    expect(companyTargets({ facts: facts(), year: 2027, yearStart: '01-01', unit: { unit: 'hours', hoursPerDay: 8, partDays: 'always' }, statutory: 160, policy: DEFAULT_POLICY }).contractual).toBe(80)
+    expect(companyTargets({ facts: parttime, year: 2027, yearStart: '01-01', unit, fullYear: (w) => (20 * w.daysPerWeek) / 5, policy: DEFAULT_POLICY }).contractual).toBe(8)
+    expect(companyTargets({ facts: facts(), year: 2027, yearStart: '01-01', unit: { unit: 'hours', hoursPerDay: 8, partDays: 'always' }, fullYear: () => 160, policy: DEFAULT_POLICY }).contractual).toBe(80)
     expect(roundDays(12.26, 'nearest-half')).toBe(12.5)
     expect(roundDays(12.01, 'up-half')).toBe(12.5)
+  })
+
+  it('[S3] someone who joins in the first half of a year gets the full statutory year by law and their share of the contractual days (OPEN-220 D04)', () => {
+    const unit = { unit: 'days' as const, halfDays: true }
+    // Joined 15 June 2026 with 30 days: § 4 BUrlG gives the full 20 statutory days; the 10 contractual days are prorated.
+    const d04 = facts({ start: '2026-06-15', workingTime: [{ from: '2026-06-15', to: null, kind: 'fixed', weeklyHours: 40, daysPerWeek: 5, fte: 1, contractualLeave: 30 }] })
+    expect(companyTargets({ facts: d04, year: 2026, yearStart: '01-01', unit, fullYear: () => 20, policy: DEFAULT_POLICY }).contractual).toBe(5.5)
+    // A contract that gives no more than the law has no contractual part.
+    const atLaw = facts({ workingTime: [{ from: '2020-01-01', to: null, kind: 'fixed', weeklyHours: 40, daysPerWeek: 5, fte: 1, contractualLeave: 20 }] })
+    expect(companyTargets({ facts: atLaw, year: 2027, yearStart: '01-01', unit, fullYear: () => 20, policy: DEFAULT_POLICY }).contractual).toBe(0)
   })
 
   it('posts only the difference to what is there, so a change is a new entry, never an edit', () => {

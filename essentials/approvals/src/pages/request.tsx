@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, usePeople } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Dialog, EmptyState, List, ListItem, Page, PeopleField, Properties, Property, Section, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, List, ListItem, Page, PeopleField, Properties, Property, Section, Stack, Table, TextField } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { asked as askedIn, readPlan, type PlannedStep } from '../../shared/rules'
@@ -201,9 +201,6 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
           ))}
         </List>
       </Section>
-      <Text tone="muted" size="sm">
-        <Badge tone="neutral">{req.kind}</Badge>
-      </Text>
       <Decision req={req} kind={dialog} onClose={() => setDialog(null)} />
       {admin && <Reassign req={req} open={reassigning} onClose={() => setReassigning(false)} />}
     </Page>

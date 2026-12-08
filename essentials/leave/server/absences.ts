@@ -10,6 +10,7 @@ import { countDays, countFrom, totalOf, type CountedDay, type Half } from '../sh
 import { inEveryLanguage, inPeriod, strings, type Key, type Localized } from '../shared/strings'
 import { accountLines, isNoCountry, policyIn, shortfall, stateOf, syncAccount } from './account'
 import { runDuties, tellNoCountry } from './duties'
+import { keepHolidays } from './holidays'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, payrollChildren, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
 import { dayOf } from './zones'
@@ -871,7 +872,9 @@ export const syncTimer = defineTrigger(app, { on: { timer: true }, as: 'app', de
   const employment = await getEmployment(ctx, ref)
   if (!employment) return
   const person = await accountOf(ctx, employment)
-  if (person) await countedOrTold(ctx, employment, person, () => runDuties(ctx, employment, person))
+  if (!person) return
+  await countedOrTold(ctx, employment, person, () => runDuties(ctx, employment, person))
+  await keepHolidays(ctx, employment, person)
 })
 
 /** Runs `run` on an account; without the legal entity's country it counts nothing and HR is told instead (OPEN-225). */

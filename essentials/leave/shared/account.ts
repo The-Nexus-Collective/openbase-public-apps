@@ -1,4 +1,4 @@
-import { daysBetween, firstOfMonth, intersect, lastOfMonth, minDay, onMonthDay, round, yearSpan, type Day, type Facts, type Span } from '../rules/core'
+import { daysBetween, firstOfMonth, intersect, lastOfMonth, minDay, onMonthDay, round, yearSpan, type Day, type Facts, type Span, type WorkingTime } from '../rules/core'
 import type { AccountUnit, Grant, LeavePack } from '../rules/leave'
 import { PARTS, type DrawOrder, type EntryKind, type Part, type Rounding, type Unit } from './catalog'
 import type { CountedDay } from './counting'
@@ -70,21 +70,25 @@ export function employedIn(facts: Facts, year: number, yearStart: string): Span 
 }
 
 /**
- * The contractual and company parts of a year (L1, L7): HR Core's contractual total per working-time period,
- * pro rata by the share of the year each period covers, minus the statutory part, and the policy's extra days;
- * each rounded by the policy. In the account's unit.
+ * The contractual and company parts of a year (L1, L7). Per working-time period, the contract's days beyond the
+ * statutory part a whole year at that working time gives (`fullYear`, in the account's unit) are the contractual
+ * days, pro rata by the share of the year the period covers; the policy's extra days likewise. Each rounded by the
+ * policy. In the account's unit. The statutory part follows the law alone, so someone who joins in the first half
+ * of a year (a full statutory year under § 4 BUrlG) still gets their share of the contractual days (OPEN-220, Max
+ * to confirm).
  */
-export function companyTargets(input: { facts: Facts; year: number; yearStart: string; unit: AccountUnit; statutory: number; policy: Policy }): { contractual: number; company: number } {
+export function companyTargets(input: { facts: Facts; year: number; yearStart: string; unit: AccountUnit; fullYear: (w: WorkingTime) => number; policy: Policy }): { contractual: number; company: number } {
   const employed = employedIn(input.facts, input.year, input.yearStart)
   if (!employed) return { contractual: 0, company: 0 }
-  let total = 0
+  const per = perDay(input.unit)
+  let extra = 0
   for (const w of input.facts.workingTime) {
     const span = intersect(employed, { from: w.from, to: w.to ?? '9999-12-31' })
     if (!span) continue
-    total += (w.contractualLeave ?? input.policy.defaultDays ?? 0) * shareOfYear(span)
+    const days = w.contractualLeave ?? input.policy.defaultDays ?? 0
+    extra += Math.max(0, days - input.fullYear(w) / per) * shareOfYear(span)
   }
-  const per = perDay(input.unit)
-  const contractual = Math.max(0, roundDays(total - input.statutory / per, input.policy.rounding)) * per
+  const contractual = Math.max(0, roundDays(extra, input.policy.rounding)) * per
   const company = roundDays(input.policy.extraDays * shareOfYear(employed), input.policy.rounding) * per
   return { contractual: round(contractual, 4), company: round(company, 4) }
 }

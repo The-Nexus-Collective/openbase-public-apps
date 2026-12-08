@@ -1,0 +1,29 @@
+{
+  "id": "ld21-minor-under-18",
+  "obligations": [
+    "LD21"
+  ],
+  "title": "A minor turning 18 on 24 September 2027 is 17 at the start of 2027: 25 working days on a six-day week, 25 × 5/6 at five days (OPEN-220 D10)",
+  "fn": "entitlement",
+  "facts": {
+    "start": "2026-08-03",
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-08-03",
+        "to": "2027-09-23"
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 20.8333,
+      "kind": "annual",
+      "rule": "de.LD21.minor"
+    }
+  ]
+}

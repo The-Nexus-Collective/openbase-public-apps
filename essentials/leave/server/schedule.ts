@@ -2,6 +2,7 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { isNoCountry } from './account'
 import { runDuties, tellNoCountry } from './duties'
+import { keepHolidays } from './holidays'
 import { accountOf, formats, type Employment } from './hr'
 import type { Ctx } from './model'
 
@@ -10,8 +11,8 @@ const MAX_PAGES = 50
 
 /**
  * Every night, as the app: brings every leave account in line (a new leave year's grants on its first day, days
- * that expired), sends the notices that are due, proposes reductions, expects sick notes and deletes what the
- * law no longer keeps. A missed event is made up. Reads the employments HR Core lets Leave read as itself.
+ * that expired), sends the notices that are due, proposes reductions, expects sick notes, deletes what the
+ * law no longer keeps and keeps each person's holidays ahead for reads that may not ask HR Core (OPEN-248). A missed event is made up. Reads the employments HR Core lets Leave read as itself.
  */
 export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '02:30' }, as: 'app', description: 'Brings every leave account in line' }, async (_event, ctx) => {
   await syncAll(ctx)
@@ -35,6 +36,7 @@ export async function syncAll(ctx: Ctx): Promise<number> {
         if (!isNoCountry(err)) throw err
         uncounted.push({ employment, person })
       }
+      await keepHolidays(ctx, employment, person)
     }
     if (!page.next) break
     cursor = page.next

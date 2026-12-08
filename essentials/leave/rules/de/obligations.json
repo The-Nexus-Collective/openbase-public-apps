@@ -155,6 +155,14 @@
     ]
   },
   {
+    "id": "LD21",
+    "title": "Minors: 30, 27 or 25 working days by age at the start of the year (§ 19 (2) JArbSchG)",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
     "id": "L9",
     "title": "BEM notice after six weeks of sickness in twelve months (§ 167 (2) SGB IX)",
     "carriedBy": "pack",
