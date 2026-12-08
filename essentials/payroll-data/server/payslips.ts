@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { employmentByRef, quietly } from '../shared/hr'
 import { localDay } from '../shared/day'
-import { strings } from '../shared/strings'
+import { inEveryLanguage, monthText, strings } from '../shared/strings'
 import { isMonth } from '../shared/close'
 import { isDay } from '../rules/core'
 import { subjectOf } from './master'
@@ -15,7 +15,7 @@ import { todayOfEmployment, zonesOf } from './zones'
 async function release(ctx: Ctx, p: Rec<'payslips'>): Promise<void> {
   if (p.reader) return
   await ctx.db.collection('payslips').update(p.id, { reader: p.person })
-  const { [strings.source]: en, ...others } = strings.byLanguage('payslipReady', { month: p.month })
+  const { [strings.source]: en, ...others } = inEveryLanguage('payslipReady', (l) => ({ month: monthText(p.month, l) }))
   await quietly(() => ctx.notify({ to: [p.person], title: en ?? '', translations: Object.fromEntries(Object.entries(others).map(([l, title]) => [l, { title }])), path: '/me', key: `payslip:${p.id}`, record: { collection: 'payslips', id: p.id } }), null)
 }
 

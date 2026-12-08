@@ -1,6 +1,6 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { answerAbsence, closeApproved, closeList, closeMonth, closeRejected, monthOverview, personMonth, remindClose, reopenMonth, reviewPerson } from './close'
+import { answerAbsence, closeApproved, closeList, closeMonth, closeRejected, closeSubmitted, closeWithdrawn, monthOverview, personMonth, remindClose, reopenMonth, reviewPerson, withdrawClose } from './close'
 import { exportColumns, listExports, makeExport, saveMapping } from './exports'
 import { releasePayslips, uploadPayslip } from './payslips'
 import { fileDocuments } from './personnel-file'
@@ -13,6 +13,6 @@ import { approvalApproved, approvalRejected, approvalWithdrawn, decideProposal, 
 import { lawValues, legalEntityList, saveSettings } from './settings'
 
 export default createWorker(app, {
-  actions: { saveSettings, legalEntityList, lawValues, masterData, saveMasterData, payrollPeople, myPayrollData, saveEmployer, proposeChange, decideProposal, withdrawProposal, openProposals, insuranceFact, childrenFact, minimumWageRecords, allowApp, askingApps, monthOverview, personMonth, answerAbsence, reviewPerson, closeMonth, reopenMonth, closeList, makeExport, listExports, saveMapping, exportColumns, uploadPayslip, fileDocuments, saveTeam, inviteAdvisor, myAccess, holdRecords, ...payrollImport.actions },
-  triggers: { proposalCreated, proposalWithdrawn, approvalApproved, approvalRejected, approvalWithdrawn, closeApproved, closeRejected, remindClose, releasePayslips, teamChanged, purge, ...payrollImport.triggers },
+  actions: { saveSettings, legalEntityList, lawValues, masterData, saveMasterData, payrollPeople, myPayrollData, saveEmployer, proposeChange, decideProposal, withdrawProposal, openProposals, insuranceFact, childrenFact, minimumWageRecords, allowApp, askingApps, monthOverview, personMonth, answerAbsence, reviewPerson, closeMonth, withdrawClose, reopenMonth, closeList, makeExport, listExports, saveMapping, exportColumns, uploadPayslip, fileDocuments, saveTeam, inviteAdvisor, myAccess, holdRecords, ...payrollImport.actions },
+  triggers: { proposalCreated, proposalWithdrawn, approvalApproved, approvalRejected, approvalWithdrawn, closeApproved, closeRejected, closeSubmitted, closeWithdrawn, remindClose, releasePayslips, teamChanged, purge, ...payrollImport.triggers },
 })

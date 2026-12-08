@@ -8,7 +8,7 @@ import { localDay } from '../../shared/day'
 import { MAPPING_TABLES, READABLE_PARTS, type MappingTable, type ReadablePart } from '../../shared/exports'
 import { EXPORT_KINDS } from '../../shared/settings'
 import type { Key } from '../../shared/strings'
-import { attempt, formatDate, useRoles, useT } from '../i18n'
+import { attempt, formatDate, formatMonth, useRoles, useT } from '../i18n'
 import type { Entity } from './home'
 
 const lastMonth = (timeZone: string | undefined) => addMonths(firstOfMonth(localDay(timeZone)), -1).slice(0, 7)
@@ -110,9 +110,9 @@ export function ExportsPage() {
               <Card key={x.id}>
                 <Stack gap="xs">
                   <Text weight="medium">
-                    {x.month} · {t(`export_${x.kind.replace(/-/g, '_')}` as Key)} · {t(`exportStatus_${x.status}` as Key)} · {formatDate(x.createdAt, locale)}
+                    {formatMonth(x.month, locale)} · {t(`export_${x.kind.replace(/-/g, '_')}` as Key)} · {t(`exportStatus_${x.status}` as Key)} · {formatDate(x.createdAt, locale)}
                   </Text>
-                  <Text tone="muted">{t('exportPeople', { people: x.people ?? 0, held: x.held ?? 0 })}</Text>
+                  <Text tone="muted">{t('exportPeople', { count: x.people ?? 0, held: x.held ?? 0 })}</Text>
                   {x.file && <FileLink file={x.file as FileRef} label={t('download')} />}
                   {x.report && <FileLink file={x.report as FileRef} label={t('exportReport')} />}
                 </Stack>

@@ -82,9 +82,13 @@ export function numbers(locale: string) {
   const change = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })
   const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   const month = new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit', timeZone: 'UTC' })
+  // Intl picks the plural: 1 year, 4.3 years, 1 Jahr, 4,3 Jahre, 1 rok, 4,3 roku (OPEN-229).
+  const years = new Intl.NumberFormat(locale, { style: 'unit', unit: 'year', unitDisplay: 'long', maximumFractionDigits: 1 })
   return {
     n: (v: number) => plain.format(v),
     one: (v: number) => one.format(v),
+    /** Years with one decimal, e.g. an average tenure. */
+    years: (v: number) => years.format(v),
     percent: (v: number) => percent.format(v),
     /** A change given in percent (5.5 for 5.5 %), with its sign. */
     change: (v: number) => change.format(v / 100),

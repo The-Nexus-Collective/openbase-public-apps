@@ -1,6 +1,6 @@
 import type { ActionContext } from '@openbase/app-sdk/server'
 import type app from '../openbase.app'
-import { sharesOf, type Dataset, type Employment, type OrgEntry, type PayEntry, type Person, type Unit, type WorkEntry } from '../shared/analytics'
+import { employmentOf, sharesOf, type Dataset, type OrgEntry, type PayEntry, type Person, type Unit, type WorkEntry } from '../shared/analytics'
 import type { Birthday } from '../shared/birthdays'
 import type { FigureRecord } from '../shared/gender'
 import type { OpenbaseContracts } from '../openbase.contracts'
@@ -53,25 +53,7 @@ export async function readDataset(ctx: Ctx): Promise<Dataset> {
   ])
   return {
     people: people.map((p): Person => ({ ref: p.ref, name: nameOf(p), account: p.account ?? null })),
-    employments: employments.map(
-      (e): Employment => ({
-        ref: e.ref,
-        employee: e.employee,
-        legalEntity: e.legalEntity,
-        relationship: e.relationship,
-        startDate: e.startDate,
-        seniorityDate: e.seniorityDate,
-        exitDate: e.exitDate,
-        exitType: e.exitType,
-        exitTypeHidden: Boolean(e.masked?.includes('exitType')),
-        team: e.team,
-        manager: e.manager,
-        location: e.location,
-        jobTitle: e.jobTitle,
-        costCenter: e.costCenter,
-        workMode: e.workMode,
-      }),
-    ),
+    employments: employments.map(employmentOf),
     org: org.map(
       (o): OrgEntry => ({
         employment: o.employment,

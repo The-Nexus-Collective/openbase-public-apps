@@ -32,6 +32,52 @@ export type Employment = {
   workMode: string | null
 }
 
+/** An employment as HR Core's `employment@1` shares it, as far as the sums read it. */
+export type SharedEmployment = {
+  ref: string
+  employee: string
+  legalEntity: string | null
+  relationship: string | null
+  startDate: string
+  seniorityDate: string | null
+  contractEndDate?: string | null
+  exitDate: string | null
+  exitType: string | null
+  team: string | null
+  manager: string | null
+  location: string | null
+  jobTitle: string | null
+  costCenter: string | null
+  workMode: string | null
+  masked?: readonly string[] | null
+}
+
+/**
+ * The employment for the sums. A fixed term ends on its contract end unless HR
+ * entered an exit, as HR Core counts it: that day is an exit of the type
+ * fixed-term end, also while it is still to come (OPEN-237).
+ */
+export function employmentOf(e: SharedEmployment): Employment {
+  const fixedTermEnd = !e.exitDate && e.contractEndDate ? e.contractEndDate : null
+  return {
+    ref: e.ref,
+    employee: e.employee,
+    legalEntity: e.legalEntity,
+    relationship: e.relationship,
+    startDate: e.startDate,
+    seniorityDate: e.seniorityDate,
+    exitDate: e.exitDate ?? fixedTermEnd,
+    exitType: fixedTermEnd ? 'fixed-term-end' : e.exitType,
+    exitTypeHidden: !fixedTermEnd && Boolean(e.masked?.includes('exitType')),
+    team: e.team,
+    manager: e.manager,
+    location: e.location,
+    jobTitle: e.jobTitle,
+    costCenter: e.costCenter,
+    workMode: e.workMode,
+  }
+}
+
 /** A part of someone's costs on one cost centre: its code and the share in percent. */
 export type CostShare = { code: string; share: number }
 

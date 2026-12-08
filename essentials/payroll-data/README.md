@@ -38,8 +38,10 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   back from the export; warnings may be passed with a reason; HR answers the
   pack's payroll questions on an absence, sets hours instead of HR Time's with a
   reason, and keeps a note. Closing freezes everyone's figures (`figures`);
-  with four eyes the Approvals app is asked first (kind `payroll-close`). A
-  month reopens with a reason while the next one is open. A change dated
+  with four eyes the month waits for approval: a trigger asks the Approvals app
+  as the app (kind `payroll-close`), and the month never closes without the
+  second person; when Approvals cannot be asked, the month keeps waiting, HR is
+  told why and may take the close back (`withdrawClose`). A month reopens with a reason while the next one is open. A change dated
   into a closed month (up to three back) goes into the next close as a
   correction marked with its month, reported once. HR Core's personal
   details (`personal-details@1`: birth data, address, PESEL, disability) and

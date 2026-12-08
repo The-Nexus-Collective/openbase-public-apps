@@ -53,7 +53,7 @@ export function OverviewPage() {
         <Stat label={t('hires12')} value={f.n(data.hires)} />
         <Stat label={t('exits12')} value={f.n(data.exits)} />
         <Stat label={t('turnover12')} value={f.percent(data.turnover)} />
-        <Stat label={t('tenure')} value={t('yearsValue', { n: f.one(data.averageTenureYears) })} />
+        <Stat label={t('tenure')} value={f.years(data.averageTenureYears)} />
         <Stat label={t('joiningSoon')} value={f.n(data.joining)} />
         <Stat label={t('leavingSoon')} value={f.n(data.leaving)} />
       </Grid>

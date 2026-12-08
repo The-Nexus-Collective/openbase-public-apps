@@ -3,7 +3,7 @@ import { useReadAction } from '@openbase/app-sdk/react'
 import { Banner, EmptyState, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Value } from '../../rules/core'
-import type { Key } from '../../shared/strings'
+import { lawSourceKey, type Key } from '../../shared/strings'
 import { formatDate, formatValue, useRoles, useT } from '../i18n'
 
 type Row = { key: string; value: Value; unit: string; validFrom: string; validUntil: string | null; source: string; url: string | null; checked: string; note: string | null }
@@ -47,7 +47,7 @@ export function RulesPage() {
               name: t(valueKey(r.key)),
               value: formatValue(t, r.value, r.unit, locale),
               since: formatDate(r.validFrom, locale),
-              source: r.source,
+              source: t(lawSourceKey(r.key, r.validFrom)),
               checked: t(checkedKey(r.checked)),
             }))}
           />

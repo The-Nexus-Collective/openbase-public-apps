@@ -3,7 +3,7 @@ import { AREAS, type Area, type Values } from '../rules/fields'
 import type { PayrollPack } from '../rules/payroll'
 import { employeeOf, employmentsOfEntity, quietly, text, type ContractItem, type Employee, type Employment, type LegalEntity } from '../shared/hr'
 import { valuesOn } from '../shared/master'
-import { firstOf, lastOf, type AbsenceRow, type BasePay, type Component, type LeaveBalance, type Month, type PersonMonth, type SourceState, type TimeMonth } from '../shared/close'
+import { firstOf, inPool, lastOf, type AbsenceRow, type BasePay, type Component, type LeaveBalance, type Month, type PersonMonth, type SourceState, type TimeMonth } from '../shared/close'
 import { reader, type Ctx, type Rec } from './model'
 
 /**
@@ -185,10 +185,10 @@ export async function holidayHoursOf(ctx: Ctx, employment: string, from: string,
 }
 
 /** The facts the pack reads of an employment: its dates, relationship and working time from HR Core. */
-export async function factsOf(ctx: Ctx, e: Employment, entity: LegalEntity, records: readonly { area: string; validFrom: string; values?: Values | null }[]): Promise<Facts> {
-  const wt = await listAll(ctx, 'working-time@1', { employment: e.ref }, 100)
+export async function factsOf(ctx: Ctx, e: Employment, entity: LegalEntity, records: readonly { area: string; validFrom: string; values?: Values | null }[], employers?: readonly Rec<'employers'>[]): Promise<Facts> {
+  const [wt, rows] = await Promise.all([listAll(ctx, 'working-time@1', { employment: e.ref }, 100), employers ?? ctx.db.collection('employers').list({ where: { legalEntity: entity.ref }, limit: 200 })])
   // The legal entity's last social security audit (PD47) is a setting the German retention reads.
-  const audits = (await ctx.db.collection('employers').list({ where: { legalEntity: entity.ref }, limit: 200 })).filter((r) => typeof (r.values as Values | null)?.lastAuditOn === 'string').map((r) => ({ key: 'de.lastAuditOn', value: (r.values as Values).lastAuditOn as string, validFrom: r.validFrom }))
+  const audits = rows.filter((r) => typeof (r.values as Values | null)?.lastAuditOn === 'string').map((r) => ({ key: 'de.lastAuditOn', value: (r.values as Values).lastAuditOn as string, validFrom: r.validFrom }))
   return {
     employment: e.ref,
     legalEntity: entity.ref,
@@ -215,6 +215,9 @@ export async function factsOf(ctx: Ctx, e: Employment, entity: LegalEntity, reco
   }
 }
 
+/** How many people of a month are read at once: enough to hide the round trips, few enough not to flood the platform. */
+const PEOPLE_AT_ONCE = 8
+
 export type Collected = {
   people: { person: PersonMonth; facts: Facts }[]
   sources: { leave: SourceState; time: SourceState; pay: SourceState; personal: SourceState }
@@ -227,31 +230,36 @@ export async function collect(ctx: Ctx, input: { entity: LegalEntity; pack: Payr
   const employments = (await employmentsOfEntity(reader(ctx), input.entity.ref)).filter(
     (e) => (!e.startDate || e.startDate <= to) && (!e.exitDate || e.exitDate >= from) && !input.notOnPayroll.includes(e.relationship ?? ''),
   )
-  const [absences, times] = await Promise.all([absencesOf(ctx, input.entity.ref, input.month), timeMonthsOf(ctx, input.entity.ref, input.timeMonth)])
+  const [absences, times, employers] = await Promise.all([absencesOf(ctx, input.entity.ref, input.month), timeMonthsOf(ctx, input.entity.ref, input.timeMonth), ctx.db.collection('employers').list({ where: { legalEntity: input.entity.ref }, limit: 200 })])
   const sources = { leave: absences.state, time: times.state, pay: 'ok' as SourceState, personal: 'ok' as SourceState }
-  const people: Collected['people'] = []
-  for (const e of employments) {
-    const employee = await employeeOf(reader(ctx), e.employee)
+  // Each person's reads are independent: a few people at a time, each person's calls together (OPEN-237: a month took 40 s one call after another).
+  const people = await inPool(employments, PEOPLE_AT_ONCE, async (e): Promise<Collected['people'][number]> => {
     const rows = input.records.filter((r) => r.employment === e.ref)
     const master: Partial<Record<Area, Values>> = {}
     for (const area of AREAS) {
       const v = valuesOn(rows, area, to)?.values
       if (v) master[area] = v as Values
     }
-    const org = await listAll(ctx, 'org-assignment@1', { employment: e.ref }, 100)
-    const orgNow = org.items.filter((o) => (text(o.validFrom) ?? '') <= to && (!text(o.validTo) || text(o.validTo)! >= to)).sort((a, b) => (text(b.validFrom) ?? '').localeCompare(text(a.validFrom) ?? ''))[0]
-    const costShares = Array.isArray(orgNow?.costShares) ? (orgNow!.costShares as unknown[]).filter((x): x is string => typeof x === 'string' && /=\d/.test(x)) : null
-    const pay = await listAll(ctx, 'compensation@1', { employment: e.ref }, 200)
-    if (pay.state !== 'ok') sources.pay = pay.state
+    const exiting = Boolean(e.exitDate && e.exitDate >= from && e.exitDate <= to)
     // Personal details reach only the person and HR (Till, 2026-12-04): read in the close an HR person runs, frozen into the month's figures.
     // The names and the title are employee@1's; personal-details@1 holds the rest.
-    const components = await listAll(ctx, 'pay-component@1', { employment: e.ref }, 200)
-    const personal = e.employee ? await listAll(ctx, 'personal-details@1', { employee: e.employee }, 5) : { items: [], state: 'none' as SourceState }
+    const [employee, org, pay, components, personal, exit, balance, facts] = await Promise.all([
+      employeeOf(reader(ctx), e.employee),
+      listAll(ctx, 'org-assignment@1', { employment: e.ref }, 100),
+      listAll(ctx, 'compensation@1', { employment: e.ref }, 200),
+      listAll(ctx, 'pay-component@1', { employment: e.ref }, 200),
+      e.employee ? listAll(ctx, 'personal-details@1', { employee: e.employee }, 5) : Promise.resolve({ items: [] as ContractItem[], state: 'none' as SourceState }),
+      exiting ? exitOf(ctx, e.ref) : Promise.resolve(null),
+      balanceOf(ctx, e.ref, exiting && e.exitDate ? e.exitDate : to),
+      factsOf(ctx, e, input.entity, rows, employers),
+    ])
+    if (pay.state !== 'ok') sources.pay = pay.state
     if (personal.state !== 'ok') sources.personal = personal.state
-    const exiting = e.exitDate && e.exitDate >= from && e.exitDate <= to
+    const orgNow = org.items.filter((o) => (text(o.validFrom) ?? '') <= to && (!text(o.validTo) || text(o.validTo)! >= to)).sort((a, b) => (text(b.validFrom) ?? '').localeCompare(text(a.validFrom) ?? ''))[0]
+    const costShares = Array.isArray(orgNow?.costShares) ? (orgNow!.costShares as unknown[]).filter((x): x is string => typeof x === 'string' && /=\d/.test(x)) : null
     const basePay = pay.items.map(basePayOf).filter((b): b is BasePay => b !== null)
     const hourly = basePay.some((b) => b.interval === 'hour' && b.validFrom <= to && (!b.validTo || b.validTo >= from))
-    people.push({
+    return {
       person: {
         employment: e.ref,
         employee: e.employee,
@@ -270,14 +278,14 @@ export async function collect(ctx: Ctx, input: { entity: LegalEntity; pack: Payr
         components: components.items.map(componentOf).filter((c): c is Component => c !== null),
         absences: absences.byEmployment.get(e.ref) ?? [],
         time: times.byEmployment.get(e.ref) ?? null,
-        exit: exiting ? await exitOf(ctx, e.ref) : null,
-        balance: await balanceOf(ctx, e.ref, exiting && e.exitDate ? e.exitDate : to),
+        exit,
+        balance,
         personal: personal.items[0] ? { ...namesOf(employee), ...Object.fromEntries(Object.entries(personal.items[0]).filter(([k, v]) => !['ref', 'format', 'state', 'employee'].includes(k) && v !== null && v !== '')) } : null,
         answers: Object.fromEntries(input.answers.filter((a) => a.employment === e.ref).map((a) => [a.absence, (a.values ?? {}) as Values])),
         changes: rows.filter((r) => r.validFrom >= from && r.validFrom <= to).map((r) => ({ area: r.area, validFrom: r.validFrom })),
       },
-      facts: await factsOf(ctx, e, input.entity, rows),
-    })
-  }
+      facts,
+    }
+  })
   return { people: people.sort((a, b) => (a.person.personnelNumber ?? '').localeCompare(b.person.personnelNumber ?? '', undefined, { numeric: true }) || a.person.name.localeCompare(b.person.name)), sources }
 }

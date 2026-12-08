@@ -331,3 +331,23 @@ export function corrections(month: Month, before: Figures, now: Figures): Correc
   }
   return out
 }
+
+/** Runs `work` for every item, at most `limit` at a time; the answers keep the items' order. */
+export async function inPool<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length)
+  let next = 0
+  const runner = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await work(items[i]!)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, runner))
+  return out
+}
+
+/** What a month's page shows: a loading state until the month answers, never "nobody on payroll" while it loads (OPEN-237). */
+export function monthShows(data: { people: readonly unknown[] } | undefined, loading: boolean): 'loading' | 'people' | 'empty' {
+  if (!data) return loading ? 'loading' : 'empty'
+  return data.people.length ? 'people' : 'empty'
+}

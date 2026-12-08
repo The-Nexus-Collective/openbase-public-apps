@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, Dialog, EmptyState, Form, Heading, Page, Select, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Dialog, EmptyState, Form, Heading, Page, Select, Skeleton, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { Check, Figures } from '../../shared/close'
+import { monthShows, type Check, type Figures } from '../../shared/close'
 import type { FieldDef, Values } from '../../rules/fields'
 import { FieldsForm, areaKey } from '../fields'
 import { personalKey, ruleKey, type Key } from '../../shared/strings'
-import { attempt, formatDate, formatMoney, useRoles, useT, type T } from '../i18n'
+import { attempt, formatDate, formatMoney, formatMonth, useRoles, useT, type T } from '../i18n'
 import type { Entity } from './home'
 
 type Shown = Check & { passed?: { reason: string; by: string } }
 type Row = { employment: string; name: string; personnelNumber: string | null; checks: Shown[]; blocked: boolean; monthlyBase: { amount: number; currency: string } | null; prorated: { amount: { amount: number; currency: string } } | null; absences: number; timeState: string | null; corrections: number }
 type Question = { absence: string; type: string; from: string; to: string; fields: FieldDef[]; values: Values }
-type Overview = { entityChecks?: Check[]; state: 'open' | 'inApproval' | 'closed'; people: Row[]; keyFigures: { people: number; blocked: number; starters: number; leavers: number; totals: Record<string, number> }; sources?: Record<string, string>; timeMonth?: string; canReopen: boolean; close: { reopenReason?: string | null } | null }
+type Overview = { entityChecks?: Check[]; state: 'open' | 'inApproval' | 'closed'; people: Row[]; keyFigures: { people: number; blocked: number; starters: number; leavers: number; totals: Record<string, number> }; sources?: Record<string, string>; timeMonth?: string; canReopen: boolean; close: { reopenReason?: string | null; approval?: string | null; approvalIssue?: string | null } | null }
 
 const stateKey = (s: string) => `close_${s}` as Key
 const kindKey = (k: string) => `componentKind_${k === 'other' ? 'otherValue' : k.replace(/-/g, '_')}` as Key
@@ -24,14 +24,14 @@ function PayTable({ t, f, locale }: { t: T; f: Figures; locale: string }) {
   if (f.base) rows.push({ id: 'base', what: t('basePay'), amount: t(f.base.interval === 'hour' ? 'perHour' : f.base.interval === 'year' ? 'perYear' : 'perMonth', { amount: money(f.base.amount) }) })
   if (f.prorated) rows.push({ id: 'prorated', what: t('proRataForChecking'), amount: money(f.prorated.amount) })
   f.components.forEach((c, i) => rows.push({ id: `c${i}`, what: `${t(kindKey(c.kind))}${c.name ? `: ${c.name}` : ''} (${t(`recurrence_${c.recurrence.replace(/-/g, '_')}` as Key)})`, amount: money(c.amount) }))
-  if (f.balance) rows.push({ id: 'balance', what: `${t('leaveBalance')} (${formatDate(f.balance.on, locale)})`, amount: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(f.balance.available)} ${t(f.balance.unit === 'hours' ? 'unit_hours' : 'unit_days')}` })
+  if (f.balance) rows.push({ id: 'balance', what: `${t('leaveBalance')} (${formatDate(f.balance.on, locale)})`, amount: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(f.balance.available)} ${t(f.balance.unit === 'hours' ? 'unit_hours' : 'unit_days', { count: f.balance.available })}` })
   if (!rows.length) return <Text tone="muted">{t('noPayThisMonth')}</Text>
   return <Table columns={[{ key: 'what', label: t('payThisMonth') }, { key: 'amount', label: t('value'), width: 'sm' }]} rows={rows} />
 }
 
 /** A check of the checklist in the person's language, numbers and days in their format. */
 export function checkText(t: T, c: Check, locale: string): string {
-  const data = Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, k === 'method' ? t(`proration_${String(v).replace(/-/g, '_')}` as Key) : k === 'fields' ? String(v).split(',').map((f) => t(personalKey(f))).join(', ') : k === 'area' ? t(areaKey(String(v))) : typeof v === 'number' ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v) : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? formatDate(String(v), locale) : String(v)]))
+  const data = Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, k === 'method' ? t(`proration_${String(v).replace(/-/g, '_')}` as Key) : k === 'fields' ? String(v).split(',').map((f) => t(personalKey(f))).join(', ') : k === 'area' ? t(areaKey(String(v))) : typeof v === 'number' ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v) : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? formatDate(String(v), locale) : /^\d{4}-\d{2}$/.test(String(v)) ? formatMonth(String(v), locale) : String(v)]))
   return t(ruleKey(c.rule), data)
 }
 
@@ -112,6 +112,7 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
   const res = useReadAction<{ data: Overview }>(app, 'monthOverview', { legalEntity: entity.ref, month }, { collections: ['closes', 'reviews', 'records'] })
   const close = useAction(app, 'closeMonth')
   const reopen = useAction(app, 'reopenMonth')
+  const withdraw = useAction(app, 'withdrawClose')
   const [person, setPerson] = useState<Row | null>(null)
   const [reason, setReason] = useState('')
   const v = res.data?.data
@@ -120,7 +121,7 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
     <Stack gap="md">
       <Stack direction="horizontal" justify="between" align="center" wrap>
         <Heading level={2}>
-          {entity.name} · {month} · {v ? t(stateKey(v.state)) : ''}
+          {entity.name} · {formatMonth(month, locale)} · {v ? t(stateKey(v.state)) : ''}
         </Heading>
         <Button variant="secondary" onPress={onBack}>
           {t('back')}
@@ -134,7 +135,7 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
       {(v?.entityChecks ?? []).map((c) => (
         <Banner key={c.rule} tone="info" title={checkText(t, c, locale)} />
       ))}
-      {v?.timeMonth && v.timeMonth !== month && <Text tone="muted">{t('variableFrom', { month: v.timeMonth })}</Text>}
+      {v?.timeMonth && v.timeMonth !== month && <Text tone="muted">{t('variableFrom', { month: formatMonth(v.timeMonth, locale) })}</Text>}
       {v && (
         <Stack direction="horizontal" wrap gap="md">
           <Stat label={t('people')} value={String(v.keyFigures.people)} />
@@ -146,7 +147,22 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
           ))}
         </Stack>
       )}
-      {v?.people.length ? (
+      {v?.state === 'inApproval' &&
+        (v.close?.approvalIssue ? (
+          <Banner tone="danger" title={t('approvalNotAsked')}>
+            {t(`approvalIssue_${v.close.approvalIssue}` as Key)}
+          </Banner>
+        ) : (
+          <Banner tone="info" title={t(stateKey(v.state))}>
+            {t(v.close?.approval ? 'approvalAsked' : 'approvalAsking')}
+          </Banner>
+        ))}
+      {monthShows(v, res.loading) === 'loading' ? (
+        <Stack gap="sm">
+          <Text tone="muted">{t('loadingMonth')}</Text>
+          <Skeleton variant="list" lines={6} />
+        </Stack>
+      ) : v && monthShows(v, res.loading) === 'people' ? (
         <Table
           columns={[
             { key: 'name', label: t('name') },
@@ -177,6 +193,11 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
       {v?.state === 'open' && (
         <Button variant="primary" loading={close.loading} onPress={() => void attempt(t, () => close.run({ legalEntity: entity.ref, month }))}>
           {t('closeMonth')}
+        </Button>
+      )}
+      {v?.state === 'inApproval' && (
+        <Button variant="secondary" loading={withdraw.loading} onPress={() => void attempt(t, () => withdraw.run({ legalEntity: entity.ref, month }))}>
+          {t('withdrawClose')}
         </Button>
       )}
       {v?.canReopen && (
@@ -216,7 +237,7 @@ export function MonthsPage() {
               { key: 'blocked', label: t('heldBack'), width: 'sm' },
               { key: 'closedAt', label: t('closedAt') },
             ]}
-            rows={(list.data?.items ?? []).map((m) => ({ id: m.month, month: m.month, state: t(stateKey(m.state)), people: m.people === null ? '—' : String(m.people), blocked: m.blocked === null ? '—' : String(m.blocked), closedAt: m.closedAt ? formatDate(m.closedAt, locale) : '—' }))}
+            rows={(list.data?.items ?? []).map((m) => ({ id: m.month, month: formatMonth(m.month, locale), state: t(stateKey(m.state)), people: m.people === null ? '—' : String(m.people), blocked: m.blocked === null ? '—' : String(m.blocked), closedAt: m.closedAt ? formatDate(m.closedAt, locale) : '—' }))}
             rowActions={[{ id: 'open', label: t('open'), icon: 'edit' }]}
             onRowAction={(d) => setMonth(d.rowId)}
           />

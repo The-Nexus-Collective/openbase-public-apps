@@ -643,6 +643,21 @@
           "label": "Approval",
           "description": "The request in the Approvals app (approval@1) when four eyes apply."
         },
+        "submittedBy": {
+          "type": "person",
+          "label": "Submitted by",
+          "description": "Who asked for the second pair of eyes."
+        },
+        "approvalIssue": {
+          "type": "enum",
+          "values": [
+            "noApprovals",
+            "noSecond",
+            "failed"
+          ],
+          "label": "Approval not asked",
+          "description": "Why the Approvals app could not be asked: the month waits until HR takes the close back."
+        },
         "note": {
           "type": "text",
           "maxLength": 2000,
@@ -733,7 +748,7 @@
               "field:team"
             ],
             "sets": [
-              "approval",
+              "submittedBy",
               "note",
               "people",
               "blocked",
@@ -765,6 +780,22 @@
             "label": "Declined",
             "by": [
               "app"
+            ],
+            "sets": [
+              "note"
+            ]
+          },
+          "withdraw": {
+            "from": [
+              "inApproval"
+            ],
+            "to": "open",
+            "label": "Take back",
+            "by": [
+              "role:payrollAdmin",
+              "role:payroll",
+              "app",
+              "field:team"
             ],
             "sets": [
               "note"
@@ -1695,7 +1726,11 @@
     },
     "closeMonth": {
       "effect": "write",
-      "description": "Approves a legal entity’s month (P8): the figures of everyone on payroll are frozen as they are now, with their checklist and the corrections to earlier closed months; people with an error are held back from the export. Where the legal entity asks for four eyes, the Approvals app is asked first and the month closes once it approves. Payroll roles only. Answers the close."
+      "description": "Approves a legal entity’s month (P8): the figures of everyone on payroll are frozen as they are now, with their checklist and the corrections to earlier closed months; people with an error are held back from the export. Where the legal entity asks for four eyes, the month waits for approval: Payroll data asks the Approvals app as itself and the month closes once a second payroll person approves; it never closes without them. Payroll roles only. Answers the close."
+    },
+    "withdrawClose": {
+      "effect": "write",
+      "description": "Opens a month again that waits for the second pair of eyes, e.g. when the Approvals app could not be asked or the figures must change first; withdraws its request in the Approvals app and marks what it froze as superseded. Close it again afterwards. Payroll roles only."
     },
     "decideProposal": {
       "effect": "write",
@@ -1860,7 +1895,7 @@
         "for": "weekly hours and FTE, for the minimum-wage check and the pro rata hint"
       },
       "approval@1": {
-        "for": "asking the payroll roles to confirm a change a person proposed to their own payroll data (P10); the decision arrives as its events"
+        "for": "asking the payroll roles to confirm a change a person proposed to their own payroll data (P10), and a second payroll person to approve a month close where the legal entity asks for four eyes (P8); always as the app itself, the decision arrives as its events"
       },
       "compensation@1": {
         "for": "base pay in force in a month, for the close, the pro rata hint and the minimum-wage check (P3, P7)"
@@ -2020,12 +2055,14 @@
     },
     {
       "id": "R17",
-      "text": "Where a legal entity asks for four eyes, a close waits for a second person with a payroll role in the Approvals app and closes once approved; rejected, the month is open again.",
+      "text": "Where a legal entity asks for four eyes, a close waits for a second person with a payroll role in the Approvals app, which Payroll data asks as itself, and closes once approved; rejected, the month is open again. It never closes without that approval: when the Approvals app cannot be asked, the month keeps waiting, the payroll roles are told why, and HR may take the close back.",
       "enforcedBy": [
         "closeMonth",
         "closes.submit",
         "closes.approve",
-        "closes.decline"
+        "closes.decline",
+        "withdrawClose",
+        "closes.withdraw"
       ]
     },
     {
@@ -3007,6 +3044,20 @@
       "given": "a Polish employment that ended in March 2015, with a month of 2019 and master data of 2019",
       "when": "HR Core answers 50 years, 10 years with 1 February 2027, or 10 years with 1 February 2026; and HR set records50Years while HR Core answers 10",
       "then": "kept, kept, deleted, kept; exports go after the tax period whatever HR Core says"
+    },
+    {
+      "id": "S77",
+      "rule": "R17",
+      "covers": [
+        "closeMonth",
+        "closes.submit",
+        "withdrawClose",
+        "closes.withdraw"
+      ],
+      "expect": "refused",
+      "given": "a Polish legal entity with four eyes whose Approvals app refuses the request",
+      "when": "HR closes June, closes it again, an employee takes it back, HR takes it back and closes it once Approvals takes requests",
+      "then": "June waits for approval with the reason and HR is told; closing again and the employee are refused; taken back, June is open with its figures superseded, and the next close asks Approvals"
     }
   ],
   "answers": {},

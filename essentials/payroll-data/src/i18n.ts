@@ -3,7 +3,7 @@ import { notify, useStrings } from '@openbase/app-sdk/ui'
 import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { moneyOf, type Value } from '../rules/core'
-import { strings, type Key } from '../shared/strings'
+import { monthText, strings, type Key } from '../shared/strings'
 
 export function useT() {
   const { t, locale } = useStrings(strings)
@@ -52,6 +52,9 @@ export function formatDate(iso: string | null | undefined, locale: string): stri
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(iso.length === 10 ? { timeZone: 'UTC' } : {}) }).format(d)
 }
 
+/** A month (YYYY-MM) in the person's language, e.g. "November 2026". */
+export const formatMonth = (month: string | null | undefined, locale: string): string => (month ? monthText(month, locale) : '')
+
 export function formatMoney(amount: number, currency: string, locale: string): string {
   return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount)
 }
@@ -63,7 +66,7 @@ export function formatValue(t: T, value: Value, unit: string, locale: string): s
   const money = moneyOf(value)
   if (money) return unit === 'money-per-hour' ? t('perHour', { amount: formatMoney(money.amount, money.currency, locale) }) : formatMoney(money.amount, money.currency, locale)
   if (typeof value === 'boolean') return value ? t('yes') : t('no')
-  if (typeof value === 'number') return UNITLESS.has(unit) ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value) : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} ${t(`unit_${unit.replace(/-/g, '_')}` as Key)}`
+  if (typeof value === 'number') return UNITLESS.has(unit) ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value) : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} ${t(`unit_${unit.replace(/-/g, '_')}` as Key, { count: value })}`
   if (Array.isArray(value)) return value.map(String).join(', ')
   return String(value)
 }

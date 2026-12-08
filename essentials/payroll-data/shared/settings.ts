@@ -44,6 +44,9 @@ export function settingsOn(rows: readonly SettingsRow[], legalEntity: string, on
 
 export const CLOSE_STATES = ['open', 'inApproval', 'closed'] as const
 export type CloseState = (typeof CLOSE_STATES)[number]
+/** Why a close waiting for four eyes has no request in the Approvals app: no Approvals app, no second payroll person, or the request failed. */
+export const APPROVAL_ISSUES = ['noApprovals', 'noSecond', 'failed'] as const
+export type ApprovalIssue = (typeof APPROVAL_ISSUES)[number]
 export const FIGURE_KINDS = ['month', 'correction'] as const
 
 export const EXPORT_KINDS = ['readable', 'month-file', 'people', 'absences', 'hours', 'pay', 'datev-lodas'] as const

@@ -6,7 +6,7 @@ import { MAPPING_TABLES, READABLE_PARTS, REPORT_CODES } from '../shared/exports'
 import { EXPORT_KINDS, EXPORT_STATUSES } from '../shared/settings'
 import { CATEGORY_KEYS, PACKS, RULE_CODES } from '../rules/registry'
 import { PRORATION, RELATIONSHIPS, VARIABLE_ITEMS } from '../shared/settings'
-import { categoryKey, ruleKey, strings } from '../shared/strings'
+import { categoryKey, dataText, inEveryLanguage, lawSourceKey, monthText, ruleKey, strings } from '../shared/strings'
 import { optionKey } from '../src/fields'
 import { neutralPack } from '../rules/neutral'
 import type { FieldDef } from '../rules/fields'
@@ -57,6 +57,32 @@ describe('languages', () => {
       ...fieldDefs.map((d) => `field_${d.key}`),
       ...fieldDefs.flatMap((d) => (d.kind === 'enum' && d.key !== 'category' ? (d.values ?? []).map((v) => optionKey(d.key, v)) : [])),
     ]
-    expect(keys.filter((k) => !(k in en))).toEqual([])
+    expect(keys.filter((k) => !(k in en) && !(`${k}_other` in en))).toEqual([])
+  })
+
+  it('OPEN-229: the legal source of every law value reads in every language, English as the pack states it', () => {
+    const rows = Object.values(PACKS).flatMap((p) => p.values)
+    expect(rows.length).toBeGreaterThan(50)
+    for (const r of rows) {
+      const key = lawSourceKey(r.key, r.validFrom)
+      expect(strings.for('en')(key), key).toBe(r.source)
+      for (const language of ['de', 'pl', 'nb']) expect(strings.table(language)![key], `${language} ${key}`).toBeTruthy()
+    }
+    // German citations in German, the English explanations translated.
+    expect(strings.for('de')(lawSourceKey('de.minijob.limit', '2026-01-01'))).toBe('§ 8 Abs. 1a SGB IV: 13,90 × 130 / 3 = 602,33, aufgerundet')
+    expect(strings.for('pl')(lawSourceKey('pl.pay.payDayLatest', '2023-01-01'))).toBe('Art. 85 § 2 KP: następnego miesiąca')
+  })
+
+  it('OPEN-229: one year is not "1 Jahre", and a month reads as a month, not 2026-11', () => {
+    expect(strings.for('de')('unit_years', { count: 1 })).toBe('Jahr')
+    expect(strings.for('de')('unit_years', { count: 6 })).toBe('Jahre')
+    expect(['rok', 'lata', 'lat'].map((_, i) => strings.for('pl')('unit_years', { count: [1, 3, 5][i]! }))).toEqual(['rok', 'lata', 'lat'])
+    expect(strings.for('en')('entries', { count: 1 })).toBe('1 entry')
+    expect(monthText('2026-11', 'de')).toBe('November 2026')
+    expect(monthText('2026-11', 'en')).toBe('November 2026')
+    expect(monthText('2026-11', 'pl')).toMatch(/^listopad/)
+    expect(inEveryLanguage('remindClose', (l) => ({ name: 'Acme', month: monthText('2026-11', l) }))).toMatchObject({ de: 'November 2026 von Acme ist noch nicht abgeschlossen' })
+    expect(dataText('2026-12-26', 'de')).toBe('26.12.2026')
+    expect(dataText(1234.5, 'de')).toBe('1.234,5')
   })
 })

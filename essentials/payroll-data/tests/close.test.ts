@@ -113,11 +113,73 @@ describe('the month close (P7, P8)', () => {
       await fakeHolder('approval@1', { records: [], answers: { request: { result: { id: request, state: 'pending' } } } })
       const asked = await hr.action<{ id: string; state: string }>('closeMonth', { legalEntity: job.pl, month: '2026-08' })
       expect(asked.state).toBe('inApproval')
+      await settle()
+      expect(await hr.collection('closes').get(asked.id)).toMatchObject({ state: 'inApproval', approval: expect.stringContaining(request), submittedBy: people.admin.id })
       expect((await overview(job.pl, '2026-08')).state).toBe('inApproval')
       const approved = await fakeHolder('approval@1', { records: [{ id: request, subject: people.admin.id, kind: 'payroll-close', title: 'Close', target: `close:${asked.id}`, decidedBy: people.manager.id }] })
       await approved.raise('approved', request)
       await settle()
       expect(await hr.collection('closes').get(asked.id)).toMatchObject({ state: 'closed', closedBy: people.manager.id })
+    } finally {
+      await hr.revokeRole('payroll', people.manager.id)
+    }
+  })
+
+  it('[S77] OPEN-230: with four eyes a close never closes by itself; when Approvals refuses, the month waits, HR hears why and takes the close back', async () => {
+    await hr.action('saveSettings', { legalEntity: job.pl, validFrom: '2026-01-01', fourEyes: true })
+    await hr.assignRole('payroll', people.manager.id)
+    try {
+      // Approvals refuses a request an app does not make as itself; any refusal must leave the month waiting.
+      await fakeHolder('approval@1', { records: [], answers: { request: { error: { status: 403, message: 'Apps ask for approvals as themselves' } } } })
+      const asked = await hr.action<{ id: string; state: string }>('closeMonth', { legalEntity: job.pl, month: '2026-06' })
+      expect(asked.state).toBe('inApproval')
+      await settle()
+      expect(await hr.collection('closes').get(asked.id)).toMatchObject({ state: 'inApproval', approvalIssue: 'failed' })
+      expect((await hr.collection('closes').get(asked.id) as { approval?: string | null }).approval ?? null).toBeNull()
+      const o = (await hr.action<{ data: Overview & { close: { approvalIssue: string | null } } }>('monthOverview', { legalEntity: job.pl, month: '2026-06' })).data
+      expect(o).toMatchObject({ state: 'inApproval', close: { approvalIssue: 'failed' } })
+      const told = (await hr.notifications.list({ limit: 100 })).items as { path?: string; title?: string; body?: string }[]
+      expect(told.some((n) => n.path === '/months' && String(n.title).includes('was not asked') && String(n.body).includes('refused'))).toBe(true)
+      // Closing again while it waits is refused; nobody closes it but the Approvals app.
+      await expect(hr.action('closeMonth', { legalEntity: job.pl, month: '2026-06' })).rejects.toMatchObject({ status: 409 })
+      await expect(as('employee').action('withdrawClose', { legalEntity: job.pl, month: '2026-06' })).rejects.toMatchObject({ status: 403 })
+      expect(await hr.action('withdrawClose', { legalEntity: job.pl, month: '2026-06' })).toMatchObject({ state: 'open' })
+      const frozen = (await hr.collection('figures').list({ where: { close: asked.id }, limit: 10 })) as { superseded: boolean | null }[]
+      expect(frozen.length).toBeGreaterThan(0)
+      expect(frozen.every((r) => r.superseded)).toBe(true)
+      await expect(hr.action('withdrawClose', { legalEntity: job.pl, month: '2026-06' })).rejects.toMatchObject({ status: 409 })
+      // Once Approvals takes the request, closing again asks it and clears the issue.
+      const request = id()
+      await fakeHolder('approval@1', { records: [], answers: { request: { result: { id: request, state: 'pending' } } } })
+      const again = await hr.action<{ id: string; state: string }>('closeMonth', { legalEntity: job.pl, month: '2026-06' })
+      expect(again.state).toBe('inApproval')
+      await settle()
+      expect(await hr.collection('closes').get(asked.id)).toMatchObject({ state: 'inApproval', approval: expect.stringContaining(request) })
+      expect((await hr.collection('closes').get(asked.id) as { approvalIssue?: string | null }).approvalIssue ?? null).toBeNull()
+      // A policy that needs no approval answers the request approved: the month closes then, and only then.
+      await fakeHolder('approval@1', { records: [], answers: { request: { result: { id: id(), state: 'approved' } } } })
+      const free = await hr.action<{ id: string; state: string }>('closeMonth', { legalEntity: job.pl, month: '2026-05' })
+      expect(free.state).toBe('inApproval')
+      await settle()
+      expect(await hr.collection('closes').get(free.id)).toMatchObject({ state: 'closed' })
+    } finally {
+      await hr.revokeRole('payroll', people.manager.id)
+    }
+  })
+
+  it('OPEN-230: without an Approvals app or a second payroll person, a four-eyes month never closes', async () => {
+    await hr.action('saveSettings', { legalEntity: job.pl, validFrom: '2026-01-01', fourEyes: true })
+    // Nobody else holds a payroll role: refused before anything is frozen.
+    await expect(hr.action('closeMonth', { legalEntity: job.pl, month: '2026-04' })).rejects.toMatchObject({ status: 409 })
+    await hr.assignRole('payroll', people.manager.id)
+    try {
+      await fakeHolder('approval@1', { records: [], answers: { request: { error: { status: 409, message: 'busy' } } } })
+      for (const month of ['2026-04', '2026-03']) {
+        const res = await hr.action<{ id: string; state: string }>('closeMonth', { legalEntity: job.pl, month })
+        expect(res.state).not.toBe('closed')
+        await settle()
+        expect(await hr.collection('closes').get(res.id)).toMatchObject({ state: 'inApproval', approvalIssue: 'failed' })
+      }
     } finally {
       await hr.revokeRole('payroll', people.manager.id)
     }
@@ -135,7 +197,8 @@ describe('the month close (P7, P8)', () => {
       await fakeHolder('approval@1', { records: [], answers: { request: { result: { id: request, state: 'pending' } } } })
       const asked = await hr.action<{ id: string; state: string }>('closeMonth', { legalEntity: job.pl, month: '2026-07' })
       expect(asked.state).toBe('inApproval')
-      for (const step of ['close', 'submit', 'approve', 'decline', 'reopen']) await expect(as('employee').collection('closes').transition(asked.id, step)).rejects.toMatchObject({ status: expect.any(Number) })
+      await settle()
+      for (const step of ['close', 'submit', 'approve', 'decline', 'reopen', 'withdraw']) await expect(as('employee').collection('closes').transition(asked.id, step)).rejects.toMatchObject({ status: expect.any(Number) })
       await expect(hr.collection('closes').transition(asked.id, 'decline')).rejects.toMatchObject({ status: expect.any(Number) })
       const rejected = await fakeHolder('approval@1', { records: [{ id: request, subject: people.admin.id, kind: 'payroll-close', title: 'Close', target: `close:${asked.id}`, note: 'Bonus missing' }] })
       await rejected.raise('rejected', request)

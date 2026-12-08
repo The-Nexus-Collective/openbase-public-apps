@@ -4,7 +4,7 @@ import { ASKED_CONTRACTS } from './shared/hr'
 import { PRORATION, VARIABLE_ITEMS } from './shared/settings'
 import { AREAS } from './rules/fields'
 import { PROPOSAL_STATES, SOURCES } from './shared/master'
-import { CLOSE_STATES, EXPORT_KINDS, EXPORT_STATUSES, FIGURE_KINDS, TEAM_KINDS } from './shared/settings'
+import { APPROVAL_ISSUES, CLOSE_STATES, EXPORT_KINDS, EXPORT_STATUSES, FIGURE_KINDS, TEAM_KINDS } from './shared/settings'
 import { MAPPING_TABLES } from './shared/exports'
 import { CONTRACTS } from './contract'
 
@@ -165,9 +165,11 @@ const closes = defineCollection({
     initial: 'open',
     transitions: {
       close: { from: ['open'], to: 'closed', label: 'Close', by: [...PAYROLL, TEAM], sets: ['closedAt', 'closedBy', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
-      submit: { from: ['open'], to: 'inApproval', label: 'Ask for approval', by: [...PAYROLL, TEAM], sets: ['approval', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
+      // Payroll data asks the Approvals app from a trigger as itself once a close is submitted (OPEN-230).
+      submit: { from: ['open'], to: 'inApproval', label: 'Ask for approval', by: [...PAYROLL, TEAM], sets: ['submittedBy', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
       approve: { from: ['inApproval'], to: 'closed', label: 'Approved', by: ['app'], sets: ['closedAt', 'closedBy'] },
       decline: { from: ['inApproval'], to: 'open', label: 'Declined', by: ['app'], sets: ['note'] },
+      withdraw: { from: ['inApproval'], to: 'open', label: 'Take back', by: [...PAYROLL, TEAM], sets: ['note'] },
       reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: [...PAYROLL, TEAM], sets: ['reopenReason', 'reopenedAt', 'reopenedBy'] },
     },
   },
@@ -183,6 +185,8 @@ const closes = defineCollection({
     closedAt: f.datetime({ label: 'Closed at' }),
     closedBy: f.person({ label: 'Closed by' }),
     approval: f.string({ maxLength: 200, label: 'Approval', description: 'The request in the Approvals app (approval@1) when four eyes apply.' }),
+    submittedBy: f.person({ label: 'Submitted by', description: 'Who asked for the second pair of eyes.' }),
+    approvalIssue: f.enum(APPROVAL_ISSUES, { label: 'Approval not asked', description: 'Why the Approvals app could not be asked: the month waits until HR takes the close back.' }),
     note: f.text({ maxLength: 2000, label: 'Note' }),
     reopenReason: f.text({ maxLength: 2000, label: 'Reopened because' }),
     reopenedAt: f.datetime({ label: 'Reopened at' }),

@@ -2,8 +2,8 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { quietly, type LegalEntity } from '../shared/hr'
-import { settingsOn } from '../shared/settings'
-import { strings } from '../shared/strings'
+import { settingsOn, type ApprovalIssue } from '../shared/settings'
+import { inEveryLanguage, monthText, strings, type Key } from '../shared/strings'
 import { blocked, checklist, corrections, figuresOf, firstOf, isMonth, lastOf, shiftMonth, type Check, type Correction, type Figures, type Month, type PersonMonth } from '../shared/close'
 import { addDays } from '../rules/core'
 import { checkValues, type Values } from '../rules/fields'
@@ -239,7 +239,7 @@ export const personMonth = defineAction(
 async function tellAdvisors(ctx: Ctx, c: Rec<'closes'>): Promise<void> {
   const to = [...(c.advisors ?? [])]
   if (!to.length) return
-  const { [strings.source]: en, ...others } = strings.byLanguage('monthClosedForAdvisor', { name: c.name ?? '', month: c.month })
+  const { [strings.source]: en, ...others } = inEveryLanguage('monthClosedForAdvisor', (l) => ({ name: c.name ?? '', month: monthText(c.month, l) }))
   await quietly(() => ctx.notify({ to, title: en ?? '', translations: Object.fromEntries(Object.entries(others).map(([l, title]) => [l, { title }])), path: '/exports', key: `closed:${c.id}:${c.closedAt ?? ''}`, record: { collection: 'closes', id: c.id } }), null)
 }
 
@@ -343,7 +343,7 @@ export const closeMonth = defineAction(
   {
     title: 'Close a month for payroll',
     description:
-      'Approves a legal entity’s month (P8): the figures of everyone on payroll are frozen as they are now, with their checklist and the corrections to earlier closed months; people with an error are held back from the export. Where the legal entity asks for four eyes, the Approvals app is asked first and the month closes once it approves. Payroll roles only. Answers the close.',
+      'Approves a legal entity’s month (P8): the figures of everyone on payroll are frozen as they are now, with their checklist and the corrections to earlier closed months; people with an error are held back from the export. Where the legal entity asks for four eyes, the month waits for approval: Payroll data asks the Approvals app as itself and the month closes once a second payroll person approves; it never closes without them. Payroll roles only. Answers the close.',
     effect: 'write',
     input: {
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
@@ -359,20 +359,20 @@ export const closeMonth = defineAction(
     if (lastOf(month) > addDays(await todayOfLegalEntity(ctx, entity.ref), 31)) throw invalid('month: at most the coming month can be closed')
     let c = await closeOf(ctx, entity.ref, month)
     if (c && c.state !== 'open') throw conflict('This month is closed or waits for approval')
+    const settings = settingsOn(await ctx.db.collection('settings').list({ where: { legalEntity: entity.ref }, limit: 200 }), entity.ref, firstOf(month))
+    if (settings.fourEyes && !(await payrollPeople(ctx, [ctx.user.id], entity.ref)).length) throw conflict('Four eyes need a second person with a payroll role')
     const view = await live(ctx, entity, month)
     const figures = keyFigures(view)
     if (!c) c = await ctx.db.collection('closes').insert({ legalEntity: entity.ref, name: entity.name.slice(0, 200), country: entity.country, month, state: 'open', ...(await scopeOf(ctx, entity.ref)) })
     // A reopened month keeps what it froze before, marked as superseded.
-    for (const old of await ctx.db.collection('figures').list({ where: { close: c.id }, limit: 5000 })) if (!old.superseded) await ctx.db.collection('figures').update(old.id, { superseded: true })
+    await supersede(ctx, c.id)
     await freeze(ctx, c, view)
-    const settings = settingsOn(await ctx.db.collection('settings').list({ where: { legalEntity: entity.ref }, limit: 200 }), entity.ref, firstOf(month))
     const data = { note: input.note?.trim() || null, people: figures.people, blocked: figures.blocked, starters: figures.starters, leavers: figures.leavers, totals: figures.totals, timeMonth: view.timeMonth }
     if (settings.fourEyes) {
-      const asked = await askApproval(ctx, c, entity, month)
-      if (asked) {
-        const done = await ctx.db.collection('closes').transition(c.id, 'submit', { data: { ...data, approval: asked } })
-        return { id: done.id, state: done.state }
-      }
+      // Approvals takes requests only from an app as itself: closeSubmitted asks it. Never closed here (OPEN-230).
+      if (c.approval || c.approvalIssue) c = await ctx.db.collection('closes').update(c.id, { approval: null, approvalIssue: null })
+      const done = await ctx.db.collection('closes').transition(c.id, 'submit', { data: { ...data, submittedBy: ctx.user.id } })
+      return { id: done.id, state: done.state }
     }
     const done = await ctx.db.collection('closes').transition(c.id, 'close', { data: { ...data, closedAt: new Date().toISOString(), closedBy: ctx.user.id } })
     await tellAdvisors(ctx, done)
@@ -380,36 +380,134 @@ export const closeMonth = defineAction(
   },
 )
 
+async function supersede(ctx: Ctx, close: string): Promise<void> {
+  for (const old of await ctx.db.collection('figures').list({ where: { close }, limit: 5000 })) if (!old.superseded) await ctx.db.collection('figures').update(old.id, { superseded: true })
+}
+
+export const withdrawClose = defineAction(
+  app,
+  {
+    title: 'Take back a close waiting for approval',
+    description:
+      'Opens a month again that waits for the second pair of eyes, e.g. when the Approvals app could not be asked or the figures must change first; withdraws its request in the Approvals app and marks what it froze as superseded. Close it again afterwards. Payroll roles only.',
+    effect: 'write',
+    input: {
+      legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+      month: f.string({ required: true, maxLength: 7, label: 'Month' }),
+    },
+    output: { id: f.string({ required: true }), state: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requirePayrollFor(ctx, input.legalEntity)
+    const month = checkMonth(input.month)
+    const c = await closeOf(ctx, input.legalEntity, month)
+    if (!c || c.state !== 'inApproval') throw conflict('Only a month waiting for approval is taken back')
+    const done = await ctx.db.collection('closes').transition(c.id, 'withdraw', { data: { note: c.note ?? null } })
+    await supersede(ctx, c.id)
+    return { id: done.id, state: done.state }
+  },
+)
+
 type Approvals = {
   call(format: 'approval@1', action: 'request', input: Record<string, unknown>, options: { idempotencyKey: string }): Promise<{ status: 'ok'; result: { id: string; state: string } } | { status: 'none' }>
+  call(format: 'approval@1', action: 'withdraw', input: { approval: string }, options: { idempotencyKey: string }): Promise<{ status: 'ok'; result: { id: string; state: string } } | { status: 'none' }>
   get(ref: string): Promise<Record<string, unknown> | null>
 }
 
-/** Asks Approvals for the second pair of eyes: any other person with a payroll role. Null without an Approvals app. */
-async function askApproval(ctx: Ctx, c: Rec<'closes'>, entity: LegalEntity, month: Month): Promise<string | null> {
-  const others = await payrollPeople(ctx, [ctx.user.id])
-  if (!others.length) throw conflict('Four eyes need a second person with a payroll role')
+/**
+ * Asks Approvals for the second pair of eyes, as the app: any other person with
+ * a payroll role for the legal entity. Answers the request, or why there is none.
+ */
+async function askApproval(ctx: Ctx, c: Rec<'closes'>, by: string): Promise<{ request: { id: string; state: string } } | { issue: ApprovalIssue }> {
+  const others = await payrollPeople(ctx, [by], c.legalEntity)
+  if (!others.length) return { issue: 'noSecond' }
   const t = strings.for(null)
-  const res = await quietly(
-    () =>
-      (ctx.formats as unknown as Approvals).call(
-        'approval@1',
-        'request',
-        {
-          subject: ctx.user.id,
-          requestedBy: ctx.user.id,
-          kind: 'payroll-close',
-          target: `close:${c.id}`,
-          title: t('closeApprovalTitle', { name: entity.name, month }).slice(0, 200),
-          summary: [{ label: t('people'), value: String(c.people ?? '') }],
-          fallback: [{ mode: 'any', sources: others.slice(0, 20).map((person) => ({ type: 'person', person })) }],
-        },
-        { idempotencyKey: `close:${c.id}:${c.version}` },
-      ),
-    { status: 'none' as const },
-  )
-  return res.status === 'ok' ? res.result.id : null
+  try {
+    const res = await (ctx.formats as unknown as Approvals).call(
+      'approval@1',
+      'request',
+      {
+        subject: by,
+        requestedBy: by,
+        kind: 'payroll-close',
+        target: `close:${c.id}`,
+        title: t('closeApprovalTitle', { name: c.name ?? '', month: monthText(c.month, t.language) }).slice(0, 200),
+        summary: [
+          { label: t('people'), value: String(c.people ?? 0) },
+          { label: t('heldBack'), value: String(c.blocked ?? 0) },
+        ],
+        fallback: [{ mode: 'any', sources: others.slice(0, 20).map((person) => ({ type: 'person', person })) }],
+      },
+      { idempotencyKey: `close:${c.id}:${c.version}` },
+    )
+    return res.status === 'ok' ? { request: res.result } : { issue: 'noApprovals' }
+  } catch {
+    return { issue: 'failed' }
+  }
 }
+
+/** Tells the payroll roles of a legal entity, in their language, that its month waits for a request the Approvals app never got. */
+async function tellApprovalIssue(ctx: Ctx, c: Rec<'closes'>, issue: ApprovalIssue): Promise<void> {
+  const to = await payrollPeople(ctx, [], c.legalEntity)
+  const { [strings.source]: en, ...others } = inEveryLanguage('closeApprovalIssue', (l) => ({ name: c.name ?? '', month: monthText(c.month, l) }))
+  const reason = strings.byLanguage(`approvalIssue_${issue}` as Key)
+  await quietly(
+    () =>
+      ctx.notify({
+        to,
+        title: en ?? '',
+        body: reason[strings.source] ?? '',
+        translations: Object.fromEntries(Object.entries(others).map(([l, title]) => [l, { title, body: reason[l] ?? '' }])),
+        path: '/months',
+        key: `approvalIssue:${c.id}:${c.version}`,
+        record: { collection: 'closes', id: c.id },
+      }),
+    null,
+  )
+}
+
+/** Applies the Approvals app's decision to a close still waiting for it, once: the event and the request's answer may both bring it. */
+async function decide(ctx: Ctx, id: string, step: 'approve' | 'decline', data: Record<string, unknown>): Promise<void> {
+  const c = await ctx.db.collection('closes').get(id)
+  if (c?.state !== 'inApproval') return
+  const done = await ctx.db.collection('closes').transition(c.id, step, { data, expectedVersion: c.version })
+  if (step === 'approve') await tellAdvisors(ctx, done)
+  else await supersede(ctx, c.id)
+}
+
+export const closeSubmitted = defineTrigger(
+  app,
+  { on: { collection: 'closes', event: 'transition', transition: 'submit' }, as: 'app', description: 'Asks the Approvals app for the second pair of eyes on a month close; when it cannot, the month keeps waiting and the payroll roles are told why' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const c = await ctx.db.collection('closes').get(event.recordId)
+    if (!c || c.state !== 'inApproval' || c.approval) return
+    const by = c.submittedBy ?? event.by
+    const asked = by ? await askApproval(ctx, c, by) : ({ issue: 'failed' } as const)
+    if ('issue' in asked) {
+      const waiting = await ctx.db.collection('closes').update(c.id, { approvalIssue: asked.issue })
+      await tellApprovalIssue(ctx, waiting, asked.issue)
+      return
+    }
+    const waiting = await ctx.db.collection('closes').update(c.id, { approval: asked.request.id, approvalIssue: null })
+    // A workspace policy may need no approval: the request answers decided. Its event may have closed the month already.
+    if (asked.request.state === 'approved') await decide(ctx, waiting.id, 'approve', { closedAt: new Date().toISOString(), closedBy: null })
+    else if (asked.request.state === 'rejected') await decide(ctx, waiting.id, 'decline', { note: waiting.note ?? null })
+  },
+)
+
+export const closeWithdrawn = defineTrigger(
+  app,
+  { on: { collection: 'closes', event: 'transition', transition: 'withdraw' }, as: 'app', description: 'Withdraws the request in the Approvals app when HR takes back a close waiting for approval' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const c = await ctx.db.collection('closes').get(event.recordId)
+    if (!c?.approval) return
+    const approval = c.approval
+    await quietly(() => (ctx.formats as unknown as Approvals).call('approval@1', 'withdraw', { approval }, { idempotencyKey: `withdraw:${c.id}:${c.version}` }), null)
+    await ctx.db.collection('closes').update(c.id, { approval: null })
+  },
+)
 
 export const reopenMonth = defineAction(
   app,
@@ -466,7 +564,8 @@ async function closeOfApproval(ctx: Ctx, ref: string): Promise<{ c: Rec<'closes'
   const target = typeof item?.target === 'string' && item.target.startsWith('close:') ? item.target.slice(6) : null
   if (!target) return null
   const c = await quietly(() => ctx.db.collection('closes').get(target), null)
-  if (!c || c.state !== 'inApproval') return null
+  // A request taken back before is no longer the close's.
+  if (!c || c.state !== 'inApproval' || (c.approval && c.approval !== ref)) return null
   return { c, by: typeof item?.decidedBy === 'string' ? item.decidedBy : null, note: typeof item?.note === 'string' ? item.note : null }
 }
 
@@ -476,7 +575,7 @@ export const closeApproved = defineTrigger(
   async (event, ctx) => {
     if (event.kind !== 'contract') return
     const found = await closeOfApproval(ctx, event.ref)
-    if (found) await tellAdvisors(ctx, await ctx.db.collection('closes').transition(found.c.id, 'approve', { data: { closedAt: new Date().toISOString(), closedBy: found.by } }))
+    if (found) await decide(ctx, found.c.id, 'approve', { closedAt: new Date().toISOString(), closedBy: found.by })
   },
 )
 
@@ -486,9 +585,7 @@ export const closeRejected = defineTrigger(
   async (event, ctx) => {
     if (event.kind !== 'contract') return
     const found = await closeOfApproval(ctx, event.ref)
-    if (!found) return
-    await ctx.db.collection('closes').transition(found.c.id, 'decline', { data: { note: found.note } })
-    for (const old of await ctx.db.collection('figures').list({ where: { close: found.c.id }, limit: 5000 })) if (!old.superseded) await ctx.db.collection('figures').update(old.id, { superseded: true })
+    if (found) await decide(ctx, found.c.id, 'decline', { note: found.note })
   },
 )
 
@@ -506,7 +603,7 @@ export const remindClose = defineTrigger(
       const month = shiftMonth(day.slice(0, 7), -1)
       if ((await closeOf(ctx, le, month))?.state === 'closed') continue
       const name = rows.find((r) => r.legalEntity === le && r.name)?.name ?? ''
-      const { [strings.source]: en, ...others } = strings.byLanguage('remindClose', { name, month })
+      const { [strings.source]: en, ...others } = inEveryLanguage('remindClose', (l) => ({ name, month: monthText(month, l) }))
       const record = (await closeOf(ctx, le, month)) ?? (await ctx.db.collection('closes').insert({ legalEntity: le, name, month, state: 'open', ...(await scopeOf(ctx, le)) }))
       await quietly(() => ctx.notify({ to, title: en ?? '', translations: Object.fromEntries(Object.entries(others).map(([l, title]) => [l, { title }])), path: '/months', key: `remind:${le}:${month}`, record: { collection: 'closes', id: record.id } }), null)
       const entity = await legalEntityByRef(ctx, le)
@@ -514,7 +611,7 @@ export const remindClose = defineTrigger(
       const gaps = await personalGaps(ctx, entity, month, payrollPackFor(entity.country).personalNeeded)
       for (const [kind, count] of [['remindPersonal', gaps.missing], ['remindTurns26', gaps.turns26]] as const) {
         if (!count) continue
-        const { [strings.source]: title, ...rest } = strings.byLanguage(kind, { name, month, count })
+        const { [strings.source]: title, ...rest } = inEveryLanguage(kind, (l) => ({ name, month: monthText(month, l), count }))
         await quietly(() => ctx.notify({ to, title: title ?? '', translations: Object.fromEntries(Object.entries(rest).map(([l, t]) => [l, { title: t }])), path: '/months', key: `${kind}:${le}:${month}`, record: { collection: 'closes', id: record.id } }), null)
       }
     }

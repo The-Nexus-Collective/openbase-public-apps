@@ -38,8 +38,8 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: closeMonth, personMonth, closes.close, figures.access
 - **R16** A closed month is reopened only with a reason and while the next month is open; closing it again marks what it froze before as superseded.
   - Enforced by: reopenMonth, closes.reopen
-- **R17** Where a legal entity asks for four eyes, a close waits for a second person with a payroll role in the Approvals app and closes once approved; rejected, the month is open again.
-  - Enforced by: closeMonth, closes.submit, closes.approve, closes.decline
+- **R17** Where a legal entity asks for four eyes, a close waits for a second person with a payroll role in the Approvals app, which Payroll data asks as itself, and closes once approved; rejected, the month is open again. It never closes without that approval: when the Approvals app cannot be asked, the month keeps waiting, the payroll roles are told why, and HR may take the close back.
+  - Enforced by: closeMonth, closes.submit, closes.approve, closes.decline, withdrawClose, closes.withdraw
 - **R18** HR answers the payroll questions the country asks about an absence of the month (accident and third party in Germany, the sick pay rate and controls in Poland); the answers are health data the payroll roles alone read; unanswered ones are warnings in the close.
   - Enforced by: answerAbsence, answers.access
 - **R19** A month's files are made from the frozen figures once it is closed (final the first time, updated after) and as a draft from the sources before; every value of the readable file names its source; corrections carry the month they belong to; files are kept with the month. Only the payroll roles make them.
@@ -577,6 +577,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then records are required in September (the sector), not in October (above the lower threshold for twelve months) nor in November (above the threshold); hourly pay keeps the duty; the answer carries the reason and never the pay
 - Covers: minimumWageRecords
 
+### S77 (R17) - refused
+
+- Given a Polish legal entity with four eyes whose Approvals app refuses the request
+- When HR closes June, closes it again, an employee takes it back, HR takes it back and closes it once Approvals takes requests
+- Then June waits for approval with the reason and HR is told; closing again and the employee are refused; taken back, June is open with its figures superseded, and the next close asks Approvals
+- Covers: closeMonth, closes.submit, withdrawClose, closes.withdraw
+
 ## Shared data
 
 - Holds **payroll-facts@1** in records, for Leave: whether a person is statutorily insured (eAU or paper, P6) and how many children under an age (§ 45 SGB V, P5); Time: whether minimum-wage records are required (T7). Narrow answers, never the master data
@@ -585,7 +592,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Asks for **legal-entity@1**: the legal entities payroll is prepared for, and the country that picks the country rule pack
 - Asks for **location@1**: the establishment an employment belongs to
 - Asks for **working-time@1**: weekly hours and FTE, for the minimum-wage check and the pro rata hint
-- Asks for **approval@1**: asking the payroll roles to confirm a change a person proposed to their own payroll data (P10); the decision arrives as its events
+- Asks for **approval@1**: asking the payroll roles to confirm a change a person proposed to their own payroll data (P10), and a second payroll person to approve a month close where the legal entity asks for four eyes (P8); always as the app itself, the decision arrives as its events
 - Asks for **compensation@1**: base pay in force in a month, for the close, the pro rata hint and the minimum-wage check (P3, P7)
 - Asks for **absence-payroll@1**: Leave’s absences of a legal entity in a month with categories, days and hours, and with HR’s consent the sick details and counters (L19, P3); the leave left at an exit
 - Asks for **time-month@1**: Time’s month per employment: worked, overtime, premium hours and whether it is closed (T15, P3, P8)

@@ -40,7 +40,7 @@ function valueText(value: unknown, lang: string): string {
   if (value === null || value === undefined || value === '') return t('empty')
   if (typeof value === 'boolean') return t(value ? 'yes' : 'no')
   if (typeof value === 'number') return new Intl.NumberFormat(t.language).format(value)
-  if (Array.isArray(value)) return t('entries', { n: value.length })
+  if (Array.isArray(value)) return t('entries', { count: value.length })
   return String(value)
 }
 

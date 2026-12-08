@@ -1,4 +1,4 @@
-import { defineStrings, type StringKey } from '@openbase/app-sdk'
+import { defineStrings, type StringKey, type StringVars } from '@openbase/app-sdk'
 import de from '../strings/de.json'
 import en from '../strings/en.json'
 import nb from '../strings/nb.json'
@@ -17,3 +17,25 @@ export const personalKey = (field: string) => `personal_${field}` as Key
 
 /** The string of a payroll category, e.g. `de.mini-job` → `category_de_mini_job`. */
 export const categoryKey = (category: string) => `category_${category.replace(/[.-]/g, '_')}` as Key
+
+/** A month (YYYY-MM) as the language writes it, e.g. "November 2026" or "listopad 2026"; anything else as it is. */
+export function monthText(month: string, language: string): string {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return month
+  return new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`))
+}
+
+/** One string in every shipped language, with what goes into it written for each: a month in that language's words. */
+export function inEveryLanguage(key: Key, vars: (language: string) => StringVars): Record<string, string> {
+  return Object.fromEntries(strings.languages.map((language) => [language, strings.for(language)(key, vars(language))]))
+}
+
+/** A value that goes into a sentence for the reader: a day or a month in their language's words, a number in their format. */
+export function dataText(value: unknown, language: string): string {
+  if (typeof value === 'number') return new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(value)
+  const text = String(value ?? '')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${text}T12:00:00Z`))
+  return monthText(text, language)
+}
+
+/** The legal source of a law value of a country pack in the reader's language, e.g. `de.minijob.limit` from 2026-01-01 → `lawSource_de_minijob_limit_20260101`. */
+export const lawSourceKey = (key: string, validFrom: string) => `lawSource_${key.replace(/[.-]/g, '_')}_${validFrom.replace(/-/g, '')}` as Key

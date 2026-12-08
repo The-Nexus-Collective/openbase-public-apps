@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { bookOf, trend, type Dataset } from '../shared/analytics'
+import { bookOf, employmentOf, overview, trend, type Dataset } from '../shared/analytics'
 import { periodOf } from '../shared/reports'
 import { company, hr, type Company } from './helpers'
 
@@ -144,6 +144,21 @@ describe('the start page', () => {
     const since = await hr.action<Changes>('changeReport', { from: '2021-01-01', until: '2021-12-31' })
     expect(since.changes).toEqual([])
     expect((await hr.action<{ readable: number }>('analyticsOverview', { date: '2021-06-01' })).readable).toBe(7)
+  })
+
+  it('OPEN-237: a fixed term counts as an exit on its contract end, also among who leaves in the next 90 days', () => {
+    const shared = { ref: 'e', employee: 'p', legalEntity: null, relationship: 'employee', startDate: '2026-03-01', seniorityDate: null, exitDate: null, exitType: null, team: null, manager: null, location: null, jobTitle: null, costCenter: null, workMode: null, masked: ['exitType'] }
+    const fixed = employmentOf({ ...shared, contractEndDate: '2027-02-28' })
+    expect(fixed).toMatchObject({ exitDate: '2027-02-28', exitType: 'fixed-term-end', exitTypeHidden: false })
+    // An exit HR entered wins over the contract end, as at HR Core.
+    expect(employmentOf({ ...shared, contractEndDate: '2027-02-28', exitDate: '2026-12-31', exitType: 'resignation', masked: [] })).toMatchObject({ exitDate: '2026-12-31', exitType: 'resignation' })
+    expect(employmentOf({ ...shared, contractEndDate: null })).toMatchObject({ exitDate: null, exitTypeHidden: true })
+    const base: Dataset = { people: [{ ref: 'p', name: 'P' }], employments: [fixed], org: [], work: [], pay: [], teams: [], locations: [], legalEntities: [] }
+    expect(overview(bookOf(base), '2027-01-11')).toMatchObject({ headcount: 1, leaving: 1 })
+    expect(overview(bookOf(base), '2026-11-01')).toMatchObject({ leaving: 0 })
+    const after = trend(bookOf(base), '2027-01-01', '2027-12-31')
+    expect(after.exitTypes).toEqual({ 'fixed-term-end': 1 })
+    expect(overview(bookOf(base), '2027-03-01')).toMatchObject({ headcount: 0 })
   })
 
   it('[S11] counts an exit whose type HR Core does not show the reader as of unknown type', () => {

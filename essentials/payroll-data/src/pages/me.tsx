@@ -5,7 +5,7 @@ import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
 import { areaKey } from '../fields'
-import { attempt, formatDate, useT } from '../i18n'
+import { attempt, formatDate, formatMonth, useT } from '../i18n'
 import { missingText } from './people'
 
 /** The person's own payroll data: read, and propose changes HR confirms (P10). */
@@ -23,7 +23,7 @@ export function MePage() {
           <Card>
             <Stack gap="xs">
               <Heading level={2}>{t('payslips')}</Heading>
-              {slips.map((p) => p.file && <FileLink key={p.id} file={p.file as FileRef} label={t('payslipOf', { month: p.month })} />)}
+              {slips.map((p) => p.file && <FileLink key={p.id} file={p.file as FileRef} label={t('payslipOf', { month: formatMonth(p.month, locale) })} />)}
             </Stack>
           </Card>
         )}

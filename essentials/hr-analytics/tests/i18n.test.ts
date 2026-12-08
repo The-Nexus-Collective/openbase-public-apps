@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CHANGE_KINDS, DIMENSIONS } from '../shared/analytics'
 import { PERIODS, REPORT_KINDS, TEMPLATE_KEYS } from '../shared/reports'
-import { describeChange, exitLabel, reasonLabel, relationshipLabel } from '../src/format'
+import { describeChange, exitLabel, numbers, reasonLabel, relationshipLabel } from '../src/format'
 import { KEYS, languageOf, textFor, titles, type Key } from '../src/i18n'
 
 vi.mock('@openbase/app-sdk/ui', () => ({ useShellContext: () => ({ locale: 'de-DE' }) }))
@@ -56,3 +56,19 @@ describe('languages', () => {
     expect(titles('reports' as Key)).toMatchObject({ de: 'Berichte', pl: 'Raporty', nb: 'Rapporter' })
   })
 })
+
+describe('counts read right for one as for many (OPEN-229)', () => {
+  it('writes the average tenure with the language’s own plural', () => {
+    expect([1, 4.3, 5].map((v) => numbers('de-DE').years(v))).toEqual(['1 Jahr', '4,3 Jahre', '5 Jahre'])
+    expect([1, 5].map((v) => numbers('pl').years(v))).toEqual(['1 rok', '5 lat'])
+    expect(numbers('en-GB').years(1)).toBe('1 year')
+  })
+
+  it('never puts a count before a word that would need its plural', () => {
+    for (const lang of ['en', 'de', 'pl', 'nb'] as const) {
+      const t = textFor(lang)
+      for (const key of ['peopleCount', 'changesCount', 'withoutFte'] as const) expect(t(key, { n: 1 }), `${lang} ${key}`).toMatch(/: 1\.?$/)
+    }
+  })
+})
+
