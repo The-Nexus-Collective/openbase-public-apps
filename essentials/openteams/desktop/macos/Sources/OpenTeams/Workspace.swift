@@ -35,14 +35,19 @@ struct WorkspacePane: View {
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
-            Group {
-                switch model.assistant.place {
-                case .chat: AssistantChatPane(beside: false).transition(.opacity)
-                case .all: AssistantAllChats().transition(.opacity)
-                case .hidden, .beside: ConversationPane()
+            HStack(spacing: 0) {
+                Group {
+                    switch model.assistant.place {
+                    case .chat: AssistantChatPane(beside: false).transition(.opacity)
+                    case .all: AssistantAllChats().transition(.opacity)
+                    case .hidden, .beside: ConversationPane()
+                    }
+                }
+                .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
+                if model.sideOpen {
+                    SideColumn()
                 }
             }
-            .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
             // Back and forward before the title, as in Finder.
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -72,20 +77,6 @@ struct WorkspacePane: View {
                     }
                 }
             }
-        }
-        // On the split view, not in the detail column: the side column then gets a toolbar section of
-        // its own, so the search centres over the conversation instead of running across its divider.
-        .inspector(isPresented: $model.sideOpen) {
-            Group {
-                if model.profileOpen, let profile = model.profile {
-                    ProfilePane(profile: profile)
-                } else if model.assistant.place == .beside {
-                    AssistantChatPane(beside: true)
-                } else {
-                    ThreadPane()
-                }
-            }
-            .inspectorColumnWidth(min: 320, ideal: 400, max: 640)
         }
         .sheet(isPresented: $model.shortcuts) { ShortcutsSheet() }
         .sheet(item: $sheet) { sheet in
@@ -117,6 +108,72 @@ struct WorkspacePane: View {
             }
         }
         .animation(.snappy, value: model.account.online)
+    }
+}
+
+/// The column at the right of the conversation: a thread, someone's profile, or the assistant.
+/// Laid out beside the conversation, not as an inspector: on macOS 26 SwiftUI counts an
+/// inspector's width twice in the least width the window needs, and a narrower window cut both of
+/// its edges off (the thread's close button, the sidebar). Here the window needs exactly the
+/// columns' own least widths. The column keeps its width while the conversation has room, and
+/// gives way down to what its content needs.
+struct SideColumn: View {
+    @Environment(AppModel.self) private var model
+    /// Not below what a thread's reply bar needs: a frame narrower than its content would let the
+    /// content run over the conversation.
+    static let widths = 360.0...640.0
+    @AppStorage("sideColumnWidth") private var width = 400.0
+    @State private var shown = 0.0
+    @State private var dragFrom: Double?
+    @State private var pointing = false
+
+    var body: some View {
+        Group {
+            if model.profileOpen, let profile = model.profile {
+                ProfilePane(profile: profile)
+            } else if model.assistant.place == .beside {
+                AssistantChatPane(beside: true)
+            } else {
+                ThreadPane()
+            }
+        }
+        .frame(maxWidth: Self.fit(width), maxHeight: .infinity)
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { shown = $0 }
+        .overlay(alignment: .leading) {
+            Rectangle().fill(.separator).frame(width: 1).ignoresSafeArea()
+        }
+        .overlay(alignment: .leading) { handle }
+        // Before the conversation, so it gets its width first and the conversation the rest.
+        .layoutPriority(1)
+    }
+
+    /// Dragged as the divider of a split view: from the width shown, which is less than the width
+    /// kept while the window is narrow.
+    private var handle: some View {
+        Color.clear
+            .frame(width: 9)
+            .contentShape(Rectangle())
+            .offset(x: -4)
+            .onHover { inside in
+                guard inside != pointing else { return }
+                pointing = inside
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            // The column can close under the pointer, and then no hover ends.
+            .onDisappear { if pointing { NSCursor.pop() } }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let from = dragFrom ?? shown
+                        dragFrom = from
+                        width = Self.fit(from - drag.translation.width)
+                    }
+                    .onEnded { _ in dragFrom = nil }
+            )
+    }
+
+    private static func fit(_ value: Double) -> Double {
+        min(max(value, widths.lowerBound), widths.upperBound)
     }
 }
 
@@ -226,9 +283,9 @@ struct PlacesList: View {
     var body: some View {
         VStack(spacing: 1) {
             // Mentions count once, in Activity; Home only marks that a channel has something new.
-            PlaceRow(place: .home, title: L("Home"), symbol: "house", count: 0, dot: homeDot)
-            PlaceRow(place: .direct, title: L("DMs"), symbol: "bubble.left.and.bubble.right", count: directCount, dot: false)
-            PlaceRow(place: .activity, title: L("Activity"), symbol: "bell", count: model.activity.unread, dot: false)
+            PlaceRow(place: .home, title: L("Home"), symbol: "house.fill", count: 0, dot: homeDot)
+            PlaceRow(place: .direct, title: L("DMs"), symbol: "bubble.left.and.bubble.right.fill", count: directCount, dot: false)
+            PlaceRow(place: .activity, title: L("Activity"), symbol: "bell.fill", count: model.activity.unread, dot: false)
         }
         .padding(.horizontal, 10)
         .padding(.top, 4)
@@ -253,7 +310,9 @@ struct PlaceRow: View {
         let chosen = model.place == place
         Button { model.place = place } label: {
             HStack(spacing: 7) {
-                Image(systemName: chosen ? "\(symbol).fill" : symbol)
+                // Filled whether chosen or not, as the iPhone's tab bar draws them; the colour and
+                // the weight of the title mark the chosen one.
+                Image(systemName: symbol)
                     .foregroundStyle(chosen ? .primary : .secondary)
                     .frame(width: 20)
                 Text(title).fontWeight(chosen ? .semibold : .regular)

@@ -208,19 +208,8 @@ final class AppModel {
     }
 
     /// The column at the right: someone's profile, a thread, or the assistant beside the
-    /// conversation. Closing it closes the profile first and shows what was under it.
-    var sideOpen: Bool {
-        get { profileOpen || thread != nil || assistant.place == .beside }
-        set {
-            guard !newValue else { return }
-            if profileOpen {
-                closeProfile()
-                return
-            }
-            if assistant.place == .beside { engine.closeAssistant() }
-            if thread != nil { engine.closeThread() }
-        }
-    }
+    /// conversation.
+    var sideOpen: Bool { profileOpen || thread != nil || assistant.place == .beside }
 
     var assistantInMain: Bool { assistant.place == .chat || assistant.place == .all }
 

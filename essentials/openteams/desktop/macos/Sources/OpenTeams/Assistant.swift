@@ -134,7 +134,7 @@ struct AssistantChatPane: View {
 
     var body: some View {
         let a = model.assistant
-        VStack(spacing: 0) {
+        let pane = VStack(spacing: 0) {
             header(a)
             Divider()
             AssistantTranscript(chat: a.chat, name: a.name, beside: beside)
@@ -142,8 +142,14 @@ struct AssistantChatPane: View {
             AssistantInput(chat: a.chat, beside: beside)
         }
         .background(.page)
-        .navigationTitle(beside ? "" : a.chat.title)
-        .modifier(HidesToolbarTitle())
+        // Beside a conversation it shares that conversation's column, whose title stays.
+        if beside {
+            pane
+        } else {
+            pane
+                .navigationTitle(a.chat.title)
+                .modifier(HidesToolbarTitle())
+        }
     }
 
     private func header(_ a: AssistantView) -> some View {

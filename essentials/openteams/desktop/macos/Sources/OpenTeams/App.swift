@@ -8,9 +8,13 @@ struct OpenTeamsApp: App {
 
     var body: some Scene {
         Window("OpenTeams", id: "main") {
-            RootView()
-                .environment(model)
-                .frame(minWidth: 820, minHeight: 520)
+            // A floor beside the content, not a frame around it: a frame keeps the window at
+            // 820 pt even where the content needs more (a side column open) and cuts its edges off.
+            ZStack {
+                Color.clear.frame(width: 820, height: 520)
+                RootView()
+                    .environment(model)
+            }
         }
         .windowToolbarStyle(.unified(showsTitle: true))
         .defaultSize(width: 1280, height: 820)
