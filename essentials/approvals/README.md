@@ -48,7 +48,10 @@ app hears the result through the contract's events.
 5. A daily schedule at 07:00 asks a step's sources again when an approver
    left the workspace (or escalates when they name nobody), adds
    substitutes whose delegation starts that day, reminds open approvers once per working day from `remindAfter`, and
-   escalates at `escalateAfter` working days (`ctx.calendar.workingDays`).
+   escalates at `escalateAfter` working days (`ctx.calendar.workingDays`). It counts over any gap since its last run
+   (a workspace clock that jumped years ahead, OPEN-255): in pieces of at most 1098 days, the calendar's longest
+   period, and Monday to Friday for years its holiday catalogue does not know; a request it cannot follow keeps no
+   other from the run.
    Approval admins can give an open step to others (`reassignStep`).
 6. The request enters `approved`, `rejected` or `withdrawn`; the contract
    raises the event of that name, which reaches the calling app because the

@@ -692,7 +692,7 @@
     },
     {
       "id": "R14",
-      "text": "From a step’s reminder day on, its open approvers are reminded once per working day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone.",
+      "text": "From a step’s reminder day on, its open approvers are reminded once per working day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone. The working days count over any gap since the last run, however long; days the calendar knows no holidays for count Monday to Friday, and one request that cannot be followed keeps no other from its reminders.",
       "enforcedBy": [
         "requests.lifecycle",
         "requests.plan"
@@ -1180,6 +1180,15 @@
       "given": "no policy, and no app holding HR Core’s contracts",
       "when": "the app asks with a fallback manager step that escalates to a colleague",
       "then": "the step names nobody and goes at once to the colleague, not to the approval admins; an escalation naming a role is refused"
+    },
+    {
+      "id": "S39",
+      "rule": "R14",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a step that started on 1 April 2027 and a calendar that counts at most 1098 days a call and knows holidays up to 2050",
+      "when": "the daily run comes after a few days, after three years, after ten years and after fifty years",
+      "then": "the step's working days are counted exactly each time, years past the catalogue Monday to Friday, and nothing fails; long past its deadline the step escalates"
     }
   ],
   "answers": {},

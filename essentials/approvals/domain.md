@@ -32,7 +32,7 @@ Approvals asks people to approve records of other apps of the workspace and hold
   - Enforced by: request, savePolicy
 - **R13** While a delegation runs, its substitute is asked next to the approver, also when it starts after the request was made; the approver may still decide. People delegate their own approvals, approval admins also those of others; never to themselves, the requester or the subject.
   - Enforced by: saveDelegation, endDelegation
-- **R14** From a step’s reminder day on, its open approvers are reminded once per working day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone.
+- **R14** From a step’s reminder day on, its open approvers are reminded once per working day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone. The working days count over any gap since the last run, however long; days the calendar knows no holidays for count Monday to Friday, and one request that cannot be followed keeps no other from its reminders.
   - Enforced by: requests.lifecycle, requests.plan
 - **R15** Only approval admins (workspace admins and the role Approval admin) set up policies, roles and calling apps. A policy has one to six valid steps, names roles that exist and is the only one for its app and kind; a role a policy names cannot be deleted.
   - Enforced by: savePolicy, deletePolicy, saveRole, deleteRole, allowApp, callingApps
@@ -42,6 +42,10 @@ Approvals asks people to approve records of other apps of the workspace and hold
   - Enforced by: reassignStep
 - **R18** Only members of the workspace are asked. When an approver of the open step is no longer a member, the step asks its sources again, or escalates when they name nobody, so it never hangs.
   - Enforced by: request, decide
+- **R19** Days count in the time zone of whom they belong to, as HR Core names it: a delegation’s in its approver’s, a request’s (the day a step starts, reminders, the deadline) in that of the person it is about; a person’s zone is their employment’s location’s, else its legal entity’s, else the default legal entity’s, and Europe/Berlin only when HR Core names none. Screens show the same day as the server.
+  - Enforced by: saveDelegation, endDelegation, request, dayZones
+- **R20** Each reader reads a request in their language: the calling app gives its words per language (the title, a line's label) and the values typed (the period, dates, numbers), and Approvals writes the dates and numbers as each reader does, on its pages and in its notices; the plain title and label are the fallback. The trail names the calling app by its name.
+  - Enforced by: request
 
 ## Scenarios
 
@@ -254,9 +258,72 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then the manager is asked first, then the lead, each found through their employee’s account; without the employment named the running one is found
 - Covers: request, decide
 
+### S31 (R10) - refused
+
+- Given a policy with an HR role as observers and a request with a confidential salary line
+- When the observer, an admin and a colleague read it
+- Then observer and admin read the request without the salary line, and the colleague does not see the request at all
+- Covers: request
+
+### S32 (R11) - refused
+
+- Given a decided request
+- When a colleague who was never asked reads its trail
+- Then the colleague sees no entry of it, while an approval admin reads every entry
+- Covers: decide
+
+### S33 (R19)
+
+- Given HR Core with a default legal entity in Pago Pago and the member working at a location in Kiritimati, a day ahead of it
+- When the member asks for the day zones and sets a delegation without a first day, then ends it
+- Then the company counts in Pago Pago and the member in Kiritimati; the delegation starts on the member’s today in Kiritimati and, not yet running there, is removed
+- Covers: dayZones, saveDelegation, endDelegation
+
+### S34 (R19)
+
+- Given the same HR Core and a policy asking the manager
+- When the test app asks for an approval about the member
+- Then the step starts on the member’s today in Kiritimati, not on the company’s
+- Covers: request
+
+### S35 (R20)
+
+- Given an app asking with its title in four languages, the period, a date line and a number line with labels, and a confidential comment
+- When the request is kept and read, and the manager, who reads German, is told
+- Then the words and typed values are kept; German readers get the German title with German dates and numbers, other languages theirs or the fallback; the notice is German
+- Covers: request
+
+### S36 (R20) - refused
+
+- Given requests with a word that has no language tag, a period ending before it starts, a date line that is no day and a number line that is no number
+- When the app asks
+- Then each is refused as invalid; a request without them reads as before
+- Covers: request
+
+### S37 (R11)
+
+- Given the trail of a request the app made
+- When it is written in German
+- Then it names the app by its name, or reads 'die App hat angefragt'
+
+### S38 (R5)
+
+- Given no policy, and no app holding HR Core’s contracts
+- When the app asks with a fallback manager step that escalates to a colleague
+- Then the step names nobody and goes at once to the colleague, not to the approval admins; an escalation naming a role is refused
+- Covers: request
+
+### S39 (R14)
+
+- Given a step that started on 1 April 2027 and a calendar that counts at most 1098 days a call and knows holidays up to 2050
+- When the daily run comes after a few days, after three years, after ten years and after fifty years
+- Then the step's working days are counted exactly each time, years past the catalogue Monday to Friday, and nothing fails; long past its deadline the step escalates
+
 ## Shared data
 
 - Holds **approval@1** in requests, for HR Core, Leave, Expenses and On-/offboarding: every app whose records need someone’s approval
 - Asks for **employee@1**: finding the subject’s person record by Openbase account, and an approver’s account from an employee ref
 - Asks for **employment@1**: the manager of the subject’s running employment, or of the employment the request names
 - Asks for **team@1**: the lead, co-lead and deputy lead of the subject’s team
+- Asks for **legal-entity@1**: the time zone of the legal entity of a person’s employment, and the company’s zone (the default legal entity’s), which count the days of delegations, steps, reminders and deadlines where no location names one
+- Asks for **location@1**: the time zone of the location of a person’s employment, which counts that person’s days: a delegation’s days are its approver’s, a request’s those of the person it is about

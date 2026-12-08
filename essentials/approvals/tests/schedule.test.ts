@@ -1,5 +1,8 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { due, plan, type PolicyStep } from '../shared/rules'
+import { workingDaysSince } from '../server/schedule'
+import type { Ctx } from '../server/model'
+import { addDays, due, plan, type PolicyStep } from '../shared/rules'
 import { admin, allowCaller, as, ask, people, person, policy, settle, told, trailOf } from './helpers'
 
 beforeAll(allowCaller)
@@ -43,5 +46,57 @@ describe('reminders and escalation', () => {
     expect((await told('colleague', made.id)).length).toBe(1)
     const done = await as('colleague').action<{ state: string }>('decide', { approval: made.id, decision: 'approve' })
     expect(done.state).toBe('approved')
+  })
+})
+
+describe('after the workspace clock jumped (OPEN-255)', () => {
+  /** The platform's calendar as it answers: at most 1098 days a call, no year past its holiday catalogue; here every 1 January is a holiday. */
+  const LAST_YEAR = 2050
+  const isWorkday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay() % 6 !== 0
+  const exact = (from: string, to: string) => {
+    let n = 0
+    for (let d = from; d <= to; d = addDays(d, 1)) if (isWorkday(d) && (Number(d.slice(0, 4)) > LAST_YEAR || !d.endsWith('-01-01'))) n++
+    return n
+  }
+  const calendar = () => {
+    const calls: { from: string; to: string }[] = []
+    const workingDays = async ({ from, to }: { from: string; to: string }) => {
+      calls.push({ from, to })
+      if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > 1098) throw new OpenBaseError(413, 'limit', 'A period spans at most 1098 days')
+      const late = [Number(from.slice(0, 4)), Number(to.slice(0, 4))].find((y) => y > LAST_YEAR)
+      if (late) throw new OpenBaseError(400, 'invalid', `No public holidays known for PL in ${late}`)
+      return { days: exact(from, to) }
+    }
+    return { ctx: { calendar: { workingDays } } as unknown as Ctx, calls }
+  }
+
+  it('[S39] a step counts its working days over any gap since the last run: days, years and decades jumped at once', async () => {
+    const started = '2027-04-01'
+    const { ctx, calls } = calendar()
+    const cache = new Map<string, number>()
+    // A few days jumped: one call, as before.
+    expect(await workingDaysSince(ctx, started, '2027-04-07', cache)).toBe(exact('2027-04-02', '2027-04-07'))
+    expect(calls).toHaveLength(1)
+    // Three years and more: counted in pieces the calendar takes, exactly.
+    expect(await workingDaysSince(ctx, started, '2030-06-03', cache)).toBe(exact('2027-04-02', '2030-06-03'))
+    expect(await workingDaysSince(ctx, started, '2038-01-04', cache)).toBe(exact('2027-04-02', '2038-01-04'))
+    // Decades, past the holiday catalogue: the years it does not know count Monday to Friday, and nothing fails.
+    expect(await workingDaysSince(ctx, started, '2076-04-01', cache)).toBe(exact('2027-04-02', '2076-04-01'))
+    expect(calls.every((c) => (Date.parse(c.to) - Date.parse(c.from)) / 86_400_000 <= 1098)).toBe(true)
+    // The same step asked again in the same run reads the cache.
+    const before = calls.length
+    expect(await workingDaysSince(ctx, started, '2076-04-01', cache)).toBe(exact('2027-04-02', '2076-04-01'))
+    expect(calls).toHaveLength(before)
+    // Long past its deadline, the step escalates, then reminds once per working day.
+    const planned = plan({ mode: 'any', sources: [], escalation: [], remindAfter: 2, escalateAfter: 5 }, ['a'], ['b'])
+    const elapsed = await workingDaysSince(ctx, started, '2038-01-04', cache)
+    expect(due(planned, elapsed)).toBe('escalate')
+    expect(due({ ...planned, escalated: true, remindedFor: elapsed - 1 }, elapsed)).toBe('remind')
+    expect(await workingDaysSince(ctx, started, started, cache)).toBe(0)
+  })
+
+  it('a failure of the platform itself is not taken for a day without a calendar', async () => {
+    const ctx = { calendar: { workingDays: async () => Promise.reject(new OpenBaseError(503, 'unavailable', 'try again')) } } as unknown as Ctx
+    await expect(workingDaysSince(ctx, '2027-04-01', '2027-04-07', new Map())).rejects.toMatchObject({ status: 503 })
   })
 })

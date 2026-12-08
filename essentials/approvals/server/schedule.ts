@@ -1,19 +1,68 @@
-import { defineTrigger } from '@openbase/app-sdk/server'
+import { defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays, asked, due, namesNobody, substitute, type PlannedStep } from '../shared/rules'
 import { delegationsFor, escalationOf, excluded, planOf, withoutLeavers } from './flow'
 import { nameOf, record, tell, unique, type Ctx, type Request } from './model'
 import { requestToday } from './zones'
 
-/** Working days after the day a step started, up to and with `day`; 0 on the day itself. */
-async function workingDaysSince(ctx: Ctx, started: string, day: string, cache: Map<string, number>): Promise<number> {
-  if (started >= day) return 0
-  const key = `${started}/${day}`
+/** The longest period the platform's calendar counts in one call (days between its first and last day). */
+const CALENDAR_SPAN = 1098
+
+/** Monday to Friday in a period, for days the calendar does not count (no public holidays known for that year). */
+function weekdaysIn(from: string, to: string): number {
+  let n = 0
+  for (const d = new Date(`${from}T12:00:00Z`), end = new Date(`${to}T12:00:00Z`); d <= end; d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() % 6 !== 0) n++
+  return n
+}
+
+/** Working days of a period the calendar takes in one call, or null where it refuses it; a failure of the platform itself goes on. */
+async function calendarCount(ctx: Ctx, from: string, to: string): Promise<number | null> {
+  try {
+    return (await ctx.calendar.workingDays({ from, to })).days
+  } catch (err) {
+    if (!(err instanceof OpenBaseError) || err.status >= 500 || err.status === 401 || err.status === 429) throw err
+    return null
+  }
+}
+
+/**
+ * Working days of one period of at most CALENDAR_SPAN days. Where the calendar refuses it, e.g. a year its holiday
+ * catalogue does not reach yet (a test workspace's clock decades ahead), each year is asked alone, and a year it
+ * still refuses counts Monday to Friday.
+ */
+async function countedIn(ctx: Ctx, from: string, to: string, cache: Map<string, number>): Promise<number> {
+  const key = `${from}/${to}`
   const hit = cache.get(key)
   if (hit !== undefined) return hit
-  const days = (await ctx.calendar.workingDays({ from: addDays(started, 1), to: day })).days
+  let days = await calendarCount(ctx, from, to)
+  if (days === null) {
+    days = 0
+    for (let start = from; start <= to; ) {
+      const yearEnd = `${start.slice(0, 4)}-12-31`
+      const end = yearEnd < to ? yearEnd : to
+      days += (await calendarCount(ctx, start, end)) ?? weekdaysIn(start, end)
+      start = addDays(end, 1)
+    }
+  }
   cache.set(key, days)
   return days
+}
+
+/**
+ * Working days after the day a step started, up to and with `day`; 0 on the day itself. Any gap counts, however
+ * long since the last run (OPEN-255: a workspace clock that jumps years ahead): the calendar counts it in pieces
+ * of at most CALENDAR_SPAN days.
+ */
+export async function workingDaysSince(ctx: Ctx, started: string, day: string, cache: Map<string, number>): Promise<number> {
+  if (started >= day) return 0
+  let total = 0
+  for (let from = addDays(started, 1); from <= day; ) {
+    const end = addDays(from, CALENDAR_SPAN)
+    const to = end < day ? end : day
+    total += await countedIn(ctx, from, to, cache)
+    from = addDays(to, 1)
+  }
+  return total
 }
 
 /** One pending request on its day (`requestToday`): new substitutes, then a reminder or the escalation. */
@@ -72,10 +121,19 @@ export const daily = defineTrigger(
   },
   async (_event, ctx) => {
     const cache = new Map<string, number>()
+    let failed: { count: number; first: unknown } = { count: 0, first: null }
     for (let offset = 0; ; offset += 200) {
       const page = await ctx.db.collection('requests').list({ where: { state: 'pending' }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 200, offset })
-      for (const req of page) await follow(ctx, req, await requestToday(ctx, req), cache)
-      if (page.length < 200) return
+      for (const req of page) {
+        // One request that cannot be followed today no longer keeps the others from their reminders and escalations.
+        try {
+          await follow(ctx, req, await requestToday(ctx, req), cache)
+        } catch (err) {
+          failed = { count: failed.count + 1, first: failed.count ? failed.first : err }
+        }
+      }
+      if (page.length < 200) break
     }
+    if (failed.count) throw new Error(`${failed.count} pending request(s) could not be followed today; the first: ${failed.first instanceof Error ? failed.first.message : String(failed.first)}`.slice(0, 500))
   },
 )
