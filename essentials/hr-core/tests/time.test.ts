@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { carriedLeave, daysAfterChange } from '../shared/hr'
 import { day, hire, hr, unique, week } from './helpers'
 
 type Planned = { date: string; hours: number; scheduled: number; reason: string; holiday?: string; companyDay?: string }
@@ -31,6 +32,35 @@ describe('working time', () => {
       ['2026-01-01', '2026-06-30'],
       ['2026-07-01', null],
     ])
+  })
+
+  it('[S288] a new working time without leave days of HR’s scales the days before to the new days a week; a figure HR gives stays', async () => {
+    const made = await hire({ firstName: 'Dora', lastName: unique('Teilzeit'), startDate: '2024-01-01', location: berlin.id })
+    await hr.action<Entry>('setWorkingTime', { employment: made.id, validFrom: '2024-01-01', ...week(8), leaveEntitlement: 30 })
+    // OPEN-220 (D05): four days a week from 2024 keep 30 days no longer, but 24.
+    const four = await hr.action<Entry>('setWorkingTime', { employment: made.id, validFrom: '2024-06-01', hoursFri: 0 })
+    expect(four).toMatchObject({ daysPerWeek: 4, leaveEntitlement: 24 })
+    const back = await hr.action<Entry>('setWorkingTime', { employment: made.id, validFrom: '2025-01-01', hoursFri: 8 })
+    expect(back).toMatchObject({ daysPerWeek: 5, leaveEntitlement: 30 })
+    // Two and a half days a week on average: three days, then two.
+    const half = await hr.action<Entry>('setWorkingTime', { employment: made.id, validFrom: '2025-06-01', hoursThu: 0, hoursFri: 0, rotation: { 2: { ...week(0), hoursMon: 8, hoursTue: 8 } } })
+    expect(half).toMatchObject({ daysPerWeek: 2.5, leaveEntitlement: 15 })
+    const own = await hr.action<Entry>('setWorkingTime', { employment: made.id, validFrom: '2026-01-01', ...week(8), hoursFri: 0, rotation: null, leaveEntitlement: 28 })
+    expect(own).toMatchObject({ daysPerWeek: 4, leaveEntitlement: 28 })
+    const sameDays = await hr.action<Entry>('setWorkingTime', { employment: made.id, validFrom: '2026-03-01', hoursMon: 6 })
+    expect(sameDays).toMatchObject({ daysPerWeek: 4, leaveEntitlement: 28 })
+  })
+
+  it('[S288] the dialog suggests what HR Core writes: the days before scaled to the new days a week, over the whole pattern', () => {
+    expect(carriedLeave(30, 5, 4)).toBe(24)
+    expect(carriedLeave(30, 5, 2.5)).toBe(15)
+    expect(carriedLeave(26, 5, 3)).toBe(15.6)
+    expect(carriedLeave(null, 5, 4)).toBeNull()
+    expect(carriedLeave(30, 0, 4)).toBe(30)
+    const fiveDays = { ...week(8), daysPerWeek: 5, weeks: 1 }
+    expect(daysAfterChange(fiveDays, { ...week(8), hoursFri: 0 })).toBe(4)
+    // A pattern of five and three days: dropping Friday in week 1 leaves 4 and 3, 3.5 on average.
+    expect(daysAfterChange({ ...week(8), daysPerWeek: 4, weeks: 2 }, { ...week(8), hoursFri: 0 })).toBe(3.5)
   })
 
   it('[S12] a public holiday of the location’s state gives no planned hours; another state works that day', async () => {

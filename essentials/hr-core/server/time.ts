@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { companyDayOn, sameCompanyDay } from '../shared/company-days'
 import { addDays, inEffect } from '../shared/dates'
 import { HOLIDAY_CALENDAR_MAX } from '../shared/holiday-calendar'
-import { DAY_RULES, MAX_WEEKS, sameDayRefusal, WEEKDAYS, WORKING_TIME_KINDS, fteOf, placeEntry, rotationIssues, rotationOf, weekFigures, weekIndex, weekdayField, weeksOf, type PlannedReason, type RotationInput, type WeekHours } from '../shared/hr'
+import { DAY_RULES, MAX_WEEKS, carriedLeave, daysPerWeekOf, sameDayRefusal, WEEKDAYS, WORKING_TIME_KINDS, fteOf, placeEntry, rotationIssues, rotationOf, weekFigures, weekIndex, weekdayField, weeksOf, type PlannedReason, type RotationInput, type WeekHours } from '../shared/hr'
 import { holidayBook } from './holidays'
 import { tellPerson } from './tell'
 import { conflict, forbidden, fullTimeFor, invalid, listAll, notFound, patchOf, requireAnyHr, requireHr, requireHrOf, trimmed, type Ctx, type Rec } from './model'
@@ -110,8 +110,10 @@ export async function writeWorkingTime(ctx: Ctx, e: Rec<'employments'>, template
     ...figures,
     fullTimeHours: fullTime,
     fte: fteOf(figures.weeklyHours, fullTime),
-    leaveEntitlement: input.leaveEntitlement ?? base?.leaveEntitlement ?? null,
+    // Without a figure of HR's: the template's, else the entry's before scaled to the new days a week (OPEN-220).
+    leaveEntitlement: input.leaveEntitlement ?? (template ? (template.leaveEntitlement ?? null) : carriedLeave(previous?.leaveEntitlement, previous ? (previous.daysPerWeek ?? daysPerWeekOf(previous)) : null, figures.daysPerWeek)),
   }
+  const leaveScaled = input.leaveEntitlement === undefined && !template && (previous?.leaveEntitlement ?? null) !== values.leaveEntitlement
   const place = placeEntry(entries, input.validFrom)
   const { results } = await ctx.db.atomic({
     operations: [
@@ -124,7 +126,7 @@ export async function writeWorkingTime(ctx: Ctx, e: Rec<'employments'>, template
     ],
   })
   const entry = results[results.length - 1] as unknown as Rec<'workingTimes'>
-  await noteTermChange(ctx, e, input.leaveEntitlement !== undefined ? ['workingTime', 'leave'] : ['workingTime'], input.validFrom)
+  await noteTermChange(ctx, e, input.leaveEntitlement !== undefined || leaveScaled ? ['workingTime', 'leave'] : ['workingTime'], input.validFrom)
   await replaceWeeks(ctx, 'workingTimeWeeks', { field: 'workingTime', id: entry.id }, rotation)
   if (tell) await tellPerson(ctx, e.employee, 'workingTime', `workingTime:${entry.id}:${entry.version}`)
   return entry

@@ -4921,7 +4921,7 @@
     },
     {
       "id": "R6",
-      "text": "Working time is a dated entry per employment with hours per weekday, its kind and the leave days a year. The planned hours of a day are the hours of that weekday, none before the start or after the exit.",
+      "text": "Working time is a dated entry per employment with hours per weekday, its kind and the leave days a year. The planned hours of a day are the hours of that weekday, none before the start or after the exit. A new working time without leave days of HR's takes the template's, else the days before scaled to the new days a week, rounded like the statutory minimum: 30 days at five days a week are 24 at four. A figure HR gives stays.",
       "enforcedBy": [
         "setWorkingTime",
         "plannedHours"
@@ -6031,6 +6031,16 @@
       "covers": [
         "setWorkingTime",
         "plannedHours"
+      ]
+    },
+    {
+      "id": "S288",
+      "rule": "R6",
+      "given": "Dora works five days a week with 30 leave days a year",
+      "when": "HR drops Fridays, adds them back, sets two and a half days a week on average without leave days, then four days with 28",
+      "then": "She has 24 days at four days a week, 30 at five and 15 at two and a half; the 28 HR gave stay, also when HR later changes only hours",
+      "covers": [
+        "setWorkingTime"
       ]
     },
     {

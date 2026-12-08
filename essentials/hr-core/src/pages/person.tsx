@@ -34,7 +34,8 @@ import { CONTRACT_KINDS, contractKindOf, EXIT_TYPES, PROBATION_OUTCOMES, earlies
 import { plNoticeGiven } from '../../shared/statement'
 import { nationalIdTypesFor, type NationalIdType } from '../../shared/national-ids'
 import { PL_DISABILITY_CLASSES } from '../../shared/disability'
-import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, phoneExample, templatesFor, type EmploymentState, type PlannedReason } from '../../shared/hr'
+import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, carriedLeave, daysAfterChange, daysPerWeekOf, issuesOf, phoneExample, templatesFor, type EmploymentState, type PlannedReason } from '../../shared/hr'
+import { inEffect } from '../../shared/dates'
 import { NACHWG_SINCE, owedHeading } from '../../shared/term-changes'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
@@ -776,7 +777,7 @@ const DAY_KEYS = { hoursMon: 'mon', hoursTue: 'tue', hoursWed: 'wed', hoursThu: 
 
 function WorkingTimeDialog({ open, employment, onClose, propose = false }: { open: boolean; employment: EmploymentView; onClose: () => void; propose?: boolean }) {
   const today = useEmploymentDay(employment)
-  const { t, lang } = useT()
+  const { t, lang, locale } = useT()
   const setTime = useAction(app, 'setWorkingTime')
   const proposeTime = useAction(app, 'proposeWorkingTime')
   const choices = useChoices()
@@ -794,8 +795,17 @@ function WorkingTimeDialog({ open, employment, onClose, propose = false }: { ope
     setLeave('')
   }, [open])
   const number = (v: string | undefined) => (v === undefined || v.trim() === '' ? undefined : Number(v.replace(',', '.')))
+  const given = Object.fromEntries(WEEKDAYS.flatMap((d) => (number(hours[d]) === undefined ? [] : [[d, number(hours[d])]])))
+  // What the server writes when HR leaves the leave days empty and picks no template: the figure before, scaled to the new days a week.
+  const before = validFrom ? inEffect(employment.workingTimes, validFrom) : null
+  const fromDays = before ? (before.daysPerWeek ?? daysPerWeekOf(before)) : 0
+  const toDays = before ? daysAfterChange(before, { ...Object.fromEntries(WEEKDAYS.map((d) => [d, before[d] ?? 0])), ...given }) : 0
+  const scaled = before && !template ? carriedLeave(before.leaveEntitlement, fromDays, toDays) : null
+  const scaledHint =
+    before && scaled !== null && scaled !== before.leaveEntitlement
+      ? t('leaveScaledHint', { from: formatHours(before.leaveEntitlement!, locale), fromDays: formatHours(fromDays, locale), to: formatHours(scaled, locale), toDays: formatHours(toDays, locale) })
+      : undefined
   async function submit() {
-    const given = Object.fromEntries(WEEKDAYS.flatMap((d) => (number(hours[d]) === undefined ? [] : [[d, number(hours[d])]])))
     const ok = propose
       ? await attemptChange(() => proposeTime.run({ employment: employment.id, validFrom, ...(template ? { template } : {}), ...(kind ? { kind: kind as (typeof WORKING_TIME_KINDS)[number] } : {}), ...given, language: lang }), t('proposal_sent'))
       : await attempt(() =>
@@ -832,7 +842,18 @@ function WorkingTimeDialog({ open, employment, onClose, propose = false }: { ope
           {WEEKDAYS.map((d) => (
             <TextField key={d} label={t(DAY_KEYS[d])} type="number" min="0" max="24" step="0.25" suffix="h" value={hours[d] ?? ''} placeholder={t('keepAsIs')} onChange={(v) => setHours((h) => ({ ...h, [d]: v }))} />
           ))}
-          {propose ? null : <TextField label={t('leaveEntitlement')} type="number" min="0" max="366" value={leave} placeholder={t('keepAsIs')} onChange={setLeave} />}
+          {propose ? null : (
+            <TextField
+              label={t('leaveEntitlement')}
+              type="number"
+              min="0"
+              max="366"
+              value={leave}
+              placeholder={scaledHint ? formatHours(scaled!, locale) : t('keepAsIs')}
+              {...(scaledHint ? { description: scaledHint } : {})}
+              onChange={setLeave}
+            />
+          )}
         </Stack>
       </Form>
     </Dialog>

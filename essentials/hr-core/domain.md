@@ -16,7 +16,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, updateEmployment, endEmployment
 - **R5** Team, manager, location, job title and cost centre are dated entries. The employment shows the entry valid today; a future entry takes effect on its day; an entry from the same date corrects the earlier one; nobody is their own manager. Each day counts in the time zone of the person's work location, else of their legal entity's main location, else of the default legal entity's (OPEN-209); an hourly check applies a day that turns at another hour than the daily run.
   - Enforced by: assign
-- **R6** Working time is a dated entry per employment with hours per weekday, its kind and the leave days a year. The planned hours of a day are the hours of that weekday, none before the start or after the exit.
+- **R6** Working time is a dated entry per employment with hours per weekday, its kind and the leave days a year. The planned hours of a day are the hours of that weekday, none before the start or after the exit. A new working time without leave days of HR's takes the template's, else the days before scaled to the new days a week, rounded like the statutory minimum: 30 days at five days a week are 24 at four. A figure HR gives stays.
   - Enforced by: setWorkingTime, plannedHours
 - **R7** Company days change a day for one location or all: a share of 0 closes it, 0.5 is a half day such as 24 December, 1 a normal working day, also on a public holiday that does not apply at the location. A company day wins over a public holiday; one per date and locations. For a legal entity in Poland that employs someone, HR of the whole company and the HR teams covering it are told once, from two months ahead, of each public holiday on a Saturday: everyone is owed another day off in the same settlement period (art. 130 § 2 KP), which HR sets as a company day.
   - Enforced by: saveCompanyDay, plannedHours
@@ -287,6 +287,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR asks for her planned hours on a Tuesday and a Saturday, then raises Mondays to eight hours from July
 - Then four and none, and from July eight on Mondays; the earlier entry ends the day before
 - Covers: setWorkingTime, plannedHours
+
+### S288 (R6)
+
+- Given Dora works five days a week with 30 leave days a year
+- When HR drops Fridays, adds them back, sets two and a half days a week on average without leave days, then four days with 28
+- Then She has 24 days at four days a week, 30 at five and 15 at two and a half; the 28 HR gave stay, also when HR later changes only hours
+- Covers: setWorkingTime
 
 ### S12 (R16)
 

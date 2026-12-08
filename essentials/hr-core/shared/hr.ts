@@ -101,6 +101,28 @@ export function daysPerWeekOf(h: Partial<Record<WeekdayField, number | null>>): 
   return WEEKDAYS.filter((d) => (h[d] ?? 0) > 0).length
 }
 
+/**
+ * Leave days carried over to a working time with other days a week: leave in
+ * days follows the days worked (§ 3 BUrlG, BAG), so 30 days at five days a
+ * week are 24 at four. Rounded to two decimals like the statutory minimum
+ * (OPEN-220, Max to confirm). Without days before nothing is scaled.
+ */
+export function carriedLeave(leave: number | null | undefined, fromDays: number | null | undefined, toDays: number): number | null {
+  if (leave === null || leave === undefined) return null
+  if (!fromDays || fromDays <= 0) return leave
+  return Math.round(((leave * toDays) / fromDays) * 100) / 100
+}
+
+/**
+ * Days a week after a change of the first week's hours, with the weeks of the
+ * pattern after it kept: the average over all weeks, as `weekFigures` counts it.
+ */
+export function daysAfterChange(before: Partial<Record<WeekdayField, number | null>> & { daysPerWeek?: number | null; weeks?: number | null }, first: Partial<Record<WeekdayField, number | null>>): number {
+  const weeks = Math.max(1, before.weeks ?? 1)
+  const later = (before.daysPerWeek ?? daysPerWeekOf(before)) * weeks - daysPerWeekOf(before)
+  return Math.round(((daysPerWeekOf(first) + later) / weeks) * 100) / 100
+}
+
 /** Phone numbers as people type them, in international format: a leading +, then digits with spaces, dashes, dots or brackets. */
 /** A made-up work phone in the format of a country, shown as an example in empty fields (OPEN-229); none for a country not listed. */
 const PHONE_EXAMPLES: Record<string, string> = {
