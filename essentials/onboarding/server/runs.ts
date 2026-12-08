@@ -135,6 +135,25 @@ export async function refreshRun(ctx: Ctx, runId: string): Promise<RunRec | null
   }
 }
 
+/**
+ * The open runs with all their steps, read in a few calls (50 runs per list) rather than one per run: the night
+ * goes through every open run of the workspace, and a call per run outlasts its time.
+ */
+export async function openRunsWithSteps(ctx: Ctx): Promise<{ run: RunRec; steps: StepRec[] }[]> {
+  const runs = await listAll(ctx, 'runs', { state: 'open' })
+  const byRun = new Map<string, StepRec[]>(runs.map((r) => [r.id, []]))
+  for (let i = 0; i < runs.length; i += 50) {
+    for (const s of await listAll(ctx, 'steps', { run: { in: runs.slice(i, i + 50).map((r) => r.id) } })) byRun.get(s.run)?.push(s)
+  }
+  return runs.map((run) => ({ run, steps: (byRun.get(run.id) ?? []).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)) }))
+}
+
+/** Whether the counts kept on a run are no longer those of its steps on `day`, or every step is finished: then `refreshRun` writes or closes. */
+export function countsChanged(run: RunRec, steps: StepRec[], day: string): boolean {
+  const p = progress(steps.map(toRunStep), day)
+  return run.total !== p.total || run.finished !== p.done + p.skipped || run.late !== p.late || (p.total > 0 && p.open === 0)
+}
+
 /** Does `work` again on a version conflict, up to three times: triggers of one run (steps done at once) may meet. */
 export async function again<T>(work: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {

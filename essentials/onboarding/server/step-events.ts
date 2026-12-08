@@ -1,8 +1,8 @@
 import { defineAction } from '@openbase/app-sdk/server'
-import { f } from '@openbase/app-sdk'
+import { f, OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { listAll, notFound, requireHr, type Ctx, type Rec } from './model'
-import { again, type StepRec } from './runs'
+import { again, openRunsWithSteps, type RunRec, type StepRec } from './runs'
 import { runDay } from './zones'
 
 type Held = Rec<'stepEvents'>
@@ -46,11 +46,68 @@ export async function syncStepEvent(ctx: Ctx, step: StepRec, readers?: string[])
   })
 }
 
-/** The night: steps whose due day passed become overdue for other apps; HR's grants reach every record. */
-export async function syncStepEvents(ctx: Ctx): Promise<void> {
+/** At most this many writes go in one atomic call (sdk.md: `ctx.db.atomic`, 100 operations). */
+export const BATCH = 100
+
+/** `items` in slices of at most `size`, in order. */
+export const batches = <T>(items: readonly T[], size = BATCH): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
+
+/**
+ * Writes the same change to many held records, a hundred per call: a workspace holds a record per run step, often
+ * thousands, and one call per record outlasts an action's time. A record another write moved meanwhile is read
+ * again and written if it still differs.
+ */
+async function updateHeld(ctx: Ctx, rows: Held[], patch: (row: Held) => Record<string, unknown> | null): Promise<void> {
+  const todo = rows.map((r) => ({ row: r, change: patch(r) })).filter((x): x is { row: Held; change: Record<string, unknown> } => x.change !== null)
+  for (const slice of batches(todo)) {
+    let chunk = slice
+    for (let attempt = 0; chunk.length; attempt++) {
+      try {
+        await ctx.db.atomic({ operations: chunk.map(({ row, change }) => ({ op: 'update' as const, collection: 'stepEvents', id: row.id, patch: change, expectedVersion: row.version })) })
+        break
+      } catch (err) {
+        if (!(err instanceof OpenBaseError && err.status === 409) || attempt >= 2) throw err
+        const fresh = await Promise.all(chunk.map(({ row }) => ctx.db.collection('stepEvents').get(row.id)))
+        chunk = fresh.flatMap((r) => {
+          const change = r ? patch(r) : null
+          return r && change ? [{ row: r, change }] : []
+        })
+      }
+    }
+  }
+}
+
+/**
+ * The night: steps whose due day passed become overdue for other apps; HR's grants reach every record. The open
+ * runs, their steps and the held records are read once, and only records that differ are written.
+ */
+export async function syncStepEvents(ctx: Ctx, night?: { run: RunRec; steps: StepRec[] }[]): Promise<void> {
   const readers = await readersNow(ctx)
-  const open = new Set((await listAll(ctx, 'runs', { state: 'open' })).map((r) => r.id))
-  for (const step of await listAll(ctx, 'steps', { state: 'open' })) if (open.has(step.run)) await syncStepEvent(ctx, step, readers)
+  const open = night ?? (await openRunsWithSteps(ctx))
+  const held = new Map((await listAll(ctx, 'stepEvents', {})).map((h) => [h.source, h]))
+  type Next = { employee: string; employment: string; key: string; step: string | null; kind: Held['kind']; legal: string | null; due: string | null; people: string[]; readers: string[] }
+  const fields: { row: Held; next: Next }[] = []
+  for (const { run, steps } of open) {
+    const day = await runDay(ctx, run)
+    for (const step of steps) {
+      if (step.state !== 'open') continue
+      const had = held.get(step.id)
+      // A missing record, or a state that moves (by transitions, so readers hear it; at night mostly "overdue", a
+      // few records), goes through the record's own sync.
+      if (!had || (ROUTE[had.state]?.[stateOf(step, day)] ?? []).length) {
+        await syncStepEvent(ctx, step, readers)
+        continue
+      }
+      const next: Next = { employee: run.employee, employment: run.employment, key: step.key, step: step.step ?? null, kind: step.kind as Held['kind'], legal: step.legal ?? null, due: step.due ?? null, people: step.people ?? [], readers }
+      const differs = (['employee', 'employment', 'key', 'step', 'kind', 'legal', 'due'] as const).some((k) => (had[k] ?? null) !== (next[k] ?? null)) || !same(had.people, next.people) || !same(had.readers, readers)
+      if (differs) fields.push({ row: had, next })
+    }
+  }
+  const byId = new Map(fields.map((f) => [f.row.id, f.next]))
+  await updateHeld(ctx, fields.map((f) => f.row), (row) => {
+    const next = byId.get(row.id)
+    return next && (!same(row.readers, next.readers) || !same(row.people, next.people) || (['employee', 'employment', 'key', 'step', 'kind', 'legal', 'due'] as const).some((k) => (row[k] ?? null) !== (next[k] ?? null))) ? next : null
+  })
 }
 
 /** A step went for good (O20): its held record goes too. */
@@ -81,13 +138,7 @@ export const allowStepReader = defineAction(
     const stepReaders = input.allowed ? [...new Set([...now, input.app])] : now.filter((a) => a !== input.app)
     const saved = row ? await rows.update(row.id, { stepReaders }, { expectedVersion: row.version }) : await rows.insert({ stepReaders })
     const readers = [...(saved.stepReaders ?? [])].sort()
-    for (const held of await listAll(ctx, 'stepEvents', {})) {
-      if (same(held.readers, readers)) continue
-      await again(async () => {
-        const fresh = await ctx.db.collection('stepEvents').get(held.id)
-        if (fresh) await ctx.db.collection('stepEvents').update(fresh.id, { readers }, { expectedVersion: fresh.version })
-      })
-    }
+    await updateHeld(ctx, await listAll(ctx, 'stepEvents', {}), (held) => (same(held.readers, readers) ? null : { readers }))
     return { apps: readers }
   },
 )

@@ -2518,6 +2518,17 @@
       "given": "a German run and HR Leave refusing the days because the person has no account, then HR Leave taking nothing",
       "when": "HR sends the previous employer's days by hand and completes the leave certificate step",
       "then": "the send is refused with the reason 'no account' and Leave's own words; the step is done with its days and says the days did not go; without HR Leave's answer the reason is 'unavailable'"
+    },
+    {
+      "id": "S85",
+      "rule": "R42",
+      "covers": [
+        "allowStepReader"
+      ],
+      "expect": "allowed",
+      "given": "a run with a late step and one due later",
+      "when": "HR lets an app read the steps, the night runs, and HR takes it back",
+      "then": "every held step names the app, the night keeps that and marks the late one overdue, and taking it back reaches every one; the writes go a hundred at a time"
     }
   ],
   "answers": {},

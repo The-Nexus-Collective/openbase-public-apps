@@ -57,9 +57,10 @@ export function detailFields(item: Item): string[] {
  * A detail item is answered once HR Core holds every personal detail it names (O4): Onboarding asks HR Core which are
  * still empty, never their values. A step whose required items are then all answered is done.
  */
-export async function followDetails(ctx: Ctx, run: Pick<RunRec, 'id' | 'employment' | 'state'>): Promise<void> {
+export async function followDetails(ctx: Ctx, run: Pick<RunRec, 'id' | 'employment' | 'state'>, steps?: StepRec[]): Promise<void> {
   if (run.state !== 'open') return
-  for (const step of await listAll(ctx, 'steps', { run: run.id, state: 'open' })) {
+  for (const step of steps ?? (await listAll(ctx, 'steps', { run: run.id, state: 'open' }))) {
+    if (step.state !== 'open') continue
     const items = (step.items ?? []) as Item[]
     const waiting = items.filter((i) => i.type === 'detail' && detailFields(i).length && (step.answers as Answers | null)?.[i.key] !== true)
     if (!waiting.length) continue

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TEST_APPS } from '@openbase/app-sdk/testing'
+import { batches } from '../server/step-events'
 import { all, as, day, hr, hrCore, settle, unique } from './helpers'
 
 type Held = { source: string; state: string; key: string; due: string | null; people: string[]; readers?: string[]; employment: string }
@@ -64,5 +65,24 @@ describe('steps for other apps (onboarding-step@1, O21)', () => {
     await core.employees.raise('erased', core.newHires[0]!)
     await settle()
     expect(await held('later')).toBeUndefined()
+  })
+
+  it('[S85] HR naming an app reaches every held step; the night keeps it and marks late steps overdue; taking it back reaches every one', async () => {
+    const { held } = await stepsRun()
+    await hr.action('allowStepReader', { app: TEST_APPS.caller.id, allowed: true })
+    await hr.triggers.fire('daily')
+    await settle()
+    expect(await held('late')).toMatchObject({ state: 'overdue', readers: [TEST_APPS.caller.id] })
+    expect(await held('later')).toMatchObject({ state: 'assigned', readers: [TEST_APPS.caller.id] })
+    await hr.action('allowStepReader', { app: TEST_APPS.caller.id, allowed: false })
+    expect((await held('late'))?.readers ?? []).toEqual([])
+  })
+
+  it('writes held steps a hundred at a time, in order, none left out', () => {
+    const rows = Array.from({ length: 250 }, (_, i) => i)
+    const slices = batches(rows)
+    expect(slices.map((b) => b.length)).toEqual([100, 100, 50])
+    expect(slices.flat()).toEqual(rows)
+    expect(batches([])).toEqual([])
   })
 })

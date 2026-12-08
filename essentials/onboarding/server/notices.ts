@@ -7,7 +7,7 @@ import { followDetails } from './extras'
 import { syncStepEvents } from './step-events'
 import { guestAddressOf } from './guest-address'
 import { listAll, type Ctx } from './model'
-import { again, hrPeople, peopleOf, refreshRun, toRunStep, type RunRec, type StepRec } from './runs'
+import { again, countsChanged, hrPeople, openRunsWithSteps, peopleOf, refreshRun, toRunStep, type RunRec, type StepRec } from './runs'
 import { companyDay, runDay } from './zones'
 
 type Lang = (typeof LOCALES)[number]
@@ -134,13 +134,14 @@ export const mailTimer = defineTrigger(app, { on: { timer: true }, as: 'app', de
  * counts of open runs. Legal steps are reminded until they are done. Each run
  * counts on its person's day.
  */
-export async function remindAll(ctx: Ctx): Promise<number> {
-  const runs = await listAll(ctx, 'runs', { state: 'open' })
+export async function remindAll(ctx: Ctx, night?: { run: RunRec; steps: StepRec[] }[]): Promise<number> {
   let sent = 0
-  for (const run of runs) {
+  for (const { run, steps } of night ?? (await openRunsWithSteps(ctx))) {
     const day = await runDay(ctx, run)
     const reminders = (run.reminders ?? undefined) as Reminders | undefined
-    for (const step of await listAll(ctx, 'steps', { run: run.id, state: 'open' })) {
+    let reminded = false
+    for (const step of steps) {
+      if (step.state !== 'open') continue
       const s = toRunStep(step)
       const kind = reminderDue(s, day, step.remindedOn ?? null, reminders)
       if (!kind || !step.due) continue
@@ -156,9 +157,11 @@ export async function remindAll(ctx: Ctx): Promise<number> {
       })
       if (run.guest && run.person && (step.people ?? []).includes(run.person)) await mailGuestReminder(ctx, run, step, kind, due, day)
       await ctx.db.collection('steps').update(step.id, { remindedOn: day }, { expectedVersion: step.version })
+      reminded = true
       sent++
     }
-    await refreshRun(ctx, run.id)
+    // Only a run whose counts moved (a step became late overnight) is written again.
+    if (reminded || countsChanged(run, steps, day)) await refreshRun(ctx, run.id)
   }
   return sent
 }
@@ -177,10 +180,12 @@ async function mailGuestReminder(ctx: Ctx, run: RunRec, step: StepRec, kind: 'be
 }
 
 export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'Reminds people of steps due soon or overdue and removes exports older than a day' }, async (_event, ctx) => {
-  await remindAll(ctx)
+  // The open runs and their steps are read once for the whole night: a call per run outlasts the trigger's time.
+  const night = await openRunsWithSteps(ctx)
+  await remindAll(ctx, night)
   // HR Core raises no event for every personal detail: the night asks again for detail items still waiting.
-  for (const run of await listAll(ctx, 'runs', { state: 'open' })) await followDetails(ctx, run)
-  await syncStepEvents(ctx)
+  for (const { run, steps } of night) await followDetails(ctx, run, steps)
+  await syncStepEvents(ctx, await openRunsWithSteps(ctx))
   await dropExports(ctx)
 })
 
