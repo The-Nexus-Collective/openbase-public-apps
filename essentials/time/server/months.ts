@@ -10,7 +10,7 @@ import { balanceOf, bySupplement, normsOf, openOvertime, type Norms, type ShownF
 import { owedOf } from './days'
 import { settingsFor, settingsRows } from './entries'
 import { absentOf, contextOf, planOf, polishRetentionOf, retentionWith } from './facts'
-import { conflict, hrTeamFor, invalid, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
+import { conflict, hrTeamFor, invalid, lostRace, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { trustBased } from './weeks'
 import { zonesOf } from './zones'
 
@@ -49,7 +49,14 @@ export async function ensureMonth(ctx: Ctx, person: string, employment: string |
   const key = monthKey(person, employment, day.slice(0, 7))
   const [had] = await ctx.db.collection('months').list({ where: { key }, limit: 1 })
   if (had) return had
-  return ctx.db.collection('months').insert({ key, person, employment, legalEntity, month: day.slice(0, 7), state: 'open', hrTeam: await hrTeamFor(ctx, legalEntity) })
+  try {
+    return await ctx.db.collection('months').insert({ key, person, employment, legalEntity, month: day.slice(0, 7), state: 'open', hrTeam: await hrTeamFor(ctx, legalEntity) })
+  } catch (e) {
+    // Another day of the same month made it a moment ago.
+    const [made] = lostRace(e) ? await ctx.db.collection('months').list({ where: { key }, limit: 1 }) : []
+    if (made) return made
+    throw e
+  }
 }
 
 /** Whether a workday lies in a closed month: then nobody changes it until HR reopens it (T3, T14). */
@@ -293,24 +300,28 @@ export const exportMonth = defineAction(
  * In Poland HR Core's `polishRetention` decides: its 50 years count as HR's
  * flag `records-50-years`, which still forces 50 where HR set it, and nothing
  * goes before HR Core's first day of destruction (PL32, OP34). Without
- * country rules nothing is deleted. The account's bookings are a journal and
- * stay.
+ * country rules nothing is deleted. A closed month's totals follow its last
+ * day. The account's bookings are a journal and stay.
  */
-export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries and workdays past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
-  const old = await ctx.db.collection('entries').list({ where: { workday: { lt: addDays(today((await zonesOf(ctx)).company), -365 * 2) } }, orderBy: { field: 'workday', direction: 'asc' }, limit: 200 })
-  if (!old.length) return
+export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries, workdays and closed months past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
+  const cutoff = addDays(today((await zonesOf(ctx)).company), -365 * 2)
   const holds = await ctx.db.collection('holds').list({ limit: 500 })
   const contexts = new Map<string, { keep: (record: string, date: string) => string | null; now: string }>()
-  for (const e of old) {
-    const key = `${e.person}:${e.employment ?? '-'}`
+  /** Whether a person's record of a day is past the country's retention, while HR holds none of their records. */
+  const due = async (person: string, employment: string | null, legalEntity: string | null, record: string, date: string): Promise<boolean> => {
+    const key = `${person}:${employment ?? '-'}`
     if (!contexts.has(key)) {
-      const c = await contextOf(ctx, reader(ctx), e.person, e.employment ?? null, e.legalEntity ?? null)
-      contexts.set(key, { keep: retentionWith(c.pack, c.facts, c.facts.exit ? await polishRetentionOf(ctx, e.employment ?? null) : null), now: today(c.zone) })
+      const c = await contextOf(ctx, reader(ctx), person, employment, legalEntity)
+      contexts.set(key, { keep: retentionWith(c.pack, c.facts, c.facts.exit ? await polishRetentionOf(ctx, employment) : null), now: today(c.zone) })
     }
     const { keep: keepOf, now } = contexts.get(key)!
-    if (holds.some((h) => h.person === e.person && (!h.until || h.until >= now))) continue
-    const keep = keepOf('entry', e.workday)
-    if (!keep || keep >= now) continue
+    if (holds.some((h) => h.person === person && (!h.until || h.until >= now))) return false
+    const keep = keepOf(record, date)
+    return Boolean(keep && keep < now)
+  }
+  const old = await ctx.db.collection('entries').list({ where: { workday: { lt: cutoff } }, orderBy: { field: 'workday', direction: 'asc' }, limit: 200 })
+  for (const e of old) {
+    if (!(await due(e.person, e.employment ?? null, e.legalEntity ?? null, 'entry', e.workday))) continue
     try {
       await ctx.db.collection('entries').delete(e.id)
       await ctx.db.collection('entries').purge(e.id)
@@ -322,6 +333,18 @@ export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:0
       await ctx.db.collection('days').delete(d.id)
       await ctx.db.collection('days').purge(d.id)
     }
+  }
+  // A closed month's totals are working-time records of its days: they go when its last day's records go (T17, PQ8),
+  // with its record for payroll. Payroll data keeps the payroll documents it made from them under its own rules.
+  const months = await ctx.db.collection('months').list({ where: { month: { lt: cutoff.slice(0, 7) }, state: 'closed' }, orderBy: { field: 'month', direction: 'asc' }, limit: 200 })
+  for (const m of months) {
+    if (!(await due(m.person, m.employment ?? null, m.legalEntity ?? null, 'month', lastOfMonth(`${m.month}-01`)))) continue
+    for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: m.key }, limit: 2 })) {
+      await ctx.db.collection('payrollMonths').delete(p.id)
+      await ctx.db.collection('payrollMonths').purge(p.id)
+    }
+    await ctx.db.collection('months').delete(m.id)
+    await ctx.db.collection('months').purge(m.id)
   }
 })
 

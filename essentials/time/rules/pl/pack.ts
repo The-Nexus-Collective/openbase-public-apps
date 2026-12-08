@@ -53,6 +53,9 @@ const RULES = [
   'pl.PL39.reduced-norm',
   'pl.PL39.no-overtime',
   'pl.PL39.no-night',
+  'pl.PL39.pregnant-overtime',
+  'pl.PL39.pregnant-night',
+  'pl.PL39.youth-overtime',
 ] as const
 type Rule = (typeof RULES)[number]
 
@@ -220,11 +223,18 @@ function limits({ facts, days, plan, span }: Parameters<TimePack['limits']>[0]):
       if (workIn(d.parts, dailyWindow(addDays(on, -1), from, to)) + workIn(d.parts, dailyWindow(on, from, to)) > 0) out.push(finding('pl.PL39.youth-night', on, {}, 'hr'))
     }
     if (flagged(facts.flags, 'reduced-daily-norm', on) && worked > dailyNorm(facts, on)) out.push(finding('pl.PL39.reduced-norm', on, { hours: hours(d.workedMinutes), limit: dailyNorm(facts, on) }, 'hr'))
-    // Pregnant workers, and parents of a child under 8 who did not consent, do no overtime and no night work (art. 178, 178¹).
-    const protectedPerson = youth || flagged(facts.flags, 'pregnant', on) || flagged(facts.flags, 'parent-no-consent', on)
-    if (protectedPerson) {
-      if (worked > dailyNorm(facts, on) || (planOf.get(on)?.hours === 0 && worked > 0 && !isSunday(on))) out.push(finding('pl.PL39.no-overtime', on, {}, 'hr'))
-      if (nightMinutes(facts, d.parts, on) > 0) out.push(finding('pl.PL39.no-night', on, {}, 'hr'))
+    // Pregnant workers never work overtime or at night (art. 178 § 1), young workers never overtime (art. 203 § 1; their night is youth-night),
+    // parents of a child under 8 only with their consent (art. 178 § 2).
+    const overtime = worked > dailyNorm(facts, on) || (planOf.get(on)?.hours === 0 && worked > 0 && !isSunday(on))
+    const night = nightMinutes(facts, d.parts, on) > 0
+    if (flagged(facts.flags, 'pregnant', on)) {
+      if (overtime) out.push(finding('pl.PL39.pregnant-overtime', on, {}, 'hr'))
+      if (night) out.push(finding('pl.PL39.pregnant-night', on, {}, 'hr'))
+    } else if (youth) {
+      if (overtime) out.push(finding('pl.PL39.youth-overtime', on, {}, 'hr'))
+    } else if (flagged(facts.flags, 'parent-no-consent', on)) {
+      if (overtime) out.push(finding('pl.PL39.no-overtime', on, {}, 'hr'))
+      if (night) out.push(finding('pl.PL39.no-night', on, {}, 'hr'))
     }
   }
   return out

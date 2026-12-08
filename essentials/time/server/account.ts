@@ -32,12 +32,12 @@ function standing(rows: readonly Booking[]): Booking[] {
  * counted or not, and the hours covered by the salary.
  */
 export async function openOvertime(ctx: Ctx, c: Context, person: string, employment: string, from: string, to: string, usedBefore = 0): Promise<Open> {
-  if (from > to) return { hours: 0, lines: [], findings: [] }
+  if (from > to) return { hours: 0, lines: [], findings: [], cap: null }
   const start = from < addDays(to, -365) ? addDays(to, -365) : from
   const rows = (await ctx.db.collection('entries').list({ where: { person, workday: { gte: start, lte: to }, state: 'confirmed' }, orderBy: { field: 'start', direction: 'asc' }, limit: 500 })).filter((e) => e.employment === employment)
   const planned = await planOf(ctx, employment, start, to)
   // Without target hours from HR Core there is no overtime to count: nothing is invented.
-  if (!planned) return { hours: 0, lines: [], findings: [] }
+  if (!planned) return { hours: 0, lines: [], findings: [], cap: null }
   const plan: PlannedDay[] = planned.filter((p) => !trustBased(c, p.date))
   const absent = await absentOf(ctx, employment, start, to)
   const entries: Entry[] = rows.map((e) => ({ id: e.id, start: localTime(e.start, e.timeZone), end: localTime(e.end, e.timeZone), breakMinutes: e.breakMinutes ?? 0 }))
@@ -45,6 +45,8 @@ export async function openOvertime(ctx: Ctx, c: Context, person: string, employm
   const lines: OvertimeLine[] = []
   const findings: Finding[] = []
   const used = new Map<number, number>([[Number(start.slice(0, 4)), usedBefore]])
+  // The last span ends on `to`: its cap is the year of `to` so far.
+  let cap: YearCap | null = null
   for (let at = start; at <= to; ) {
     const period = c.pack.period({ facts: c.facts, on: at }) ?? { from: firstOfMonth(at), to: addDays(firstOfMonth(addDays(firstOfMonth(at), 32)), -1) }
     const span = { from: at, to: period.to < to ? period.to : to }
@@ -54,6 +56,7 @@ export async function openOvertime(ctx: Ctx, c: Context, person: string, employm
     lines.push(...mine)
     used.set(year, (used.get(year) ?? 0) + mine.reduce((t, l) => t + Math.max(0, l.hours), 0))
     findings.push(...result.findings)
+    cap = result.cap ? { used: result.cap.used, limit: result.cap.limit, year: result.cap.year } : null
     at = addDays(span.to, 1)
   }
   // Counting per week (T11): a running account's daily differences become one line per week, on its last day in the span.
@@ -63,10 +66,13 @@ export async function openOvertime(ctx: Ctx, c: Context, person: string, employm
   const perMonth = new Map<string, Settings>()
   for (const m of months) perMonth.set(m, await settingsFor(ctx, person, c.facts.legalEntity || null, `${m}-01`))
   const hours = creditedHours(lines, (month) => perMonth.get(month)!)
-  return { hours, lines, findings }
+  return { hours, lines, findings, cap }
 }
 
-export type Open = { hours: number; lines: OvertimeLine[]; findings: Finding[] }
+/** The overtime counted against a yearly cap the country sets (Poland 150 hours, art. 151 § 3 KP): used so far in `year`. */
+export type YearCap = { used: number; limit: number; year: number }
+
+export type Open = { hours: number; lines: OvertimeLine[]; findings: Finding[]; cap: YearCap | null }
 
 export type Norms = { month: number; period: { from: string; to: string; norm: number; worked: number } }
 
@@ -100,7 +106,7 @@ export function bySupplement(lines: readonly OvertimeLine[]): Record<string, num
 
 export type ShownFinding = { rule: string; severity: 'info' | 'warning'; to: Finding['to']; on: string | null; data: Record<string, string | number> }
 
-export type Balance = { hours: number; booked: number; open: number; floor: number; upperCap: number | null; since: string; findings: ShownFinding[]; account: boolean; upcoming: number }
+export type Balance = { hours: number; booked: number; open: number; floor: number; upperCap: number | null; since: string; findings: ShownFinding[]; account: boolean; upcoming: number; yearCap: YearCap | null }
 
 /**
  * The oldest day of the hours above zero that are still on the account,
@@ -134,7 +140,7 @@ export async function balanceOf(ctx: Ctx, person: string, employment: string, on
   const open = await openOvertime(ctx, c, person, employment, since, on, usedBefore)
   const s = await settingsFor(ctx, person, c.facts.legalEntity || null, on)
   // Without an overtime account (the policy says so, e.g. for the hourly paid) nothing is counted or warned.
-  if (!s.account) return { hours: 0, booked: 0, open: 0, floor: 0, upperCap: null, since, findings: [], account: false, upcoming: 0 }
+  if (!s.account) return { hours: 0, booked: 0, open: 0, floor: 0, upperCap: null, since, findings: [], account: false, upcoming: 0, yearCap: null }
   const hours = round(booked + open.hours)
   const findings: ShownFinding[] = open.findings.map((f) => ({ rule: f.rule, severity: f.severity, to: f.to, on: f.on ?? null, data: { ...f.data } }))
   if (s.upperCap !== null && hours > s.upperCap) findings.push({ rule: 'time.balance-above-cap', severity: 'warning', to: 'manager', on, data: { hours, limit: s.upperCap } })
@@ -147,7 +153,9 @@ export async function balanceOf(ctx: Ctx, person: string, employment: string, on
   }
   // Time off drawn for later days already counts in the balance; shown apart, the person sees what is promised (§11).
   const upcoming = round(rows.filter((r) => r.kind === 'time-off' && r.date > on).reduce((t, r) => t - r.hours, 0))
-  return { hours, booked: round(booked), open: open.hours, floor: s.lowerCap, upperCap: s.upperCap, since, findings, account: true, upcoming }
+  // A yearly cap shows from the first hour, not only once it is passed (PL36).
+  const yearCap = open.cap && open.cap.year === Number(on.slice(0, 4)) ? { ...open.cap, used: round(open.cap.used) } : null
+  return { hours, booked: round(booked), open: open.hours, floor: s.lowerCap, upperCap: s.upperCap, since, findings, account: true, upcoming, yearCap }
 }
 
 /** How many months account hours may stay for this employment, when its pack says so for a flag it carries. */

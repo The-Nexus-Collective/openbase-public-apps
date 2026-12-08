@@ -30,13 +30,13 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: clocks.access, clockIn, saveSettings
 - **R12** A person sees their running employments in HR Core with the legal entity, so the clock asks which one only when there are several.
   - Enforced by: myEmployments
-- **R13** Time computes every workday with the country rules of the employment's legal entity, as the app: worked and break minutes, limits and missing breaks as warnings that never block saving (T9), and the hours per premium window (T16). A legal entity in a country without rules gets none, and HR sees it.
+- **R13** Time computes every workday with the country rules of the employment's legal entity, as the app: worked and break minutes, limits and missing breaks as warnings that never block saving (T9), and the hours per premium window (T16). A legal entity in a country without rules gets none, and HR sees it. Entries saved at the same moment (an import, a seed, several clocks) are computed again until their days agree; none is lost and no run fails.
   - Enforced by: days.access, saveEntry
 - **R14** In Germany a missing break warns and asks for a reason, unless the legal entity turned on automatic deduction: then the system adds it, marked, and the person may correct the entry (T8). In Poland the statutory breaks are paid and never deducted; only an unpaid break the work regulations set is (PQ11).
   - Enforced by: saveSettings, days.deductedMinutes
 - **R15** HR sets dated flags of the kinds the country rules read (T7), never the reason; the person and HR read them, managers never; others cannot set one. Young workers need no flag: HR Core's age bands (employment@1, never the birth date) count as under-18 and under-16 by themselves; HR's flag stays for people whose birth date HR Core does not know (G13).
   - Enforced by: setFlag, endFlag, flags.access, days.hrFindings
-- **R16** A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected.
+- **R16** A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected. Such a warning reaches the person and HR as a notification the first time a day shows it, once per day and rule; the entry is never blocked, because the hours were worked and are recorded as they were (art. 178 KP, § 4 MuSchG).
   - Enforced by: days.access, days.hrFindings
 - **R17** A legal entity sets only the values its country rules offer, each inside the room the law leaves on the day it applies; a value beyond the company's room needs the agreement it rests on, named with its date (CP2).
   - Enforced by: saveSettings, settings.values
@@ -68,7 +68,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: months.access
 - **R31** HR exports a legal entity's month for payroll as a CSV file: personnel number, cost centre, target, worked and absent hours, overtime change and balance, hours paid out with factor, time off in lieu, warnings and hours per premium window, whether closed; headers in the exporter's language; only HR reads month exports (T15, T16).
   - Enforced by: exportMonth
-- **R32** Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.
+- **R32** Entries past the country's retention are deleted for good every night, and a closed month's totals with its record for payroll once its last day is past it, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.
   - Enforced by: holdRecords, holds.access
 - **R33** Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year, all or those in one state; only the person, their manager and HR read them (§21).
   - Enforced by: listEntries, clockIn, saveEntry
@@ -80,7 +80,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: days.owed, saveEntry
 - **R37** People whose hours the country rules only offer (senior executives in Germany, the exempt in Poland) are not reminded to record them, and ArbZG warns nothing for senior executives (§ 18 ArbZG, PQ14).
   - Enforced by: setFlag, days.access
-- **R38** The balance shows what the country rules and the account find: the legal caps, the Saturday holiday, the highest and lowest balance, and account hours older than the law allows for those flagged (G10, PL30, PL36); findings for HR reach the person and HR only. A closed month keeps them and its overtime by supplement, which the export shows (PL36).
+- **R38** The balance shows what the country rules and the account find: the legal caps, the Saturday holiday, the highest and lowest balance, and account hours older than the law allows for those flagged (G10, PL30, PL36); findings for HR reach the person and HR only. Where the country caps overtime a year (Poland 150 hours, art. 151 § 3 KP), the balance shows the hours used against the cap from the first hour. A closed month keeps them and its overtime by supplement, which the export shows (PL36).
   - Enforced by: myBalances, closeMonth, exportMonth
 - **R39** Time off in lieu costs the account its hours divided by the time-off factor: the law's where it sets one (Poland 1 at the person's request, 1.5 set by the employer), else the legal entity's factor (T13).
   - Enforced by: drawTimeOff, saveSettings
@@ -102,7 +102,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: saveHrScope, entries.access, entries.hrTeam
 - **R48** The timesheet shows each day with its target from HR Core, the hours worked, time off from Leave and the hours per premium window, on the web and the phone; a timesheet exports as CSV and as PDF, collected once drawn (§12, §15, §19); for the person, their manager and HR. On a phone, where a table row is one card, people show by name and figures with their label, and side-by-side fields and buttons fall below each other.
   - Enforced by: timesheetDays, exportTimesheet, collectPdf
-- **R49** Each employment's month is held for payroll as time-month@1 (T15): open while people change it, closed with its hours on the close day (target, worked, absent, overtime change and balance, paid out with factor, time off in lieu, hours per premium window, Polish overtime by 50 and 100 %, Sunday and holiday hours without a day off, the settlement norm), emptied when HR reopens it. Only HR reads it: Time admins, Time payroll, HR for the legal entity, and the apps HR names, never the person or their manager there and no app by default. HR and a named app ask which month of a legal entity closed last (P8).
+- **R49** Each employment's month is held for payroll as time-month@1 (T15): open while people change it, closed with its hours on the close day (target, worked, absent, overtime change and balance, paid out with factor, time off in lieu, hours per premium window, Polish overtime by 50 and 100 %, Sunday and holiday hours without a day off, the settlement norm), emptied when HR reopens it. Only HR reads it: Time admins, Time payroll, HR for the legal entity, and the apps HR names, never the person or their manager there and no app by default. HR and a named app ask which month of a legal entity closed last (P8). Bringing every payroll record in step works for any number of months.
   - Enforced by: payrollMonths.access, payrollMonths.lifecycle, allowMonthReader, closedThrough
 - **R50** A person must record time under MiLoG § 17 when HR flags them or Payroll data says records are required (payroll-facts@1): a mini or short-term job, or a legal entity in a § 2a SchwarzArbG sector, unless the MiLoDokV pay exception applies; without Payroll data's answer the flag alone decides, and the flag overrides a no. Such a person is reminded of a planned workday six days back still without time.
   - Enforced by: flags.access
@@ -971,6 +971,59 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When the employee and the member open Time, and HR lists the legal entities
 - Then the employee's today counts in New York, the member's and the company's in São Paulo; each legal entity shows its zone, one without its own the company's
 - Covers: dayZones, legalEntityList
+
+### S127 (R13)
+
+- Given an employee of the German GmbH
+- When HR saves a dozen entries on neighbouring days at the same moment
+- Then every workday is counted with its hours and no trigger run fails
+- Covers: saveEntry
+
+### S128 (R49)
+
+- Given more than 50 months of employments, German and Polish
+- When the nightly sync of the months for payroll runs
+- Then it ends without failing and every month has its record for payroll
+
+### S129 (R16)
+
+- Given an employee of the Polish company flagged as pregnant for one day with eight target hours
+- When HR records ten hours on that day
+- Then the entry counts, the day warns that overtime during pregnancy is not allowed, the person and HR are notified once in their language, the manager is not
+- Covers: setFlag, saveEntry
+
+### S130 (R16)
+
+- Given the same day with its warning already told
+- When HR adds half an hour to it
+- Then nobody is notified a second time
+- Covers: saveEntry
+
+### S131 (R38)
+
+- Given the same Polish employee with overtime this year
+- When HR reads the balance
+- Then it shows the hours used this year against the cap of 150
+- Covers: myBalances
+
+### S132 (R13)
+
+- Given a reminder of a day
+- When it is written in English, German and Polish
+- Then each writes the day in its own format and none as 2026-12-08
+
+### S133 (R13)
+
+- Given a text that counts changes
+- When it is written for one, three and five
+- Then it takes the singular for one and the right plural in German and Polish
+
+### S134 (R32)
+
+- Given closed German months of May 2023 of two people, one of them held by HR
+- When the nightly retention runs
+- Then the month of the person not held is deleted with its record for payroll; the held person's month stays
+- Covers: closeMonth, holdRecords
 
 ## Shared data
 

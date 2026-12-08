@@ -54,6 +54,7 @@ const RULES = [
   'de.G14.daily',
   'de.G14.night',
   'de.G14.sunday',
+  'de.G14.double-week',
 ] as const
 
 /** Findings that follow from a flag go to the person and HR only: the manager never learns why someone is protected (G14, T7). */
@@ -106,6 +107,19 @@ function limits({ facts, days: all, plan, span: within }: Parameters<TimePack['l
   for (const d of inside) if (flagged(facts.flags, 'under-18', d.date)) {
     const monday = addDays(d.date, 1 - weekday(d.date))
     weeks.set(monday, (weeks.get(monday) ?? 0) + d.workedMinutes)
+  }
+  // § 4 (1) MuSchG: at most 90 hours in a double week, two calendar weeks in a row, under maternity protection.
+  const motherWeeks = new Map<Day, number>()
+  for (const d of days) if (flagged(facts.flags, 'maternity-protection', d.date)) {
+    const monday = addDays(d.date, 1 - weekday(d.date))
+    motherWeeks.set(monday, (motherWeeks.get(monday) ?? 0) + d.workedMinutes)
+  }
+  for (const [monday, minutes] of motherWeeks) {
+    const sunday = addDays(monday, 6)
+    if (sunday < within.from || addDays(monday, -7) > within.to) continue
+    const both = minutes + (motherWeeks.get(addDays(monday, -7)) ?? 0)
+    const limit = v<number>('de.time.maternity.doubleWeekMax', monday)
+    if (both > limit * 60) out.push(finding('de.G14.double-week', sunday > within.to ? within.to : sunday < within.from ? within.from : sunday, { hours: hours(both), limit }, 'hr'))
   }
   for (const [monday, minutes] of weeks) {
     const limit = v<number>('de.time.minor.weeklyMax', monday < within.from ? within.from : monday)

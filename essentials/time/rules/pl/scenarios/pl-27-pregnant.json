@@ -3,7 +3,7 @@
   "obligations": [
     "PL39"
   ],
-  "title": "Ten hours of a pregnant worker warn: no overtime",
+  "title": "Ten hours of a pregnant worker warn: no overtime at all",
   "fn": "limits",
   "facts": {
     "flags": [
@@ -28,7 +28,7 @@
   },
   "expect": [
     {
-      "rule": "pl.PL39.no-overtime",
+      "rule": "pl.PL39.pregnant-overtime",
       "on": "2026-03-03"
     }
   ]

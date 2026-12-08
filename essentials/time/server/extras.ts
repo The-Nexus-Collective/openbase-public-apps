@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { addDays, createValues } from '../rules/core'
 import { ENTRY_STATES } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
+import { formatDay } from '../shared/notice'
 import { today } from '../shared/day'
 import { DAY, localTime, workedMinutes } from '../shared/time'
 import { absentOf, contextOf, planOf } from './facts'
@@ -93,7 +94,7 @@ export const exportTimesheet = defineAction(
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: `${them.name} ${input.from} ${input.to}.csv`, contentType: 'text/csv' }, lines.join('\n') + '\n')
     let pdfJob: string | null = null
     if (input.pdf) {
-      const html = pdfHtml(t, them.name, input.from, input.to, rows.map((e) => [e.workday, localTime(e.start, e.timeZone).slice(11), localTime(e.end, e.timeZone).slice(11), String(e.breakMinutes ?? 0), String(Math.round((workedMinutes(e) / 60) * 100) / 100), t(`state_${e.state}` as Key), e.note ?? '', e.reason ?? '']))
+      const html = pdfHtml(t, them.name, input.from, input.to, rows.map((e) => [formatDay(e.workday, t.language), localTime(e.start, e.timeZone).slice(11), localTime(e.end, e.timeZone).slice(11), String(e.breakMinutes ?? 0), String(Math.round((workedMinutes(e) / 60) * 100) / 100), t(`state_${e.state}` as Key), e.note ?? '', e.reason ?? '']))
       pdfJob = (await ctx.files.renderPdf({ html, page: { size: 'A4', landscape: true, margin: '12mm' }, name: `${them.name} ${input.from} ${input.to}`, into: { collection: 'exports', field: 'pdf' } })).id
     }
     const made = await ctx.db.collection('exports').insert({ kind: 'timesheet', person, from: input.from, to: input.to, name: them.name, people: 1, open: 0, file, pdfJob })
@@ -154,7 +155,7 @@ const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 function pdfHtml(t: ReturnType<typeof strings.for>, name: string, from: string, to: string, rows: string[][]): string {
   const head = ['day', 'start', 'end', 'breakMinutes', 'csv_worked', 'state', 'note', 'reason'].map((k) => `<th>${esc(t(k as Key))}</th>`).join('')
   const body = rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')
-  return `<!doctype html><html lang="${esc(t.language)}"><head><meta charset="utf-8"><style>body{font:11px sans-serif}h1{font-size:16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 5px;text-align:left}th{background:#eee}</style></head><body><h1>${esc(name)}: ${esc(from)} – ${esc(to)}</h1><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`
+  return `<!doctype html><html lang="${esc(t.language)}"><head><meta charset="utf-8"><style>body{font:11px sans-serif}h1{font-size:16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 5px;text-align:left}th{background:#eee}</style></head><body><h1>${esc(name)}: ${esc(formatDay(from, t.language))} – ${esc(formatDay(to, t.language))}</h1><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`
 }
 
 export const collectPdf = defineAction(

@@ -7,7 +7,7 @@ import { attempt, findingText, formatDate, useT, useTimeAdmin, type ShownFinding
 import { useToday } from '../day'
 import { Table } from '../table'
 
-type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null; upcoming?: number; findings?: ShownFinding[] }
+type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null; upcoming?: number; findings?: ShownFinding[]; yearCap?: { used: number; limit: number; year: number } | null }
 type MonthLine = { id: string; month: string; state: 'open' | 'closed'; target: number | null; worked: number; overtime: number }
 type DrawingApp = { id: string; name: string; asks: boolean; allowed: boolean }
 
@@ -58,6 +58,11 @@ export function Balances({ people }: { people: string[] | null }) {
     return (
       <Stack gap="xs">
         <Stat label={t('balance')} value={hours(items.reduce((s, b) => s + b.hours, 0))} hint={upcomingOf(items) > 0 ? t('upcomingHint', { hours: hours(upcomingOf(items)) }) : t('balanceHint')} />
+        {items.filter((b) => b.yearCap).map((b) => (
+          <Text key={`cap:${b.employment}`} tone={b.yearCap!.used > b.yearCap!.limit ? 'danger' : 'muted'}>
+            {t('yearCap', { year: String(b.yearCap!.year), used: hours(b.yearCap!.used), limit: hours(b.yearCap!.limit) })}
+          </Text>
+        ))}
         {warnings.map((w) => (
           <Text key={w.id} tone="muted">
             {w.text}
@@ -82,8 +87,9 @@ export function Balances({ people }: { people: string[] | null }) {
         { key: 'hours', label: t('balance'), type: 'number', width: 'sm' },
         { key: 'open', label: t('openOvertime'), type: 'number', width: 'sm' },
         { key: 'upcoming', label: t('upcomingTimeOff'), type: 'number', width: 'sm' },
+        ...(items.some((b) => b.yearCap) ? [{ key: 'yearCap', label: t('yearCapColumn'), width: 'sm' as const }] : []),
       ]}
-      rows={items.map((b) => ({ id: `${b.person}:${b.employment}`, person: b.person, hours: hours(b.hours), open: hours(b.open), upcoming: hours(b.upcoming ?? 0) }))}
+      rows={items.map((b) => ({ id: `${b.person}:${b.employment}`, person: b.person, hours: hours(b.hours), open: hours(b.open), upcoming: hours(b.upcoming ?? 0), yearCap: b.yearCap ? t('yearCapOf', { used: hours(b.yearCap.used), limit: hours(b.yearCap.limit) }) : '' }))}
     />
     </Stack>
   )

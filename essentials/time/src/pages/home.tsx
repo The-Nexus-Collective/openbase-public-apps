@@ -113,7 +113,7 @@ export function HomePage() {
           </Stack>
         ))}
         <WeekDays from={week} />
-        {pending > 0 && <Banner tone="info" title={t('pendingTitle', { n: pending })}>{t('pendingHint')}</Banner>}
+        {pending > 0 && <Banner tone="info" title={t('pendingTitle', { count: pending })}>{t('pendingHint')}</Banner>}
         {rows.length ? (
           <Table
             columns={[

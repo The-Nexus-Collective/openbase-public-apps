@@ -240,6 +240,19 @@
       "note": "in force earlier, start not checked"
     },
     {
+      "key": "de.time.maternity.doubleWeekMax",
+      "value": 90,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 (1) MuSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/muschg_2018/",
+      "note": "in force earlier, start not checked; a double week is two calendar weeks in a row"
+    },
+    {
       "key": "de.time.maternity.night",
       "value": "20:00-06:00",
       "unit": "time-span",

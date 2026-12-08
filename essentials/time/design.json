@@ -1836,7 +1836,7 @@
     },
     {
       "id": "R13",
-      "text": "Time computes every workday with the country rules of the employment's legal entity, as the app: worked and break minutes, limits and missing breaks as warnings that never block saving (T9), and the hours per premium window (T16). A legal entity in a country without rules gets none, and HR sees it.",
+      "text": "Time computes every workday with the country rules of the employment's legal entity, as the app: worked and break minutes, limits and missing breaks as warnings that never block saving (T9), and the hours per premium window (T16). A legal entity in a country without rules gets none, and HR sees it. Entries saved at the same moment (an import, a seed, several clocks) are computed again until their days agree; none is lost and no run fails.",
       "enforcedBy": [
         "days.access",
         "saveEntry"
@@ -1862,7 +1862,7 @@
     },
     {
       "id": "R16",
-      "text": "A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected.",
+      "text": "A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected. Such a warning reaches the person and HR as a notification the first time a day shows it, once per day and rule; the entry is never blocked, because the hours were worked and are recorded as they were (art. 178 KP, § 4 MuSchG).",
       "enforcedBy": [
         "days.access",
         "days.hrFindings"
@@ -2000,7 +2000,7 @@
     },
     {
       "id": "R32",
-      "text": "Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.",
+      "text": "Entries past the country's retention are deleted for good every night, and a closed month's totals with its record for payroll once its last day is past it, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.",
       "enforcedBy": [
         "holdRecords",
         "holds.access"
@@ -2048,7 +2048,7 @@
     },
     {
       "id": "R38",
-      "text": "The balance shows what the country rules and the account find: the legal caps, the Saturday holiday, the highest and lowest balance, and account hours older than the law allows for those flagged (G10, PL30, PL36); findings for HR reach the person and HR only. A closed month keeps them and its overtime by supplement, which the export shows (PL36).",
+      "text": "The balance shows what the country rules and the account find: the legal caps, the Saturday holiday, the highest and lowest balance, and account hours older than the law allows for those flagged (G10, PL30, PL36); findings for HR reach the person and HR only. Where the country caps overtime a year (Poland 150 hours, art. 151 § 3 KP), the balance shows the hours used against the cap from the first hour. A closed month keeps them and its overtime by supplement, which the export shows (PL36).",
       "enforcedBy": [
         "myBalances",
         "closeMonth",
@@ -2146,7 +2146,7 @@
     },
     {
       "id": "R49",
-      "text": "Each employment's month is held for payroll as time-month@1 (T15): open while people change it, closed with its hours on the close day (target, worked, absent, overtime change and balance, paid out with factor, time off in lieu, hours per premium window, Polish overtime by 50 and 100 %, Sunday and holiday hours without a day off, the settlement norm), emptied when HR reopens it. Only HR reads it: Time admins, Time payroll, HR for the legal entity, and the apps HR names, never the person or their manager there and no app by default. HR and a named app ask which month of a legal entity closed last (P8).",
+      "text": "Each employment's month is held for payroll as time-month@1 (T15): open while people change it, closed with its hours on the close day (target, worked, absent, overtime change and balance, paid out with factor, time off in lieu, hours per premium window, Polish overtime by 50 and 100 %, Sunday and holiday hours without a day off, the settlement norm), emptied when HR reopens it. Only HR reads it: Time admins, Time payroll, HR for the legal entity, and the apps HR names, never the person or their manager there and no app by default. HR and a named app ask which month of a legal entity closed last (P8). Bringing every payroll record in step works for any number of months.",
       "enforcedBy": [
         "payrollMonths.access",
         "payrollMonths.lifecycle",
@@ -3548,6 +3548,90 @@
       "given": "the same company, and a member without an employment in HR Core",
       "when": "the employee and the member open Time, and HR lists the legal entities",
       "then": "the employee's today counts in New York, the member's and the company's in São Paulo; each legal entity shows its zone, one without its own the company's"
+    },
+    {
+      "id": "S127",
+      "rule": "R13",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH",
+      "when": "HR saves a dozen entries on neighbouring days at the same moment",
+      "then": "every workday is counted with its hours and no trigger run fails"
+    },
+    {
+      "id": "S128",
+      "rule": "R49",
+      "covers": [],
+      "expect": "allowed",
+      "given": "more than 50 months of employments, German and Polish",
+      "when": "the nightly sync of the months for payroll runs",
+      "then": "it ends without failing and every month has its record for payroll"
+    },
+    {
+      "id": "S129",
+      "rule": "R16",
+      "covers": [
+        "setFlag",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the Polish company flagged as pregnant for one day with eight target hours",
+      "when": "HR records ten hours on that day",
+      "then": "the entry counts, the day warns that overtime during pregnancy is not allowed, the person and HR are notified once in their language, the manager is not"
+    },
+    {
+      "id": "S130",
+      "rule": "R16",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "the same day with its warning already told",
+      "when": "HR adds half an hour to it",
+      "then": "nobody is notified a second time"
+    },
+    {
+      "id": "S131",
+      "rule": "R38",
+      "covers": [
+        "myBalances"
+      ],
+      "expect": "allowed",
+      "given": "the same Polish employee with overtime this year",
+      "when": "HR reads the balance",
+      "then": "it shows the hours used this year against the cap of 150"
+    },
+    {
+      "id": "S132",
+      "rule": "R13",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a reminder of a day",
+      "when": "it is written in English, German and Polish",
+      "then": "each writes the day in its own format and none as 2026-12-08"
+    },
+    {
+      "id": "S133",
+      "rule": "R13",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a text that counts changes",
+      "when": "it is written for one, three and five",
+      "then": "it takes the singular for one and the right plural in German and Polish"
+    },
+    {
+      "id": "S134",
+      "rule": "R32",
+      "covers": [
+        "closeMonth",
+        "holdRecords"
+      ],
+      "expect": "allowed",
+      "given": "closed German months of May 2023 of two people, one of them held by HR",
+      "when": "the nightly retention runs",
+      "then": "the month of the person not held is deleted with its record for payroll; the held person's month stays"
     }
   ],
   "answers": {},

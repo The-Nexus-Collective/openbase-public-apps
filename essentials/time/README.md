@@ -23,7 +23,8 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   per week and their entries. A running clock shows only where the legal
   entity allows live presence (T18): clocks are a collection of their own
   that a manager reads only through `visibleTo`, which HR Time fills at clock
-  in while the setting is on.
+  in while the setting is on. Reports are the workspace's (its teams and
+  managers); a manager the workspace names nobody for sees a note saying so.
 - **Settings** (`/settings`, HR Time admins): per legal entity from a day on,
   the day a month closes by itself (T3, default the 10th), how many days
   back people change their own entries (T3, default 14), the break after
@@ -45,7 +46,11 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   per premium window. The person and the manager see the week's warnings;
   warnings that follow from a flag only the person and HR.
 - **Flags** (`/flags`, HR): dated facts the packs read (under 18, maternity
-  protection, exempt from hour records, …), never the reason.
+  protection, exempt from hour records, …), never the reason. A warning that
+  follows from a flag (no overtime during pregnancy, art. 178 KP; 8.5 hours a
+  day and 90 a double week, § 4 MuSchG) is sent to the person and HR the first
+  time a day shows it; the entry is never blocked, the hours are recorded as
+  worked.
 - **Reminders** (T5): at 7:30 for a planned workday without time and
   without an absence (`absence@1` once HR Leave holds it), hourly for a clock
   running over 12 hours.
@@ -87,7 +92,8 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   time off in lieu, warnings, hours per premium window). Managers see last
   month's totals of their reports on Team.
 - **Retention** (T17, PQ8): every night entries and workdays past the
-  pack's retention are deleted for good (Germany: two years after their
+  pack's retention are deleted for good, and a closed month's totals with
+  its record for payroll once its last day is past it (Germany: two years after their
   year; Poland: 10 or 50 years after the employment's last year as HR
   Core's `employment@1` `polishRetention` answers, and nothing before its
   first day of destruction; HR's flag `records-50-years` still forces 50;

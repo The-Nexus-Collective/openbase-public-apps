@@ -1,0 +1,39 @@
+{
+  "id": "pl-34",
+  "obligations": [
+    "PL39"
+  ],
+  "title": "Nine hours of a young worker warn twice: past the daily limit, and overtime is not allowed",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-03T08:00",
+        "end": "2026-03-03T17:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-03",
+      "to": "2026-03-03"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL39.youth-daily",
+      "on": "2026-03-03"
+    },
+    {
+      "rule": "pl.PL39.youth-overtime",
+      "on": "2026-03-03"
+    }
+  ]
+}

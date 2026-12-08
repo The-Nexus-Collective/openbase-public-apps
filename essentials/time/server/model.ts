@@ -58,3 +58,36 @@ export async function hrTeamFor(ctx: Ctx, legalEntity: string | null | undefined
   const rows = await ctx.db.collection('hrScopes').list({ limit: 500 })
   return rows.filter((r) => Array.isArray(r.legalEntities) && (r.legalEntities as string[]).includes(legalEntity)).map((r) => r.person)
 }
+
+/** How often a computation starts again after another run changed the same records first. */
+const ATTEMPTS = 8
+
+/** A write another run beat: the record changed since it was read, or its unique key was taken meanwhile. */
+export const lostRace = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === 'conflict'
+
+/**
+ * Runs a computation that reads, then writes with the versions it read, and
+ * starts it again from the start when another run wrote first: entries saved
+ * at the same moment (a seed, an import, several clocks) start one trigger
+ * each, and their days, weeks and months overlap.
+ */
+export async function untilSettled<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work()
+    } catch (e) {
+      if (!lostRace(e) || attempt >= ATTEMPTS) throw e
+      await new Promise((ok) => setTimeout(ok, Math.random() * Math.min(1000, 20 * 2 ** attempt)))
+    }
+  }
+}
+
+/** JSON with object keys sorted, so a stored value (Postgres sorts jsonb keys) compares equal to the same value computed again. */
+export function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().filter((k) => (v as Record<string, unknown>)[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}`
+  return JSON.stringify(v ?? null)
+}
+
+/** Whether a record already holds every field of `data`. */
+export const holds = (record: Record<string, unknown>, data: Record<string, unknown>): boolean => Object.entries(data).every(([k, v]) => stable(record[k]) === stable(v))

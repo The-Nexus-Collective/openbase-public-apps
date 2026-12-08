@@ -36,6 +36,13 @@ export function TeamPage() {
   const totals = new Map<string, number>()
   for (const e of items) totals.set(e.person, (totals.get(e.person) ?? 0) + workedMinutes(e))
   const live = clocks.filter((c) => admin || reports.includes(c.person))
+  // The workspace says who reports to whom (its teams and managers): without that a manager sees nobody here, and nobody's week reaches them.
+  if (!admin && !reports.length)
+    return (
+      <Page title={t('team')} subtitle={t('teamHint')} icon="users">
+        <EmptyState icon="users" title={t('noReports')} description={t('noReportsHint')} />
+      </Page>
+    )
   return (
     <Page title={t('team')} subtitle={t('teamHint')} icon="users">
       <Stack gap="lg">

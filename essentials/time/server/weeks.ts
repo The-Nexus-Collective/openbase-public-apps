@@ -5,6 +5,7 @@ import { addDays, weekday } from '../rules/core'
 import { quietly, text } from '../shared/hr'
 import { COUNTING, EXCEPTION_KINDS, type Exception } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
+import { notice } from '../shared/notice'
 import { today } from '../shared/day'
 import { absentOf, type Context } from './facts'
 import { weekAttributes } from '../shared/conditions'
@@ -158,8 +159,7 @@ export const expireWeek = defineTrigger(app, { on: { timer: true }, as: 'app', d
   if (week.approval) await quietly(() => formats(ctx).call('approval@1', 'withdraw', { approval: week.approval, note: 'expired' }), { status: 'none' as const })
   const now = await ctx.db.collection('weeks').transition(week.id, 'expire', { expectedVersion: week.version, data: { decidedAt: new Date().toISOString(), note: 'expired' } })
   await apply(ctx, now, 'expired')
-  const { [strings.source]: title = '', ...others } = strings.byLanguage('weekExpired', { week: week.week })
-  await ctx.notify({ to: [week.person], title, translations: Object.fromEntries(Object.entries(others).map(([l, x]) => [l, { title: x }])), path: '/', key: `expired:${week.id}:${week.askedAt}`, record: { collection: 'weeks', id: week.id } })
+  await ctx.notify({ to: [week.person], ...notice('weekExpired', { week: week.week }), path: '/', key: `expired:${week.id}:${week.askedAt}`, record: { collection: 'weeks', id: week.id } })
 })
 
 async function onDecision(ctx: Ctx, ref: string, decision: 'approved' | 'rejected' | 'withdrawn'): Promise<void> {

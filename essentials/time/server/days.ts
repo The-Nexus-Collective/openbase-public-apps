@@ -6,8 +6,9 @@ import { today } from '../shared/day'
 import { settle, type OwedDay } from '../shared/owed'
 import { COUNTING } from '../shared/states'
 import { localTime } from '../shared/time'
+import { notice, warningText } from '../shared/notice'
 import { absentOf, contextOf, planOf, type Context } from './facts'
-import { hrTeamFor, reader, type Ctx, type Rec } from './model'
+import { holds, hrTeamFor, reader, untilSettled, type Ctx, type Rec } from './model'
 import { ensureMonth } from './months'
 import { noteWeeks } from './weeks'
 import { zoneOfEmployment, zoneOfPerson, zonesOf } from './zones'
@@ -85,10 +86,19 @@ function breakOf(c: Context, day: Workday): { deducted: number; finding: Finding
  * Computes the workdays of one person's employment from `from` to `to` with
  * the country pack, and stores each as a `days` record: worked and break
  * minutes, a deducted break, the warnings and the premium windows. Days
- * without work in the range are removed. Runs as the app.
+ * without work in the range are removed. Runs as the app. When another run
+ * wrote the same days meanwhile, it computes them again from the entries.
  */
-export async function computeDays(ctx: Ctx, person: string, employment: string | null, legalEntity: string | null, from: string, to: string): Promise<void> {
-  const look = { from: addDays(from, -7), to: addDays(to, 1) }
+export function computeDays(ctx: Ctx, person: string, employment: string | null, legalEntity: string | null, from: string, to: string): Promise<void> {
+  return untilSettled(() => computeDaysOnce(ctx, person, employment, legalEntity, from, to))
+}
+
+async function computeDaysOnce(ctx: Ctx, person: string, employment: string | null, legalEntity: string | null, from: string, to: string): Promise<void> {
+  // Two weeks back: a double week under maternity protection (§ 4 MuSchG) needs the week before.
+  const look = { from: addDays(from, -13), to: addDays(to, 1) }
+  const store = ctx.db.collection('days')
+  // The stored days are read before the entries: a run that wrote them after this read saw entries at least as new, and this run's writes then fail on the version and start again.
+  const existing = await store.list({ where: { person, date: { gte: from, lte: to } }, limit: 500 })
   const rows = (await ctx.db.collection('entries').list({
     where: { person, workday: { gte: look.from, lte: look.to }, state: { in: [...COUNTING] } },
     orderBy: { field: 'start', direction: 'asc' },
@@ -103,8 +113,6 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
   // A company day the law owes for a Saturday holiday (PQ10) is HR's in HR Core; the overtime findings carry it.
   const owedNow = c.pack.daysOff({ facts: c.facts, days: workdays, plan, span: { from, to } }).filter((o) => o.kind !== 'company-day')
   const planOn = new Map(plan.map((p) => [p.date, p]))
-  const store = ctx.db.collection('days')
-  const existing = await store.list({ where: { person, date: { gte: from, lte: to } }, limit: 500 })
   const mine = existing.filter((d) => (d.employment ?? null) === employment)
   const team = await hrTeamFor(ctx, c.facts.legalEntity || legalEntity)
   const seen = new Set<string>()
@@ -143,12 +151,39 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
       hrTeam: team,
     }
     await ensureMonth(ctx, person, employment, c.facts.legalEntity || legalEntity, day.date)
-    if (found) await store.update(found.id, data, { expectedVersion: found.version })
-    else await store.insert({ key, ...data })
+    // An unchanged day is not written again: a write would move its version under every other run computing it.
+    const saved = found ? (holds(found, data) ? found : await store.update(found.id, data, { expectedVersion: found.version })) : await store.insert({ key, ...data })
+    const had = new Set((Array.isArray(found?.hrFindings) ? (found.hrFindings as StoredFinding[]) : []).map((f) => f.rule))
+    const fresh = hr.filter((f) => f.severity === 'warning' && !had.has(f.rule))
+    if (fresh.length) await tellProtected(ctx, person, saved.id, day.date, fresh, team)
   }
   for (const d of mine) if (!seen.has(d.key) && !d.missing) await store.delete(d.id)
   await reviewOwed(ctx, person, employment, addDays(from, -56), to, today(c.zone))
   await noteWeeks(ctx, c, person, employment, c.facts.legalEntity || legalEntity, from, to)
+}
+
+/** HR for a person's legal entity: Time admins, workspace admins and those HR for that legal entity only (§17). */
+async function hrOf(ctx: Ctx, team: readonly string[]): Promise<string[]> {
+  const [assigned, people] = await Promise.all([ctx.access.members('timeAdmin'), ctx.people.list({ limit: 500 })])
+  return [...new Set([...assigned.map((a) => a.userId), ...people.filter((p) => p.role === 'admin').map((p) => p.id), ...team])]
+}
+
+/**
+ * A warning that follows from a flag (pregnancy, maternity protection, under
+ * 18) reaches the person and HR as soon as the day shows it: the manager
+ * never reads it, so nobody else would learn that the law was passed. Time
+ * never blocks the entry: the hours were worked and are recorded as they
+ * were. Once per day and rule.
+ */
+async function tellProtected(ctx: Ctx, person: string, id: string, date: string, findings: readonly StoredFinding[], team: readonly string[]): Promise<void> {
+  const record = { collection: 'days', id }
+  const name = (await ctx.people.get(person))?.name ?? ''
+  const hr = (await hrOf(ctx, team)).filter((p) => p !== person)
+  for (const f of findings) {
+    const key = `protected:${person}:${date}:${f.rule}`
+    await ctx.notify({ to: [person], ...notice('protectedWarning', (t) => ({ day: date, warning: warningText(t, f.rule, f.data) })), path: '/', key, record })
+    if (hr.length) await ctx.notify({ to: hr, ...notice('protectedWarningHr', (t) => ({ name, day: date, warning: warningText(t, f.rule, f.data) })), path: '/team', key, record })
+  }
 }
 
 /** A changed entry recomputes its workday and the days around it (rest, weekly rest, averages). */

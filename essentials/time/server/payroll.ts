@@ -6,7 +6,7 @@ import { addMonths } from '../rules/core'
 import { settingsOn } from '../shared/settings'
 import { today } from '../shared/day'
 import { settingsRows } from './entries'
-import { forbidden, invalid, isPayroll, notFound, requireTimeAdmin, scopesOf, type Ctx, type Rec } from './model'
+import { forbidden, invalid, isPayroll, notFound, requireTimeAdmin, scopesOf, untilSettled, type Ctx, type Rec } from './model'
 import { closeDue, type Totals } from './months'
 import { zonesOf } from './zones'
 
@@ -16,6 +16,8 @@ type Figures = Record<(typeof MONTH_FIGURES)[number], number | null> & { periodF
 
 const PAGE = 500
 const MAX_PAGES = 40
+/** The most values the platform takes in one `in` of a where. */
+export const IN_MAX = 50
 const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 /** The hours of a closed month as `time-month@1` names them (T15); all empty while it is open. */
@@ -102,10 +104,20 @@ async function openAgain(ctx: Ctx, p: PayrollMonth): Promise<PayrollMonth> {
 
 const sameInstant = (a: string | null | undefined, b: string | null) => (a ? Date.parse(a) : null) === (b ? Date.parse(b) : null)
 
+/** Brings one month's payroll record in step; read again when another run changed it first (the month's own triggers and the nightly sync meet). */
+async function syncFresh(ctx: Ctx, id: string, first?: { month: Month; readers: string[]; had: PayrollMonth | null }): Promise<void> {
+  let given = first
+  await untilSettled(async () => {
+    const now = given
+    given = undefined
+    if (now) return syncPayrollMonth(ctx, now.month, now.readers, now.had)
+    const m = await ctx.db.collection('months').get(id)
+    if (m) await syncPayrollMonth(ctx, m)
+  })
+}
+
 const onMonth = async (event: TriggerEvent, ctx: Ctx) => {
-  if (event.kind !== 'record') return
-  const m = await ctx.db.collection('months').get(event.recordId)
-  if (m) await syncPayrollMonth(ctx, m)
+  if (event.kind === 'record') await syncFresh(ctx, event.recordId)
 }
 
 export const monthCreated = defineTrigger(app, { on: { collection: 'months', event: 'created' }, as: 'app', description: 'Makes the payroll record of a new month (time-month@1, T15).' }, onMonth)
@@ -122,9 +134,12 @@ async function syncAll(ctx: Ctx): Promise<void> {
   for (let page = 0; page < MAX_PAGES; page++) {
     const months = await ctx.db.collection('months').list({ orderBy: { field: 'createdAt', direction: 'asc' }, limit: PAGE, offset: page * PAGE })
     const keys = months.filter((m) => m.employment).map((m) => m.key)
-    const held = keys.length ? await ctx.db.collection('payrollMonths').list({ where: { key: { in: keys } }, limit: PAGE }) : []
-    const byKey = new Map(held.map((p) => [p.key, p]))
-    for (const m of months) await syncPayrollMonth(ctx, m, readers, byKey.get(m.key) ?? null)
+    const byKey = new Map<string, PayrollMonth>()
+    // A where takes at most IN_MAX values in one `in`.
+    for (let i = 0; i < keys.length; i += IN_MAX) {
+      for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: { in: keys.slice(i, i + IN_MAX) } }, limit: IN_MAX })) byKey.set(p.key, p)
+    }
+    for (const m of months) await syncFresh(ctx, m.id, { month: m, readers, had: byKey.get(m.key) ?? null })
     if (months.length < PAGE) break
   }
 }

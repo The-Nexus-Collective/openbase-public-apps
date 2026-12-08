@@ -3,7 +3,8 @@ import app from '../openbase.app'
 import { addDays } from '../rules/core'
 import { quietly, text } from '../shared/hr'
 import { ruleKey } from '../shared/findings'
-import { strings, type Key } from '../shared/strings'
+import { notice } from '../shared/notice'
+import type { Key } from '../shared/strings'
 import { dayKey } from './days'
 import { today } from '../shared/day'
 import { contextOf, planOf } from './facts'
@@ -13,10 +14,8 @@ import { zonesOf } from './zones'
 
 const CLOCK_HOURS = 12
 
-async function tell(ctx: Ctx, person: string, key: Key, vars: Record<string, string>, notifyKey: string, record: { collection: 'clocks' | 'days'; id: string }): Promise<void> {
-  const { [strings.source]: title = '', ...others } = strings.byLanguage(key, vars)
-  const translations = Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }]))
-  await ctx.notify({ to: [person], title, translations, path: '/', key: notifyKey, record })
+async function tell(ctx: Ctx, person: string, key: Key, vars: Record<string, string | number>, notifyKey: string, record: { collection: 'clocks' | 'days'; id: string }): Promise<void> {
+  await ctx.notify({ to: [person], ...notice(key, vars), path: '/', key: notifyKey, record })
 }
 
 /** Whether an absence covers a day, from Leave's absence@1 when it is there. */
@@ -84,7 +83,7 @@ export const remindClock = defineTrigger(app, { on: { schedule: 'hourly', minute
   const before = new Date(Date.now() - CLOCK_HOURS * 3_600_000).toISOString()
   const clocks = await ctx.db.collection('clocks').list({ where: { start: { lt: before }, remindedAt: null }, limit: 200 })
   for (const c of clocks) {
-    await tell(ctx, c.person, 'remindClock', { hours: String(CLOCK_HOURS) }, `clock:${c.id}`, { collection: 'clocks', id: c.id })
+    await tell(ctx, c.person, 'remindClock', { hours: CLOCK_HOURS }, `clock:${c.id}`, { collection: 'clocks', id: c.id })
     await ctx.db.collection('clocks').update(c.id, { remindedAt: new Date().toISOString() }, { expectedVersion: c.version })
   }
 })
