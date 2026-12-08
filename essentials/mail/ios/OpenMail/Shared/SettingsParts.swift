@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The person's OpenMail settings, as on the web: how long a sent mail can be taken back, how
+/// The person's Mail settings, as on the web: how long a sent mail can be taken back, how
 /// the list and the reader look, and per workspace the signature, recognising bookings and the
 /// mailboxes they can use. The phone shows them in a sheet, the Mac in its Settings window.
 struct SettingsSections: View {

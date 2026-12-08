@@ -1,6 +1,6 @@
-# OpenMail for the Mac
+# Mail for the Mac
 
-OpenMail's Mac program: SwiftUI (`macos/`) on the Rust engine the iPhone and iPad app runs on
+Mail's Mac program: SwiftUI (`macos/`) on the Rust engine the iPhone and iPad app runs on
 (`../ios/engine`, exposed through UniFFI). The engine reads the mailboxes of every workspace of the
 account as the person, joins their inboxes into one and keeps the local cache; the program only
 draws what it computed.
@@ -27,7 +27,7 @@ draws what it computed.
   runs it hands it over, otherwise the engine reads the keychain. Signing in goes through the
   system's sign-in sheet (`ASWebAuthenticationSession`), as on the phone.
 - **Only the Mac.** `desktop: { program: true, targets: ['macos-universal'] }`: on Windows and Linux
-  the launcher opens OpenMail in its own window. New mail shows as the number on the Dock icon; the
+  the launcher opens Mail in its own window. New mail shows as the number on the Dock icon; the
   Mac program registers no push device.
 
 ## Run it

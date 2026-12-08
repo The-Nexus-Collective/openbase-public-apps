@@ -19,7 +19,7 @@ struct MailboxesScreen: View {
                 Section {
                     switch section.state {
                     case .unavailable:
-                        Text(L("OpenMail is not set up in this workspace.")).font(.footnote).foregroundStyle(.secondary)
+                        Text(L("Mail is not set up in this workspace.")).font(.footnote).foregroundStyle(.secondary)
                     case .failed where section.accounts.isEmpty:
                         Text(L("Could not load the mailboxes.")).font(.footnote).foregroundStyle(.secondary)
                     case .loading where section.accounts.isEmpty:

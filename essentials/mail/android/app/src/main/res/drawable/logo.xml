@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The store icon (../../../../brand/icon.svg), for the sign-in screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <path android:pathData="M0,0h1024v1024h-1024z" android:fillColor="#ffffff" />
+    <path android:pathData="M256,272h512a64,64 0,0 1,64,64v352a64,64 0,0 1,-64,64h-512a64,64 0,0 1,-64,-64v-352a64,64 0,0 1,64,-64z" android:strokeColor="#dc2626" android:strokeWidth="44" />
+    <path android:pathData="M222,318l290,226l290,-226" android:strokeColor="#dc2626" android:strokeWidth="44" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M232,712l196,-170M792,712l-196,-170" android:strokeColor="#fca5a5" android:strokeWidth="36" android:strokeLineCap="round" />
+</vector>

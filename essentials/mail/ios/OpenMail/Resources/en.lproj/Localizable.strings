@@ -1,4 +1,4 @@
-/* OpenMail for iPhone, iPad and the Mac (essentials/mail/desktop). Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* Mail for iPhone, iPad and the Mac (essentials/mail/desktop). Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ of %2$@" = "%1$@ of %2$@";
 "%@ messages" = "%@ messages";
@@ -89,7 +89,7 @@
 "Off" = "Off";
 "Older" = "Older";
 "On %1$@, %2$@ wrote:" = "On %1$@, %2$@ wrote:";
-"OpenMail is not set up in this workspace." = "OpenMail is not set up in this workspace.";
+"Mail is not set up in this workspace." = "Mail is not set up in this workspace.";
 "Original message" = "Original message";
 "Photo" = "Photo";
 "Pick-up" = "Pick-up";
@@ -144,7 +144,7 @@
 "Unread" = "Unread";
 "View light original" = "View light original";
 "Waiting to send" = "Waiting to send";
-"Welcome to OpenMail" = "Welcome to OpenMail";
+"Welcome to Mail" = "Welcome to Mail";
 "Yesterday" = "Yesterday";
 "Your mailbox" = "Your mailbox";
 "%@ unread" = "%@ unread";

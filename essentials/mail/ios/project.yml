@@ -1,4 +1,4 @@
-# OpenMail for iPhone and iPad: SwiftUI on a Rust engine (engine/) on the OpenBase.one desktop
+# Mail for iPhone and iPad: SwiftUI on a Rust engine (engine/) on the OpenBase.one desktop
 # SDK. `build.sh ios` and `build.sh ios-simulator` build the engine, generate its Swift bindings
 # into Built/, set the variables below and generate the Xcode project with XcodeGen.
 #
@@ -58,14 +58,14 @@ targets:
     info:
       path: OpenMail/Info.plist
       properties:
-        CFBundleDisplayName: OpenMail
+        CFBundleDisplayName: Mail
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, de, pl, nb]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
         ITSAppUsesNonExemptEncryption: false
-        NSPhotoLibraryUsageDescription: OpenMail attaches the photos you choose to your mail.
+        NSPhotoLibraryUsageDescription: Mail attaches the photos you choose to your messages.
         UIBackgroundModes:
           - remote-notification
         UILaunchScreen: {}

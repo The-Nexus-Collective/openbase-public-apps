@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Attachments and originals the engine saved, handed to the app that opens or shares them. -->
+<paths>
+    <files-path name="engine" path="." />
+</paths>

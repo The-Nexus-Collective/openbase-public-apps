@@ -1,4 +1,4 @@
-//! Sample mailboxes of two workspaces, answered like OpenMail's actions, for previews,
+//! Sample mailboxes of two workspaces, answered like Mail's actions, for previews,
 //! screenshots and tests without a server.
 
 use std::path::Path;

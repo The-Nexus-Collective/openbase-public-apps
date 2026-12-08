@@ -15,8 +15,8 @@ them against the SDK of the same commit.
 | [`slides`](slides/README.md) | OpenSlides: PowerPoint presentations in Drive (`.pptx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle |
 | [`events`](events/README.md) | OpenEvents: events with a public page designed by talking to an agent, reservations with tickets and waiting list, confirmation and reminder mails, guest list and check-in |
 | [`karten`](karten/README.md) | Karten: personal greeting cards painted by AI from an idea or a photo, versions, print files, secret links, address book and occasion reminders; after karten.ai; experimental |
-| [`mail`](mail/README.md) | OpenMail: the mail of a person's own and shared mailboxes, writing with attachments, invitations; experimental |
-| [`calendar`](calendar/README.md) | OpenCal: a person's calendars and those of shared accounts, planning with guests and video meetings, free times; experimental |
+| [`mail`](mail/README.md) | The mail of a person's own and shared mailboxes, writing with attachments, invitations; experimental |
+| [`calendar`](calendar/README.md) | A person's calendars and those of shared accounts, planning with guests and video meetings, free times; experimental |
 | [`contacts`](contacts/README.md) | OpenContacts: a person's address books, those of shared accounts and the workspace directory, vCard import and export; experimental |
 | [`meet`](meet/README.md) | Meet: video meetings with waiting room, guests, phone dial-in and recording; holds `meeting@1`; experimental |
 | [`teams`](teams/README.md) | OpenTeams: chat for the workspace with channels, direct messages, threads, reactions, files and search, meetings through Meet; on the web, the phone and the computer (a native program in Rust); experimental |

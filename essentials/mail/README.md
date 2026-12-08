@@ -1,13 +1,14 @@
-# OpenMail
+# Mail
 
 Mail for every person in the workspace: read, search, sort and answer the mail of their own mailbox and of the shared mailboxes they belong to, write new mail with attachments, answer calendar invitations that come by mail, and keep a signature and a few personal preferences. The mail itself stays in the OS mailboxes; the app keeps only each person's settings and the files they opened or attached.
 
-OpenMail is an official OpenBase.one app that workspaces install from the App
+Mail is an official OpenBase.one app that workspaces install from the App
 Store, marked experimental there. `design.json` holds its collections,
 actions, rules and scenarios; `domain.md` the terms it uses.
 
-On phones it has its own iPhone and iPad app (`ios/`), and on the Mac its own
-program (`desktop/`, see its README), both on the same Rust engine. On Windows
+On phones it has its own iPhone and iPad app (`ios/`) and Android app
+(`android/`, Jetpack Compose, built with `android/build.sh`), and on the Mac its
+own program (`desktop/`, see its README), all on the same Rust engine. On Windows
 and Linux the launcher opens it in its own window.
 
 It speaks English, German, Polish and Norwegian, in the language each person
@@ -20,3 +21,5 @@ convention has it.
 Its tests need the platform's calendars, contacts or meeting rooms, so
 `scripts/essentials/test.ts` skips them and they run on the platform when
 the app is published (see the essentials README).
+
+Android Mail uses the saved account language for text and dates. The phone's language is the fallback before sign-in or while no preference is set.

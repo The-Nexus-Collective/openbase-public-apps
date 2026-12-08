@@ -8,9 +8,12 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.util.UUID
 import livekit.org.webrtc.ContextUtils
+import one.openbase.credentials.KeystoreSecrets
 import uniffi.openteams_engine.Config
 import uniffi.openteams_engine.Engine
 import uniffi.openteams_engine.NewFile
+import uniffi.openteams_engine.SecretRead
+import uniffi.openteams_engine.SecretStore
 import uniffi.openteams_engine.setLanguage
 import uniffi.openteams_engine.useSecretStore
 
@@ -31,7 +34,17 @@ object Host {
         System.loadLibrary("openteams_engine")
         ContextUtils.initialize(context.applicationContext)
         setLanguage(language(context))
-        if (!demo) useSecretStore(KeystoreSecrets(context))
+        if (!demo) {
+            val credentials = KeystoreSecrets(context, "openteams")
+            useSecretStore(object : SecretStore {
+                override fun read(key: String): SecretRead {
+                    val entry = credentials.read(key)
+                    return SecretRead(entry.getOrNull(), entry.isSuccess)
+                }
+
+                override fun write(key: String, value: String?): Boolean = credentials.write(key, value)
+            })
+        }
         return Engine(Config(dataDir(context, demo).path, demo, origin))
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds OpenMail for iPhone and iPad (see scripts/ios/build.sh):
+# Builds Mail for iPhone and iPad (see scripts/ios/build.sh):
 #
 #   ios/build.sh <ios|ios-simulator> <out-dir>
 set -euo pipefail

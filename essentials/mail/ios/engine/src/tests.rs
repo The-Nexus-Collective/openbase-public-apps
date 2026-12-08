@@ -277,3 +277,37 @@ fn the_original_of_a_mail_is_kept_as_an_eml_file_with_the_sender_checks() {
     engine.close_original();
     until("put away", || engine.message().is_some_and(|m| m.original.is_none()));
 }
+
+#[test]
+fn an_android_device_registers_for_firebase_and_an_iphone_for_apple() {
+    let device = || crate::PushDevice {
+        installation: "i".repeat(20),
+        token: Some("t".into()),
+        topic: "one.openbase.mail".into(),
+        sandbox: false,
+        label: "Pixel".into(),
+    };
+    let android = crate::push_body(device(), "fcm", "android");
+    assert_eq!(
+        (android["kind"].as_str(), android["platform"].as_str(), android["permission"].as_str(), android["app"].as_str()),
+        (Some("fcm"), Some("android"), Some("granted"), Some(crate::backend::SLUG))
+    );
+    let iphone = crate::push_body(device(), "apns", "ios");
+    assert_eq!((iphone["kind"].as_str(), iphone["platform"].as_str(), iphone["token"].as_str()), (Some("apns"), Some("ios"), Some("t")));
+}
+
+#[test]
+fn attachments_with_the_same_name_keep_their_own_contents() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = ["first", "second"].map(|contents| {
+        let path = dir.path().join(contents);
+        std::fs::write(&path, contents).unwrap();
+        crate::view::NewFile { path: path.to_string_lossy().into_owned(), name: "invoice.pdf".into() }
+    });
+    let staged = crate::core::stage_attachments(&dir.path().join("outbox"), &files).unwrap();
+    assert_ne!(staged[0].path, staged[1].path);
+    for (file, contents) in staged.iter().zip(["first", "second"]) {
+        assert_eq!(file.name, "invoice.pdf");
+        assert_eq!(std::fs::read_to_string(&file.path).unwrap(), contents);
+    }
+}

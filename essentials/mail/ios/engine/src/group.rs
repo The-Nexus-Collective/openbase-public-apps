@@ -1,4 +1,4 @@
-//! How mail and bookings are grouped for the screen, as OpenMail's web screens group them: the
+//! How mail and bookings are grouped for the screen, as Mail's web screens group them: the
 //! mail of one conversation in one row, the legs of one journey in one card.
 
 use crate::model::{BookingItem, Summary};

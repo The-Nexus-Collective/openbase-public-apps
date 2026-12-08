@@ -1,4 +1,4 @@
-//! Where one workspace's OpenMail answers from: the app's routes on the server as the person, or
+//! Where one workspace's Mail answers from: the app's routes on the server as the person, or
 //! the sample mailboxes of [`crate::demo`] for previews and screenshots without a server.
 
 use std::path::Path;
@@ -23,7 +23,7 @@ pub trait Backend: Send + Sync {
     fn file(&self, id: &str) -> Result<Vec<u8>>;
     /// Follows the app's live changes until `on` answers false or the stream ends.
     fn live(&self, cursor: Option<u64>, on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()>;
-    /// This phone receives the person's OpenMail notifications in the workspace.
+    /// This phone receives the person's Mail notifications in the workspace.
     fn register_device(&self, device: &Value) -> Result<()>;
     /// The person's id in the workspace.
     fn me(&self) -> Result<String>;

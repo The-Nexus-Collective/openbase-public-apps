@@ -62,7 +62,7 @@ enum Platform {
         #endif
     }
 
-    /// OpenMail's red, a little darker in dark mode.
+    /// Mail's red, a little darker in dark mode.
     static let brand = adaptive(light: Color(red: 0xDC / 255, green: 0x26 / 255, blue: 0x26 / 255),
                                 dark: Color(red: 0xC8 / 255, green: 0x1E / 255, blue: 0x1E / 255))
 

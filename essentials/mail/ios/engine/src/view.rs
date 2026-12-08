@@ -14,7 +14,7 @@ pub enum Phase {
 pub enum SpaceState {
     Loading,
     Ready,
-    /// OpenMail is not installed there, or the person may not use it.
+    /// Mail is not installed there, or the person may not use it.
     Unavailable,
     /// The last load failed; what was kept still shows.
     Failed,
@@ -32,6 +32,7 @@ pub struct WorkspaceView {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AccountView {
     pub phase: Phase,
+    pub language: Option<String>,
     pub name: String,
     pub email: String,
     pub workspaces: Vec<WorkspaceView>,
@@ -246,7 +247,7 @@ pub struct MessageView {
     pub thread: Vec<ThreadItemView>,
     /// Trips, stays and reservations the mail confirms.
     pub bookings: Option<BookingsView>,
-    /// The mail's address in OpenMail on the web, to share.
+    /// The mail's address in Mail on the web, to share.
     pub link: Option<String>,
     pub flagged: bool,
     pub seen: bool,
@@ -451,7 +452,7 @@ pub enum ReadingPane {
     List,
 }
 
-/// What a person set for OpenMail in one workspace.
+/// What a person set for Mail in one workspace.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct WorkspaceSettingsView {
     pub workspace: String,
@@ -461,7 +462,7 @@ pub struct WorkspaceSettingsView {
     pub detect_bookings: bool,
 }
 
-/// The person's OpenMail settings. Undo, density and the reading layout are the same in every
+/// The person's Mail settings. Undo, density and the reading layout are the same in every
 /// workspace on the phone; the signature and recognising bookings belong to each workspace.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SettingsView {

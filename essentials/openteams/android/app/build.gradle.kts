@@ -25,6 +25,10 @@ android {
     namespace = "one.openbase.openteams"
     compileSdk = 36
 
+    sourceSets.named("main") {
+        java.srcDir(rootProject.file(env("OPENBASE_DESKTOP_SDK") ?: "../../../desktop").resolve("android/src/main/kotlin"))
+    }
+
     defaultConfig {
         applicationId = env("OPENTEAMS_ANDROID_ID") ?: "one.openbase.openteams"
         minSdk = 29

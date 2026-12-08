@@ -1,6 +1,6 @@
 {
-  "name": "OpenMail",
+  "name": "Mail",
   "subtitle": "Poczta z Twoimi ludźmi i kalendarzami",
   "description": "Czytaj, przeszukuj i odpowiadaj na pocztę ze swojej skrzynki i ze skrzynek współdzielonych, do których należysz, w jednej skrzynce odbiorczej. Pisz wiadomości z załącznikami, odpowiadaj na zaproszenia z kalendarza prosto z wiadomości i zachowaj podpis oraz ustawienia. Poczta zostaje w skrzynkach workspace, więc telefon i programy pocztowe widzą to samo.",
-  "releaseNotes": "OpenMail jako aplikacja eksperymentalna: skrzynka odbiorcza, skrzynki współdzielone, wyszukiwanie, pisanie z załącznikami, zaproszenia i podpis."
+  "releaseNotes": "Mail jako aplikacja eksperymentalna: skrzynka odbiorcza, skrzynki współdzielone, wyszukiwanie, pisanie z załącznikami, zaproszenia i podpis."
 }

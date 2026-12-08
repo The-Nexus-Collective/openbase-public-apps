@@ -49,7 +49,7 @@ use crate::assistant::Ask;
 use crate::core::{Command, Input, Meet, Shared, SheetSignIn};
 use crate::meet::{Act, JoinChoice, MeetingView};
 use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
-pub use crate::secrets::{SecretStore, use_secret_store};
+pub use crate::secrets::{SecretRead, SecretStore, use_secret_store};
 use crate::space::Devices;
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{

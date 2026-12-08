@@ -1,6 +1,6 @@
 {
-  "name": "OpenMail",
+  "name": "Mail",
   "subtitle": "Mail mit deinen Leuten und Kalendern",
   "description": "Lies, durchsuche und beantworte die Mails deines eigenen Postfachs und der geteilten Postfächer, zu denen du gehörst, in einem Posteingang. Schreibe Mails mit Anhängen, beantworte Kalendereinladungen direkt in der Nachricht und behalte Signatur und Einstellungen. Deine Mails bleiben in den Postfächern des Workspace, Handy und Mailprogramme sehen dasselbe.",
-  "releaseNotes": "OpenMail als experimentelle App: Posteingang, geteilte Postfächer, Suche, Schreiben mit Anhängen, Einladungen und Signatur."
+  "releaseNotes": "Mail als experimentelle App: Posteingang, geteilte Postfächer, Suche, Schreiben mit Anhängen, Einladungen und Signatur."
 }

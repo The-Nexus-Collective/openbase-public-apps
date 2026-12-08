@@ -7,6 +7,7 @@ The keys are the English text. A count key stands for `key|one`, `key|few` and `
 Android keeps its words as resources (`R.string.…`, `R.plurals.…` in `res/values-<lang>/`), with
 the quantities each language needs and the places `%1$s` and `%1$d`."""
 
+import importlib.util
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -89,47 +90,12 @@ def check(app, sources, words):
     return problems
 
 
-ANDROID = HERE / "../android/app/src/main"
-ANDROID_PLACE = re.compile(r"%\d\$[sd]")
-QUANTITIES = {"en": ["one", "other"], "de": ["one", "other"], "nb": ["one", "other"], "pl": ["one", "few", "many", "other"]}
-
-
-def android_words(lang):
-    strings, plurals = {}, {}
-    for file in sorted((ANDROID / ("res/values" if lang == "en" else f"res/values-{lang}")).glob("*.xml")):
-        root = ET.parse(file).getroot()
-        strings |= {e.get("name"): e.text or "" for e in root.iter("string")}
-        plurals |= {e.get("name"): {i.get("quantity"): i.text or "" for i in e.iter("item")} for e in root.iter("plurals")}
-    return strings, plurals
-
-
 def check_android():
-    code = "\n".join(p.read_text(encoding="utf-8") for p in ANDROID.glob("java/one/**/*.kt"))
-    used = {("string", k) for k in re.findall(r"\bR\.string\.(\w+)", code)} | {("plurals", k) for k in re.findall(r"\bR\.plurals\.(\w+)", code)}
-    tables = {lang: android_words(lang) for lang in LANGUAGES}
-    en_strings, en_plurals = tables["en"]
-    english = {("string", k) for k in en_strings} | {("plurals", k) for k in en_plurals}
-    problems = [f"Android: the code uses “{k}”, which English lacks" for _, k in sorted(used - english)]
-    problems += [f"Android: “{k}” is no longer used" for _, k in sorted(english - used)]
-    for lang, (strings, plurals) in tables.items():
-        for key in sorted(set(en_strings) ^ set(strings)):
-            problems.append(f"Android [{lang}]: “{key}” is {'missing' if key in en_strings else 'not in English'}")
-        for key in sorted(set(en_plurals) ^ set(plurals)):
-            problems.append(f"Android [{lang}]: “{key}” is {'missing' if key in en_plurals else 'not in English'}")
-        for key, text in strings.items():
-            want = sorted(ANDROID_PLACE.findall(en_strings.get(key, "")))
-            if sorted(ANDROID_PLACE.findall(text)) != want:
-                problems.append(f"Android [{lang}]: “{key}” has the places {sorted(ANDROID_PLACE.findall(text))} instead of {want}")
-        if strings.get("language") != lang:
-            problems.append(f"Android [{lang}]: “language” must be “{lang}”, the language its words are in")
-        for key, items in plurals.items():
-            if sorted(items) != sorted(QUANTITIES[lang]):
-                problems.append(f"Android [{lang}]: “{key}” has the quantities {sorted(items)} instead of {sorted(QUANTITIES[lang])}")
-            want = sorted(ANDROID_PLACE.findall(en_plurals.get(key, {}).get("other", "")))
-            for quantity, text in items.items():
-                if sorted(ANDROID_PLACE.findall(text)) != want:
-                    problems.append(f"Android [{lang}]: “{key}|{quantity}” has the places {sorted(ANDROID_PLACE.findall(text))} instead of {want}")
-    return problems
+    # Android's words are checked by the script every Android app shares.
+    spec = importlib.util.spec_from_file_location("android_words", HERE / "../../../scripts/android/check-words.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.check(HERE / "../android/app/src/main")
 
 
 def main():

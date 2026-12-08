@@ -9,7 +9,7 @@ struct OpenMailApp: App {
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
-        Window("OpenMail", id: "main") {
+        Window("Mail", id: "main") {
             MacRoot()
                 .environment(model)
                 .environment(desk)

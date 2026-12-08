@@ -636,8 +636,14 @@ impl Core {
             Command::SignOutOf(tenant) => self.sign_out_of(tenant),
             Command::SignOut => {
                 if let Account::Server(desktop) = &self.account {
+                    let tokens = desktop.tokens();
+                    if let Err(e) = desktop.try_sign_out() {
+                        log::warn!("could not clear the account: {e}");
+                        self.say(lang::t().sign_out_failed.into());
+                        return;
+                    }
                     let installation = self.push.take().and_then(|d| d["installation"].as_str().map(str::to_string));
-                    let (tokens, leaving) = (desktop.tokens(), Arc::clone(desktop));
+                    let leaving = Arc::clone(desktop);
                     let _ = std::thread::Builder::new().name("openteams-sign-out".into()).spawn(move || {
                         for (_, token) in tokens {
                             let _ = leaving.api().report_gone(&token);
@@ -646,7 +652,6 @@ impl Core {
                             }
                         }
                     });
-                    desktop.sign_out();
                 }
                 if let Some(meeting) = &mut self.meeting {
                     meeting.leave();

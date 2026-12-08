@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The store icon (../../../../brand/icon.svg), inside the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:scaleX="0.62" android:scaleY="0.62" android:translateX="194.6" android:translateY="194.6">
+        <path android:pathData="M256,272h512a64,64 0,0 1,64,64v352a64,64 0,0 1,-64,64h-512a64,64 0,0 1,-64,-64v-352a64,64 0,0 1,64,-64z" android:strokeColor="#dc2626" android:strokeWidth="44" />
+        <path android:pathData="M222,318l290,226l290,-226" android:strokeColor="#dc2626" android:strokeWidth="44" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M232,712l196,-170M792,712l-196,-170" android:strokeColor="#fca5a5" android:strokeWidth="36" android:strokeLineCap="round" />
+    </group>
+</vector>

@@ -1,9 +1,9 @@
-//! OpenMail's engine for the iPhone and iPad app: the account shared by every OpenBase.one app
-//! on the phone, the mailboxes of every workspace the person belongs to, all inboxes in one
-//! list, the local cache and the outbox. The app (SwiftUI) calls the same [`Engine`] through
-//! UniFFI and only draws what it computed.
+//! Mail's engine for the iPhone and iPad app, the Mac program and the Android app: the account
+//! shared by every OpenBase.one app on the device, the mailboxes of every workspace the person
+//! belongs to, all inboxes in one list, the local cache and the outbox. The apps (SwiftUI,
+//! Jetpack Compose) call the same [`Engine`] through UniFFI and only draw what it computed.
 //!
-//! The engine talks to OpenMail in each workspace exactly as its screens in the browser do (its
+//! The engine talks to Mail in each workspace exactly as its screens in the browser do (its
 //! actions and its live changes), as the person: what they may not read never reaches the
 //! phone. Each workspace keeps its own connection; only the phone joins their mail into one
 //! list. With [`Config::demo`] it runs on sample mailboxes instead, for previews and screenshots.
@@ -22,6 +22,7 @@ mod group;
 mod lang;
 mod list;
 mod model;
+mod secrets;
 mod store;
 mod time;
 pub mod view;
@@ -34,6 +35,7 @@ use openbase_desktop::signin;
 use serde_json::{Value, json};
 
 use crate::core::{Command, Input, Shared};
+pub use crate::secrets::{SecretRead, SecretStore, use_secret_store};
 use crate::view::{
     AccountView, ComposeDraft, ComposeMode, Density, DriveItem, DriveView, FolderRole, ListFilters, ListView, MailboxesView, MessageRef, MessageView,
     OutgoingMail, Phase, Place, ReadingPane, SenderView, SettingsView, SpaceState, SuggestionView,
@@ -84,7 +86,7 @@ pub struct PushDevice {
     pub installation: String,
     /// The system's token, or none when the person did not allow notifications.
     pub token: Option<String>,
-    /// The app's bundle identifier.
+    /// The app's bundle identifier or package name.
     pub topic: String,
     /// A development build, whose tokens only the sandbox accepts.
     pub sandbox: bool,
@@ -156,7 +158,12 @@ impl Engine {
 
     /// Signs out of OpenBase.one on this phone, in every OpenBase.one app.
     pub fn sign_out(&self) {
-        self.send(Command::SignOut);
+        self.send(Command::SignOut(None));
+    }
+
+    /// Signs out and removes this Android installation's notification registration.
+    pub fn sign_out_android(&self, installation: String) {
+        self.send(Command::SignOut(Some(installation)));
     }
 
     /// The app came back to the front: the engine reads the account again, loads what is new
@@ -169,27 +176,22 @@ impl Engine {
         self.send(Command::Listen(listener));
     }
 
-    /// Registers the device for push in every workspace of the account, now and as they come.
+    /// Registers the device for push through Apple in every workspace of the account, now and as
+    /// they come.
     pub fn register_push(&self, device: PushDevice) {
-        let mut body: Value = json!({
-            "installation": device.installation,
-            "kind": "apns",
-            "platform": "ios",
-            "permission": if device.token.is_some() { "granted" } else { "denied" },
-            "topic": device.topic,
-            "sandbox": device.sandbox,
-            "app": backend::SLUG,
-            "label": device.label,
-        });
-        if let Some(token) = device.token {
-            body["token"] = json!(token);
-        }
-        self.send(Command::RegisterPush(body));
+        self.send(Command::RegisterPush(push_body(device, "apns", "ios")));
+    }
+
+    /// Registers an Android device for push through Firebase, as `register_push` does: `token`
+    /// is the registration token, `topic` the app's package name.
+    pub fn register_android_push(&self, device: PushDevice) {
+        self.send(Command::RegisterPush(push_body(device, "fcm", "android")));
     }
 
     pub fn account(&self) -> AccountView {
         self.shared.views().account.clone().unwrap_or(AccountView {
             phase: Phase::Starting,
+            language: None,
             name: String::new(),
             email: String::new(),
             workspaces: Vec::new(),
@@ -243,7 +245,8 @@ impl Engine {
         self.send(Command::Open(reference));
     }
 
-    pub fn close(&self) {
+    /// Closes the open mail. Named apart from `close`, which Kotlin keeps for `AutoCloseable`.
+    pub fn close_message(&self) {
         self.send(Command::Close);
     }
 
@@ -441,6 +444,24 @@ impl Engine {
     pub fn settled(&self) -> bool {
         self.shared.views().account.as_ref().is_some_and(|a| a.workspaces.iter().all(|w| w.state != SpaceState::Loading))
     }
+}
+
+/// A push device as the platform registers it (`kind` `apns` or `fcm`).
+fn push_body(device: PushDevice, kind: &str, platform: &str) -> Value {
+    let mut body: Value = json!({
+        "installation": device.installation,
+        "kind": kind,
+        "platform": platform,
+        "permission": if device.token.is_some() { "granted" } else { "denied" },
+        "topic": device.topic,
+        "sandbox": device.sandbox,
+        "app": backend::SLUG,
+        "label": device.label,
+    });
+    if let Some(token) = device.token {
+        body["token"] = json!(token);
+    }
+    body
 }
 
 /// The language of the engine's own words, as the app's screens resolved it. Set it before

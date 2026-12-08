@@ -1,5 +1,5 @@
 // swift-tools-version:5.9
-// OpenMail for macOS: SwiftUI on the Rust engine it shares with the iPhone and iPad app
+// Mail for macOS: SwiftUI on the Rust engine it shares with the iPhone and iPad app
 // (../../ios/engine), which ../build.sh builds as a universal static library and whose Swift
 // bindings it generates into Sources/. Sources/OpenMail/Shared is the iPhone app's shared folder
 // (a link), so both apps draw the mail, the composer and the settings from the same code.

@@ -30,7 +30,10 @@ impl Lang {
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 pub fn set(tag: &str) {
-    let lang = Lang::of(tag);
+    select(Lang::of(tag));
+}
+
+pub fn select(lang: Lang) {
     let at = Lang::ALL.iter().position(|l| *l == lang).unwrap_or_default();
     CURRENT.store(at as u8, Ordering::Relaxed);
 }
@@ -48,6 +51,7 @@ pub struct Texts {
     pub not_found: &'static str,
     pub too_large: &'static str,
     pub offline: &'static str,
+    pub sign_out_failed: &'static str,
     pub unexpected: &'static str,
     pub server_says: &'static str,
     pub sign_in_failed: &'static str,
@@ -82,6 +86,7 @@ const EN: Texts = Texts {
     not_found: "Not found.",
     too_large: "The file is too large.",
     offline: "No connection to the server.",
+    sign_out_failed: "Couldn’t sign out. Try again.",
     unexpected: "Unexpected answer from the server.",
     server_says: "The server answers with {}.",
     sign_in_failed: "The sign-in failed: {}",
@@ -116,6 +121,7 @@ const DE: Texts = Texts {
     not_found: "Nicht gefunden.",
     too_large: "Die Datei ist zu groß.",
     offline: "Keine Verbindung zum Server.",
+    sign_out_failed: "Die Abmeldung ist fehlgeschlagen. Versuche es erneut.",
     unexpected: "Unerwartete Antwort vom Server.",
     server_says: "Der Server antwortet mit {}.",
     sign_in_failed: "Die Anmeldung ist fehlgeschlagen: {}",
@@ -150,6 +156,7 @@ const PL: Texts = Texts {
     not_found: "Nie znaleziono.",
     too_large: "Plik jest za duży.",
     offline: "Brak połączenia z serwerem.",
+    sign_out_failed: "Nie udało się wylogować. Spróbuj ponownie.",
     unexpected: "Nieoczekiwana odpowiedź serwera.",
     server_says: "Serwer odpowiada kodem {}.",
     sign_in_failed: "Logowanie nie powiodło się: {}",
@@ -184,6 +191,7 @@ const NB: Texts = Texts {
     not_found: "Ikke funnet.",
     too_large: "Filen er for stor.",
     offline: "Ingen forbindelse til serveren.",
+    sign_out_failed: "Kunne ikke logge ut. Prøv igjen.",
     unexpected: "Uventet svar fra serveren.",
     server_says: "Serveren svarer med {}.",
     sign_in_failed: "Innloggingen mislyktes: {}",

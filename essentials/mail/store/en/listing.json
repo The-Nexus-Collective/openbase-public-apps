@@ -1,6 +1,6 @@
 {
-  "name": "OpenMail",
+  "name": "Mail",
   "subtitle": "Mail with your people and calendars",
   "description": "Read, search and answer the mail of your own mailbox and of the shared mailboxes you belong to, in one inbox. Write mail with attachments, answer calendar invitations right from the message, and keep your signature and preferences. Your mail stays in the workspace's own mailboxes, so phones and desktop mail programs see the same.",
-  "releaseNotes": "OpenMail as an experimental app: inbox, shared mailboxes, search, writing with attachments, invitations and signature."
+  "releaseNotes": "Mail as an experimental app: inbox, shared mailboxes, search, writing with attachments, invitations and signature."
 }

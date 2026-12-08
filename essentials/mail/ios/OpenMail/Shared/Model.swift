@@ -147,7 +147,7 @@ final class AppModel {
                 engine.open(reference: reference)
             }
         } else if message != nil {
-            engine.close()
+            engine.closeMessage()
         }
     }
 

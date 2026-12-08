@@ -70,12 +70,10 @@ impl Store {
         let _ = self.db.execute_batch("DELETE FROM kv; DELETE FROM outbox;");
     }
 
-    pub fn queue(&self, key: &str, tenant: &str, body: &str, created: f64) {
-        if let Err(e) =
-            self.db.execute("INSERT OR REPLACE INTO outbox (key, tenant, body, created) VALUES (?1, ?2, ?3, ?4)", params![key, tenant, body, created])
-        {
-            log::warn!("outbox not kept: {e}");
-        }
+    pub fn queue(&self, key: &str, tenant: &str, body: &str, created: f64) -> rusqlite::Result<()> {
+        self.db
+            .execute("INSERT OR REPLACE INTO outbox (key, tenant, body, created) VALUES (?1, ?2, ?3, ?4)", params![key, tenant, body, created])
+            .map(|_| ())
     }
 
     pub fn dequeue(&self, key: &str) {
@@ -106,8 +104,8 @@ mod tests {
         s.put("t", "overview", "1");
         s.put("t", "overview", "2");
         assert_eq!(s.get("t", "overview").as_deref(), Some("2"));
-        s.queue("k1", "t", "{}", 1.0);
-        s.queue("k2", "t", "{}", 2.0);
+        s.queue("k1", "t", "{}", 1.0).unwrap();
+        s.queue("k2", "t", "{}", 2.0).unwrap();
         assert_eq!(s.queued_one("k1").map(|q| q.0).as_deref(), Some("t"));
         s.dequeue("k1");
         s.put("drafts", "a", "1");

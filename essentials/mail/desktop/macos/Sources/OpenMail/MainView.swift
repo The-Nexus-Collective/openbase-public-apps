@@ -101,7 +101,7 @@ struct SignInView: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
-            Text(L("Welcome to OpenMail"))
+            Text(L("Welcome to Mail"))
                 .font(.largeTitle.weight(.semibold))
                 .multilineTextAlignment(.center)
             Text(L("The mail of all your workspaces in one place."))

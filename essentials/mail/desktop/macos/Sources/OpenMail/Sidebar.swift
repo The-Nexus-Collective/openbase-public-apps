@@ -20,7 +20,7 @@ struct Sidebar: View {
                 Section(isExpanded: expanded(section.workspace)) {
                     switch section.state {
                     case .unavailable:
-                        note(L("OpenMail is not set up in this workspace."))
+                        note(L("Mail is not set up in this workspace."))
                     case .failed where section.accounts.isEmpty:
                         note(L("Could not load the mailboxes."))
                     case .loading where section.accounts.isEmpty:

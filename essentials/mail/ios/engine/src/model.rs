@@ -1,4 +1,4 @@
-//! What OpenMail's actions answer (`shared/mail.ts` of the app), as the engine reads it.
+//! What Mail's actions answer (`shared/mail.ts` of the app), as the engine reads it.
 
 use serde::{Deserialize, Serialize};
 

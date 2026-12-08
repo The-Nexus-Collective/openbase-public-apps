@@ -1,6 +1,6 @@
 [package]
 name = "openmail-engine"
-description = "OpenMail's engine for the iPhone and iPad app: the account, the mailboxes of every workspace, all inboxes in one list, the local cache and the outbox"
+description = "Mail's engine for the iPhone, iPad, Mac and Android apps: the account, the mailboxes of every workspace, all inboxes in one list, the local cache and the outbox"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

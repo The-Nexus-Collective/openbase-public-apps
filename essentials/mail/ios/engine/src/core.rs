@@ -48,13 +48,14 @@ const UNDO_SECONDS: u32 = 5;
 const DRAFTS: &str = "drafts";
 /// The store's place for each workspace's settings.
 const PREFS: &str = "prefs";
+const ACCOUNT_LANGUAGE: &str = "account-language";
 
 pub enum Command {
     Listen(Box<dyn Listener>),
     SigningIn,
     FinishSignIn(Result<Handed, String>, String),
     CancelSignIn,
-    SignOut,
+    SignOut(Option<String>),
     Wake,
     RegisterPush(Value),
     Show(Place),
@@ -97,6 +98,7 @@ pub enum Command {
 
 pub enum Done {
     SignedIn(Result<(), String>),
+    AccountLanguage(u64, Option<String>),
     Workspaces(Result<Vec<Workspace>, ApiError>),
     Overview(String, Result<Vec<Account>, ApiError>),
     Page { generation: u64, source: usize, renew: bool, result: Result<MessagePage, ApiError> },
@@ -230,6 +232,10 @@ pub struct Core {
     notice: Option<String>,
     suggestions: Vec<SuggestionView>,
     push: Option<Value>,
+    account_epoch: Arc<AtomicU64>,
+    push_requests: Arc<Mutex<()>>,
+    language: Option<String>,
+    device_language: lang::Lang,
     live: Arc<AtomicU64>,
     sending: Vec<String>,
     held: Vec<Held>,
@@ -280,6 +286,10 @@ impl Core {
             notice: None,
             suggestions: Vec::new(),
             push: None,
+            account_epoch: Arc::new(AtomicU64::new(0)),
+            push_requests: Arc::new(Mutex::new(())),
+            language: None,
+            device_language: lang::current(),
             live: Arc::new(AtomicU64::new(0)),
             sending: Vec::new(),
             held: Vec::new(),
@@ -358,12 +368,22 @@ impl Core {
             self.job("workspaces", move || Done::Workspaces(desktop.refresh_workspaces()));
         }
         self.show(Place::AllInboxes);
+        if cfg!(target_os = "android") {
+            self.language = self.store.get(PREFS, ACCOUNT_LANGUAGE);
+            let language = self.language.as_deref().map_or(self.device_language, lang::Lang::of);
+            lang::select(language);
+            self.load_account_language();
+        }
         self.send_queued();
     }
 
     fn signed_out(&mut self) {
         self.live.fetch_add(1, Ordering::Relaxed);
         self.phase = Phase::SignedOut;
+        self.account_epoch.fetch_add(1, Ordering::Relaxed);
+        self.push = None;
+        self.language = None;
+        lang::select(self.device_language);
         self.spaces.clear();
         self.sources.clear();
         self.open = None;
@@ -480,7 +500,14 @@ impl Core {
     fn register(&self, tenant: &str, device: Value) {
         let Some(space) = self.space(tenant) else { return };
         let backend = Arc::clone(&space.backend);
+        let requests = Arc::clone(&self.push_requests);
+        let epoch = Arc::clone(&self.account_epoch);
+        let current = epoch.load(Ordering::Relaxed);
         let _ = std::thread::Builder::new().name("openmail-push".into()).spawn(move || {
+            let _guard = requests.lock().unwrap_or_else(PoisonError::into_inner);
+            if epoch.load(Ordering::Relaxed) != current {
+                return;
+            }
             if let Err(e) = backend.register_device(&device) {
                 log::info!("push not registered: {e}");
             }
@@ -508,19 +535,15 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             }
-            Command::SignOut => {
-                if let Acct::Server(desktop) = &self.account {
-                    desktop.sign_out();
-                }
-                self.signed_out();
-            }
+            Command::SignOut(installation) => self.sign_out(installation),
             Command::Wake => self.wake(),
-            Command::RegisterPush(device) => {
+            Command::RegisterPush(device) if self.phase == Phase::Ready => {
                 self.push = Some(device.clone());
                 for id in self.spaces.iter().map(|s| s.id.clone()).collect::<Vec<_>>() {
                     self.register(&id, device.clone());
                 }
             }
+            Command::RegisterPush(_) => {}
             Command::Show(place) => self.show(place),
             Command::More => self.more(),
             Command::Refresh => self.refresh(),
@@ -576,11 +599,63 @@ impl Core {
             Command::Respond(answer) => self.respond(answer),
             Command::Suggest(workspace, query) => self.suggest(workspace, query),
             Command::OpenPush(workspace, path) => {
-                if let Some((mailbox, uid)) = push_target(&path) {
+                if self.phase == Phase::Ready
+                    && self.space(&workspace).is_some()
+                    && let Some((mailbox, uid)) = push_target(&path)
+                {
                     self.open(MessageRef { workspace, mailbox, uid });
                 }
             }
         }
+    }
+
+    fn sign_out(&mut self, android_installation: Option<String>) {
+        if let Acct::Server(desktop) = &self.account {
+            let tokens = desktop.tokens();
+            if let Err(e) = desktop.try_sign_out() {
+                log::warn!("could not clear the account: {e}");
+                self.say(lang::t().sign_out_failed);
+                return;
+            }
+            if let Some(installation) = android_installation.filter(|_| !tokens.is_empty()) {
+                let desktop = Arc::clone(desktop);
+                let requests = Arc::clone(&self.push_requests);
+                self.account_epoch.fetch_add(1, Ordering::Relaxed);
+                let _ = std::thread::Builder::new().name("openmail-push-sign-out".into()).spawn(move || {
+                    let _guard = requests.lock().unwrap_or_else(PoisonError::into_inner);
+                    for (_, token) in tokens {
+                        match desktop.api().forget_device(&token, &installation) {
+                            Ok(()) => break,
+                            Err(ApiError::Unauthorized) => continue,
+                            Err(e) => {
+                                log::info!("push device not removed: {e}");
+                                break;
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        self.signed_out();
+    }
+
+    fn load_account_language(&self) {
+        if !cfg!(target_os = "android") {
+            return;
+        }
+        let Acct::Server(desktop) = &self.account else { return };
+        let Some((_, token)) = desktop.tokens().into_iter().next() else { return };
+        let desktop = Arc::clone(desktop);
+        let epoch = self.account_epoch.load(Ordering::Relaxed);
+        self.job("language", move || {
+            #[derive(serde::Deserialize)]
+            struct Preference {
+                locale: Option<String>,
+                language: Option<String>,
+            }
+            let preference = desktop.api().get_json::<Preference>("/api/me/locale", &token);
+            Done::AccountLanguage(epoch, preference.ok().map(|p| p.language.or(p.locale).unwrap_or_default()))
+        });
     }
 
     fn finish_sign_in(&mut self, handed: Result<Handed, String>, verifier: String) {
@@ -653,6 +728,7 @@ impl Core {
     }
 
     fn refresh(&mut self) {
+        self.load_account_language();
         self.refresh_due = time::now() + REFRESH_EVERY;
         if let Acct::Server(desktop) = &self.account {
             let desktop = Arc::clone(desktop);
@@ -805,7 +881,19 @@ impl Core {
                 self.problem = Some(lang::fill(lang::t().sign_in_failed, &e));
                 self.dirty |= ACCOUNT;
             }
-            Done::Workspaces(Ok(list)) => self.adopt(list),
+            Done::AccountLanguage(epoch, Some(language)) if self.phase == Phase::Ready && epoch == self.account_epoch.load(Ordering::Relaxed) => {
+                self.language = (!language.is_empty()).then_some(language);
+                if let Some(tag) = &self.language {
+                    self.store.put(PREFS, ACCOUNT_LANGUAGE, tag);
+                } else {
+                    self.store.forget(PREFS, ACCOUNT_LANGUAGE);
+                }
+                lang::select(self.language.as_deref().map_or(self.device_language, lang::Lang::of));
+                self.dirty |= ACCOUNT | MAILBOXES | LIST | MESSAGE | SETTINGS;
+            }
+            Done::AccountLanguage(..) => {}
+            Done::Workspaces(Ok(list)) if self.phase == Phase::Ready => self.adopt(list),
+            Done::Workspaces(Ok(_)) => {}
             Done::Workspaces(Err(ApiError::Unauthorized)) => self.check_signed_in(),
             Done::Workspaces(Err(_)) => {}
             Done::Overview(tenant, result) => self.overview_done(&tenant, result),
@@ -1336,38 +1424,47 @@ impl Core {
     /// The mail goes into the outbox at once, so nothing is lost; it leaves only once it can no
     /// longer be taken back.
     fn send(&mut self, mut mail: OutgoingMail, key: String, session: &str) {
-        if let Some(i) = self.drafts.iter().position(|d| d.session == session) {
-            let d = &mut self.drafts[i];
-            d.ended = true;
-            d.next = None;
-            let (saved, busy) = (d.saved.clone(), d.busy);
-            match saved {
-                Some(r) if r.workspace == mail.workspace => mail.draft = Some(r),
-                Some(r) => self.act(&r.workspace, "discardDraft", json!({ "mailbox": r.mailbox, "uid": r.uid }), None),
-                None => {}
-            }
-            self.store.forget(DRAFTS, session);
-            if !busy {
-                self.drafts.remove(i);
-            }
-        }
         let dir = self.data_dir.join("outbox").join(&key);
-        let mut files = Vec::new();
-        for f in &mail.attachments {
-            let _ = std::fs::create_dir_all(&dir);
-            let target = dir.join(safe_name(&f.name));
-            if std::fs::rename(&f.path, &target).is_err() && std::fs::copy(&f.path, &target).is_err() {
-                continue;
+        let files = match stage_attachments(&dir, &mail.attachments) {
+            Ok(files) => files,
+            Err(e) => {
+                log::warn!("could not stage attachments: {}", e.kind());
+                self.keep_unsent(mail, &dir);
+                return;
             }
-            if let Some(parent) = std::path::Path::new(&f.path).parent() {
-                let _ = std::fs::remove_dir(parent);
-            }
-            files.push(NewFile { path: target.to_string_lossy().into_owned(), name: f.name.clone() });
+        };
+        let draft = self.drafts.iter().position(|d| d.session == session);
+        let saved = draft.and_then(|index| self.drafts[index].saved.clone());
+        if let Some(reference) = saved.as_ref().filter(|r| r.workspace == mail.workspace) {
+            mail.draft = Some(reference.clone());
         }
         let mut input = mail_input(&mail);
         input["key"] = json!(key);
         let body = json!({ "input": input, "files": files });
-        self.store.queue(&key, &mail.workspace, &body.to_string(), time::now());
+        if let Err(e) = self.store.queue(&key, &mail.workspace, &body.to_string(), time::now()) {
+            log::warn!("outbox not kept: {e}");
+            self.keep_unsent(mail, &dir);
+            return;
+        }
+        if let Some(i) = draft {
+            let d = &mut self.drafts[i];
+            d.ended = true;
+            d.next = None;
+            if !d.busy {
+                self.drafts.remove(i);
+            }
+            if let Some(reference) = saved.filter(|r| r.workspace != mail.workspace) {
+                self.act(&reference.workspace, "discardDraft", json!({ "mailbox": reference.mailbox, "uid": reference.uid }), None);
+            }
+            self.store.forget(DRAFTS, session);
+        }
+        for file in &mail.attachments {
+            let source = std::path::Path::new(&file.path);
+            let _ = std::fs::remove_file(source);
+            if let Some(parent) = source.parent() {
+                let _ = std::fs::remove_dir(parent);
+            }
+        }
         self.shared.unsent.fetch_add(1, Ordering::Relaxed);
         if let Some(r) = &mail.reply
             && matches!(mail.mode, ComposeMode::Reply | ComposeMode::ReplyAll)
@@ -1380,6 +1477,30 @@ impl Core {
         } else {
             self.deliver(key, mail.workspace, body);
         }
+    }
+
+    fn keep_unsent(&mut self, mail: OutgoingMail, staged: &std::path::Path) {
+        let _ = std::fs::remove_dir_all(staged);
+        let sender = self
+            .senders()
+            .into_iter()
+            .find(|sender| sender.workspace == mail.workspace && sender.account == mail.account && sender.address == mail.from);
+        self.composing = Some(ComposeDraft {
+            sender,
+            to: mail.to,
+            cc: mail.cc,
+            bcc: mail.bcc,
+            subject: mail.subject,
+            body: mail.body,
+            mode: mail.mode,
+            has_original_attachments: mail.mode == ComposeMode::Forward && mail.reply.is_some(),
+            reply: mail.reply,
+            attachments: mail.attachments,
+            forward_attachments: mail.forward_attachments,
+            draft: mail.draft,
+        });
+        self.dirty |= COMPOSE;
+        self.say(lang::fill(lang::t().not_sent, lang::t().unexpected));
     }
 
     /// Takes a mail back that still waits: it leaves the outbox and opens in the composer again.
@@ -1983,6 +2104,7 @@ impl Core {
         };
         AccountView {
             phase: self.phase,
+            language: self.language.clone(),
             name,
             email,
             workspaces: self
@@ -2181,7 +2303,7 @@ impl Core {
         })
     }
 
-    /// Where OpenMail's pages are on the web.
+    /// Where Mail's pages are on the web.
     fn web_origin(&self) -> String {
         match &self.account {
             Acct::Server(desktop) => desktop.api().origin().trim_end_matches('/').to_string(),
@@ -2392,6 +2514,20 @@ pub fn prefixed(subject: &str, prefix: &str) -> String {
 }
 
 /// A name that stays inside its folder.
+pub(crate) fn stage_attachments(dir: &std::path::Path, files: &[NewFile]) -> std::io::Result<Vec<NewFile>> {
+    files
+        .iter()
+        .enumerate()
+        .map(|(index, file)| {
+            let subdir = dir.join(index.to_string());
+            std::fs::create_dir_all(&subdir)?;
+            let target = subdir.join(safe_name(&file.name));
+            std::fs::hard_link(&file.path, &target).or_else(|_| std::fs::copy(&file.path, &target).map(|_| ()))?;
+            Ok(NewFile { path: target.to_string_lossy().into_owned(), name: file.name.clone() })
+        })
+        .collect()
+}
+
 fn safe_name(name: &str) -> String {
     let cleaned: String = name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '\0') { '-' } else { c }).collect();
     let cleaned = cleaned.trim().trim_start_matches('.').to_string();
