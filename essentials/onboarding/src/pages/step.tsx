@@ -32,7 +32,7 @@ function ItemField({ item, value, locked, uploads, onChange, onUpload }: { item:
       )
     case 'checkbox':
     case 'detail':
-      return <Checkbox label={item.type === 'detail' ? `${label} · ${t('detailHint')}` : label} checked={value === true} disabled={locked} onChange={(c) => onChange(c)} />
+      return <Checkbox label={item.type === 'detail' ? `${label} · ${t(item.target === 'payroll-data' ? 'detailHintPayroll' : 'detailHint')}` : label} checked={value === true} disabled={locked} onChange={(c) => onChange(c)} />
     case 'date':
       return <TextField label={label} type="date" value={typeof value === 'string' ? value : ''} disabled={locked} onChange={(v) => onChange(v || null)} />
     case 'url':
@@ -49,6 +49,67 @@ function ItemField({ item, value, locked, uploads, onChange, onUpload }: { item:
     default:
       return <TextField label={label} multiline={item.multiline} value={typeof value === 'string' ? value : ''} disabled={locked} onChange={(v) => onChange(v)} />
   }
+}
+
+type PayrollField = { area: string; key: string; kind: string; required: boolean; when?: { field: string; is: string[] }; labels: Record<string, string>; options: (Record<string, string> & { value: string })[] }
+export type PayrollState = { state: string; mine: boolean; form: { areas: { area: string; labels: Record<string, string> }[]; fields: PayrollField[] } | null; proposals: { area: string }[]; problem: string | null }
+type Values = Record<string, Record<string, string | number | boolean>>
+
+/** One field of Payroll data's form, in the reader's language. */
+function PayrollInput({ field, value, onChange }: { field: PayrollField; value: string | number | boolean | undefined; onChange: (v: string | number | boolean | null) => void }) {
+  const { tx } = useT()
+  const label = `${tx(field.labels)}${field.required ? ' *' : ''}`
+  if (field.kind === 'boolean') return <Checkbox label={label} checked={value === true} onChange={(c) => onChange(c)} />
+  if (field.kind === 'enum') return <Select label={label} value={typeof value === 'string' ? value : ''} options={field.options.map((o) => ({ value: o.value, label: tx(o) }))} onChange={(v) => onChange(v || null)} />
+  if (field.kind === 'number') return <TextField label={label} type="number" value={typeof value === 'number' ? String(value) : ''} onChange={(v) => onChange(v === '' || Number.isNaN(Number(v)) ? null : Number(v))} />
+  return <TextField label={label} type={field.kind === 'date' ? 'date' : undefined} value={typeof value === 'string' ? value : ''} onChange={(v) => onChange(v || null)} />
+}
+
+/**
+ * The new hire's tax, insurance and bank data for HR Payroll data (OPEN-245): they enter it here, also as a guest before
+ * the start, and Onboarding hands it in as their proposal. Everyone else sees how far it is. Without Payroll data the
+ * step's checkbox stays, with a hint.
+ */
+function PayrollPanel({ step, payroll }: { step: StepView; payroll: PayrollState }) {
+  const { t, tx } = useT()
+  const { hr } = useAccess()
+  const send = useAction(app, 'handInPayrollData')
+  const again = useAction(app, 'refreshPayrollForm')
+  const [values, setValues] = useState<Values>({})
+  const form = payroll.form
+  if (payroll.state === 'unavailable' || !form)
+    return (
+      <Stack gap="sm">
+        <Banner tone="info">{t('payrollUnavailable')}</Banner>
+        {hr && step.state === 'open' && <Button variant="secondary" icon="refresh" onPress={() => void attempt(t, () => again.run({ step: step.id }))}>{t('payrollAskAgain')}</Button>}
+      </Stack>
+    )
+  if (payroll.state === 'sent') return <Banner tone="success">{t('payrollSent')}</Banner>
+  if (payroll.state === 'sending') return <Banner tone="info">{t('payrollSending')}</Banner>
+  if (!payroll.mine) return <Banner tone={payroll.state === 'refused' ? 'warning' : 'info'}>{payroll.state === 'refused' ? t('payrollRefusedOther') : t('payrollWaiting')}</Banner>
+  if (step.state !== 'open') return null
+  const set = (area: string, key: string, v: string | number | boolean | null) => {
+    const { [key]: _old, ...rest } = values[area] ?? {}
+    setValues({ ...values, [area]: v === null ? rest : { ...rest, [key]: v } })
+  }
+  const shown = (f: PayrollField) => !f.when || f.when.is.includes(String(values[f.area]?.[f.when.field] ?? ''))
+  return (
+    <Stack gap="md">
+      <Text>{t('payrollHint')}</Text>
+      {payroll.state === 'refused' && <Banner tone="warning" title={t('payrollRefused')}>{payroll.problem ?? ''}</Banner>}
+      {form.areas.map((a) => (
+        <Stack key={a.area} gap="sm">
+          <Text weight="medium">{tx(a.labels)}</Text>
+          {form.fields.filter((f) => f.area === a.area && shown(f)).map((f) => (
+            <PayrollInput key={f.key} field={f} value={values[a.area]?.[f.key]} onChange={(v) => set(a.area, f.key, v)} />
+          ))}
+        </Stack>
+      ))}
+      <Stack direction="horizontal" gap="sm">
+        <Button variant="primary" icon="send" onPress={() => void attempt(t, async () => { await send.run({ step: step.id, values }); setValues({}) })}>{t('payrollSend')}</Button>
+      </Stack>
+    </Stack>
+  )
 }
 
 type Preview = { subject: string; text: string; html: string }
@@ -115,9 +176,12 @@ export function StepPage({ params }: { params: Record<string, string> }) {
   const sign = useAction(app, 'sendForSigning')
   const { hr } = useAccess()
   const [draft, setDraft] = useState<Record<string, string | boolean | null>>({})
+  const payroll = useReadAction<PayrollState>(app, 'payrollForm', { step: params.id }, { collections: ['payrollEntries', 'steps'] }).data
   const step = res.data?.step
   if (!step) return <Page title={t('step')} icon="check-circle">{!res.loading && <EmptyState icon="lock" title={t('stepNotFound')} />}</Page>
   const locked = step.state !== 'open'
+  // The new hire enters their payroll data in the form and the hand-over completes the step; HR may still tick it.
+  const enters = !!payroll?.mine && !!payroll.form && payroll.state !== 'unavailable'
   const answers = { ...step.answers, ...draft }
   const values = step.values ?? {}
   return (
@@ -138,7 +202,8 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         {step.kind === 'welcome' && <WelcomePanel step={step} />}
         {step.kind === 'sign' && !locked && answers.signing && <Banner tone="info">{t(step.signer ? 'signNow' : 'outForSigning')}</Banner>}
         {step.kind === 'sign' && !locked && !answers.signing && step.signer && <Banner tone="info">{t('signWait')}</Banner>}
-        {step.kind !== 'sign' && step.items.map((item) => (
+        {payroll && payroll.state !== 'none' && <PayrollPanel step={step} payroll={payroll} />}
+        {step.kind !== 'sign' && step.items.filter((item) => !(enters && item.type === 'detail' && item.target === 'payroll-data')).map((item) => (
           <ItemField
             key={item.key}
             item={item}
@@ -152,7 +217,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         {hr && (res.data?.uploads ?? []).some((u) => u.file && !u.filed) && (
           <Button variant="secondary" icon="archive" onPress={() => void attempt(t, () => file.run({ step: step.id }))}>{t('fileUploads')}</Button>
         )}
-        {!locked && (
+        {!locked && !enters && (
           <Stack direction="horizontal" gap="sm">
             {step.kind === 'welcome' || (step.kind === 'sign' && (answers.signing || step.signer)) ? null : step.kind === 'sign' ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => sign.run({ step: step.id }))}>{t('sendForSigning')}</Button>

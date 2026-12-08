@@ -531,5 +531,15 @@
   "legal_pl_sign_confirmations_documentType": "Bestätigungen",
   "signWait": "HR schickt Ihnen dieses Dokument zum Unterschreiben. Sie bekommen es per E-Mail von der Signatur-App; der Schritt ist erledigt, sobald alle unterschrieben haben.",
   "signNow": "Das Dokument wartet auf Ihre Unterschrift: Öffnen Sie die E-Mail der Signatur-App und unterschreiben Sie. Der Schritt ist erledigt, sobald alle unterschrieben haben.",
-  "reasonPaperForm": "Ein befristeter Vertrag wird auf Papier von Hand unterschrieben, nie elektronisch."
+  "reasonPaperForm": "Ein befristeter Vertrag wird auf Papier von Hand unterschrieben, nie elektronisch.",
+  "payrollHint": "Tragen Sie Ihre Steuer-, Versicherungs- und Bankdaten für die erste Abrechnung ein. HR Onboarding gibt sie an HR Lohndaten weiter, wo die Lohnabrechnung sie prüft und bestätigt. Ihre Ausweis- und Steuernummer führt HR Core, nicht dieser Schritt.",
+  "payrollSend": "An die Lohnabrechnung senden",
+  "payrollSending": "Ihre Lohndaten sind auf dem Weg zu HR Lohndaten.",
+  "payrollSent": "Ihre Lohndaten sind bei HR Lohndaten angekommen. Die Lohnabrechnung bestätigt sie dort; hier ist nichts mehr zu tun.",
+  "payrollRefused": "HR Lohndaten hat Ihre Angaben nicht angenommen. Korrigieren Sie sie und senden Sie sie erneut.",
+  "payrollRefusedOther": "HR Lohndaten hat die Angaben der neuen Person nicht angenommen. Sie korrigiert sie und sendet sie erneut.",
+  "payrollWaiting": "Die neue Person trägt hier ihre Steuer-, Versicherungs- und Bankdaten ein; HR Lohndaten bekommt sie als ihren Vorschlag.",
+  "payrollUnavailable": "HR Lohndaten nimmt keine Lohndaten von HR Onboarding an: Die App ist nicht installiert, oder ein Payroll-Admin hat HR Onboarding noch nicht freigegeben (HR Lohndaten, Einstellungen). Bis dahin trägt HR die Daten in HR Lohndaten ein und hakt den Schritt ab.",
+  "payrollAskAgain": "HR Lohndaten erneut fragen",
+  "detailHintPayroll": "führt HR Lohndaten"
 }

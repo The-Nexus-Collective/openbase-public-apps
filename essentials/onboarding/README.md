@@ -99,8 +99,18 @@ its mails.
   the new hire's confirmations (the Polish contract stays on paper, OP1). HR
   picks the template in the library; HR sends it, the new hire sees the step
   and signs from the signing app's mail. A fixed-term contract is never
-  e-signed: its step is skipped. Tax, insurance and bank data are not handed
-  over yet: HR Payroll data offers no contract action for proposals.
+  e-signed: its step is skipped.
+- **Payroll data before the first payroll** (OPEN-245): in a step that hands
+  payroll data to HR Payroll data (a detail item for `payroll-data`, as the
+  packs' hand-over steps have), the new hire, also as a guest, enters the tax,
+  insurance and bank fields Payroll data keeps for the country
+  (`payroll-proposal@1` `fields`; never the national ID or tax number, which
+  HR Core keeps). Onboarding hands them in as the app (`propose`), one
+  proposal per area for the run's person; payroll confirms them in HR Payroll
+  data. The values sit in `payrollEntries` only until then. Once taken the
+  step is done; a refusal shows Payroll data's reason. Without HR Payroll
+  data, or until a payroll admin lets HR Onboarding in, the step stays a
+  checkbox with a hint; the night or HR (`refreshPayrollForm`) asks again.
 - **Who sees what** (O5, O19): HR (onboarding) everything; the new hire (as
   a guest before the start), their manager, buddy and mentor the run (`readers`); responsible people
   their steps with the copied values they need; the new hire never HR's own

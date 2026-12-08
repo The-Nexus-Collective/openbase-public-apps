@@ -531,5 +531,15 @@
   "legal_pl_sign_confirmations_documentType": "Confirmations",
   "signWait": "HR sends you this document to sign. You get it by email from the signing app; this step is done once everyone has signed.",
   "signNow": "The document is waiting for your signature: open the email from the signing app and sign it. This step is done once everyone has signed.",
-  "reasonPaperForm": "A fixed-term contract is signed by hand on paper, never electronically."
+  "reasonPaperForm": "A fixed-term contract is signed by hand on paper, never electronically.",
+  "payrollHint": "Enter your tax, insurance and bank details for your first payroll. HR Onboarding passes them to HR Payroll data, where payroll checks and confirms them. Your national ID and tax number are kept by HR Core, not here.",
+  "payrollSend": "Send to payroll",
+  "payrollSending": "Your payroll details are on their way to HR Payroll data.",
+  "payrollSent": "Your payroll details reached HR Payroll data. Payroll confirms them there; nothing more is needed here.",
+  "payrollRefused": "HR Payroll data did not take your details. Correct them and send them again.",
+  "payrollRefusedOther": "HR Payroll data did not take the details the new hire entered. They correct them and send them again.",
+  "payrollWaiting": "The new hire enters their tax, insurance and bank details here; HR Payroll data gets them as their proposal.",
+  "payrollUnavailable": "HR Payroll data does not take payroll details from HR Onboarding: it is not installed, or a payroll admin has not allowed HR Onboarding yet (HR Payroll data, Settings). Until then HR enters the details in HR Payroll data and ticks the step.",
+  "payrollAskAgain": "Ask HR Payroll data again",
+  "detailHintPayroll": "kept by HR Payroll data"
 }

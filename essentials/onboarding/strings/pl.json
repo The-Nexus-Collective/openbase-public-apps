@@ -537,5 +537,15 @@
   "legal_pl_sign_confirmations_documentType": "Potwierdzenia",
   "signWait": "HR wyśle Ci ten dokument do podpisu. Otrzymasz go e-mailem z aplikacji do podpisów; krok zostanie zakończony, gdy wszyscy podpiszą.",
   "signNow": "Dokument czeka na Twój podpis: otwórz e-mail z aplikacji do podpisów i podpisz go. Krok zostanie zakończony, gdy wszyscy podpiszą.",
-  "reasonPaperForm": "Umowę na czas określony podpisuje się odręcznie na papierze, nigdy elektronicznie."
+  "reasonPaperForm": "Umowę na czas określony podpisuje się odręcznie na papierze, nigdy elektronicznie.",
+  "payrollHint": "Wpisz swoje dane podatkowe, ubezpieczeniowe i bankowe do pierwszej wypłaty. HR Onboarding przekaże je do HR Dane płacowe, gdzie dział płac je sprawdzi i potwierdzi. PESEL i NIP prowadzi HR Core, nie ten krok.",
+  "payrollSend": "Wyślij do działu płac",
+  "payrollSending": "Twoje dane płacowe są w drodze do HR Dane płacowe.",
+  "payrollSent": "Twoje dane płacowe dotarły do HR Dane płacowe. Dział płac potwierdzi je tam; tutaj nic więcej nie trzeba robić.",
+  "payrollRefused": "HR Dane płacowe nie przyjęło Twoich danych. Popraw je i wyślij ponownie.",
+  "payrollRefusedOther": "HR Dane płacowe nie przyjęło danych wpisanych przez nową osobę. Poprawi je i wyśle ponownie.",
+  "payrollWaiting": "Nowa osoba wpisuje tutaj swoje dane podatkowe, ubezpieczeniowe i bankowe; HR Dane płacowe otrzyma je jako jej propozycję.",
+  "payrollUnavailable": "HR Dane płacowe nie przyjmuje danych płacowych z HR Onboarding: aplikacja nie jest zainstalowana albo administrator płac jeszcze nie zezwolił HR Onboarding (HR Dane płacowe, Ustawienia). Do tego czasu HR wpisuje dane w HR Dane płacowe i zaznacza krok.",
+  "payrollAskAgain": "Zapytaj HR Dane płacowe ponownie",
+  "detailHintPayroll": "prowadzi HR Dane płacowe"
 }

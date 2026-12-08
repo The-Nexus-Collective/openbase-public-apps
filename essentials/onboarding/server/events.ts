@@ -3,6 +3,7 @@ import app from '../openbase.app'
 import { waitingFor, type Mail } from '../engine'
 import { cancelRepeats, scheduleRepeat } from './added'
 import { followDetails } from './extras'
+import { followPayrollPerson, preparePayrollForm } from './payroll'
 import { syncStepEvent } from './step-events'
 import { listAll, type Ctx } from './model'
 import { finishMail } from './notices'
@@ -64,12 +65,17 @@ export const onStepChanged = defineTrigger(app, { on: { collection: 'steps', eve
   await afterStep(ctx, step.run)
   await scheduleRepeat(ctx, step)
   const fresh = await ctx.db.collection('steps').get(step.id)
-  if (fresh) await syncStepEvent(ctx, fresh)
+  if (!fresh) return
+  await syncStepEvent(ctx, fresh)
+  await followPayrollPerson(ctx, fresh)
 })
 
 /** A step joined a run: other apps hear it is assigned (O21); written as the app, whoever added the step. */
 export const onStepCreated = defineTrigger(app, { on: { collection: 'steps', event: 'created' }, as: 'app', description: 'Tells the apps HR names that a step was given' }, async (event, ctx) => {
   if (event.kind !== 'record') return
   const step = await ctx.db.collection('steps').get(event.recordId)
-  if (step) await syncStepEvent(ctx, step)
+  if (!step) return
+  await syncStepEvent(ctx, step)
+  // A step that hands payroll data to Payroll data gets its form now (OPEN-245).
+  await preparePayrollForm(ctx, step)
 })

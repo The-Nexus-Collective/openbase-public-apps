@@ -960,6 +960,92 @@
           "description": "The legal-entity@1 refs they are HR (onboarding) for; empty: every legal entity."
         }
       }
+    },
+    "payrollEntries": {
+      "label": "Payroll data handed in",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:person"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:person"
+        ],
+        "sensitive": [
+          "field:person",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "step"
+        ]
+      ],
+      "fields": {
+        "step": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Step"
+        },
+        "run": {
+          "type": "ref",
+          "collection": "runs",
+          "required": true,
+          "label": "Onboarding"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "person": {
+          "type": "person",
+          "label": "New hire",
+          "description": "The run’s person (a guest before the start), who enters the data."
+        },
+        "form": {
+          "type": "json",
+          "label": "Form",
+          "description": "The fields HR Payroll data (payroll-proposal@1 fields) lets the person hand in; never a value."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "form",
+            "sending",
+            "sent",
+            "refused",
+            "unavailable"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "pending": {
+          "type": "json",
+          "sensitive": "personal",
+          "label": "Entered",
+          "description": "What the person entered, by area, only until the app handed it in."
+        },
+        "proposals": {
+          "type": "json",
+          "label": "Proposals",
+          "description": "[{ area, id, state }] as HR Payroll data answered."
+        },
+        "problem": {
+          "type": "string",
+          "maxLength": 1000,
+          "label": "Why refused",
+          "description": "HR Payroll data’s refusal, in its words."
+        }
+      }
     }
   },
   "roles": {
@@ -1165,6 +1251,18 @@
     "listHrScopes": {
       "effect": "read",
       "description": "Every holder of HR (onboarding) with the legal entities HR limited them to, and the legal entities HR Core shares. HR (onboarding) only."
+    },
+    "payrollForm": {
+      "effect": "read",
+      "description": "For a step that hands payroll data to HR Payroll data: the form, whether the caller is the new hire, the state, the proposals and a refusal; never the values. The step's people and HR (onboarding)."
+    },
+    "handInPayrollData": {
+      "effect": "write",
+      "description": "The new hire enters tax, insurance and bank data; Onboarding hands them to HR Payroll data as their proposal and the step is done. Only the new hire."
+    },
+    "refreshPayrollForm": {
+      "effect": "write",
+      "description": "Asks HR Payroll data again, as the app, for a step's payroll data form. HR (onboarding) only."
     }
   },
   "contracts": {
@@ -1610,6 +1708,23 @@
       "text": "HR's pages (starting onboardings, the reports and the setup) are in the navigation only for HR (onboarding), and the run list only for members: a guest before the start sees their own onboarding and their tasks (OPEN-245). The pages stay protected by the actions behind them.",
       "enforcedBy": [
         "myAccess"
+      ]
+    },
+    {
+      "id": "R50",
+      "text": "The new hire, also as a guest before the start, enters their tax, insurance and bank data in the payroll hand-over step (OPEN-245): the fields HR Payroll data keeps for the country (payroll-proposal@1 fields), never the national ID or tax number, which HR Core keeps. Onboarding hands them in as the app, as the person's own proposal, which payroll confirms in HR Payroll data, and keeps the values only until then; once taken the step is done, a refusal is shown in Payroll data's words. Only the new hire hands them in. Without HR Payroll data, or before a payroll admin lets Onboarding in, the step stays a checkbox with a hint, and the night or HR asks again.",
+      "enforcedBy": [
+        "payrollForm",
+        "handInPayrollData",
+        "refreshPayrollForm"
+      ]
+    },
+    {
+      "id": "R51",
+      "text": "A step's payroll record (the form, the state and, only until handed in, what the new hire entered) is read by the new hire and HR (onboarding); the entered values only by the new hire and the app, never HR, managers or colleagues (OPEN-245).",
+      "enforcedBy": [
+        "payrollEntries.access",
+        "payrollEntries.pending"
       ]
     }
   ],
@@ -2648,6 +2763,53 @@
       "given": "a guest before the start, a member and HR (onboarding)",
       "when": "each opens HR Onboarding",
       "then": "the guest's navigation shows no HR page and no run list; the member's the run list; HR's also starting onboardings, the reports and the setup"
+    },
+    {
+      "id": "S90",
+      "rule": "R50",
+      "covers": [
+        "payrollForm",
+        "handInPayrollData",
+        "refreshPayrollForm"
+      ],
+      "expect": "allowed",
+      "given": "a run with a payroll hand-over step for a new hire, first without HR Payroll data, then with it letting Onboarding in, then refusing a wrong tax ID",
+      "when": "the new hire, a colleague and HR open the step and hand in data, and HR asks Payroll data again",
+      "then": "without Payroll data the step stays a checkbox with a hint; with it the new hire sees the tax and bank form, wrong or missing values are refused, the right ones become proposals for the person and the step is done with the values gone; a refusal keeps the step open with Payroll data's reason; nobody but the new hire hands in"
+    },
+    {
+      "id": "S91",
+      "rule": "R50",
+      "covers": [
+        "handInPayrollData",
+        "payrollForm"
+      ],
+      "expect": "allowed",
+      "given": "a run for a hire without an account, HR invites them as a guest, and HR Payroll data takes proposals",
+      "when": "the guest opens the payroll step and enters their bank account",
+      "then": "the guest sees the form as theirs, Onboarding hands the data in for the guest as the run's person, and the step is done by the guest"
+    },
+    {
+      "id": "S92",
+      "rule": "R51",
+      "covers": [
+        "payrollForm"
+      ],
+      "expect": "allowed",
+      "given": "a run with a payroll hand-over step whose form HR Payroll data gave",
+      "when": "the new hire and HR read the step's payroll record",
+      "then": "both read it"
+    },
+    {
+      "id": "S93",
+      "rule": "R51",
+      "covers": [
+        "payrollForm"
+      ],
+      "expect": "refused",
+      "given": "the same step",
+      "when": "a colleague and the new hire's manager read the payroll record or the step's form",
+      "then": "they get nothing of it"
     }
   ],
   "answers": {},

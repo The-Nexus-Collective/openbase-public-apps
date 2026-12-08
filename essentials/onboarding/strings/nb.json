@@ -531,5 +531,15 @@
   "legal_pl_sign_confirmations_documentType": "Bekreftelser",
   "signWait": "HR sender deg dette dokumentet til signering. Du får det på e-post fra signeringsappen; steget er fullført når alle har signert.",
   "signNow": "Dokumentet venter på signaturen din: åpne e-posten fra signeringsappen og signer. Steget er fullført når alle har signert.",
-  "reasonPaperForm": "En midlertidig avtale signeres for hånd på papir, aldri elektronisk."
+  "reasonPaperForm": "En midlertidig avtale signeres for hånd på papir, aldri elektronisk.",
+  "payrollHint": "Fyll inn skatte-, trygde- og bankopplysningene dine for den første lønnskjøringen. HR Onboarding sender dem til HR Lønnsdata, der lønn kontrollerer og bekrefter dem. Fødselsnummer og skattenummer føres i HR Core, ikke her.",
+  "payrollSend": "Send til lønn",
+  "payrollSending": "Lønnsopplysningene dine er på vei til HR Lønnsdata.",
+  "payrollSent": "Lønnsopplysningene dine har kommet fram til HR Lønnsdata. Lønn bekrefter dem der; her trengs ikke noe mer.",
+  "payrollRefused": "HR Lønnsdata tok ikke imot opplysningene dine. Rett dem og send dem på nytt.",
+  "payrollRefusedOther": "HR Lønnsdata tok ikke imot opplysningene den nyansatte fylte inn. Vedkommende retter dem og sender dem på nytt.",
+  "payrollWaiting": "Den nyansatte fyller inn skatte-, trygde- og bankopplysningene sine her; HR Lønnsdata får dem som vedkommendes forslag.",
+  "payrollUnavailable": "HR Lønnsdata tar ikke imot lønnsopplysninger fra HR Onboarding: appen er ikke installert, eller en lønnsadministrator har ikke gitt HR Onboarding tilgang ennå (HR Lønnsdata, Innstillinger). Inntil da fyller HR inn opplysningene i HR Lønnsdata og krysser av steget.",
+  "payrollAskAgain": "Spør HR Lønnsdata på nytt",
+  "detailHintPayroll": "føres i HR Lønnsdata"
 }

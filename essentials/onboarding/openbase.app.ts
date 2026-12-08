@@ -145,6 +145,30 @@ const hrScopes = defineCollection({
   },
 })
 
+/**
+ * A new hire's payroll data on its way to HR Payroll data (OPEN-245): the form Payroll data gives for the step's
+ * employment, and what the person entered only until the app handed it in as their proposal; then the values go and
+ * the proposals stay named. Only the person and the app read the values; HR sees the state.
+ */
+const payrollEntries = defineCollection({
+  label: 'Payroll data handed in',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:person'], write: [...HR, 'field:person'], sensitive: ['field:person', 'app'] },
+  unique: [['step']],
+  fields: {
+    step: f.string({ required: true, maxLength: 80, label: 'Step' }),
+    run: f.ref('runs', { required: true, label: 'Onboarding' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref.' }),
+    person: f.person({ label: 'New hire', description: 'The run’s person (a guest before the start), who enters the data.' }),
+    form: f.json({ label: 'Form', description: 'The fields HR Payroll data (payroll-proposal@1 fields) lets the person hand in; never a value.' }),
+    state: f.enum(['form', 'sending', 'sent', 'refused', 'unavailable'] as const, { required: true, label: 'State' }),
+    pending: f.json({ sensitive: 'personal', label: 'Entered', description: 'What the person entered, by area, only until the app handed it in.' }),
+    proposals: f.json({ label: 'Proposals', description: '[{ area, id, state }] as HR Payroll data answered.' }),
+    problem: f.string({ maxLength: 1000, label: 'Why refused', description: 'HR Payroll data’s refusal, in its words.' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Onboarding',
   description:
@@ -157,10 +181,10 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (onboarding)', description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
   },
-  collections: { ...engine, guestAddresses, connections, stepEvents, exports, starts, hrScopes },
+  collections: { ...engine, guestAddresses, connections, stepEvents, exports, starts, hrScopes, payrollEntries },
   contracts: {
     defines: CONTRACTS,
-    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1', 'time-settings@1', 'working-time@1', 'signature-request@1'],
+    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1', 'time-settings@1', 'working-time@1', 'signature-request@1', 'payroll-proposal@1'],
     holds: {
       'onboarding-step@1': {
         collection: 'stepEvents',
