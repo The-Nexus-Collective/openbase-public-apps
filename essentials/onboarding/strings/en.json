@@ -519,5 +519,17 @@
   "errorLeaveNotHr": "Only someone with HR Leave's HR role can hand the previous employer's days over. Ask them to send it, or ask an admin for the role.",
   "errorLeaveUnavailable": "HR Leave did not take the previous employer's days: it is not installed or does not take them yet. Enter them in HR Leave by hand.",
   "legalOpenHint_one": "1 legal step is still open. Say why the onboarding closes without it.",
-  "legalOpenHint_other": "{count} legal steps are still open. Say why the onboarding closes without them."
+  "legalOpenHint_other": "{count} legal steps are still open. Say why the onboarding closes without them.",
+  "hrScopes": "HR per legal entity",
+  "hrScopesHint": "Tick the legal entities someone is HR for. They then get the reminders, notices and HR steps of those onboardings only, and see only those in the list. Someone with nothing ticked is HR for every legal entity nobody is named for.",
+  "everyLegalEntity": "every legal entity",
+  "legal_de_sign_contract": "Sign the employment contract",
+  "legal_de_sign_contract_template": "Contract template to sign",
+  "legal_de_sign_contract_documentType": "Employment contract",
+  "legal_pl_sign_confirmations": "Sign the confirmations before the start",
+  "legal_pl_sign_confirmations_template": "Template to sign",
+  "legal_pl_sign_confirmations_documentType": "Confirmations",
+  "signWait": "HR sends you this document to sign. You get it by email from the signing app; this step is done once everyone has signed.",
+  "signNow": "The document is waiting for your signature: open the email from the signing app and sign it. This step is done once everyone has signed.",
+  "reasonPaperForm": "A fixed-term contract is signed by hand on paper, never electronically."
 }

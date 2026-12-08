@@ -6,7 +6,14 @@ import { localDay, type Zones } from '../shared/day'
 import { isHr, isPerson, listAll, notFound, type Ctx } from './model'
 import { formats, quietly } from './hr'
 import { stepsOf, toRunStep, type RunRec, type StepRec } from './runs'
+import { myScope } from './scopes'
 import { zoneOfRun, zonesOf } from './zones'
+
+/** The runs an HR person limited to some legal entities keeps (OPEN-242), and those they see as manager, buddy or mentor. */
+async function keptRuns(ctx: Ctx, runs: RunRec[]): Promise<RunRec[]> {
+  const mine = await myScope(ctx)
+  return mine ? runs.filter((r) => mine(r.legalEntity) || (r.readers ?? []).includes(ctx.user.id)) : runs
+}
 
 /** One step as screens show it: what the caller may do with it is decided again by the actions. */
 function stepView(s: StepRec, all: StepRec[], day: string) {
@@ -70,7 +77,7 @@ export const listRuns = defineAction(
   app,
   {
     title: 'List onboardings',
-    description: 'The onboardings the caller may see, newest start first, with progress and late steps (§8): HR sees every run, managers their reports’ runs, the buddy and mentor theirs. Filters: state (open, closed, cancelled), only runs with late steps, a template, a legal entity.',
+    description: 'The onboardings the caller may see, newest start first, with progress and late steps (§8): HR sees every run (HR limited to some legal entities only theirs), managers their reports’ runs, the buddy and mentor theirs. Filters: state (open, closed, cancelled), only runs with late steps, a template, a legal entity.',
     api: true,
     effect: 'read',
     input: { state: f.enum(['open', 'closed', 'cancelled'] as const), late: f.boolean(), template: f.string({ maxLength: 80 }), legalEntity: f.string({ maxLength: 300 }) },
@@ -81,7 +88,7 @@ export const listRuns = defineAction(
     if (input.state) where.state = input.state
     if (input.template) where.template = input.template
     if (input.legalEntity) where.legalEntity = input.legalEntity
-    const runs = (await listAll(ctx, 'runs', where)).filter((r) => !input.late || (r.late ?? 0) > 0)
+    const runs = (await keptRuns(ctx, await listAll(ctx, 'runs', where))).filter((r) => !input.late || (r.late ?? 0) > 0)
     const zones = await zonesOf(ctx)
     const items = runs.map((r) => runView(r, zones)).sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))
     return { items, hr: await isHr(ctx) }
@@ -151,7 +158,9 @@ export const getStep = defineAction(
     // A responsible person who may not read the run sees the step on the company's day.
     const run = await ctx.db.collection('runs').get(step.run)
     const day = localDay(zoneOfRun(await zonesOf(ctx), run ?? {}))
-    return { step: stepView(step, await stepsOf(ctx, step.run), day), uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null, filed: Boolean(u.filed) })) }
+    // The new hire signs a document to sign; HR sends it (OPEN-245).
+    const signer = step.kind === 'sign' && isPerson(ctx) && !!run?.person && run.person === ctx.user.id
+    return { step: { ...stepView(step, await stepsOf(ctx, step.run), day), signer }, uploads: uploads.map((u) => ({ id: u.id, item: u.item, file: u.file ?? null, by: u.by ?? null, filed: Boolean(u.filed) })) }
   },
 )
 
@@ -202,7 +211,7 @@ export const exportRuns = defineAction(
     output: { id: f.string({ required: true }), file: f.json({ required: true, description: 'The CSV file with a header row and every run: { id, name, contentType, size }. Download it through the files API.' }), rows: f.number({ required: true }) },
   },
   async (input, ctx) => {
-    const runs = await listAll(ctx, 'runs', input.state ? { state: input.state } : {})
+    const runs = await keptRuns(ctx, await listAll(ctx, 'runs', input.state ? { state: input.state } : {}))
     const zones = await zonesOf(ctx)
     const rows = [['name', 'start', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r, zones); return [v.name, v.start, v.state, v.total, v.finished, v.late] })]
     // A file, not text in the answer: every run goes in, however many there are.

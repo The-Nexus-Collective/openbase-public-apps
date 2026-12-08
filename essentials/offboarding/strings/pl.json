@@ -482,5 +482,8 @@
   "noticePeriod_months_few": "Okres wypowiedzenia: {count} miesiące, kończy się {date}",
   "noticePeriod_months_many": "Okres wypowiedzenia: {count} miesięcy, kończy się {date}",
   "noticePeriod_workingDays_few": "Okres wypowiedzenia: {count} dni robocze, kończy się {date}",
-  "noticePeriod_workingDays_many": "Okres wypowiedzenia: {count} dni roboczych, kończy się {date}"
+  "noticePeriod_workingDays_many": "Okres wypowiedzenia: {count} dni roboczych, kończy się {date}",
+  "hrScopes": "HR dla każdej spółki",
+  "hrScopesHint": "Zaznacz spółki, dla których dana osoba jest HR. Otrzymuje wtedy przypomnienia, powiadomienia i kroki HR tylko z tych offboardingów i widzi na liście tylko je. Osoba bez zaznaczeń jest HR dla każdej spółki, dla której nikogo nie wskazano.",
+  "everyLegalEntity": "każda spółka"
 }

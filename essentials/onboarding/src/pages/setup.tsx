@@ -331,6 +331,32 @@ function StepReaders() {
   )
 }
 
+/** Holders of HR (onboarding) limited to some legal entities (OPEN-242): their notices, HR steps and run list follow. */
+function HrScopes() {
+  const { t } = useT()
+  const res = useReadAction<{ people: { id: string; name: string; legalEntities: string[] }[]; legalEntities: { ref: string; name: string }[] }>(app, 'listHrScopes', {}, { collections: ['hrScopes'] })
+  const save = useAction(app, 'saveHrScope')
+  const people = res.data?.people ?? []
+  const entities = res.data?.legalEntities ?? []
+  if (entities.length < 2 || !people.length) return null
+  return (
+    <Section title={t('hrScopes')} description={t('hrScopesHint')}>
+      <Stack gap="md">
+        {people.map((p) => (
+          <Stack key={p.id} gap="xs">
+            <Text>{p.legalEntities.length ? p.name : `${p.name} · ${t('everyLegalEntity')}`}</Text>
+            <Stack direction="horizontal" gap="sm" wrap>
+              {entities.map((e) => (
+                <Checkbox key={e.ref} label={e.name} checked={p.legalEntities.includes(e.ref)} onChange={(on) => void attempt(t, () => save.run({ person: p.id, legalEntities: on ? [...p.legalEntities, e.ref] : p.legalEntities.filter((x) => x !== e.ref) }))} />
+              ))}
+            </Stack>
+          </Stack>
+        ))}
+      </Stack>
+    </Section>
+  )
+}
+
 /** The example office onboarding to start from (§1.4); legal steps come with a country's pack. */
 function Examples() {
   const { t } = useT()
@@ -365,6 +391,7 @@ export function SetupPage() {
         <Problems names={names} />
         <Examples />
         <StepReaders />
+        <HrScopes />
         <CountryPacks />
         <Section title={t('templates')} actions={<Button variant="secondary" icon="plus" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>}>
           {sorted.length ? (

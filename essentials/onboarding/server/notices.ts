@@ -51,7 +51,7 @@ export async function personAddress(ctx: Ctx, run: { id?: string; person?: strin
  * mail (ADR 0063). A person's code sends from their mailbox, the app from a
  * shared mailbox an admin gave it. Answers what went out and what could not.
  */
-export async function sendStepMail(ctx: Ctx, step: StepRec, run: { id?: string; person?: string | null; guest?: boolean | null; supervisor?: string | null; buddy?: string | null; mentor?: string | null; values?: unknown }): Promise<{ mailed: number; notified: number; problem: string | null }> {
+export async function sendStepMail(ctx: Ctx, step: StepRec, run: { id?: string; legalEntity?: string | null; person?: string | null; guest?: boolean | null; supervisor?: string | null; buddy?: string | null; mentor?: string | null; values?: unknown }): Promise<{ mailed: number; notified: number; problem: string | null }> {
   const mail = step.mail as Mail | null
   if (!mail) return { mailed: 0, notified: 0, problem: 'no-mail' }
   const values = (step.values ?? run.values ?? {}) as Record<string, unknown>
@@ -101,7 +101,7 @@ export async function finishMail(ctx: Ctx, step: StepRec, run: RunRec): Promise<
   const sent = await sendStepMail(ctx, step, run)
   if (sent.problem && !sent.notified) {
     await ctx.notify({
-      to: await hrPeople(ctx),
+      to: await hrPeople(ctx, run.legalEntity),
       ...texts('mailFailedTitle', (l) => ({ step: textFor(step.name as Texts, l), name: run.name ?? '' }), (`mailFailed_${sent.problem.replace('-', '_')}` as Key)),
       key: `mail-failed:${step.id}:${await runDay(ctx, run)}`,
       path: `/runs/${run.id}`,

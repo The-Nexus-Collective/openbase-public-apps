@@ -78,4 +78,23 @@ describe('a hire starts its onboarding on its own, or HR hears why not (OPEN-224
     // Someone without HR (onboarding) never reads why.
     expect(await as('employee').collection('starts').list({ where: { employment }, limit: 1 })).toEqual([])
   })
+
+  it('[S86] a hire whose start lies more than the pack’s days in the past (staff taken over) starts no run and tells HR nothing; HR can still start one (OPEN-246)', async () => {
+    const core = await hrCore([{ start: day(-4000), country: 'SE' }, { start: day(-31), country: 'SE' }, { start: day(-30), country: 'SE' }, { start: day(20), country: 'SE' }])
+    await officeTemplate({ country: 'SE', legalEntity: core.se })
+    const [years, month, late, coming] = core.refs as [string, string, string, string]
+    const misses = async () => (await as('admin').notifications.list({ limit: 100 })).items.filter((n) => n.record.collection === 'starts').length
+    const before = await misses()
+    for (const ref of core.refs) await core.employments.raise('hired', ref)
+    await settle()
+    for (const ref of [years, month]) {
+      expect(await runOf(ref)).toBeUndefined()
+      expect(await missOf(ref)).toBeUndefined()
+    }
+    expect(await misses()).toBe(before)
+    // Up to 30 days late (a country without a pack, as Germany and Poland by default) is still a new hire.
+    expect(await runOf(late)).toMatchObject({ state: 'open' })
+    expect(await runOf(coming)).toMatchObject({ state: 'open' })
+    expect(await hr.action('startOnboarding', { employment: years })).toMatchObject({ run: expect.any(String) })
+  })
 })

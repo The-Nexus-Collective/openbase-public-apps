@@ -519,5 +519,17 @@
   "errorLeaveNotHr": "Nur wer in HR Abwesenheiten die HR-Rolle hat, kann die Tage des Vorarbeitgebers übergeben. Diese Person bitten, sie zu senden, oder einen Admin um die Rolle bitten.",
   "errorLeaveUnavailable": "HR Abwesenheiten hat die Tage des Vorarbeitgebers nicht übernommen: Die App ist nicht installiert oder nimmt sie noch nicht an. Die Tage in HR Abwesenheiten von Hand eintragen.",
   "legalOpenHint_one": "1 gesetzlicher Schritt ist noch offen. Begründe, warum das Onboarding ohne ihn abgeschlossen wird.",
-  "legalOpenHint_other": "{count} gesetzliche Schritte sind noch offen. Begründe, warum das Onboarding ohne sie abgeschlossen wird."
+  "legalOpenHint_other": "{count} gesetzliche Schritte sind noch offen. Begründe, warum das Onboarding ohne sie abgeschlossen wird.",
+  "hrScopes": "HR je Gesellschaft",
+  "hrScopesHint": "Kreuzen Sie die Gesellschaften an, für die jemand HR ist. Diese Person bekommt dann nur deren Erinnerungen, Hinweise und HR-Schritte und sieht nur deren Onboardings in der Liste. Wer nichts angekreuzt hat, ist HR für jede Gesellschaft, für die niemand benannt ist.",
+  "everyLegalEntity": "jede Gesellschaft",
+  "legal_de_sign_contract": "Arbeitsvertrag unterschreiben",
+  "legal_de_sign_contract_template": "Vertragsvorlage zum Unterschreiben",
+  "legal_de_sign_contract_documentType": "Arbeitsvertrag",
+  "legal_pl_sign_confirmations": "Bestätigungen vor dem Start unterschreiben",
+  "legal_pl_sign_confirmations_template": "Vorlage zum Unterschreiben",
+  "legal_pl_sign_confirmations_documentType": "Bestätigungen",
+  "signWait": "HR schickt Ihnen dieses Dokument zum Unterschreiben. Sie bekommen es per E-Mail von der Signatur-App; der Schritt ist erledigt, sobald alle unterschrieben haben.",
+  "signNow": "Das Dokument wartet auf Ihre Unterschrift: Öffnen Sie die E-Mail der Signatur-App und unterschreiben Sie. Der Schritt ist erledigt, sobald alle unterschrieben haben.",
+  "reasonPaperForm": "Ein befristeter Vertrag wird auf Papier von Hand unterschrieben, nie elektronisch."
 }

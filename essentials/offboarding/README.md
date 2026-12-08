@@ -68,6 +68,16 @@ direction words (`shared/offboarding.ts`):
 - **A run that does not start** never ends silently (OPEN-224): as in HR
   Onboarding, an unread legal entity is asked for again after 5, 30 and 120
   minutes (`startTimer`), then HR is told; no fitting template is told at once.
+  An exit whose day already passed when HR Core records it (a former employee
+  taken over, OPEN-246) starts nothing on its own and tells nobody; HR can
+  still start one by hand.
+- **HR per legal entity** (OPEN-242): HR can limit a holder of HR
+  (offboarding) to some legal entities (Setup, `saveHrScope`). Reminders,
+  notices and HR's steps of a run then go to the holders named for its legal
+  entity; a legal entity nobody is named for goes to the holders named for
+  none, or to every holder when there are none. A limited holder's run list
+  and export show only what they are HR for. When the scopes change, HR's open
+  steps follow.
 - **Who sees what** (O1, O19): exits are confidential. HR (offboarding) sees
   every run; members see none by default. The leaver sees their run only once
   HR shows it to them (`releaseRun`), after the exit was told to them; until

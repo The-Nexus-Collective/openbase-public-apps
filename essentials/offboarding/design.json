@@ -852,6 +852,39 @@
           "description": "unread: HR Core did not answer for the employment or its legal entity, after the retries; noTemplate: no template’s rules fit."
         }
       }
+    },
+    "hrScopes": {
+      "label": "HR per legal entity",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "legalEntities": {
+          "type": "json",
+          "required": true,
+          "label": "Legal entities",
+          "description": "The legal-entity@1 refs they are HR (offboarding) for; empty: every legal entity."
+        }
+      }
     }
   },
   "roles": {
@@ -1053,6 +1086,14 @@
     "sendForSigning": {
       "effect": "write",
       "description": "Sends a document-to-sign step’s template filled with the exit’s values; the person leaving signs first; only once the run is shown to them; signed, it is filed and the step is done. Responsible people and HR."
+    },
+    "saveHrScope": {
+      "effect": "write",
+      "description": "Limits a holder of HR (offboarding) to some legal entities: their reminders, notices, HR steps and run list follow; empty makes them HR for every legal entity again. HR (offboarding) only."
+    },
+    "listHrScopes": {
+      "effect": "read",
+      "description": "Every holder of HR (offboarding) with the legal entities HR limited them to, and the legal entities HR Core shares. HR (offboarding) only."
     }
   },
   "contracts": {
@@ -1371,7 +1412,7 @@
     },
     {
       "id": "R32",
-      "text": "An exit in HR Core starts its offboarding on its own or HR hears why not: when HR Core does not give the employment or its legal entity, no run starts on a guessed country; the app asks again after 5, 30 and 120 minutes, then keeps the reason and tells HR once. When no template fits, it keeps that reason and tells HR once. The reason goes once a run starts or HR Core removes the person. Only HR (offboarding) reads it.",
+      "text": "An exit in HR Core starts its offboarding on its own or HR hears why not: when HR Core does not give the employment or its legal entity, no run starts on a guessed country; the app asks again after 5, 30 and 120 minutes, then keeps the reason and tells HR once. When no template fits, it keeps that reason and tells HR once. The reason goes once a run starts or HR Core removes the person. Only HR (offboarding) reads it. An exit whose day already passed when HR Core records it (a former employee taken over) starts nothing on its own and tells nobody; HR can still start one (OPEN-246).",
       "enforcedBy": [
         "startOffboarding",
         "starts.access",
@@ -1404,6 +1445,16 @@
         "releaseRun",
         "myTasks",
         "completeStep"
+      ]
+    },
+    {
+      "id": "R36",
+      "text": "Reminders, notices and HR's steps of an offboarding go to HR of the person's legal entity (OPEN-242): the holders of HR (offboarding) HR named for it; for a legal entity nobody is named for, the holders named for none, and when there are none, every holder. A holder limited to some legal entities sees only the runs they are HR for in the list and the export, besides a run of their own as leaver. When HR changes who is HR where, HR's open steps follow.",
+      "enforcedBy": [
+        "saveHrScope",
+        "listHrScopes",
+        "listRuns",
+        "exportRuns"
       ]
     }
   ],
@@ -2144,6 +2195,30 @@
       "given": "a Polish exit with HR Payroll data holding a garnishment note, unpaid dues and two children, its exit month not yet closed",
       "when": "HR drafts the work certificate, payroll closes the month, HR updates it from the apps and corrects the dues",
       "then": "garnishments, dues and the children come from payroll with the open month named and HR Core's pay offered; after the close payroll's frozen pay is offered; HR's correction stays; without the payroll role the draft says so"
+    },
+    {
+      "id": "S62",
+      "rule": "R32",
+      "covers": [
+        "startOffboarding"
+      ],
+      "expect": "allowed",
+      "given": "a template for the exits' country and three exits HR Core records: one over a year ago, one yesterday, one today",
+      "when": "HR Core raises the exits and later HR starts the old one by hand",
+      "then": "the two past exits get no run, no missed start and no notice to HR; today's exit starts its run; HR's own start of the old one works"
+    },
+    {
+      "id": "S63",
+      "rule": "R36",
+      "covers": [
+        "saveHrScope",
+        "listHrScopes",
+        "listRuns"
+      ],
+      "expect": "allowed",
+      "given": "a GmbH with HR named for it, a sp. z o.o. with its own HR, a B.V. nobody is named for, and HR for the whole company",
+      "when": "HR limits people to legal entities, a non-HR member tries it, and HR names someone without the HR role or a legal entity HR Core does not share",
+      "then": "each legal entity's notices and HR steps go to its own HR, the B.V.'s to company-wide HR; each scoped HR lists only their runs; only HR changes it, only for role holders and shared legal entities; an empty list makes them company-wide again"
     }
   ],
   "answers": {},

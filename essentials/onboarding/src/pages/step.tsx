@@ -132,11 +132,12 @@ export function StepPage({ params }: { params: Record<string, string> }) {
           {values.workEmail && <Property label={t('workEmail')} value={values.workEmail} />}
           {step.legal && <Property label={t('legalStep')} value={step.legal} />}
         </Properties>
-        {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason}</Banner>}
+        {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason === 'paper-form' ? t('reasonPaperForm') : step.reason}</Banner>}
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
         {step.kind === 'guest' && !locked && <Text>{t('inviteGuestHint')}</Text>}
         {step.kind === 'welcome' && <WelcomePanel step={step} />}
-        {step.kind === 'sign' && !locked && answers.signing && <Banner tone="info">{t('outForSigning')}</Banner>}
+        {step.kind === 'sign' && !locked && answers.signing && <Banner tone="info">{t(step.signer ? 'signNow' : 'outForSigning')}</Banner>}
+        {step.kind === 'sign' && !locked && !answers.signing && step.signer && <Banner tone="info">{t('signWait')}</Banner>}
         {step.kind !== 'sign' && step.items.map((item) => (
           <ItemField
             key={item.key}
@@ -153,7 +154,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
         )}
         {!locked && (
           <Stack direction="horizontal" gap="sm">
-            {step.kind === 'welcome' || (step.kind === 'sign' && answers.signing) ? null : step.kind === 'sign' ? (
+            {step.kind === 'welcome' || (step.kind === 'sign' && (answers.signing || step.signer)) ? null : step.kind === 'sign' ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => sign.run({ step: step.id }))}>{t('sendForSigning')}</Button>
             ) : step.kind === 'guest' && hr ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => invite.run({ run: step.run }))}>{t('inviteGuest')}</Button>

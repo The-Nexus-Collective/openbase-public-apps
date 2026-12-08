@@ -5,6 +5,7 @@ import { addDays, daysBetween, type Responsible, type Texts } from '../engine'
 import { localDay } from '../shared/day'
 import { formats, quietly } from './hr'
 import { listAll, requireHr } from './model'
+import { myScope } from './scopes'
 import { zoneOfRun, zonesOf } from './zones'
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
@@ -131,6 +132,8 @@ export const hiresWithoutRun = defineAction(
       if (!res.next) break
       cursor = res.next
     }
-    return { items: items.sort((a, b) => a.startDate.localeCompare(b.startDate)) }
+    // HR limited to some legal entities sees their new hires only (OPEN-242).
+    const mine = await myScope(ctx)
+    return { items: items.filter((h) => !mine || mine(h.legalEntity)).sort((a, b) => a.startDate.localeCompare(b.startDate)) }
   },
 )

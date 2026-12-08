@@ -470,5 +470,8 @@
   "noticePeriod_months_one": "Kündigungsfrist: {count} Monat, endet am {date}",
   "noticePeriod_months_other": "Kündigungsfrist: {count} Monate, endet am {date}",
   "noticePeriod_workingDays_one": "Kündigungsfrist: {count} Arbeitstag, endet am {date}",
-  "noticePeriod_workingDays_other": "Kündigungsfrist: {count} Arbeitstage, endet am {date}"
+  "noticePeriod_workingDays_other": "Kündigungsfrist: {count} Arbeitstage, endet am {date}",
+  "hrScopes": "HR je Gesellschaft",
+  "hrScopesHint": "Kreuzen Sie die Gesellschaften an, für die jemand HR ist. Diese Person bekommt dann nur deren Erinnerungen, Hinweise und HR-Schritte und sieht nur deren Offboardings in der Liste. Wer nichts angekreuzt hat, ist HR für jede Gesellschaft, für die niemand benannt ist.",
+  "everyLegalEntity": "jede Gesellschaft"
 }

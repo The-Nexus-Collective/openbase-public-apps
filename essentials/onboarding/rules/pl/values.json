@@ -247,6 +247,28 @@
       "country": "PL",
       "basis": "default",
       "checked": "secondary"
+    },
+    {
+      "key": "pl.onboarding.past-start-days",
+      "value": 30,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Our default: a hire whose agreed start lies more than 30 days in the past when HR Core records it gets no onboarding on its own, so taking over the existing staff starts no runs and tells HR nothing (OPEN-246); HR can still start one by hand",
+      "country": "PL",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "pl.onboarding.sign-days",
+      "value": 7,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Our default: a week before the start, so the new hire's signed confirmations are in the personnel file on the first day (OPEN-245); the contract itself stays on paper (art. 29 § 2 KP, OP1)",
+      "country": "PL",
+      "basis": "default",
+      "checked": "secondary"
     }
   ]
 }

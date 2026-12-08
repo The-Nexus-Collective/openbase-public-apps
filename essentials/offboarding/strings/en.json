@@ -470,5 +470,8 @@
   "noticePeriod_months_one": "Notice period: {count} month, ends on {date}",
   "noticePeriod_months_other": "Notice period: {count} months, ends on {date}",
   "noticePeriod_workingDays_one": "Notice period: {count} working day, ends on {date}",
-  "noticePeriod_workingDays_other": "Notice period: {count} working days, ends on {date}"
+  "noticePeriod_workingDays_other": "Notice period: {count} working days, ends on {date}",
+  "hrScopes": "HR per legal entity",
+  "hrScopesHint": "Tick the legal entities someone is HR for. They then get the reminders, notices and HR steps of those offboardings only, and see only those in the list. Someone with nothing ticked is HR for every legal entity nobody is named for.",
+  "everyLegalEntity": "every legal entity"
 }

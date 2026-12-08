@@ -37,7 +37,9 @@ the same file.
 
 ## What people do
 
-- **Onboardings** (`/`, `/runs`, HR (onboarding) and managers): the runs the
+- **Onboardings** (`/`, `/runs`, HR (onboarding) and managers; not in a
+  guest's navigation, and Start onboardings, Reports and Setup only in HR's):
+  the runs the
   reader may see with progress and late steps, by state, with a CSV export
   (a file with every row, only its maker reads it, removed after a day).
 - **An onboarding** (`/runs/:id`): its steps with due day, status and who is
@@ -80,6 +82,25 @@ its mails.
   (`startTimer`), then keeps the reason in `starts` and tells HR once. No
   fitting template is kept and told the same way. Start onboardings shows the
   reason; it goes once a run starts.
+- **Staff taken over** (OPEN-246): a hire whose agreed start lies more than
+  the country pack's `past-start-days` in the past (30 by default; 30 for a
+  country without a pack) starts no run on its own and tells nobody. HR can
+  still start one by hand.
+- **HR per legal entity** (OPEN-242): the role is company-wide, but HR can
+  limit a holder to some legal entities (Setup, `saveHrScope`). Reminders,
+  notices and HR's steps of a run then go to the holders named for its legal
+  entity; a legal entity nobody is named for goes to the holders named for
+  none, or to every holder when there are none. A limited holder's run list,
+  export and Start onboardings show only what they are HR for (besides runs
+  they read as manager, buddy or mentor); the store still lets every holder
+  read every run. When the scopes change, HR's open steps follow.
+- **A document to sign before the start** (OPEN-245): with a signing app
+  installed, the German pack adds the employment contract and the Polish pack
+  the new hire's confirmations (the Polish contract stays on paper, OP1). HR
+  picks the template in the library; HR sends it, the new hire sees the step
+  and signs from the signing app's mail. A fixed-term contract is never
+  e-signed: its step is skipped. Tax, insurance and bank data are not handed
+  over yet: HR Payroll data offers no contract action for proposals.
 - **Who sees what** (O5, O19): HR (onboarding) everything; the new hire (as
   a guest before the start), their manager, buddy and mentor the run (`readers`); responsible people
   their steps with the copied values they need; the new hire never HR's own

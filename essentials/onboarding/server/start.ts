@@ -15,7 +15,9 @@ export const RETRY_MINUTES = [5, 30, 120] as const
 export const startKey = (employment: string) => `start:${employment.replace(/[^A-Za-z0-9_./-]/g, '_')}`
 
 /** Title and body of the notice to HR, in every platform language; the name is the person's where HR Core gave it. */
-function missTexts(started: Extract<Started, { problem: string }>) {
+type Missed = { problem: 'unread' | 'noTemplate'; name: string | null; employee: string | null; legalEntity?: string | null }
+
+function missTexts(started: Missed) {
   const one = (lang: (typeof LOCALES)[number]) => {
     const t = strings.for(lang)
     const name = started.name ?? t('someoneHired')
@@ -25,7 +27,7 @@ function missTexts(started: Extract<Started, { problem: string }>) {
 }
 
 /** Keeps why the hire has no run and tells HR once per hire and reason. */
-async function recordMiss(ctx: Ctx, employment: string, started: Extract<Started, { problem: string }>): Promise<void> {
+async function recordMiss(ctx: Ctx, employment: string, started: Missed): Promise<void> {
   const employee = started.employee
   const [had] = await ctx.db.collection('starts').list({ where: { employment }, limit: 1 })
   const miss = had
@@ -33,7 +35,7 @@ async function recordMiss(ctx: Ctx, employment: string, started: Extract<Started
       ? had
       : await ctx.db.collection('starts').update(had.id, { problem: started.problem, ...(employee ? { employee } : {}) }, { expectedVersion: had.version })
     : await ctx.db.collection('starts').insert({ employment, employee, problem: started.problem })
-  await ctx.notify({ to: await hrPeople(ctx), ...missTexts(started), key: `start-missed:${employment}:${started.problem}`, path: '/start', record: { collection: 'starts', id: miss.id } })
+  await ctx.notify({ to: await hrPeople(ctx, started.legalEntity), ...missTexts(started), key: `start-missed:${employment}:${started.problem}`, path: '/start', record: { collection: 'starts', id: miss.id } })
 }
 
 /** A hire's run started, by the app or by HR: what was kept about the miss goes. */
@@ -47,14 +49,19 @@ export async function forgetMiss(ctx: Ctx, where: { employment: string } | { emp
  * later; when it still does not, or no template fits, HR is told and Start onboardings shows why.
  */
 export async function startOnItsOwn(ctx: Ctx, employment: string, attempt: number): Promise<Started> {
-  const started = await tryStartRun(ctx, employment, null)
+  const started = await tryStartRun(ctx, employment, null, { auto: true })
   if ('run' in started) return started
+  // Staff taken over (OPEN-246): no run, no notice, and nothing kept from an earlier try.
+  if (started.problem === 'past') {
+    await forgetMiss(ctx, { employment })
+    return started
+  }
   const wait = RETRY_MINUTES[attempt]
   if (started.problem === 'unread' && wait !== undefined) {
     await ctx.timers.set({ trigger: 'startTimer', key: startKey(employment), at: new Date(Date.now() + wait * 60_000).toISOString(), data: { employment, attempt: attempt + 1 } })
     return started
   }
-  await recordMiss(ctx, employment, started)
+  await recordMiss(ctx, employment, { ...started, problem: started.problem })
   return started
 }
 

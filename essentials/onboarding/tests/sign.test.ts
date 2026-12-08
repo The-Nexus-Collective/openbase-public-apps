@@ -64,4 +64,35 @@ describe('a document to sign (O11)', () => {
     expect(await hr.action('sendForSigning', { step: de.step.id })).toEqual({ request: sig.refs[0] })
     await settle()
   })
+
+  it('[S88] with a signing app, the German and Polish packs bring a document the new hire signs before the start: HR picks its template, which stays when the pack is seeded again; HR sends it, the new hire signs and never sends it; a fixed-term contract is never e-signed (OPEN-245)', async () => {
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const sig = await fakeHolder('signature-request@1', { records: [{ title: 'Contract' }] })
+    const templates = { templates: [{ id: TEMPLATE, title: 'Contract', roles: ['Employee', 'HR'], values: [] }] }
+    await fakeHolder('signature-request@1', { records: [{ id: sig.refs[0]!.split(':').pop(), title: 'Contract' }], answers: { templates: { result: templates }, request: { result: { id: sig.refs[0]! } } } })
+    await hr.action('seedCountryPack', { country: 'DE' })
+    await hr.action('seedCountryPack', { country: 'PL' })
+    const library = await hr.collection('library').list({ limit: 500 })
+    const de = library.find((s) => s.seed === 'de.sign.contract')!
+    const pl = library.find((s) => s.seed === 'pl.sign.confirmations')!
+    expect(de).toMatchObject({ kind: 'sign', country: 'DE' })
+    expect(de.items).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'documentType', target: 'contract' })]))
+    // In Poland the contract stays on paper (OP1); the new hire signs the confirmations.
+    expect(pl.items).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'documentType', target: 'confirmation' })]))
+    await hr.action('saveStep', { id: de.id, kind: 'sign', name: de.name, items: items('contract') })
+    await hr.action('seedCountryPack', { country: 'DE' })
+    expect((await hr.collection('library').get(de.id))?.items).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'template', target: TEMPLATE })]))
+    const core = await hrCore([{ start: day(20), country: 'DE' }, { start: day(20), country: 'DE', contractEndDate: day(200) }])
+    const t = await hr.action<{ id: string }>('saveTemplate', { name: all(unique('Contract to sign')), steps: [{ key: 'sign', step: de.id, responsible: [{ role: 'hr' }, { role: 'person' }], deadline: { anchor: 'start', offset: -7, unit: 'days' } }] })
+    const open = await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[0]!, template: t.id })
+    const step = (await hr.action<{ steps: Step[] }>('getRun', { run: open.run })).steps.find((s) => s.key === 'sign')!
+    expect(await as('employee').action('getStep', { step: step.id })).toMatchObject({ step: { signer: true } })
+    expect(await hr.action('getStep', { step: step.id })).toMatchObject({ step: { signer: false } })
+    await expect(as('employee').action('sendForSigning', { step: step.id })).rejects.toMatchObject({ status: 403 })
+    expect(await hr.action('sendForSigning', { step: step.id })).toEqual({ request: sig.refs[0] })
+    const fixed = await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[1]!, template: t.id })
+    expect((await hr.action<{ steps: (Step & { reason: string | null })[] }>('getRun', { run: fixed.run })).steps.find((s) => s.key === 'sign')).toMatchObject({ state: 'skipped', reason: 'paper-form' })
+    await settle()
+  })
 })
+

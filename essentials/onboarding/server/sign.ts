@@ -7,16 +7,15 @@ import type { SignDocument } from '../rules/onboarding'
 import { LOCALES } from '../shared/onboarding'
 import { strings } from '../shared/strings'
 import { guestAddressOf } from './guest-address'
-import { formats, quietly } from './hr'
-import { conflict, invalid, listAll, requireHr, type Ctx } from './model'
+import { employmentOf, formats, quietly } from './hr'
+import { conflict, forbidden, invalid, isHr, listAll, requireHr, type Ctx } from './model'
+import { signDocumentOf } from './packs'
 import { again, hrPeople, refreshRun, requireStep, requireWork, type RunRec, type StepRec } from './runs'
 import { runDay } from './zones'
 
 /** The OpenSignature template a sign step uses: its document item names it (O11). */
 const templateOf = (items: unknown) => ((items ?? []) as Item[]).find((i) => i.type === 'document' && i.key === 'template')?.target ?? null
 
-/** What the document is, which the pack's form rule judges (O11). */
-const documentOf = (items: unknown) => (((items ?? []) as Item[]).find((i) => i.key === 'documentType')?.target ?? 'other') as SignDocument
 
 export const signTemplates = defineAction(
   app,
@@ -63,7 +62,12 @@ export const sendForSigning = defineAction(
     const template = templateOf(step.items)
     if (!template) throw invalid('The step names no template to sign')
     // The run's country decides the form (O11): only what may be signed simply goes to the signing app.
-    const what = documentOf(step.items)
+    // The new hire signs what HR sends; they do not send it to themselves (OPEN-245).
+    if (run.person === ctx.user.id && !(await isHr(ctx))) throw forbidden('HR sends this document; you sign it from the mail of the signing app')
+    // A contract with a fixed term is a fixed-term contract, whatever the step calls it: HR Core says so now.
+    const named = signDocumentOf(step.items)
+    const employment = named === 'contract' ? await employmentOf(ctx, run.employment) : null
+    const what: SignDocument = employment && (employment.contractEndDate || employment.contractKind === 'fixed-term') ? 'fixedTermContract' : named
     const form = onboardingPackFor(run.country ?? null).formOf(what)
     if (form !== 'simple') throw conflict(`A ${what} needs ${form === 'paper' ? 'paper and a handwritten signature' : 'text form with a receipt'} here; it is never sent for e-signing`)
     const values = (step.values ?? {}) as Record<string, string | null>
@@ -137,7 +141,7 @@ async function signingEnded(ctx: Ctx, ref: string): Promise<void> {
     })
     const run = await ctx.db.collection('runs').get(s.run)
     const one = (l: (typeof LOCALES)[number]) => ({ title: strings.for(l)('signingEndedTitle', { name: run?.name ?? '' }).slice(0, 200), body: strings.for(l)('signingEndedBody').slice(0, 4000) })
-    await ctx.notify({ to: await hrPeople(ctx), ...one('en'), translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, one(l)])), key: `signing-ended:${s.id}:${ref}`, path: `/steps/${s.id}`, record: { collection: 'steps', id: s.id } })
+    await ctx.notify({ to: await hrPeople(ctx, run?.legalEntity), ...one('en'), translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, one(l)])), key: `signing-ended:${s.id}:${ref}`, path: `/steps/${s.id}`, record: { collection: 'steps', id: s.id } })
   }
 }
 

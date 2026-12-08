@@ -32,7 +32,7 @@ export async function settle(): Promise<void> {
   throw new Error(`${open} trigger run(s) still open`)
 }
 
-type HireInput = { start: string; country?: 'DE' | 'PL' | 'NL' | 'SE'; account?: string | null; relationship?: string; manager?: 'manager' | 'colleague'; workEmail?: string | null }
+type HireInput = { start: string; country?: 'DE' | 'PL' | 'NL' | 'SE'; account?: string | null; relationship?: string; manager?: 'manager' | 'colleague'; workEmail?: string | null; contractEndDate?: string }
 
 /**
  * HR Core as fake holders for one hire: a German, a Polish and a Dutch legal
@@ -62,6 +62,7 @@ export async function hrCore(hires: HireInput[], opts: { entity?: Record<string,
     relationship: h.relationship ?? 'employee',
     manager: h.manager === 'colleague' ? colleague : manager,
     jobTitle: 'Engineer',
+    ...(h.contractEndDate ? { contractEndDate: h.contractEndDate } : {}),
   }))
   const employments = await fakeHolder('employment@1', { records }).catch((e: { issues?: string[] }) => { throw new Error(JSON.stringify(e.issues)) })
   return { de, pl, nl, se, employees, employeeRecords, employments, newHires, refs: employments.refs as string[], records }

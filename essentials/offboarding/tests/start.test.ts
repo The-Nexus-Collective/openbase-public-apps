@@ -57,4 +57,21 @@ describe('an exit starts its offboarding on its own, or HR hears why not (OPEN-2
     expect(await told(miss!.id)).toHaveLength(1)
     expect(await as('employee').collection('starts').list({ where: { employment }, limit: 1 })).toEqual([])
   })
+
+  it('[S62] an exit already in the past (a former employee taken over) starts no run and tells HR nothing; HR can still start one (OPEN-246)', async () => {
+    const core = await hrCore([{ exit: day(-400), country: 'SE' }, { exit: day(-1), country: 'SE' }, { exit: day(0), country: 'SE' }])
+    await exitTemplate({ country: 'SE', legalEntity: core.se })
+    const [old, yesterday, today] = core.refs as [string, string, string]
+    const misses = async () => (await as('admin').notifications.list({ limit: 100 })).items.filter((n) => n.record.collection === 'starts').length
+    const before = await misses()
+    for (const ref of [old, yesterday, today]) await core.employments.raise('leaving', ref)
+    await settle()
+    for (const ref of [old, yesterday]) {
+      expect(await runOf(ref)).toBeUndefined()
+      expect(await missOf(ref)).toBeUndefined()
+    }
+    expect(await misses()).toBe(before)
+    expect(await runOf(today)).toMatchObject({ state: 'open' })
+    expect(await hr.action('startOffboarding', { employment: old })).toMatchObject({ run: expect.any(String) })
+  })
 })

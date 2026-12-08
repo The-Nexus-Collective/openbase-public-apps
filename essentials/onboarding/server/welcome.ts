@@ -233,7 +233,7 @@ export const welcomeTimer = defineTrigger(app, { on: { timer: true }, as: 'actor
   if (!out.problem || out.problem === 'closed') return
   const run = await ctx.db.collection('runs').get(step.run)
   const one = (l: Lang) => ({ title: strings.for(l)('welcomeFailedTitle', { name: run?.name ?? '' }).slice(0, 200), body: strings.for(l)(`mailFailed_${out.problem!.replace('-', '_')}` as Key).slice(0, 4000) })
-  await ctx.notify({ to: await hrPeople(ctx), ...one('en'), translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, one(l)])), key: `welcome-failed:${step.id}:${await runDay(ctx, run ?? {})}`, path: `/steps/${step.id}`, record: { collection: 'steps', id: step.id } })
+  await ctx.notify({ to: await hrPeople(ctx, run?.legalEntity), ...one('en'), translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, one(l)])), key: `welcome-failed:${step.id}:${await runDay(ctx, run ?? {})}`, path: `/steps/${step.id}`, record: { collection: 'steps', id: step.id } })
 })
 
 /** Not sent any more: a skipped step or a run that ended. */

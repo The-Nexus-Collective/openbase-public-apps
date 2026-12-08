@@ -470,5 +470,8 @@
   "noticePeriod_months_one": "Oppsigelsestid: {count} måned, slutter {date}",
   "noticePeriod_months_other": "Oppsigelsestid: {count} måneder, slutter {date}",
   "noticePeriod_workingDays_one": "Oppsigelsestid: {count} arbeidsdag, slutter {date}",
-  "noticePeriod_workingDays_other": "Oppsigelsestid: {count} arbeidsdager, slutter {date}"
+  "noticePeriod_workingDays_other": "Oppsigelsestid: {count} arbeidsdager, slutter {date}",
+  "hrScopes": "HR per selskap",
+  "hrScopesHint": "Kryss av selskapene noen er HR for. Da får de bare påminnelser, varsler og HR-steg fra disse offboardingene, og ser bare dem i listen. Den som ikke har krysset av noe, er HR for hvert selskap der ingen er utpekt.",
+  "everyLegalEntity": "alle selskaper"
 }

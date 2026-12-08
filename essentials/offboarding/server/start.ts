@@ -5,7 +5,7 @@ import { strings, type Key } from '../shared/strings'
 import { listAll, type Ctx } from './model'
 import { hrPeople, tryStartRun, type Started } from './runs'
 
-type Missed = { problem: 'unread' | 'noTemplate'; name: string | null; employee: string | null }
+type Missed = { problem: 'unread' | 'noTemplate'; name: string | null; employee: string | null; legalEntity?: string | null }
 
 /**
  * How long the app waits before asking HR Core again when it did not answer for an exit: a holder being installed,
@@ -35,7 +35,7 @@ async function recordMiss(ctx: Ctx, employment: string, started: Missed): Promis
       ? had
       : await ctx.db.collection('starts').update(had.id, { problem: started.problem, ...(employee ? { employee } : {}) }, { expectedVersion: had.version })
     : await ctx.db.collection('starts').insert({ employment, employee, problem: started.problem })
-  await ctx.notify({ to: await hrPeople(ctx), ...missTexts(started), key: `start-missed:${employment}:${started.problem}`, path: '/runs', record: { collection: 'starts', id: miss.id } })
+  await ctx.notify({ to: await hrPeople(ctx, started.legalEntity), ...missTexts(started), key: `start-missed:${employment}:${started.problem}`, path: '/runs', record: { collection: 'starts', id: miss.id } })
 }
 
 /** An exit's run started, by the app or by HR: what was kept about the miss goes. */
@@ -49,10 +49,15 @@ export async function forgetMiss(ctx: Ctx, where: { employment: string } | { emp
  * later; when it still does not, or no template fits, HR is told. An exit HR Core took back meanwhile starts nothing.
  */
 export async function startOnItsOwn(ctx: Ctx, employment: string, attempt: number): Promise<Started> {
-  const started = await tryStartRun(ctx, employment, null)
+  const started = await tryStartRun(ctx, employment, null, { auto: true })
   if ('run' in started) return started
   const wait = RETRY_MINUTES[attempt]
   if (started.problem === 'noExit') return started
+  // An exit already in the past (OPEN-246): no run, no notice, and nothing kept from an earlier try.
+  if (started.problem === 'past') {
+    await forgetMiss(ctx, { employment })
+    return started
+  }
   if (started.problem === 'unread' && wait !== undefined) {
     await ctx.timers.set({ trigger: 'startTimer', key: startKey(employment), at: new Date(Date.now() + wait * 60_000).toISOString(), data: { employment, attempt: attempt + 1 } })
     return started

@@ -927,6 +927,39 @@
           "description": "unread: HR Core did not answer for the employment or its legal entity, after the retries; noTemplate: no template’s rules fit."
         }
       }
+    },
+    "hrScopes": {
+      "label": "HR per legal entity",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "legalEntities": {
+          "type": "json",
+          "required": true,
+          "label": "Legal entities",
+          "description": "The legal-entity@1 refs they are HR (onboarding) for; empty: every legal entity."
+        }
+      }
     }
   },
   "roles": {
@@ -1124,6 +1157,14 @@
     "sendForSigning": {
       "effect": "write",
       "description": "Sends the document of a document-to-sign step from its OpenSignature template, where the country’s form rule lets it be signed simply; the new hire signs first. The step’s responsible people and HR (onboarding)."
+    },
+    "saveHrScope": {
+      "effect": "write",
+      "description": "Limits a holder of HR (onboarding) to some legal entities: their reminders, notices, HR steps and run list follow; empty makes them HR for every legal entity again. HR (onboarding) only."
+    },
+    "listHrScopes": {
+      "effect": "read",
+      "description": "Every holder of HR (onboarding) with the legal entities HR limited them to, and the legal entities HR Core shares. HR (onboarding) only."
     }
   },
   "contracts": {
@@ -1527,7 +1568,7 @@
     },
     {
       "id": "R45",
-      "text": "A hire in HR Core starts its onboarding on its own or HR hears why not: when HR Core does not give the employment or its legal entity, no run starts on a guessed country; the app asks again after 5, 30 and 120 minutes, then keeps the reason and tells HR once. When no template fits, it keeps that reason and tells HR once. Start onboardings shows the reason; it goes once a run starts, the employment ends or HR Core removes the person. Only HR (onboarding) reads it.",
+      "text": "A hire in HR Core starts its onboarding on its own or HR hears why not: when HR Core does not give the employment or its legal entity, no run starts on a guessed country; the app asks again after 5, 30 and 120 minutes, then keeps the reason and tells HR once. When no template fits, it keeps that reason and tells HR once. Start onboardings shows the reason; it goes once a run starts, the employment ends or HR Core removes the person. Only HR (onboarding) reads it. A hire whose agreed start lies further in the past than the country pack allows (30 days by default) is staff taken over: nothing starts on its own and nobody is told; HR can still start one (OPEN-246).",
       "enforcedBy": [
         "startOnboarding",
         "hiresWithoutRun",
@@ -1541,6 +1582,34 @@
       "enforcedBy": [
         "recordPreviousLeave",
         "completeStep"
+      ]
+    },
+    {
+      "id": "R47",
+      "text": "Reminders, notices and HR's steps of an onboarding go to HR of the person's legal entity (OPEN-242): the holders of HR (onboarding) HR named for it; for a legal entity nobody is named for, the holders named for none, and when there are none, every holder. A holder limited to some legal entities sees only the runs they are HR for in the list, the export and Start onboardings, besides runs they read as manager, buddy or mentor. When HR changes who is HR where, HR's open steps follow.",
+      "enforcedBy": [
+        "saveHrScope",
+        "listHrScopes",
+        "listRuns",
+        "exportRuns",
+        "hiresWithoutRun"
+      ]
+    },
+    {
+      "id": "R48",
+      "text": "With a signing app installed, the German and Polish packs bring a document the new hire signs before the start (OPEN-245): in Germany the employment contract, in Poland the confirmations, since the Polish contract stays on paper. HR picks its template, which stays when the pack is seeded again. HR sends it; the new hire sees the step and signs from the signing app's mail but never sends it. A contract with a fixed term is never e-signed: its step is skipped with the reason, and sending refuses it.",
+      "enforcedBy": [
+        "seedCountryPack",
+        "sendForSigning",
+        "getStep",
+        "startOnboarding"
+      ]
+    },
+    {
+      "id": "R49",
+      "text": "HR's pages (starting onboardings, the reports and the setup) are in the navigation only for HR (onboarding), and the run list only for members: a guest before the start sees their own onboarding and their tasks (OPEN-245). The pages stay protected by the actions behind them.",
+      "enforcedBy": [
+        "myAccess"
       ]
     }
   ],
@@ -2529,6 +2598,56 @@
       "given": "a run with a late step and one due later",
       "when": "HR lets an app read the steps, the night runs, and HR takes it back",
       "then": "every held step names the app, the night keeps that and marks the late one overdue, and taking it back reaches every one; the writes go a hundred at a time"
+    },
+    {
+      "id": "S86",
+      "rule": "R45",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a template for the hires' country and four hires HR Core records: one employed for years, one whose start was 31 days ago, one 30 days ago, one starting in 20 days",
+      "when": "HR Core raises the hires and later HR starts the oldest by hand",
+      "then": "the two older hires get no run, no missed start and no notice to HR; the hire 30 days late and the coming hire start their runs; HR's own start of the oldest works"
+    },
+    {
+      "id": "S87",
+      "rule": "R47",
+      "covers": [
+        "saveHrScope",
+        "listHrScopes",
+        "listRuns"
+      ],
+      "expect": "allowed",
+      "given": "a GmbH with HR named for it, a sp. z o.o. with its own HR, a B.V. nobody is named for, and HR for the whole company",
+      "when": "HR limits people to legal entities, a non-HR member tries it, and HR names someone without the HR role or a legal entity HR Core does not share",
+      "then": "each legal entity's notices and HR steps go to its own HR, the B.V.'s to company-wide HR; each scoped HR lists only their runs; only HR changes it, only for role holders and shared legal entities; an empty list makes them company-wide again"
+    },
+    {
+      "id": "S88",
+      "rule": "R48",
+      "covers": [
+        "seedCountryPack",
+        "saveStep",
+        "sendForSigning",
+        "getStep",
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a signing app with a contract template, the German and Polish packs, a German hire with an account and a German hire with a fixed term",
+      "when": "HR seeds the packs, picks the template, seeds again, starts both onboardings, and the new hire and HR try to send the contract",
+      "then": "the German pack's step signs the contract, the Polish one the confirmations; the template stays; the new hire sees that they sign but is refused sending; HR sends it; the fixed-term hire's step is skipped as paper only"
+    },
+    {
+      "id": "S89",
+      "rule": "R49",
+      "covers": [
+        "myAccess"
+      ],
+      "expect": "allowed",
+      "given": "a guest before the start, a member and HR (onboarding)",
+      "when": "each opens HR Onboarding",
+      "then": "the guest's navigation shows no HR page and no run list; the member's the run list; HR's also starting onboardings, the reports and the setup"
     }
   ],
   "answers": {},

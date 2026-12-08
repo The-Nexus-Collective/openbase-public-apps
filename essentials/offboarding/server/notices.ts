@@ -85,7 +85,7 @@ export async function sendStepMail(ctx: Ctx, step: StepRec, run: RunPlace & { pe
 
 /** A notice to HR for offboarding about one run, in each person's language. */
 export async function notifyHr(ctx: Ctx, run: RunRec, title: Key, body: Key, key: string): Promise<void> {
-  await ctx.notify({ to: await hrPeople(ctx), ...texts(title, () => ({ name: run.name ?? '' }), body), key, path: `/runs/${run.id}`, record: { collection: 'runs', id: run.id } })
+  await ctx.notify({ to: await hrPeople(ctx, run.legalEntity), ...texts(title, () => ({ name: run.name ?? '' }), body), key, path: `/runs/${run.id}`, record: { collection: 'runs', id: run.id } })
 }
 
 /** Marks a mail step sent and done, or tells HR why it could not go out. */
@@ -93,7 +93,7 @@ export async function finishMail(ctx: Ctx, step: StepRec, run: RunRec): Promise<
   const sent = await sendStepMail(ctx, step, run)
   if (sent.problem && !sent.notified) {
     await ctx.notify({
-      to: await hrPeople(ctx),
+      to: await hrPeople(ctx, run.legalEntity),
       ...texts('mailFailedTitle', (l) => ({ step: textFor(step.name as Texts, l), name: run.name ?? '' }), (`mailFailed_${sent.problem.replace(/-/g, '_')}` as Key)),
       key: `mail-failed:${step.id}:${await runDay(ctx, run)}`,
       path: `/runs/${run.id}`,

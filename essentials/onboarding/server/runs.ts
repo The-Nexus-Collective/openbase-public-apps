@@ -1,6 +1,7 @@
 import { APP_ACTOR_ID, OpenBaseError } from '@openbase/app-sdk'
 import {
   DEFAULT_REMINDERS,
+  addDays,
   copyTemplate,
   dueDate,
   moveDeadlines,
@@ -24,8 +25,9 @@ import { atLocalTime } from '../shared/day'
 import { copyDocuments, followDetails } from './extras'
 import { eraseGuestAddress } from './guest-address'
 import { hireOf, isGuest, leaversAmong, type Hire } from './hr'
-import { hireFacts, notApplying, stepByCode, withDetails } from './packs'
+import { hireFacts, notApplying, signDocumentOf, stepByCode, withDetails } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
+import { hrPeople } from './scopes'
 import { loadSetup } from './setup'
 import { forgetMiss } from './start'
 import { runDay, zoneOfRun, zonesOf } from './zones'
@@ -51,11 +53,7 @@ export const toRunStep = (r: StepRec): RunStep => ({
   reason: r.reason ?? null,
 })
 
-/** HR for onboarding: the holders of the role and the workspace admins, who hold it by default. */
-export async function hrPeople(ctx: Ctx): Promise<string[]> {
-  const [holders, everyone] = await Promise.all([ctx.access.members('hr'), ctx.people.list({ limit: 500 })])
-  return [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
-}
+export { hrPeople }
 
 /** Who the run's relative roles stand for now. */
 export async function peopleOf(ctx: Ctx, run: RunRoles, hr?: string[]): Promise<RunPeople> {
@@ -66,7 +64,8 @@ export async function peopleOf(ctx: Ctx, run: RunRoles, hr?: string[]): Promise<
     person: run.person ?? null,
     manager: run.supervisor ?? null,
     dottedLineManager: run.dottedLineManager ?? null,
-    hr: hr ?? (await hrPeople(ctx)),
+    // HR of the run's legal entity (OPEN-242).
+    hr: hr ?? (await hrPeople(ctx, run.legalEntity)),
     extra: { buddy: run.buddy ? [run.buddy] : [], mentor: run.mentor ? [run.mentor] : [] },
     groups: Object.fromEntries(groups.map((g) => [g.id, g.members ?? []])),
     gone,
@@ -74,7 +73,7 @@ export async function peopleOf(ctx: Ctx, run: RunRoles, hr?: string[]): Promise<
 }
 
 /** The people who see a whole run besides HR: the new hire, the manager, buddy and mentor (O6, O19). */
-type RunRoles = { person?: string | null; supervisor?: string | null; buddy?: string | null; mentor?: string | null; dottedLineManager?: string | null }
+type RunRoles = { legalEntity?: string | null; person?: string | null; supervisor?: string | null; buddy?: string | null; mentor?: string | null; dottedLineManager?: string | null }
 
 export const readersOf = (run: RunRoles) => [...new Set([run.person, run.supervisor, run.buddy, run.mentor].filter((p): p is string => !!p))]
 
@@ -264,23 +263,38 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
 /**
  * Why no run started: `unread`, HR Core did not give the employment, the person or the legal entity (its country
  * picks the template and the legal steps), so nothing is guessed; `noTemplate`, no template's rules fit and HR named
- * none. The name is the person's where HR Core gave it.
+ * none; `past`, the app starting on its own found the agreed start further in the past than the pack allows
+ * (OPEN-246): staff taken over, not a new hire, so nothing starts and nobody is told. The name is the person's where
+ * HR Core gave it.
  */
-export type Started = { run: RunRec } | { problem: 'unread' | 'noTemplate'; name: string | null; employee: string | null }
+export type Started = { run: RunRec } | { problem: 'unread' | 'noTemplate' | 'past'; name: string | null; employee: string | null; legalEntity?: string | null }
+
+/**
+ * Whether the agreed start lies further before today (the `hired` anchor, in the person's zone) than the country's
+ * pack allows for an onboarding the app starts on its own (OPEN-246). A country that could not be read counts with
+ * the neutral pack's days.
+ */
+export function startedLongAgo(hire: Pick<Hire, 'anchors' | 'facts'>): boolean {
+  const { start, hired } = hire.anchors
+  if (!start || !hired) return false
+  return start < addDays(hired, -onboardingPackFor(hire.facts.country).pastStartDays(hired))
+}
 
 /** `startRun`, answering why no run started (OPEN-224): a trigger tries again or tells HR, it never ends silently. */
-export async function tryStartRun(ctx: Ctx, employment: string, templateId: string | null): Promise<Started> {
+export async function tryStartRun(ctx: Ctx, employment: string, templateId: string | null, o: { auto?: boolean } = {}): Promise<Started> {
   const [open] = await ctx.db.collection('runs').list({ where: { employment, state: 'open' }, limit: 1 })
   if (open) return { run: open }
   const hire = await hireOf(ctx, employment, null)
   if (!hire) return { problem: 'unread', name: null, employee: null }
   const name = hire.employee.name || null
   const employee = hire.employee.ref
+  const legalEntity = hire.employment.legalEntity
+  if (o.auto && startedLongAgo(hire)) return { problem: 'past', name, employee, legalEntity }
   // HR naming a template decides the steps; without one, a country that could not be read picks none.
-  if (!templateId && hire.unread) return { problem: 'unread', name, employee }
+  if (!templateId && hire.unread) return { problem: 'unread', name, employee, legalEntity }
   const setup = await loadSetup(ctx)
   const template = templateId ? setup.templates.find((t) => t.id === templateId && !t.archived) : pickTemplate(setup.templates, hire.facts)
-  if (!template) return { problem: 'noTemplate', name, employee }
+  if (!template) return { problem: 'noTemplate', name, employee, legalEntity }
   const reminders: Reminders = template.reminders ?? DEFAULT_REMINDERS
   const base = {
     person: hire.employee.account,
@@ -308,6 +322,8 @@ export async function tryStartRun(ctx: Ctx, employment: string, templateId: stri
   const { facts, details } = await hireFacts(ctx, hire.employment)
   const steps = copyTemplate(template, setup.library, hire.anchors, new Set(hire.holidays)).map((step): RunStep => {
     const def = step.legal ? stepByCode.get(step.legal) : undefined
+    // A fixed-term contract needs paper and a handwritten signature (§ 14 (4) TzBfG, art. 29 § 2 KP): never e-signed (OPEN-245).
+    if (step.kind === 'sign' && facts.fixedTerm && signDocumentOf(step.items) === 'contract') return { ...step, state: 'skipped', reason: 'paper-form' }
     const reason = def ? notApplying(def, facts, pack) : null
     return reason ? { ...step, state: 'skipped', reason } : withDetails(step, details)
   })

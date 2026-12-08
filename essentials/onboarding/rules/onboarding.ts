@@ -88,8 +88,12 @@ export type FileCategory = (typeof FILE_CATEGORIES)[number]
 export const FILE_PARTS = ['a', 'b', 'c', 'd', 'e'] as const
 export type FilePart = (typeof FILE_PARTS)[number]
 
-/** A step a pack adds that is no legal duty of Onboarding itself: hand-overs to Payroll data. Not required in templates. */
-export type Handover = Omit<LegalStep, 'obligation' | 'when' | 'form'> & { obligations: readonly string[] }
+/**
+ * A step a pack adds that is no legal duty of Onboarding itself: hand-overs to Payroll data, and the document the new
+ * hire signs before the start (`sign`, OPEN-245), sent through the signing app once HR picks its template. Not
+ * required in templates.
+ */
+export type Handover = Omit<LegalStep, 'obligation' | 'when' | 'form'> & { obligations: readonly string[]; sign?: SignDocument }
 
 /** What a document to sign is (O11): the pack's form rule says whether simple e-signing may carry it. */
 export const SIGN_DOCUMENTS = ['contract', 'fixedTermContract', 'nonCompete', 'confidentiality', 'policy', 'confirmation', 'other'] as const
@@ -118,13 +122,22 @@ export type OnboardingPack = PackBase & {
   deadlineOf(step: Pick<LegalStep, 'deadline'>, on: Day): Deadline
   /** Whether a step applies to a hire: true, false, or null when a fact is not known. */
   applies(step: LegalStep, facts: HireFacts): boolean | null
+  /**
+   * How many days the agreed start may lie in the past for the app to start a hire's onboarding on its own (OPEN-246):
+   * an older hire is staff taken over, not a new hire, and gets no run and no notice. HR can still start one.
+   */
+  pastStartDays(on: Day): number
   /** The limits on fixed-term contracts with the same employer valid on `on`, when the country has them. */
   fixedTermLimits?(on: Day): { contracts: number; months: number }
 }
 
+/** Without a pack, a hire whose start lies more than this many days in the past starts no run on its own (OPEN-246). */
+export const NEUTRAL_PAST_START_DAYS = 30
+
 /** Deadlines and conditions read the same way in every pack. */
-export function packFunctions(values: Values): Pick<OnboardingPack, 'deadlineOf' | 'applies'> {
+export function packFunctions(values: Values, country: string): Pick<OnboardingPack, 'deadlineOf' | 'applies' | 'pastStartDays'> {
   return {
+    pastStartDays: (on) => values.get<number>(`${country.toLowerCase()}.onboarding.past-start-days`, on),
     deadlineOf(step, on) {
       const n = values.get<number>(step.deadline.offsetKey, on)
       return { anchor: step.deadline.anchor, offset: (step.deadline.sign ?? 1) * n, unit: step.deadline.unit }

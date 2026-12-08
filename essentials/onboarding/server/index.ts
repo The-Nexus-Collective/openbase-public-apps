@@ -17,6 +17,8 @@ import { onHired, startTimer } from './start'
 import { countryRules, seedCountryPack } from './packs'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
+import { listHrScopes, saveHrScope } from './scopes'
+import { scopeCreated, scopeUpdated } from './scope-steps'
 import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
 
 export default createWorker(app, {
@@ -32,6 +34,8 @@ export default createWorker(app, {
     archiveTemplate,
     setupCheck,
     myAccess,
+    listHrScopes,
+    saveHrScope,
     startOnboarding,
     closeRun,
     setRunPeople,
@@ -69,5 +73,5 @@ export default createWorker(app, {
     allowStepReader,
     stepReaderApps,
   },
-  triggers: { onHired, startTimer, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, onStepCreated, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer, onSigned, onSignDeclined, onSignCancelled, onSignExpired },
+  triggers: { onHired, startTimer, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, onStepCreated, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer, onSigned, onSignDeclined, onSignCancelled, onSignExpired, scopeCreated, scopeUpdated },
 })

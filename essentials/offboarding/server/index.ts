@@ -11,6 +11,8 @@ import { onEmployeeErased, onEmployeeReduced } from './retention'
 import { onSignCancelled, onSignDeclined, onSigned, onSignExpired, sendForSigning, signTemplates } from './sign'
 import { documentDrawn, documentsOf, draftDocument, fileExitDocument, issueDocument, recordDelivery, saveDocument, seedDocuments } from './documents'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
+import { listHrScopes, saveHrScope } from './scopes'
+import { scopeCreated, scopeUpdated } from './scope-steps'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
 import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep } from './work'
 
@@ -25,6 +27,8 @@ export default createWorker(app, {
     archiveTemplate,
     setupCheck,
     myAccess,
+    listHrScopes,
+    saveHrScope,
     startOffboarding,
     releaseRun,
     setNotice,
@@ -65,5 +69,5 @@ export default createWorker(app, {
     myTasks,
     exportRuns,
   },
-  triggers: { onLeaving, startTimer, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn, onReferenceIssued, onReferenceCancelled, onSigned, onSignDeclined, onSignCancelled, onSignExpired, onEmployeeReduced, onEmployeeErased },
+  triggers: { onLeaving, startTimer, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn, onReferenceIssued, onReferenceCancelled, onSigned, onSignDeclined, onSignCancelled, onSignExpired, onEmployeeReduced, onEmployeeErased, scopeCreated, scopeUpdated },
 })

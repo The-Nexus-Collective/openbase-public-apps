@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import type { Item, LibraryStep, Required, RunStep, Texts } from '../engine'
 import { countryCode, rulesState } from '../rules/core'
-import { legalKey, POSTINGS, type Handover, type HireDetails, type HireFacts, type LegalStep, type OnboardingPack, type TimeBasis, type WorkingTime } from '../rules/onboarding'
+import { legalKey, POSTINGS, type Handover, type SignDocument, type HireDetails, type HireFacts, type LegalStep, type OnboardingPack, type TimeBasis, type WorkingTime } from '../rules/onboarding'
 import { LEGAL_STEPS, onboardingPackFor, PACKS } from '../rules/registry'
 import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
@@ -16,6 +16,12 @@ const texts = (key: string): Texts => strings.byLanguage(key as Key)
 /** A pack's legal or hand-over step as a library step: names and labels in every language from the app's strings. */
 export function libraryStepOf(step: LegalStep | Handover): Omit<LibraryStep, 'id'> & { country: string; seed: string | null } {
   const legal = 'when' in step
+  // A document to sign (OPEN-245): what it is comes with the pack, the signing app's template is HR's to pick.
+  const sign = !legal && 'sign' in step ? step.sign : undefined
+  if (sign) {
+    const items: Item[] = step.items.map((i) => ({ key: i.key, type: i.type, label: texts(legalKey(step.code, i.key)), ...(i.key === 'documentType' ? { target: sign } : {}) }))
+    return { kind: 'sign', name: texts(legalKey(step.code)), items, country: step.code.slice(0, 2).toUpperCase(), seed: step.code }
+  }
   const items: Item[] = step.items.map((i) => ({
     key: i.key,
     type: i.type,
@@ -70,16 +76,22 @@ export const seedCountryPack = defineAction(
     const mine = await listAll(ctx, 'library', { country: code })
     const byKey = new Map(mine.map((r) => [r.legal ?? r.seed ?? r.id, r]))
     const ids = new Map<string, string>()
-    for (const step of [...pack.steps, ...pack.handovers]) {
+    // The document to sign comes only with a signing app (OPEN-245); seeding again once one is installed adds it.
+    const signing = (await quietly(() => formats(ctx).call('signature-request@1', 'templates', {}), { status: 'none' as const })).status === 'ok'
+    const handovers = pack.handovers.filter((h) => !h.sign || signing)
+    for (const step of [...pack.steps, ...handovers]) {
       const data = libraryStepOf(step)
       const had = byKey.get(step.code)
-      const saved = had ? await rows.update(had.id, { ...data, archived: false }, { expectedVersion: had.version }) : await rows.insert({ ...data, archived: false })
+      // The template HR picked for a document to sign stays when the pack is seeded again.
+      const picked = had?.kind === 'sign' ? ((had.items ?? []) as Item[]).find((i) => i.key === 'template')?.target : undefined
+      const items = picked ? data.items.map((i) => (i.key === 'template' ? { ...i, target: picked } : i)) : data.items
+      const saved = had ? await rows.update(had.id, { ...data, items, archived: false }, { expectedVersion: had.version }) : await rows.insert({ ...data, archived: false })
       ids.set(step.code, saved.id)
     }
     // A template counts its dated values on the company's day.
     const on = await companyDay(ctx)
     // Steps the app adds itself when they fall due (OD3, repeats) are in the library only, never in the template.
-    const steps = [...pack.steps.filter((s) => !s.added), ...pack.handovers].map((s) => ({ key: s.code.replace(/\./g, '-'), step: ids.get(s.code) as string, responsible: [...s.responsible], deadline: pack.deadlineOf(s, on), ...(s.blocks ? { blocks: true } : {}) }))
+    const steps = [...pack.steps.filter((s) => !s.added), ...handovers].map((s) => ({ key: s.code.replace(/\./g, '-'), step: ids.get(s.code) as string, responsible: [...s.responsible], deadline: pack.deadlineOf(s, on), ...(s.blocks ? { blocks: true } : {}) }))
     const templates = ctx.db.collection('templates')
     const name = strings.byLanguage(`packTemplate_${code}` as Key)
     const all = await listAll(ctx, 'templates')
@@ -222,6 +234,9 @@ export function withDetails(step: RunStep, details: HireDetails): RunStep {
   }
   return step
 }
+
+/** What a document-to-sign step's document is (O11), from its `documentType` item; `other` when it names none. */
+export const signDocumentOf = (items: unknown): SignDocument => (((items ?? []) as Item[]).find((i) => i.key === 'documentType')?.target ?? 'other') as SignDocument
 
 /** Why a legal step does not apply, as a reason code a screen shows in the reader's language. */
 export function notApplying(step: LegalStep, facts: HireFacts, pack: OnboardingPack): string | null {

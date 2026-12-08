@@ -244,6 +244,28 @@
       "country": "DE",
       "basis": "law",
       "checked": "primary"
+    },
+    {
+      "key": "de.onboarding.past-start-days",
+      "value": 30,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Our default: a hire whose agreed start lies more than 30 days in the past when HR Core records it gets no onboarding on its own, so taking over the existing staff starts no runs and tells HR nothing (OPEN-246); HR can still start one by hand",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.onboarding.sign-days",
+      "value": 7,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Our default: a week before the start, so the signed contract is in the personnel file on the first day (OPEN-245); the employment contract needs no form (§ 611a BGB)",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
     }
   ]
 }

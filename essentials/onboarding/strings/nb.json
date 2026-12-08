@@ -519,5 +519,17 @@
   "errorLeaveNotHr": "Bare noen med HR-rollen i HR Fravær kan overføre dagene fra forrige arbeidsgiver. Be dem sende dem, eller be en administrator om rollen.",
   "errorLeaveUnavailable": "HR Fravær tok ikke imot dagene fra forrige arbeidsgiver: appen er ikke installert eller tar ikke imot dem ennå. Før dem inn for hånd i HR Fravær.",
   "legalOpenHint_one": "1 lovpålagt steg er fortsatt åpent. Si hvorfor onboardingen avsluttes uten det.",
-  "legalOpenHint_other": "{count} lovpålagte steg er fortsatt åpne. Si hvorfor onboardingen avsluttes uten dem."
+  "legalOpenHint_other": "{count} lovpålagte steg er fortsatt åpne. Si hvorfor onboardingen avsluttes uten dem.",
+  "hrScopes": "HR per selskap",
+  "hrScopesHint": "Kryss av selskapene noen er HR for. Da får de bare påminnelser, varsler og HR-steg fra disse onboardingene, og ser bare dem i listen. Den som ikke har krysset av noe, er HR for hvert selskap der ingen er utpekt.",
+  "everyLegalEntity": "alle selskaper",
+  "legal_de_sign_contract": "Signer arbeidsavtalen",
+  "legal_de_sign_contract_template": "Avtalemal som skal signeres",
+  "legal_de_sign_contract_documentType": "Arbeidsavtale",
+  "legal_pl_sign_confirmations": "Signer bekreftelsene før start",
+  "legal_pl_sign_confirmations_template": "Mal som skal signeres",
+  "legal_pl_sign_confirmations_documentType": "Bekreftelser",
+  "signWait": "HR sender deg dette dokumentet til signering. Du får det på e-post fra signeringsappen; steget er fullført når alle har signert.",
+  "signNow": "Dokumentet venter på signaturen din: åpne e-posten fra signeringsappen og signer. Steget er fullført når alle har signert.",
+  "reasonPaperForm": "En midlertidig avtale signeres for hånd på papir, aldri elektronisk."
 }

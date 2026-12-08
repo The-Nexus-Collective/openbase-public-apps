@@ -525,5 +525,17 @@
   "legalOpenHint_one": "Otwarty krok wymagany prawem: 1. Podaj powód zamknięcia onboardingu bez niego.",
   "legalOpenHint_other": "Otwartych kroków wymaganych prawem: {count}. Podaj powód zamknięcia onboardingu bez nich.",
   "legalOpenHint_few": "Otwartych kroków wymaganych prawem: {count}. Podaj powód zamknięcia onboardingu bez nich.",
-  "legalOpenHint_many": "Otwartych kroków wymaganych prawem: {count}. Podaj powód zamknięcia onboardingu bez nich."
+  "legalOpenHint_many": "Otwartych kroków wymaganych prawem: {count}. Podaj powód zamknięcia onboardingu bez nich.",
+  "hrScopes": "HR dla każdej spółki",
+  "hrScopesHint": "Zaznacz spółki, dla których dana osoba jest HR. Otrzymuje wtedy przypomnienia, powiadomienia i kroki HR tylko z tych onboardingów i widzi na liście tylko je. Osoba bez zaznaczeń jest HR dla każdej spółki, dla której nikogo nie wskazano.",
+  "everyLegalEntity": "każda spółka",
+  "legal_de_sign_contract": "Podpisanie umowy o pracę",
+  "legal_de_sign_contract_template": "Szablon umowy do podpisu",
+  "legal_de_sign_contract_documentType": "Umowa o pracę",
+  "legal_pl_sign_confirmations": "Podpisanie potwierdzeń przed rozpoczęciem pracy",
+  "legal_pl_sign_confirmations_template": "Szablon do podpisu",
+  "legal_pl_sign_confirmations_documentType": "Potwierdzenia",
+  "signWait": "HR wyśle Ci ten dokument do podpisu. Otrzymasz go e-mailem z aplikacji do podpisów; krok zostanie zakończony, gdy wszyscy podpiszą.",
+  "signNow": "Dokument czeka na Twój podpis: otwórz e-mail z aplikacji do podpisów i podpisz go. Krok zostanie zakończony, gdy wszyscy podpiszą.",
+  "reasonPaperForm": "Umowę na czas określony podpisuje się odręcznie na papierze, nigdy elektronicznie."
 }

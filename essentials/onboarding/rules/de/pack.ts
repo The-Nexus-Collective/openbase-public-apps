@@ -39,6 +39,7 @@ const STEPS: LegalStep[] = [
 
 /** Hand-overs to Payroll data (OD6, OD15): the person enters their payroll data there (O4); HR confirms the registrations. */
 const HANDOVERS: Handover[] = [
+  { code: 'de.sign.contract', obligations: [], sign: 'contract', items: [{ key: 'template', type: 'document' }, { key: 'documentType', type: 'document' }], responsible: [{ role: 'hr' }, { role: 'person' }], deadline: { anchor: 'start', offsetKey: 'de.onboarding.sign-days', unit: 'days', sign: -1 } },
   { code: 'de.payroll.details', obligations: ['OD15'], items: [{ key: 'entered', type: 'detail', required: true }], responsible: [{ role: 'person' }], deadline: { anchor: 'start', offsetKey: 'de.onboarding.handover-details-days', unit: 'days', sign: -1 } },
   { code: 'de.payroll.registrations', obligations: ['OD6', 'OD15'], items: [{ key: 'confirmed', type: 'checkbox', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'de.onboarding.handover-registrations-days', unit: 'days' } },
 ]
@@ -54,7 +55,7 @@ export const dePack: OnboardingPack = {
   retention: () => null,
   steps: STEPS,
   handovers: HANDOVERS,
-  ...packFunctions(values),
+  ...packFunctions(values, 'DE'),
   // The employment contract needs no form (§ 611a BGB; its terms in writing are HR Core's statement, OD1); a fixed
   // term (§ 14 (4) TzBfG) and a post-employment non-compete (§ 110 GewO, § 74 HGB) need paper.
   formOf: (document) => (PAPER_EVERYWHERE.includes(document) ? 'paper' : 'simple'),

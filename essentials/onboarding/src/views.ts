@@ -23,6 +23,8 @@ export type StepView = {
   waitingFor: string[]
   values: Record<string, string | null>
   own: boolean
+  /** A document to sign and the caller is the new hire, who signs what HR sends (`getStep` only). */
+  signer?: boolean
 }
 
 /** A run as `listRuns` and `getRun` answer it. */

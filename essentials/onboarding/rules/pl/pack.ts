@@ -40,6 +40,7 @@ const STEPS: LegalStep[] = [
 
 /** Hand-overs to Payroll data (OP16): the person enters their data there (O4); HR confirms ZUS, PPK and PIT-2. */
 const HANDOVERS: Handover[] = [
+  { code: 'pl.sign.confirmations', obligations: [], sign: 'confirmation', items: [{ key: 'template', type: 'document' }, { key: 'documentType', type: 'document' }], responsible: [{ role: 'hr' }, { role: 'person' }], deadline: { anchor: 'start', offsetKey: 'pl.onboarding.sign-days', unit: 'days', sign: -1 } },
   { code: 'pl.payroll.details', obligations: ['OP16'], items: [{ key: 'entered', type: 'detail', required: true }], responsible: [{ role: 'person' }], deadline: { anchor: 'start', offsetKey: 'pl.onboarding.handover-details-days', unit: 'days', sign: -1 } },
   { code: 'pl.payroll.registrations', obligations: ['OP16'], items: [{ key: 'confirmed', type: 'checkbox', required: true }], responsible: HR, deadline: { anchor: 'start', offsetKey: 'pl.onboarding.handover-registrations-days', unit: 'days' } },
 ]
@@ -54,7 +55,7 @@ export const plPack: OnboardingPack = {
   retention: () => null,
   steps: STEPS,
   handovers: HANDOVERS,
-  ...packFunctions(values),
+  ...packFunctions(values, 'PL'),
   fixedTermLimits: (on) => ({ contracts: values.get<number>('pl.onboarding.OP2-max-contracts', on), months: values.get<number>('pl.onboarding.OP2-max-months', on) }),
   // Art. 29 § 2 KP: the contract in writing, which simple e-signing never meets (art. 78 KC); art. 101³ KP: a
   // non-compete in writing, else void. Acknowledgements and policies may be signed simply.

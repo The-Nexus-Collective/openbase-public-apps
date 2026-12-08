@@ -22,12 +22,13 @@ import {
 import { employmentOf, exitOf, leaversAmong, type Exit } from './hr'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { notifyHr } from './notices'
+import { hrPeople } from './scopes'
 import { loadSetup } from './setup'
 import { offboardingPackFor } from '../rules/registry'
 import { atLocalTime } from '../shared/day'
 import { exitFacts, notApplying, stepByCode } from './packs'
 import { forgetMiss } from './start'
-import { runDay, zoneOfRun, zonesOf, type RunPlace } from './zones'
+import { employmentDay, runDay, zoneOfRun, zonesOf, type RunPlace } from './zones'
 
 export type RunRec = Rec<'runs'>
 export type StepRec = Rec<'steps'>
@@ -50,11 +51,7 @@ export const toRunStep = (r: StepRec): RunStep => ({
   reason: r.reason ?? null,
 })
 
-/** HR for offboarding: the holders of the role and the workspace admins, who hold it by default. */
-export async function hrPeople(ctx: Ctx): Promise<string[]> {
-  const [holders, everyone] = await Promise.all([ctx.access.members('hr'), ctx.people.list({ limit: 500 })])
-  return [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
-}
+export { hrPeople }
 
 type RunRoles = RunPlace & { person?: string | null; supervisor?: string | null; released?: boolean | null; anchors?: unknown }
 
@@ -79,7 +76,8 @@ export async function peopleOf(ctx: Ctx, run: RunRoles & { dottedLineManager?: s
     person: leaverOf(run, await runDay(ctx, run)),
     manager: run.supervisor ?? null,
     dottedLineManager: run.dottedLineManager ?? null,
-    hr: hr ?? (await hrPeople(ctx)),
+    // HR of the run's legal entity (OPEN-242).
+    hr: hr ?? (await hrPeople(ctx, run.legalEntity)),
     groups: Object.fromEntries(groups.map((g) => [g.id, g.members ?? []])),
     gone,
   }
@@ -249,12 +247,14 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
 /**
  * Why no run started: `noExit`, HR Core shares the employment without an exit (a withdrawn exit); `unread`, HR Core
  * did not give the employment, the person or the legal entity (its country picks the template and the legal steps),
- * so nothing is guessed; `noTemplate`, no template's rules fit and HR named none.
+ * so nothing is guessed; `noTemplate`, no template's rules fit and HR named none; `past`, the app starting on its own
+ * found the exit day already behind the person (OPEN-246): a former employee taken over, so nothing starts and nobody
+ * is told.
  */
-export type Started = { run: RunRec } | { problem: 'unread' | 'noTemplate' | 'noExit'; name: string | null; employee: string | null }
+export type Started = { run: RunRec } | { problem: 'unread' | 'noTemplate' | 'noExit' | 'past'; name: string | null; employee: string | null; legalEntity?: string | null }
 
 /** `startRun`, answering why no run started (OPEN-224): a trigger tries again or tells HR, it never ends silently. */
-export async function tryStartRun(ctx: Ctx, employment: string, templateId: string | null): Promise<Started> {
+export async function tryStartRun(ctx: Ctx, employment: string, templateId: string | null, o: { auto?: boolean } = {}): Promise<Started> {
   const [open] = await ctx.db.collection('runs').list({ where: { employment, state: 'open' }, limit: 1 })
   if (open) return { run: open }
   const exit = await exitOf(ctx, employment)
@@ -264,11 +264,14 @@ export async function tryStartRun(ctx: Ctx, employment: string, templateId: stri
   }
   const name = exit.employee.name || null
   const employee = exit.employee.ref
+  const legalEntity = exit.employment.legalEntity
+  // Offboarding is for exits still to come: one already behind the person, in their zone, starts nothing on its own (OPEN-246).
+  if (o.auto && exit.employment.exitDate && exit.employment.exitDate < (await employmentDay(ctx, exit.employment))) return { problem: 'past', name, employee, legalEntity }
   // HR naming a template decides the steps; without one, a country that could not be read picks none.
-  if (!templateId && exit.unread) return { problem: 'unread', name, employee }
+  if (!templateId && exit.unread) return { problem: 'unread', name, employee, legalEntity }
   const setup = await loadSetup(ctx)
   const template = templateId ? setup.templates.find((t) => t.id === templateId && !t.archived) : pickTemplate(setup.templates, exit.facts)
-  if (!template) return { problem: 'noTemplate', name, employee }
+  if (!template) return { problem: 'noTemplate', name, employee, legalEntity }
   const reminders: Reminders = template.reminders ?? DEFAULT_REMINDERS
   const anchors = anchorsOf(exit, {})
   const run = await ctx.db.collection('runs').insert({

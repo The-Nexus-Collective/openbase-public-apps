@@ -90,6 +90,22 @@ const starts = defineCollection({
   },
 })
 
+/**
+ * HR for offboarding per legal entity (OPEN-242): a holder of the role HR limits to some legal entities gets the
+ * notices and HR steps of those entities' runs only, and sees only those runs in the list. Empty: every legal entity.
+ */
+const hrScopes = defineCollection({
+  label: 'HR per legal entity',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  unique: [['person']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    legalEntities: f.json({ required: true, label: 'Legal entities', description: 'The legal-entity@1 refs they are HR (offboarding) for; empty: every legal entity.' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Offboarding',
   description:
@@ -102,7 +118,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (offboarding)', description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', default: 'admin' },
   },
-  collections: { ...engine, documents, exports, starts },
+  collections: { ...engine, documents, exports, starts, hrScopes },
   contracts: {
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1', 'payroll-exit@1', 'reference@1', 'signature-request@1'],
   },
