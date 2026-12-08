@@ -8841,6 +8841,17 @@
         "saveRetentionSettings",
         "retentionOverview"
       ]
+    },
+    {
+      "id": "S287",
+      "rule": "R75",
+      "given": "HR lets the Test App read people, and a member without the HR role is in the HR team of a Polish legal entity",
+      "when": "The member hires someone into that legal entity, then HR takes the app away and the member hires again",
+      "then": "The first person and employment name the Test App as they are written, before HR Core's upkeep runs; the second name none",
+      "covers": [
+        "hire",
+        "saveReaderApps"
+      ]
     }
   ],
   "answers": {},

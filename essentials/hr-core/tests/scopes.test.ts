@@ -94,6 +94,32 @@ describe('HR teams for their own place, and team leads', () => {
     }
   }, UPKEEP_MS)
 
+  it('[S287] an HR team member without the HR role hires, and the new person and employment name the apps HR lets read people at once', async () => {
+    const caller = TEST_APPS.caller.id
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Teamkadry sp. z o.o.'), country: 'PL' })
+    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Kraj'), people: [people.member.id], legalEntities: [entity.id] })
+    let revoked = false
+    try {
+      await hr.action('saveReaderApps', { apps: [caller] })
+      await settle()
+      // OPEN-224: the member cannot read the grant itself, so the hire takes the copy on the legal entity; read before the upkeep runs, as the platform does for employment@1 hired.
+      expect(await member.collection('readerGrants').list({ limit: 1 })).toEqual([])
+      const made = await member.action<{ id: string; employee: string }>('hire', { relationship: 'employee', firstName: 'Nowa', lastName: unique('Kadra'), legalEntity: entity.id, startDate: day(5) })
+      expect((await hr.collection('employments').get(made.id))?.readerApps).toEqual([caller])
+      expect((await hr.collection('employees').get(made.employee))?.readerApps).toEqual([caller])
+      await hr.action('saveReaderApps', { apps: [] })
+      revoked = true
+      await settle()
+      const later = await member.action<{ id: string; employee: string }>('hire', { relationship: 'employee', firstName: 'Bez', lastName: unique('Kadra'), legalEntity: entity.id, startDate: day(5) })
+      expect((await hr.collection('employments').get(later.id))?.readerApps ?? []).toEqual([])
+      expect((await hr.collection('employees').get(later.employee))?.readerApps ?? []).toEqual([])
+    } finally {
+      if (!revoked) await hr.action('saveReaderApps', { apps: [] })
+      await hr.action('deleteHrTeam', { team: team.id })
+      await settle()
+    }
+  }, UPKEEP_MS)
+
   it('[S241][S242] HR lets an app read pay apart from people; every pay record names it, new ones too, until HR takes it away', async () => {
     const caller = TEST_APPS.caller.id
     const eur = (amount: string) => ({ amount, currency: 'EUR' })

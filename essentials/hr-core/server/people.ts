@@ -232,13 +232,13 @@ function withFollowedUp<T extends Record<string, unknown>>(data: T): T & { synce
  * the new grant when HR changed it in between (at most three times); any
  * other refusal is thrown.
  */
-async function withGrant(ctx: Ctx, build: (grant: ReaderGrant) => Parameters<Ctx['db']['atomic']>[0]): Promise<unknown[]> {
+async function withGrant(ctx: Ctx, legalEntity: string, build: (grant: ReaderGrant) => Parameters<Ctx['db']['atomic']>[0]): Promise<unknown[]> {
   for (let attempt = 0; ; attempt++) {
-    const grant = await readerGrant(ctx)
+    const grant = await readerGrant(ctx, legalEntity)
     try {
       return (await ctx.db.atomic(build(grant))).results
     } catch (err) {
-      if (attempt >= 2 || (await readerGrant(ctx)).check?.expectedVersion === grant.check?.expectedVersion) throw err
+      if (attempt >= 2 || (await readerGrant(ctx, legalEntity)).check?.expectedVersion === grant.check?.expectedVersion) throw err
     }
   }
 }
@@ -250,7 +250,7 @@ export async function writeHire(ctx: Ctx, input: HireInput, plan: HirePlan): Pro
   const who = person ? person.id : { result: 'person' }
   // The new records name the apps HR lets read people from the start, checked against the grant in the same call: an
   // app asked about the hire (employment@1 hired) is let in at once, not only after HR Core's upkeep caught up.
-  const results = await withGrant(ctx, (grant) => ({
+  const results = await withGrant(ctx, legalEntity.id, (grant) => ({
     checks: grant.check ? [grant.check] : [],
     operations: [
       ...(person

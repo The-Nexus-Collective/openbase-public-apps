@@ -120,6 +120,16 @@ export function formatDate(date: string | null | undefined, locale: string): str
   }
 }
 
+/**
+ * A day as a property row: the shell shows a `date` row's value as stored
+ * (2027-02-15), so a row the reader only reads is text in their language
+ * (15.02.2027, 15 lut 2027). A row they edit keeps the date picker.
+ * TODO: keep `date` for read-only rows once the shell formats them (OPEN-229).
+ */
+export function dayRow(value: string | null | undefined, locale: string, editable: boolean): { type?: 'date'; value: string } {
+  return editable ? { type: 'date', value: value ?? '' } : { value: formatDate(value, locale) }
+}
+
 /** Day and month without the year, e.g. 24 December, for yearly company days. */
 export function formatDayMonth(date: string, locale: string): string {
   try {

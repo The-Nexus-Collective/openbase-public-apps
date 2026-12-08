@@ -46,7 +46,7 @@ import { GivenOutsideDialog, StatementDialog, type OutsideTarget } from '../comp
 import { PersonDocuments } from './documents'
 import { PayChangeFields, PersonPay, payDraftOf, payDraftReady, payInputOf, useEditablePay, type PayDraft } from './pay'
 import { ProposalHistory, Proposals, useProposals } from '../components/proposals'
-import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, formatDate, formatHours, formatPercent, useChoices, useEmploymentDay, usePeopleDays, usePersonDay, type EmploymentView, type Overview } from '../hr'
+import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, dayRow, formatDate, formatHours, formatPercent, useChoices, useEmploymentDay, usePeopleDays, usePersonDay, type EmploymentView, type Overview } from '../hr'
 import { pluralKey, useT, type T } from '../i18n'
 
 /** HR Core's own tabs, or another app's view (`ext:…`). */
@@ -432,8 +432,7 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
   const date = (label: string, field: 'startDate' | 'seniorityDate' | 'leaveSeniorityFrom' | 'probationEndDate' | 'contractEndDate', required = false) => (
     <Property
       label={label}
-      type="date"
-      value={e[field] ?? ''}
+      {...dayRow(e[field], locale, Boolean(editable))}
       readOnly={!editable}
       onChange={editable ? (v) => (typeof v === 'string' && (v || !required) ? save(field)(v) : undefined) : undefined}
     />
@@ -992,8 +991,7 @@ function DetailsView({ data }: { data: Overview }) {
   const field = (label: string, key: DetailKey, type?: 'date') => (
     <Property
       label={label}
-      {...(type ? { type } : {})}
-      value={masked.has(key) ? '' : ((d?.[key] as string | undefined) ?? '')}
+      {...(masked.has(key) ? { value: '' } : type ? dayRow(d?.[key] as string | undefined, locale, editable) : { value: (d?.[key] as string | undefined) ?? '' })}
       placeholder={masked.has(key) ? t('hidden') : undefined}
       readOnly={!editable || masked.has(key)}
       onChange={editable ? (v) => run({ [key]: typeof v === 'string' ? v.trim() || null : null }) : undefined}

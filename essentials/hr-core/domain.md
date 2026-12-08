@@ -2036,6 +2036,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then HR hears once on the due day and every Monday while the steps wait, and nothing goes; only once HR switched it on are they reduced, 30 days after HR first heard, later deleted, and HR hears that the kept document stopped the deletion
 - Covers: saveRetentionSettings, retentionOverview
 
+### S287 (R75)
+
+- Given HR lets the Test App read people, and a member without the HR role is in the HR team of a Polish legal entity
+- When The member hires someone into that legal entity, then HR takes the app away and the member hires again
+- Then The first person and employment name the Test App as they are written, before HR Core's upkeep runs; the second name none
+- Covers: hire, saveReaderApps
+
 ## Shared data
 
 - Holds **employee@1** in employees, for IT, onboarding, accounts and news apps that react to people joining and leaving, and erase their copies when a person is reduced or erased; Payroll data for names and the title

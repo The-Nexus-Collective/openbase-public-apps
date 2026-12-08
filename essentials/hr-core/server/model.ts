@@ -292,9 +292,18 @@ export async function writeAccount(ctx: Ctx, employee: string, patch: Record<str
  */
 export type ReaderGrant = { apps: string[]; check: Check | null }
 
-export async function readerGrant(ctx: Ctx): Promise<ReaderGrant> {
+/**
+ * Only HR of the workspace reads the grant itself. Someone else who writes a
+ * record in the legal entity, such as an HR team hiring (OPEN-224), takes the
+ * copy HR Core keeps on that legal entity, which every member reads; HR Core's
+ * upkeep refreshes the legal entity whenever HR changes the grant, so the
+ * check on its version holds back a list read before HR took an app away.
+ */
+export async function readerGrant(ctx: Ctx, legalEntity?: string | null): Promise<ReaderGrant> {
   const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
-  return { apps: [...(grant?.apps ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null }
+  if (grant || !legalEntity) return { apps: [...(grant?.apps ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null }
+  const entity = await ctx.db.collection('legalEntities').get(legalEntity)
+  return { apps: [...(entity?.readerApps ?? [])].sort(), check: entity ? { collection: 'legalEntities', id: entity.id, expectedVersion: entity.version } : null }
 }
 
 /** The collections apps read as themselves once HR names them, besides people and employments, which their own writes name. */
