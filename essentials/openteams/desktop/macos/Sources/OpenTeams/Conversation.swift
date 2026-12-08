@@ -604,11 +604,16 @@ struct MessageList: View {
                     }
                     // It reaches the end of the list, so a scroll to it ends where the person's
                     // own scrolling does, and the one that comes with following moves nothing.
-                    Color.clear
-                        .frame(height: 12)
-                        .id("bottom")
-                        .onAppear { setBottom(true) }
-                        .onDisappear { if generation == rebuilt { setBottom(false) } }
+                    // In a ForEach the lazy list knows it before laying it out: a single view
+                    // is found only once laid out, so after rows that grew below the view (files
+                    // and pictures arriving for the messages kept on the computer) every scroll
+                    // to it moved nothing and the list stayed above the newest message.
+                    ForEach(["bottom"], id: \.self) { _ in
+                        Color.clear
+                            .frame(height: 12)
+                            .onAppear { setBottom(true) }
+                            .onDisappear { if generation == rebuilt { setBottom(false) } }
+                    }
                 }
                 .scrollTargetLayout()
             }
@@ -635,10 +640,11 @@ struct MessageList: View {
                     seen = last
                 }
             }
-            // Rows that grow (files, previews, reactions) or a narrower column (a thread opens) push
-            // the bottom out of view before the marker below can tell; the list follows it here.
+            // Rows that grow (files, previews, reactions), a narrower column (a thread opens) or a
+            // lower one (the composer grows with a draft) push the bottom out of view before the
+            // marker below can tell; the list follows it here.
             .onChange(of: conv.messages) { _, _ in follow(proxy) }
-            .background(GeometryReader { g in Color.clear.onChange(of: g.size.width) { _, _ in follow(proxy) } })
+            .background(GeometryReader { g in Color.clear.onChange(of: g.size) { _, _ in follow(proxy) } })
             .onAppear {
                 seen = conv.messages.last?.key
                 jump(proxy, conv.scroll)

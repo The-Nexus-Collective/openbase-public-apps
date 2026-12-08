@@ -217,7 +217,8 @@ struct AssistantTranscript: View {
                         PendingCard(pending: p, name: name)
                             .transition(.opacity)
                     }
-                    Color.clear.frame(height: 4).id("end")
+                    // In a ForEach, so a scroll to it reaches it before the lazy list laid it out.
+                    ForEach(["end"], id: \.self) { _ in Color.clear.frame(height: 4) }
                 }
                 .padding(.horizontal, beside ? 14 : 24)
                 .padding(.vertical, 16)
