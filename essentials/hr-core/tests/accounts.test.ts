@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_EMAILS } from '@openbase/app-sdk/testing'
+import { employeeContract } from '../contract'
 import app from '../openbase.app'
 import { as, day, hire, hr, people, settle, unique } from './helpers'
 
@@ -96,10 +97,25 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
     // A member does not even find the person.
     expect(await status(as('member').action('guestInvitedFor', { employee: made.employee, guest: people.guest.id }))).toBe(404)
     expect(await hr.action('guestInvitedFor', { employee: made.employee, guest: people.guest.id })).toEqual({ employee: made.employee, status: 'guest' })
+    // OPEN-245: employee@1 shares the guest, so an app matching the person before the start (Payroll data's proposals) finds them.
+    const guestOnly = await hr.collection('employees').get(made.employee)
+    expect(guestOnly?.account ?? null).toBeNull()
+    expect(guestOnly?.accountGuest).toBe(people.guest.id)
     const listed = await hr.action<{ people: { id: string; accountStatus: string }[] }>('listPeople', { query: 'Gastweise' })
     expect(listed.people.find((p) => p.id === made.employee)?.accountStatus).toBe('guest')
     const linked = (await hr.collection('employees').list({ where: { account: people.admin.id }, limit: 1 }))[0]
     if (linked) expect(await status(hr.action('guestInvitedFor', { employee: linked.id, guest: people.guest.id }))).toBe(409)
+  })
+
+  it('[S265] employee@1 shares the guest before the start as an optional person field, read like the account (OPEN-245)', () => {
+    expect(employeeContract.fields.accountGuest).toEqual({ type: 'person' })
+    expect(employeeContract.fields.account).toEqual({ type: 'person' })
+    const held = app.contracts!.holds!['employee@1']!
+    expect(held.fields).toMatchObject({ account: 'account', accountGuest: 'accountGuest' })
+    const employees = app.collections[held.collection as 'employees']
+    // Readers come from the record, as for the account: the guest is neither narrowed nor sensitive.
+    expect(employees.fields.accountGuest.type).toBe(employees.fields.account.type)
+    expect(JSON.stringify(employees.access)).not.toMatch(/accountGuest/)
   })
 
   it('[S259][S260] HR turns the guest a future employee was into a member at the work email and gets the first code once; nobody else can', async () => {

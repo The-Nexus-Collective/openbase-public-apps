@@ -1193,7 +1193,7 @@ export default defineApp({
     holds: {
       'employee@1': {
         collection: 'employees',
-        fields: { firstName: 'firstName', lastName: 'lastName', displayName: 'displayName', title: 'title', account: 'account', workEmail: 'workEmail' },
+        fields: { firstName: 'firstName', lastName: 'lastName', displayName: 'displayName', title: 'title', account: 'account', accountGuest: 'accountGuest', workEmail: 'workEmail' },
         actions: { file: 'fileFromApp', invite: 'inviteFromApp', privateEmail: 'privateEmailOf', guestInvited: 'guestInvitedFor' },
         states: { joining: ['joining'], active: ['active'], departing: ['departing'], former: ['former'], reduced: ['reduced'], erased: ['erased'] },
       },

@@ -27,6 +27,8 @@ export const employeeContract: ContractDefinition = {
     // Added while apps used employee@1 in live: the academic title before the name (Dr.), for payroll and letters.
     title: { type: 'string' },
     account: { type: 'person' },
+    // Added while apps used employee@1 in live (OPEN-245): optional for holders. The guest the person is before the start (guestInvited); cleared once `account` is set, so readers take `account ?? accountGuest`.
+    accountGuest: { type: 'person' },
     workEmail: { type: 'string' },
   },
   actions: {
