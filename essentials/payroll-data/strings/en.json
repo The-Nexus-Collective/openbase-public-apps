@@ -596,7 +596,7 @@
   "approvalIssue_noApprovals": "No Approvals app is installed. Install it, or turn four eyes off in the settings, then take the close back and close the month again.",
   "approvalIssue_noSecond": "Nobody else has a payroll role for this legal entity. Give a second person the role, then take the close back and close the month again.",
   "approvalIssue_failed": "The Approvals app refused the request or did not answer. Take the close back and close the month again; if it fails again, check the Approvals app.",
-  "approvalAsking": "Payroll data is asking the Approvals app for a second person’s approval.",
+  "approvalAsking": "HR Payroll data is asking the Approvals app for a second person’s approval.",
   "approvalAsked": "A second person with a payroll role approves the close in the Approvals app. The month closes once they do.",
   "approvalNotAsked": "The Approvals app was not asked",
   "withdrawClose": "Take the close back",
