@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeHolder, TEST_EMAILS } from '@openbase/app-sdk/testing'
+import { guestLanguageOf } from '../server/guest'
 import { all, as, day, hr, hrCore, people, settle, unique } from './helpers'
 
 type StepView = { id: string; run: string; key: string; state: string; people: string[] }
@@ -42,6 +43,16 @@ async function guestRun(opts: { email?: string | null; account?: string | null; 
   const stepOf = async (key: string) => (await detail()).steps.find((s) => s.key === key)!
   return { core, employee, holder, run, detail, stepOf }
 }
+
+describe('the language a guest is invited in (OPEN-244)', () => {
+  it('is the language of the legal entity’s country, and none where the platform does not speak it', () => {
+    expect(guestLanguageOf('PL')).toBe('pl')
+    expect(guestLanguageOf('de')).toBe('de')
+    expect(guestLanguageOf('NO')).toBe('nb')
+    expect(guestLanguageOf('NL')).toBeUndefined()
+    expect(guestLanguageOf(null)).toBeUndefined()
+  })
+})
 
 describe('the new hire as a guest before the start (O3, O22)', () => {
   it('[S34] HR invites the new hire as a guest at the private email from HR Core: the guest is the run’s person, HR Core hears who it is, the invitation step is done and the address is kept only in the HR-only guest copy', async () => {

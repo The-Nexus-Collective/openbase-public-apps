@@ -18,12 +18,23 @@ async function privateEmailOf(ctx: Ctx, employee: string): Promise<string | null
   return typeof res.result.email === 'string' && res.result.email.trim() ? res.result.email.trim() : null
 }
 
+/**
+ * The language of the person's contract, from the country of the legal entity that employs them: the guest's first
+ * language until they choose their own (OPEN-244). A country whose language the platform does not speak gives none,
+ * and the OS falls back to a language the address already has, then the browser's.
+ */
+const CONTRACT_LANGUAGE: Readonly<Record<string, 'de' | 'pl' | 'nb'>> = { DE: 'de', AT: 'de', PL: 'pl', NO: 'nb' }
+
+export function guestLanguageOf(country: string | null | undefined): 'de' | 'pl' | 'nb' | undefined {
+  return country ? CONTRACT_LANGUAGE[country.toUpperCase()] : undefined
+}
+
 export const inviteAsGuest = defineAction(
   app,
   {
     title: 'Invite the new hire as a guest',
     description:
-      'Invites the future employee as a guest of their onboarding before the start (O3), at the private email HR Core holds (O22). HR Onboarding keeps a copy only while the person is a guest, readable by HR (onboarding) alone with every read logged, for step mails and reminders before the start. The guest sees their run and the steps they are responsible for, nothing else of the workspace, until HR Core’s Turn into employee makes them a member. HR Core is told who the guest is, and the run’s open guest-invitation steps are done. Inviting again sends no second mail. HR (onboarding), as HR of the person in HR Core, in an action they run.',
+      'Invites the future employee as a guest of their onboarding before the start (O3), at the private email HR Core holds (O22), under the name HR Core holds and in the language of the legal entity’s country. HR Onboarding keeps a copy only while the person is a guest, readable by HR (onboarding) alone with every read logged, for step mails and reminders before the start. The guest sees their run and the steps they are responsible for, nothing else of the workspace, until HR Core’s Turn into employee makes them a member. HR Core is told who the guest is, and the run’s open guest-invitation steps are done. Inviting again sends no second mail. HR (onboarding), as HR of the person in HR Core, in an action they run.',
     effect: 'write',
     input: { run: f.string({ required: true, maxLength: 80 }) },
     output: { guest: f.string({ required: true }), status: f.string({ description: 'The account status HR Core answered: none, guest, invited or joined; empty when HR Core did not answer.' }) },
@@ -42,7 +53,8 @@ export const inviteAsGuest = defineAction(
     if (email === null) throw conflict('HR Core holds no private email for this person', undefined, { reason: 'private_email_missing' })
     let invited: Awaited<ReturnType<Ctx['people']['inviteGuest']>>
     try {
-      invited = await ctx.people.inviteGuest({ email, collection: 'runs', id: run.id })
+      const language = guestLanguageOf(run.country)
+      invited = await ctx.people.inviteGuest({ email, collection: 'runs', id: run.id, ...(employee.name ? { name: employee.name.slice(0, 120) } : {}), ...(language ? { language } : {}) })
     } catch (err) {
       if (err instanceof OpenBaseError && err.status === 403) throw forbidden('The workspace does not let you invite guests')
       throw err
