@@ -49,4 +49,46 @@ export const payrollFactsContract: ContractDefinition = {
   },
 }
 
-export const CONTRACTS = { 'payroll-facts@1': payrollFactsContract }
+/**
+ * `payroll-exit@1`, which Payroll data defines and holds on its month closes:
+ * what payroll knows about an employment's last month, for the exit documents
+ * (OP24, OPEN-204). HR-only, unlike `payroll-facts@1`: the payroll roles of
+ * the legal entity, and apps a payroll admin names for it alone (its own
+ * `callers`, so an app named for the narrow facts gets nothing here). The
+ * records are the closes; the action is the answer.
+ */
+export const payrollExitContract: ContractDefinition = {
+  label: { en: 'payroll at exit', de: 'Lohndaten zum Austritt', nb: 'lønn ved fratreden', pl: 'dane płacowe przy odejściu' },
+  fields: {
+    legalEntity: { type: 'ref', ref: 'legal-entity@1', required: true },
+    month: { type: 'string', required: true },
+  },
+  actions: {
+    exit: {
+      description:
+        'What Payroll data holds about the last month of an employment, for the exit documents (OP24): the month of the exit (`month`, YYYY-MM) and whether it is closed (`closed`). Only from a closed month: the base pay in force at the exit (`payAmount`, `payCurrency`, `payInterval`: month, year or hour) and the pay components of the month (`components`), as frozen at the close. Any time: whether the master data marks a garnishment of pay on the last day (`garnishment`, null when the country keeps no such mark), what payroll noted for the exit month about garnishments (`garnishments`: bailiff or court, case number, amounts deducted) and about dues acknowledged but not paid for lack of funds (`unpaidDues`), and the children Payroll data knows with name and birth date (`children`; `childrenKnown` false without family data, names only where the country keeps them). Never bank, tax or insurance data. The payroll roles of the legal entity, and apps a payroll admin named for it.',
+      apps: true,
+      optional: true,
+      input: { type: 'object', properties: { employment }, required: ['employment'] },
+      output: {
+        type: 'object',
+        properties: {
+          month: { type: ['string', 'null'], maxLength: 7 },
+          closed: { type: 'boolean' },
+          payAmount: { type: ['number', 'null'] },
+          payCurrency: { type: ['string', 'null'], maxLength: 3 },
+          payInterval: { type: ['string', 'null'], maxLength: 10, description: 'month, year or hour; null without pay.' },
+          components: { type: 'array', maxItems: 50, items: { type: 'object', properties: { name: { type: 'string', maxLength: 200 }, kind: { type: 'string', maxLength: 40 }, amount: { type: 'number' }, currency: { type: 'string', maxLength: 3 } }, required: ['name', 'kind', 'amount', 'currency'] } },
+          garnishment: { type: ['boolean', 'null'] },
+          garnishments: { type: ['string', 'null'], maxLength: 2000 },
+          unpaidDues: { type: ['string', 'null'], maxLength: 2000 },
+          childrenKnown: { type: 'boolean' },
+          children: { type: 'array', maxItems: 30, items: { type: 'object', properties: { name: { type: ['string', 'null'], maxLength: 200 }, birthDate: date }, required: ['birthDate'] } },
+        },
+        required: ['month', 'closed', 'payAmount', 'payCurrency', 'payInterval', 'components', 'garnishment', 'garnishments', 'unpaidDues', 'childrenKnown', 'children'],
+      },
+    },
+  },
+}
+
+export const CONTRACTS = { 'payroll-facts@1': payrollFactsContract, 'payroll-exit@1': payrollExitContract }

@@ -8,7 +8,7 @@ import type { Key } from '../../shared/strings'
 import { attempt, useT } from '../i18n'
 
 type Field = { key: string; type: 'text' | 'number' | 'date'; source: string; required: boolean; multiline: boolean; health: boolean; onRequest: boolean; value: string | number | null; auto: string | number | null; edited: boolean }
-type DocView = { id: string; kind: string; state: 'draft' | 'rendering' | 'issued' | 'failed'; language: string; unit: string | null; sickDetails: boolean; fields: Field[]; missing: string[]; unanswered: ('hrCore' | 'leave' | 'leaveNotHr' | 'workingTime')[]; pdf: FileRef | null; issuedOn: string | null; filed: boolean; deliveredOn: string | null; delivery: string | null; error: string | null }
+type DocView = { id: string; kind: string; state: 'draft' | 'rendering' | 'issued' | 'failed'; language: string; unit: string | null; sickDetails: boolean; fields: Field[]; missing: string[]; unanswered: ('hrCore' | 'leave' | 'leaveNotHr' | 'workingTime' | 'payroll' | 'payrollNotHr' | 'payrollOpen' | 'payrollGarnishment')[]; pdf: FileRef | null; issuedOn: string | null; filed: boolean; deliveredOn: string | null; delivery: string | null; error: string | null }
 
 const TONE = { draft: 'neutral', rendering: 'info', issued: 'success', failed: 'danger' } as const
 
@@ -46,7 +46,9 @@ export function DocumentPanel({ step }: { step: string }) {
                 ? `${t('docEnteredByHr')} · ${t('docFromApps', { value: String(f.auto) })}`
                 : f.edited || f.source === 'hr'
                   ? t('docEnteredByHr')
-                  : undefined
+                  : f.source === 'payroll' && f.auto !== null
+                    ? t('docFromPayroll')
+                    : undefined
           return (
             <Stack key={f.key} gap="xs">
             <TextField

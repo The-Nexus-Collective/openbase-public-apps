@@ -139,6 +139,26 @@ function TeamDialog({ entity, onClose }: { entity: Entity; onClose: () => void }
   )
 }
 
+type ReaderApp = { id: string; name: string; asks: boolean; allowed: boolean }
+
+/** The apps a payroll admin lets read what payroll holds about an exit (payroll-exit@1), e.g. HR Offboarding. */
+function ExitReaders() {
+  const { t } = useT()
+  const allow = useAction(app, 'allowExitReader')
+  const readers = useReadAction<{ items: ReaderApp[] }>(app, 'exitReaderApps', {}, { collections: ['connections'] })
+  const offered = readers.data?.items ?? []
+  if (!offered.length) return null
+  return (
+    <Stack gap="sm">
+      <Text weight="medium">{t('exitReaders')}</Text>
+      <Text tone="muted">{t('exitReadersHint')}</Text>
+      {offered.map((a) => (
+        <Checkbox key={a.id} label={a.name} checked={a.allowed} onChange={(on) => void attempt(t, () => allow.run({ app: a.id, allowed: on }))} />
+      ))}
+    </Stack>
+  )
+}
+
 export function SettingsPage() {
   const { t, locale } = useT()
   const { admin, payroll } = useRoles()
@@ -189,6 +209,7 @@ export function SettingsPage() {
         ) : (
           <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
         )}
+        {admin && <ExitReaders />}
       </Stack>
       {employer && entities.find((e) => e.ref === employer) && (
         <EmployerDialog

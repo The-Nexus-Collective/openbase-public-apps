@@ -112,4 +112,57 @@ describe('exit documents (O12, OD22, OP23–OP26)', () => {
     expect(document.missing).toEqual(['year', 'granted', 'taken'])
     expect(run.values).toMatchObject({ startDate: '2020-01-01' })
   })
+
+  it('[S61] the Polish work certificate takes garnishments, unpaid dues, the children and the closed month’s pay from HR Payroll data; HR still corrects them', async () => {
+    const leave = { year: 2027, unit: 'days', left: 0, inLieu: 0, figures: { 'pl.leaveDueDays': 26, 'pl.leaveUsedDays': 26 }, sickDetails: false }
+    const { steps, core } = await withDocuments('PL', leave, { exitMode: 'agreement', exitLegalBasis: 'art. 30 § 1 pkt 1 KP' })
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    await fakeHolder('compensation@1', { records: [{ employment: core.refs[0], validFrom: '2020-01-01', amount: { amount: '6500.00', currency: 'PLN' }, interval: 'month', paymentsPerYear: 12, reason: 'hire' }] })
+    const month = day(20).slice(0, 7)
+    const exit = {
+      month,
+      closed: false,
+      payAmount: null,
+      payCurrency: null,
+      payInterval: null,
+      components: [],
+      garnishment: true,
+      garnishments: 'Komornik Sądowy Jan Nowak, KM 123/26: 1 200,00 zł',
+      unpaidDues: 'Nadgodziny za wrzesień, 840,00 zł',
+      childrenKnown: true,
+      children: [
+        { name: 'Kuba Leaver', birthDate: '2016-02-01' },
+        { name: null, birthDate: '2019-05-05' },
+      ],
+    }
+    const payroll = await fakeHolder('payroll-exit@1', { answers: { exit: { result: exit } } })
+    const step = steps.find((s) => s.key === 'pl-workCertificate')!
+    const { document } = await hr.action<{ document: Doc & { unanswered: string[] } }>('draftDocument', { step: step.id })
+    expect(JSON.stringify(await payroll.calls())).toContain(core.refs[0]!)
+    expect(value(document, 'garnishment')).toBe(exit.garnishments)
+    expect(value(document, 'unpaidDues')).toBe(exit.unpaidDues)
+    // One child per line, in the certificate's language; a child without a name in Payroll data keeps only the birth date.
+    expect(String(value(document, 'children')).split('\n')).toEqual(['Kuba Leaver, ur. 1 lutego 2016', 'Dziecko ur. 5 maja 2019'])
+    // The month is open: HR Core's pay is offered and the draft says why.
+    expect(document.unanswered).toEqual(['payrollOpen'])
+    expect(String(document.fields.find((f) => f.key === 'payOnRequest')!.auto)).toContain('6')
+
+    // Payroll closes the month; the update offers payroll's frozen pay, and HR's correction of the dues stays.
+    await hr.action('saveDocument', { document: document.id, fields: { unpaidDues: 'Brak' } })
+    await fakeHolder('payroll-exit@1', { answers: { exit: { result: { ...exit, closed: true, payAmount: 7200, payCurrency: 'PLN', payInterval: 'month', components: [{ name: 'Telefon', kind: 'allowance', amount: 100, currency: 'PLN' }] } } } })
+    const updated = (await hr.action<{ document: Doc & { unanswered: string[] } }>('draftDocument', { step: step.id })).document
+    expect(updated.unanswered).toEqual([])
+    const pay = String(updated.fields.find((f) => f.key === 'payOnRequest')!.auto)
+    expect(pay).toContain('7200')
+    expect(pay).toContain('Telefon')
+    expect(value(updated, 'unpaidDues')).toBe('Brak')
+
+    // A garnishment on file with no details noted, and HR without Payroll data's role: the draft says so.
+    await fakeHolder('payroll-exit@1', { answers: { exit: { result: { ...exit, garnishments: null } } } })
+    expect((await hr.action<{ document: Doc & { unanswered: string[] } }>('draftDocument', { step: step.id })).document.unanswered).toEqual(['payrollOpen', 'payrollGarnishment'])
+    await fakeHolder('payroll-exit@1', { answers: { exit: { error: { status: 403, message: 'payroll only' } } } })
+    const refused = (await hr.action<{ document: Doc & { unanswered: string[] } }>('draftDocument', { step: step.id })).document
+    expect(refused.unanswered).toEqual(['payrollNotHr'])
+    expect(value(refused, 'garnishment')).toBeNull()
+  })
 })

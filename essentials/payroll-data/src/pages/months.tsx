@@ -12,6 +12,7 @@ import type { Entity } from './home'
 type Shown = Check & { passed?: { reason: string; by: string } }
 type Row = { employment: string; name: string; personnelNumber: string | null; checks: Shown[]; blocked: boolean; monthlyBase: { amount: number; currency: string } | null; prorated: { amount: { amount: number; currency: string } } | null; absences: number; timeState: string | null; corrections: number }
 type Question = { absence: string; type: string; from: string; to: string; fields: FieldDef[]; values: Values }
+type ExitNotes = { garnishments: string | null; unpaidDues: string | null }
 type Overview = { entityChecks?: Check[]; state: 'open' | 'inApproval' | 'closed'; people: Row[]; keyFigures: { people: number; blocked: number; starters: number; leavers: number; totals: Record<string, number> }; sources?: Record<string, string>; timeMonth?: string; canReopen: boolean; close: { reopenReason?: string | null; approval?: string | null; approvalIssue?: string | null } | null }
 
 const stateKey = (s: string) => `close_${s}` as Key
@@ -35,6 +36,25 @@ export function checkText(t: T, c: Check, locale: string): string {
   return t(ruleKey(c.rule), data)
 }
 
+/** For a leaver's exit month: what the exit documents carry from payroll (OP24), read by HR Offboarding through payroll-exit@1. */
+function ExitForm({ legalEntity, month, employment, exit }: { legalEntity: string; month: string; employment: string; exit: ExitNotes }) {
+  const { t } = useT()
+  const review = useAction(app, 'reviewPerson')
+  const [garnishments, setGarnishments] = useState(exit.garnishments ?? '')
+  const [unpaidDues, setUnpaidDues] = useState(exit.unpaidDues ?? '')
+  return (
+    <Form onSubmit={() => void attempt(t, () => review.run({ legalEntity, month, employment, garnishments, unpaidDues }))}>
+      <Text weight="medium">{t('exitNotes')}</Text>
+      <Text tone="muted">{t('exitNotesHint')}</Text>
+      <TextField label={t('exitGarnishments')} description={t('exitGarnishmentsHint')} multiline value={garnishments} onChange={setGarnishments} />
+      <TextField label={t('exitUnpaidDues')} description={t('exitUnpaidDuesHint')} multiline value={unpaidDues} onChange={setUnpaidDues} />
+      <Button variant="secondary" type="submit" loading={review.loading}>
+        {t('save')}
+      </Button>
+    </Form>
+  )
+}
+
 /** The payroll questions of one absence, answered by HR (sections 6, 8). */
 function QuestionForm({ legalEntity, month, employment, q }: { legalEntity: string; month: string; employment: string; q: Question }) {
   const { t, locale } = useT()
@@ -54,7 +74,7 @@ function QuestionForm({ legalEntity, month, employment, q }: { legalEntity: stri
 function PersonDialog({ legalEntity, month, row, open, onClose }: { legalEntity: string; month: string; row: Row; open: boolean; onClose: () => void }) {
   const { t, locale } = useT()
   const review = useAction(app, 'reviewPerson')
-  const detail = useReadAction<{ data: { questions?: Question[]; figures?: Figures } }>(app, 'personMonth', open ? { legalEntity, month, employment: row.employment } : null, { collections: ['answers'] })
+  const detail = useReadAction<{ data: { questions?: Question[]; figures?: Figures; exit?: ExitNotes | null } }>(app, 'personMonth', open ? { legalEntity, month, employment: row.employment } : null, { collections: ['answers', 'reviews'] })
   const [passing, setPassing] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
@@ -94,6 +114,7 @@ function PersonDialog({ legalEntity, month, row, open, onClose }: { legalEntity:
         {(detail.data?.data.questions ?? []).map((q) => (
           <QuestionForm key={q.absence} legalEntity={legalEntity} month={month} employment={row.employment} q={q} />
         ))}
+        {open && detail.data?.data.exit && <ExitForm key={row.employment} legalEntity={legalEntity} month={month} employment={row.employment} exit={detail.data.data.exit} />}
         {open && (
           <Form onSubmit={() => void attempt(t, () => review.run({ legalEntity, month, employment: row.employment, note }))}>
             <TextField label={t('noteForMonth')} multiline value={note} onChange={setNote} />

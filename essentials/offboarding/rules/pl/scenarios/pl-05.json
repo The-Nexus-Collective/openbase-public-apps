@@ -4,7 +4,7 @@
     "OP23",
     "OP24"
   ],
-  "title": "The work certificate goes into part C with the leave figures, the remote work days and the art. 92 days, and the mode and legal basis of the end; pay only on request, from HR Core",
+  "title": "The work certificate goes into part C with the leave figures, the remote work days and the art. 92 days, the mode and legal basis of the end, and garnishments, unpaid dues and the children from Payroll data; pay only on request",
   "fn": "documents",
   "facts": {},
   "input": {
@@ -19,8 +19,10 @@
       "leaveDueDays": "leave:pl.leaveDueDays",
       "remoteWork": "leave:pl.remoteWorkDays",
       "sickPay": "leave:pl.sickPayDays",
-      "garnishment": "hr",
-      "payOnRequest": "pay"
+      "garnishment": "payroll:garnishments",
+      "payOnRequest": "pay",
+      "unpaidDues": "payroll:unpaidDues",
+      "children": "payroll:children"
     }
   }
 }

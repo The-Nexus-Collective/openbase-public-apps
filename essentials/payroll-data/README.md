@@ -37,7 +37,9 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   master data, no base pay, a DATEV number that does not fit) hold a person
   back from the export; warnings may be passed with a reason; HR answers the
   pack's payroll questions on an absence, sets hours instead of HR Time's with a
-  reason, and keeps a note. Closing freezes everyone's figures (`figures`);
+  reason, and keeps a note. For a leaver's exit month payroll also notes
+  garnishments (bailiff or court, case number, amounts deducted) and dues
+  acknowledged but unpaid, for the exit documents. Closing freezes everyone's figures (`figures`);
   with four eyes the month waits for approval: a trigger asks the Approvals app
   as the app (kind `payroll-close`), and the month never closes without the
   second person; when Approvals cannot be asked, the month keeps waiting, HR is
@@ -97,6 +99,13 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   numbers (DE company number, tax number, DATEV advisor and client numbers,
   establishments with their own company number; PL NIP, REGON, payer kind,
   tax office, accident rate). A value the law sets is never a setting.
+  Payroll admins also tick the apps that read what payroll holds about an
+  exit (`payroll-exit@1`, e.g. HR Offboarding for the Polish work
+  certificate): pay from the closed exit month, the garnishments and unpaid
+  dues noted for it, the children with names. It is a list of its own
+  (`connections.exitReaders`, `allowExitReader`): an app allowed the narrow
+  `payroll-facts@1` gets nothing of it, and no app reads it by default.
+  People read it only as payroll of the legal entity.
 - **Master data** (`records`): one row per employment, area and day, holding
   the area's fields as the country pack names them (`rules/fields.ts` checks
   IBAN, German tax ID and social security number, NIP, REGON and the ZUS

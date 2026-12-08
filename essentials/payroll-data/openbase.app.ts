@@ -250,6 +250,9 @@ const reviews = defineCollection({
     note: f.text({ maxLength: 2000, label: 'Note' }),
     hours: f.number({ min: 0, max: 744, label: 'Hours for payroll', description: 'Hours HR sets for the month instead of HR Time’s, with a reason; HR Time stays the record (section 7).' }),
     hoursReason: f.text({ maxLength: 1000, label: 'Why these hours' }),
+    // For a leaver's exit month: what the exit documents carry from payroll (OP24), given through payroll-exit@1.
+    garnishments: f.text({ maxLength: 2000, label: 'Garnishments at the exit', description: 'Bailiff or court, case number and the amounts deducted, as the payroll software shows them.' }),
+    unpaidDues: f.text({ maxLength: 2000, label: 'Unpaid dues at the exit', description: 'Dues acknowledged but not paid for lack of funds.' }),
   },
   guarantees: { revision: true },
 })
@@ -386,13 +389,16 @@ const holds = defineCollection({
   },
 })
 
-/** The apps a payroll admin lets ask payroll-facts@1 as themselves (`callers`). */
+/** The apps a payroll admin lets call as themselves: payroll-facts@1 (`apps`) and payroll-exit@1 (`exitReaders`), each its own list. */
 const connections = defineCollection({
   label: 'Connected apps',
   classification: 'internal',
   writes: 'actions',
   access: { read: [...PAYROLL], write: [...SETUP] },
-  fields: { apps: f.apps({ label: 'Apps', description: 'Apps that may ask payroll facts: HR Leave, HR Time.' }) },
+  fields: {
+    apps: f.apps({ label: 'Apps', description: 'Apps that may ask payroll facts: HR Leave, HR Time.' }),
+    exitReaders: f.apps({ label: 'Apps reading the exit', description: 'Apps that may read what payroll holds about an employment’s last month (payroll-exit@1), e.g. HR Offboarding; none by default.' }),
+  },
 })
 
 export default defineApp({
@@ -417,6 +423,12 @@ export default defineApp({
         fields: { employment: 'employment', area: 'area', validFrom: 'validFrom' },
         actions: { insurance: 'insuranceFact', children: 'childrenFact', minimumWageRecords: 'minimumWageRecords' },
         callers: 'connections.apps',
+      },
+      'payroll-exit@1': {
+        collection: 'closes',
+        fields: { legalEntity: 'legalEntity', month: 'month' },
+        actions: { exit: 'exitMonth' },
+        callers: 'connections.exitReaders',
       },
     },
   },

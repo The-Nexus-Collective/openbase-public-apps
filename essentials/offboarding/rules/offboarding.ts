@@ -55,8 +55,9 @@ export type FileCategory = (typeof FILE_CATEGORIES)[number]
 
 /**
  * Where a field of an exit document takes its value from: HR Core's person, employment or legal entity, the
- * working time, Leave's exit figures (a figure key of `absence-payroll@1` `exit`), a value the pack computes, or
- * HR, who fills what no app holds (garnishments, children's names, a shortened notice) before it is issued.
+ * working time, Leave's exit figures (a figure key of `absence-payroll@1` `exit`), Payroll data's last month
+ * (`payroll-exit@1` `exit`: garnishments, unpaid dues, children's names), a value the pack computes, or HR, who
+ * fills what no app holds (a shortened notice) before it is issued. HR corrects any of them.
  */
 export type FieldSource =
   | { from: 'employee'; key: 'name' | 'firstName' | 'lastName' }
@@ -65,8 +66,10 @@ export type FieldSource =
   | { from: 'workingTime'; key: 'fte' }
   | { from: 'leave'; key: string; unit?: boolean }
   | { from: 'computed'; key: string }
-  /** HR Core's base pay and pay components on the last day, read as the HR person (compensation@1, pay-component@1). */
+  /** Pay at the exit: Payroll data's closed exit month, else HR Core's base pay and components on the last day, read as the HR person. */
   | { from: 'pay' }
+  /** What Payroll data holds about the exit month (`payroll-exit@1` `exit`), read as the HR person. */
+  | { from: 'payroll'; key: 'garnishments' | 'unpaidDues' | 'children' }
   | { from: 'hr' }
 
 export type DocumentField = {

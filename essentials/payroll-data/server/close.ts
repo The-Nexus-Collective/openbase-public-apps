@@ -1,7 +1,7 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { quietly, type LegalEntity } from '../shared/hr'
+import { employmentByRef, quietly, type LegalEntity } from '../shared/hr'
 import { settingsOn, type ApprovalIssue } from '../shared/settings'
 import { inEveryLanguage, monthText, strings, type Key } from '../shared/strings'
 import { blocked, checklist, corrections, figuresOf, firstOf, isMonth, lastOf, shiftMonth, type Check, type Correction, type Figures, type Month, type PersonMonth } from '../shared/close'
@@ -9,7 +9,7 @@ import { addDays } from '../rules/core'
 import { checkValues, type Values } from '../rules/fields'
 import { payrollPackFor } from '../rules/registry'
 import { legalEntityByRef } from './master'
-import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
+import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, reader, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
 import { payrollPeople } from './proposals'
 import { collect, personalGaps, type Collected } from './sources'
 import { todayOfLegalEntity } from './zones'
@@ -231,7 +231,10 @@ export const personMonth = defineAction(
     const questions = p.absences
       .map((a) => ({ absence: a.absence, category: a.category, type: a.type, from: a.from, to: a.to, fields: pack.questions(a.category), values: p.answers[a.absence] ?? {} }))
       .filter((q) => q.fields.length)
-    return { data: { state: 'open', name: p.name, personnelNumber: p.personnelNumber, figures: p.figures, checks: p.checks, blocked: p.blocked, corrections: p.corrections, note: p.note, questions } }
+    // A leaver's exit month asks for what the exit documents carry from payroll (OP24).
+    const [review] = p.exitDate?.slice(0, 7) === month ? await ctx.db.collection('reviews').list({ where: { legalEntity: input.legalEntity, month, employment: input.employment }, limit: 1 }) : []
+    const exit = p.exitDate?.slice(0, 7) === month ? { garnishments: review?.garnishments ?? null, unpaidDues: review?.unpaidDues ?? null } : null
+    return { data: { state: 'open', name: p.name, personnelNumber: p.personnelNumber, figures: p.figures, checks: p.checks, blocked: p.blocked, corrections: p.corrections, note: p.note, questions, exit } }
   },
 )
 
@@ -283,7 +286,7 @@ export const reviewPerson = defineAction(
   {
     title: 'Pass a warning or note a person’s month',
     description:
-      'Before the close: passes a warning of a person’s checklist with a reason (an error cannot be passed: it must be fixed), takes a pass back, sets the month’s hours for payroll instead of HR Time’s with a reason (HR Time stays the record), or keeps a note for the person and month, HR only (section 9). Payroll roles only.',
+      'Before the close: passes a warning of a person’s checklist with a reason (an error cannot be passed: it must be fixed), takes a pass back, sets the month’s hours for payroll instead of HR Time’s with a reason (HR Time stays the record), or keeps a note for the person and month, HR only (section 9). For a leaver’s exit month also what the exit documents carry from payroll: garnishments and dues acknowledged but unpaid (OP24, payroll-exit@1). Payroll roles only.',
     effect: 'write',
     input: {
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
@@ -294,6 +297,8 @@ export const reviewPerson = defineAction(
       unpass: f.string({ maxLength: 120, label: 'Pass to take back' }),
       reason: f.text({ maxLength: 1000, label: 'Reason' }),
       note: f.text({ maxLength: 2000, label: 'Note' }),
+      garnishments: f.text({ maxLength: 2000, label: 'Garnishments at the exit', description: 'For a leaver’s exit month: bailiff or court, case number and the amounts deducted; empty clears it.' }),
+      unpaidDues: f.text({ maxLength: 2000, label: 'Unpaid dues at the exit', description: 'For a leaver’s exit month: dues acknowledged but not paid for lack of funds; empty clears it.' }),
     },
     output: { id: f.string({ required: true }) },
   },
@@ -302,6 +307,7 @@ export const reviewPerson = defineAction(
     const month = checkMonth(input.month)
     const c = await closeOf(ctx, input.legalEntity, month)
     if (c && c.state !== 'open') throw conflict('The month is closed; reopen it first')
+    if ((input.garnishments !== undefined || input.unpaidDues !== undefined) && !(await exitsIn(ctx, input.employment, month))) throw invalid('garnishments and unpaid dues are noted for the month the employment ends in')
     if (input.hours !== undefined && input.hours !== null && !input.reason?.trim()) throw invalid('reason: why these hours count instead of HR Time’s')
     if (input.pass) {
       if (!input.reason?.trim()) throw invalid('reason: why the warning may be passed')
@@ -315,11 +321,28 @@ export const reviewPerson = defineAction(
     let passed = ((row?.passed ?? []) as Passed[]).filter((p) => p.rule !== input.pass && p.rule !== input.unpass)
     if (input.pass) passed = [...passed, { rule: input.pass, reason: input.reason!.trim(), by: ctx.user.id, at: new Date().toISOString() }]
     const hours = input.hours === undefined ? { hours: row?.hours ?? null, hoursReason: row?.hoursReason ?? null } : input.hours === null ? { hours: null, hoursReason: null } : { hours: input.hours, hoursReason: input.reason!.trim() }
-    const data = { legalEntity: input.legalEntity, month, employment: input.employment, passed, note: input.note === undefined ? (row?.note ?? null) : input.note?.trim() || null, ...hours, team: (await scopeOf(ctx, input.legalEntity)).team }
+    const kept = (v: string | null | undefined, had: string | null | undefined) => (v === undefined ? (had ?? null) : v?.trim() || null)
+    const data = {
+      legalEntity: input.legalEntity,
+      month,
+      employment: input.employment,
+      passed,
+      note: kept(input.note, row?.note),
+      garnishments: kept(input.garnishments, row?.garnishments),
+      unpaidDues: kept(input.unpaidDues, row?.unpaidDues),
+      ...hours,
+      team: (await scopeOf(ctx, input.legalEntity)).team,
+    }
     const saved = row ? await reviews.update(row.id, data, { expectedVersion: row.version }) : await reviews.insert(data)
     return { id: saved.id }
   },
 )
+
+/** Whether HR Core gives the employment an exit day in the month. */
+async function exitsIn(ctx: Ctx, employment: string, month: Month): Promise<boolean> {
+  const e = await employmentByRef(reader(ctx), employment)
+  return Boolean(e?.exitDate && e.exitDate.slice(0, 7) === month)
+}
 
 /** Writes the frozen figures of a close: one row per person, and a correction row per earlier month a change was reported for. */
 async function freeze(ctx: Ctx, c: Rec<'closes'>, view: MonthView): Promise<void> {

@@ -66,6 +66,8 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: uploadPayslip, saveMasterData, fileDocuments
 - **R30** Time learns that minimum-wage records are required for mini and short-term jobs and in a sector of § 2a SchwarzArbG of the legal entity, unless the regular monthly pay HR Core holds lifts the duty under § 1 (1) MiLoDokV (above the threshold, or above the lower one for the last twelve full months); it learns the reason, never the pay, and unknown pay keeps the duty.
   - Enforced by: minimumWageRecords
+- **R31** The exit documents get from payroll only what an employment's last month needs (OP24): pay at the exit only from a closed month, garnishments and unpaid dues as payroll noted them for the exit month, the children with names where the country keeps them; never bank, tax or insurance data. Only payroll of the legal entity reads it, and apps a payroll admin names on a list of their own, so an app allowed the narrow facts gets nothing of it.
+  - Enforced by: exitMonth, allowExitReader, reviewPerson
 
 ## Scenarios
 
@@ -584,9 +586,31 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then June waits for approval with the reason and HR is told; closing again and the employee are refused; taken back, June is open with its figures superseded, and the next close asks Approvals
 - Covers: closeMonth, closes.submit, withdrawClose, closes.withdraw
 
+### S78 (R31)
+
+- Given a Polish employment ending in October with a deduction order on file, two children with names and payroll's notes on garnishments and unpaid dues
+- When payroll reads the exit before and after October is closed
+- Then before the close the month is open with no pay, yet the notes, the order mark and the children are there; after the close the base pay and components frozen at the close come too
+- Covers: exitMonth, reviewPerson
+
+### S79 (R31) - refused
+
+- Given an app allowed the narrow payroll facts and a person without a payroll role
+- When they read the exit, then a payroll admin names the app for the exit
+- Then both are refused until the admin names the app, who then reads it; the list of the facts is unchanged
+- Covers: exitMonth, allowExitReader, exitReaderApps
+
+### S80 (R31) - refused
+
+- Given an employment that does not end in the month
+- When payroll notes garnishments for it
+- Then refused: the notes belong to the month the employment ends in
+- Covers: reviewPerson
+
 ## Shared data
 
 - Holds **payroll-facts@1** in records, for Leave: whether a person is statutorily insured (eAU or paper, P6) and how many children under an age (§ 45 SGB V, P5); Time: whether minimum-wage records are required (T7). Narrow answers, never the master data
+- Holds **payroll-exit@1** in closes, for Offboarding: what payroll holds about an employment's last month for the exit documents (OP24): pay at the exit from a closed month, garnishments and unpaid dues noted for the exit month, and the children with names. HR-only, with its own list of apps a payroll admin names
 - Asks for **employee@1**: the person behind an employment and their Openbase account
 - Asks for **employment@1**: personnel number, legal entity, relationship, start, exit and cost centre of each employment paid through payroll
 - Asks for **legal-entity@1**: the legal entities payroll is prepared for, and the country that picks the country rule pack

@@ -16,10 +16,11 @@ type Value = string | number | null
 /**
  * What a document holds: the values the apps gave, what HR filled or corrected, the leave unit and whether sickness
  * figures were shared. `unanswered` names the apps that gave nothing when it was drafted (OPEN-233): HR Core (the
- * employment, the person or the legal entity) or HR Leave (its exit figures), so HR knows why fields are empty.
+ * employment, the person or the legal entity), HR Leave (its exit figures) or HR Payroll data (its exit month, or
+ * that the month is not closed yet), so HR knows why fields are empty.
  */
 export type Content = { auto: Record<string, Value>; edits: Record<string, Value>; unit: 'days' | 'hours' | null; sickDetails: boolean; unanswered?: Unanswered[] }
-export type Unanswered = 'hrCore' | 'leave' | 'leaveNotHr' | 'workingTime'
+export type Unanswered = 'hrCore' | 'leave' | 'leaveNotHr' | 'workingTime' | 'payroll' | 'payrollNotHr' | 'payrollOpen' | 'payrollGarnishment'
 
 const kindKey = (kind: string) => kind.replace(/[.-]/g, '_')
 const docText = (kind: string, part: string) => `doc_${kindKey(kind)}_${part}` as Key
@@ -75,6 +76,40 @@ async function payOn(ctx: Ctx, employment: string, day: string, lang: Lang): Pro
   return lines.length ? lines.join('\n') : null
 }
 
+/** What Payroll data holds about the exit month (`payroll-exit@1` `exit`), as far as Offboarding reads it. */
+type PayrollExit = {
+  month: string | null
+  closed: boolean
+  payAmount: number | null
+  payCurrency: string | null
+  payInterval: string | null
+  components: { name: string; kind: string; amount: number; currency: string }[]
+  garnishment: boolean | null
+  garnishments: string | null
+  unpaidDues: string | null
+  childrenKnown: boolean
+  children: { name: string | null; birthDate: string }[]
+}
+
+/** Payroll's pay at the exit from a closed month, in the document's language; null without pay. */
+function payrollPay(p: PayrollExit, lang: Lang): string | null {
+  if (!p.closed || p.payAmount === null || !p.payCurrency) return null
+  const t = strings.for(lang)
+  const money = (amount: number, currency: string) => new Intl.NumberFormat(lang, { style: 'currency', currency }).format(amount)
+  const interval = p.payInterval === 'year' || p.payInterval === 'hour' ? p.payInterval : 'month'
+  const lines = [t('docPayBase', { amount: money(p.payAmount, p.payCurrency), interval: t(`docPayInterval_${interval}` as Key) })]
+  for (const c of p.components) lines.push(`${c.name || t(c.kind === 'other' ? 'docPayKindOther' : (`docPayKind_${c.kind.replace(/-/g, '_')}` as Key))}: ${money(c.amount, c.currency)}`)
+  return lines.join('\n')
+}
+
+/** The children Payroll data knows, one per line with the birth date in the document's language; null when it knows none. */
+function childrenText(p: PayrollExit, lang: Lang): string | null {
+  if (!p.childrenKnown || !p.children.length) return null
+  const t = strings.for(lang)
+  const day = (d: string) => new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
+  return p.children.map((c) => (c.name ? t('docChildBorn', { name: c.name, date: day(c.birthDate) }) : t('docChildBornUnnamed', { date: day(c.birthDate) }))).join('\n')
+}
+
 async function gather(ctx: Ctx, run: Rec<'runs'>, doc: ExitDocument, hrYears: Value, lang: Lang): Promise<Omit<Content, 'edits'>> {
   const employment = (await employmentOf(ctx, run.employment)) as Employment | null
   const employee = await employeeOf(ctx, employment?.employee ?? null)
@@ -96,7 +131,20 @@ async function gather(ctx: Ctx, run: Rec<'runs'>, doc: ExitDocument, hrYears: Va
   const answer = leave.status === 'ok' ? (leave.result as { year?: number; unit?: 'days' | 'hours'; left?: number; inLieu?: number; figures?: Record<string, number>; sickDetails?: boolean }) : null
   const needsFte = doc.fields.some((fd) => fd.source.from === 'workingTime') && !!exit
   const fte = needsFte && exit ? await fteOn(ctx, run.employment, exit) : null
-  const pay = doc.fields.some((fd) => fd.source.from === 'pay') && exit ? await payOn(ctx, run.employment, exit, lang) : null
+  const needsPay = doc.fields.some((fd) => fd.source.from === 'pay') && !!exit
+  const needsPayroll = needsPay || doc.fields.some((fd) => fd.source.from === 'payroll')
+  let payrollRefused: Unanswered | null = null
+  const payrollAnswer = needsPayroll
+    ? await formats(ctx)
+        .call('payroll-exit@1', 'exit', { employment: run.employment })
+        .catch((err: unknown) => {
+          payrollRefused = err instanceof OpenBaseError && err.status === 403 ? 'payrollNotHr' : 'payroll'
+          return { status: 'none' as const }
+        })
+    : { status: 'none' as const }
+  const payroll = payrollAnswer.status === 'ok' ? (payrollAnswer.result as PayrollExit) : null
+  // Pay from the closed exit month where Payroll data has it; else HR Core's pay on the last day, as before.
+  const pay = needsPay && exit ? ((payroll && payrollPay(payroll, lang)) ?? (await payOn(ctx, run.employment, exit, lang))) : null
   const start = employment?.startDate ?? keptText('startDate')
   const reported = typeof hrYears === 'number' ? hrYears <= 10 : null
   const computed = start && exit ? offboardingPackFor(run.country).computed({ start, exit, filedReported: reported }) : {}
@@ -112,6 +160,7 @@ async function gather(ctx: Ctx, run: Rec<'runs'>, doc: ExitDocument, hrYears: Va
     else if (src.from === 'workingTime') v = fte
     else if (src.from === 'computed') v = (computed[src.key] as Value | undefined) ?? null
     else if (src.from === 'pay') v = pay
+    else if (src.from === 'payroll' && payroll) v = src.key === 'children' ? childrenText(payroll, lang) : src.key === 'garnishments' ? payroll.garnishments : payroll.unpaidDues
     else if (src.from === 'leave' && answer) {
       if (fd.health && !answer.sickDetails) v = null
       else if (src.key === 'year' || src.key === 'left' || src.key === 'inLieu') v = typeof answer[src.key] === 'number' ? (answer[src.key] as number) : null
@@ -123,6 +172,9 @@ async function gather(ctx: Ctx, run: Rec<'runs'>, doc: ExitDocument, hrYears: Va
   if (!employment || !employee || (doc.fields.some((fd) => fd.source.from === 'entity') && entity.unread)) unanswered.push('hrCore')
   if (needsLeave && !answer) unanswered.push(leaveRefused ?? 'leave')
   if (needsFte && fte === null) unanswered.push('workingTime')
+  if (needsPayroll && !payroll) unanswered.push(payrollRefused ?? 'payroll')
+  if (payroll && needsPay && payroll.month && !payroll.closed) unanswered.push('payrollOpen')
+  if (payroll?.garnishment && !payroll.garnishments && doc.fields.some((fd) => fd.source.from === 'payroll' && fd.source.key === 'garnishments')) unanswered.push('payrollGarnishment')
   return { auto, unit: answer?.unit ?? null, sickDetails: Boolean(answer?.sickDetails), unanswered }
 }
 
@@ -195,7 +247,7 @@ export const draftDocument = defineAction(
   {
     title: 'Draft an exit document',
     description:
-      'Drafts the exit document of a document step, or refreshes the draft: the values HR Core, HR Leave (its exit figures; sickness figures only with HR Leave’s sick details) and the working time give, and the pack’s computed dates; what HR filled or corrected is kept. Answers every field with its value and the required ones still empty. In the country’s language unless HR names another. HR (offboarding) only; it asks HR Core and HR Leave as the caller.',
+      'Drafts the exit document of a document step, or refreshes the draft: the values HR Core, HR Leave (its exit figures; sickness figures only with HR Leave’s sick details), HR Payroll data (pay from the closed exit month, garnishments, unpaid dues, children’s names) and the working time give, and the pack’s computed dates; what HR filled or corrected is kept. Answers every field with its value, the required ones still empty and the apps that gave nothing. In the country’s language unless HR names another. HR (offboarding) only; it asks the apps as the caller.',
     effect: 'write',
     input: { step: f.string({ required: true, maxLength: 80 }), language: f.enum(LOCALES) },
     output: { document: f.json({ required: true }) },
@@ -226,7 +278,7 @@ export const saveDocument = defineAction(
   {
     title: 'Complete an exit document',
     description:
-      'Saves what HR fills or corrects in a drafted exit document before it is issued: the values no app holds (in Poland the date of birth, a shortened notice, children’s names, garnishments and acknowledged unpaid dues, which the accounting office keeps), corrections of the figures, and pay when the person asked for it (HR Core’s pay is offered, HR takes it over); null takes a field back to what the apps gave. Fields HR filled are marked as entered by HR. Also the language. HR (offboarding) only.',
+      'Saves what HR fills or corrects in a drafted exit document before it is issued: the values no app holds (in Poland the date of birth, a shortened notice), what HR Payroll data did not give (children’s names, garnishments, acknowledged unpaid dues), corrections of any figure, and pay when the person asked for it (HR Payroll data’s closed exit month or HR Core’s pay is offered, HR takes it over); null takes a field back to what the apps gave. Fields HR filled are marked as entered by HR. Also the language. HR (offboarding) only.',
     effect: 'write',
     input: { document: f.string({ required: true, maxLength: 80 }), fields: f.json({ description: '{ [field key]: value or null }' }), language: f.enum(LOCALES) },
     output: { document: f.json({ required: true }) },

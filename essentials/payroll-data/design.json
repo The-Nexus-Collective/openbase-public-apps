@@ -555,7 +555,12 @@
         "apps": {
           "type": "apps",
           "label": "Apps",
-          "description": "Apps that may ask payroll facts: Leave, Time."
+          "description": "Apps that may ask payroll facts: HR Leave, HR Time."
+        },
+        "exitReaders": {
+          "type": "apps",
+          "label": "Apps reading the exit",
+          "description": "Apps that may read what payroll holds about an employment’s last month (payroll-exit@1), e.g. HR Offboarding; none by default."
         }
       }
     },
@@ -1030,6 +1035,18 @@
           "type": "text",
           "maxLength": 1000,
           "label": "Why these hours"
+        },
+        "garnishments": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Garnishments at the exit",
+          "description": "Bailiff or court, case number and the amounts deducted, as the payroll software shows them."
+        },
+        "unpaidDues": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Unpaid dues at the exit",
+          "description": "Dues acknowledged but not paid for lack of funds."
         }
       },
       "unique": [
@@ -1846,7 +1863,7 @@
     },
     "reviewPerson": {
       "effect": "write",
-      "description": "Before the close: passes a warning of a person’s checklist with a reason (an error cannot be passed: it must be fixed), takes a pass back, sets the month’s hours for payroll instead of Time’s with a reason (Time stays the record), or keeps a note for the person and month, HR only (section 9). Payroll roles only."
+      "description": "Before the close: passes a warning of a person’s checklist with a reason (an error cannot be passed: it must be fixed), takes a pass back, sets the month’s hours for payroll instead of HR Time’s with a reason (HR Time stays the record), or keeps a note for the person and month, HR only (section 9). For a leaver’s exit month also what the exit documents carry from payroll: garnishments and dues acknowledged but unpaid (OP24, payroll-exit@1). Payroll roles only."
     },
     "saveEmployer": {
       "effect": "write",
@@ -1875,6 +1892,18 @@
     "withdrawProposal": {
       "effect": "write",
       "description": "Takes back a change that waits for confirmation: by the person who proposed it, or the payroll roles. A request in the Approvals app is withdrawn too. Answers the proposal."
+    },
+    "exitMonth": {
+      "effect": "read",
+      "description": "payroll-exit@1 exit: what payroll holds about an employment’s last month, for the exit documents (OP24): the exit month and whether it is closed; from a closed month the frozen base pay and components; any time the garnishment mark, payroll’s notes on garnishments and unpaid dues, and the children with names. Never bank, tax or insurance data. Payroll of the legal entity, and apps a payroll admin named (HR Offboarding)."
+    },
+    "allowExitReader": {
+      "effect": "write",
+      "description": "Lets another app of the workspace read payroll-exit@1 as itself: pay at the exit from a closed month, garnishments and unpaid dues noted for the exit month, and the children with names (e.g. HR Offboarding for the Polish work certificate). Or takes that back. A list of its own: apps allowed the narrow payroll facts get nothing of this. Payroll admins only."
+    },
+    "exitReaderApps": {
+      "effect": "read",
+      "description": "The apps of the workspace, those asking for payroll-exit@1 first, with whether a payroll admin lets them read it as themselves. Payroll roles only."
     }
   },
   "contracts": {
@@ -1914,6 +1943,10 @@
       "payroll-facts@1": {
         "collection": "records",
         "consumer": "Leave: whether a person is statutorily insured (eAU or paper, P6) and how many children under an age (§ 45 SGB V, P5); Time: whether minimum-wage records are required (T7). Narrow answers, never the master data"
+      },
+      "payroll-exit@1": {
+        "collection": "closes",
+        "consumer": "Offboarding: what payroll holds about an employment's last month for the exit documents (OP24): pay at the exit from a closed month, garnishments and unpaid dues noted for the exit month, and the children with names. HR-only, with its own list of apps a payroll admin names"
       }
     }
   },
@@ -2186,6 +2219,15 @@
       "text": "Time learns that minimum-wage records are required for mini and short-term jobs and in a sector of § 2a SchwarzArbG of the legal entity, unless the regular monthly pay HR Core holds lifts the duty under § 1 (1) MiLoDokV (above the threshold, or above the lower one for the last twelve full months); it learns the reason, never the pay, and unknown pay keeps the duty.",
       "enforcedBy": [
         "minimumWageRecords"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "The exit documents get from payroll only what an employment's last month needs (OP24): pay at the exit only from a closed month, garnishments and unpaid dues as payroll noted them for the exit month, the children with names where the country keeps them; never bank, tax or insurance data. Only payroll of the legal entity reads it, and apps a payroll admin names on a list of their own, so an app allowed the narrow facts gets nothing of it.",
+      "enforcedBy": [
+        "exitMonth",
+        "allowExitReader",
+        "reviewPerson"
       ]
     }
   ],
@@ -3058,6 +3100,42 @@
       "given": "a Polish legal entity with four eyes whose Approvals app refuses the request",
       "when": "HR closes June, closes it again, an employee takes it back, HR takes it back and closes it once Approvals takes requests",
       "then": "June waits for approval with the reason and HR is told; closing again and the employee are refused; taken back, June is open with its figures superseded, and the next close asks Approvals"
+    },
+    {
+      "id": "S78",
+      "rule": "R31",
+      "covers": [
+        "exitMonth",
+        "reviewPerson"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employment ending in October with a deduction order on file, two children with names and payroll's notes on garnishments and unpaid dues",
+      "when": "payroll reads the exit before and after October is closed",
+      "then": "before the close the month is open with no pay, yet the notes, the order mark and the children are there; after the close the base pay and components frozen at the close come too"
+    },
+    {
+      "id": "S79",
+      "rule": "R31",
+      "covers": [
+        "exitMonth",
+        "allowExitReader",
+        "exitReaderApps"
+      ],
+      "expect": "refused",
+      "given": "an app allowed the narrow payroll facts and a person without a payroll role",
+      "when": "they read the exit, then a payroll admin names the app for the exit",
+      "then": "both are refused until the admin names the app, who then reads it; the list of the facts is unchanged"
+    },
+    {
+      "id": "S80",
+      "rule": "R31",
+      "covers": [
+        "reviewPerson"
+      ],
+      "expect": "refused",
+      "given": "an employment that does not end in the month",
+      "when": "payroll notes garnishments for it",
+      "then": "refused: the notes belong to the month the employment ends in"
     }
   ],
   "answers": {},

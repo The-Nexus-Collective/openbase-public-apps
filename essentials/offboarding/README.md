@@ -153,19 +153,26 @@ Poland the work certificate (OP23, OP24) and the notice of the retention
 period (OP26). Each document is a record of its own (`documents`, HR only):
 
 - **Draft** (`draftDocument`): filled from HR Core (person, employment,
-  legal entity), the working time (share of full time on the last day) and
-  HR Leave's `absence-payroll@1` `exit` figures, asked in HR's own call; the
-  sickness figures (carer's leave, art. 92 days) only when HR Leave shares its
-  sick details. What HR Core no longer gives comes from what the run kept at
+  legal entity), the working time (share of full time on the last day),
+  HR Leave's `absence-payroll@1` `exit` figures and HR Payroll data's
+  `payroll-exit@1` `exit` (garnishments and unpaid dues payroll noted for the
+  exit month, the children with names and birth dates, pay from the closed
+  exit month), asked in HR's own call; the sickness figures (carer's leave,
+  art. 92 days) only when HR Leave shares its sick details. HR needs HR
+  Payroll data's role Payroll for the legal entity to get its part. While
+  the exit month is not closed, pay on request comes from HR Core and the
+  draft says so (`payrollOpen`); a garnishment order on file without details
+  is named too (`payrollGarnishment`). What HR Core no longer gives comes from what the run kept at
   its start, and the draft names each app that gave nothing (`unanswered`).
   The pack computes what it must (the Polish retention period:
   10 years from the end of the exit year for hires from 2019, 50 before
   1999; HR decides for 1999–2018). In the country's language unless HR picks
   another; every label and text exists in every language.
-- **Complete** (`saveDocument`): HR fills what no app holds yet (in Poland
-  the date of birth, children's names, a shortened notice, garnishments,
-  unpaid dues, pay on request) and may correct a figure; the draft shows
-  what the apps gave.
+- **Complete** (`saveDocument`): HR fills what no app holds (in Poland the
+  date of birth, a shortened notice), what an app did not give, and pay on
+  request, and may correct any value; the draft shows what the apps gave.
+  Germany's leave certificate (§ 6 (2) BUrlG) carries only leave figures, so
+  it reads nothing from HR Payroll data.
 - **Issue** (`issueDocument`): refused while a required field is empty. The
   PDF is drawn (`ctx.files.renderPdf`); its trigger runs as the HR person
   who issued it, files the PDF in the personnel file through HR Core's

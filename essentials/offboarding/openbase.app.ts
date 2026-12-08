@@ -104,7 +104,7 @@ export default defineApp({
   },
   collections: { ...engine, documents, exports, starts },
   contracts: {
-    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1', 'reference@1', 'signature-request@1'],
+    asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1', 'payroll-exit@1', 'reference@1', 'signature-request@1'],
   },
   // A tab on HR Core's person page (ADR 0010) and a section of its navigation (ADR 0040).
   surfaces: { 'record:employee@1': { title: 'Offboarding' }, 'nav:employee@1': { title: 'Offboarding' } },

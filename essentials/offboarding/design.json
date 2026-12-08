@@ -1012,7 +1012,7 @@
     },
     "draftDocument": {
       "effect": "write",
-      "description": "Drafts or refreshes the exit document of a document step from HR Core, Leave’s exit figures and the working time, keeping what HR filled. HR (offboarding) only."
+      "description": "Drafts or refreshes the exit document of a document step from HR Core, Leave’s exit figures, HR Payroll data’s exit month and the working time, keeping what HR filled, and says which app gave nothing. HR (offboarding) only."
     },
     "saveDocument": {
       "effect": "write",
@@ -1086,6 +1086,9 @@
       },
       "signature-request@1": {
         "for": "sending a document to sign (a hand-over protocol, a confirmation) from a template filled with the exit's values, as the person sending it, and hearing when it is signed, declined, cancelled or expired (O11); never a dismissal or termination agreement"
+      },
+      "payroll-exit@1": {
+        "for": "what HR Payroll data holds about the exit month for the Polish work certificate (OP24): pay from the closed month, garnishments and unpaid dues payroll noted, the children with names; asked in HR's own call, HR corrects any value"
       }
     }
   },
@@ -1279,7 +1282,7 @@
     },
     {
       "id": "R22",
-      "text": "An exit document is drafted from HR Core, Leave's exit figures and the working time in HR's own call; sickness figures only when Leave shares its sick details; what no app holds HR fills (garnishments and acknowledged dues stay with the accounting office), marked as entered by HR; pay comes from HR Core only when HR takes it over because the person asked; and a document is issued only with every required field filled. Once drawn it is filed in the personnel file in the category its pack names (in Poland part C) and its step is done; an issued document never changes.",
+      "text": "An exit document is drafted in HR's own call from HR Core, Leave's exit figures, HR Payroll data's exit month (pay from the closed month, garnishments and unpaid dues payroll noted, the children with names) and the working time; sickness figures only when Leave shares its sick details; when an app gives nothing or the exit month is not closed, the draft says so and HR fills the field, marked as entered by HR; pay goes on only when HR takes it over because the person asked; and a document is issued only with every required field filled. Once drawn it is filed in the personnel file in the category its pack names (in Poland part C) and its step is done; an issued document never changes.",
       "enforcedBy": [
         "seedDocuments",
         "draftDocument",
@@ -2129,6 +2132,18 @@
       "given": "a German run from the country's template, not yet released",
       "when": "the leaver looks for their tasks, HR releases the run, and the leaver gives back company property",
       "then": "before the release the leaver sees nothing; after it the hand-over of work and the return of property are theirs, listed in their tasks, and they complete one"
+    },
+    {
+      "id": "S61",
+      "rule": "R22",
+      "covers": [
+        "draftDocument",
+        "saveDocument"
+      ],
+      "expect": "allowed",
+      "given": "a Polish exit with HR Payroll data holding a garnishment note, unpaid dues and two children, its exit month not yet closed",
+      "when": "HR drafts the work certificate, payroll closes the month, HR updates it from the apps and corrects the dues",
+      "then": "garnishments, dues and the children come from payroll with the open month named and HR Core's pay offered; after the close payroll's frozen pay is offered; HR's correction stays; without the payroll role the draft says so"
     }
   ],
   "answers": {},
