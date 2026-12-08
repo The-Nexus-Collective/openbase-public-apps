@@ -387,6 +387,8 @@ export const closeMonth = defineAction(
     const view = await live(ctx, entity, month)
     const figures = keyFigures(view)
     if (!c) c = await ctx.db.collection('closes').insert({ legalEntity: entity.ref, name: entity.name.slice(0, 200), country: entity.country, month, state: 'open', ...(await scopeOf(ctx, entity.ref)) })
+    // A month the reminder opened knows its legal entity only by the settings' name: the close keeps how HR Core names it, so its files need HR Core no more.
+    else if (c.name !== entity.name.slice(0, 200) || (c.country ?? null) !== entity.country) c = await ctx.db.collection('closes').update(c.id, { name: entity.name.slice(0, 200), country: entity.country })
     // A reopened month keeps what it froze before, marked as superseded.
     await supersede(ctx, c.id)
     await freeze(ctx, c, view)
@@ -444,25 +446,21 @@ type Approvals = {
 async function askApproval(ctx: Ctx, c: Rec<'closes'>, by: string): Promise<{ request: { id: string; state: string } } | { issue: ApprovalIssue }> {
   const others = await payrollPeople(ctx, [by], c.legalEntity)
   if (!others.length) return { issue: 'noSecond' }
-  const t = strings.for(null)
+  const titles = inEveryLanguage('closeApprovalTitle', (l) => ({ name: c.name ?? '', month: monthText(c.month, l) }))
+  const line = (key: Key, value: number) => ({ label: strings.for(strings.source)(key), labels: strings.byLanguage(key), value: String(value), format: 'number' })
+  // Approvals writes the title and the lines in each approver's language (OPEN-251), as it does for Leave (OPEN-226).
+  const typed = {
+    subject: by,
+    requestedBy: by,
+    kind: 'payroll-close',
+    target: `close:${c.id}`,
+    title: (titles[strings.source] ?? '').slice(0, 200),
+    titles: Object.fromEntries(Object.entries(titles).map(([l, title]) => [l, title.slice(0, 200)])),
+    summary: [line('people', c.people ?? 0), line('heldBack', c.blocked ?? 0)],
+    fallback: [{ mode: 'any', sources: others.slice(0, 20).map((person) => ({ type: 'person', person })) }],
+  }
   try {
-    const res = await (ctx.formats as unknown as Approvals).call(
-      'approval@1',
-      'request',
-      {
-        subject: by,
-        requestedBy: by,
-        kind: 'payroll-close',
-        target: `close:${c.id}`,
-        title: t('closeApprovalTitle', { name: c.name ?? '', month: monthText(c.month, t.language) }).slice(0, 200),
-        summary: [
-          { label: t('people'), value: String(c.people ?? 0) },
-          { label: t('heldBack'), value: String(c.blocked ?? 0) },
-        ],
-        fallback: [{ mode: 'any', sources: others.slice(0, 20).map((person) => ({ type: 'person', person })) }],
-      },
-      { idempotencyKey: `close:${c.id}:${c.version}` },
-    )
+    const res = await (ctx.formats as unknown as Approvals).call('approval@1', 'request', typed, { idempotencyKey: `close:${c.id}:${c.version}` })
     return res.status === 'ok' ? { request: res.result } : { issue: 'noApprovals' }
   } catch {
     return { issue: 'failed' }
@@ -618,7 +616,6 @@ export const remindClose = defineTrigger(
   async (_event, ctx) => {
     const rows = await ctx.db.collection('settings').list({ limit: 2000 })
     const entities = [...new Set(rows.map((r) => r.legalEntity))]
-    const to = await payrollPeople(ctx)
     for (const le of entities) {
       const day = await todayOfLegalEntity(ctx, le)
       const s = settingsOn(rows, le, day)
@@ -628,8 +625,11 @@ export const remindClose = defineTrigger(
       const name = rows.find((r) => r.legalEntity === le && r.name)?.name ?? ''
       const { [strings.source]: en, ...others } = inEveryLanguage('remindClose', (l) => ({ name, month: monthText(month, l) }))
       const record = (await closeOf(ctx, le, month)) ?? (await ctx.db.collection('closes').insert({ legalEntity: le, name, month, state: 'open', ...(await scopeOf(ctx, le)) }))
+      // Payroll of this legal entity only: its payroll team, or the payroll roles where it has none (OPEN-242).
+      const to = await payrollPeople(ctx, [], le)
       await quietly(() => ctx.notify({ to, title: en ?? '', translations: Object.fromEntries(Object.entries(others).map(([l, title]) => [l, { title }])), path: '/months', key: `remind:${le}:${month}`, record: { collection: 'closes', id: record.id } }), null)
-      const entity = await legalEntityByRef(ctx, le)
+      // A legal entity HR Core cannot be read for now leaves its other reminders for another day; the next entity is still reminded.
+      const entity = await legalEntityByRef(ctx, le).catch(() => null)
       if (!entity) continue
       const gaps = await personalGaps(ctx, entity, month, payrollPackFor(entity.country).personalNeeded)
       for (const [kind, count] of [['remindPersonal', gaps.missing], ['remindTurns26', gaps.turns26]] as const) {

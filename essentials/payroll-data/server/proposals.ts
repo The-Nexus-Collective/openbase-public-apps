@@ -14,7 +14,7 @@ type Called<T> = { status: 'ok'; result: T } | { status: 'none' }
 
 /** `ctx.formats` for approval@1, which the SDK does not type. */
 type Approvals = {
-  call(format: 'approval@1', action: 'request', input: { subject: string; requestedBy: string; kind: string; target: string; title: string; summary: Line[]; fallback?: Step[] }, options: { idempotencyKey: string }): Promise<Called<{ id: string; state: string }>>
+  call(format: 'approval@1', action: 'request', input: { subject: string; requestedBy: string; kind: string; target: string; title: string; titles?: Record<string, string>; summary: Line[]; fallback?: Step[] }, options: { idempotencyKey: string }): Promise<Called<{ id: string; state: string }>>
   call(format: 'approval@1', action: 'withdraw', input: { approval: string }, options: { idempotencyKey: string }): Promise<Called<{ id: string; state: string }>>
   get(ref: string): Promise<Record<string, unknown> | null>
 }
@@ -27,11 +27,16 @@ const MAX_SOURCES = 20
 const fieldKey = (key: string) => `field_${key}` as Key
 const areaKey = (area: string) => `area_${area}` as Key
 
-/** Who confirms a person's change: the payroll roles and workspace admins, never the person themself. */
+/**
+ * Who does payroll for a legal entity, never those in `except` (the person themself, the one who submitted):
+ * its payroll team where it has one, so a company with country payroll is not told the other country's work
+ * (OPEN-242). Only when the team names nobody else, or without a legal entity, the payroll roles and workspace admins.
+ */
 export async function payrollPeople(ctx: Ctx, except: readonly (string | null | undefined)[] = [], legalEntity?: string): Promise<string[]> {
+  const team = legalEntity ? [...new Set((await scopeOf(ctx, legalEntity)).team)].filter((id) => !except.includes(id)) : []
+  if (team.length) return team
   const [admins, payroll, everyone] = await Promise.all([ctx.access.members('payrollAdmin'), ctx.access.members('payroll'), ctx.people.list()])
-  const team = legalEntity ? (await scopeOf(ctx, legalEntity)).team : []
-  const ids = [...admins.map((m) => m.userId), ...payroll.map((m) => m.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id), ...team]
+  const ids = [...admins.map((m) => m.userId), ...payroll.map((m) => m.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)]
   return [...new Set(ids)].filter((id) => !except.includes(id))
 }
 
@@ -107,7 +112,17 @@ export async function askAbout(ctx: Ctx, p: Rec<'proposals'>): Promise<void> {
       approvals(ctx).call(
         'approval@1',
         'request',
-        { subject: p.person, requestedBy: p.person, kind: 'payroll-master-data', target: p.id, title: t('approvalTitle', { area: t(areaKey(p.area)) }).slice(0, 200), summary: linesOf(p), ...(fallback ? { fallback } : {}) },
+        {
+          subject: p.person,
+          requestedBy: p.person,
+          kind: 'payroll-master-data',
+          target: p.id,
+          title: t('approvalTitle', { area: t(areaKey(p.area)) }).slice(0, 200),
+          // The title in each approver's language (OPEN-251); the person's own language stays the fallback.
+          titles: Object.fromEntries(strings.languages.map((l) => [l, strings.for(l)('approvalTitle', { area: strings.for(l)(areaKey(p.area)) }).slice(0, 200)])),
+          summary: linesOf(p),
+          ...(fallback ? { fallback } : {}),
+        },
         { idempotencyKey: `proposal:${p.id}` },
       ),
     { status: 'none' } as Called<{ id: string; state: string }>,

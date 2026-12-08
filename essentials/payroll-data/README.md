@@ -41,8 +41,10 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   garnishments (bailiff or court, case number, amounts deducted) and dues
   acknowledged but unpaid, for the exit documents. Closing freezes everyone's figures (`figures`);
   with four eyes the month waits for approval: a trigger asks the Approvals app
-  as the app (kind `payroll-close`), and the month never closes without the
-  second person; when Approvals cannot be asked, the month keeps waiting, HR is
+  as the app (kind `payroll-close`, with the title and lines in every language
+  so each approver reads their own), and the month never closes without the
+  second person: the legal entity's payroll team, or the payroll roles where it
+  has none; when Approvals cannot be asked, the month keeps waiting, HR is
   told why and may take the close back (`withdrawClose`). A month reopens with a reason while the next one is open. A change dated
   into a closed month (up to three back) goes into the next close as a
   correction marked with its month, reported once. HR Core's personal
@@ -50,7 +52,8 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   the names and title of `employee@1` are read while an HR person with the
   personal-details right opens or closes the month, never by the app itself,
   and frozen with it; the pack warns about what its reports need and is
-  missing. On the reminder day the payroll roles are told the month before
+  missing. On the reminder day payroll of each legal entity (its payroll team,
+  else the payroll roles) is told the month before
   is not closed, how many people lack personal details and, in Poland, how
   many turn 26 in it (HR Core's `employment@1` questions
   `missingPersonalDetails` and `reachesAge`, which never give a value).

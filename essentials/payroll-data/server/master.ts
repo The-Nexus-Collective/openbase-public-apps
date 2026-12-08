@@ -1,7 +1,7 @@
-import { defineAction } from '@openbase/app-sdk/server'
+import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { allEmploymentsOfPerson, employeeOf, employmentByRef, employmentsOfEntity, legalEntityOf, quietly, type Employee, type Employment, type LegalEntity } from '../shared/hr'
+import { allEmploymentsOfPerson, employeeOf, employmentByRef, employmentsOfEntity, legalEntityOf, type Employee, type Employment, type LegalEntity } from '../shared/hr'
 import { valuesOn } from '../shared/master'
 import { settingsOn } from '../shared/settings'
 import { isDay } from '../rules/core'
@@ -15,10 +15,36 @@ import { todayOfEmployment, todayOfLegalEntity, zonesOf } from './zones'
 /** An employment with what Payroll data needs around it: the person, the legal entity and its country pack. */
 export type Subject = { employment: Employment; employee: Employee | null; entity: LegalEntity; pack: PayrollPack }
 
+/**
+ * A legal entity as HR Core shares it with the caller, or null when it does not: HR Core refused or does not know it.
+ * Any other failure is no "not found": it goes on with the reason, so payroll learns why a month cannot close (OPEN-240).
+ */
 export async function legalEntityByRef(ctx: Ctx, ref: string | null): Promise<LegalEntity | null> {
   if (!ref) return null
-  const item = await quietly(() => reader(ctx).get(ref), null)
-  return item?.format === 'legal-entity@1' ? legalEntityOf(item) : null
+  const item = await readOrRefused(() => reader(ctx).get(ref), null)
+  if (item?.format === 'legal-entity@1') return legalEntityOf(item)
+  // The test bed saw get answer nothing where the list of the same contract had the legal entity (OPEN-240): the list decides then.
+  let cursor: string | undefined
+  for (let page = 0; page < 5; page++) {
+    const res = await readOrRefused(() => reader(ctx).list('legal-entity@1', { limit: 100, ...(cursor ? { cursor } : {}) }), { items: [], next: null })
+    const found = res.items.find((i) => i.ref === ref && i.format === 'legal-entity@1')
+    if (found) return legalEntityOf(found)
+    if (!res.next) break
+    cursor = res.next
+  }
+  return null
+}
+
+/** A read of HR Core where its refusal means "not shared with you"; a failure says what HR Core answered. */
+async function readOrRefused<T>(work: () => Promise<T>, refused: T): Promise<T> {
+  try {
+    return await work()
+  } catch (err) {
+    if (err instanceof OpenBaseError && (err.status === 403 || err.status === 404)) return refused
+    const status = err instanceof OpenBaseError && err.status >= 400 ? err.status : 503
+    const reason = err instanceof Error ? err.message : String(err)
+    throw new OpenBaseError(status, err instanceof OpenBaseError ? err.code : 'unavailable', `HR Core’s legal entity could not be read: ${reason}`.slice(0, 500))
+  }
 }
 
 /** The employment as HR Core shares it with the caller, or 404. */

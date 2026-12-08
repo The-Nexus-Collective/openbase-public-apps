@@ -60,9 +60,11 @@ export const makeExport = defineAction(
     const payroll = await canPayroll(ctx, input.legalEntity)
     if (!payroll && !(await isAdvisor(ctx, input.legalEntity))) throw forbidden('Only payroll and the advisors of this legal entity make its files')
     // The advisor, also a guest who does not read HR Core, works from the frozen figures of a closed month.
-    const c = payroll ? null : await closeOf(ctx, input.legalEntity, input.month)
+    const c = await closeOf(ctx, input.legalEntity, input.month)
     if (!payroll && c?.state !== 'closed') throw forbidden('The advisor makes the files of a closed month')
-    const entity = (await legalEntityByRef(ctx, input.legalEntity)) ?? (c ? { ref: c.legalEntity, name: c.name ?? '', country: c.country ?? null } : null)
+    // A closed month names its legal entity as it froze it: its files never depend on reading HR Core again (OPEN-240).
+    const frozen = c?.state === 'closed' ? { ref: c.legalEntity, name: c.name ?? '', country: c.country ?? null } : null
+    const entity = frozen?.country ? frozen : ((await legalEntityByRef(ctx, input.legalEntity)) ?? frozen)
     if (!entity) throw notFound('Legal entity')
     if (input.kind === 'datev-lodas' && entity.country !== 'DE') throw invalid('kind: the DATEV LODAS file is for German legal entities')
     const me = await ctx.people.get(ctx.user.id).catch(() => null)

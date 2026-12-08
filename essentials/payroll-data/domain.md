@@ -38,7 +38,7 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: closeMonth, personMonth, closes.close, figures.access
 - **R16** A closed month is reopened only with a reason and while the next month is open; closing it again marks what it froze before as superseded.
   - Enforced by: reopenMonth, closes.reopen
-- **R17** Where a legal entity asks for four eyes, a close waits for a second person with a payroll role in the Approvals app, which Payroll data asks as itself, and closes once approved; rejected, the month is open again. It never closes without that approval: when the Approvals app cannot be asked, the month keeps waiting, the payroll roles are told why, and HR may take the close back.
+- **R17** Where a legal entity asks for four eyes, a close waits for a second person in the Approvals app, which Payroll data asks as itself in every language it speaks, and closes once approved; rejected, the month is open again. The second person is the legal entity's payroll team, else a payroll role. It never closes without that approval: when the Approvals app cannot be asked, the month keeps waiting, payroll of the legal entity is told why, and HR may take the close back.
   - Enforced by: closeMonth, closes.submit, closes.approve, closes.decline, withdrawClose, closes.withdraw
 - **R18** HR answers the payroll questions the country asks about an absence of the month (accident and third party in Germany, the sick pay rate and controls in Poland); the answers are health data the payroll roles alone read; unanswered ones are warnings in the close.
   - Enforced by: answerAbsence, answers.access
@@ -54,7 +54,7 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: uploadPayslip, payslips.access
 - **R24** Payroll admins name people who do payroll for one legal entity only, and its tax advisor or accounting office (members, or guests invited by address); Payroll data stamps them on every record of that legal entity, so the platform lets them reach only it. Advisors read closed months, their figures and files, make files of closed months and are told when a month closes.
   - Enforced by: saveTeam, inviteAdvisor, myAccess, teams.access, records.access, closes.access, figures.access, exports.access
-- **R25** Each record class is kept as long as the country pack says from the day it concerns (master data and statements after the exit, a month's figures, exports as tax vouchers) and deleted nightly after; never under a hold; never without country rules. Figures and exports are kept five years at least by the platform.
+- **R25** Each record class is kept as long as the country pack says from the day it concerns (master data and statements after the exit, a month's figures, exports as tax vouchers) and deleted nightly after; never under a hold; never without country rules. Figures and exports are kept five years at least by the platform. In Poland HR Core's employment@1 polishRetention decides how long the employee documentation is kept: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's records50Years still forces 50; exports keep the tax period.
   - Enforced by: holdRecords, holds.access, figures.access
 - **R26** The reads a payroll provider or the accounting office's program needs are offered by API key, running as the key's person: legal entities, law values, master data, the people on payroll, the months, a month and a person's month, the files.
   - Enforced by: listExports, monthOverview, personMonth, closeList, masterData, payrollPeople, legalEntityList, lawValues
@@ -579,6 +579,12 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then records are required in September (the sector), not in October (above the lower threshold for twelve months) nor in November (above the threshold); hourly pay keeps the duty; the answer carries the reason and never the pay
 - Covers: minimumWageRecords
 
+### S76 (R25)
+
+- Given a Polish employment that ended in March 2015, with a month of 2019 and master data of 2019
+- When HR Core answers 50 years, 10 years with 1 February 2027, or 10 years with 1 February 2026; and HR set records50Years while HR Core answers 10
+- Then kept, kept, deleted, kept; exports go after the tax period whatever HR Core says
+
 ### S77 (R17) - refused
 
 - Given a Polish legal entity with four eyes whose Approvals app refuses the request
@@ -607,14 +613,35 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then refused: the notes belong to the month the employment ends in
 - Covers: reviewPerson
 
+### S81 (R17)
+
+- Given a Polish legal entity with four eyes and its own payroll team
+- When HR closes September, October and November one after the other, each approved, and makes the files of each
+- Then each month closes once approved and its files are final; the second pair of eyes asked is the team, not every payroll person
+- Covers: closeMonth, closes.submit, closes.approve, makeExport
+
+### S82 (R14)
+
+- Given a German and a Polish legal entity, each with its own payroll team, and a reminder day of today
+- When the reminder runs
+- Then each team hears only of its own legal entity's month, in its own language
+- Covers: closeList
+
+### S83 (R17)
+
+- Given a Polish legal entity with four eyes
+- When HR closes August
+- Then Approvals gets the title and the lines in English, German, Polish and Norwegian, so each approver reads them in their language
+- Covers: closeMonth, closes.submit
+
 ## Shared data
 
 - Holds **payroll-facts@1** in records, for Leave: whether a person is statutorily insured (eAU or paper, P6) and how many children under an age (§ 45 SGB V, P5); Time: whether minimum-wage records are required (T7). Narrow answers, never the master data
 - Holds **payroll-exit@1** in closes, for Offboarding: what payroll holds about an employment's last month for the exit documents (OP24): pay at the exit from a closed month, garnishments and unpaid dues noted for the exit month, and the children with names. HR-only, with its own list of apps a payroll admin names
 - Asks for **employee@1**: the person behind an employment and their Openbase account
 - Asks for **employment@1**: personnel number, legal entity, relationship, start, exit and cost centre of each employment paid through payroll
-- Asks for **legal-entity@1**: the legal entities payroll is prepared for, and the country that picks the country rule pack
-- Asks for **location@1**: the establishment an employment belongs to
+- Asks for **legal-entity@1**: the legal entities payroll is prepared for, the country that picks the country rule pack, and the time zone a legal entity’s days count in
+- Asks for **location@1**: the establishment an employment belongs to, and its time zone, in which the person’s days count
 - Asks for **working-time@1**: weekly hours and FTE, for the minimum-wage check and the pro rata hint
 - Asks for **approval@1**: asking the payroll roles to confirm a change a person proposed to their own payroll data (P10), and a second payroll person to approve a month close where the legal entity asks for four eyes (P8); always as the app itself, the decision arrives as its events
 - Asks for **compensation@1**: base pay in force in a month, for the close, the pro rata hint and the minimum-wage check (P3, P7)
