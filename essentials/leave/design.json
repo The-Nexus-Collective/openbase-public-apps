@@ -1219,6 +1219,56 @@
               "app"
             ]
           }
+        },
+        "codes": {
+          "type": "string",
+          "maxLength": 8,
+          "label": "Code letters",
+          "sensitive": "health",
+          "description": "The e-ZLA’s code letters (A to E), e.g. B; empty when it has none.",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
+        },
+        "issuedOn": {
+          "type": "date",
+          "label": "Issued",
+          "description": "The day the doctor issued the e-ZLA.",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
+        },
+        "imported": {
+          "type": "enum",
+          "values": [
+            "created",
+            "completed"
+          ],
+          "label": "From the e-ZLA import",
+          "description": "created: the import made the sick period; completed: it filled in one that was there. Empty: entered by hand.",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
+        },
+        "cancelled": {
+          "type": "boolean",
+          "label": "e-ZLA cancelled",
+          "description": "The doctor cancelled the e-ZLA; PUE ZUS lists it as anulowane.",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         }
       },
       "guarantees": {
@@ -1463,6 +1513,82 @@
       },
       "guarantees": {
         "reads": "logged"
+      }
+    },
+    "ezlaImports": {
+      "label": "e-ZLA imports",
+      "access": {
+        "read": [
+          "role:leaveHealth",
+          "app"
+        ],
+        "write": [
+          "role:leaveHealth",
+          "app"
+        ],
+        "sensitive": [
+          "role:leaveHealth",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "sensitive",
+      "fields": {
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "source": {
+          "type": "file",
+          "required": true,
+          "label": "File",
+          "accept": [
+            "text/csv",
+            "text/plain",
+            "application/vnd.ms-excel"
+          ],
+          "maxSizeMb": 5
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "File name"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "checked",
+            "applying",
+            "applied"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "rows": {
+          "type": "json",
+          "label": "Rows",
+          "sensitive": "health",
+          "description": "Per row of the file: its line, the e-ZLA number, period, what the import does and why; never the PESEL or a name."
+        },
+        "counts": {
+          "type": "json",
+          "label": "Counts"
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "label": "Checked"
+        },
+        "appliedAt": {
+          "type": "datetime",
+          "label": "Applied"
+        }
+      },
+      "guarantees": {
+        "reads": "logged"
+      },
+      "trash": {
+        "purgeAfterDays": 30
       }
     },
     "connections": {
@@ -1971,6 +2097,14 @@
     "payrollProtection": {
       "effect": "read",
       "description": "absence-payroll@1 protection (OD20): whether the person is protected against dismissal on a day because of maternity or parental leave, and until when; maternity only with the sick details; null where the child’s age decides. HR for leave."
+    },
+    "ezlaCheck": {
+      "effect": "write",
+      "description": "Reads the e-ZLA export of PUE ZUS (CSV) and shows, before anything is written, what the import would do with each sick note: a new sick period, one it completes (period, e-ZLA series and number, code letters), a cancelled note taken back, no change, or not imported with the reason (no PESEL match, overlap, invalid row). People are found by their PESEL at HR Core, read as the person who imports. HR (leave) with the health role (PL63)."
+    },
+    "ezlaApply": {
+      "effect": "write",
+      "description": "Writes what ezlaCheck showed, a batch per call, each row checked again first; a row whose answer changed since the preview is left out. Importing the same file again changes nothing. HR (leave) with the health role (PL63)."
     }
   },
   "contracts": {
@@ -2008,6 +2142,9 @@
       },
       "payroll-facts@1": {
         "for": "whether a person is statutorily insured (eAU) or hands in a paper sick note (P6), and how many children under 12 they have and whether they are a single parent (§ 45 SGB V, P5); Leave keeps its own figures where Payroll data does not answer"
+      },
+      "personal-details@1": {
+        "for": "the PESEL an e-ZLA names, to find its person (PL63); read as the HR person who imports, never as the app"
       }
     }
   },
@@ -2434,6 +2571,15 @@
       "enforcedBy": [
         "dayZones",
         "account"
+      ]
+    },
+    {
+      "id": "R50",
+      "text": "HR (leave) with the health role imports the e-ZLA export of PUE ZUS (PL63): Leave shows per row what it would do before writing (new sick period, completed one, cancelled note, no change, or not imported with the reason), finds people only by PESEL at HR Core as the importing person reads it, creates or completes the sick period with the e-ZLA's series and number, code letters and kind, takes back what a cancelled note made and leaves a sick period someone else entered, marking its note cancelled. The same file imported again changes nothing; no PESEL or name is kept or logged; imported sick periods reach payroll as any other.",
+      "enforcedBy": [
+        "ezlaCheck",
+        "ezlaApply",
+        "ezlaImports.access"
       ]
     }
   ],
@@ -3648,6 +3794,91 @@
       "given": "approved leave and a sickness with an open end before it, its sick note received",
       "when": "the sickness's last day moves two days into the leave, and the account is recalculated again",
       "then": "the two days go back to the account in the next run, once"
+    },
+    {
+      "id": "S105",
+      "rule": "R50",
+      "covers": [
+        "ezlaCheck"
+      ],
+      "expect": "allowed",
+      "given": "ZUS’s 35 columns, saved as UTF-8 or as Windows-1250",
+      "when": "Leave reads the file",
+      "then": "both read alike; a row a column short, a passport, a care note, a backdated note, bad dates and a bad PESEL are each named"
+    },
+    {
+      "id": "S106",
+      "rule": "R50",
+      "covers": [
+        "ezlaCheck",
+        "ezlaApply",
+        "payrollMonth"
+      ],
+      "expect": "allowed",
+      "given": "an export with one note of a known PESEL and one of an unknown",
+      "when": "HR checks it, imports it, and imports the same file again",
+      "then": "nothing is written before the import; then a sick period with its e-ZLA received; the second time nothing changes"
+    },
+    {
+      "id": "S107",
+      "rule": "R50",
+      "covers": [
+        "requestAbsence",
+        "ezlaCheck",
+        "ezlaApply"
+      ],
+      "expect": "allowed",
+      "given": "a sickness the person reported with an open end",
+      "when": "its e-ZLA is imported",
+      "then": "the sick period gets the note’s last day, number and code letters"
+    },
+    {
+      "id": "S108",
+      "rule": "R50",
+      "covers": [
+        "ezlaCheck",
+        "ezlaApply",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a note the import made, and one that completed a sick period HR entered",
+      "when": "PUE ZUS lists both as cancelled",
+      "then": "the import’s sick period is cancelled; HR’s stays, its note marked cancelled for HR to check"
+    },
+    {
+      "id": "S109",
+      "rule": "R50",
+      "covers": [
+        "ezlaCheck",
+        "ezlaApply"
+      ],
+      "expect": "allowed",
+      "given": "an unpaid absence, and a file with two notes over the same days and a note twice",
+      "when": "HR checks and imports it",
+      "then": "the overlapping rows are not imported; the duplicate is no change"
+    },
+    {
+      "id": "S110",
+      "rule": "R50",
+      "covers": [
+        "ezlaCheck"
+      ],
+      "expect": "refused",
+      "given": "a person without HR (leave) and the health role, and HR whom HR Core shows no PESEL",
+      "when": "each checks a file, and the first lists the imports",
+      "then": "the first is refused and sees no import; the second sees nobody matched and why"
+    },
+    {
+      "id": "S111",
+      "rule": "R50",
+      "covers": [
+        "ezlaApply",
+        "payrollMonth"
+      ],
+      "expect": "allowed",
+      "given": "an imported sick period",
+      "when": "payroll reads the month",
+      "then": "it is there with its e-ZLA received, like any other sick period"
     }
   ],
   "confirmed": true

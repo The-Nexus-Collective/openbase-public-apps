@@ -138,8 +138,43 @@ async function listEvery(ctx: Ctx, format: string, where: Record<string, string>
 export async function employmentsOf(ctx: Ctx, person: string): Promise<Employment[]> {
   const people = await listEvery(ctx, 'employee@1', { account: person })
   const out: Employment[] = []
-  for (const p of people) out.push(...(await listEvery(ctx, 'employment@1', { employee: p.ref })).map(employmentOf))
+  for (const p of people) out.push(...(await employmentsOfEmployee(ctx, p.ref)))
   return out.sort((a, b) => a.start.localeCompare(b.start))
+}
+
+/** The employments of a person of HR Core (an employee@1 ref), oldest first. */
+export async function employmentsOfEmployee(ctx: Ctx, employee: string): Promise<Employment[]> {
+  return (await listEvery(ctx, 'employment@1', { employee })).map(employmentOf).sort((a, b) => a.start.localeCompare(b.start))
+}
+
+/**
+ * Who has which PESEL, from HR Core's `personal-details@1` (PL63): PESEL to the employee@1 ref, for the e-ZLA
+ * import. Read as the person who imports, so HR Core decides who sees PESELs (HR with the personal-details right).
+ * `readable` is false when HR Core shares none with the reader. Kept in memory for one import; never logged.
+ */
+export async function peselIndex(ctx: Ctx): Promise<{ byPesel: Map<string, string>; readable: boolean }> {
+  const byPesel = new Map<string, string>()
+  let readable = false
+  let cursor: string | undefined
+  try {
+    // At most 100 pages of 100: a workspace of 10,000 people.
+    for (let i = 0; i < 100; i++) {
+      const page = await formats(ctx).list('personal-details@1', { limit: 100, ...(cursor ? { cursor } : {}) })
+      for (const item of page.items) {
+        const id = str(item.nationalId)
+        const employee = str(item.employee)
+        if (!id || !employee || (item.nationalIdType && item.nationalIdType !== 'pesel')) continue
+        readable = true
+        if (!byPesel.has(id)) byPesel.set(id, employee)
+      }
+      if (!page.next) break
+      cursor = page.next
+    }
+  } catch (err) {
+    // No holder, or HR Core refuses the reader: nobody is found by PESEL, and the import says why.
+    if (!(err instanceof OpenBaseError)) throw err
+  }
+  return { byPesel, readable }
 }
 
 /** The employment that runs on `day`, or the next one to start. */

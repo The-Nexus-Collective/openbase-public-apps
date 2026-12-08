@@ -31,10 +31,11 @@ export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolea
 }
 
 /** Who the signed-in person is to Leave: HR for leave (admins and the role), a manager, or neither. */
-export function useAccess(): { hr: boolean; manager: boolean; me: string | null; reports: string[] } {
+export function useAccess(): { hr: boolean; health: boolean; manager: boolean; me: string | null; reports: string[] } {
   const { user, access } = useMe(app)
   return {
     hr: Boolean(access?.isAdmin || access?.roles.includes('leaveAdmin')),
+    health: Boolean(access?.roles.includes('leaveHealth')),
     manager: Boolean(access?.reports.length),
     me: user?.id ?? null,
     reports: access?.reports ?? [],

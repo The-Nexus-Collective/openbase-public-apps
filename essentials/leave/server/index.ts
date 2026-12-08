@@ -23,6 +23,7 @@ import { balanceExport, decideReduction, exitFigures, findings, keepRecord, mark
 import { sendCertificate } from './certificates'
 import { saveBirth } from './births'
 import { bookCompanyLeave } from './company-leave'
+import { ezlaApply, ezlaCheck } from './ezla'
 import { leaveImport } from './import'
 import { allowPayrollApp, payrollApps, payrollBalance, payrollExit, payrollMonth, payrollProtection, savePreviousEmployer } from './payroll'
 import { countryRules } from './rules'
@@ -79,6 +80,8 @@ export default createWorker(app, {
     findings,
     saveBirth,
     bookCompanyLeave,
+    ezlaCheck,
+    ezlaApply,
     ...leaveImport.actions,
   },
   triggers: { onAbsenceCreated, onAbsenceMoved, onApproved, onRejected, onApprovalWithdrawn, syncTimer, onEmploymentChanged, onEmploymentStarted, daily, ...leaveImport.triggers },

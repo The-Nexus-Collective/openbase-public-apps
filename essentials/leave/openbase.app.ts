@@ -21,8 +21,10 @@ const HEALTH = ['role:leaveHealth', 'app'] as const
  * The contracts Leave reads at HR Core (ADR 0007): who works where, from when, how many hours on which day and
  * with how many contractual days, in which country the legal entity is, which picks the country pack, the
  * departments and teams the team calendar filters by, and the time zones a person's and the company's days count in.
+ * `personal-details@1` only for the e-ZLA import (PL63): the PESEL a note names, read as the HR person who imports,
+ * so only HR with HR Core's personal-details right finds people by it.
  */
-export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'working-time@1', 'approval@1', 'overtime-account@1', 'payroll-facts@1'] as const
+export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'working-time@1', 'approval@1', 'overtime-account@1', 'payroll-facts@1', 'personal-details@1'] as const
 
 /**
  * A company setting of one legal entity from a day on (country-rule-packs.md, 1.3): the notice date, the
@@ -293,6 +295,35 @@ const certificates = defineCollection({
     remindedOn: f.date({ label: 'Person reminded', description: 'When the person was asked for the sick note.', access: { write: [...HEALTH] } }),
     followsIllness: f.string({ maxLength: 60, label: 'Follows', description: 'The absence of the same illness it follows (LD13); HR links it, no diagnosis is kept.', access: { write: [...HEALTH] } }),
     kept: f.boolean({ label: 'Kept by HR', access: { write: [...HEALTH] } }),
+    // PL63: what the e-ZLA import of PUE ZUS wrote. The code letters can be health data (B pregnancy, D tuberculosis).
+    codes: f.string({ maxLength: 8, label: 'Code letters', sensitive: 'health', description: 'The e-ZLA’s code letters (A to E), e.g. B; empty when it has none.', access: { write: [...HEALTH] } }),
+    issuedOn: f.date({ label: 'Issued', description: 'The day the doctor issued the e-ZLA.', access: { write: [...HEALTH] } }),
+    imported: f.enum(['created', 'completed'] as const, { label: 'From the e-ZLA import', description: 'created: the import made the sick period; completed: it filled in one that was there. Empty: entered by hand.', access: { write: [...HEALTH] } }),
+    cancelled: f.boolean({ label: 'e-ZLA cancelled', description: 'The doctor cancelled the e-ZLA; PUE ZUS lists it as anulowane.', access: { write: [...HEALTH] } }),
+  },
+})
+
+/**
+ * One e-ZLA import (PL63, P6): the CSV HR exported from PUE ZUS, kept in object storage, and what Leave found in it
+ * before anything was written: per row new, completed, cancelled, unchanged or not imported with the reason. Applied
+ * row by row; importing the same file again changes nothing. Health data: HR (leave, health) only, every read logged.
+ */
+const ezlaImports = defineCollection({
+  label: 'e-ZLA imports',
+  classification: 'sensitive',
+  writes: 'actions',
+  access: { read: [...HEALTH], write: [...HEALTH], sensitive: [...HEALTH] },
+  guarantees: { reads: 'logged' },
+  trash: { purgeAfterDays: 30 },
+  fields: {
+    startedBy: f.person({ required: true, label: 'Started by' }),
+    source: f.file({ required: true, label: 'File', accept: ['text/csv', 'text/plain', 'application/vnd.ms-excel'], maxSizeMb: 5 }),
+    fileName: f.string({ maxLength: 300, label: 'File name' }),
+    state: f.enum(['checked', 'applying', 'applied'] as const, { required: true, label: 'State' }),
+    rows: f.json({ label: 'Rows', sensitive: 'health', description: 'Per row of the file: its line, the e-ZLA number, period, what the import does and why; never the PESEL or a name.' }),
+    counts: f.json({ label: 'Counts' }),
+    checkedAt: f.datetime({ label: 'Checked' }),
+    appliedAt: f.datetime({ label: 'Applied' }),
   },
 })
 
@@ -398,7 +429,7 @@ export default defineApp({
     leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
     leaveHealth: { label: 'HR (leave, health)', description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
   },
-  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, connections, payrollReaders, ...importCollections() },
+  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, connections, payrollReaders, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...READS],

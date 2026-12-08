@@ -40,6 +40,19 @@ Till releases it. What it does and why is in
   (`prepareAbsence`) and are booked by HR; a balance is reached by an
   adjustment of the difference (`core.L23.opening`). People are found by work
   email or personnel number at HR Core.
+- **e-ZLA** (`/import/ezla`, HR (leave) with the health role, PL63): the CSV
+  of sick notes PUE ZUS exports for the payer. HR first sees per row what
+  Leave would do: a new sick period, one it completes (period, e-ZLA series
+  and number, code letters), a note the doctor cancelled, no change, or not
+  imported with the reason (no PESEL match, overlap, invalid row, a care note,
+  a status for HR to check). Then `ezlaApply` writes it in batches; the same
+  file again changes nothing. People are found by PESEL in HR Core's
+  `personal-details@1`, read as the HR person, so only HR with HR Core's
+  personal-details right finds anyone. A cancelled note cancels the sick
+  period the import made; one someone else entered stays, its note marked
+  cancelled. The format (ZUS's 35 columns, UTF-8, also Windows-1250) is in one
+  place, `shared/ezla.ts`; it was built from ZUS's published description and
+  samples, and a real export has not been checked against it yet.
 - **Setup** (`/setup`, HR for leave): types on or off, shown to
   colleagues, their colour in calendars and the legal entities they are
   offered in; company types, archived instead
