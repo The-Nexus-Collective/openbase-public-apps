@@ -602,14 +602,15 @@ struct MessageList: View {
                             .padding(12)
                             .onAppear { model.engine.loadNewer(thread: thread) }
                     }
+                    // It reaches the end of the list, so a scroll to it ends where the person's
+                    // own scrolling does, and the one that comes with following moves nothing.
                     Color.clear
-                        .frame(height: 8)
+                        .frame(height: 12)
                         .id("bottom")
                         .onAppear { setBottom(true) }
                         .onDisappear { if generation == rebuilt { setBottom(false) } }
                 }
                 .scrollTargetLayout()
-                .padding(.bottom, 4)
             }
             .id(rebuilt)
             // While it follows the newest message the list holds its bottom, so a row that grows or
@@ -617,7 +618,7 @@ struct MessageList: View {
             // further up it holds the top, so older messages paged in above move nothing in view.
             .scrollPosition(id: $position, anchor: stick ? .bottom : .top)
             .defaultScrollAnchor(thread && rebuilt == 0 ? .top : .bottom)
-            .modifier(FollowsPerson { setStick($0) })
+            .modifier(FollowsPerson { setStick($0, moving: false) })
             .modifier(KeepsBottom(on: stick && !conv.hasNewer))
             .animation(.snappy(duration: 0.22), value: conv.messages.last?.key)
             .animation(.easeOut(duration: 0.2), value: loading)
@@ -684,11 +685,12 @@ struct MessageList: View {
     /// What the scroll position holds changes in the same update as the side it is held at: the
     /// place at the bottom, or, from the next scroll on, the message at the top (none until then).
     /// The position names the message at the side held so far; with the other side it would move
-    /// that message there, almost a screen away.
-    private func setStick(_ value: Bool) {
+    /// that message there, almost a screen away. Where the person let go near the bottom, the list
+    /// stays where they left it (`moving: false`).
+    private func setStick(_ value: Bool, moving: Bool = true) {
         guard stick != value else { return }
         stick = value
-        position = value ? "bottom" : nil
+        position = value && moving ? "bottom" : nil
     }
 
     private func setBottom(_ value: Bool) {
