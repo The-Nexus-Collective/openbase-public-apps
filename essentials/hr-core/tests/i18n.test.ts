@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { KEYS, languageOf, textFor, titles } from '../src/i18n'
+import { KEYS, languageOf, pluralKey, textFor, titles } from '../src/i18n'
 
 vi.mock('@openbase/app-sdk/ui', () => ({ useShellContext: () => ({ locale: 'de-DE' }) }))
 
@@ -30,7 +30,13 @@ describe('languages', () => {
 
   it('page titles carry the other languages', () => {
     expect(titles('people')).toMatchObject({ de: 'Personen', pl: 'Osoby', nb: 'Personer' })
-    expect(textFor('de')('peopleCount', { n: 3 })).toBe('3 Personen')
+    expect(textFor('de')(pluralKey('de', 'peopleCount', 3), { n: 3 })).toBe('3 Personen')
+    // OPEN-229: one is one.
+    expect(textFor('de')(pluralKey('de', 'peopleCount', 1), { n: 1 })).toBe('1 Person')
+    expect(textFor('en')(pluralKey('en', 'peopleCount', 1), { n: 1 })).toBe('1 person')
+    expect(textFor('de')(pluralKey('de', 'keepYearsFrom', 1), { n: 1, from: 'x' })).toBe('1 Jahr ab x aufbewahrt')
+    expect(textFor('pl')(pluralKey('pl', 'peopleCount', 5), { n: 5 })).toBe('5 osób')
+    expect(textFor('pl')(pluralKey('pl', 'keepYearsFrom', 2), { n: 2, from: 'x' })).toBe('Przechowywane 2 lata od x')
   })
 
   it('names the work email and the account as HR says it', () => {

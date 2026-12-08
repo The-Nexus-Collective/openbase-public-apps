@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gathers, needsChangeStatement, requestDue, termChangeNotice } from '../shared/term-changes'
+import { gathers, needsChangeStatement, owedHeading, requestDue, termChangeNotice } from '../shared/term-changes'
 import { as, day, hire, hr, people, settle, unique, week } from './helpers'
 
 type Owed = { id: string; employment: string; kind: string; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null; givenOutside: boolean; closedBy: string | null; closedAt: string | null }
@@ -8,6 +8,20 @@ const owed = async (employee: string) => (await hr.action<{ changes: Owed[] }>('
 const open = async (employee: string) => (await owed(employee)).filter((c) => !c.statedOn && !c.givenOutside)
 
 describe('statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP)', () => {
+  it('[S281] OPEN-235: the heading names a request by its own two days, and a change by its own day, never an older change', () => {
+    const today = '2026-12-11'
+    const old = { kind: 'change', dueOn: '2023-01-01' }
+    const next = { kind: 'change', dueOn: '2027-01-01' }
+    const request = { kind: 'request', ...requestDue(today) }
+    expect(request).toMatchObject({ dueOn: '2026-12-18', dueRestOn: '2027-01-11' })
+    expect(owedHeading([old, request], today)).toEqual({ kind: 'requested', dueOn: '2026-12-18', dueRestOn: '2027-01-11', late: false })
+    expect(owedHeading([old, next], today)).toEqual({ kind: 'owed', dueOn: '2027-01-01', lateSince: '2023-01-01' })
+    expect(owedHeading([next], today)).toEqual({ kind: 'owed', dueOn: '2027-01-01', lateSince: null })
+    expect(owedHeading([old, { kind: 'change', dueOn: '2024-01-01' }], today)).toEqual({ kind: 'overdue', dueOn: '2023-01-01' })
+    expect(owedHeading([{ kind: 'request', dueOn: '2026-12-01', dueRestOn: '2026-12-24' }], today)).toMatchObject({ kind: 'requested', late: true })
+    expect(owedHeading([], today)).toBeNull()
+  })
+
   it('[S280] a change of pay, working time, leave, job or contract dates after the start asks HR for the statement by the day it takes effect; the agreement’s own pay scale and corrections do not', async () => {
     expect(needsChangeStatement({ startDate: '2026-01-01' }, 'DE', '2026-01-01')).toBe(false)
     expect(needsChangeStatement({ startDate: '2026-01-01' }, 'DE', '2026-03-01')).toBe(true)

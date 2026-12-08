@@ -4,12 +4,12 @@ import app from '../openbase.app'
 import { accountStatusOf } from '../shared/accounts'
 import { addDays, addMonths, inEffect } from '../shared/dates'
 import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_BASIS, PL_EXIT_MODES, PL_MODE_OF_EXIT, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type ExitType, type FixedTermWarning, type PlExitMode } from '../shared/exits'
-import { COUNTRY, EMAIL, LISTED_STATES, isGone, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
+import { COUNTRY, EMAIL, LISTED_STATES, defaultTemplate, isGone, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
 import { NATIONAL_ID_TYPES, nationalIdIssue, nationalIdTypesFor, normalNationalId, type NationalIdType } from '../shared/national-ids'
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
 import { fingerprintOf } from '../shared/synced'
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
-import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, trimmed, type Ctx, type Rec } from './model'
+import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, trimmed, writeAccount, type Ctx, type Rec } from './model'
 import { INVITE_LANGUAGES, invitePeople } from './accounts'
 import { managerAccountOf, syncAccessEnd } from './access'
 import { applyAssignments, applyPersonalChange, readerGrant, type ReaderGrant } from './sync'
@@ -162,9 +162,10 @@ export async function planHire(ctx: Ctx, input: HireInput) {
   const template = input.template
     ? await ctx.db.collection('workingTimeTemplates').get(input.template)
     : input.template === undefined
-      ? ((await ctx.db.collection('workingTimeTemplates').list({ where: { isDefault: true }, limit: 1 }))[0] ?? null)
+      ? defaultTemplate(await listAll(ctx, 'workingTimeTemplates', { isDefault: true }), legalEntity.id)
       : null
   if (input.template && !template) throw notFound('Working-time template')
+  if (template?.legalEntity && template.legalEntity !== legalEntity.id) throw invalid(`The working-time template ${template.name} is for another legal entity`, ['template: one of this legal entity, or for every legal entity'])
   let previous: Rec<'employments'> | null = null
   if (person) {
     if (input.previous) {
@@ -324,7 +325,7 @@ export const hire = defineAction(
   {
     title: 'Hire',
     description:
-      'Hires someone: an employment from startDate and, for someone new, the person. Give either `employee` (someone HR Core knows: a rehire, a move to another legal entity, a new relationship) or `firstName` and `lastName`, never both. Without `legalEntity` the location’s, else the default one. Refused when the person already has an employment with that legal entity on one of these days. A move without a gap keeps the seniority date. Team, manager, location, job title and cost centre become the first org entry, a `template` (default: the default template; null for none) the first working time. Returns the employment `id`, the person `employee` and `warnings` about a fixed term without an objective reason (over-two-years, over-three-extensions, earlier-employment).',
+      'Hires someone: an employment from startDate and, for someone new, the person. Give either `employee` (someone HR Core knows: a rehire, a move to another legal entity, a new relationship) or `firstName` and `lastName`, never both. Without `legalEntity` the location’s, else the default one. Refused when the person already has an employment with that legal entity on one of these days. A move without a gap keeps the seniority date. Team, manager, location, job title and cost centre become the first org entry, a `template` (default: the default template of the legal entity, else the one for every legal entity; null for none) the first working time. Returns the employment `id`, the person `employee` and `warnings` about a fixed term without an objective reason (over-two-years, over-three-extensions, earlier-employment).',
     effect: 'write',
     api: true,
     input: hireInputs,
@@ -392,21 +393,25 @@ export const updatePerson = defineAction(
       if (input.validFrom <= (await personDay(ctx, person.id))) await applyPersonalChange(ctx, change)
       const rest: Record<string, unknown> = { ...patchOf(input, ['displayName', 'account']), ...contact }
       if ('displayName' in rest) rest.displayName = trimmed(rest.displayName as string | null)
-      const result = Object.keys(rest).length ? await ctx.db.collection('employees').update(person.id, rest as Partial<Rec<'employees'>>) : ((await ctx.db.collection('employees').get(person.id)) ?? person)
+      const result = await savePerson(ctx, person, rest)
       await tellPerson(ctx, person.id, 'person', `person:${change.id}`)
       return result
     }
     const patch: Record<string, unknown> = { ...patchOf(input, ['firstName', 'lastName', 'displayName', 'account']), ...contact }
     for (const k of ['firstName', 'lastName', 'displayName'] as const) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
-    const updated = await ctx.db.collection('employees').update(person.id, patch as Partial<Rec<'employees'>>)
-    if (input.account !== undefined && input.account !== person.account) {
-      const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
-      if (details) await ctx.db.collection('personalDetails').update(details.id, { person: input.account ?? null })
-    }
+    const updated = await savePerson(ctx, person, patch)
     await tellPerson(ctx, person.id, 'person', `person:${person.id}:${updated.version}`)
     return updated
   },
 )
+
+/** HR's edit of a person: a changed account goes through writeAccount, with the person's details and waiting changes. */
+async function savePerson(ctx: Ctx, person: Rec<'employees'>, patch: Record<string, unknown>): Promise<Rec<'employees'>> {
+  if (!Object.keys(patch).length) return (await ctx.db.collection('employees').get(person.id)) ?? person
+  const account = patch.account as string | null | undefined
+  if (account !== undefined && (account ?? null) !== (person.account ?? null)) return writeAccount(ctx, person.id, { ...patch, account: account ?? null })
+  return ctx.db.collection('employees').update(person.id, patch as Partial<Rec<'employees'>>)
+}
 
 /** A person changes how they are called or their work phone: they may not write their record, so HR Core applies it as the app, at once or once approved. */
 async function proposeContact(ctx: Ctx, person: Rec<'employees'>, input: Record<string, unknown>): Promise<{ proposal: Rec<'proposals'> }> {
@@ -1201,6 +1206,9 @@ export const personOverview = defineAction(
       const m = await ctx.db.collection('employees').get(id)
       managers.set(id, m ? nameOf(m) : null)
     }
+    // OPEN-223: a person does not read their manager's record; the name comes from the directory everyone reads.
+    const unread = managerIds.filter((id) => !managers.get(id))
+    if (unread.length) for (const d of await listAll(ctx, 'directory', { employee: { in: unread.slice(0, 50) } })) if (d.employee) managers.set(d.employee, d.name)
     const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
     const named = (x: { team?: string | null; location?: string | null; manager?: string | null; dottedLineManager?: string | null }) => ({
       teamName: x.team ? (n.teams.get(x.team) ?? null) : null,

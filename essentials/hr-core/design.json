@@ -129,6 +129,20 @@
           "type": "date",
           "label": "Erased on",
           "description": "The day HR deleted the person for good; the record keeps only the name until the next daily run deletes it, so apps that keep copies hear employee@1 erased."
+        },
+        "retentionStep": {
+          "type": "enum",
+          "values": [
+            "reduce",
+            "delete"
+          ],
+          "label": "Next retention step",
+          "description": "Kept by HR Core: the step of a former person HR was told of (reduce to the small record, or delete); HR takes it, or the daily run 30 days later when the retention settings say so."
+        },
+        "retentionNoticeOn": {
+          "type": "date",
+          "label": "Retention step told on",
+          "description": "Kept by HR Core: when HR was told of the next retention step."
         }
       },
       "lifecycle": {
@@ -217,7 +231,8 @@
       "access": {
         "read": [
           "members",
-          "app"
+          "app",
+          "field:readerApps"
         ],
         "write": [
           "role:hr",
@@ -394,6 +409,11 @@
           "type": "boolean",
           "label": "Default legal entity",
           "description": "Derived: the oldest legal entity, which hires without a legal entity go to."
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
         }
       }
     },
@@ -727,7 +747,8 @@
       "access": {
         "read": [
           "members",
-          "app"
+          "app",
+          "field:readerApps"
         ],
         "write": [
           "role:hr",
@@ -815,6 +836,11 @@
           "type": "json",
           "label": "Not a holiday here",
           "description": "Holidays of the calendar (by English name) that do not apply at this location, e.g. Corpus Christi in a Saxon municipality that does not keep it."
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
         }
       }
     },
@@ -1390,10 +1416,17 @@
           "max": 366,
           "label": "Leave days a year"
         },
+        "legalEntity": {
+          "type": "ref",
+          "collection": "legalEntities",
+          "onDelete": "nullify",
+          "label": "Legal entity",
+          "description": "Empty: offered for every legal entity; set: only for people of this one, e.g. a Polish full-time week for the sp. z o.o."
+        },
         "isDefault": {
           "type": "boolean",
           "label": "Default",
-          "description": "Proposed when hiring; a hire without a template gets this one. At most one template is the default."
+          "description": "Proposed when hiring; a hire without a template gets this one. At most one default per legal entity, and one for every legal entity; a legal entity’s own comes first."
         }
       }
     },
@@ -4003,6 +4036,28 @@
         }
       }
     },
+    "retentionSettings": {
+      "label": "Retention settings",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "takeSteps": {
+          "type": "boolean",
+          "label": "Take retention steps automatically",
+          "description": "Off (default): HR reduces and deletes former people, reminded every week while a step waits. On: the daily run takes a step 30 days after HR first heard of it, unless proceedings hold the file."
+        }
+      }
+    },
     "importRuns": {
       "label": "Imports",
       "classification": "personal",
@@ -4219,7 +4274,7 @@
   "actions": {
     "hire": {
       "effect": "write",
-      "description": "Hires someone: an employment from startDate and, for someone new, the person. Without legalEntity the location’s, else the default one. Refused when the person already has an employment with that legal entity on these days. Org values become the first org entry, a template (default: the default one) the first working time. A move without a gap keeps the seniority date; probation may be given in months. Returns the employment, the person and fixed-term warnings."
+      "description": "Hires someone: an employment from startDate and, for someone new, the person. Without legalEntity the location’s, else the default one. Refused when the person already has an employment with that legal entity on these days. Org values become the first org entry, a template (default: its legal entity’s) the first working time. A move without a gap keeps the seniority date; probation may be given in months. Returns the employment, the person and fixed-term warnings."
     },
     "updatePerson": {
       "effect": "write",
@@ -4283,7 +4338,7 @@
     },
     "saveTemplate": {
       "effect": "write",
-      "description": "Creates or changes a working-time template: name, kind, hours per weekday and the further weeks of a repeating model, leave days a year, whether it is the default. Templates prefill working time; changing one changes no working time already set."
+      "description": "Creates or changes a working-time template: name, kind, hours per weekday and the further weeks of a repeating model, leave days a year, the legal entity it is for (none: every one), whether it is the default. Templates prefill working time; changing one changes no working time already set."
     },
     "deleteTemplate": {
       "effect": "write",
@@ -4339,7 +4394,7 @@
     },
     "retentionOverview": {
       "effect": "read",
-      "description": "Former people whose data may be reduced or deleted now: the last day worked, from when the record may be reduced to name, employment periods and personnel number (after the legal entity's retention period after the exit year), and from when it may be deleted (10 years after the exit year). HR with the deletion right, for the people they cover."
+      "description": "Former people whose data may be reduced or deleted now: the last day worked, from when the record may be reduced to name, employment periods and personnel number (after the legal entity's retention period after the exit year), from when it may be deleted (10 years after the exit year), and, where HR lets HR Core take the steps, the day it takes the one HR was told of. HR with the deletion right, for the people they cover."
     },
     "reducePerson": {
       "effect": "write",
@@ -4435,11 +4490,11 @@
     },
     "readerApps": {
       "effect": "read",
-      "description": "The apps HR lets read people, employments and teams as themselves (`granted`), those HR lets read pay (`payGranted`), those HR lets ask facts from health data (`healthGranted`), and every app of the workspace with the contracts it asks for, so HR sees which want people or pay. HR of the workspace only."
+      "description": "The apps HR lets read people, employments, teams, legal entities and locations as themselves (`granted`), those HR lets read pay (`payGranted`), those HR lets ask facts from health data (`healthGranted`), and every app of the workspace with the contracts it asks for, so HR sees which want people or pay. HR of the workspace only."
     },
     "saveReaderApps": {
       "effect": "write",
-      "description": "Sets which other apps read people, employments and teams as themselves, e.g. Approvals finding a person’s manager (up to 20). They read only what the contracts share: never sensitive fields or the contract terms. HR of the workspace only."
+      "description": "Sets which other apps read people, employments, teams, legal entities and locations as themselves, e.g. Approvals finding a person’s manager or Leave the country of a legal entity (up to 20). They read only what the contracts share: never sensitive fields or the contract terms. HR of the workspace only."
     },
     "savePayApps": {
       "effect": "write",
@@ -4652,6 +4707,10 @@
     "saveAccessSettings": {
       "effect": "write",
       "description": "Sets how many days after the last working day a person’s Openbase access ends, 0 to 30; moves the ends already handed over. HR of the whole company."
+    },
+    "saveRetentionSettings": {
+      "effect": "write",
+      "description": "Sets whether HR Core reduces and deletes former people itself. Off (default): HR takes each step, reminded every week while one waits. On: the daily run takes a step 30 days after HR first heard of it, unless proceedings hold the file; a kept document still stops a deletion. Only HR of the whole company; every change is in the history."
     },
     "confirmAccessEnds": {
       "effect": "write",
@@ -4922,7 +4981,7 @@
     },
     {
       "id": "R12",
-      "text": "An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out. HR can later give such an account a mail address, which the person confirms with a mailed code on their phone; it becomes the work email.",
+      "text": "An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once they sign in, HR Core links the account, with their personal details and waiting changes, and sends the teams. It needs a workspace admin to let HR Core manage members (Admin → Team); until then HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out. HR can later give such an account a mail address, which the person confirms with a mailed code on their phone; it becomes the work email.",
       "enforcedBy": [
         "employees.unique(account)",
         "hire",
@@ -5102,7 +5161,7 @@
     },
     {
       "id": "R32",
-      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes it from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity art. 29 § 3 KP with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks, or the reader may not read, is named missing, never guessed. A change of these terms after the start owes the statement of the change by the day it takes effect (§ 3 NachwG, art. 29 § 3² KP), not the agreement’s own pay scale or a correction; someone employed before August 2022 who asks gets it within seven days (§ 5 NachwG). Nothing owed closes by itself: HR marks it given in Openbase or, per change or up to a date, outside it, and who did so is kept.",
+      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes it from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity art. 29 § 3 KP with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks or the reader may not read is named missing. A change of these terms after the start owes the statement of the change by the day it takes effect (§ 3 NachwG, art. 29 § 3² KP), not the agreement’s own pay scale or a correction; someone employed before August 2022 who asks gets items 1–10 within seven days, the rest within a month (§ 5 NachwG). Nothing owed closes by itself: HR marks it given in Openbase or, per change or up to a date, outside it, and who did so is kept.",
       "enforcedBy": [
         "hire",
         "updateEmployment",
@@ -5180,7 +5239,7 @@
     },
     {
       "id": "R39",
-      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first. A person employed in Poland keeps the whole file 10 years after the end of the exit year, 50 for an employment begun before 1999 or 1999–2018 without the ZUS OSW and RIA reports (PL32), and through the month after it, in which the former employee may collect the file (art. 94⁷ § 1 KP): neither reduced, deleted nor losing documents before 1 February after that. Apps that keep copies about a person hear it and erase their own: employee@1 raises reduced once the small record is made, and erased when HR deletes the person for good or removes a hire entered by mistake. Everything else goes at once; the record keeps only the name until the next daily run deletes it, so those apps can still read whom the event names.",
+      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR reduces a former person to name, employment periods and personnel number, and ten years after the exit year deletes them, never earlier, each step confirmed by HR (Art. 5 (1) e, Art. 17 GDPR). HR with the deletion right hears when a step falls due, in one notice, and every Monday while any waits. Only HR of the whole company may let HR Core take the steps (off by default): then the daily run takes one 30 days after HR first heard of it. Proceedings holding the file and kept documents stop it. A person employed in Poland keeps the whole file 10 years after the exit year, 50 for an employment begun before 1999 or 1999–2018 without ZUS OSW and RIA (PL32), and through the month after it (art. 94⁷ § 1 KP). Apps keeping copies hear employee@1 reduced and erased and erase theirs; the record keeps only the name until the next daily run deletes it.",
       "enforcedBy": [
         "retentionOverview",
         "reducePerson",
@@ -5188,7 +5247,10 @@
         "legalEntities.retentionYears",
         "employments.zusReported",
         "removeHire",
-        "employees.lifecycle"
+        "employees.lifecycle",
+        "employees.retentionStep",
+        "saveRetentionSettings",
+        "retentionSettings.takeSteps"
       ]
     },
     {
@@ -5264,11 +5326,12 @@
     },
     {
       "id": "R48",
-      "text": "At most one working-time template is the default, and a hire without a template gets it. The org chart names a relationship other than employee, such as managing director.",
+      "text": "At most one working-time template is the default for every legal entity, and one per legal entity among its own templates; a hire without a template gets its legal entity’s default, else the one for every legal entity, and HR picks among the templates of that legal entity and those for all. The org chart names a relationship other than employee, such as managing director.",
       "enforcedBy": [
         "saveTemplate",
         "hire",
-        "directory.relationship"
+        "directory.relationship",
+        "workingTimeTemplates.legalEntity"
       ]
     },
     {
@@ -5497,13 +5560,15 @@
     },
     {
       "id": "R75",
-      "text": "Only HR of the workspace lets other apps read people, employments and teams as themselves; HR Core names those apps on every such record, and they read only what the contracts share, never sensitive fields or the contract terms.",
+      "text": "Only HR of the workspace lets other apps read people, employments, teams, legal entities and locations as themselves; HR Core names those apps on every such record, so an app reading an employment in a trigger or schedule also reads the country of its legal entity and location. They read only what the contracts share, never sensitive fields or the contract terms.",
       "enforcedBy": [
         "saveReaderApps",
         "readerApps",
         "employees.readerApps",
         "employments.readerApps",
-        "teams.readerApps"
+        "teams.readerApps",
+        "legalEntities.readerApps",
+        "locations.readerApps"
       ]
     },
     {
@@ -8764,6 +8829,17 @@
         "markStatementsGivenOutside",
         "markStatementGiven",
         "termChangeList"
+      ]
+    },
+    {
+      "id": "S286",
+      "rule": "R39",
+      "given": "Two people who left in 2026, past the retention period in 2030, and a third with a kept document",
+      "when": "the daily run passes their due day, every Monday after, and HR then lets HR Core take the steps",
+      "then": "HR hears once on the due day and every Monday while the steps wait, and nothing goes; only once HR switched it on are they reduced, 30 days after HR first heard, later deleted, and HR hears that the kept document stopped the deletion",
+      "covers": [
+        "saveRetentionSettings",
+        "retentionOverview"
       ]
     }
   ],

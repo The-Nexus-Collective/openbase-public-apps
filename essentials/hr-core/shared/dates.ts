@@ -70,3 +70,12 @@ export function inEffect<T extends { validFrom: string; validTo?: string | null 
   }
   return best
 }
+
+/** A date as people of a language read it in a notice (OPEN-229); formatted in UTC, so no time zone moves the day. */
+export function dateIn(lang: string, date: string): string {
+  try {
+    return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+  } catch {
+    return date
+  }
+}

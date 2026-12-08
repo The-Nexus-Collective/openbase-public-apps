@@ -137,6 +137,8 @@ export const employmentContract: ContractDefinition = {
     // Added for Poland's work certificate (OP19, OPEN-200): how the employment ends and the provision named, read like exitType.
     exitMode: { type: 'enum', values: [...PL_EXIT_MODES] },
     exitLegalBasis: { type: 'string' },
+    // Added for Offboarding's notice anchor (OPEN-233): the day the notice was received, read like exitType.
+    noticeReceivedOn: { type: 'date' },
     // Added for the PL packs (OP2, OPEN-200): indefinite, fixed-term or Poland's trial contract; read like the contract terms.
     contractKind: { type: 'enum', values: [...CONTRACT_KINDS] },
     probationOutcome: { type: 'enum', values: [...PROBATION_OUTCOMES] },

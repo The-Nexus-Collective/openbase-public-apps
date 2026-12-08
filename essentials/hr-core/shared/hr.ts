@@ -102,6 +102,20 @@ export function daysPerWeekOf(h: Partial<Record<WeekdayField, number | null>>): 
 }
 
 /** Phone numbers as people type them, in international format: a leading +, then digits with spaces, dashes, dots or brackets. */
+/** A made-up work phone in the format of a country, shown as an example in empty fields (OPEN-229); none for a country not listed. */
+const PHONE_EXAMPLES: Record<string, string> = {
+  DE: '+49 30 1234567',
+  PL: '+48 12 345 67 89',
+  NO: '+47 22 12 34 56',
+  AT: '+43 1 2345678',
+  CH: '+41 44 123 45 67',
+  NL: '+31 20 123 4567',
+  FR: '+33 1 23 45 67 89',
+  GB: '+44 20 7946 0000',
+  US: '+1 202 555 0123',
+}
+export const phoneExample = (country: string | null | undefined): string | undefined => PHONE_EXAMPLES[(country ?? '').toUpperCase()]
+
 export const PHONE = /^\+[1-9][0-9 ()./-]{5,24}$/
 
 /** ISO 4217 currency codes: three capital letters. */
@@ -183,6 +197,18 @@ export function weeklyHours(h: WeekHours): number {
 
 /** The weekday field of a date's hours: Monday first. */
 /** A working-time model repeats over at most this many weeks, e.g. a shift pattern of early, late and night weeks. */
+type TemplateLike = { isDefault?: boolean | null; legalEntity?: string | null }
+
+/** The working-time templates offered for a legal entity: its own, and those for every legal entity. */
+export function templatesFor<T extends TemplateLike>(all: readonly T[], legalEntity: string | null | undefined): T[] {
+  return all.filter((t) => !t.legalEntity || t.legalEntity === legalEntity)
+}
+
+/** The template a hire into a legal entity gets by default (OPEN-229): the legal entity's own default, else the one for every legal entity. */
+export function defaultTemplate<T extends TemplateLike>(all: readonly T[], legalEntity: string | null | undefined): T | null {
+  return all.find((t) => t.isDefault && t.legalEntity && t.legalEntity === legalEntity) ?? all.find((t) => t.isDefault && !t.legalEntity) ?? null
+}
+
 export const MAX_WEEKS = 8
 
 /** Weeks 2 and on of a repeating model as actions take them: by week number, e.g. `{ "2": { hoursMon: 4, … } }`. */

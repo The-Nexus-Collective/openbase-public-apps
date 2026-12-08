@@ -1,11 +1,11 @@
 import { inEffect } from '../shared/dates'
 import { dueReminders, fixedTermExit, probationOutcome, type ReminderKind } from '../shared/exits'
 import { employeeSteps, employeeTarget, isGone, employmentSteps, employmentTarget, managerChains, type EmployeeState, type EmploymentState } from '../shared/hr'
-import { addDays } from '../shared/dates'
+import { addDays, dateIn } from '../shared/dates'
 import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
 import { hrOfDocument, readersOf, writeAccess } from './documents'
 import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
-import { conflict, covers, listAll, nextPersonnelNumber, patchAll, placeOf, type Check, type Ctx, type Patch, type Rec } from './model'
+import { conflict, covers, listAll, nextPersonnelNumber, patchAll, placeOf, readerGrant, type Check, type Ctx, type Patch, type Rec } from './model'
 import { sendWorkspaceTeams } from './workspace-teams'
 import { sendWorkspaceGroups } from './workspace-groups'
 import { dayOf, personDaysOf, type Days } from './zones'
@@ -231,10 +231,20 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
   for (const t of await listAll(ctx, 'teams')) {
     if (!same(readers, [...(t.readerApps ?? [])].sort())) patches.push({ collection: 'teams', id: t.id, version: t.version, patch: { readerApps: readers } })
   }
+  // Apps reading an employment as themselves follow its legal entity and location (legal-entity@1, location@1) for the country and the day.
+  for (const l of entities.values()) {
+    if (!same(readers, [...(l.readerApps ?? [])].sort())) patches.push({ collection: 'legalEntities', id: l.id, version: l.version, patch: { readerApps: readers } })
+  }
+  for (const l of await listAll(ctx, 'locations')) {
+    if (!same(readers, [...(l.readerApps ?? [])].sort())) patches.push({ collection: 'locations', id: l.id, version: l.version, patch: { readerApps: readers } })
+  }
   await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['readerApps'] } : undefined)
   for (const d of details) {
     const next = privateOf(d.employee)
-    if (!same(next, [...(d.privateHr ?? [])].sort())) await ctx.db.collection('personalDetails').update(d.id, { privateHr: next })
+    // OPEN-223: details of a person whose account was linked before writeAccount existed name the account too.
+    const person = accounts.get(d.employee) ?? null
+    const patch = { ...(same(next, [...(d.privateHr ?? [])].sort()) ? {} : { privateHr: next }), ...((d.person ?? null) !== person ? { person } : {}) }
+    if (Object.keys(patch).length) await ctx.db.collection('personalDetails').update(d.id, patch as Partial<Rec<'personalDetails'>>)
   }
   for (const c of changes) {
     const next = c.kind === 'name' ? teamOf(c.employee) : privateOf(c.employee)
@@ -439,12 +449,12 @@ export async function sendReminders(ctx: Ctx, days: Days): Promise<number> {
     const to = [...new Set([...hr, ...(e.teamHr ?? []), ...(manager?.account ? [manager.account] : [])])].filter((id) => id !== person.account)
     if (!to.length) continue
     const name = person.displayName?.trim() || `${person.firstName} ${person.lastName}`
-    const text = REMINDER_TEXT[kind]
+    const text = (lang: 'en' | 'de' | 'pl' | 'nb') => REMINDER_TEXT[kind][lang](name, dateIn(lang, date))
     await ctx.notify({
       to,
       record: { collection: 'employments', id: e.id },
-      title: text.en(name, date),
-      translations: { de: { title: text.de(name, date) }, pl: { title: text.pl(name, date) }, nb: { title: text.nb(name, date) } },
+      title: text('en'),
+      translations: { de: { title: text('de') }, pl: { title: text('pl') }, nb: { title: text('nb') } },
       path: `/people/${e.employee}`,
       key,
       group: `employment:${e.id}`,
@@ -509,8 +519,8 @@ export async function sendPermitReminders(ctx: Ctx, days: Days): Promise<number>
     await ctx.notify({
       to,
       record: { collection: 'personalDetails', id: d.id },
-      title: PERMIT_TEXT.en(name, date),
-      translations: { de: { title: PERMIT_TEXT.de(name, date) }, pl: { title: PERMIT_TEXT.pl(name, date) }, nb: { title: PERMIT_TEXT.nb(name, date) } },
+      title: PERMIT_TEXT.en(name, dateIn('en', date)),
+      translations: { de: { title: PERMIT_TEXT.de(name, dateIn('de', date)) }, pl: { title: PERMIT_TEXT.pl(name, dateIn('pl', date)) }, nb: { title: PERMIT_TEXT.nb(name, dateIn('nb', date)) } },
       path: `/people/${d.employee}`,
       key: `work-permit-3m:${d.id}:${date}`,
       group: `person:${d.employee}`,
@@ -578,34 +588,8 @@ export function coveredTeams(teams: readonly { id: string; parent?: string | nul
   return out
 }
 
-/**
- * The apps HR lets read people, employments and teams as themselves, sorted,
- * and the grant at the version they were read: whoever writes them onto
- * records checks it in the same atomic call, so a list read before HR took
- * an app away is never written after.
- */
-export type ReaderGrant = { apps: string[]; check: Check | null }
-
-export async function readerGrant(ctx: Ctx): Promise<ReaderGrant> {
-  const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
-  return { apps: [...(grant?.apps ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null }
-}
+export { readerGrant, insertGranted, type ReaderGrant } from './model'
 
 export async function grantedApps(ctx: Ctx): Promise<string[]> {
   return (await readerGrant(ctx)).apps
-}
-
-/** Adds a team that names the apps HR lets read it, as the grant stands when the team is written. */
-export async function insertTeam(ctx: Ctx, data: Record<string, unknown> & { name: string }): Promise<Rec<'teams'>> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const grant = await readerGrant(ctx)
-    try {
-      const { results } = await ctx.db.atomic({ checks: grant.check ? [grant.check] : [], operations: [{ op: 'insert', collection: 'teams', data: { ...data, readerApps: grant.apps } }] })
-      return results[0] as unknown as Rec<'teams'>
-    } catch (err) {
-      const now = await readerGrant(ctx)
-      if (now.check?.expectedVersion === grant.check?.expectedVersion) throw err
-    }
-  }
-  throw conflict('HR changed which apps read people while the team was added; try again')
 }

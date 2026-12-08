@@ -3,7 +3,7 @@ import { useAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, Disclosure, Form, PersonSelect, Select, Stack, Switch, Text, TextField, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays, addMonths } from '../../shared/dates'
-import { RELATIONSHIPS, WORK_MODES, type WorkMode } from '../../shared/hr'
+import { RELATIONSHIPS, WORK_MODES, defaultTemplate, phoneExample, templatesFor, type WorkMode } from '../../shared/hr'
 import { attempt, useChoices, useCompanyDay } from '../hr'
 import { JobTitleField } from './fields'
 import { useT, type Language } from '../i18n'
@@ -50,15 +50,23 @@ export function HireDialog({ open, onClose, onHired, employee }: Props) {
   const choices = useChoices()
   const [form, setForm] = useState(EMPTY)
   const [withReason, setWithReason] = useState(false)
+  // Until HR picks a working time, it follows the legal entity: a Polish hire gets the Polish default (OPEN-229).
+  const [templatePicked, setTemplatePicked] = useState(false)
   useEffect(() => {
     if (!open) return
-    setForm({ ...EMPTY, startDate: today, template: choices.templates.find((x) => x.isDefault)?.id ?? '' })
+    setForm({ ...EMPTY, startDate: today })
+    setTemplatePicked(false)
     setWithReason(false)
     setInvite(true)
     setInviteLanguage(lang)
     // Filled when the dialog opens, not on every live update of the templates.
   }, [open])
   const entity = choices.hireEntities.find((e) => e.id === form.legalEntity) ?? choices.hireEntities[0]
+  const templates = templatesFor(choices.templates, entity?.id)
+  useEffect(() => {
+    if (!open || templatePicked) return
+    setForm((f) => ({ ...f, template: defaultTemplate(choices.templates, entity?.id)?.id ?? '' }))
+  }, [open, templatePicked, entity?.id, choices.templates.length])
   const numbered = Boolean(entity?.nextPersonnelNumber)
   // An HR team covering only some locations hires at those, unless it covers the chosen legal entity as a whole.
   const limits = choices.hrLimits
@@ -130,7 +138,7 @@ export function HireDialog({ open, onClose, onHired, employee }: Props) {
               <TextField label={t('firstName')} value={form.firstName} onChange={set('firstName')} required autoFocus />
               <TextField label={t('lastName')} value={form.lastName} onChange={set('lastName')} required />
               <TextField label={t('workEmail')} type="email" value={form.workEmail} onChange={set('workEmail')} />
-              <TextField label={t('workPhone')} value={form.workPhone} placeholder="+49 30 1234567" onChange={set('workPhone')} />
+              <TextField label={t('workPhone')} value={form.workPhone} placeholder={phoneExample(entity?.country)} onChange={set('workPhone')} />
               <PersonSelect app={app} label={t('account')} value={form.account || null} placeholder={t('accountPlaceholder')} onChange={set('account')} />
               {canInvite ? (
                 <>
@@ -152,7 +160,16 @@ export function HireDialog({ open, onClose, onHired, employee }: Props) {
           {choices.entities.length > 1 ? (
             <Select label={t('legalEntity')} value={form.legalEntity} placeholder={choices.hireEntities[0]?.name} options={choices.hireEntities.map((e) => ({ value: e.id, label: e.name }))} onChange={set('legalEntity')} />
           ) : null}
-          <Select label={t('workingTime')} value={form.template} placeholder={choices.templates.length ? t('choose') : t('noTemplatesYet')} options={choices.templateOptions} onChange={set('template')} />
+          <Select
+            label={t('workingTime')}
+            value={form.template}
+            placeholder={templates.length ? t('choose') : t('noTemplatesYet')}
+            options={templates.map((x) => ({ value: x.id, label: x.name }))}
+            onChange={(v) => {
+              setTemplatePicked(true)
+              set('template')(v)
+            }}
+          />
           <Disclosure title={t('moreDetails')}>
             <Stack gap="md">
               <TextField label={t('personnelNumber')} value={form.personnelNumber} placeholder={numbered ? t('personnelNumberAuto') : undefined} onChange={set('personnelNumber')} />

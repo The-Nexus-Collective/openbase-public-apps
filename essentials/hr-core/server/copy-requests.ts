@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { addDays } from '../shared/dates'
+import { addDays, dateIn } from '../shared/dates'
 import { COPY_DAYS, COPY_FORMS, FILE_PARTS, copyRequestNotice, type CopyForm } from '../shared/documents'
 import { fileHasParts } from './documents'
 import { conflict, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, trimmed, type Ctx, type Rec } from './model'
@@ -126,8 +126,8 @@ export async function sendCopyRequestReminders(ctx: Ctx, dayOf: PersonDay): Prom
     await ctx.notify({
       to,
       record: { collection: 'copyRequests', id: r.id },
-      title: TEXT[kind].en(name, r.dueOn),
-      translations: { de: { title: TEXT[kind].de(name, r.dueOn) }, pl: { title: TEXT[kind].pl(name, r.dueOn) }, nb: { title: TEXT[kind].nb(name, r.dueOn) } },
+      title: TEXT[kind].en(name, dateIn('en', r.dueOn)),
+      translations: { de: { title: TEXT[kind].de(name, dateIn('de', r.dueOn)) }, pl: { title: TEXT[kind].pl(name, dateIn('pl', r.dueOn)) }, nb: { title: TEXT[kind].nb(name, dateIn('nb', r.dueOn)) } },
       path: `/people/${person.id}`,
       key: `copy-request:${r.id}:${kind}:${r.dueOn}`,
       group: `person:${person.id}`,

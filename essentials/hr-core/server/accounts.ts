@@ -2,7 +2,7 @@ import { OpenBaseError, f, type MemberInviteResult } from '@openbase/app-sdk'
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { isGone } from '../shared/hr'
-import { conflict, forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, writeAccount, type Ctx, type Rec } from './model'
 import { accountStatusOf } from '../shared/accounts'
 import { sendWorkspaceGroups } from './workspace-groups'
 import { sendWorkspaceTeams } from './workspace-teams'
@@ -159,7 +159,7 @@ export const turnIntoEmployee = defineAction(
       const [holder] = await ctx.db.collection('employees').list({ where: { account: result.person }, limit: 1 })
       if (holder && holder.id !== person.id) throw conflict('The guest is a member now, but their account already belongs to another person in HR Core: unlink it there and link it on this person by hand')
     }
-    if (result.status === 'changed') await ctx.db.collection('employees').update(person.id, { account: result.person, accountInvite: null, accountGuest: null })
+    if (result.status === 'changed') await writeAccount(ctx, person.id, { account: result.person, accountInvite: null, accountGuest: null })
     else if (result.status === 'confirming') await ctx.db.collection('employees').update(person.id, { accountGuest: result.person })
     if (result.status === 'changed') {
       await sendWorkspaceTeams(ctx)
@@ -272,7 +272,7 @@ export const accountJoined = defineTrigger(
       await ctx.db.collection('employees').update(person.id, { accountInvite: null })
       return
     }
-    await ctx.db.collection('employees').update(person.id, { account: event.member, accountInvite: null, accountGuest: null })
+    await writeAccount(ctx, person.id, { account: event.member, accountInvite: null, accountGuest: null })
     await sendWorkspaceTeams(ctx)
     await sendWorkspaceGroups(ctx)
   },

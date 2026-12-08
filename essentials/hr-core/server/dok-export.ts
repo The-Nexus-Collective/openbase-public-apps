@@ -3,6 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { COUNTRIES_WITH_PARTS, FILE_PARTS, type SystemCategory } from '../shared/documents'
 import { dokXml, kindOf } from '../shared/dok'
+import { employerName } from '../shared/statement'
 import { fileHasParts, hrFor } from './documents'
 import { conflict, forbidden, hrOfPerson, listAll, notFound, requireAnyHr, type Ctx } from './model'
 import { personDay } from './zones'
@@ -57,7 +58,7 @@ export const dokExport = defineAction(
     const categories = new Map((await listAll(ctx, 'documentCategories')).map((c) => [c.id, c]))
     const docs = (await listAll(ctx, 'personnelDocuments', { employee: person.id })).filter((d) => wanted.has(d.part ?? 'records')).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
     const exportedOn = await personDay(ctx, person.id)
-    const employer = [polish.entity.name, polish.entity.legalForm].filter(Boolean).join(' ')
+    const employer = employerName(polish.entity.name, polish.entity.legalForm)
     const file = polish.employment.personnelNumber?.trim() || person.id
     const employee = { firstName: person.firstName, lastName: person.lastName, pesel, idDocument: pesel ? null : { type: idType!, number: idNumber! } }
     const out: { document: string; title: string; kind: string; file: unknown; name: string; xml: string }[] = []

@@ -268,6 +268,54 @@ export async function optional<K extends keyof Collections & string>(ctx: Ctx, n
 const DEFAULT_ENTITY: Record<string, string> = { de: 'Unternehmen', pl: 'Firma', nb: 'Selskap' }
 
 /**
+ * Links an account to a person, or takes it off, with everything that names
+ * the account for the person's own reads: their personal details and their
+ * changes still waiting (OPEN-223). Every path that links an account (an
+ * invite they accepted, a guest turned into the person, phone access, HR's
+ * edit) writes it here, so none forgets one.
+ */
+export async function writeAccount(ctx: Ctx, employee: string, patch: Record<string, unknown> & { account: string | null }): Promise<Rec<'employees'>> {
+  const updated = await ctx.db.collection('employees').update(employee, patch as Partial<Rec<'employees'>>)
+  const [details] = await ctx.db.collection('personalDetails').list({ where: { employee }, limit: 1 })
+  if (details && (details.person ?? null) !== patch.account) await ctx.db.collection('personalDetails').update(details.id, { person: patch.account } as Partial<Rec<'personalDetails'>>)
+  for (const c of await listAll(ctx, 'personalChanges', { employee })) {
+    if (!c.applied && (c.person ?? null) !== patch.account) await ctx.db.collection('personalChanges').update(c.id, { person: patch.account } as Partial<Rec<'personalChanges'>>)
+  }
+  return updated
+}
+
+/**
+ * The apps HR lets read people, employments, teams, legal entities and
+ * locations as themselves, sorted, and the grant at the version they were
+ * read: whoever writes them onto records checks it in the same atomic call,
+ * so a list read before HR took an app away is never written after.
+ */
+export type ReaderGrant = { apps: string[]; check: Check | null }
+
+export async function readerGrant(ctx: Ctx): Promise<ReaderGrant> {
+  const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
+  return { apps: [...(grant?.apps ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null }
+}
+
+/** The collections apps read as themselves once HR names them, besides people and employments, which their own writes name. */
+export type Granted = 'teams' | 'legalEntities' | 'locations'
+
+/** Adds a team, legal entity or location that names the apps HR lets read it, as the grant stands when it is written. */
+export async function insertGranted<K extends Granted>(ctx: Ctx, collection: K, data: Record<string, unknown> & { name: string }): Promise<Rec<K>> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const grant = await readerGrant(ctx)
+    try {
+      const { results } = await ctx.db.atomic({ checks: grant.check ? [grant.check] : [], operations: [{ op: 'insert', collection, data: { ...data, readerApps: grant.apps } }] })
+      return results[0] as unknown as Rec<K>
+    } catch (err) {
+      const now = await readerGrant(ctx)
+      if (now.check?.expectedVersion === grant.check?.expectedVersion) throw err
+    }
+  }
+  throw conflict('HR changed which apps read people while this was added; try again')
+}
+
+/**
  * The legal entity new employments belong to when none is named: the oldest
  * one, or a new one when the workspace has none yet, named in the language of
  * the person hiring and in the country of the workspace's calendar.
@@ -279,7 +327,7 @@ export async function defaultLegalEntity(ctx: Ctx): Promise<Rec<'legalEntities'>
   const person = ctx.user.id === APP_ACTOR_ID ? null : await ctx.people.get(ctx.user.id).catch(() => null)
   const name = DEFAULT_ENTITY[person?.locale ?? ''] ?? 'Company'
   const country = settings && /^[A-Z]{2}$/.test(settings.country) ? settings.country : 'DE'
-  return ctx.db.collection('legalEntities').insert({ name, country })
+  return insertGranted(ctx, 'legalEntities', { name, country })
 }
 
 /** `undefined` keeps a value, `null` clears it: the fields an update changes. */

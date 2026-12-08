@@ -43,8 +43,9 @@ const teamHr = () => f.people({ label: 'HR of this person', description: 'Member
 const privateHr = () => f.people({ label: 'HR with personal details', description: 'Members of the HR teams covering this person that have the personal-details right; kept by HR Core.' })
 
 /**
- * Other apps of the workspace that read people, employments and teams as
- * themselves, e.g. Approvals finding a person's manager. HR of the workspace
+ * Other apps of the workspace that read people, employments, teams, legal
+ * entities and locations as themselves, e.g. Approvals finding a person's
+ * manager, or Leave the country of a legal entity. HR of the workspace
  * names them once (`readerGrants`); HR Core copies the list onto every record.
  * Such an app reads only what the contracts share: never sensitive fields,
  * never fields narrowed by field access such as the contract terms.
@@ -88,6 +89,8 @@ export const employees = defineCollection({
     managers: f.people({ label: 'Managers', description: 'Accounts of everyone above the person in the reporting lines of their running employments; kept by HR Core.' }),
     reducedOn: f.date({ label: 'Reduced on', description: 'When the record of a former person was reduced to name, employment periods and personnel number.' }),
     erasedOn: f.date({ label: 'Erased on', description: 'The day HR deleted the person for good; the record keeps only the name until the next daily run deletes it, so apps that keep copies hear employee@1 erased.' }),
+    retentionStep: f.enum(['reduce', 'delete'], { label: 'Next retention step', description: 'Kept by HR Core: the step of a former person HR was told of (reduce to the small record, or delete); HR takes it, or the daily run 30 days later when the retention settings say so.' }),
+    retentionNoticeOn: f.date({ label: 'Retention step told on', description: 'Kept by HR Core: when HR was told of the next retention step.' }),
     hiddenInOrgChart: f.boolean({ label: 'Hidden in the org chart', description: 'e.g. a supervisory board member or an external adviser; their reports show under their manager.' }),
     teamHr: teamHr(),
     readerApps: readerApps(),
@@ -112,7 +115,7 @@ export const employees = defineCollection({
 export const legalEntities = defineCollection({
   label: 'Legal entities',
   classification: 'internal',
-  access: { read: ['members', 'app'], write: [...HR] },
+  access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
   fields: {
     name: f.string({ required: true, maxLength: 200, search: true, label: 'Name' }),
     country: f.string({ maxLength: 2, label: 'Country', description: 'ISO code, e.g. DE.' }),
@@ -146,6 +149,7 @@ export const legalEntities = defineCollection({
     // Kept by HR Core from its locations (shared/zones.ts), never entered: other apps read the day of the company from it (legal-entity@1).
     timeZone: f.string({ maxLength: 60, label: 'Time zone', description: 'Derived: the time zone of its main location (the oldest of its locations with one), else that of the default legal entity.' }),
     isDefault: f.boolean({ label: 'Default legal entity', description: 'Derived: the oldest legal entity, which hires without a legal entity go to.' }),
+    readerApps: readerApps(),
   },
 })
 
@@ -197,7 +201,7 @@ export const teams = defineCollection({
 export const locations = defineCollection({
   label: 'Locations',
   classification: 'internal',
-  access: { read: ['members', 'app'], write: [...HR] },
+  access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
   fields: {
     name: f.string({ required: true, maxLength: 200, search: true, label: 'Name' }),
     street: f.string({ maxLength: 200, label: 'Street', description: 'Street and number.' }),
@@ -212,6 +216,7 @@ export const locations = defineCollection({
     latitude: f.number({ min: -90, max: 90, label: 'Latitude', description: 'Of the entrance, e.g. 48.1374; for apps that check where people clock in.' }),
     longitude: f.number({ min: -180, max: 180, label: 'Longitude', description: 'e.g. 11.5755.' }),
     holidayExceptions: f.json<string[]>({ label: 'Not a holiday here', description: 'Holidays of the calendar (by English name) that do not apply at this location, e.g. Corpus Christi in a Saxon municipality that does not keep it.' }),
+    readerApps: readerApps(),
   },
 })
 
@@ -331,7 +336,8 @@ export const workingTimeTemplates = defineCollection({
     hoursSun: hours('Sunday'),
     weeks: f.number({ min: 1, max: 8, integer: true, label: 'Weeks', description: 'How many weeks the model repeats over, e.g. 2 for an early and a late week; week 1 is the weekday fields, the others are templateWeeks.' }),
     leaveEntitlement: f.number({ min: 0, max: 366, label: 'Leave days a year' }),
-    isDefault: f.boolean({ label: 'Default', description: 'Proposed when hiring; a hire without a template gets this one. At most one template is the default.' }),
+    legalEntity: f.ref('legalEntities', { onDelete: 'nullify', label: 'Legal entity', description: 'Empty: offered for every legal entity; set: only for people of this one, e.g. a Polish full-time week for the sp. z o.o.' }),
+    isDefault: f.boolean({ label: 'Default', description: 'Proposed when hiring; a hire without a template gets this one. At most one default per legal entity, and one for every legal entity; a legal entity’s own comes first.' }),
   },
 })
 
@@ -1088,6 +1094,16 @@ export const accessSettings = defineCollection({
   },
 })
 
+/** Whether HR Core takes the retention steps itself (OPEN-234): off by default, HR confirms each step; one record, every change in its history. */
+export const retentionSettings = defineCollection({
+  label: 'Retention settings',
+  classification: 'internal',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    takeSteps: f.boolean({ label: 'Take retention steps automatically', description: 'Off (default): HR reduces and deletes former people, reminded every week while a step waits. On: the daily run takes a step 30 days after HR first heard of it, unless proceedings hold the file.' }),
+  },
+})
+
 export const figureSettings = defineCollection({
   label: 'Figure settings',
   classification: 'internal',
@@ -1170,7 +1186,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, ...importCollections() },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],
@@ -1199,6 +1215,7 @@ export default defineApp({
           exitMode: 'exitMode',
           contractKind: 'contractKind',
           exitLegalBasis: 'exitLegalBasis',
+          noticeReceivedOn: 'noticeReceivedOn',
           probationOutcome: 'probationOutcome',
           previous: 'previous',
           team: 'team',

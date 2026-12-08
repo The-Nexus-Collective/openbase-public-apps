@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Form, List, ListItem, Page, PeopleField, Section, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, Form, List, ListItem, Page, PeopleField, Section, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { cleanCheckups, POSTINGS, type Posting } from '../../shared/legal-facts'
 import { PAY_FOR_MANAGERS, type PayForManagers } from '../../shared/pay'
@@ -98,7 +98,7 @@ export function SettingsPage() {
                       ? t('wholeCompany')
                       : [...(team.legalEntities ?? []).map((id) => entityName.get(id)), ...(team.locations ?? []).map((id) => locationName.get(id))].filter(Boolean).join(', ')
                   }
-                  meta={t('peopleCount', { n: (team.people ?? []).length })}
+                  meta={t(pluralKey(lang, 'peopleCount', (team.people ?? []).length), { n: (team.people ?? []).length })}
                   properties={(['exits', 'personalDetails', 'pay', 'deletion', 'imports'] as const).filter((r) => team[r]).map((r) => ({ type: 'tag' as const, label: t(`right_${r}`) }))}
                   onPress={hr ? () => setHrTeam(team) : undefined}
                   menu={hr ? del : undefined}
@@ -517,12 +517,15 @@ function TemplateDialog({ template, onClose }: { template: Rec<'workingTimeTempl
   const [hours, setHours] = useState<Record<string, string>>({})
   const [leave, setLeave] = useState('')
   const [isDefault, setIsDefault] = useState(false)
+  const entities = useCollection(app, 'legalEntities', { orderBy: { field: 'createdAt' }, limit: 500 })
+  const [legalEntity, setLegalEntity] = useState('')
   // Weeks 2 and on of a model that repeats over several weeks, as typed.
   const [more, setMore] = useState<Record<string, string>[]>([])
   useEffect(() => {
     setName(existing?.name ?? '')
     setKind(existing?.kind ?? 'fixed')
     setIsDefault(Boolean(existing?.isDefault))
+    setLegalEntity(existing?.legalEntity ?? '')
     setHours(Object.fromEntries(WEEKDAYS.map((d, i) => [d, String(existing ? (existing[d] ?? 0) : i < 5 ? 8 : 0)])))
     setLeave(existing?.leaveEntitlement === null || existing?.leaveEntitlement === undefined ? (existing ? '' : '30') : String(existing.leaveEntitlement))
     // Filled when another template is opened, not on every live update of the open one.
@@ -545,6 +548,7 @@ function TemplateDialog({ template, onClose }: { template: Rec<'workingTimeTempl
         ...Object.fromEntries(WEEKDAYS.map((d) => [d, number(hours[d])])),
         rotation: Object.fromEntries(more.map((w, i) => [String(i + 2), typed(w)])),
         leaveEntitlement: leave.trim() ? number(leave) : null,
+        legalEntity: legalEntity || null,
         isDefault,
       }),
     )
@@ -595,6 +599,12 @@ function TemplateDialog({ template, onClose }: { template: Rec<'workingTimeTempl
             {weekCount > 1 ? t('perWeekAverage', { h: formatHours(week, locale) }) : t('perWeek', { h: formatHours(week, locale) })}
           </Text>
           <TextField label={t('leaveEntitlement')} type="number" min="0" max="366" value={leave} onChange={setLeave} />
+          {entities.items.length > 1 || legalEntity ? (
+            <>
+              <Text tone="muted">{t('templateEntityHint')}</Text>
+              <Select label={t('legalEntity')} value={legalEntity} options={[{ value: '', label: t('allEntities') }, ...entities.items.map((e) => ({ value: e.id, label: e.name }))]} onChange={setLegalEntity} />
+            </>
+          ) : null}
           <Switch label={t('defaultTemplate')} description={t('defaultTemplateHint')} checked={isDefault} onChange={setIsDefault} />
         </Stack>
       </Form>
@@ -664,7 +674,7 @@ function JobTitleDialog({ jobTitle, onClose }: { jobTitle: Rec<'jobTitles'> | 'n
   )
 }
 
-type Due = { employee: string; name: string; lastDay: string; reduceFrom: string; deleteFrom: string; stage: 'keep' | 'reduce' | 'delete' }
+type Due = { employee: string; name: string; lastDay: string; reduceFrom: string; deleteFrom: string; stage: 'keep' | 'reduce' | 'delete'; plannedOn: string | null }
 
 /** Former people whose retention period has passed, with what HR may do now; every step asks first and cannot be undone. */
 function RetentionSection() {
@@ -672,6 +682,9 @@ function RetentionSection() {
   const due = useReadAction<{ due: Due[] }>(app, 'retentionOverview', {}, { collections: ['employees', 'employments'] })
   const reduce = useAction(app, 'reducePerson')
   const remove = useAction(app, 'deletePerson')
+  const settings = useCollection(app, 'retentionSettings', { limit: 1 })
+  const saveSettings = useAction(app, 'saveRetentionSettings')
+  const takeSteps = Boolean(settings.items[0]?.takeSteps)
   const [asking, setAsking] = useState<{ row: Due; step: 'reduce' | 'delete' } | null>(null)
   const [bulk, setBulk] = useState(false)
   const rows = due.data?.due ?? []
@@ -699,6 +712,7 @@ function RetentionSection() {
         ) : undefined
       }
     >
+      <Switch label={t('retentionAuto')} description={t('retentionAutoHint')} checked={takeSteps} onChange={(v) => void attempt(() => saveSettings.run({ takeSteps: v }))} />
       {rows.length ? (
         <List>
           {rows.map((r) => (
@@ -706,7 +720,13 @@ function RetentionSection() {
               key={r.employee}
               icon={r.stage === 'delete' ? 'trash' : 'archive'}
               title={r.name}
-              subtitle={[t('leftOn', { date: formatDate(r.lastDay, locale) }), r.stage === 'delete' ? t('stage_delete', { date: formatDate(r.deleteFrom, locale) }) : t('stage_reduce', { date: formatDate(r.reduceFrom, locale) })].join(' · ')}
+              subtitle={[
+                t('leftOn', { date: formatDate(r.lastDay, locale) }),
+                r.stage === 'delete' ? t('stage_delete', { date: formatDate(r.deleteFrom, locale) }) : t('stage_reduce', { date: formatDate(r.reduceFrom, locale) }),
+                r.plannedOn ? t(r.stage === 'delete' ? 'plannedDelete' : 'plannedReduce', { date: formatDate(r.plannedOn, locale) }) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               menu={[
                 ...(r.stage === 'reduce' ? [{ id: 'reduce', label: t('reduceRecord'), icon: 'archive' }] : []),
                 ...(r.stage === 'delete' ? [{ id: 'delete', label: t('deleteForGood'), icon: 'trash', tone: 'danger' as const }] : []),
@@ -715,6 +735,8 @@ function RetentionSection() {
             />
           ))}
         </List>
+      ) : due.error ? (
+        <Banner tone="danger">{t('loadFailed')}</Banner>
       ) : (
         <Text tone="muted">{t('noneDue')}</Text>
       )}

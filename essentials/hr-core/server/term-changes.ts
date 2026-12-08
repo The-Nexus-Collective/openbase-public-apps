@@ -5,6 +5,7 @@ import { STATEMENT_ITEMS, type StatementItem } from '../shared/statement'
 import { gathers, NACHWG_SINCE, needsChangeStatement, owed, requestDue, termChangeNotice } from '../shared/term-changes'
 import { conflict, forbidden, hrOfPerson, hrScope, invalid, listAll, notFound, teamMembers, type Ctx, type Rec } from './model'
 import { companyHr } from './reminders'
+import { dateIn } from '../shared/dates'
 import type { PersonDay } from './zones'
 import { dayOf } from './zones'
 
@@ -230,8 +231,8 @@ export async function sendTermChangeReminders(ctx: Ctx, dayOf: PersonDay): Promi
     await ctx.notify({
       to,
       record: { collection: 'termChanges', id: r.id },
-      title: text.en(name, r.dueOn),
-      translations: { de: { title: text.de(name, r.dueOn) }, pl: { title: text.pl(name, r.dueOn) }, nb: { title: text.nb(name, r.dueOn) } },
+      title: text.en(name, dateIn('en', r.dueOn)),
+      translations: { de: { title: text.de(name, dateIn('de', r.dueOn)) }, pl: { title: text.pl(name, dateIn('pl', r.dueOn)) }, nb: { title: text.nb(name, dateIn('nb', r.dueOn)) } },
       path: `/people/${person.id}`,
       key: `term-change:${r.id}:${when}:${r.dueOn}`,
       group: `person:${person.id}`,

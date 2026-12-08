@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { textFor } from '../src/i18n'
 import { statementHtml, statementSections, type Statement } from '../src/statement'
 import { addDays, addMonths } from '../shared/dates'
-import { plNoticeOf } from '../shared/statement'
+import { employerName, plNoticeOf } from '../shared/statement'
 import { as, day, hire, hr, people, settle, unique, week } from './helpers'
 
 vi.mock('@openbase/app-sdk/ui', () => ({ useShellContext: () => ({ locale: 'de-DE' }) }))
@@ -65,6 +65,22 @@ describe('statement of the essential terms (NachwG)', () => {
     expect(html).toContain('Nachweis der wesentlichen Vertragsbedingungen')
     expect(html).toContain('Kreditoren &amp; &lt;Debitoren&gt;')
     expect(html).toContain('Klage binnen drei Wochen')
+    // OPEN-235: a name that carries its legal form already does not get it twice.
+    const named = statementSections({ ...terms, employer: { ...terms.employer, name: 'Lindenhof Demo GmbH', legalForm: 'GmbH' } }, t, 'de-DE')
+    expect(named.find((s) => s.item === 'employer')?.lines[0]).toBe('Lindenhof Demo GmbH')
+  })
+
+  it('[S175] OPEN-235: the employer is named with its legal form once, whether or not HR wrote it into the name', () => {
+    expect(employerName('Lindenhof Demo', 'GmbH')).toBe('Lindenhof Demo GmbH')
+    expect(employerName('Lindenhof Demo GmbH', 'GmbH')).toBe('Lindenhof Demo GmbH')
+    expect(employerName('Lindenhof Demo gmbh', 'GmbH')).toBe('Lindenhof Demo gmbh')
+    expect(employerName('Bursztyn Demo sp. z o.o.', 'sp. z o.o.')).toBe('Bursztyn Demo sp. z o.o.')
+    expect(employerName('Bursztyn Demo sp.z o.o.', 'sp. z o.o.')).toBe('Bursztyn Demo sp.z o.o.')
+    expect(employerName('Bursztyn Demo', 'sp. z o.o.')).toBe('Bursztyn Demo sp. z o.o.')
+    // Only the whole form at the end counts: Prag is no AG.
+    expect(employerName('Werke Prag', 'AG')).toBe('Werke Prag AG')
+    expect(employerName('Acme', null)).toBe('Acme')
+    expect(employerName(null, 'GmbH')).toBe('GmbH')
   })
 
   it('[S176] what the reader may not read stays out and is named missing; only HR of the person writes a statement', async () => {

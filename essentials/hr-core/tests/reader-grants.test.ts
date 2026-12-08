@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import app from '../openbase.app'
 import { patchAll, type Check, type Ctx, type Patch, type Source } from '../server/model'
 import { refreshPayReaders } from '../server/pay'
-import { insertTeam, readerGrant } from '../server/sync'
+import { insertGranted, readerGrant } from '../server/sync'
 
 type Row = Record<string, unknown> & { id: string; version: number }
 type Operation = { op: 'update'; collection: string; id: string; patch: Record<string, unknown>; expectedVersion: number } | { op: 'insert'; collection: string; data: Record<string, unknown> }
@@ -132,7 +133,7 @@ describe('reader apps after a revocation', () => {
     ws.beforeNextWrite(async () => {
       ws.write('readerGrants', 'grant', { apps: [] })
     })
-    const made = await insertTeam(ws.ctx, { name: 'Support' })
+    const made = await insertGranted(ws.ctx, 'teams', { name: 'Support' })
     expect(made.readerApps).toEqual([])
     expect(ws.find('teams', made.id)?.readerApps).toEqual([])
   })
@@ -169,5 +170,68 @@ describe('apps that read pay after a revocation', () => {
     ws.write('readerGrants', 'grant', { payApps: [] })
     await refreshPayReaders(ws.ctx, readers)
     expect(ws.find('payEntries', 'p1')?.payApps).toEqual([])
+  })
+})
+
+type Access = { read: string[]; inherit?: string[] }
+type Collection = { access: Access; fields: Record<string, { type: string; collection?: string }> }
+const collections = app.collections as unknown as Record<string, Collection>
+
+/**
+ * How the platform lets an app read a holder's record as itself (a trigger or
+ * a schedule, no person): only through a `field:` read rule on an apps field
+ * that names it, or through the record it inherits its access from.
+ */
+function readsAsItself(collection: string, record: Record<string, unknown>, appId: string, parents: Record<string, Record<string, unknown>> = {}): boolean {
+  const c = collections[collection]!
+  const own = c.access.read.some((rule) => rule.startsWith('field:') && c.fields[rule.slice(6)]?.type === 'apps' && ((record[rule.slice(6)] as string[] | undefined) ?? []).includes(appId))
+  if (own) return true
+  return (c.access.inherit ?? []).some((field) => {
+    const parent = parents[field]
+    const to = c.fields[field]?.collection
+    return Boolean(parent && to && readsAsItself(to, parent, appId))
+  })
+}
+
+describe('apps reading HR Core’s people formats as themselves (OPEN-224, OPEN-225)', () => {
+  // What Leave, Time, Onboarding and Offboarding read in their triggers and schedules once HR names them.
+  const PEOPLE_FORMATS = ['employee@1', 'employment@1', 'legal-entity@1', 'team@1', 'location@1', 'org-assignment@1', 'working-time@1'] as const
+
+  it('every format of people HR lets apps read can be read by such an app: the record names the apps, or inherits from one that does', () => {
+    for (const format of PEOPLE_FORMATS) {
+      const name = app.contracts!.holds![format]!.collection
+      const c = collections[name]!
+      const own = c.access.read.includes('field:readerApps') && c.fields.readerApps?.type === 'apps'
+      const inherited = (c.access.inherit ?? []).some((field) => {
+        const parent = collections[c.fields[field]?.collection ?? '']
+        return parent?.access.read.includes('field:readerApps') || (parent?.access.inherit ?? []).length
+      })
+      expect(own || inherited, `${format} (${name})`).toBe(true)
+    }
+  })
+
+  it('an app HR named reads the country of a legal entity and a location as itself; one HR did not name reads nothing', () => {
+    const entity = { id: 'l1', name: 'Lindenhof Demo sp. z o.o.', country: 'PL', readerApps: [APP] }
+    const location = { id: 'o1', name: 'Kraków', country: 'PL', legalEntity: 'l1', readerApps: [APP] }
+    expect(readsAsItself('legalEntities', entity, APP)).toBe(true)
+    expect(readsAsItself('locations', location, APP)).toBe(true)
+    expect(readsAsItself('legalEntities', entity, 'another-app')).toBe(false)
+    expect(readsAsItself('legalEntities', { ...entity, readerApps: [] }, APP)).toBe(false)
+    const employment = { id: 'e1', legalEntity: 'l1', readerApps: [APP] }
+    expect(readsAsItself('orgAssignments', { employment: 'e1' }, APP, { employment })).toBe(true)
+  })
+
+  it('a legal entity or location added names the apps of the grant as it stands when written', async () => {
+    const grant = (apps: string[]): Row => ({ id: 'grant', version: 1, apps })
+    const ws = workspace({ readerGrants: [grant([APP])], legalEntities: [], locations: [] })
+    const entity = await insertGranted(ws.ctx, 'legalEntities', { name: 'Lindenhof Demo sp. z o.o.', country: 'PL' })
+    const location = await insertGranted(ws.ctx, 'locations', { name: 'Kraków', country: 'PL', legalEntity: entity.id })
+    expect(ws.find('legalEntities', entity.id)).toMatchObject({ country: 'PL', readerApps: [APP] })
+    expect(ws.find('locations', location.id)?.readerApps).toEqual([APP])
+    ws.beforeNextWrite(async () => {
+      ws.write('readerGrants', 'grant', { apps: [] })
+    })
+    const late = await insertGranted(ws.ctx, 'legalEntities', { name: 'Spät GmbH', country: 'DE' })
+    expect(ws.find('legalEntities', late.id)?.readerApps).toEqual([])
   })
 })

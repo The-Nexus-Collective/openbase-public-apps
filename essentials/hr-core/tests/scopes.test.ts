@@ -53,17 +53,28 @@ describe('HR teams for their own place, and team leads', () => {
     await expect(hr.action('setWorkingTime', { employment: made.id, validFrom: day(10), ...week(5) })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('[S104][S206] HR lets another app read people, employments and teams; the list reaches every record, and taking the app away while upkeep runs leaves it on none', async () => {
+  it('[S104][S206] HR lets another app read people, employments, teams, legal entities and locations; the list reaches every record, and taking the app away while upkeep runs leaves it on none', async () => {
     await expect(member.action('saveReaderApps', { apps: [TEST_APPS.caller.id] })).rejects.toMatchObject({ status: 403 })
     await expect(hr.action('saveReaderApps', { apps: ['0e5a7000-0000-4000-8000-0000000000ff'] })).rejects.toMatchObject({ status: 400 })
     let revoked = false
     try {
+      // OPEN-224/225: a legal entity and a location made before the grant get it too, so an app reading an employment as itself resolves their country.
+      const before = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Spółka sp. z o.o.'), country: 'PL' })
+      const office = await hr.action<{ id: string }>('saveLocation', { name: unique('Kraków'), country: 'PL', legalEntity: before.id })
+      expect((await hr.collection('legalEntities').get(before.id))?.readerApps ?? []).toEqual([])
       await hr.action('saveReaderApps', { apps: [TEST_APPS.caller.id] })
+      await settle()
       const made = await hire({ firstName: 'Ria', lastName: unique('Reader'), startDate: day(-5) })
       const team = await hr.action<{ id: string }>('saveTeam', { name: unique('Gelesen') })
+      const entity = await hr.action<{ id: string; readerApps: string[] }>('saveLegalEntity', { name: unique('Leser GmbH'), country: 'DE' })
+      const site = await hr.action<{ id: string; readerApps: string[] }>('saveLocation', { name: unique('Leipzig'), country: 'DE', legalEntity: entity.id })
+      expect(entity.readerApps).toEqual([TEST_APPS.caller.id])
+      expect(site.readerApps).toEqual([TEST_APPS.caller.id])
       expect((await hr.collection('employees').get(made.employee))?.readerApps).toEqual([TEST_APPS.caller.id])
       expect((await hr.collection('employments').get(made.id))?.readerApps).toEqual([TEST_APPS.caller.id])
       expect((await hr.collection('teams').get(team.id))?.readerApps).toEqual([TEST_APPS.caller.id])
+      expect(await hr.collection('legalEntities').get(before.id)).toMatchObject({ country: 'PL', readerApps: [TEST_APPS.caller.id] })
+      expect((await hr.collection('locations').get(office.id))?.readerApps).toEqual([TEST_APPS.caller.id])
       const listed = await hr.action<{ granted: string[] }>('readerApps', {})
       expect(listed.granted).toEqual([TEST_APPS.caller.id])
       // The hire's upkeep has not settled when HR takes the app away.
@@ -74,7 +85,7 @@ describe('HR teams for their own place, and team leads', () => {
       await hr.action('saveReaderApps', { apps: [] })
       revoked = true
       await settle()
-      for (const [collection, id] of [['employees', made.employee], ['employments', made.id], ['employees', late.employee], ['employments', late.id], ['teams', team.id]] as const) {
+      for (const [collection, id] of [['employees', made.employee], ['employments', made.id], ['employees', late.employee], ['employments', late.id], ['teams', team.id], ['legalEntities', before.id], ['legalEntities', entity.id], ['locations', office.id], ['locations', site.id]] as const) {
         expect((await hr.collection(collection).get(id))?.readerApps ?? []).toEqual([])
       }
     } finally {

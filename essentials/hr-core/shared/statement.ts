@@ -5,6 +5,20 @@ import { contractKindOf } from './exits'
 export const STATEMENT_ITEMS = ['employer', 'employee', 'start', 'fixedTerm', 'place', 'work', 'probation', 'pay', 'workingTime', 'leave', 'collectiveAgreement', 'furtherTerms', 'notice'] as const
 export type StatementItem = (typeof STATEMENT_ITEMS)[number]
 
+/**
+ * The employer as the statement names it: the name with its legal form,
+ * which HR may also have written into the name ("Lindenhof Demo GmbH" with
+ * the form GmbH, "Bursztyn sp. z o.o." with sp. z o.o.); never twice.
+ */
+export function employerName(name: string | null | undefined, legalForm: string | null | undefined): string {
+  const n = (name ?? '').trim()
+  const form = (legalForm ?? '').trim()
+  if (!form) return n
+  if (!n) return form
+  const pattern = form.split(/\s+/).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*')
+  return new RegExp(`(^|\\s)${pattern}$`, 'i').test(n) ? n : `${n} ${form}`
+}
+
 /** Which law the statement follows: § 2 NachwG, or the Polish information on the terms of employment (art. 29 § 3 KP) for a Polish legal entity. */
 export const STATEMENT_FORMS = ['nachwg', 'kp'] as const
 export type StatementForm = (typeof STATEMENT_FORMS)[number]

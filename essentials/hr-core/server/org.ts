@@ -13,7 +13,7 @@ import { listOf, VIEW_LISTS } from '../shared/views'
 const OWN = ['legalEntity', 'location', 'team']
 import { holidayBook } from './holidays'
 import { payGrant } from './pay'
-import { coveredTeams, grantedApps, insertTeam, refreshCoveredTeams, refreshTeamHr } from './sync'
+import { coveredTeams, grantedApps, insertGranted, refreshCoveredTeams, refreshTeamHr } from './sync'
 import { checkCostCenter, conflict, existing, forbidden, invalid, isHr, listAll, notFound, patchOf, requireHr, trimmed, type Ctx, type Rec } from './model'
 import { healthGrant } from './payroll-details'
 import { refreshZones } from './zones'
@@ -93,7 +93,7 @@ export const saveTeam = defineAction(
     }
     const name = trimmed(input.name)
     if (!name) throw invalid('A team needs a name', ['name: required'])
-    const made = await insertTeam(ctx, { name, ...values })
+    const made = await insertGranted(ctx, 'teams', { name, ...values })
     if (made.parent && (await refreshCoveredTeams(ctx))) await refreshTeamHr(ctx)
     return made
   },
@@ -184,7 +184,7 @@ export const saveLocation = defineAction(
     if (!current && !name) throw invalid('A location needs a name', ['name: required'])
     const saved = current
       ? await ctx.db.collection('locations').update(current.id, { ...values, ...(input.name !== undefined ? { name: name! } : {}) })
-      : await ctx.db.collection('locations').insert({ name: name!, ...values })
+      : await insertGranted(ctx, 'locations', { name: name!, ...values })
     if (!current || zone !== undefined || input.legalEntity !== undefined) await refreshZones(ctx)
     if (calendar === 'DE-BY' && current?.holidayCalendar !== 'DE-BY') await addAssumptionDay(ctx, book, saved.id)
     return saved
@@ -303,7 +303,7 @@ export const saveLegalEntity = defineAction(
     }
     const name = trimmed(input.name)
     if (!name) throw invalid('A legal entity needs a name', ['name: required'])
-    const made = await ctx.db.collection('legalEntities').insert({ name, country: country ?? null, ...numbers })
+    const made = await insertGranted(ctx, 'legalEntities', { name, country: country ?? null, ...numbers })
     await refreshZones(ctx)
     return (await ctx.db.collection('legalEntities').get(made.id)) ?? made
   },
@@ -404,7 +404,7 @@ export const readerApps = defineAction(
   app,
   {
     description:
-      'The apps HR lets read people, employments and teams as themselves (`granted`), those HR lets read pay (`payGranted`), those HR lets ask facts from health data (`healthGranted`), and every app of the workspace with the contracts it asks for, so HR sees which want people or pay. HR of the workspace only.',
+      'The apps HR lets read people, employments, teams, legal entities and locations as themselves (`granted`), those HR lets read pay (`payGranted`), those HR lets ask facts from health data (`healthGranted`), and every app of the workspace with the contracts it asks for, so HR sees which want people or pay. HR of the workspace only.',
     effect: 'read',
   },
   async (_input, ctx) => {
@@ -428,7 +428,7 @@ export const saveReaderApps = defineAction(
   app,
   {
     title: 'Let apps read people',
-    description: 'Sets which other apps of the workspace read people, employments and teams as themselves, e.g. Approvals finding a person’s manager (up to 20). They read only what the contracts share: never sensitive fields or the contract terms. HR of the workspace only; every change is in the history.',
+    description: 'Sets which other apps of the workspace read people, employments, teams, legal entities and locations as themselves, e.g. Approvals finding a person’s manager or Leave the country of a legal entity (up to 20). They read only what the contracts share: never sensitive fields or the contract terms. HR of the workspace only; every change is in the history.',
     effect: 'write',
     input: { apps: f.apps({ label: 'Apps' }) },
   },

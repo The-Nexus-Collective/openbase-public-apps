@@ -1,4 +1,4 @@
-import { FORM_ITEMS, type PlNotice, type StatementForm, type StatementItem } from '../shared/statement'
+import { FORM_ITEMS, employerName, type PlNotice, type StatementForm, type StatementItem } from '../shared/statement'
 import type { Recurrence } from '../shared/pay'
 import { formatDate, formatHours, formatMoney } from './hr'
 import type { T } from './i18n'
@@ -54,7 +54,7 @@ export function statementSections(s: Statement, t: T, locale: string): Section[]
   const time = s.workingTime
   const names = weekdays(locale)
   return [
-    { item: 'employer', label: t('st_employer'), lines: [[s.employer.name, s.employer.legalForm].filter(Boolean).join(' '), address(s.employer.address), s.employer.registerNumber ?? ''] },
+    { item: 'employer', label: t('st_employer'), lines: [employerName(s.employer.name, s.employer.legalForm), address(s.employer.address), s.employer.registerNumber ?? ''] },
     { item: 'employee', label: t('st_employee'), lines: [s.employee.name, address(s.employee.address), s.employee.personnelNumber ? t('st_personnelNumber', { number: s.employee.personnelNumber }) : ''] },
     { item: 'start', label: t('st_start'), lines: [date(s.startDate)] },
     { item: 'fixedTerm', label: t('st_fixedTerm'), lines: [s.contractEndDate ? t('st_fixedUntil', { date: date(s.contractEndDate) }) : t('st_permanent')] },

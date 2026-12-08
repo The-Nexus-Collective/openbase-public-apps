@@ -12,10 +12,33 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
       firstName: 'Mia', lastName: unique('Moss'), workEmail: TEST_EMAILS.admin, startDate: day(-10), relationship: 'employee', inviteLanguage: 'de',
     })
     expect(made.invite).toBe('invited')
+    // OPEN-223: details HR enters before the person signs in name nobody yet; the join gives them to the person.
+    await hr.action('savePersonalDetails', { employee: made.employee, privateCity: 'Kraków' })
+    await hr.action('savePersonalDetails', { employee: made.employee, privateCity: 'Gdańsk', validFrom: day(30) })
     await settle()
     const person = await hr.collection('employees').get(made.employee)
     expect(person?.account).toBe(people.admin.id)
     expect(person?.accountInvite ?? null).toBeNull()
+    expect((await hr.collection('personalDetails').list({ where: { employee: made.employee }, limit: 1 }))[0]?.person).toBe(people.admin.id)
+    const waiting = (await hr.collection('personalChanges').list({ where: { employee: made.employee } })).filter((c) => !c.applied)
+    expect(waiting.map((c) => c.person)).toEqual([people.admin.id])
+  })
+
+  it('[S207] OPEN-223: HR linking or unlinking an account by hand moves the person’s details and waiting changes with it', async () => {
+    const made = await hire({ firstName: 'Lena', lastName: unique('Link'), startDate: day(5) })
+    await hr.action('savePersonalDetails', { employee: made.employee, privateCity: 'Leipzig' })
+    await hr.action('updatePerson', { employee: made.employee, lastName: unique('Neu'), validFrom: day(40) })
+    const own = async () => ({
+      details: (await hr.collection('personalDetails').list({ where: { employee: made.employee }, limit: 1 }))[0]?.person ?? null,
+      waiting: (await hr.collection('personalChanges').list({ where: { employee: made.employee } })).filter((c) => !c.applied).map((c) => c.person ?? null),
+    })
+    expect(await own()).toEqual({ details: null, waiting: [null] })
+    await hr.action('updatePerson', { employee: made.employee, account: people.guest.id })
+    expect(await own()).toEqual({ details: people.guest.id, waiting: [people.guest.id] })
+    await hr.action('updatePerson', { employee: made.employee, account: null })
+    expect(await own()).toEqual({ details: null, waiting: [null] })
+    await hr.action('removeHire', { employee: made.employee })
+    await settle()
   })
 
   it('[S208] inviting several people skips those with an account, without a work email or gone, and asks once', async () => {
@@ -99,6 +122,8 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
     expect(turned).toMatchObject({ status: 'changed', code: 'TEST-0000-0001', person: people.guest.id })
     await settle()
     expect(await hr.collection('employees').get(made.employee)).toMatchObject({ account: people.guest.id })
+    // OPEN-223: the details HR entered before the start follow the account.
+    expect((await hr.collection('personalDetails').list({ where: { employee: made.employee }, limit: 1 }))[0]?.person).toBe(people.guest.id)
     expect(await status(hr.action('turnIntoEmployee', { employee: made.employee, code: 'mail' }))).toBe(409)
   })
 })

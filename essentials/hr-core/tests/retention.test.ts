@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import app from '../openbase.app'
 import { employeeContract } from '../contract'
 import { employeeSteps, employeeTarget } from '../shared/hr'
-import { polishFileYears, retentionOf } from '../shared/retention'
-import { dropErased } from '../server/retention'
+import { RETENTION_NOTICE_DAYS, plannedOn, polishFileYears, remindsToday, retentionAction, retentionOf } from '../shared/retention'
+import { addDays } from '../shared/dates'
+import { dropErased, followRetention } from '../server/retention'
 import type { Ctx } from '../server/model'
 import { as, day, erased, hire, hr, settle, today, unique, week } from './helpers'
 
 type Rec = Record<string, unknown> & { id: string }
-type Due = { employee: string; stage: string; deleteFrom?: string }
+type Due = { employee: string; stage: string; deleteFrom?: string; plannedOn?: string | null }
 
 describe('working time and holidays', () => {
   it('[S57] each working-time entry carries its statutory leave part', async () => {
@@ -126,6 +128,123 @@ describe('retention and deletion', () => {
     expect(rows.map((r) => r.id)).toEqual(['e2'])
   })
 
+  it('[S286] OPEN-234: HR takes each step, reminded when it falls due and every Monday; only where HR lets it does HR Core take it 30 days later', () => {
+    const due = (stage: 'keep' | 'reduce' | 'delete', reducedOn: string | null = null, held = false) => ({ stage, reducedOn, held })
+    const none = { step: null, on: null }
+    const told = { step: 'reduce' as const, on: '2030-01-01' }
+    expect(RETENTION_NOTICE_DAYS).toBe(30)
+    expect(retentionAction(due('keep'), none, '2030-01-01')).toBeNull()
+    expect(retentionAction(due('reduce'), none, '2030-01-01')).toEqual({ kind: 'tell', step: 'reduce' })
+    // By default HR takes the step, however long it waits.
+    expect(retentionAction(due('reduce'), told, '2030-01-31')).toBeNull()
+    expect(retentionAction(due('reduce'), told, '2038-04-01')).toBeNull()
+    // Where the workspace lets HR Core take it: 30 days after HR first heard, or the first run after.
+    expect(retentionAction(due('reduce'), told, '2030-01-30', true)).toBeNull()
+    expect(retentionAction(due('reduce'), told, '2030-01-31', true)).toEqual({ kind: 'take', step: 'reduce' })
+    expect(retentionAction(due('reduce'), told, '2038-04-01', true)).toEqual({ kind: 'take', step: 'reduce' })
+    // Reduced, the next step is deletion, told anew; one due for deletion while HR heard of reducing is told again.
+    expect(retentionAction(due('reduce', '2030-01-31'), none, '2031-01-01')).toBeNull()
+    expect(retentionAction(due('delete', '2030-01-31'), none, '2037-01-01')).toEqual({ kind: 'tell', step: 'delete' })
+    expect(retentionAction(due('delete'), told, '2037-01-01', true)).toEqual({ kind: 'tell', step: 'delete' })
+    // Proceedings stop it and clear what HR was told.
+    expect(retentionAction(due('keep', null, true), { step: 'delete', on: '2037-01-01' }, '2037-02-01', true)).toEqual({ kind: 'clear' })
+    expect(retentionAction(due('keep', null, true), none, '2037-02-01')).toBeNull()
+    // A planned day only where HR Core takes the step.
+    expect(plannedOn(due('reduce'), told, false)).toBeNull()
+    expect(plannedOn(due('reduce'), told, true)).toBe(addDays('2030-01-01', 30))
+    expect(plannedOn(due('delete'), told, true)).toBeNull()
+    // One reminder on the day steps fall due, then every Monday while any waits (2030-01-07 is a Monday).
+    expect(remindsToday(1, 1, '2030-01-02')).toBe(true)
+    expect(remindsToday(0, 3, '2030-01-03')).toBe(false)
+    expect(remindsToday(0, 3, '2030-01-07')).toBe(true)
+    expect(remindsToday(0, 0, '2030-01-07')).toBe(false)
+  })
+
+  it('[S286] OPEN-234: by default the daily run tells HR and takes nothing; only HR of the whole company lets HR Core take the steps', async () => {
+    await expect(as('member').action('saveRetentionSettings', { takeSteps: true })).rejects.toBeTruthy()
+    expect(await hr.collection('retentionSettings').list({})).toEqual([])
+    const mid = await hire({ firstName: 'Tara', lastName: unique('Fristende'), startDate: day(-2600), workEmail: `tara.${Date.now()}@example.com` })
+    await hr.action('savePersonalDetails', { employee: mid.employee, privatePhone: '+49 30 777' })
+    await hr.action('endEmployment', { employment: mid.id, exitDate: day(-1900), exitType: 'resignation' })
+    const old = await hire({ firstName: 'Otto', lastName: unique('Fristende'), startDate: day(-5000), exitDate: day(-4500) })
+    await settle()
+    const fire = async () => {
+      await hr.triggers.fire('daily')
+      await settle()
+    }
+    await fire()
+    for (const id of [mid.employee, old.employee]) expect(await hr.collection('employees').get(id)).toMatchObject({ state: 'former', retentionNoticeOn: today })
+    expect((await hr.collection('employees').get(mid.employee))?.retentionStep).toBe('reduce')
+    expect((await hr.collection('employees').get(old.employee))?.retentionStep).toBe('delete')
+    // HR hears it in one notice, not one per person.
+    const waiting = (await hr.notifications.list({ limit: 100 })).items.filter((n) => n.title.includes('to be reduced or deleted'))
+    expect(waiting.length).toBe(1)
+    const planned = async (id: string) => (await hr.action<{ due: Due[] }>('retentionOverview', {})).due.find((d) => d.employee === id)?.plannedOn ?? null
+    expect(await planned(mid.employee)).toBeNull()
+    try {
+      expect(await hr.action('saveRetentionSettings', { takeSteps: true })).toMatchObject({ takeSteps: true })
+      expect(await planned(mid.employee)).toBe(day(30))
+      // Within the 30 days nothing goes, even where HR Core takes the steps.
+      await fire()
+      expect((await hr.collection('employees').get(mid.employee))?.state).toBe('former')
+    } finally {
+      await hr.action('saveRetentionSettings', { takeSteps: false })
+    }
+    expect((await hr.collection('retentionSettings').list({}))[0]?.takeSteps).toBe(false)
+    expect(await planned(old.employee)).toBeNull()
+  }, 120_000)
+
+  it('[S286] OPEN-234: by default HR is reminded every Monday and nothing goes; once HR lets HR Core take the steps, it reduces, later deletes, and tells HR when a kept document stops it', async () => {
+    const data: Record<string, Rec[]> = {
+      legalEntities: [{ id: 'l1', name: 'Lindenhof Demo', country: 'DE', createdAt: '2020-01-01' }],
+      employees: [
+        { id: 'p1', firstName: 'Elif', lastName: 'Manz', state: 'former', workEmail: 'elif@example.com', teamHr: ['team-hr'], managers: [] },
+        { id: 'p2', firstName: 'Benedikt', lastName: 'Achilles', state: 'former', teamHr: [], managers: [] },
+      ],
+      employments: [
+        { id: 'e1', employee: 'p1', legalEntity: 'l1', startDate: '2019-01-02', exitDate: '2026-03-31', state: 'left', exitReason: 'Moved' },
+        { id: 'e2', employee: 'p2', legalEntity: 'l1', startDate: '2022-05-02', exitDate: '2026-06-30', state: 'left' },
+      ],
+      personalDetails: [{ id: 'd1', employee: 'p1', privatePhone: '+49 30 1' }],
+      personnelDocuments: [{ id: 'doc1', employee: 'p2', category: 'c1', keep: true }],
+      hrTeams: [{ id: 't1', deletion: true, people: ['team-hr'] }],
+      retentionSettings: [],
+    }
+    const sent: { to: string[]; title: string; key: string }[] = []
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const run = async (iso: string) => {
+      vi.setSystemTime(new Date(`${iso}T12:00:00Z`))
+      return followRetention(memoryCtx(data, sent), () => iso)
+    }
+    const person = (id: string) => data.employees!.find((p) => p.id === id)
+    const reminders = () => sent.filter((n) => n.key.startsWith('retention:waiting:')).map((n) => n.key.slice('retention:waiting:'.length))
+    // 2030: both may be reduced (3 years after 2026). HR hears it once, for both.
+    expect(await run('2030-01-02')).toMatchObject({ told: 2, waiting: 2, reminded: true, reduced: 0 })
+    expect(person('p1')).toMatchObject({ retentionStep: 'reduce', retentionNoticeOn: '2030-01-02' })
+    expect(sent.find((n) => n.key === 'retention:waiting:2030-01-02')).toMatchObject({ to: ['hr-1', 'team-hr'], title: expect.stringContaining('2 former people wait') })
+    // Then every Monday while the steps wait, and nothing goes by itself.
+    expect(await run('2030-01-03')).toMatchObject({ told: 0, reminded: false })
+    expect(await run('2030-01-07')).toMatchObject({ reminded: true })
+    expect(await run('2030-03-04')).toMatchObject({ reminded: true, reduced: 0 })
+    expect(reminders()).toEqual(['2030-01-02', '2030-01-07', '2030-03-04'])
+    expect(person('p1')?.state).toBe('former')
+    expect(data.personalDetails).toHaveLength(1)
+    // HR lets HR Core take the steps: more than 30 days after HR first heard, the next run takes them.
+    data.retentionSettings = [{ id: 's1', takeSteps: true }]
+    expect(await run('2030-03-05')).toMatchObject({ reduced: 2, waiting: 0 })
+    expect(person('p1')).toMatchObject({ state: 'reduced', reducedOn: '2030-03-05', workEmail: null, retentionStep: null })
+    expect(data.personalDetails).toEqual([])
+    expect(sent.some((n) => n.key === 'retention:p1:reduce:done')).toBe(true)
+    // 2037: ten years after the exit year both may go, 30 days after HR heard; Benedikt's kept document stops it, and HR hears so.
+    expect(await run('2037-01-01')).toMatchObject({ told: 2, reminded: true })
+    expect(await run('2037-01-30')).toMatchObject({ deleted: 0 })
+    expect(await run('2037-01-31')).toMatchObject({ deleted: 1, failed: 1, waiting: 1 })
+    expect(person('p1')).toMatchObject({ state: 'erased', erasedOn: '2037-01-31' })
+    expect(data.employments!.map((e) => e.id)).toEqual(['e2'])
+    expect(person('p2')?.state).toBe('reduced')
+    expect(sent.some((n) => n.key === 'retention:p2:delete:failed:2037-01-01')).toBe(true)
+  })
+
   it('[S268] someone who is not HR with the deletion right cannot reduce or delete a person, and nothing changes', async () => {
     const old = await hire({ firstName: 'Nora', lastName: unique('Nicht'), startDate: day(-5000), exitDate: day(-4500) })
     await settle()
@@ -160,3 +279,44 @@ describe('retention and deletion', () => {
     await expect(hr.action('reducePerson', { employee: long.employee })).rejects.toMatchObject({ status: 409 })
   })
 })
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/** The calls the retention follow-up makes, kept in memory with the app's lifecycles, so it can run on any day. */
+function memoryCtx(data: Record<string, Rec[]>, sent: { to: string[]; title: string; key: string }[]): Ctx {
+  const matches = (r: Rec, where: Record<string, unknown> = {}) =>
+    Object.entries(where).every(([k, v]) => (v && typeof v === 'object' && 'in' in v ? (v as { in: unknown[] }).in.includes(r[k]) : r[k] === v))
+  const collection = (name: string) => {
+    const rows = (data[name] ??= [])
+    const lifecycle = (app.collections as Record<string, { lifecycle?: { field: string; transitions: Record<string, { from: string[]; to: string }> } }>)[name]?.lifecycle
+    return {
+      list: async (q: { where?: Record<string, unknown>; limit?: number; offset?: number } = {}) => rows.filter((r) => matches(r, q.where)).slice(q.offset ?? 0, (q.offset ?? 0) + (q.limit ?? 50)),
+      get: async (id: string) => rows.find((r) => r.id === id) ?? null,
+      update: async (id: string, patch: Record<string, unknown>) => Object.assign(rows.find((r) => r.id === id)!, patch),
+      erase: async (id: string, o: { fields: string[] }) => {
+        const r = rows.find((x) => x.id === id)!
+        for (const f of o.fields) r[f] = null
+        return r
+      },
+      delete: async (id: string) => {
+        rows.splice(rows.findIndex((r) => r.id === id), 1)
+      },
+      transition: async (id: string, t: string) => {
+        const r = rows.find((x) => x.id === id)!
+        const def = lifecycle!.transitions[t]!
+        if (!def.from.includes(r[lifecycle!.field] as string)) throw new Error(`${name}.${t} from ${String(r[lifecycle!.field])}`)
+        r[lifecycle!.field] = def.to
+        return r
+      },
+    }
+  }
+  return {
+    db: { collection },
+    customFields: { list: async () => [] },
+    access: { members: async () => [{ userId: 'hr-1' }] },
+    people: { list: async () => [] },
+    notify: async (n: { to: string[]; title: string; key: string }) => void sent.push(n),
+  } as unknown as Ctx
+}

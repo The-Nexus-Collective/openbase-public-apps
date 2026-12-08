@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { as, day, hr, people, personOf, settle, today, unique, week, type Hired, erased } from './helpers'
 
-type Overview = { person: { id: string; managers?: string[] }; hr: boolean; self: boolean; employments: { id: string; workingTimes: unknown[] }[]; details: { privatePhone?: string | null; masked?: string[] } | null; detailsVisible: boolean }
+type Overview = { person: { id: string; managers?: string[] }; hr: boolean; self: boolean; employments: { id: string; workingTimes: unknown[]; managerName?: string | null }[]; details: { privatePhone?: string | null; masked?: string[] } | null; detailsVisible: boolean }
 type People = { people: { id: string }[]; mine: string | null; hr: boolean }
 
 const employee = as('employee')
@@ -32,6 +32,9 @@ describe('who sees what', () => {
     const own = await employee.action<Overview>('personOverview', { employee: lead.employee })
     expect(own).toMatchObject({ self: true, hr: false, detailsVisible: true })
     expect(own.details?.privatePhone).toBe('+49 30 1234567')
+    // OPEN-223: the person does not read their manager's record, yet sees who it is.
+    expect(await employee.collection('employees').get(boss.employee)).toBeNull()
+    expect(own.employments[0]?.managerName).toBe('Test Manager')
     expect(own.employments[0]?.workingTimes.length).toBeGreaterThan(0)
     const saved = await employee.action<{ privateAddress: string }>('savePersonalDetails', { employee: lead.employee, privateAddress: 'Hauptstraße 1, 10115 Berlin' })
     expect(saved.privateAddress).toBe('Hauptstraße 1, 10115 Berlin')

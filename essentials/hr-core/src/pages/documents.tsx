@@ -35,7 +35,7 @@ import { DOK_LETTERS, DOK_OUTSIDE, kindCode, kindFits, kindOf, kindParts } from 
 import { listOf } from '../../shared/views'
 import { attempt, formatDate, useHr, usePeopleDays, usePersonDay, type Rec } from '../hr'
 import { ViewNameDialog } from './people'
-import { useT, type T } from '../i18n'
+import { pluralKey, useT, type T } from '../i18n'
 
 export type CategoryView = {
   id: string
@@ -959,7 +959,7 @@ function DueDocuments() {
 }
 
 function Categories() {
-  const { t } = useT()
+  const { t, lang } = useT()
   const { data } = useReadAction<{ categories: CategoryView[] }>(app, 'documentCategoryList', {}, { collections: ['documentCategories'] })
   const remove = useAction(app, 'deleteDocumentCategory')
   const [editing, setEditing] = useState<CategoryView | 'new' | null>(null)
@@ -968,7 +968,7 @@ function Categories() {
       t(`access_${c.person}`),
       c.managers ? t('managersSee') : null,
       c.health ? t('healthData') : null,
-      c.retentionYears !== null ? t('keepYearsFrom', { n: c.retentionYears, from: t(`from_${c.retentionFrom}`) }) : t('keepWithRecord'),
+      c.retentionYears !== null ? t(pluralKey(lang, 'keepYearsFrom', c.retentionYears), { n: c.retentionYears, from: t(`from_${c.retentionFrom}`) }) : t('keepWithRecord'),
       t('remindDaysBefore', { n: c.expiryNoticeDays ?? DEFAULT_EXPIRY_NOTICE_DAYS }),
     ]
       .filter(Boolean)

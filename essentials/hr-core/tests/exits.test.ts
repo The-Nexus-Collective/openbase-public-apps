@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fixedTermsOf } from '../shared/exits'
+import { CONTRACTS } from '../contract'
+import app from '../openbase.app'
 import { as, day, hire, hr, personOf, settle, stateOf, unique, week, type Hired } from './helpers'
 
 type Employment = Record<string, unknown> & { id: string; state: string; masked?: string[] }
@@ -42,6 +44,9 @@ describe('exits, fixed terms and probation', () => {
     expect(seen.exitType).toBeUndefined()
     expect(seen.exitReason).toBeUndefined()
     expect(seen.masked).toEqual(expect.arrayContaining(['exitType', 'noticeReceivedOn', 'exitReason', 'regretted']))
+    // OPEN-233: employment@1 shares the day the notice came in, masked like the exit type, so Offboarding takes it as its notice anchor.
+    expect(CONTRACTS['employment@1'].fields.noticeReceivedOn).toEqual({ type: 'date' })
+    expect(app.contracts?.holds?.['employment@1']?.fields).toMatchObject({ noticeReceivedOn: 'noticeReceivedOn', exitType: 'exitType' })
     await hr.action('setWorkingTime', { employment: made.id, validFrom: day(-400), ...week(8, 8) })
     const released = await hr.action<Planned>('plannedHours', { employment: made.id, date: day(30) })
     expect(released).toMatchObject({ hours: 0, reason: 'released' })

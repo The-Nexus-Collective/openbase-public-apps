@@ -13,7 +13,7 @@ import { hrImport } from './import'
 import { readerApps, saveReaderApps, savePayApps, saveHealthApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, followAccount, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
-import { deletePerson, dropErased, reducePerson, retentionOverview } from './retention'
+import { deletePerson, dropErased, followRetention, reducePerson, retentionOverview, saveRetentionSettings } from './retention'
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
 import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './reminders'
 import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
@@ -194,7 +194,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies changes due today, starts and ends employments, keeps reporting lines, departments and groups, sends HR’s own reminders and those the law calls for (fixed terms, probation, permits, documents, statements owed, yearly reports), counts by gender, updates percent pay, drops erased people',
+    description: 'Applies changes due today, starts and ends employments, keeps reporting lines, departments and groups, sends HR’s reminders and those the law calls for, counts by gender, updates percent pay, reminds HR of retention steps due (takes them where HR lets it), drops erased people',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -222,6 +222,7 @@ const daily = defineTrigger(
     await refreshPercentPay(ctx)
     await syncShareLists(ctx)
     await sweepPreviews(ctx)
+    await followRetention(ctx, dayOfPerson)
     await dropErased(ctx, dayOfPerson)
   },
 )
@@ -319,6 +320,7 @@ export default createWorker(app, {
     saveJobTitle,
     deleteJobTitle,
     retentionOverview,
+    saveRetentionSettings,
     reducePerson,
     deletePerson,
     addNote,

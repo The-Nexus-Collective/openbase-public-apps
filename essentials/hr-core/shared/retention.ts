@@ -1,4 +1,4 @@
-import { addDays, addMonths } from './dates'
+import { addDays, addMonths, weekday } from './dates'
 
 /**
  * How long HR Core keeps a person's data after they left (proposal Q15 in the
@@ -78,4 +78,43 @@ export function destroyNotice(deleteFrom: string, today: string): 'open' | 'soon
   const last = destroyBy(deleteFrom)
   if (today > last) return 'late'
   return today >= addDays(last, -30) ? 'soon' : 'open'
+}
+
+/** Days between HR first hearing of a former person's next retention step and HR Core taking it, where the workspace lets it (OPEN-234). */
+export const RETENTION_NOTICE_DAYS = 30
+
+export type RetentionStep = 'reduce' | 'delete'
+
+export type RetentionAction = { kind: 'tell'; step: RetentionStep } | { kind: 'take'; step: RetentionStep } | { kind: 'clear' }
+
+/** The step due for a former person, or null: deletion once its day has come, else reduction until it is done. */
+export function dueStep(due: { stage: RetentionStage; held: boolean; reducedOn: string | null }): RetentionStep | null {
+  if (due.held || due.stage === 'keep') return null
+  return due.stage === 'delete' ? 'delete' : due.reducedOn ? null : 'reduce'
+}
+
+/**
+ * What the daily run does for a former person (Art. 5 (1) e, Art. 17 GDPR).
+ * HR takes the steps: once one is due HR hears of it, and is reminded every
+ * week while it waits. Only where the workspace lets HR Core take them
+ * (`auto`) does the daily run take a step RETENTION_NOTICE_DAYS after HR first
+ * heard of it. Proceedings holding the file stop it and clear what HR was
+ * told, so the step is told again once they let go.
+ */
+export function retentionAction(due: { stage: RetentionStage; held: boolean; reducedOn: string | null }, told: { step: RetentionStep | null; on: string | null }, today: string, auto = false): RetentionAction | null {
+  const step = dueStep(due)
+  if (!step) return due.held && told.step ? { kind: 'clear' } : null
+  if (told.step !== step || !told.on) return { kind: 'tell', step }
+  return auto && today >= addDays(told.on, RETENTION_NOTICE_DAYS) ? { kind: 'take', step } : null
+}
+
+/** The day HR Core takes the step HR was told of, or null: none planned, or the workspace leaves it to HR. */
+export function plannedOn(due: { stage: RetentionStage; held: boolean; reducedOn: string | null }, told: { step: RetentionStep | null; on: string | null }, auto: boolean): string | null {
+  if (!auto || !told.step || !told.on) return null
+  return dueStep(due) === told.step ? addDays(told.on, RETENTION_NOTICE_DAYS) : null
+}
+
+/** Whether the daily run reminds HR of the steps waiting: on the day a step falls due, and every Monday while any waits. */
+export function remindsToday(newlyDue: number, waiting: number, today: string): boolean {
+  return newlyDue > 0 || (waiting > 0 && weekday(today) === 1)
 }

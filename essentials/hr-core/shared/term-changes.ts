@@ -64,3 +64,26 @@ export function termChangeNotice(r: { kind: string; dueOn: string; statedOn?: st
   if (r.kind === 'request') return 'soon'
   return today >= addDays(r.dueOn, -TERM_CHANGE_NOTICE_DAYS) ? 'soon' : null
 }
+
+type OpenStatement = { kind: string; dueOn: string; dueRestOn?: string | null }
+
+/**
+ * What the heading over the statements HR owes says (OPEN-235): a request
+ * (§ 5 NachwG) by its own two days, the main terms within seven days and the
+ * rest within a month; otherwise the next change by the day it takes effect
+ * (§ 3 NachwG, art. 29 § 3² KP), with the earliest overdue one beside it.
+ * Never the day of an older, unrelated change.
+ */
+export type OwedHeading = { kind: 'requested'; dueOn: string; dueRestOn: string | null; late: boolean } | { kind: 'owed'; dueOn: string; lateSince: string | null } | { kind: 'overdue'; dueOn: string }
+
+export function owedHeading(open: readonly OpenStatement[], today: string): OwedHeading | null {
+  const byDue = [...open].sort((a, b) => a.dueOn.localeCompare(b.dueOn))
+  const pick = (list: OpenStatement[]) => list.find((r) => r.dueOn >= today) ?? list[0]
+  const request = pick(byDue.filter((r) => r.kind === 'request'))
+  if (request) return { kind: 'requested', dueOn: request.dueOn, dueRestOn: request.dueRestOn ?? null, late: request.dueOn < today }
+  const changes = byDue.filter((r) => r.kind !== 'request')
+  if (!changes.length) return null
+  const late = changes.filter((r) => r.dueOn < today)
+  const next = changes.find((r) => r.dueOn >= today)
+  return next ? { kind: 'owed', dueOn: next.dueOn, lateSince: late[0]?.dueOn ?? null } : { kind: 'overdue', dueOn: late[0]!.dueOn }
+}

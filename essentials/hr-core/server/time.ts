@@ -396,7 +396,7 @@ export const saveTemplate = defineAction(
   app,
   {
     title: 'Save working-time template',
-    description: 'Creates a working-time template (name, kind, hours per weekday, further weeks of a repeating model, leave days a year, whether it is the default), or changes one when `template` is given; fields left out keep their value. Templates prefill working time; changing one does not change working time already set. A hire without a template gets the default one.',
+    description: 'Creates a working-time template (name, kind, hours per weekday, further weeks of a repeating model, leave days a year, the legal entity it is for, whether it is the default), or changes one when `template` is given; fields left out keep their value. Templates prefill working time; changing one does not change working time already set. A hire without a template gets the default of its legal entity, else the default for every legal entity.',
     effect: 'write',
     input: {
       template: f.ref('workingTimeTemplates', { label: 'Template', description: 'Leave out to create one.' }),
@@ -405,33 +405,39 @@ export const saveTemplate = defineAction(
       ...weekInputs,
       ...rotationInputs,
       leaveEntitlement: f.number({ min: 0, max: 366, label: 'Leave days a year' }),
-      isDefault: f.boolean({ label: 'Default', description: 'Proposed when hiring, and used for a hire without a template; true takes the mark from the template that had it.' }),
+      legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'Only for people of this legal entity; null for every legal entity (the default).' }),
+      isDefault: f.boolean({ label: 'Default', description: 'Proposed when hiring into its legal entity (or any, without one), and used for such a hire without a template; true takes the mark from the template of the same legal entity that had it.' }),
     },
   },
   async (input, ctx) => {
     await requireHr(ctx)
+    if (input.legalEntity && !(await ctx.db.collection('legalEntities').get(input.legalEntity))) throw notFound('Legal entity')
     const issues = rotationIssues(input.rotation)
     if (issues.length) throw invalid('The weeks of the model are not right', issues)
     const rotation = input.rotation === undefined ? undefined : rotationOf(input.rotation)
     const fields = [...WEEKDAYS, 'leaveEntitlement'] as const
-    // At most one default: setting it here clears it on the others.
-    const clearOthers = async (keep: string) => {
-      if (!input.isDefault) return
-      for (const o of await listAll(ctx, 'workingTimeTemplates', { isDefault: true })) if (o.id !== keep) await ctx.db.collection('workingTimeTemplates').update(o.id, { isDefault: false })
+    // At most one default per legal entity, and one for every legal entity: setting it here clears it on the others of the same scope.
+    const clearOthers = async (keep: Rec<'workingTimeTemplates'>) => {
+      if (!keep.isDefault) return
+      for (const o of await listAll(ctx, 'workingTimeTemplates', { isDefault: true })) {
+        if (o.id !== keep.id && (o.legalEntity ?? null) === (keep.legalEntity ?? null)) await ctx.db.collection('workingTimeTemplates').update(o.id, { isDefault: false })
+      }
     }
     if (input.template) {
       const t = await ctx.db.collection('workingTimeTemplates').get(input.template)
       if (!t) throw notFound('Working-time template')
       if (input.name !== undefined && !trimmed(input.name)) throw invalid('A template needs a name')
-      await clearOthers(t.id)
       if (rotation !== undefined) await replaceWeeks(ctx, 'templateWeeks', { field: 'template', id: t.id }, rotation)
-      return ctx.db.collection('workingTimeTemplates').update(t.id, {
+      const saved = await ctx.db.collection('workingTimeTemplates').update(t.id, {
         ...patchOf(input, fields),
         ...(rotation !== undefined ? { weeks: rotation.length + 1 } : {}),
         ...(input.kind ? { kind: input.kind } : {}),
         ...(input.name !== undefined ? { name: trimmed(input.name)! } : {}),
+        ...(input.legalEntity !== undefined ? { legalEntity: input.legalEntity ?? null } : {}),
         ...(input.isDefault !== undefined ? { isDefault: Boolean(input.isDefault) } : {}),
-      })
+      } as Partial<Rec<'workingTimeTemplates'>>)
+      await clearOthers(saved)
+      return saved
     }
     const name = trimmed(input.name)
     if (!name) throw invalid('A template needs a name', ['name: required'])
@@ -441,10 +447,11 @@ export const saveTemplate = defineAction(
       ...Object.fromEntries(WEEKDAYS.map((d) => [d, input[d] ?? 0])),
       weeks: (rotation?.length ?? 0) + 1,
       leaveEntitlement: input.leaveEntitlement ?? null,
+      legalEntity: input.legalEntity ?? null,
       isDefault: Boolean(input.isDefault),
     })
     if (rotation?.length) await replaceWeeks(ctx, 'templateWeeks', { field: 'template', id: made.id }, rotation)
-    await clearOthers(made.id)
+    await clearOthers(made)
     return made
   },
 )

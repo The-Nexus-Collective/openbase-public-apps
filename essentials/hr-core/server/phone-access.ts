@@ -3,7 +3,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { isGone } from '../shared/hr'
 import { INVITE_LANGUAGES } from './accounts'
-import { conflict, invalid, notFound, requireHrOfPerson, type Ctx, type Rec } from './model'
+import { conflict, invalid, notFound, requireHrOfPerson, writeAccount, type Ctx, type Rec } from './model'
 import { workEmailOf } from './people'
 import { sendWorkspaceGroups } from './workspace-groups'
 import { sendWorkspaceTeams } from './workspace-teams'
@@ -56,7 +56,7 @@ export const createAccountWithoutMail = defineAction(
         { name: person.displayName || `${person.firstName} ${person.lastName}`, role: 'member', language: input.language },
         { idempotencyKey: `hr-core:create:${person.id}` },
       )
-      await ctx.db.collection('employees').update(person.id, { account: member })
+      await writeAccount(ctx, person.id, { account: member })
       await sendWorkspaceTeams(ctx)
       await sendWorkspaceGroups(ctx)
       return await ctx.members.issueCode({ member, ...(input.validDays ? { validDays: input.validDays } : {}) })

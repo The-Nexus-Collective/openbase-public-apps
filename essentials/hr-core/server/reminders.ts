@@ -3,7 +3,7 @@ import { f, type CustomField } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { isGone } from '../shared/hr'
 import { PRIVATE_DATES, REMINDER_DATES, YEARLY_DATES, dueOccurrence, nextOccurrence, type Occurrence, type ReminderDate } from '../shared/reminders'
-import { addDays } from '../shared/dates'
+import { addDays, dateIn } from '../shared/dates'
 import { forbidden, hrOfPerson, invalid, listAll, notFound, requireAnyHr, teamMembers, trimmed, type Ctx, type HrScope, type Rec } from './model'
 import { currentOf, nameOf } from './people'
 import type { PersonDay } from './zones'
@@ -264,14 +264,7 @@ const WHAT: Record<ReminderDate, Record<Lang, (date: string, years: number | nul
   field: { en: (d, _y, f) => `${f} on ${d}`, de: (d, _y, f) => `${f} am ${d}`, pl: (d, _y, f) => `${f} ${d}`, nb: (d, _y, f) => `${f} ${d}` },
 }
 
-/** A date as people of a language read it; the worker formats in UTC, so no time zone moves the day. */
-export function dateIn(lang: Lang, date: string): string {
-  try {
-    return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
-  } catch {
-    return date
-  }
-}
+export { dateIn } from '../shared/dates'
 
 /** HR of the whole company: the holders of the hr role and the workspace admins, who hold it by default. */
 export async function companyHr(ctx: Ctx): Promise<string[]> {

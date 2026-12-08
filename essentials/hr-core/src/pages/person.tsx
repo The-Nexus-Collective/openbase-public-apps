@@ -34,8 +34,8 @@ import { CONTRACT_KINDS, contractKindOf, EXIT_TYPES, PROBATION_OUTCOMES, earlies
 import { plNoticeGiven } from '../../shared/statement'
 import { nationalIdTypesFor, type NationalIdType } from '../../shared/national-ids'
 import { PL_DISABILITY_CLASSES } from '../../shared/disability'
-import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
-import { NACHWG_SINCE } from '../../shared/term-changes'
+import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, phoneExample, templatesFor, type EmploymentState, type PlannedReason } from '../../shared/hr'
+import { NACHWG_SINCE, owedHeading } from '../../shared/term-changes'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
 import { AccessEndBanner } from '../components/access-end'
@@ -207,7 +207,7 @@ function OverviewView({ data, current, onExit }: { data: Overview; current: Empl
           <Property label={t('lastName')} value={person.lastName} readOnly={!hr} onChange={hr ? save('lastName') : undefined} />
           <Property label={t('displayName')} value={person.displayName ?? ''} placeholder={t('sameAsName')} readOnly={!hr && !ownContact} onChange={hr || ownContact ? save('displayName') : undefined} />
           <Property label={t('workEmail')} value={person.workEmail ?? ''} readOnly={!hr} onChange={hr ? save('workEmail') : undefined} />
-          <Property label={t('workPhone')} value={person.workPhone ?? ''} placeholder="+49 30 1234567" readOnly={!hr && !ownContact} onChange={hr || ownContact ? save('workPhone') : undefined} />
+          <Property label={t('workPhone')} value={person.workPhone ?? ''} placeholder={phoneExample(current?.legalEntityCountry)} readOnly={!hr && !ownContact} onChange={hr || ownContact ? save('workPhone') : undefined} />
           <Property label={t('account')} type="person" value={person.account ?? ''} placeholder={t('noAccount')} readOnly={!hr} onChange={hr ? save('account') : undefined} />
           {hr ? <PhoneAccess person={{ id: person.id, name: person.displayName || `${person.firstName} ${person.lastName}`, account: person.account ?? null, workEmail: person.workEmail ?? null }} onChanged={() => undefined} /> : null}
           {hr && data.detailsVisible ? <TurnIntoEmployee person={{ id: person.id, account: person.account ?? null, workEmail: person.workEmail ?? null }} onChanged={() => undefined} /> : null}
@@ -822,7 +822,13 @@ function WorkingTimeDialog({ open, employment, onClose, propose = false }: { ope
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
           <TextField label={t('validFrom')} type="date" value={validFrom} {...(propose ? { min: today } : {})} onChange={setValidFrom} required />
-          <Select label={t('template')} value={template} placeholder={choices.templates.length ? t('keepAsIs') : t('noTemplatesYet')} options={choices.templateOptions} onChange={setTemplate} />
+          <Select
+            label={t('template')}
+            value={template}
+            placeholder={choices.templates.length ? t('keepAsIs') : t('noTemplatesYet')}
+            options={templatesFor(choices.templates, employment.legalEntity).map((x) => ({ value: x.id, label: x.name }))}
+            onChange={setTemplate}
+          />
           <Select label={t('kind')} value={kind} placeholder={t('keepAsIs')} options={WORKING_TIME_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} onChange={setKind} />
           {WEEKDAYS.map((d) => (
             <TextField key={d} label={t(DAY_KEYS[d])} type="number" min="0" max="24" step="0.25" suffix="h" value={hours[d] ?? ''} placeholder={t('keepAsIs')} onChange={(v) => setHours((h) => ({ ...h, [d]: v }))} />
@@ -1317,16 +1323,27 @@ function StatementsOwed({ employee, onWrite }: { employee: string; onWrite: () =
   const mark = useAction(app, 'markStatementGiven')
   const [outside, setOutside] = useState<OutsideTarget | null>(null)
   const open = (data?.changes ?? []).filter((c) => !c.statedOn && !c.givenOutside).sort((a, b) => a.dueOn.localeCompare(b.dueOn))
-  if (!open.length) return null
+  const heading = owedHeading(open, today)
+  if (!open.length || !heading) return null
   const first = open[0]!
   const late = first.dueOn < today
+  const date = (d: string) => formatDate(d, locale)
+  const title =
+    heading.kind === 'requested'
+      ? heading.dueRestOn && heading.dueRestOn !== heading.dueOn
+        ? t('tc_requestedBoth', { date: date(heading.dueOn), rest: date(heading.dueRestOn) })
+        : t('tc_requested', { date: date(heading.dueOn) })
+      : heading.kind === 'owed'
+        ? t('tc_owed', { date: date(heading.dueOn) })
+        : t('tc_overdue', { date: date(heading.dueOn) })
   const itemText = (items: string[]) => items.map((i) => t((i === 'collectiveAgreement' ? 'st_collective' : `st_${i}`) as never)).join(', ')
   const items = itemText([...new Set(open.flatMap((c) => c.items))])
   const employments = [...new Set(open.map((c) => c.employment))]
   return (
-    <Banner tone={late ? 'danger' : 'warning'} title={open.some((c) => c.kind === 'request') ? t('tc_requested', { date: formatDate(first.dueOn, locale) }) : t(late ? 'tc_overdue' : 'tc_owed', { date: formatDate(first.dueOn, locale) })}>
+    <Banner tone={late ? 'danger' : 'warning'} title={title}>
       <Stack gap="sm">
-        <Text>{items ? t('tc_changed', { items }) : t('tc_hint')}</Text>
+        {heading.kind === 'requested' ? <Text>{items ? t('tc_requestCovers') : t('tc_hint')}</Text> : <Text>{items ? t('tc_changed', { items }) : t('tc_hint')}</Text>}
+        {heading.kind === 'owed' && heading.lateSince ? <Text>{t('tc_alsoLate', { date: date(heading.lateSince) })}</Text> : null}
         {open.length > 1 || late ? (
           <List>
             {open.map((c) => (

@@ -8,7 +8,8 @@ export const DERIVED_FIELDS: Record<'employments' | 'employees', readonly string
   employments: ['teamHr', 'exitHr', 'readerApps', 'viewers', 'account'],
   // managers: written only by refreshManagers, which follows them up itself (reader lists, documents, the directory).
   // state: moved only by transitions, which the person's trigger never hears; whoever moves it refreshes the managers.
-  employees: ['teamHr', 'readerApps', 'managers', 'state'],
+  // retentionStep, retentionNoticeOn: written only by the daily run's retention follow-up (followRetention), which needs no upkeep.
+  employees: ['teamHr', 'readerApps', 'managers', 'state', 'retentionStep', 'retentionNoticeOn'],
 }
 
 const META = new Set(['id', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'masked', 'syncedOf'])

@@ -12,7 +12,7 @@ import { GivenOutsideDialog, type OutsideTarget } from '../components/statement'
 import { HireDialog } from '../components/hire'
 import { PEOPLE_COLLECTIONS, attempt, formatDate, useChoices, useCompanyDay, usePeopleDays, type PeopleResult, type PersonRow, type Rec } from '../hr'
 import { disabilityCsv, peopleCsv, type DisabilityRow } from '../export'
-import { useT } from '../i18n'
+import { pluralKey, useT } from '../i18n'
 import { ACCOUNT_STATUSES, type AccountStatus } from '../../shared/accounts'
 import { disabilityListYear } from '../../shared/sgb9'
 
@@ -77,7 +77,7 @@ function addressOf(view: ViewState, viewId: string | null): string {
 
 export function PeoplePage() {
   const today = useCompanyDay()
-  const { t, locale } = useT()
+  const { t, locale, lang } = useT()
   const navigate = useNavigate()
   const path = usePath()
   const choices = useChoices()
@@ -409,7 +409,7 @@ export function PeoplePage() {
         </FilterBar>
         {!hr && data?.mine ? <Text tone="muted">{t('youSee')}</Text> : null}
         <Text tone="muted" size="sm">
-          {t('peopleCount', { n: data?.total ?? 0 })}
+          {t(pluralKey(lang, 'peopleCount', data?.total ?? 0), { n: data?.total ?? 0 })}
           {hr && missing ? ` · ${t('incompleteCount', { n: missing })}` : ''}
         </Text>
         {view.layout === 'list' ? (
