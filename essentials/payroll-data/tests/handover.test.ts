@@ -13,27 +13,31 @@ type Field = { area: string; key: string; kind: string; required: boolean; check
 let hire: string
 let polishHire: string
 let other: string
+let guestHire: string
 beforeAll(async () => {
   const { de, pl } = await entities()
   await fakeHolder('working-time@1', { records: [] })
-  const [hanna, piotr, sam] = (
+  const [hanna, piotr, sam, greta] = (
     await fakeHolder('employee@1', {
       records: [
         { id: crypto.randomUUID(), firstName: 'Hanna', lastName: 'Hire', account: people.employee.id },
         { id: crypto.randomUUID(), firstName: 'Piotr', lastName: 'Nowy', account: people.member.id },
         { id: crypto.randomUUID(), firstName: 'Sam', lastName: 'Someone', account: people.colleague.id },
+        // Before the start a new hire is a guest: HR Core names the guest, the account comes later (OPEN-245).
+        { id: crypto.randomUUID(), firstName: 'Greta', lastName: 'Guest', accountGuest: people.guest.id },
       ],
     })
-  ).refs as [string, string, string]
-  ;[hire, polishHire, other] = (
+  ).refs as [string, string, string, string]
+  ;[hire, polishHire, other, guestHire] = (
     await fakeHolder('employment@1', {
       records: [
         { id: crypto.randomUUID(), employee: hanna, legalEntity: de, startDate: '2027-01-01', personnelNumber: '7001', relationship: 'employee' },
         { id: crypto.randomUUID(), employee: piotr, legalEntity: pl, startDate: '2027-01-01', personnelNumber: '7002', relationship: 'employee' },
         { id: crypto.randomUUID(), employee: sam, legalEntity: de, startDate: '2020-01-01', personnelNumber: '7003', relationship: 'employee' },
+        { id: crypto.randomUUID(), employee: greta, legalEntity: de, startDate: '2027-02-01', personnelNumber: '7004', relationship: 'employee' },
       ],
     })
-  ).refs as [string, string, string]
+  ).refs as [string, string, string, string]
   // No Approvals app: payroll confirms in Payroll data.
   await (await fakeHolder('approval@1', { records: [] })).remove()
 })
@@ -85,6 +89,15 @@ describe('another app hands in payroll data for a person (payroll-proposal@1, OP
     await expect(caller.action('proposeFor', { ...pl, area: 'family', changes: { members: [{ relation: 'child', name: 'Ola', birthDate: '2019-02-03', nationalId: '19220312345' }] } })).rejects.toMatchObject({ status: 400 })
     expect(await caller.action('proposeFor', { ...pl, area: 'family', changes: { members: [{ relation: 'child', name: 'Ola', birthDate: '2019-02-03', nationalId: '19220312341' }] } })).toMatchObject({ state: 'open' })
     expect(await caller.action('proposeFor', { ...pl, area: 'bank', changes: { iban: 'PL61109010140000071219812874' } })).toMatchObject({ state: 'open' })
+    await settle()
+
+    // A new hire who is still a guest: the guest HR Core names stands for the person until the account is linked.
+    const guest = { employment: guestHire, person: people.guest.id, area: 'bank', validFrom: '2027-02-01', changes: { iban: 'DE89 3704 0044 0532 0130 00' }, language: 'de' }
+    const fromGuest = await caller.action<{ id: string; state: string }>('proposeFor', guest)
+    expect(await proposal(fromGuest.id)).toMatchObject({ state: 'open', person: people.guest.id })
+    await expect(caller.action('proposeFor', { ...guest, person: people.employee.id })).rejects.toMatchObject({ status: 403 })
+    // A guest's id does not open someone else's employment either.
+    await expect(caller.action('proposeFor', { ...taxId, person: people.guest.id })).rejects.toMatchObject({ status: 403 })
     await settle()
 
     // Taken back, the app may hand in nothing more.

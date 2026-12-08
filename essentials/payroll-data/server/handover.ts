@@ -21,11 +21,11 @@ const refusal = (name: string) => `${name} may not hand in payroll data; a payro
 
 /**
  * Only for the person the employment belongs to. An app names the person its own record is about (the onboarding run's);
- * it must be the employment's account, so a guest filling the app's step can never hand in data for someone else.
- * A person calls only for themself.
+ * it must be the employment's account, or before the start the guest HR Core knows the person as until the account is
+ * linked, so a guest filling the app's step can never hand in data for someone else. A person calls only for themself.
  */
 function requireOwnPerson(ctx: Ctx, s: Subject, person: string): void {
-  const account = s.employee?.account ?? null
+  const account = s.employee?.account ?? s.employee?.accountGuest ?? null
   if (ctx.user.app) {
     if (!account || account !== person) throw forbidden('The employment is not this person’s: payroll data is handed in only for the person it belongs to')
     return

@@ -116,15 +116,15 @@ export async function employmentsOfEntity(reader: ContractReader, legalEntity: s
   return out
 }
 
-/** An employee's name and Openbase account, from employee@1. */
-export type Employee = { ref: string; name: string; account: string | null; firstName: string | null; lastName: string | null; title: string | null }
+/** An employee's name and Openbase account, from employee@1; `accountGuest` is the guest the person is before the start, until the account is linked. */
+export type Employee = { ref: string; name: string; account: string | null; accountGuest: string | null; firstName: string | null; lastName: string | null; title: string | null }
 
 export async function employeeOf(reader: ContractReader, ref: string | null): Promise<Employee | null> {
   if (!ref) return null
   const e = await quietly(() => reader.get(ref), null)
   if (e?.format !== 'employee@1') return null
   const name = text(e.displayName) ?? [text(e.firstName), text(e.lastName)].filter(Boolean).join(' ')
-  return { ref, name, account: text(e.account), firstName: text(e.firstName), lastName: text(e.lastName), title: text(e.title) }
+  return { ref, name, account: text(e.account), accountGuest: text(e.accountGuest), firstName: text(e.firstName), lastName: text(e.lastName), title: text(e.title) }
 }
 
 /** One employment by its ref, or null when HR Core does not share it with the caller. */

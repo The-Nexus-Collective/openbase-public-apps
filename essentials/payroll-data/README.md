@@ -113,7 +113,8 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   hand in payroll data a person entered there (`payroll-proposal@1`, e.g. HR
   Onboarding for a new hire who is a guest before the first day, OPEN-245):
   `propose` makes it the person's own proposal, only for the person the
-  employment belongs to and only fields that person may propose, checked as
+  employment belongs to (its account, or before the start the guest HR Core
+  names in `employee@1` `accountGuest`) and only fields that person may propose, checked as
   the country keeps them; payroll confirms it like any proposal, nothing
   applies before. `fields` gives the calling app the person's fields with
   labels and options in every language, never a value.

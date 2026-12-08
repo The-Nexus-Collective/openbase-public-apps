@@ -68,7 +68,7 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: minimumWageRecords
 - **R31** The exit documents get from payroll only what an employment's last month needs (OP24): pay at the exit only from a closed month, garnishments and unpaid dues as payroll noted them for the exit month, the children with names where the country keeps them; never bank, tax or insurance data. Only payroll of the legal entity reads it, and apps a payroll admin names on a list of their own, so an app allowed the narrow facts gets nothing of it.
   - Enforced by: exitMonth, allowExitReader, reviewPerson
-- **R32** Another app hands in payroll data only as the person's proposal: only an app a payroll admin names on a list of its own, only for the person the employment belongs to (the app names the person its own record is about, never someone a guest types), only the fields that person may propose, checked as the country keeps them (tax ID, social security number and PESEL with their check digits, IBAN, tax office). Nothing applies before payroll of the legal entity confirms it, and nobody confirms their own.
+- **R32** Another app hands in payroll data only as the person's proposal: only an app a payroll admin names on a list of its own, only for the person the employment belongs to, its account or before the start the guest HR Core names (the app names the person its own record is about, never someone a guest types), only the fields that person may propose, checked as the country keeps them (tax ID, social security number and PESEL with their check digits, IBAN, tax office). Nothing applies before payroll of the legal entity confirms it, and nobody confirms their own.
   - Enforced by: proposeFor, proposalFields, allowProposer, decideProposal
 
 ## Scenarios
@@ -638,9 +638,9 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 ### S84 (R32) - refused
 
-- Given a German and a Polish new hire, and an app no payroll admin named
+- Given a German and a Polish new hire, a German new hire who is still a guest, and an app no payroll admin named
 - When the app hands in a tax ID, is named, hands it in for someone else, with a wrong check digit, an HR-only field and the category, then for the person; payroll confirms it; in Poland a family member with a wrong and a right PESEL
-- Then refused until named, for someone else and for every value that fails its check; the right ones wait as the person's proposals, applied only once payroll confirms; the PESEL with a wrong check digit is refused
+- Then refused until named, for someone else and for every value that fails its check; the right ones wait as the person's proposals, applied only once payroll confirms; the PESEL with a wrong check digit is refused; the guest's data waits as the guest's proposal, and the guest's id opens no other employment
 - Covers: proposeFor, allowProposer, proposerApps, decideProposal
 
 ### S85 (R32)
