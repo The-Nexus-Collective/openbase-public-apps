@@ -35,20 +35,29 @@ export function trustBased(c: Context, day: string): boolean {
  */
 export async function noteWeeks(ctx: Ctx, c: Context, person: string, employment: string | null, legalEntity: string | null, from: string, to: string): Promise<void> {
   const store = ctx.db.collection('weeks')
-  for (let monday = mondayOf(from); monday <= to; monday = addDays(monday, 7)) {
+  const mondays: string[] = []
+  for (let monday = mondayOf(from); monday <= to; monday = addDays(monday, 7)) mondays.push(monday)
+  if (!mondays.length) return
+  // The whole span at once: a week at a time made a nightly run of 45 days too slow.
+  const first = mondays[0]!
+  const last = addDays(mondays[mondays.length - 1]!, 6)
+  const mine = <T extends { employment?: string | null }>(rows: T[]) => rows.filter((r) => (r.employment ?? null) === employment)
+  const [entries, days, weeks] = await Promise.all([
+    ctx.db.collection('entries').list({ where: { person, workday: { gte: first, lte: last }, state: { in: [...COUNTING] } }, limit: 500 }).then(mine),
+    ctx.db.collection('days').list({ where: { person, date: { gte: first, lte: last } }, limit: 500 }).then(mine),
+    store.list({ where: { key: { in: mondays.map((m) => weekKey(person, employment, m)) } }, limit: 50 }),
+  ])
+  const absent = employment ? new Set((await absentOf(ctx, employment, first, last)).map((a) => a.date)) : new Set<string>()
+  for (const monday of mondays) {
     const sunday = addDays(monday, 6)
-    const [entries, days] = await Promise.all([
-      ctx.db.collection('entries').list({ where: { person, workday: { gte: monday, lte: sunday }, state: { in: [...COUNTING] } }, limit: 200 }),
-      ctx.db.collection('days').list({ where: { person, date: { gte: monday, lte: sunday } }, limit: 50 }),
-    ])
+    const inWeek = (day: string) => day >= monday && day <= sunday
     const current: Exception[] = []
     const add = (e: Exception) => {
       if (!trustBased(c, e.date) && !current.some((x) => same(x, e))) current.push(e)
     }
-    for (const e of entries) if ((e.employment ?? null) === employment && e.state === 'pending') add({ kind: 'late-change', date: e.workday, entry: e.id })
-    const absent = employment ? new Set((await absentOf(ctx, employment, monday, sunday)).map((a) => a.date)) : new Set<string>()
+    for (const e of entries) if (inWeek(e.workday) && e.state === 'pending') add({ kind: 'late-change', date: e.workday, entry: e.id })
     for (const d of days) {
-      if ((d.employment ?? null) !== employment || d.missing) continue
+      if (!inWeek(d.date) || d.missing) continue
       if (absent.has(d.date) && (d.workedMinutes ?? 0) > 0) add({ kind: 'absence-day', date: d.date })
       const warned = [...(Array.isArray(d.findings) ? d.findings : []), ...(Array.isArray(d.hrFindings) ? d.hrFindings : [])].some((x) => (x as { severity?: string }).severity === 'warning')
       if (warned) add({ kind: 'rule', date: d.date })
@@ -56,19 +65,18 @@ export async function noteWeeks(ctx: Ctx, c: Context, person: string, employment
     }
     current.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.kind !== b.kind ? (a.kind < b.kind ? -1 : 1) : (a.entry ?? '') < (b.entry ?? '') ? -1 : 1))
     const key = weekKey(person, employment, monday)
-    const [week] = await store.list({ where: { key }, limit: 1 })
+    const week = weeks.find((w) => w.key === key)
     if (!week) {
       if (current.length) await store.insert({ key, person, employment, legalEntity, week: monday, reasons: current, state: 'open', hrTeam: await hrTeamFor(ctx, legalEntity) })
       continue
     }
     const asked = exceptionsOf(week.reasons)
     const fresh = current.filter((e) => !asked.some((a) => same(a, e)))
-    const weeks = ctx.db.collection('weeks')
     if (week.state === 'open') {
-      if (!current.length) await weeks.transition(week.id, 'clear', { expectedVersion: week.version, data: { reasons: [] } })
-      else if (JSON.stringify(current) !== JSON.stringify(asked)) await weeks.update(week.id, { reasons: current }, { expectedVersion: week.version })
+      if (!current.length) await store.transition(week.id, 'clear', { expectedVersion: week.version, data: { reasons: [] } })
+      else if (JSON.stringify(current) !== JSON.stringify(asked)) await store.update(week.id, { reasons: current }, { expectedVersion: week.version })
     } else if (week.state !== 'asked' && fresh.length) {
-      await weeks.transition(week.id, 'reopen', { expectedVersion: week.version, data: { reasons: current } })
+      await store.transition(week.id, 'reopen', { expectedVersion: week.version, data: { reasons: current } })
     }
   }
 }

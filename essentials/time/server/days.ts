@@ -116,6 +116,7 @@ async function computeDaysOnce(ctx: Ctx, person: string, employment: string | nu
   const mine = existing.filter((d) => (d.employment ?? null) === employment)
   const team = await hrTeamFor(ctx, c.facts.legalEntity || legalEntity)
   const seen = new Set<string>()
+  const monthsMade = new Set<string>()
   for (const day of workdays.filter((d) => d.date >= from && d.date <= to)) {
     const brk = breakOf(c, day)
     const all = [...limits.filter((f) => f.on === day.date), ...(brk.finding ? [brk.finding] : [])]
@@ -150,7 +151,10 @@ async function computeDaysOnce(ctx: Ctx, person: string, employment: string | nu
       owedOpen: owed.filter((o) => o.state !== 'given').length,
       hrTeam: team,
     }
-    await ensureMonth(ctx, person, employment, c.facts.legalEntity || legalEntity, day.date)
+    if (!monthsMade.has(day.date.slice(0, 7))) {
+      await ensureMonth(ctx, person, employment, c.facts.legalEntity || legalEntity, day.date)
+      monthsMade.add(day.date.slice(0, 7))
+    }
     // An unchanged day is not written again: a write would move its version under every other run computing it.
     const saved = found ? (holds(found, data) ? found : await store.update(found.id, data, { expectedVersion: found.version })) : await store.insert({ key, ...data })
     const had = new Set((Array.isArray(found?.hrFindings) ? (found.hrFindings as StoredFinding[]) : []).map((f) => f.rule))

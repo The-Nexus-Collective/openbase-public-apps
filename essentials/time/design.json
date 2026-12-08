@@ -3632,6 +3632,17 @@
       "given": "closed German months of May 2023 of two people, one of them held by HR",
       "when": "the nightly retention runs",
       "then": "the month of the person not held is deleted with its record for payroll; the held person's month stays"
+    },
+    {
+      "id": "S135",
+      "rule": "R45",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee's open day with eight target hours in HR Core",
+      "when": "HR Core lowers the target to six and the nightly run computes open days again",
+      "then": "the day shows six target hours, computed in a run of its own for the employment"
     }
   ],
   "answers": {},

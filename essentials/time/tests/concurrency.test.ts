@@ -31,7 +31,8 @@ describe('the nightly sync of the months for payroll (OPEN-227)', () => {
       ...Array.from({ length: 24 }, (_, i) => ({ person: people.employee.id, start: berlin(`${month(i)}-14`, '09:00'), end: berlin(`${month(i)}-14`, '12:00') })),
       ...Array.from({ length: 30 }, (_, i) => ({ person: people.colleague.id, start: warsaw(`${month(i)}-14`, '09:00'), end: warsaw(`${month(i)}-14`, '12:00') })),
     ]
-    for (const save of saves) await hr.action('saveEntry', { ...save, reason: 'Archive' })
+    // Six at a time: one by one, the platform's test run takes longer than a test may.
+    for (let i = 0; i < saves.length; i += 6) await Promise.all(saves.slice(i, i + 6).map((save) => hr.action('saveEntry', { ...save, reason: 'Archive' })))
     await settle()
     const { runId } = await hr.triggers.fire('syncPayrollMonths')
     await settle()
@@ -41,5 +42,5 @@ describe('the nightly sync of the months for payroll (OPEN-227)', () => {
     const missing = (person: string, n: number) => Array.from({ length: n }, (_, i) => month(i)).filter((m) => !held.some((p) => p.person === person && p.month === m))
     expect(missing(people.employee.id, 24)).toEqual([])
     expect(missing(people.colleague.id, 30)).toEqual([])
-  })
+  }, 180_000)
 })

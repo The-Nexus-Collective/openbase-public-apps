@@ -1025,6 +1025,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then the month of the person not held is deleted with its record for payroll; the held person's month stays
 - Covers: closeMonth, holdRecords
 
+### S135 (R45)
+
+- Given an employee's open day with eight target hours in HR Core
+- When HR Core lowers the target to six and the nightly run computes open days again
+- Then the day shows six target hours, computed in a run of its own for the employment
+- Covers: saveEntry
+
 ## Shared data
 
 - Holds **overtime-account@1** in account, for Leave: its hour-based time off in lieu draws on Time's overtime account and is refused when it would overdraw (T13, L27)

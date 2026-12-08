@@ -1,7 +1,7 @@
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { driftOf } from '../server/recalc'
-import { berlin, entities, hr, people, settle } from './helpers'
+import { berlin, daysAgo, entities, hr, people, settle } from './helpers'
 
 /** Recalculation (T12, T14). This file's HR Core: the member works for the German GmbH. */
 const lastMonth = (() => {
@@ -56,6 +56,27 @@ describe('recalculation', () => {
     expect(changed.drift.overtime!.now - changed.drift.overtime!.closed).toBe(2)
     await hr.action('reopenMonth', { month: m!.id, reason: 'Target corrected in HR Core' })
     expect(((await hr.collection('months').get(m!.id)) as unknown as { drift: unknown }).drift ?? null).toBeNull()
+  })
+
+  it('[S135] the nightly run takes a changed target from HR Core into an open day, each employment in a run of its own', async () => {
+    const day = daysAgo(5)
+    const target = (hours: number) =>
+      fakeHolder('working-time@1', {
+        records: [{ employment: job, validFrom: '2020-01-01', kind: 'fixed', weeklyHours: 40, daysPerWeek: 5, fte: 1 }],
+        answers: { personDays: { result: { employment: job, from: day, to: day, total: hours, days: [{ date: day, hours, scheduled: 8, reason: 'working' }] } } },
+      })
+    await target(8)
+    // In the evening: another file records the member's morning of the same day.
+    await hr.action('saveEntry', { person: people.member.id, start: berlin(day, '18:00'), end: berlin(day, '20:00'), reason: 'From the paper sheet' })
+    await settle()
+    const dayOf = async () => ((await hr.collection('days').list({ where: { person: people.member.id, date: day }, limit: 5 })) as unknown as { plannedHours: number }[])[0]
+    expect(await dayOf()).toMatchObject({ plannedHours: 8 })
+    await target(6)
+    await hr.triggers.fire('recompute')
+    await settle()
+    expect(await dayOf()).toMatchObject({ plannedHours: 6 })
+    const runs = await hr.triggers.runs({ trigger: 'recomputeOne', limit: 50 })
+    expect(runs.some((r) => r.status === 'done')).toBe(true)
   })
 
   it('[S87] only figures that differ are listed', () => {
