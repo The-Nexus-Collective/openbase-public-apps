@@ -14,7 +14,11 @@ let n = 0
 const run = Date.now().toString(36)
 export const unique = (word: string) => `${word} ${run}${++n}`
 
-/** For a test whose upkeep runs over every record of the suite: room for every settle round (see settle). */
+/**
+ * For a test whose upkeep runs over every record of the suite: room for every settle round (see settle). Every import
+ * test needs it: each imported row starts that upkeep, one settle may take its four rounds of 20 seconds, more than the
+ * 60-second default, and on the platform's test environment a round takes far longer than on a runner (OPEN-209 publish).
+ */
 export const UPKEEP_MS = 180_000
 
 /**

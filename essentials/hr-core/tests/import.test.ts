@@ -68,7 +68,7 @@ describe('import', () => {
     expect(boJob).toMatchObject({ manager: ada!.id, team: made!.id, relationship: 'intern', startDate: '2024-03-01', state: 'active' })
     expect(done.report?.name).toMatch(/\.csv$/)
     expect(done.canUndo).toBe(true)
-  })
+  }, UPKEEP_MS)
 
   it('[S217] a second import finds people by work email, else by personnel number and legal entity, and updates or leaves them as the person chose', async () => {
     const tag = unique('re').replace(/\W/g, '').toLowerCase()
@@ -101,7 +101,7 @@ describe('import', () => {
     expect(job!.jobTitle).toBe('Lead engineer')
     expect(await hr.collection('orgAssignments').list({ where: { employment: job!.id } })).toHaveLength(1)
     expect(await hr.collection('employees').list({ where: { lastName: 'Fold' } })).toHaveLength(1)
-  })
+  }, UPKEEP_MS)
 
   it('[S218] HR undoes an import within 7 days: imported people go, newest first, except someone HR changed since', async () => {
     const tag = unique('undo').replace(/\W/g, '').toLowerCase()
@@ -123,7 +123,7 @@ describe('import', () => {
     expect(await hr.collection('employees').list({ where: { workEmail: `gil-${tag}@x.de` } })).toEqual([])
     expect(await hr.collection('employees').list({ where: { workEmail: `hal-${tag}@x.de` } })).toHaveLength(1)
     await expect(hr.action('importUndo', { run: checked.id })).rejects.toMatchObject({ status: 409 })
-  })
+  }, UPKEEP_MS)
 
   it('[S219] an HR team imports only with the import right and only into the legal entities it covers; others are refused', async () => {
     const tag = unique('team').replace(/\W/g, '').toLowerCase()
@@ -158,7 +158,7 @@ describe('import', () => {
     } finally {
       await hr.action('deleteHrTeam', { team: team.id })
     }
-  })
+  }, UPKEEP_MS)
 
   it('[S220] HR imports teams inside each other and locations of a legal entity, and a second file updates them', async () => {
     const dept = unique('Technik')
@@ -188,7 +188,7 @@ describe('import', () => {
     const renamed = await dryRun(hr, 'locations', 'orte.csv', csv([['Name', 'Ort'], [place, 'Altona']]))
     expect((await runIt(hr, renamed.id)).counts).toMatchObject({ updated: 1 })
     expect((await hr.collection('locations').get(loc!.id))!.city).toBe('Altona')
-  })
+  }, UPKEEP_MS)
 
   it('[S221] an Excel workbook of 60 people stops at the end of a step, then runs in steps of at most 50 rows, and the time per hire row leaves room in a step', async () => {
     const tag = unique('xl').replace(/\W/g, '').toLowerCase()
@@ -232,7 +232,7 @@ describe('import', () => {
     await settle()
     expect(await hr.action<Run>('importStatus', { run: checked.id })).toMatchObject({ state: 'undone', counts: { undone: 60 } })
     expect((await hr.collection('employees').list({ where: { lastName: `Person ${tag}` }, limit: 100 })).filter((p) => p.state !== 'erased')).toEqual([])
-  }, UPKEEP_MS)
+  }, 2 * UPKEEP_MS)
 })
 
 /** A minimal XLSX workbook with one sheet of inline strings; numbers stay numbers. */
