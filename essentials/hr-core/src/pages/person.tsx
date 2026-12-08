@@ -1086,6 +1086,7 @@ function DetailsView({ data }: { data: Overview }) {
         </Properties>
       </Section>
       <Section title={t('workPermit')} description={t('workPermitHint')}>
+        {!masked.has('workPermitValidUntil') && d?.workPermitValidUntil && d.workPermitValidUntil < today ? <Banner tone="danger">{t('permitExpired', { date: formatDate(d.workPermitValidUntil, locale) })}</Banner> : null}
         <Properties>
           {field(t('kind'), 'workPermit')}
           {field(t('validUntil'), 'workPermitValidUntil', 'date')}

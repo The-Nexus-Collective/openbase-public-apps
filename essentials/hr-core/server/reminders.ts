@@ -187,7 +187,7 @@ export const listReminders = defineAction(
   app,
   {
     description:
-      'The reminders about a person, with when each comes next: their own, the ones for everyone, and the ones HR Core sends by itself (end of a fixed term eight and two weeks ahead, end of probation four weeks ahead, a work permit three months ahead). Without a person: the reminders for everyone, for HR of the whole company. HR of the person only; private dates only with the personal-details right.',
+      'The reminders about a person, with when each comes next: their own, the ones for everyone, and the ones HR Core sends by itself (end of a fixed term eight and two weeks ahead, end of probation four weeks ahead, a work permit three months and 30 days ahead and on its last day). Without a person: the reminders for everyone, for HR of the whole company. HR of the person only; private dates only with the personal-details right.',
     effect: 'read',
     input: { employee: f.ref('employees', { label: 'Person' }) },
   },
@@ -216,7 +216,7 @@ export const listReminders = defineAction(
       if (current.contractEndDate && current.contractEndDate >= day && !otherExit) automatic.push({ kind: 'contractEnd', date: current.contractEndDate, sendOn: [addDays(current.contractEndDate, -56), addDays(current.contractEndDate, -14)] })
       if (current.probationEndDate && current.probationEndDate >= day && !current.probationOutcome) automatic.push({ kind: 'probationEnd', date: current.probationEndDate, sendOn: [addDays(current.probationEndDate, -28)] })
     }
-    if (privateOk && details?.workPermitValidUntil && details.workPermitValidUntil >= day) automatic.push({ kind: 'workPermit', date: details.workPermitValidUntil, sendOn: [addDays(details.workPermitValidUntil, -90)] })
+    if (privateOk && details?.workPermitValidUntil && details.workPermitValidUntil >= day) automatic.push({ kind: 'workPermit', date: details.workPermitValidUntil, sendOn: [addDays(details.workPermitValidUntil, -90), addDays(details.workPermitValidUntil, -30), details.workPermitValidUntil] })
     return { reminders: rows.sort((a, b) => (a.next?.sendOn ?? '9999').localeCompare(b.next?.sendOn ?? '9999')), automatic, fields: await fieldsOf(ctx) }
   },
 )

@@ -268,6 +268,19 @@ export async function optional<K extends keyof Collections & string>(ctx: Ctx, n
 const DEFAULT_ENTITY: Record<string, string> = { de: 'Unternehmen', pl: 'Firma', nb: 'Selskap' }
 
 /**
+ * A person's details or change written by an action that read the person
+ * before an account was linked: `writeAccount` sets the account before it
+ * moves what is there, so either it moves this record, or this re-read sees
+ * the account and names it (OPEN-223, a race when the link runs while HR saves).
+ */
+export async function namedForAccount<K extends 'personalDetails' | 'personalChanges'>(ctx: Ctx, collection: K, record: Rec<K>): Promise<Rec<K>> {
+  const person = await ctx.db.collection('employees').get(record.employee)
+  const account = person?.account ?? null
+  if (!person || (record.person ?? null) === account || (collection === 'personalChanges' && (record as Rec<'personalChanges'>).applied)) return record
+  return (await ctx.db.collection(collection).update(record.id, { person: account } as Partial<Rec<K>>)) as Rec<K>
+}
+
+/**
  * Links an account to a person, or takes it off, with everything that names
  * the account for the person's own reads: their personal details and their
  * changes still waiting (OPEN-223). Every path that links an account (an

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_EMAILS } from '@openbase/app-sdk/testing'
 import { employeeContract } from '../contract'
 import app from '../openbase.app'
+import { namedForAccount, type Ctx, type Rec } from '../server/model'
 import { as, day, hire, hr, people, settle, unique } from './helpers'
 
 type Invited = { results: { employee: string; status: string }[]; notChosen: boolean }
@@ -23,6 +24,27 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
     expect((await hr.collection('personalDetails').list({ where: { employee: made.employee }, limit: 1 }))[0]?.person).toBe(people.admin.id)
     const waiting = (await hr.collection('personalChanges').list({ where: { employee: made.employee } })).filter((c) => !c.applied)
     expect(waiting.map((c) => c.person)).toEqual([people.admin.id])
+  })
+
+  it('[S207] a change HR saves while the account is being linked names the account, whichever write comes first (OPEN-223)', async () => {
+    const rows = new Map<string, Record<string, unknown>>([['p1', { id: 'p1', account: 'acc-1' }]])
+    const updates: unknown[] = []
+    const ctx = {
+      db: {
+        collection: (name: string) => ({
+          get: async (id: string) => (name === 'employees' ? (rows.get(id) ?? null) : null),
+          update: async (id: string, patch: Record<string, unknown>) => (updates.push([name, id, patch]), { id, employee: 'p1', ...patch }),
+        }),
+      },
+    } as unknown as Ctx
+    // The action read the person before the link: the change names nobody, the link had already moved the rest.
+    const late = { id: 'c1', employee: 'p1', person: null, applied: false } as unknown as Rec<'personalChanges'>
+    expect((await namedForAccount(ctx, 'personalChanges', late)).person).toBe('acc-1')
+    expect(updates).toEqual([['personalChanges', 'c1', { person: 'acc-1' }]])
+    // Already right, or applied: nothing is written.
+    await namedForAccount(ctx, 'personalChanges', { ...late, person: 'acc-1' } as Rec<'personalChanges'>)
+    await namedForAccount(ctx, 'personalChanges', { ...late, applied: true } as Rec<'personalChanges'>)
+    expect(updates.length).toBe(1)
   })
 
   it('[S207] OPEN-223: HR linking or unlinking an account by hand moves the person’s details and waiting changes with it', async () => {

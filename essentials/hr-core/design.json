@@ -5177,7 +5177,7 @@
     },
     {
       "id": "R33",
-      "text": "Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out. Gender leaves HR Core only as counts per group (company, team, location, legal entity, relationship) counted once a day as the app: a count below the workspace’s minimum group size (default 5, the usual small-cell threshold of statistics offices; HR of the workspace sets 3 to 50), every count of a group of one gender, and any count the headcount or the company’s count would give away stay empty. Pay by gender (mean, median, gap) only where every gender paid reaches it, read by whoever may read every pay counted (gender-figures@1).",
+      "text": "Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months and 30 days before a work permit runs out and on its last day, and the person page shows it ran out until a later date is entered. Gender leaves HR Core only as counts per group (company, team, location, legal entity, relationship) counted once a day as the app: a count below the workspace’s minimum group size (default 5, the usual small-cell threshold of statistics offices; HR of the workspace sets 3 to 50), every count of a group of one gender, and any count the headcount or the company’s count would give away stay empty. Pay by gender (mean, median, gap) only where every gender paid reaches it, read by whoever may read every pay counted (gender-figures@1).",
       "enforcedBy": [
         "savePersonalDetails",
         "personalDetails.access",
@@ -6093,6 +6093,17 @@
       ]
     },
     {
+      "id": "S290",
+      "rule": "R18",
+      "given": "A default template for every legal entity and one of a Polish legal entity",
+      "when": "HR hires into the Polish and into a German legal entity without naming a template",
+      "then": "The Polish hire gets the Polish default, the German one the default for every legal entity, and the dialog proposes the same",
+      "covers": [
+        "hire",
+        "saveTemplate"
+      ]
+    },
+    {
       "id": "S16",
       "rule": "R17",
       "given": "Sophie has a working time and one planned from next month",
@@ -6502,6 +6513,16 @@
       "given": "Chien-Shiung's work permit runs out in 60 days and she reports to a manager",
       "when": "the daily run goes",
       "then": "HR is told once, the manager is not",
+      "covers": [
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S289",
+      "rule": "R33",
+      "given": "Work permits that run out in 20 days, today, three days ago and eight days ago",
+      "when": "the daily run goes, twice",
+      "then": "HR is told once each: 30 days ahead for the first, that it runs out and the person may not work after that day for today's and the missed one, in every language; nothing for the one long gone, nothing to the manager",
       "covers": [
         "savePersonalDetails"
       ]

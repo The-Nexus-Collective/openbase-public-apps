@@ -68,7 +68,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: assign, hire, employees.managers
 - **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes it from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone: § 2 NachwG, or for a Polish legal entity art. 29 § 3 KP with the working-time norm, the part of full time and the notice period of art. 34 or 36 § 1 KP, counting earlier employments with the same employer. What HR Core lacks or the reader may not read is named missing. A change of these terms after the start owes the statement of the change by the day it takes effect (§ 3 NachwG, art. 29 § 3² KP), not the agreement’s own pay scale or a correction; someone employed before August 2022 who asks gets items 1–10 within seven days, the rest within a month (§ 5 NachwG). Nothing owed closes by itself: HR marks it given in Openbase or, per change or up to a date, outside it, and who did so is kept.
   - Enforced by: hire, updateEmployment, essentialTerms, legalEntities.statementTerms, termChangeList, recordStatementRequest, markStatementGiven, markStatementGivenOutside, markStatementsGivenOutside, termChanges.access
-- **R33** Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out. Gender leaves HR Core only as counts per group (company, team, location, legal entity, relationship) counted once a day as the app: a count below the workspace’s minimum group size (default 5, the usual small-cell threshold of statistics offices; HR of the workspace sets 3 to 50), every count of a group of one gender, and any count the headcount or the company’s count would give away stay empty. Pay by gender (mean, median, gap) only where every gender paid reaches it, read by whoever may read every pay counted (gender-figures@1).
+- **R33** Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months and 30 days before a work permit runs out and on its last day, and the person page shows it ran out until a later date is entered. Gender leaves HR Core only as counts per group (company, team, location, legal entity, relationship) counted once a day as the app: a count below the workspace’s minimum group size (default 5, the usual small-cell threshold of statistics offices; HR of the workspace sets 3 to 50), every count of a group of one gender, and any count the headcount or the company’s count would give away stay empty. Pay by gender (mean, median, gap) only where every gender paid reaches it, read by whoever may read every pay counted (gender-figures@1).
   - Enforced by: savePersonalDetails, personalDetails.access, personalDetails.disabilityDegree, saveFigureSettings, genderFigures.access, figureSettings.access
 - **R34** A new name or private address can take effect from a date: it is kept as a change, applied on its day, and stays in the history; a planned one can be cancelled. Without a date it is a correction.
   - Enforced by: updatePerson, savePersonalDetails, removePersonalChange, personalChanges.applied
@@ -323,6 +323,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then Carl's first working time has 40 hours and 30 days and stays so; a new entry from the changed template has 36 hours
 - Covers: saveTemplate, deleteTemplate, hire, setWorkingTime
 
+### S290 (R18)
+
+- Given A default template for every legal entity and one of a Polish legal entity
+- When HR hires into the Polish and into a German legal entity without naming a template
+- Then The Polish hire gets the Polish default, the German one the default for every legal entity, and the dialog proposes the same
+- Covers: hire, saveTemplate
+
 ### S16 (R17)
 
 - Given Sophie has a working time and one planned from next month
@@ -570,6 +577,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given Chien-Shiung's work permit runs out in 60 days and she reports to a manager
 - When the daily run goes
 - Then HR is told once, the manager is not
+- Covers: savePersonalDetails
+
+### S289 (R33)
+
+- Given Work permits that run out in 20 days, today, three days ago and eight days ago
+- When the daily run goes, twice
+- Then HR is told once each: 30 days ahead for the first, that it runs out and the person may not work after that day for today's and the missed one, in every language; nothing for the one long gone, nothing to the manager
 - Covers: savePersonalDetails
 
 ### S52 (R32)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { defaultTemplate } from '../shared/hr'
 import { as, day, hr, personOf, settle, unique, week, type Hired, erased } from './helpers'
 
 type Row = { id: string; issues: string[] }
@@ -116,6 +117,30 @@ describe('records HR keeps complete and in the open', () => {
       await hr.action('saveTemplate', { template: other.id, isDefault: false })
     } finally {
       await hr.action('saveTemplate', { template: tpl.id, isDefault: false })
+    }
+  })
+
+  it('[S290] a Polish hire gets the Polish legal entity’s default, not the one for every legal entity; a German hire the latter (OPEN-229)', async () => {
+    const pl = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Bursztyn sp. z o.o.'), country: 'PL' })
+    const de = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Lindenhof GmbH'), country: 'DE' })
+    const general = await hr.action<{ id: string }>('saveTemplate', { name: unique('Vollzeit 40 h'), kind: 'fixed', ...week(8), leaveEntitlement: 30, isDefault: true })
+    const polish = await hr.action<{ id: string }>('saveTemplate', { name: unique('Pełny etat 40 h'), kind: 'fixed', ...week(8), leaveEntitlement: 26, legalEntity: pl.id, isDefault: true })
+    try {
+      // The legal entity's own default does not take the mark from the one for every legal entity.
+      expect((await hr.collection('workingTimeTemplates').get(general.id))?.isDefault).toBe(true)
+      const nowy = await hr.action<Hired>('hire', { firstName: 'Nowy', lastName: unique('Pracownik'), legalEntity: pl.id, startDate: day(10) })
+      const neu = await hr.action<Hired>('hire', { firstName: 'Neu', lastName: unique('Mitarbeiter'), legalEntity: de.id, startDate: day(10) })
+      expect((await hr.collection('workingTimes').list({ where: { employment: nowy.id } })).map((w) => [w.template, w.leaveEntitlement])).toEqual([[polish.id, 26]])
+      expect((await hr.collection('workingTimes').list({ where: { employment: neu.id } })).map((w) => [w.template, w.leaveEntitlement])).toEqual([[general.id, 30]])
+      // The hire dialog proposes the same, whichever comes first in the list.
+      const listed = await hr.collection('workingTimeTemplates').list({ where: { isDefault: true } })
+      for (const order of [listed, [...listed].reverse()]) {
+        expect(defaultTemplate(order, pl.id)?.id).toBe(polish.id)
+        expect(defaultTemplate(order, de.id)?.id).toBe(general.id)
+      }
+    } finally {
+      await hr.action('saveTemplate', { template: polish.id, isDefault: false })
+      await hr.action('saveTemplate', { template: general.id, isDefault: false })
     }
   })
 })

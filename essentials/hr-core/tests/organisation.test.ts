@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { PERMIT_TEXT, permitStage } from '../server/sync'
+import { dateIn } from '../shared/dates'
 import { as, day, hire, hr, personOf, settle, today, unique, week, type Hired } from './helpers'
 
 type Rec = Record<string, unknown> & { id: string }
@@ -150,6 +152,48 @@ describe('personal details', () => {
     const about = (items: { record: { id: string } }[]) => items.filter((n) => n.record.id === details!.id)
     expect(about((await hr.notifications.list({ limit: 100 })).items).length).toBe(1)
     expect(about((await manager.notifications.list({ limit: 100 })).items).length).toBe(0)
+  })
+
+  it('[S289] HR is told again 30 days before a work permit runs out and on its last day; a run a few days late still tells (OPEN-253)', async () => {
+    const permit = async (first: string, until: string) => {
+      const made = await hire({ firstName: first, lastName: unique('Erlaubnis'), startDate: day(-100), manager: boss.employee })
+      await hr.action('savePersonalDetails', { employee: made.employee, workPermit: 'Zezwolenie typu A', workPermitValidUntil: until })
+      const [details] = await hr.collection('personalDetails').list({ where: { employee: made.employee } })
+      return details!.id
+    }
+    const soon = await permit('Ola', day(20))
+    const ends = await permit('Ana', day(0))
+    const missed = await permit('Iva', day(-3))
+    const gone = await permit('Eda', day(-8))
+    await hr.triggers.fire('daily')
+    await hr.triggers.fire('daily')
+    await settle()
+    const items = (await hr.notifications.list({ limit: 100 })).items
+    const about = (id: string) => items.filter((n) => n.record.id === id)
+    expect(about(soon).map((n) => n.title)).toEqual([expect.stringContaining('runs out in less than 30 days')])
+    for (const id of [ends, missed]) expect(about(id).map((n) => n.title)).toEqual([expect.stringContaining('without a new one they may not work after that day')])
+    expect(about(gone)).toEqual([])
+    expect((await manager.notifications.list({ limit: 100 })).items.filter((n) => [soon, ends, missed].includes(n.record.id))).toEqual([])
+  })
+
+  it('[S289] the stage of a work permit by the person’s day, and its text in every language', () => {
+    expect(permitStage('2027-02-15', '2026-11-17')).toBe('3m')
+    expect(permitStage('2027-02-15', '2026-11-16')).toBeNull()
+    expect(permitStage('2027-02-15', '2027-01-16')).toBe('30d')
+    expect(permitStage('2027-02-15', '2027-02-14')).toBe('30d')
+    expect(permitStage('2027-02-15', '2027-02-15')).toBe('ends')
+    expect(permitStage('2027-02-15', '2027-02-22')).toBe('ends')
+    expect(permitStage('2027-02-15', '2027-02-23')).toBeNull()
+    // Every stage reads in every language, with the day as that language writes it.
+    for (const stage of ['3m', '30d', 'ends'] as const) {
+      for (const lang of ['en', 'de', 'pl', 'nb'] as const) {
+        const title = PERMIT_TEXT[stage][lang]('Wiktoria Nowak', dateIn(lang, '2027-02-15'))
+        expect(title).toContain('Wiktoria Nowak')
+        expect(title).toContain(dateIn(lang, '2027-02-15'))
+        expect(title).not.toContain('2027-02-15')
+      }
+    }
+    expect(PERMIT_TEXT.ends.pl('Wiktoria Nowak', dateIn('pl', '2027-02-15'))).toContain('zezwolenie na pracę wygasa')
   })
 })
 

@@ -9,7 +9,7 @@ import { NATIONAL_ID_TYPES, nationalIdIssue, nationalIdTypesFor, normalNationalI
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
 import { fingerprintOf } from '../shared/synced'
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
-import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, trimmed, writeAccount, type Ctx, type Rec } from './model'
+import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, namedForAccount, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, trimmed, writeAccount, type Ctx, type Rec } from './model'
 import { INVITE_LANGUAGES, invitePeople } from './accounts'
 import { managerAccountOf, syncAccessEnd } from './access'
 import { applyAssignments, applyPersonalChange, readerGrant, type ReaderGrant } from './sync'
@@ -380,7 +380,7 @@ export const updatePerson = defineAction(
     if (input.account !== undefined) await checkAccountFree(ctx, input.account, person.id)
     const contact = { ...(workEmail !== undefined ? { workEmail } : {}), ...(workPhone !== undefined ? { workPhone } : {}), ...(input.title !== undefined ? { title: trimmed(input.title) } : {}), ...(input.hiddenInOrgChart !== undefined ? { hiddenInOrgChart: Boolean(input.hiddenInOrgChart) } : {}) }
     if (input.validFrom && (input.firstName !== undefined || input.lastName !== undefined)) {
-      const change = await ctx.db.collection('personalChanges').insert({
+      const change = await namedForAccount(ctx, 'personalChanges', await ctx.db.collection('personalChanges').insert({
         employee: person.id,
         person: person.account ?? null,
         teamHr: [...(person.teamHr ?? [])],
@@ -389,7 +389,7 @@ export const updatePerson = defineAction(
         applied: false,
         firstName: trimmed(input.firstName) ?? person.firstName,
         lastName: trimmed(input.lastName) ?? person.lastName,
-      })
+      }))
       if (input.validFrom <= (await personDay(ctx, person.id))) await applyPersonalChange(ctx, change)
       const rest: Record<string, unknown> = { ...patchOf(input, ['displayName', 'account']), ...contact }
       if ('displayName' in rest) rest.displayName = trimmed(rest.displayName as string | null)
@@ -1020,11 +1020,11 @@ export async function writeDetails(ctx: Ctx, person: Rec<'employees'>, given: Re
   const patch = { ...given }
   const found = await detailsOf(ctx, person.id)
   const allowed = (await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))).private
-  const current = found ?? (await ctx.db.collection('personalDetails').insert({ employee: person.id, person: person.account ?? null, privateHr: allowed }))
+  const current = found ?? (await namedForAccount(ctx, 'personalDetails', await ctx.db.collection('personalDetails').insert({ employee: person.id, person: person.account ?? null, privateHr: allowed })))
   const moving = validFrom && ADDRESS.some((k) => k in patch)
   if (moving) {
     const value = (k: (typeof ADDRESS)[number]) => (k in patch ? (patch[k] as string | null) : ((current[k] as string | null | undefined) ?? null))
-    const change = await ctx.db.collection('personalChanges').insert({
+    const change = await namedForAccount(ctx, 'personalChanges', await ctx.db.collection('personalChanges').insert({
       employee: person.id,
       person: person.account ?? null,
       teamHr: allowed,
@@ -1035,7 +1035,7 @@ export async function writeDetails(ctx: Ctx, person: Rec<'employees'>, given: Re
       postalCode: value('privatePostalCode'),
       city: value('privateCity'),
       country: value('privateCountry'),
-    })
+    }))
     for (const k of ADDRESS) delete patch[k]
     if (validFrom <= (await personDay(ctx, person.id))) await applyPersonalChange(ctx, change)
   }

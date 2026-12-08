@@ -490,39 +490,66 @@ export async function applyPersonalChanges(ctx: Ctx, days: Days): Promise<number
   return due.length
 }
 
-const PERMIT_DAYS = 90
+/**
+ * When HR hears of a work permit running out: three months and 30 days ahead,
+ * and on its last day, after which the person may not work without a new one
+ * (§ 4a AufenthG, art. 120 of the Polish act on employing foreigners;
+ * OPEN-253). A run that missed the day catches up within a week; a later
+ * date HR enters starts over.
+ */
+export type PermitStage = '3m' | '30d' | 'ends'
 
-const PERMIT_TEXT: Record<'en' | 'de' | 'pl' | 'nb', (name: string, date: string) => string> = {
-  en: (n, d) => `${n}: work permit valid until ${d}`,
-  de: (n, d) => `${n}: Arbeitserlaubnis gültig bis ${d}`,
-  pl: (n, d) => `${n}: zezwolenie na pracę ważne do ${d}`,
-  nb: (n, d) => `${n}: arbeidstillatelse gyldig til ${d}`,
+export function permitStage(validUntil: string, today: string): PermitStage | null {
+  if (today < addDays(validUntil, -90) || today > addDays(validUntil, 7)) return null
+  return today >= validUntil ? 'ends' : today >= addDays(validUntil, -30) ? '30d' : '3m'
 }
 
-/** Tells HR, and only HR, three months before a work permit of someone still employed runs out. */
+export const PERMIT_TEXT: Record<PermitStage, Record<'en' | 'de' | 'pl' | 'nb', (name: string, date: string) => string>> = {
+  '3m': {
+    en: (n, d) => `${n}: work permit valid until ${d}`,
+    de: (n, d) => `${n}: Arbeitserlaubnis gültig bis ${d}`,
+    pl: (n, d) => `${n}: zezwolenie na pracę ważne do ${d}`,
+    nb: (n, d) => `${n}: arbeidstillatelse gyldig til ${d}`,
+  },
+  '30d': {
+    en: (n, d) => `${n}: work permit runs out in less than 30 days, on ${d}`,
+    de: (n, d) => `${n}: Arbeitserlaubnis läuft in weniger als 30 Tagen ab, am ${d}`,
+    pl: (n, d) => `${n}: zezwolenie na pracę wygasa za mniej niż 30 dni, ${d}`,
+    nb: (n, d) => `${n}: arbeidstillatelsen utløper om mindre enn 30 dager, ${d}`,
+  },
+  ends: {
+    en: (n, d) => `${n}: work permit runs out on ${d}; without a new one they may not work after that day`,
+    de: (n, d) => `${n}: Arbeitserlaubnis läuft am ${d} ab; ohne neue darf die Person danach nicht arbeiten`,
+    pl: (n, d) => `${n}: zezwolenie na pracę wygasa ${d}; bez nowego ta osoba nie może potem pracować`,
+    nb: (n, d) => `${n}: arbeidstillatelsen utløper ${d}; uten en ny kan personen ikke arbeide etter den dagen`,
+  },
+}
+
+/** Tells HR, and only HR, of a work permit of someone still employed running out (see `permitStage`). */
 export async function sendPermitReminders(ctx: Ctx, days: Days): Promise<number> {
   const dayOfPerson = await personDaysOf(ctx, days)
-  const details = (await listAll(ctx, 'personalDetails')).filter((d) => {
-    const today = dayOfPerson(d.employee)
-    return d.workPermitValidUntil && today >= addDays(d.workPermitValidUntil, -PERMIT_DAYS) && today <= d.workPermitValidUntil
+  const details = (await listAll(ctx, 'personalDetails')).flatMap((d) => {
+    const stage = d.workPermitValidUntil ? permitStage(d.workPermitValidUntil, dayOfPerson(d.employee)) : null
+    return stage ? [{ d, stage }] : []
   })
   if (!details.length) return 0
   const hr = await hrPeople(ctx)
   let sent = 0
-  for (const d of details) {
+  for (const { d, stage } of details) {
     const person = await ctx.db.collection('employees').get(d.employee)
     if (!person || isGone(person.state)) continue
     const to = [...new Set([...hr, ...(d.privateHr ?? [])])].filter((id) => id !== person.account)
     if (!to.length) continue
     const name = person.displayName?.trim() || `${person.firstName} ${person.lastName}`
     const date = d.workPermitValidUntil!
+    const text = PERMIT_TEXT[stage]
     await ctx.notify({
       to,
       record: { collection: 'personalDetails', id: d.id },
-      title: PERMIT_TEXT.en(name, dateIn('en', date)),
-      translations: { de: { title: PERMIT_TEXT.de(name, dateIn('de', date)) }, pl: { title: PERMIT_TEXT.pl(name, dateIn('pl', date)) }, nb: { title: PERMIT_TEXT.nb(name, dateIn('nb', date)) } },
+      title: text.en(name, dateIn('en', date)),
+      translations: { de: { title: text.de(name, dateIn('de', date)) }, pl: { title: text.pl(name, dateIn('pl', date)) }, nb: { title: text.nb(name, dateIn('nb', date)) } },
       path: `/people/${d.employee}`,
-      key: `work-permit-3m:${d.id}:${date}`,
+      key: `work-permit-${stage}:${d.id}:${date}`,
       group: `person:${d.employee}`,
     })
     sent++
