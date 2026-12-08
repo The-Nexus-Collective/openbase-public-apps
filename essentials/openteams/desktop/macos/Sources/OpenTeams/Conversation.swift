@@ -706,7 +706,14 @@ struct MessageList: View {
         // little before it scrolls into view, so it would take the bottom while the person is still
         // scrolling toward it.
         if !FollowsPerson.available { setStick(value) }
-        model.engine.setAtBottom(thread: thread, atBottom: value)
+        // The list another conversation replaced says it left after the new one said it arrived;
+        // the engine would take that for the conversation open now and stop marking it read.
+        if shown { model.engine.setAtBottom(thread: thread, atBottom: value) }
+    }
+
+    /// Whether the engine still has this list's conversation open, not one that replaced it.
+    private var shown: Bool {
+        thread ? model.thread?.thread == conv.thread : model.conversation?.channel == conv.channel
     }
 
     private func jump(_ proxy: ScrollViewProxy, _ target: ScrollTarget) {
