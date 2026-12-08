@@ -26,6 +26,7 @@ import { loadSetup } from './setup'
 import { offboardingPackFor } from '../rules/registry'
 import { atLocalTime } from '../shared/day'
 import { exitFacts, notApplying, stepByCode } from './packs'
+import { forgetMiss } from './start'
 import { runDay, zoneOfRun, zonesOf, type RunPlace } from './zones'
 
 export type RunRec = Rec<'runs'>
@@ -99,7 +100,8 @@ export function stepReadersOf(mail: Mail | null | undefined, people: RunPeople):
 export const stepValuesOf = (run: RunRoles & { values?: unknown }, day: string, values?: Record<string, string | null>): Record<string, string | null> => ({ ...(values ?? ((run.values ?? {}) as Record<string, string | null>)), account: leaverOf(run, day) })
 
 /** The anchors of a run: HR Core's exit and last working day, and the notice day HR recorded on the run. */
-export const anchorsOf = (exit: Pick<Exit, 'anchors'>, run: { noticeOn?: string | null }): Anchors => ({ ...exit.anchors, notice: run.noticeOn ?? null })
+/** The run's anchors: HR Core's exit, last working day and notice received (OPEN-233); the notice day HR recorded on the run wins. */
+export const anchorsOf = (exit: Pick<Exit, 'anchors'>, run: { noticeOn?: string | null }): Anchors => ({ ...exit.anchors, notice: run.noticeOn ?? exit.anchors.notice ?? null })
 
 export async function stepsOf(ctx: Ctx, run: string): Promise<StepRec[]> {
   return (await listAll(ctx, 'steps', { run })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
@@ -240,13 +242,33 @@ export async function scheduleMail(ctx: Ctx, step: StepRec): Promise<void> {
  * an open run, HR Core records no exit, or no template fits.
  */
 export async function startRun(ctx: Ctx, employment: string, templateId: string | null): Promise<RunRec | null> {
+  const started = await tryStartRun(ctx, employment, templateId)
+  return 'run' in started ? started.run : null
+}
+
+/**
+ * Why no run started: `noExit`, HR Core shares the employment without an exit (a withdrawn exit); `unread`, HR Core
+ * did not give the employment, the person or the legal entity (its country picks the template and the legal steps),
+ * so nothing is guessed; `noTemplate`, no template's rules fit and HR named none.
+ */
+export type Started = { run: RunRec } | { problem: 'unread' | 'noTemplate' | 'noExit'; name: string | null; employee: string | null }
+
+/** `startRun`, answering why no run started (OPEN-224): a trigger tries again or tells HR, it never ends silently. */
+export async function tryStartRun(ctx: Ctx, employment: string, templateId: string | null): Promise<Started> {
   const [open] = await ctx.db.collection('runs').list({ where: { employment, state: 'open' }, limit: 1 })
-  if (open) return open
+  if (open) return { run: open }
   const exit = await exitOf(ctx, employment)
-  if (!exit) return null
+  if (!exit) {
+    const shared = await employmentOf(ctx, employment)
+    return { problem: shared ? 'noExit' : 'unread', name: null, employee: shared?.employee ?? null }
+  }
+  const name = exit.employee.name || null
+  const employee = exit.employee.ref
+  // HR naming a template decides the steps; without one, a country that could not be read picks none.
+  if (!templateId && exit.unread) return { problem: 'unread', name, employee }
   const setup = await loadSetup(ctx)
   const template = templateId ? setup.templates.find((t) => t.id === templateId && !t.archived) : pickTemplate(setup.templates, exit.facts)
-  if (!template) return null
+  if (!template) return { problem: 'noTemplate', name, employee }
   const reminders: Reminders = template.reminders ?? DEFAULT_REMINDERS
   const anchors = anchorsOf(exit, {})
   const run = await ctx.db.collection('runs').insert({
@@ -271,6 +293,7 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
     finished: 0,
     late: 0,
   })
+  await forgetMiss(ctx, { employment })
   const people = await peopleOf(ctx, { ...run, dottedLineManager: exit.dottedLineManager })
   // A legal step whose condition the exit's facts rule out is kept as skipped with the reason (O10).
   const pack = offboardingPackFor(exit.facts.country)
@@ -281,7 +304,7 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
     return reason ? { ...step, state: 'skipped', reason } : step
   })
   for (const [i, step] of steps.entries()) await writeStep(ctx, run, step, i, people)
-  return refreshRun(ctx, run.id)
+  return { run: (await refreshRun(ctx, run.id)) ?? run }
 }
 
 /**

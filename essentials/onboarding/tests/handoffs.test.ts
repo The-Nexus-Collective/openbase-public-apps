@@ -64,7 +64,22 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
     await expect(hr.action('recordPreviousLeave', { run: run.id })).rejects.toMatchObject({ status: 400 })
     await expect(as('employee').action('recordPreviousLeave', { run: run.id, leaveGranted: 1 })).rejects.toMatchObject({ status: 403 })
     await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { error: { status: 403, message: 'no' } } } })
-    await expect(hr.action('recordPreviousLeave', { run: run.id, leaveGranted: 3 })).rejects.toMatchObject({ status: 409 })
+    await expect(hr.action('recordPreviousLeave', { run: run.id, leaveGranted: 3 })).rejects.toMatchObject({ status: 403, code: 'leave_not_hr' })
+  })
+
+  it('[S84] when HR Leave refuses the previous employer’s days, HR hears Leave’s reason and what to do, never that someone changed it', async () => {
+    const { step, run } = await germanRun()
+    // Leave keeps leave per account: before the person has one it refuses with its own words.
+    await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { error: { status: 409, message: 'This person has no Openbase account yet' } } } })
+    const refused = hr.action('recordPreviousLeave', { run: run.id, leaveGranted: 22 })
+    await expect(refused).rejects.toMatchObject({ status: 409, code: 'leave_no_account' })
+    await expect(refused).rejects.toMatchObject({ issues: [expect.stringContaining('no Openbase account')] })
+    // Completing the certificate step keeps the step done and says why the days did not go.
+    const done = await hr.action<{ id: string; handover: string | null }>('completeStep', { step: step('de.OD16.leaveCertificate').id, answers: { received: true, days: '22' } })
+    expect(done.handover).toBe('leave_no_account')
+    expect(await hr.collection('steps').get(done.id)).toMatchObject({ state: 'done', answers: { days: '22' } })
+    await fakeHolder('absence-payroll@1', { records: [], answers: {} })
+    await expect(hr.action('recordPreviousLeave', { run: run.id, leaveGranted: 22 })).rejects.toMatchObject({ status: 409, code: 'leave_unavailable' })
   })
 
   it('[S79] the previous employer’s Polish work certificate goes into part B, and its leave, on-demand and art. 188 days go to Leave', async () => {

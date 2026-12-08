@@ -145,7 +145,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
           actions={<Button variant="primary" onPress={() => void attempt(t, async () => { await close.run({ run: run.id, reason: reason || null }); setClosing(false) })}>{t('closeRun')}</Button>}
         >
           <Stack gap="sm">
-            {d.legal.length > 0 && <Text>{t('legalOpenHint', { n: d.legal.length })}</Text>}
+            {d.legal.length > 0 && <Text>{t('legalOpenHint', { count: d.legal.length })}</Text>}
             <TextField label={t('reason')} multiline value={reason} onChange={setReason} />
           </Stack>
         </Dialog>

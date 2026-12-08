@@ -74,6 +74,12 @@ its mails.
   with their due days from the start, the first working day (weekends
   skipped) or the hire, and the people their roles stand for. One open run
   per employment; a rehire is a new employment and a new run.
+- **A run that does not start** never ends silently (OPEN-224): when HR Core
+  does not give the employment or its legal entity, no run starts on a
+  guessed country; the app asks again after 5, 30 and 120 minutes
+  (`startTimer`), then keeps the reason in `starts` and tells HR once. No
+  fitting template is kept and told the same way. Start onboardings shows the
+  reason; it goes once a run starts.
 - **Who sees what** (O5, O19): HR (onboarding) everything; the new hire (as
   a guest before the start), their manager, buddy and mentor the run (`readers`); responsible people
   their steps with the copied values they need; the new hire never HR's own
@@ -147,7 +153,9 @@ due (`added` in the pack, `server/added.ts`):
   category the item names (contract, identity, health, qualification…), titled
   in the person's language; the upload keeps HR Core's id. Uploads of others
   wait until HR files them (`fileUploads`): only an HR person may file.
-- **HR Leave** (OD16): completing the German leave-certificate step with its days,
+- **HR Leave** (OD16): when HR Leave refuses the figures, HR hears its reason
+  (no account yet, no HR Leave HR role, HR Leave not taking them) and what to
+  do, never "someone changed this" (OPEN-228). Completing the German leave-certificate step with its days,
   or `recordPreviousLeave` (also Polish on-demand and art. 188 days), records
   the previous employer's figures through HR Leave's `absence-payroll@1`
   `previousEmployer`, as the HR person.

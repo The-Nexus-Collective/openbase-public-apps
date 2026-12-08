@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Problem } from '../engine'
-import { all, as, day, hr, hrCore, unique } from './helpers'
+import { all, as, day, hr, hrCore, people, unique } from './helpers'
 
 type Step = { id: string; key: string; state: string; legal: string | null; reason: string | null; due: string | null }
 
@@ -13,7 +13,7 @@ describe('legal steps of the country packs (O10, §16, §17)', () => {
     expect(again.template).toBe(first.template)
     const tpl = await hr.collection('templates').get(first.template)
     expect(tpl).toMatchObject({ rules: [{ country: 'DE' }] })
-    expect((tpl!.steps as { key: string }[]).map((s) => s.key)).toEqual(['de-OD18-claim', 'de-OD21-jobSeeking', 'de-OD27-immigration', 'de-OD28-checkups', 'de-OD29-property', 'de-payroll-deregistration', 'common-finalMeeting', 'common-accounts', 'common-reference', 'common-exitInterview', 'de-leaveCertificate'])
+    expect((tpl!.steps as { key: string }[]).map((s) => s.key)).toEqual(['de-OD18-claim', 'de-OD21-jobSeeking', 'de-OD27-immigration', 'de-OD28-checkups', 'de-OD29-property', 'de-payroll-deregistration', 'common-finalMeeting', 'common-accounts', 'common-reference', 'common-exitInterview', 'common-handOverWork', 'common-returnProperty', 'de-leaveCertificate'])
     const rules = await hr.action<{ items: { country: string; state: string; added: boolean }[] }>('countryRules', {})
     expect(rules.items).toEqual(expect.arrayContaining([{ country: 'DE', state: 'not-reviewed', steps: 5, added: true }]))
   })
@@ -64,5 +64,57 @@ describe('legal steps of the country packs (O10, §16, §17)', () => {
     const steps = (await hr.action<{ steps: Step[] }>('getRun', { run: run!.id })).steps
     expect(steps.find((s) => s.key === 'pl-OP19-notice')).toMatchObject({ state: 'open', legal: 'pl.OP19.notice' })
     expect(steps.map((s) => s.key)).toEqual(expect.arrayContaining(['pl-workCertificate', 'pl-retentionNotice', 'pl-payroll-deregistration']))
+  })
+
+  it('[S57] a Polish notice hears the union and checks pregnancy and parental leave (art. 177, 186⁸ KP); a qualified e-signature is written form', async () => {
+    const core = await hrCore([{ exit: day(90), country: 'PL', worksCouncil: true, exitType: 'dismissal', more: { exitMode: 'notice-by-employer', exitLegalBasis: 'art. 30 § 1 pkt 2 KP', contractKind: 'indefinite', startDate: '2020-01-01' } }])
+    const { template } = await hr.action<{ template: string }>('seedCountryPack', { country: 'PL' })
+    await hr.action('startOffboarding', { employment: core.refs[0]!, template })
+    const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+    type Checks = { checks: { code: string; state: string; needs?: string }[]; representation: string | null; forms: string[] }
+    const first = await hr.action<Checks>('stopChecks', { run: run!.id })
+    expect(first).toMatchObject({ representation: 'union', forms: ['paper', 'qualified'] })
+    // Without HR Leave's answer the protection is not known (the pack's scenarios hold a protected person, pl-28).
+    expect(first.checks).toEqual([
+      expect.objectContaining({ code: 'pl.OP19.union', state: 'open', needs: 'hearUnion' }),
+      expect.objectContaining({ code: 'pl.OP19.maternity', state: 'unknown' }),
+      expect.objectContaining({ code: 'pl.OP19.parentalLeave', state: 'unknown' }),
+    ])
+    await hr.action('recordHearing', { run: run!.id, heardOn: day(-6), kind: 'ordinary', answer: 'none' })
+    const send = { run: run!.id, signedAs: 'qualified', sentOn: day(0), how: 'handedOver', deliveredOn: day(0) }
+    await expect(hr.action('recordDismissal', send)).rejects.toMatchObject({ status: 400, issues: ['pl.OP19.maternity', 'pl.OP19.parentalLeave'] })
+    const reasons = { 'pl.OP19.maternity': 'The person confirmed in writing she is not pregnant', 'pl.OP19.parentalLeave': 'No parental leave was requested' }
+    // No signature named, or a simple one, never meets the written form.
+    await expect(hr.action('recordDismissal', { ...send, signedAs: undefined, reasons })).rejects.toMatchObject({ status: 400, issues: ['signedAs'] })
+    await hr.action('recordDismissal', { ...send, reasons })
+    expect(await hr.collection('runs').get(run!.id)).toMatchObject({ dismissal: { form: 'qualified', sentOn: day(0), reasons }, noticeOn: day(0) })
+  })
+
+  it('[S58] a German dismissal signed with a qualified e-signature is refused: only paper meets § 623 BGB', async () => {
+    const core = await hrCore([{ exit: day(90), exitType: 'resignation' }])
+    const { template } = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+    await hr.action('startOffboarding', { employment: core.refs[0]!, template })
+    const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+    expect(await hr.action('stopChecks', { run: run!.id })).toMatchObject({ representation: 'worksCouncil', forms: ['paper'] })
+    await expect(hr.action('recordDismissal', { run: run!.id, signedAs: 'qualified', sentOn: day(0), how: 'handedOver' })).rejects.toMatchObject({ status: 400, issues: ['signedAs'] })
+    await hr.action('recordDismissal', { run: run!.id, signedAs: 'paper', sentOn: day(0), how: 'handedOver' })
+  })
+
+  it('[S60] the leaver has steps of their own: once HR releases the run they hand over their work and give back company property', async () => {
+    const core = await hrCore([{ exit: day(30) }])
+    const { template } = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+    await hr.action('startOffboarding', { employment: core.refs[0]!, template })
+    const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+    type Mine = { steps: { id: string; key?: string; name?: unknown }[]; own: { id: string }[] }
+    expect((await as('employee').action<Mine>('myTasks', {})).own.map((r) => r.id)).not.toContain(run!.id)
+    await hr.action('releaseRun', { run: run!.id })
+    const steps = (await hr.action<{ steps: (Step & { people: string[] })[] }>('getRun', { run: run!.id })).steps
+    const own = steps.filter((s) => s.key === 'common-handOverWork' || s.key === 'common-returnProperty')
+    expect(own.map((s) => [s.key, s.people])).toEqual([['common-handOverWork', [people.employee.id]], ['common-returnProperty', [people.employee.id]]])
+    const mine = await as('employee').action<Mine>('myTasks', {})
+    expect(mine.own.map((r) => r.id)).toContain(run!.id)
+    expect(mine.steps.map((s) => s.id)).toEqual(expect.arrayContaining(own.map((s) => s.id)))
+    await as('employee').action('completeStep', { step: own[1]!.id, answers: { returned: true, items: 'Laptop, badge' } })
+    expect(await hr.collection('steps').get(own[1]!.id)).toMatchObject({ state: 'done' })
   })
 })

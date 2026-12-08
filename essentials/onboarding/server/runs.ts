@@ -27,6 +27,7 @@ import { hireOf, isGuest, leaversAmong, type Hire } from './hr'
 import { hireFacts, notApplying, stepByCode, withDetails } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { loadSetup } from './setup'
+import { forgetMiss } from './start'
 import { runDay, zoneOfRun, zonesOf } from './zones'
 
 export type RunRec = Rec<'runs'>
@@ -237,13 +238,30 @@ export async function scheduleMail(ctx: Ctx, step: StepRec): Promise<void> {
  * has an open run, HR Core does not give it, or no template fits.
  */
 export async function startRun(ctx: Ctx, employment: string, templateId: string | null): Promise<RunRec | null> {
+  const started = await tryStartRun(ctx, employment, templateId)
+  return 'run' in started ? started.run : null
+}
+
+/**
+ * Why no run started: `unread`, HR Core did not give the employment, the person or the legal entity (its country
+ * picks the template and the legal steps), so nothing is guessed; `noTemplate`, no template's rules fit and HR named
+ * none. The name is the person's where HR Core gave it.
+ */
+export type Started = { run: RunRec } | { problem: 'unread' | 'noTemplate'; name: string | null; employee: string | null }
+
+/** `startRun`, answering why no run started (OPEN-224): a trigger tries again or tells HR, it never ends silently. */
+export async function tryStartRun(ctx: Ctx, employment: string, templateId: string | null): Promise<Started> {
   const [open] = await ctx.db.collection('runs').list({ where: { employment, state: 'open' }, limit: 1 })
-  if (open) return open
+  if (open) return { run: open }
   const hire = await hireOf(ctx, employment, null)
-  if (!hire) return null
+  if (!hire) return { problem: 'unread', name: null, employee: null }
+  const name = hire.employee.name || null
+  const employee = hire.employee.ref
+  // HR naming a template decides the steps; without one, a country that could not be read picks none.
+  if (!templateId && hire.unread) return { problem: 'unread', name, employee }
   const setup = await loadSetup(ctx)
   const template = templateId ? setup.templates.find((t) => t.id === templateId && !t.archived) : pickTemplate(setup.templates, hire.facts)
-  if (!template) return null
+  if (!template) return { problem: 'noTemplate', name, employee }
   const reminders: Reminders = template.reminders ?? DEFAULT_REMINDERS
   const base = {
     person: hire.employee.account,
@@ -264,6 +282,7 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
     holidays: hire.holidays,
   }
   const run = await ctx.db.collection('runs').insert({ ...base, readers: readersOf(base), state: 'open', total: 0, finished: 0, late: 0 })
+  await forgetMiss(ctx, { employment })
   const people = await peopleOf(ctx, { ...run, dottedLineManager: hire.dottedLineManager })
   // A legal step whose condition the hire's facts rule out is kept as skipped with the reason (O10).
   const pack = onboardingPackFor(hire.facts.country)
@@ -275,7 +294,7 @@ export async function startRun(ctx: Ctx, employment: string, templateId: string 
   })
   for (const [i, step] of steps.entries()) await writeStep(ctx, run, step, i, people)
   await followDetails(ctx, run)
-  return refreshRun(ctx, run.id)
+  return { run: (await refreshRun(ctx, run.id)) ?? run }
 }
 
 /**

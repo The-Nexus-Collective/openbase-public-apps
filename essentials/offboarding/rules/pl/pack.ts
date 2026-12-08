@@ -163,18 +163,41 @@ export const plPack: OffboardingPack = {
   flags: [],
   reviewed: null,
   retention: () => null,
-  stopChecks({ facts, hearing, on }) {
+  stopChecks({ facts, hearing, consents, on }) {
+    if (!facts.byEmployer) return []
+    const out: StopCheck[] = []
     // Art. 38 KP: before a notice of an indefinite contract the employer tells the company union representing the
     // person, which may object within 5 days; the legal entity's "works council or employee representation" (O18).
-    if (!facts.byEmployer || (facts.contractKind && facts.contractKind !== 'indefinite')) return []
-    if (facts.worksCouncil === null) return [{ code: 'pl.OP19.union', obligation: 'OP19', state: 'unknown', needs: 'unionUnknown' }]
-    if (!facts.worksCouncil) return []
-    if (!hearing) return [{ code: 'pl.OP19.union', obligation: 'OP19', state: 'open', needs: 'hearUnion' }]
-    const until = periodEnd(values, 'pl.offboarding.OP19-union-days', hearing.heardOn)
-    const ok = (hearing.answer !== 'none' && !!hearing.answerOn) || on > until
-    return [{ code: 'pl.OP19.union', obligation: 'OP19', state: ok ? 'ok' : 'open', until, ...(ok ? {} : { needs: 'waitUnion' }) } satisfies StopCheck]
+    if (!facts.contractKind || facts.contractKind === 'indefinite') {
+      if (facts.worksCouncil === null) out.push({ code: 'pl.OP19.union', obligation: 'OP19', state: 'unknown', needs: 'unionUnknown' })
+      else if (facts.worksCouncil) {
+        if (!hearing) out.push({ code: 'pl.OP19.union', obligation: 'OP19', state: 'open', needs: 'hearUnion' })
+        else {
+          const until = periodEnd(values, 'pl.offboarding.OP19-union-days', hearing.heardOn)
+          const ok = (hearing.answer !== 'none' && !!hearing.answerOn) || on > until
+          out.push({ code: 'pl.OP19.union', obligation: 'OP19', state: ok ? 'ok' : 'open', until, ...(ok ? {} : { needs: 'waitUnion' }) })
+        }
+      }
+    }
+    // Art. 177 § 1 KP: no notice during pregnancy and maternity leave; art. 186⁸ § 1 pkt 1 KP: none from the request
+    // for parental leave to its end. No authority can allow it. The only ways are the employer's bankruptcy or
+    // liquidation (art. 177 § 4, 186⁸ § 2) and a dismissal without notice for the person's fault with the union's
+    // consent (art. 177 § 1): HR records the day that exception applies.
+    const protection = [
+      ['maternity', 'pl.OP19.maternity', facts.maternity, facts.maternityUntil ?? null],
+      ['parentalLeave', 'pl.OP19.parentalLeave', facts.parentalLeave, facts.parentalLeaveUntil ?? null],
+    ] as const
+    for (const [kind, code, fact, until] of protection) {
+      if (fact === false) continue
+      if (fact === null) out.push({ code, obligation: 'OP19', state: 'unknown', needs: `${kind}Unknown` })
+      else out.push({ code, obligation: 'OP19', state: consents[kind] && consents[kind] <= on ? 'ok' : 'open', needs: until ? `${kind}Protected` : `${kind}ProtectedOpenEnd`, consent: `${kind}Exception`, ...(until ? { until } : {}) })
+    }
+    return out
   },
   claimEnd: () => null,
+  representation: 'union',
+  // Art. 30 § 3 KP asks for writing; art. 78¹ KC makes a qualified electronic signature equal to it.
+  dismissalForms: ['paper', 'qualified'],
   documents: [WORK_CERTIFICATE, RETENTION_NOTICE],
   steps: STEPS,
   handovers: HANDOVERS,

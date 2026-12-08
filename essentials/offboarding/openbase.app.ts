@@ -73,6 +73,23 @@ const exports = defineCollection({
   },
 })
 
+/**
+ * An exit whose offboarding did not start on its own (OPEN-224): HR Core did not give the employment or its legal
+ * entity, or no template's rules fit. HR is told; it goes once a run starts for the employment or HR Core removes
+ * the person.
+ */
+const starts = defineCollection({
+  label: 'Missed starts',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref HR Core named in its leaving event.' }),
+    employee: f.string({ maxLength: 300, label: 'Person', description: 'The employee@1 ref, when HR Core gave it.' }),
+    problem: f.enum(['unread', 'noTemplate'], { required: true, label: 'Why', description: 'unread: HR Core did not answer for the employment or its legal entity, after the retries; noTemplate: no template’s rules fit.' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Offboarding',
   description:
@@ -85,7 +102,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (offboarding)', description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', default: 'admin' },
   },
-  collections: { ...engine, documents, exports },
+  collections: { ...engine, documents, exports, starts },
   contracts: {
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1', 'reference@1', 'signature-request@1'],
   },

@@ -31,7 +31,7 @@ export function OverviewTiles() {
   )
 }
 
-type Hire = { employment: string; name: string; startDate: string }
+type Hire = { employment: string; name: string; startDate: string; problem: 'unread' | 'noTemplate' | null }
 
 /** Bulk start (§7.2): HR Core's new hires without an onboarding, picked from a list, with a template or the first that matches. */
 export function StartPage() {
@@ -70,8 +70,9 @@ export function StartPage() {
               columns={[
                 { key: 'name', label: t('person') },
                 { key: 'start', label: t('startDate'), width: 'sm' },
+                { key: 'why', label: t('notStartedBecause') },
               ]}
-              rows={hires.map((h) => ({ id: h.employment, name: h.name, start: date(h.startDate) }))}
+              rows={hires.map((h) => ({ id: h.employment, name: h.name, start: date(h.startDate), why: h.problem ? t(`missed_${h.problem}`) : '' }))}
               selectable
               selected={selected}
               onSelectionChange={setSelected}

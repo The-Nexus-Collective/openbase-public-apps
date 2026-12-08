@@ -1,5 +1,5 @@
 import { defineAction } from '@openbase/app-sdk/server'
-import { f } from '@openbase/app-sdk'
+import { f, OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { textFor, type Item, type Texts } from '../engine'
 import { FILE_CATEGORIES, FILE_PARTS, type FileCategory, type FilePart } from '../rules/onboarding'
@@ -63,12 +63,31 @@ export const fileUploads = defineAction(
 
 type Previous = { leaveGranted?: number | null; onDemandUsed?: number | null; childcare188Used?: number | null }
 
+/**
+ * Why HR Leave did not take the previous employer's figures, as Leave says it (OPEN-228): `leave_no_account`, the
+ * person has no Openbase account yet (Leave keeps leave per account); `leave_not_hr`, the caller lacks HR Leave's HR
+ * right; `leave_unavailable`, HR Leave is not installed, does not take the figures or failed.
+ */
+export type LeaveRefusal = 'leave_no_account' | 'leave_not_hr' | 'leave_unavailable'
+
+/** What Leave's refusal means for HR; any other answer counts as unavailable, never as "someone changed this". */
+export function leaveRefusalOf(err: unknown): LeaveRefusal {
+  const status = err instanceof OpenBaseError ? err.status : 0
+  if (status === 409) return 'leave_no_account'
+  if (status === 403) return 'leave_not_hr'
+  return 'leave_unavailable'
+}
+
 /** Records the previous employer's figures in Leave (OD16, OP35: PL6, PL13) through `absence-payroll@1` `previousEmployer`, as the HR person. */
-export async function sendPreviousLeave(ctx: Ctx, employment: string, figures: Previous): Promise<Record<string, unknown> | null> {
+export async function sendPreviousLeave(ctx: Ctx, employment: string, figures: Previous): Promise<{ recorded: Record<string, unknown> } | { refused: LeaveRefusal; said: string | null } | null> {
   const input = Object.fromEntries(Object.entries(figures).filter(([, v]) => typeof v === 'number')) as Record<string, number>
   if (!Object.keys(input).length) return null
-  const res = await quietly(() => formats(ctx).call('absence-payroll@1', 'previousEmployer', { employment, ...input }), null)
-  return res?.status === 'ok' ? res.result : null
+  try {
+    const res = await formats(ctx).call('absence-payroll@1', 'previousEmployer', { employment, ...input })
+    return res.status === 'ok' ? { recorded: res.result } : { refused: 'leave_unavailable', said: null }
+  } catch (err) {
+    return { refused: leaveRefusalOf(err), said: err instanceof Error ? err.message.slice(0, 300) : null }
+  }
 }
 
 export const recordPreviousLeave = defineAction(
@@ -91,9 +110,14 @@ export const recordPreviousLeave = defineAction(
     if (!run) throw notFound('Run')
     const figures = { leaveGranted: input.leaveGranted, onDemandUsed: input.onDemandUsed, childcare188Used: input.childcare188Used }
     if (!Object.values(figures).some((v) => typeof v === 'number')) throw invalid('Name at least one figure: leaveGranted, onDemandUsed or childcare188Used')
-    const recorded = await sendPreviousLeave(ctx, run.employment, figures)
-    if (!recorded) throw conflict('HR Leave did not record it: HR Leave is not installed, does not take it yet, or you lack HR Leave’s HR right')
-    return { recorded }
+    const sent = await sendPreviousLeave(ctx, run.employment, figures)
+    if (sent && 'recorded' in sent) return { recorded: sent.recorded }
+    const refused = sent?.refused ?? 'leave_unavailable'
+    // Leave's own words go along as an issue; the reason tells the screen what HR can do.
+    const said = sent && 'said' in sent && sent.said ? [sent.said] : undefined
+    if (refused === 'leave_no_account') throw conflict('HR Leave takes the previous employer’s figures once the person has an Openbase account; send them again then', said, { reason: refused })
+    if (refused === 'leave_not_hr') throw new OpenBaseError(403, refused, 'Only someone with HR Leave’s HR right hands these figures over', said)
+    throw conflict('HR Leave did not record it: HR Leave is not installed or does not take these figures yet', said, { reason: refused })
   },
 )
 
@@ -115,14 +139,15 @@ export function previousFigures(step: Pick<StepRec, 'legal' | 'answers'>): Previ
 /**
  * What a completed step hands over when HR completes it (O11, OD16, OP35): its uploads into the personnel file,
  * and the previous employer's figures into Leave: the German leave certificate's days, the Polish work
- * certificate's leave, on-demand and art. 188 days. Best effort: a refusal leaves the step done, and HR files or
- * sends again by hand.
+ * certificate's leave, on-demand and art. 188 days. Best effort: a refusal leaves the step done and answers why
+ * Leave refused (OPEN-228), so the screen says what HR does; HR files or sends again by hand.
  */
-export async function handOver(ctx: Ctx, step: StepRec): Promise<void> {
-  if (!(await isHr(ctx))) return
+export async function handOver(ctx: Ctx, step: StepRec): Promise<{ leave: LeaveRefusal | null }> {
+  if (!(await isHr(ctx))) return { leave: null }
   await fileStepUploads(ctx, step)
   const figures = previousFigures(step)
-  if (!figures) return
+  if (!figures) return { leave: null }
   const run = await ctx.db.collection('runs').get(step.run)
-  if (run) await sendPreviousLeave(ctx, run.employment, figures)
+  const sent = run ? await sendPreviousLeave(ctx, run.employment, figures) : null
+  return { leave: sent && 'refused' in sent ? sent.refused : null }
 }

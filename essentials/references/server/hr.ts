@@ -1,4 +1,4 @@
-import type { Ctx } from './model'
+import { isPerson, type Ctx } from './model'
 
 /**
  * What References reads from HR Core (ADR 0007) through `ctx.formats`, as the caller. Without HR Core, or when the
@@ -77,6 +77,21 @@ export async function workOf(ctx: Ctx, employment: string): Promise<Work | null>
     jobDescription: text(r.jobDescription),
     relationship: text(r.relationship),
   }
+}
+
+/**
+ * The caller's own employments as HR Core shares them with the caller, newest first, with the end HR Core records
+ * (exit or end of the fixed term): where a person, a leaver too, asks for their own reference (OPEN-235).
+ */
+export async function ownEmployments(ctx: Ctx): Promise<{ ref: string; jobTitle: string | null; end: string | null }[]> {
+  if (!isPerson(ctx)) return []
+  const me = await quietly(() => formats(ctx).list('employee@1', { where: { account: ctx.user.id }, limit: 5 }), { items: [], next: null })
+  const out: { ref: string; jobTitle: string | null; end: string | null; start: string }[] = []
+  for (const person of me.items) {
+    const page = await quietly(() => formats(ctx).list('employment@1', { where: { employee: person.ref }, limit: 20 }), { items: [], next: null })
+    for (const e of page.items) out.push({ ref: e.ref, jobTitle: text(e.jobTitle), end: text(e.exitDate) ?? text(e.contractEndDate), start: text(e.startDate) ?? '' })
+  }
+  return out.sort((a, b) => b.start.localeCompare(a.start)).map(({ start: _start, ...e }) => e)
 }
 
 /** One person above another in HR Core's reporting line, who may sign their reference (Z4). */

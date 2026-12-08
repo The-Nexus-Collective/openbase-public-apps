@@ -1,6 +1,6 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onHired, onStepChanged, onStepCreated } from './events'
+import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onStepChanged, onStepCreated } from './events'
 import { addRunStep, applyTemplate, changeTemplate, closeRun, closeRuns, editRunStep, setRunPeople, startOnboarding, startOnboardings } from './manage'
 import { fileUploads, recordPreviousLeave } from './handoffs'
 import { inviteAsGuest } from './guest'
@@ -13,6 +13,7 @@ import { seedExamples } from './examples'
 import { onSignCancelled, onSignDeclined, onSigned, onSignExpired, sendForSigning, signTemplates } from './sign'
 import { allowStepReader, stepReaderApps } from './step-events'
 import { daily, digest, mailTimer } from './notices'
+import { onHired, startTimer } from './start'
 import { countryRules, seedCountryPack } from './packs'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
 import { archiveStep, archiveTemplate, copyTemplate, deleteGroup, myAccess, saveGroup, saveStep, saveTemplate, setupCheck } from './setup'
@@ -68,5 +69,5 @@ export default createWorker(app, {
     allowStepReader,
     stepReaderApps,
   },
-  triggers: { onHired, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, onStepCreated, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer, onSigned, onSignDeclined, onSignCancelled, onSignExpired },
+  triggers: { onHired, startTimer, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, onStepCreated, mailTimer, daily, digest, onEmployeeReduced, onEmployeeErased, repeatTimer, welcomeTimer, onSigned, onSignDeclined, onSignCancelled, onSignExpired },
 })

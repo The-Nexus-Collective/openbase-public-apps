@@ -6,13 +6,8 @@ import { followDetails } from './extras'
 import { syncStepEvent } from './step-events'
 import { listAll, type Ctx } from './model'
 import { finishMail } from './notices'
-import { endRun, refreshRun, startRun, stepsOf, syncRun, toRunStep } from './runs'
-
-/** HR Core recorded a hire (O8): the run starts with the first template whose rules match (O7). */
-export const onHired = defineTrigger(app, { on: { contract: 'employment@1', event: 'hired' }, as: 'app', description: 'Starts the onboarding of a new hire' }, async (event, ctx) => {
-  if (event.kind !== 'contract' || !event.ref) return
-  await startRun(ctx, event.ref, null)
-})
+import { endRun, refreshRun, stepsOf, syncRun, toRunStep } from './runs'
+import { forgetMiss } from './start'
 
 /** A moved start, a new manager or another job title reaches the open run (O8). */
 export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employment@1', event: 'changed' }, as: 'app', description: 'Moves deadlines and responsible people with the employment' }, async (event, ctx) => {
@@ -36,6 +31,7 @@ export const onEmployeeChanged = defineTrigger(app, { on: { contract: 'employee@
 export const onEmploymentLeft = defineTrigger(app, { on: { contract: 'employment@1', event: 'left' }, as: 'app', description: 'Cancels the onboarding of an employment that ended' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
   await cancelRepeats(ctx, event.ref)
+  await forgetMiss(ctx, { employment: event.ref })
   for (const run of await listAll(ctx, 'runs', { employment: event.ref, state: 'open' })) {
     await endRun(ctx, run, 'cancel', { closedBy: null, reason: 'employment-ended' })
   }

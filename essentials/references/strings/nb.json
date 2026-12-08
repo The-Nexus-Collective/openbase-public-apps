@@ -44,7 +44,7 @@
   "missingGrades": "Ingen karakter ennå: {n}",
   "noGrade": "Ingen karakter",
   "noReferences": "Ingen attester",
-  "noReferencesHint": "En attest bestilles fra personsiden, av personen for en mellomattest, eller av HR Offboarding ved fratredelse.",
+  "noReferencesHint": "En attest bestilles fra personsiden eller her: av personen som mellomattest, eller som sluttattest når fratredelsen er registrert, eller av HR Offboarding ved fratredelse.",
   "notAllowed": "Bare HR for attester ser tekstbyggesteinene.",
   "notFound": "Denne attesten finnes ikke, eller du kan ikke se den",
   "notReviewed": "Lederen endret utkastet: HR sjekker det før det blir endelig.",
@@ -100,5 +100,8 @@
   "errorConflict": "Noen har endret dette i mellomtiden, eller det er ikke lenger mulig i denne tilstanden.",
   "errorInvalid": "Noen opplysninger mangler.",
   "errorFailed": "Det fungerte ikke. Prøv igjen.",
-  "suggestedHint": "Foreslått fordi lederen er byttet; avbryt den hvis den ikke er ønsket."
+  "suggestedHint": "Foreslått fordi lederen er byttet; avbryt den hvis den ikke er ønsket.",
+  "yourReference": "Din attest",
+  "ownEmploymentUntil": "{job}, til {date}",
+  "askedHrTold": "Bestilt. HR har fått beskjed og forbereder attesten din; du finner den her når den er utstedt."
 }

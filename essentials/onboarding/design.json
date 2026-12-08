@@ -887,6 +887,46 @@
           "label": "Requested by"
         }
       }
+    },
+    "starts": {
+      "label": "Missed starts",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref HR Core named in its hired event."
+        },
+        "employee": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Person",
+          "description": "The employee@1 ref, when HR Core gave it."
+        },
+        "problem": {
+          "type": "enum",
+          "values": [
+            "unread",
+            "noTemplate"
+          ],
+          "required": true,
+          "label": "Why",
+          "description": "unread: HR Core did not answer for the employment or its legal entity, after the retries; noTemplate: no template’s rules fit."
+        }
+      }
     }
   },
   "roles": {
@@ -1063,7 +1103,7 @@
     },
     "hiresWithoutRun": {
       "effect": "read",
-      "description": "HR Core's employments starting from 30 days ago on without an exit and without an onboarding, to start them at once. HR (onboarding) only."
+      "description": "HR Core's employments starting from 30 days ago on without an exit and without an onboarding, to start them at once, each with why it did not start on its own where known. HR (onboarding) only."
     },
     "seedExamples": {
       "effect": "write",
@@ -1483,6 +1523,24 @@
         "sendForSigning",
         "signTemplates",
         "saveStep"
+      ]
+    },
+    {
+      "id": "R45",
+      "text": "A hire in HR Core starts its onboarding on its own or HR hears why not: when HR Core does not give the employment or its legal entity, no run starts on a guessed country; the app asks again after 5, 30 and 120 minutes, then keeps the reason and tells HR once. When no template fits, it keeps that reason and tells HR once. Start onboardings shows the reason; it goes once a run starts, the employment ends or HR Core removes the person. Only HR (onboarding) reads it.",
+      "enforcedBy": [
+        "startOnboarding",
+        "hiresWithoutRun",
+        "starts.access",
+        "starts.writes"
+      ]
+    },
+    {
+      "id": "R46",
+      "text": "When HR Leave refuses the previous employer's days, HR hears Leave's reason and what to do, never that someone changed it: no account yet (send again after the first sign-in), no HR Leave HR role, or HR Leave not taking them. A completed certificate step stays done and says why the days did not go; the figures stay on the step.",
+      "enforcedBy": [
+        "recordPreviousLeave",
+        "completeStep"
       ]
     }
   ],
@@ -2403,6 +2461,63 @@
       "given": "a Polish run with the previous employer's work certificate step and Leave taking the figures",
       "when": "HR uploads the certificate and completes the step with 10,5 leave days, 2 on-demand days and no art. 188 days",
       "then": "the certificate is filed in part B; Leave gets 10.5 leave days and 2 on-demand days, and no art. 188 figure"
+    },
+    {
+      "id": "S80",
+      "rule": "R45",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a template whose rule is Poland and a Polish legal entity HR Core gives with its country",
+      "when": "HR Core hires someone there",
+      "then": "a run starts with that template and its country, and no reason is kept"
+    },
+    {
+      "id": "S81",
+      "rule": "R45",
+      "covers": [
+        "hiresWithoutRun",
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a template for Poland and a hire whose legal entity HR Core does not give the app",
+      "when": "HR Core hires the person and the app asks again three times",
+      "then": "no run starts; after the last try the reason 'unread' is kept, HR is told once, Start onboardings shows it, and HR's start with a template starts the run and the reason goes"
+    },
+    {
+      "id": "S82",
+      "rule": "R45",
+      "covers": [
+        "startOnboarding"
+      ],
+      "expect": "allowed",
+      "given": "a hire whose legal entity HR Core did not give at first",
+      "when": "HR Core gives it before the next try",
+      "then": "the run starts on that try with the country, and nothing is kept or told"
+    },
+    {
+      "id": "S83",
+      "rule": "R45",
+      "covers": [
+        "hiresWithoutRun"
+      ],
+      "expect": "refused",
+      "given": "a hire no template's rules fit",
+      "when": "HR Core raises the hire twice and an employee looks for the reason",
+      "then": "no run starts, the reason 'noTemplate' is kept once and HR is told once; the employee reads nothing"
+    },
+    {
+      "id": "S84",
+      "rule": "R46",
+      "covers": [
+        "recordPreviousLeave",
+        "completeStep"
+      ],
+      "expect": "refused",
+      "given": "a German run and HR Leave refusing the days because the person has no account, then HR Leave taking nothing",
+      "when": "HR sends the previous employer's days by hand and completes the leave certificate step",
+      "then": "the send is refused with the reason 'no account' and Leave's own words; the step is done with its days and says the days did not go; without HR Leave's answer the reason is 'unavailable'"
     }
   ],
   "answers": {},

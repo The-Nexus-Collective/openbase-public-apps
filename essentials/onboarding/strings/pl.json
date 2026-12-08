@@ -94,7 +94,6 @@
   "label": "Etykieta",
   "late": "Po terminie",
   "lateOnly": "Tylko z krokami po terminie",
-  "legalOpenHint": "Otwartych kroków wymaganych prawem: {n}. Podaj powód zamknięcia onboardingu bez nich.",
   "legalStep": "Krok wymagany prawem",
   "location": "Lokalizacja",
   "mailMode": "Wysyłka",
@@ -512,5 +511,19 @@
   "signDocument_confidentiality": "Umowa o poufności",
   "signDocument_policy": "Regulamin do zapoznania",
   "signDocument_confirmation": "Potwierdzenie",
-  "signDocumentOther": "Inny dokument"
+  "signDocumentOther": "Inny dokument",
+  "someoneHired": "nowa osoba",
+  "startMissedTitle": "Nie rozpoczęto onboardingu: {name}",
+  "startMissed_unread": "HR Core nie przekazał HR Onboarding zatrudnienia ani podmiotu, więc kraj i jego szablon są nieznane. HR Onboarding pytał jeszcze trzy razy. Rozpocznij onboarding ręcznie w „Rozpocznij onboardingi” albo zapytaj administratora, czy HR Onboarding może czytać podmioty z HR Core.",
+  "startMissed_noTemplate": "Reguły żadnego szablonu nie pasują do tego zatrudnienia. Rozpocznij onboarding ręcznie z szablonem w „Rozpocznij onboardingi” albo dodaj pasującą regułę do szablonu w „Konfiguracji”.",
+  "notStartedBecause": "Nie rozpoczęto, bo",
+  "missed_unread": "HR Core nie odpowiedział",
+  "missed_noTemplate": "Żaden szablon nie pasuje",
+  "errorLeaveNoAccount": "HR Nieobecności przyjmie dni od poprzedniego pracodawcy dopiero, gdy osoba będzie mieć konto w Openbase. Dane zostają w kroku: przekaż je ponownie do HR Nieobecności po pierwszym logowaniu tej osoby.",
+  "errorLeaveNotHr": "Dni od poprzedniego pracodawcy może przekazać tylko osoba z rolą HR w HR Nieobecności. Poproś ją o przekazanie albo poproś administratora o tę rolę.",
+  "errorLeaveUnavailable": "HR Nieobecności nie przyjął dni od poprzedniego pracodawcy: aplikacja nie jest zainstalowana albo jeszcze ich nie przyjmuje. Wpisz je ręcznie w HR Nieobecności.",
+  "legalOpenHint_one": "Otwarty krok wymagany prawem: 1. Podaj powód zamknięcia onboardingu bez niego.",
+  "legalOpenHint_other": "Otwartych kroków wymaganych prawem: {count}. Podaj powód zamknięcia onboardingu bez nich.",
+  "legalOpenHint_few": "Otwartych kroków wymaganych prawem: {count}. Podaj powód zamknięcia onboardingu bez nich.",
+  "legalOpenHint_many": "Otwartych kroków wymaganych prawem: {count}. Podaj powód zamknięcia onboardingu bez nich."
 }

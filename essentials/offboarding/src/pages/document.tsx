@@ -8,7 +8,7 @@ import type { Key } from '../../shared/strings'
 import { attempt, useT } from '../i18n'
 
 type Field = { key: string; type: 'text' | 'number' | 'date'; source: string; required: boolean; multiline: boolean; health: boolean; onRequest: boolean; value: string | number | null; auto: string | number | null; edited: boolean }
-type DocView = { id: string; kind: string; state: 'draft' | 'rendering' | 'issued' | 'failed'; language: string; unit: string | null; sickDetails: boolean; fields: Field[]; missing: string[]; pdf: FileRef | null; issuedOn: string | null; filed: boolean; deliveredOn: string | null; delivery: string | null; error: string | null }
+type DocView = { id: string; kind: string; state: 'draft' | 'rendering' | 'issued' | 'failed'; language: string; unit: string | null; sickDetails: boolean; fields: Field[]; missing: string[]; unanswered: ('hrCore' | 'leave' | 'leaveNotHr' | 'workingTime')[]; pdf: FileRef | null; issuedOn: string | null; filed: boolean; deliveredOn: string | null; delivery: string | null; error: string | null }
 
 const TONE = { draft: 'neutral', rendering: 'info', issued: 'success', failed: 'danger' } as const
 
@@ -32,6 +32,7 @@ export function DocumentPanel({ step }: { step: string }) {
     <Section title={t('exitDocument')} actions={<Badge tone={TONE[doc.state]}>{t(`docState_${doc.state}` as Key)}</Badge>}>
       <Stack gap="sm">
         {doc.error && <Banner tone="danger">{doc.error}</Banner>}
+        {!locked && doc.unanswered.map((u) => <Banner key={u} tone="warning">{t(`docUnanswered_${u}`)}</Banner>)}
         {!locked && doc.missing.length > 0 && <Banner tone="warning">{t('docMissing', { n: doc.missing.map(label).join(', ') })}</Banner>}
         {!locked && !doc.sickDetails && doc.fields.some((f) => f.health) && <Text tone="muted">{t('docSickHidden')}</Text>}
         {!locked && <Select label={t('docLanguage')} value={doc.language} options={LOCALES.map((l) => ({ value: l, label: language(l) }))} onChange={(v) => void attempt(t, () => save.run({ document: doc.id, language: v }))} />}

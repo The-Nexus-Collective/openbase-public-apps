@@ -83,11 +83,14 @@ export const dePack: OffboardingPack = {
     for (const [kind, code, fact] of protection) {
       if (fact === false) continue
       if (fact === null) out.push({ code, obligation: 'OD20', state: 'unknown', needs: `${kind}Unknown` })
-      else out.push({ code, obligation: 'OD20', state: consents[kind] && consents[kind] <= on ? 'ok' : 'open', needs: `${kind}Consent` })
+      else out.push({ code, obligation: 'OD20', state: consents[kind] && consents[kind] <= on ? 'ok' : 'open', needs: `${kind}Consent`, consent: kind })
     }
     return out
   },
   claimEnd: (deliveredOn) => periodEnd(values, 'de.offboarding.OD18-claim-weeks', deliveredOn),
+  representation: 'worksCouncil',
+  // § 623 BGB: the written form of a dismissal excludes the electronic form (§ 126a BGB), qualified or not.
+  dismissalForms: ['paper'],
   documents: [LEAVE_CERTIFICATE],
   computed: () => ({}),
   steps: STEPS,

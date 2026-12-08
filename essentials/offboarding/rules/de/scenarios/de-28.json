@@ -1,0 +1,13 @@
+{
+  "id": "de-28",
+  "obligations": [
+    "OD18"
+  ],
+  "title": "A dismissal is valid only on paper with a wet signature; no electronic form (§ 623 BGB)",
+  "fn": "dismissalForms",
+  "facts": {},
+  "input": {},
+  "expect": [
+    "paper"
+  ]
+}

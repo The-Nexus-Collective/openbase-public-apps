@@ -44,7 +44,7 @@
   "missingGrades": "Noch keine Note: {n}",
   "noGrade": "Keine Note",
   "noReferences": "Keine Zeugnisse",
-  "noReferencesHint": "Ein Zeugnis wird auf der Personenseite angefordert, von der Person für ein Zwischenzeugnis oder von HR Offboarding beim Austritt.",
+  "noReferencesHint": "Ein Zeugnis wird auf der Personenseite oder hier angefordert: von der Person als Zwischenzeugnis oder, sobald ihr Austritt erfasst ist, als Endzeugnis, oder von HR Offboarding beim Austritt.",
   "notAllowed": "Nur HR für Zeugnisse sieht die Textbausteine.",
   "notFound": "Dieses Zeugnis gibt es nicht, oder du darfst es nicht sehen",
   "notReviewed": "Die Führungskraft hat den Entwurf geändert: HR prüft ihn, bevor er final ist.",
@@ -100,5 +100,8 @@
   "errorConflict": "Jemand hat dies inzwischen geändert, oder es ist in diesem Zustand nicht mehr möglich.",
   "errorInvalid": "Einige Angaben sind unvollständig.",
   "errorFailed": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
-  "suggestedHint": "Vorgeschlagen, weil die Führungskraft gewechselt hat; brich es ab, wenn es nicht gewünscht ist."
+  "suggestedHint": "Vorgeschlagen, weil die Führungskraft gewechselt hat; brich es ab, wenn es nicht gewünscht ist.",
+  "yourReference": "Dein Zeugnis",
+  "ownEmploymentUntil": "{job}, bis {date}",
+  "askedHrTold": "Angefordert. HR ist informiert und bereitet dein Zeugnis vor; du findest es hier, sobald es ausgestellt ist."
 }

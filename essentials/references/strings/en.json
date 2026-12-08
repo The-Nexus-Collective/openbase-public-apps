@@ -44,7 +44,7 @@
   "missingGrades": "No grade yet: {n}",
   "noGrade": "No grade",
   "noReferences": "No references",
-  "noReferencesHint": "A reference is asked for from the person page, by the person for an interim one, or by HR Offboarding at an exit.",
+  "noReferencesHint": "A reference is asked for on the person page or here: by the person for an interim one, or for their final one once their exit is recorded, or by HR Offboarding at an exit.",
   "notAllowed": "Only HR for references sees the text modules.",
   "notFound": "This reference is not there or not yours to see",
   "notReviewed": "The manager changed the draft: HR checks it before it is final.",
@@ -100,5 +100,8 @@
   "errorConflict": "Someone changed this in the meantime, or it is no longer possible in this state.",
   "errorInvalid": "Some entries are incomplete.",
   "errorFailed": "That did not work. Please try again.",
-  "suggestedHint": "Suggested because the manager changed; cancel it if it is not wanted."
+  "suggestedHint": "Suggested because the manager changed; cancel it if it is not wanted.",
+  "yourReference": "Your reference",
+  "ownEmploymentUntil": "{job}, until {date}",
+  "askedHrTold": "Asked. HR is told and prepares your reference; you find it here once it is issued."
 }

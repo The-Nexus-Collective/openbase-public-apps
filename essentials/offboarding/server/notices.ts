@@ -21,7 +21,8 @@ function texts(key: Key, vars: (lang: Lang) => Record<string, string | number>, 
 
 /** The step's mail in one language, placeholders filled from the run's copied values (§3). */
 export function mailIn(mail: Mail, values: Record<string, unknown>, lang: string) {
-  const v = Object.fromEntries(Object.entries(values).map(([k, x]) => [k, typeof x === 'string' ? ((k === 'exitDate' || k === 'lastWorkingDay') && x ? dayIn(x, lang) : x) : null]))
+  // Every day a mail names reads as the reader's language writes it, never as 2026-12-26 (OPEN-229).
+  const v = Object.fromEntries(Object.entries(values).map(([k, x]) => [k, typeof x === 'string' ? (/^\d{4}-\d{2}-\d{2}$/.test(x) ? dayIn(x, lang) : x) : null]))
   return { subject: fillPlaceholders(textFor(mail.subject, lang), v).slice(0, 300), text: fillPlaceholders(textFor(mail.body, lang), v) }
 }
 

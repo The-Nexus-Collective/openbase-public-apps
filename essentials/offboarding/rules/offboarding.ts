@@ -16,10 +16,13 @@ export type DismissalFacts = {
   worksCouncil: boolean | null
   /** The person counts as severely disabled on the day (HR Core's `severeDisability`, never the degree). */
   severeDisability: boolean | null
-  /** Protected by maternity law on the day (Leave). */
+  /** Protected by maternity law on the day (Leave): a pregnancy HR recorded, the maternity period and the time after it. */
   maternity: boolean | null
   /** Protected by parental leave on the day (Leave). */
   parentalLeave: boolean | null
+  /** The last day of each protection, where Leave knows it. */
+  maternityUntil?: Day | null
+  parentalLeaveUntil?: Day | null
 }
 
 /** What HR recorded on the run: the works council's hearing and the authorities' consents. */
@@ -32,7 +35,19 @@ export type Consents = Partial<Record<'severeDisability' | 'maternity' | 'parent
  * until HR states why it may go anyway. `until` is the day a waiting period
  * ends; `needs` names what HR records, as a string key of the app.
  */
-export type StopCheck = { code: string; obligation: string; state: 'ok' | 'open' | 'unknown'; until?: Day; needs?: string }
+export type StopCheck = {
+  code: string
+  obligation: string
+  state: 'ok' | 'open' | 'unknown'
+  until?: Day
+  needs?: string
+  /** What HR records as a day to let it go (a consent kind's label key, `consent_<consent>`); none where nothing can. */
+  consent?: string
+}
+
+/** How a dismissal may be signed where the law asks for writing: by hand on paper, or with a qualified electronic signature. */
+export const DISMISSAL_FORMS = ['paper', 'qualified'] as const
+export type DismissalForm = (typeof DISMISSAL_FORMS)[number]
 
 /** HR Core's system categories of the personnel file (`employee@1` `file`). */
 export const FILE_CATEGORIES = ['contract', 'reference', 'payroll', 'identity', 'qualification', 'health', 'correspondence', 'other'] as const
@@ -154,6 +169,10 @@ export type OffboardingPack = PackBase & {
   stopChecks(input: { facts: DismissalFacts; hearing: Hearing | null; consents: Consents; on: Day }): StopCheck[]
   /** The last day the person may sue after receiving the written notice (OD18, § 4 KSchG); null where the pack sets none. */
   claimEnd(deliveredOn: Day): Day | null
+  /** Who the employer hears before a dismissal: the works council (DE), the company union (PL, art. 38 KP), or nobody the pack knows. */
+  representation: 'worksCouncil' | 'union' | null
+  /** The signatures that meet the written form of a dismissal: paper only (§ 623 BGB), or also a qualified one (art. 78¹ KC). */
+  dismissalForms: readonly DismissalForm[]
 }
 
 /** A period from a dated value in days, weeks or months, as the table names it. */
@@ -187,7 +206,8 @@ export const legalKey = (code: string, item?: string) => `legal_${code.replace(/
 
 /**
  * Steps every exit has whatever the country (§15.3): the final meeting, closing accounts in other systems (O17,
- * IT through a group HR names), the exit interview with a note only HR reads (O16). No law sets their days, so they
+ * IT through a group HR names), the exit interview with a note only HR reads (O16), and the leaver's own hand-over
+ * of their work and of company property. No law sets their days, so they
  * name a suggested offset HR changes in the template. Added to every country's template, never required.
  */
 export const COMMON_STEPS: readonly Handover[] = [
@@ -196,6 +216,10 @@ export const COMMON_STEPS: readonly Handover[] = [
   // O12, O27: asks References for the final reference where it is installed; otherwise, and for a Polish opinia (OP31), its text here.
   { code: 'common.reference', kind: 'reference', obligations: [], items: [{ key: 'text', type: 'textField' }, { key: 'handedOver', type: 'checkbox' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'exit', offset: 0, unit: 'days' } },
   { code: 'common.exitInterview', obligations: [], items: [{ key: 'heldOn', type: 'date', required: true }, { key: 'note', type: 'textField' }], responsible: [{ role: 'hr' }], deadline: { anchor: 'lastWorkingDay', offset: -5, unit: 'workingDays' } },
+  // The leaver's own steps (OPEN-233): their work handed over, and the company property they give back, which the
+  // manager confirms in the country's property step (OD29, OP29). Until HR releases the run they go to HR.
+  { code: 'common.handOverWork', obligations: [], items: [{ key: 'done', type: 'checkbox', required: true }, { key: 'notes', type: 'textField' }], responsible: [{ role: 'person' }], deadline: { anchor: 'lastWorkingDay', offset: -5, unit: 'workingDays' } },
+  { code: 'common.returnProperty', obligations: [], items: [{ key: 'returned', type: 'checkbox', required: true }, { key: 'items', type: 'textField' }], responsible: [{ role: 'person' }], deadline: { anchor: 'lastWorkingDay', offset: 0, unit: 'days' } },
 ]
 
 /**

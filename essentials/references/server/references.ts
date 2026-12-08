@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { packKey, PACKS, phraseOf, type ModulePack } from '../rules/pack'
 import { CATEGORIES, DELIVERY, GRADES, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category, type TextLanguage } from '../shared/references'
 import { strings } from '../shared/strings'
-import { formats, quietly, reportingLine, titleOf, workOf, type Work } from './hr'
+import { formats, ownEmployments, quietly, reportingLine, titleOf, workOf, type Work } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
 import { todayOfEmployment } from './zones'
 
@@ -80,7 +80,10 @@ export async function openReference(ctx: Ctx, input: { employment: string; kind:
   const work = await workOf(ctx, input.employment)
   if (!work) throw invalid('employment: HR Core does not share this employment with you')
   const hr = await isHr(ctx)
-  if (!hr && !(isPerson(ctx) && work.account === ctx.user.id && input.kind === 'interim')) throw forbidden('Only HR (references) asks for a reference; a person asks for their own interim reference')
+  // The person asks for their own interim reference while they work, and for their final one once HR Core records the
+  // end (§ 109 GewO, OPEN-235): a leaver may no longer open HR Core, so they ask in References itself.
+  const own = isPerson(ctx) && work.account === ctx.user.id && (input.kind === 'interim' || !!work.end)
+  if (!hr && !own) throw forbidden('Only HR (references) asks for a reference; a person asks for their own interim reference, and for their final one once HR Core records the end')
   const basedOn = input.kind === 'final' ? await lastInterim(ctx, input.employment) : null
   const made = await ctx.db.collection('references').insert({
     employee: work.employee,
@@ -111,7 +114,7 @@ export const requestReference = defineAction(
   {
     title: 'Ask for a job reference',
     description:
-      'Asks for a job reference for an employment HR Core holds: final at its end, interim while it runs (O26), by a due day; `reference` is the caller’s own id. An employment with an open reference of the same kind gets that one. A final reference starts from the last interim one (Z5). HR is told. HR (references), and the person for their own interim reference; also `reference@1` `request`, as HR Offboarding’s reference step calls it (O27).',
+      'Asks for a job reference for an employment HR Core holds: final at its end, interim while it runs (O26), by a due day; `reference` is the caller’s own id. An employment with an open reference of the same kind gets that one. A final reference starts from the last interim one (Z5). HR is told. HR (references); the person for their own interim reference, and for their own final one once HR Core records the end of the employment; also `reference@1` `request`, as HR Offboarding’s reference step calls it (O27).',
     effect: 'write',
     api: true,
     input: {
@@ -546,15 +549,19 @@ export const listReferences = defineAction(
   app,
   {
     title: 'List references',
-    description: 'The references the caller may see, newest first: HR (references) every one, a manager those they draft, the person their issued ones. Filter by state.',
+    description: 'The references the caller may see, newest first: HR (references) every one, a manager those they draft, the person their issued ones. Filter by state. Also the caller’s own employments, so a person, a leaver too, asks for their reference here (OPEN-235).',
     api: true,
     effect: 'read',
     input: { state: f.enum(REFERENCE_STATES) },
-    output: { items: f.json({ required: true }), hr: f.boolean({ required: true }) },
+    output: {
+      items: f.json({ required: true }),
+      hr: f.boolean({ required: true }),
+      own: f.json({ required: true, description: 'The caller’s own employments HR Core shares, to ask for their interim or final reference: { ref, jobTitle, end }.' }),
+    },
   },
   async (input, ctx) => {
     const rows = await listAll(ctx, 'references', input.state ? { state: input.state } : {})
-    return { items: rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(referenceView), hr: await isHr(ctx) }
+    return { items: rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(referenceView), hr: await isHr(ctx), own: await ownEmployments(ctx) }
   },
 )
 
@@ -602,6 +609,16 @@ export const onReferenceCreated = defineTrigger(app, { on: { collection: 'refere
   if (event.kind !== 'record') return
   const r = await ctx.db.collection('references').get(event.recordId)
   if (!r || r.state !== 'requested') return
+  // A person cannot see the references HR opened for them, so their ask may open a second one of a kind: the oldest
+  // open one stays, the newer one goes before anyone hears of it (R2, OPEN-235).
+  if (!r.correctionOf) {
+    const open = (await listAll(ctx, 'references', { employment: r.employment, kind: r.kind })).filter((x) => x.state !== 'issued' && x.state !== 'cancelled' && x.state !== 'expired' && !x.correctionOf)
+    const oldest = open.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0]
+    if (oldest && oldest.id !== r.id) {
+      await ctx.db.collection('references').delete(r.id)
+      return
+    }
+  }
   if (r.correctionOf && !r.draft) {
     const original = await ctx.db.collection('references').get(r.correctionOf)
     if (original?.finalText) await ctx.db.collection('references').update(r.id, { draft: original.finalText }, { expectedVersion: r.version })

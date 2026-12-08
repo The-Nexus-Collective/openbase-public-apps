@@ -1,0 +1,14 @@
+{
+  "id": "pl-31",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "A notice is in writing: by hand on paper or with a qualified electronic signature (art. 30 § 3 KP, art. 78¹ KC)",
+  "fn": "dismissalForms",
+  "facts": {},
+  "input": {},
+  "expect": [
+    "paper",
+    "qualified"
+  ]
+}

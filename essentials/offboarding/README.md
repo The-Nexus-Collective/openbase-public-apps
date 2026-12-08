@@ -62,7 +62,12 @@ direction words (`shared/offboarding.ts`):
   template whose rules match (legal entity, country, relationship, location,
   team; O7), or by hand, from the tab or in bulk, for an employment with an
   exit date. It copies the template's steps (O9) with their due days and the
-  people their roles stand for. One open run per employment.
+  people their roles stand for. One open run per employment. HR Core's
+  notice-received day, where it shares it, is the run's notice day; a day HR
+  records wins.
+- **A run that does not start** never ends silently (OPEN-224): as in HR
+  Onboarding, an unread legal entity is asked for again after 5, 30 and 120
+  minutes (`startTimer`), then HR is told; no fitting template is told at once.
 - **Who sees what** (O1, O19): exits are confidential. HR (offboarding) sees
   every run; members see none by default. The leaver sees their run only once
   HR shows it to them (`releaseRun`), after the exit was told to them; until
@@ -101,6 +106,10 @@ When the employer gives notice (HR Core's `exitType` dismissal, or a Polish
 exit mode of notice or termination by the employer), the run's page shows HR
 the stop checks of the legal entity's country pack (`stopChecks`):
 
+The pack says who is heard (`representation`: the works council in Germany,
+the company union in Poland) and which signatures meet the written form
+(`dismissalForms`), and the card speaks accordingly.
+
 - **Works council** (OD19, § 102 BetrVG): where HR Core's legal entity has
   one, HR records the hearing (`recordHearing`: the day, ordinary or
   extraordinary, the answer). The dismissal may go once the council answered
@@ -111,11 +120,17 @@ the stop checks of the legal entity's country pack (`stopChecks`):
   personal-details right gets an answer); maternity and parental leave
   protection from HR Leave's `absence-payroll@1`. Where it applies, HR records
   the day the authority consented (`recordConsent`).
+- **Poland** (OP19): the union is told before a notice of an indefinite
+  contract (art. 38 KP, 5 days). No notice goes during pregnancy, maternity or
+  parental leave as HR Leave reports it (art. 177, 186⁸ KP); no authority can
+  allow it, so HR records the day an exception applies (the employer's
+  bankruptcy or liquidation, or the union's consent to a dismissal for fault).
 - A fact nobody can tell (no answer from HR Core or HR Leave) is **unknown**:
   HR states why the dismissal may go, and the reason is kept.
 
-`recordDismissal` records the notice as sent: only signed by hand on paper
-(§ 623 BGB, never e-signing), how it was handed over and when it was
+`recordDismissal` records the notice as sent: signed by hand on paper
+(Germany only so, § 623 BGB) or, in Poland, with a qualified electronic
+signature (art. 78¹ KC), never a simple e-signature; how it was handed over and when it was
 received. It is refused while a blocking step or a stop check is open. The
 day of receipt becomes the run's notice day, so steps counted from the
 notice follow, and the three weeks to sue (§ 4 KSchG) are shown. The facts
@@ -141,7 +156,9 @@ period (OP26). Each document is a record of its own (`documents`, HR only):
   legal entity), the working time (share of full time on the last day) and
   HR Leave's `absence-payroll@1` `exit` figures, asked in HR's own call; the
   sickness figures (carer's leave, art. 92 days) only when HR Leave shares its
-  sick details. The pack computes what it must (the Polish retention period:
+  sick details. What HR Core no longer gives comes from what the run kept at
+  its start, and the draft names each app that gave nothing (`unanswered`).
+  The pack computes what it must (the Polish retention period:
   10 years from the end of the exit year for hires from 2019, 50 before
   1999; HR decides for 1999–2018). In the country's language unless HR picks
   another; every label and text exists in every language.
@@ -186,7 +203,9 @@ out (the setup check).
   from HR Core's contract kind and seniority date; weeks end on a Saturday,
   months on the month's last day).
 - **Every country**: the final meeting (manager), accounts in other systems
-  (HR, or an IT group HR names), the exit interview with a note only HR reads.
+  (HR, or an IT group HR names), the exit interview with a note only HR reads,
+  and the leaver's own steps: their work handed over and company property
+  given back, theirs once HR releases the run.
 
 When a run starts, a legal step whose fact rules it out (the employer gives
 no notice, no notice at all, no permit needed per HR Core's `workPermit`) is

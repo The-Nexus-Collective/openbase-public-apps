@@ -89,7 +89,7 @@ const para = (s: string) => `<p>${escape(s).replace(/\n/g, '<br>')}</p>`
  */
 export function renderWelcome(mail: WelcomeMail, values: Record<string, unknown>, facts: Facts, lang: string, account: { email: string | null; guest: boolean; has: boolean }) {
   const t = strings.for(lang as Lang)
-  const v = Object.fromEntries(Object.entries(values).map(([k, x]) => [k, typeof x === 'string' ? (k === 'startDate' && x ? dayIn(x, lang) : x) : null]))
+  const v = Object.fromEntries(Object.entries(values).map(([k, x]) => [k, typeof x === 'string' ? (/^\d{4}-\d{2}-\d{2}$/.test(x) ? dayIn(x, lang) : x) : null]))
   const subject = fillPlaceholders(textFor(mail.subject, lang), v).slice(0, 300)
   const parts: { heading: string; lines: string[]; link?: { href: string; label: string } }[] = []
   for (const s of mail.sections ?? [{ kind: 'account' }]) {

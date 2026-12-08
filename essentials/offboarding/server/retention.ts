@@ -2,6 +2,7 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { listAll, type Ctx } from './model'
 import { stepsOf, type RunRec } from './runs'
+import { forgetMiss } from './start'
 
 /**
  * Removes one run for good (O20): its mail timers, its exit documents, its steps with their uploads and copied
@@ -29,6 +30,7 @@ async function forgetRun(ctx: Ctx, run: RunRec): Promise<void> {
 export async function forgetEmployee(ctx: Ctx, employee: string): Promise<number> {
   const runs = await listAll(ctx, 'runs', { employee })
   for (const run of runs) await forgetRun(ctx, run)
+  await forgetMiss(ctx, { employee })
   return runs.length
 }
 

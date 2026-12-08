@@ -100,12 +100,17 @@ export async function employeeOf(ctx: Ctx, ref: string | null): Promise<Employee
   return { ref: item.ref, firstName, lastName, name: text(r.displayName) ?? `${firstName} ${lastName}`.trim(), account: text(r.account), workEmail: text(r.workEmail) }
 }
 
-export async function nameOf(ctx: Ctx, ref: string | null): Promise<{ name: string | null; country: string | null }> {
-  if (!ref) return { name: null, country: null }
+/**
+ * The name and country of a legal entity or location. `unread`: the employment names one, but HR Core gave nothing
+ * back (no holder, a refused read, an error). That is not "no country": the template rules and the legal steps hang
+ * on the country, so a run is not started on it (OPEN-224).
+ */
+export async function nameOf(ctx: Ctx, ref: string | null): Promise<{ name: string | null; country: string | null; unread: boolean }> {
+  if (!ref) return { name: null, country: null, unread: false }
   const item = await quietly(() => formats(ctx).get(ref), null)
   const r = (item ?? {}) as Record<string, unknown>
   const country = text(r.country)
-  return { name: text(r.name), country: country ? country.toUpperCase() : null }
+  return { name: text(r.name), country: country ? country.toUpperCase() : null, unread: !item }
 }
 
 /** Everything a run needs to know about one employment, read once. */
@@ -120,6 +125,8 @@ export type Hire = {
   values: Record<string, string | null>
   /** Days off for the whole location around the start (public holidays, whole company days), for working-day deadlines. */
   holidays: string[]
+  /** The employment names a legal entity HR Core did not give: its country, and so the template and the legal steps, are not known. */
+  unread: boolean
 }
 
 /** How far around the start the location's holidays are read: legal steps fall due up to a few weeks before and months after it. */
@@ -161,6 +168,7 @@ export async function hireOf(ctx: Ctx, ref: string, hiredOn: string | null): Pro
     facts: { legalEntity: employment.legalEntity, country: entity.country, relationship: employment.relationship, location: employment.location, team: employment.team },
     anchors: { start, firstWork: work?.firstWork ?? null, hired: hiredOn ?? (await employmentDay(ctx, employment)) },
     holidays: work?.holidays ?? [],
+    unread: entity.unread,
     manager: manager?.account ?? null,
     dottedLineManager: dotted?.account ?? null,
     values: {

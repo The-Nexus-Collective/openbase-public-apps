@@ -55,6 +55,8 @@ export type Employment = {
   contractEndDate: string | null
   exitDate: string | null
   lastWorkingDay: string | null
+  /** The day the notice reached the other side, where HR Core shares it (OPEN-233); masked like the exit type. */
+  noticeReceivedOn: string | null
   exitType: string | null
   /** Poland: how the employment ends and the provision, for the work certificate (OP19). */
   exitMode: string | null
@@ -84,6 +86,7 @@ export async function employmentOf(ctx: Ctx, ref: string): Promise<Employment | 
     contractEndDate: text(r.contractEndDate),
     exitDate: text(r.exitDate),
     lastWorkingDay: text(r.lastWorkingDay),
+    noticeReceivedOn: text(r.noticeReceivedOn),
     exitType: text(r.exitType),
     exitMode: text(r.exitMode),
     exitLegalBasis: text(r.exitLegalBasis),
@@ -103,12 +106,17 @@ export async function employeeOf(ctx: Ctx, ref: string | null): Promise<Employee
   return { ref: item.ref, firstName, lastName, name: text(r.displayName) ?? `${firstName} ${lastName}`.trim(), account: text(r.account), workEmail: text(r.workEmail) }
 }
 
-export async function nameOf(ctx: Ctx, ref: string | null): Promise<{ name: string | null; country: string | null; worksCouncil: boolean | null }> {
-  if (!ref) return { name: null, country: null, worksCouncil: null }
+/**
+ * The name, country and works council of a legal entity (or a location's name). `unread`: the employment names one,
+ * but HR Core gave nothing back (no holder, a refused read, an error). That is not "no country": the template rules
+ * and the legal steps hang on the country, so a run is not started on it (OPEN-224).
+ */
+export async function nameOf(ctx: Ctx, ref: string | null): Promise<{ name: string | null; country: string | null; worksCouncil: boolean | null; unread: boolean }> {
+  if (!ref) return { name: null, country: null, worksCouncil: null, unread: false }
   const item = await quietly(() => formats(ctx).get(ref), null)
   const r = (item ?? {}) as Record<string, unknown>
   const country = text(r.country)
-  return { name: text(r.name), country: country ? country.toUpperCase() : null, worksCouncil: typeof r.worksCouncil === 'boolean' ? r.worksCouncil : null }
+  return { name: text(r.name), country: country ? country.toUpperCase() : null, worksCouncil: typeof r.worksCouncil === 'boolean' ? r.worksCouncil : null, unread: !item }
 }
 
 /** Everything a run needs to know about one exit, read once. */
@@ -116,7 +124,7 @@ export type Exit = {
   employment: Employment
   employee: Employee
   facts: RunFacts
-  /** The anchors HR Core gives; `notice` is the run's own (HR records it), so it is left to the run. */
+  /** The anchors HR Core gives, the notice day among them where HR Core shares it; a day HR records on the run wins. */
   anchors: Anchors
   manager: string | null
   dottedLineManager: string | null
@@ -124,6 +132,8 @@ export type Exit = {
   worksCouncil: boolean | null
   /** The values steps show their responsible people (O5) and mails fill in (§3). */
   values: Record<string, string | null>
+  /** The employment names a legal entity HR Core did not give: its country, and so the template and the legal steps, are not known. */
+  unread: boolean
 }
 
 /** The exit of an employment; null when HR Core records none (no exit date), or does not share it with the caller. */
@@ -143,14 +153,16 @@ export async function exitOf(ctx: Ctx, ref: string): Promise<Exit | null> {
     employment,
     employee,
     facts: { legalEntity: employment.legalEntity, country: entity.country, relationship: employment.relationship, location: employment.location, team: employment.team },
-    anchors: { exit: employment.exitDate, lastWorkingDay: last },
+    anchors: { exit: employment.exitDate, lastWorkingDay: last, ...(employment.noticeReceivedOn ? { notice: employment.noticeReceivedOn } : {}) },
     manager: manager?.account ?? null,
     dottedLineManager: dotted?.account ?? null,
     worksCouncil: entity.worksCouncil,
+    unread: entity.unread,
     values: {
       firstName: employee.firstName,
       lastName: employee.lastName,
       name: employee.name,
+      startDate: employment.startDate,
       exitDate: employment.exitDate,
       lastWorkingDay: last,
       jobTitle: employment.jobTitle,

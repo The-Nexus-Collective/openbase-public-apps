@@ -590,10 +590,11 @@
     },
     {
       "id": "R2",
-      "text": "A reference is asked for by HR (references), or by the person for their own interim reference; an employment has one open reference of each kind; HR is told.",
+      "text": "A reference is asked for by HR (references), or by the person: their own interim reference while they work, their final one once HR Core records the end (§ 109 GewO), also from References itself, since a leaver no longer opens HR Core; an employment has one open reference of each kind, the oldest staying when a person's ask meets one HR opened; HR is told.",
       "enforcedBy": [
-        "requestReference",
-        "references.employment"
+        "listReferences",
+        "references.employment",
+        "requestReference"
       ]
     },
     {
@@ -697,8 +698,8 @@
       ],
       "expect": "refused",
       "given": "a German employment that ends",
-      "when": "HR asks for a final reference twice, the person asks for a final one and for their own interim one, a colleague asks",
-      "then": "HR gets one final reference for both asks; the person’s final and the colleague’s asks are refused; the person’s interim one is opened with their manager; HR is told"
+      "when": "HR asks for a final reference twice, the person asks for a final one of a running employment and for their own interim one, a colleague asks",
+      "then": "HR gets one final reference for both asks; the person's final ask of the running employment and the colleague's asks are refused; the person's interim one is opened with their manager; HR is told"
     },
     {
       "id": "S2",
@@ -856,6 +857,18 @@
       "given": "a reference asked for",
       "when": "the manager drafting it and a colleague ask who may sign",
       "then": "both are refused"
+    },
+    {
+      "id": "S14",
+      "rule": "R2",
+      "covers": [
+        "listReferences",
+        "requestReference"
+      ],
+      "expect": "allowed",
+      "given": "an employment whose end HR Core records, and HR's own final ask from the exit",
+      "when": "the leaver lists References and asks for their final reference there; and for another such employment without HR's ask",
+      "then": "the leaver sees their employment with its end, a colleague does not; the leaver's ask joins HR's, so one final reference stays open; alone, it opens one and HR is told"
     }
   ],
   "answers": {},

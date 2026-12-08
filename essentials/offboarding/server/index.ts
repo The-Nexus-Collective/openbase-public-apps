@@ -1,6 +1,7 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onLeaving, onStepChanged } from './events'
+import { onEmployeeChanged, onEmploymentChanged, onEmploymentLeft, onStepChanged } from './events'
+import { onLeaving, startTimer } from './start'
 import { addRunStep, applyTemplate, cancelRun, changeTemplate, closeRun, closeRuns, editRunStep, releaseRun, setNotice, startOffboarding, startOffboardings } from './manage'
 import { daily, digest, mailTimer } from './notices'
 import { recordConsent, recordDismissal, recordHearing, stopChecks } from './dismissal'
@@ -64,5 +65,5 @@ export default createWorker(app, {
     myTasks,
     exportRuns,
   },
-  triggers: { onLeaving, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn, onReferenceIssued, onReferenceCancelled, onSigned, onSignDeclined, onSignCancelled, onSignExpired, onEmployeeReduced, onEmployeeErased },
+  triggers: { onLeaving, startTimer, onEmploymentChanged, onEmployeeChanged, onEmploymentLeft, onStepChanged, mailTimer, daily, digest, documentDrawn, onReferenceIssued, onReferenceCancelled, onSigned, onSignDeclined, onSignCancelled, onSignExpired, onEmployeeReduced, onEmployeeErased },
 })

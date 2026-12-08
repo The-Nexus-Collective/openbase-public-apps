@@ -10,11 +10,12 @@ async function drafted(exit: string | null = '2027-03-31') {
 }
 
 describe('references (§18, O23–O27)', () => {
-  it('[S1] HR asks for a final reference once per employment; the person asks only for their own interim one; others are refused; HR is told', async () => {
+  it('[S1] HR asks for a final reference once per employment; the person asks for their own interim one, and a final one only once the end is recorded; others are refused; HR is told', async () => {
+    const running = await hrCore([{ exit: null }])
+    await expect(as('employee').action('requestReference', { employment: running.refs[0]!, kind: 'final' })).rejects.toMatchObject({ status: 403 })
     const core = await hrCore([{ exit: '2027-03-31' }])
     const first = await hr.action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: 'final' })
     expect((await hr.action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: 'final' })).id).toBe(first.id)
-    await expect(as('employee').action('requestReference', { employment: core.refs[0]!, kind: 'final' })).rejects.toMatchObject({ status: 403 })
     await expect(as('colleague').action('requestReference', { employment: core.refs[0]!, kind: 'interim' })).rejects.toMatchObject({ status: 403 })
     const own = await as('employee').action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: 'interim', why: 'A new manager' })
     expect(await get(own.id)).toMatchObject({ kind: 'interim', state: 'requested', manager: people.manager.id })
@@ -200,5 +201,23 @@ describe('references (§18, O23–O27)', () => {
     await hr.action('updateReference', { id, signer: people.admin.id })
     expect(await get(id)).toMatchObject({ signer: people.admin.id, signerTitle: null })
     for (const persona of ['manager', 'colleague'] as const) await expect(as(persona).action('signerChoices', { id })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('[S14] a leaver asks for their final reference in References itself; one HR opened already stays the only one', async () => {
+    const core = await hrCore([{ exit: '2027-03-31' }])
+    const listed = await as('employee').action<{ own: { ref: string; end: string | null }[] }>('listReferences', {})
+    expect(listed.own).toEqual(expect.arrayContaining([expect.objectContaining({ ref: core.refs[0], end: '2027-03-31' })]))
+    expect((await as('colleague').action<{ own: { ref: string }[] }>('listReferences', {})).own.map((e) => e.ref)).not.toContain(core.refs[0])
+    // HR Offboarding's reference step asked first; the leaver's own ask joins it.
+    const fromExit = await hr.action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: 'final' })
+    await as('employee').action('requestReference', { employment: core.refs[0]!, kind: 'final' })
+    await settle()
+    const finals = (await hr.collection('references').list({ where: { employment: core.refs[0]!, kind: 'final' }, limit: 10 })).filter((r) => r.state === 'requested')
+    expect(finals.map((r) => r.id)).toEqual([fromExit.id])
+    // Without HR's ask the leaver's own opens it, and HR is told.
+    const alone = await hrCore([{ exit: '2027-04-30' }])
+    await as('employee').action('requestReference', { employment: alone.refs[0]!, kind: 'final' })
+    await settle()
+    expect(await hr.collection('references').list({ where: { employment: alone.refs[0]!, kind: 'final' }, limit: 10 })).toHaveLength(1)
   })
 })

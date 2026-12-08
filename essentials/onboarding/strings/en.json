@@ -90,7 +90,6 @@
   "label": "Label",
   "late": "Late",
   "lateOnly": "Only with late steps",
-  "legalOpenHint": "{n} legal steps are still open. Say why the onboarding closes without them.",
   "legalStep": "Legal step",
   "location": "Location",
   "mailMode": "Sent",
@@ -508,5 +507,17 @@
   "signDocument_confidentiality": "Confidentiality agreement",
   "signDocument_policy": "Policy to acknowledge",
   "signDocument_confirmation": "Confirmation",
-  "signDocumentOther": "Other document"
+  "signDocumentOther": "Other document",
+  "someoneHired": "a new hire",
+  "startMissedTitle": "No onboarding started for {name}",
+  "startMissed_unread": "HR Core did not tell HR Onboarding the employment or its legal entity, so the country and its template are not known. HR Onboarding asked again three times. Start the onboarding by hand under Start onboardings, or ask an admin whether HR Onboarding may read HR Core's legal entities.",
+  "startMissed_noTemplate": "No template's rules fit this employment. Start the onboarding by hand with a template under Start onboardings, or add a rule for it to a template under Setup.",
+  "notStartedBecause": "Not started because",
+  "missed_unread": "HR Core did not answer",
+  "missed_noTemplate": "No template fits",
+  "errorLeaveNoAccount": "HR Leave takes the previous employer's days only once the person has an Openbase account. The figures stay on the step: send them to HR Leave again after the person's first sign-in.",
+  "errorLeaveNotHr": "Only someone with HR Leave's HR role can hand the previous employer's days over. Ask them to send it, or ask an admin for the role.",
+  "errorLeaveUnavailable": "HR Leave did not take the previous employer's days: it is not installed or does not take them yet. Enter them in HR Leave by hand.",
+  "legalOpenHint_one": "1 legal step is still open. Say why the onboarding closes without it.",
+  "legalOpenHint_other": "{count} legal steps are still open. Say why the onboarding closes without them."
 }

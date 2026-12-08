@@ -1,0 +1,34 @@
+{
+  "id": "pl-30",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "Without Leave's answer the protection is not known and HR states why the notice may go",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "contractKind": "indefinite",
+      "worksCouncil": false,
+      "severeDisability": null,
+      "maternity": null,
+      "parentalLeave": null
+    },
+    "hearing": null,
+    "consents": {},
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "pl.OP19.maternity",
+      "state": "unknown",
+      "needs": "maternityUnknown"
+    },
+    {
+      "code": "pl.OP19.parentalLeave",
+      "state": "unknown",
+      "needs": "parentalLeaveUnknown"
+    }
+  ]
+}

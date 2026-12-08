@@ -18,10 +18,14 @@ export function useT() {
 
 export type T = ReturnType<typeof useT>['t']
 
-/** Conflicts the server names with a reason, each with a string that says why and what to do. */
-const REASONS: ReadonlyMap<string, Key> = new Map([
+/** Refusals the server names with a reason, each with a string that says why and what to do. */
+export const REASONS: ReadonlyMap<string, Key> = new Map([
   ['private_email_unavailable', 'errorPrivateEmail'],
   ['private_email_missing', 'errorPrivateEmailMissing'],
+  // HR Leave refused the previous employer's figures (OPEN-228).
+  ['leave_no_account', 'errorLeaveNoAccount'],
+  ['leave_not_hr', 'errorLeaveNotHr'],
+  ['leave_unavailable', 'errorLeaveUnavailable'],
 ])
 
 /** Runs an action and tells the person in their language when it fails. */
@@ -31,7 +35,7 @@ export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolea
     return true
   } catch (err) {
     const status = err instanceof OpenBaseError ? err.status : 0
-    const reason = err instanceof OpenBaseError && status === 409 ? REASONS.get(err.code) : undefined
+    const reason = err instanceof OpenBaseError ? REASONS.get(err.code) : undefined
     const key: Key = reason ?? (status === 403 ? 'errorForbidden' : status === 409 ? 'errorConflict' : status === 400 ? 'errorInvalid' : 'errorFailed')
     void notify({ message: t(key), tone: 'danger' })
     return false

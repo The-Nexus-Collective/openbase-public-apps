@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page, Property, Properties, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, notify, Page, Property, Properties, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { Item } from '../../engine'
 import { LOCALES } from '../../shared/onboarding'
 import type { Key } from '../../shared/strings'
-import { attempt, useAccess, useT } from '../i18n'
+import { attempt, REASONS, useAccess, useT } from '../i18n'
 import { STATUS_TONE, type StepView } from '../views'
 
 type Upload = { id: string; item: string; file: FileRef | null; by: string | null; filed: boolean }
@@ -160,7 +160,12 @@ export function StepPage({ params }: { params: Record<string, string> }) {
             ) : step.mailMode === 'manual' ? (
               <Button variant="primary" icon="send" onPress={() => void attempt(t, () => send.run({ step: step.id }))}>{t('sendMail')}</Button>
             ) : (
-              <Button variant="primary" onPress={() => void attempt(t, async () => { await complete.run({ step: step.id, answers: draft }); setDraft({}) })}>{t('complete')}</Button>
+              <Button variant="primary" onPress={() => void attempt(t, async () => {
+                    const done = (await complete.run({ step: step.id, answers: draft })) as { handover?: string | null }
+                    setDraft({})
+                    const why = done.handover ? REASONS.get(done.handover) : undefined
+                    if (why) void notify({ message: t(why), tone: 'warning' })
+                  })}>{t('complete')}</Button>
             )}
             {Object.keys(draft).length > 0 && <Button variant="secondary" onPress={() => void attempt(t, async () => { await save.run({ step: step.id, answers: draft }); setDraft({}) })}>{t('save')}</Button>}
           </Stack>

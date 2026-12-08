@@ -812,6 +812,46 @@
           "label": "Requested by"
         }
       }
+    },
+    "starts": {
+      "label": "Missed starts",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref HR Core named in its leaving event."
+        },
+        "employee": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Person",
+          "description": "The employee@1 ref, when HR Core gave it."
+        },
+        "problem": {
+          "type": "enum",
+          "values": [
+            "unread",
+            "noTemplate"
+          ],
+          "required": true,
+          "label": "Why",
+          "description": "unread: HR Core did not answer for the employment or its legal entity, after the retries; noTemplate: no template’s rules fit."
+        }
+      }
     }
   },
   "roles": {
@@ -1324,6 +1364,43 @@
       "enforcedBy": [
         "exportRuns",
         "exports.access"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "An exit in HR Core starts its offboarding on its own or HR hears why not: when HR Core does not give the employment or its legal entity, no run starts on a guessed country; the app asks again after 5, 30 and 120 minutes, then keeps the reason and tells HR once. When no template fits, it keeps that reason and tells HR once. The reason goes once a run starts or HR Core removes the person. Only HR (offboarding) reads it.",
+      "enforcedBy": [
+        "startOffboarding",
+        "starts.access",
+        "starts.writes"
+      ]
+    },
+    {
+      "id": "R33",
+      "text": "A dismissal follows the law of the run's country: in Poland the company union is heard (art. 38 KP), no notice goes during pregnancy, maternity or parental leave as HR Leave reports it unless HR records the exception (the employer's bankruptcy or liquidation, or the union's consent to a dismissal for fault; art. 177, 186⁸ KP), and a qualified electronic signature meets the written form (art. 78¹ KC); in Germany only paper does (§ 623 BGB). A simple e-signature never does.",
+      "enforcedBy": [
+        "stopChecks",
+        "recordHearing",
+        "recordConsent",
+        "recordDismissal"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "An exit document is never silently empty: what HR Core does not give now comes from what the run kept at its start (name, start, exit, legal entity, job title), and the draft names each app that gave nothing (HR Core, HR Leave, HR Leave without its HR role, the working time) with what HR can do.",
+      "enforcedBy": [
+        "draftDocument",
+        "saveDocument"
+      ]
+    },
+    {
+      "id": "R35",
+      "text": "Every country's template gives the leaver steps of their own, the hand-over of their work and the return of company property, which they see and complete once HR releases the run; until then those steps go to HR.",
+      "enforcedBy": [
+        "seedCountryPack",
+        "releaseRun",
+        "myTasks",
+        "completeStep"
       ]
     }
   ],
@@ -1970,6 +2047,88 @@
       "given": "group members HR Core holds as former and erased, as former and active, without a record, and as joining",
       "when": "Offboarding asks who left and HR runs the setup check",
       "then": "only the member whose every record is former or erased counts as gone; without HR Core's answer nobody does; a group of members still employed is not named"
+    },
+    {
+      "id": "S54",
+      "rule": "R32",
+      "covers": [
+        "startOffboarding"
+      ],
+      "expect": "allowed",
+      "given": "a template whose rule is a country without a pack and an exit at a legal entity HR Core gives with that country",
+      "when": "HR Core records the exit",
+      "then": "a run starts with that template and its country, and no reason is kept"
+    },
+    {
+      "id": "S55",
+      "rule": "R32",
+      "covers": [
+        "startOffboarding"
+      ],
+      "expect": "allowed",
+      "given": "a template for a country and an exit whose legal entity HR Core does not give the app",
+      "when": "HR Core records the exit, the app asks again three times, then HR Core gives the legal entity and raises the exit again",
+      "then": "no run starts on a guess; after the last try the reason 'unread' is kept and HR is told once; the later answer starts the run and the reason goes"
+    },
+    {
+      "id": "S56",
+      "rule": "R32",
+      "covers": [
+        "startOffboarding"
+      ],
+      "expect": "refused",
+      "given": "an exit no template's rules fit",
+      "when": "HR Core raises the exit twice and an employee looks for the reason",
+      "then": "no run starts, the reason 'noTemplate' is kept once and HR is told once; the employee reads nothing"
+    },
+    {
+      "id": "S57",
+      "rule": "R33",
+      "covers": [
+        "stopChecks",
+        "recordHearing",
+        "recordDismissal"
+      ],
+      "expect": "refused",
+      "given": "a Polish notice by the employer of an indefinite contract at a legal entity with a union, and no answer from HR Leave",
+      "when": "HR checks, hears the union and records the notice signed with a qualified e-signature, first without reasons and without a signature, then with both",
+      "then": "the checks say union, pregnancy and parental leave (not known), the card speaks of the union and offers paper or a qualified signature; the notice needs HR's reasons and a signature, then is kept as signed with a qualified signature"
+    },
+    {
+      "id": "S58",
+      "rule": "R33",
+      "covers": [
+        "recordDismissal"
+      ],
+      "expect": "refused",
+      "given": "a German run",
+      "when": "HR records the dismissal as signed with a qualified e-signature, then on paper",
+      "then": "the qualified signature is refused, paper is kept; the card speaks of the works council and offers paper only"
+    },
+    {
+      "id": "S59",
+      "rule": "R34",
+      "covers": [
+        "draftDocument"
+      ],
+      "expect": "allowed",
+      "given": "a German run with the leave certificate, then HR Core sharing nothing of the employment and HR Leave refusing its figures",
+      "when": "HR drafts the certificate",
+      "then": "employer, person, start and exit come from the run's start; the draft names HR Core and HR Leave's missing HR role; only the leave figures are missing"
+    },
+    {
+      "id": "S60",
+      "rule": "R35",
+      "covers": [
+        "seedCountryPack",
+        "releaseRun",
+        "myTasks",
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a German run from the country's template, not yet released",
+      "when": "the leaver looks for their tasks, HR releases the run, and the leaver gives back company property",
+      "then": "before the release the leaver sees nothing; after it the hand-over of work and the return of property are theirs, listed in their tasks, and they complete one"
     }
   ],
   "answers": {},

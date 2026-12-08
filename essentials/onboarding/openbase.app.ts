@@ -112,6 +112,23 @@ const guestAddresses = defineCollection({
   guarantees: { reads: 'logged' },
 })
 
+/**
+ * A hire whose onboarding did not start on its own (OPEN-224): HR Core did not give the employment or its legal
+ * entity, or no template's rules fit. HR is told and sees why on Start onboardings; it goes once a run starts for
+ * the employment, the employment ends or HR Core removes the person.
+ */
+const starts = defineCollection({
+  label: 'Missed starts',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref HR Core named in its hired event.' }),
+    employee: f.string({ maxLength: 300, label: 'Person', description: 'The employee@1 ref, when HR Core gave it.' }),
+    problem: f.enum(['unread', 'noTemplate'], { required: true, label: 'Why', description: 'unread: HR Core did not answer for the employment or its legal entity, after the retries; noTemplate: no template’s rules fit.' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Onboarding',
   description:
@@ -124,7 +141,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (onboarding)', description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
   },
-  collections: { ...engine, guestAddresses, connections, stepEvents, exports },
+  collections: { ...engine, guestAddresses, connections, stepEvents, exports, starts },
   contracts: {
     defines: CONTRACTS,
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'team@1', 'absence-payroll@1', 'time-settings@1', 'working-time@1', 'signature-request@1'],

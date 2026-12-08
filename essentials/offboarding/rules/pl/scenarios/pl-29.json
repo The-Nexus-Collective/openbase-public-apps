@@ -1,0 +1,32 @@
+{
+  "id": "pl-29",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "Bankruptcy, liquidation or the union's consent to a dismissal for fault lets the notice go (art. 177 § 1, § 4 KP)",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "contractKind": "fixed-term",
+      "worksCouncil": true,
+      "severeDisability": false,
+      "maternity": false,
+      "parentalLeave": true,
+      "maternityUntil": null,
+      "parentalLeaveUntil": "2027-06-30"
+    },
+    "hearing": null,
+    "consents": {
+      "parentalLeave": "2027-01-03"
+    },
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "pl.OP19.parentalLeave",
+      "state": "ok"
+    }
+  ]
+}

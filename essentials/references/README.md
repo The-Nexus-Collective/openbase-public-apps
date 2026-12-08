@@ -14,7 +14,9 @@ O23–O27, case law Z1–Z8).
 ## How a reference goes
 
 1. **Asked for** (`requestReference`, `reference@1` `request`): by HR, by the
-   person for their own interim reference, or by HR Offboarding at an exit. A new
+   person for their own interim reference and, once HR Core records the end,
+   their final one (§ 109 GewO; also on References' start page, since a leaver
+   no longer opens HR Core), or by HR Offboarding at an exit. A new
    manager makes HR References suggest an interim one (O26). One open reference
    of each kind per employment; a final one starts from the last interim one
    (Z5). HR is told.

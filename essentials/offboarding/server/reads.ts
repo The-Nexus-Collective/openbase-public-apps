@@ -50,7 +50,7 @@ function runView(r: RunRec, zones: Zones) {
     template: r.template ?? null,
     exit: ((r.anchors ?? {}) as Anchors).exit ?? null,
     lastWorkingDay: ((r.anchors ?? {}) as Anchors).lastWorkingDay ?? null,
-    noticeOn: r.noticeOn ?? null,
+    noticeOn: r.noticeOn ?? ((r.anchors ?? {}) as Anchors).notice ?? null,
     state: r.state,
     total: r.total ?? 0,
     finished: r.finished ?? 0,

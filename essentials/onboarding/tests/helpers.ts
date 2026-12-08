@@ -32,7 +32,7 @@ export async function settle(): Promise<void> {
   throw new Error(`${open} trigger run(s) still open`)
 }
 
-type HireInput = { start: string; country?: 'DE' | 'PL' | 'NL'; account?: string | null; relationship?: string; manager?: 'manager' | 'colleague'; workEmail?: string | null }
+type HireInput = { start: string; country?: 'DE' | 'PL' | 'NL' | 'SE'; account?: string | null; relationship?: string; manager?: 'manager' | 'colleague'; workEmail?: string | null }
 
 /**
  * HR Core as fake holders for one hire: a German, a Polish and a Dutch legal
@@ -40,11 +40,12 @@ type HireInput = { start: string; country?: 'DE' | 'PL' | 'NL'; account?: string
  * the employment. Each call replaces the holders, so a test sets every hire it
  * needs at once.
  */
-export async function hrCore(hires: HireInput[], opts: { entity?: Record<string, unknown>; plEntity?: Record<string, unknown> } = {}) {
+export async function hrCore(hires: HireInput[], opts: { entity?: Record<string, unknown>; plEntity?: Record<string, unknown>; seEntity?: Record<string, unknown> } = {}) {
   const { fakeHolder } = await import('@openbase/app-sdk/testing')
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', ...opts.entity }, { name: 'Acme sp. z o.o.', country: 'PL', ...opts.plEntity }, { name: 'Acme B.V.', country: 'NL' }] })
-  const [de, pl, nl] = entities.refs as [string, string, string]
-  const byCountry = { DE: de, PL: pl, NL: nl }
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', ...opts.entity }, { name: 'Acme sp. z o.o.', country: 'PL', ...opts.plEntity }, { name: 'Acme B.V.', country: 'NL' }, { name: 'Acme AB', country: 'SE', ...opts.seEntity }] })
+  // Sweden has no pack and no other test's template: a country rule there matches only the hires a test makes.
+  const [de, pl, nl, se] = entities.refs as [string, string, string, string]
+  const byCountry = { DE: de, PL: pl, NL: nl, SE: se }
   await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })
   const employeeRecords = [
     { id: crypto.randomUUID(), firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
@@ -63,7 +64,7 @@ export async function hrCore(hires: HireInput[], opts: { entity?: Record<string,
     jobTitle: 'Engineer',
   }))
   const employments = await fakeHolder('employment@1', { records }).catch((e: { issues?: string[] }) => { throw new Error(JSON.stringify(e.issues)) })
-  return { de, pl, nl, employees, employeeRecords, employments, newHires, refs: employments.refs as string[], records }
+  return { de, pl, nl, se, employees, employeeRecords, employments, newHires, refs: employments.refs as string[], records }
 }
 
 /** A template for a country with three steps: the laptop by HR, the safety instruction by the manager, a mail to the new hire. */

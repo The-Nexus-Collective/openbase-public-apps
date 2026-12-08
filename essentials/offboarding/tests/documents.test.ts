@@ -98,4 +98,18 @@ describe('exit documents (O12, OD22, OP23–OP26)', () => {
     }
     await expect(hr.action('fileExitDocument', { document: document.id })).rejects.toMatchObject({ status: 409 })
   })
+
+  it('[S59] when HR Core and HR Leave give nothing, the draft takes what the run kept at its start and says which app gave nothing', async () => {
+    const { run, steps, core } = await withDocuments('DE', { year: 2027, unit: 'days', left: 1, inLieu: 1, figures: {} })
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    // HR Core no longer shares the employment, the person or the legal entity; HR Leave refuses its figures.
+    await fakeHolder('employment@1', { records: core.records.map((r) => ({ ...r, readable: false })) })
+    await fakeHolder('absence-payroll@1', { answers: { exit: { error: { status: 403, message: 'HR for leave only' } } } })
+    const step = steps.find((s) => s.key === 'de-leaveCertificate')!
+    const { document } = await hr.action<{ document: Doc & { unanswered: string[] } }>('draftDocument', { step: step.id })
+    expect([value(document, 'employer'), value(document, 'person'), value(document, 'from'), value(document, 'to')]).toEqual(['Acme GmbH', 'Leaver0 Person', '2020-01-01', day(20)])
+    expect(document.unanswered).toEqual(['hrCore', 'leaveNotHr'])
+    expect(document.missing).toEqual(['year', 'granted', 'taken'])
+    expect(run.values).toMatchObject({ startDate: '2020-01-01' })
+  })
 })

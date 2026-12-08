@@ -90,7 +90,6 @@
   "label": "Tekst",
   "late": "Forfalt",
   "lateOnly": "Bare med forfalte steg",
-  "legalOpenHint": "{n} lovpålagte steg er fortsatt åpne. Si hvorfor onboardingen avsluttes uten dem.",
   "legalStep": "Lovpålagt steg",
   "location": "Sted",
   "mailMode": "Sending",
@@ -508,5 +507,17 @@
   "signDocument_confidentiality": "Taushetserklæring",
   "signDocument_policy": "Retningslinje å bekrefte",
   "signDocument_confirmation": "Bekreftelse",
-  "signDocumentOther": "Annet dokument"
+  "signDocumentOther": "Annet dokument",
+  "someoneHired": "en nyansatt",
+  "startMissedTitle": "Ingen onboarding startet for {name}",
+  "startMissed_unread": "HR Core oppga ikke arbeidsforholdet eller den juridiske enheten til HR Onboarding, så landet og malen er ukjent. HR Onboarding spurte tre ganger til. Start onboardingen for hånd under Start onboardinger, eller spør en administrator om HR Onboarding kan lese de juridiske enhetene i HR Core.",
+  "startMissed_noTemplate": "Ingen mals regler passer til dette arbeidsforholdet. Start onboardingen for hånd med en mal under Start onboardinger, eller gi en mal en regel for det under Oppsett.",
+  "notStartedBecause": "Ikke startet fordi",
+  "missed_unread": "HR Core svarte ikke",
+  "missed_noTemplate": "Ingen mal passer",
+  "errorLeaveNoAccount": "HR Fravær tar imot dagene fra forrige arbeidsgiver først når personen har en Openbase-konto. Tallene blir stående på steget: send dem til HR Fravær igjen etter personens første innlogging.",
+  "errorLeaveNotHr": "Bare noen med HR-rollen i HR Fravær kan overføre dagene fra forrige arbeidsgiver. Be dem sende dem, eller be en administrator om rollen.",
+  "errorLeaveUnavailable": "HR Fravær tok ikke imot dagene fra forrige arbeidsgiver: appen er ikke installert eller tar ikke imot dem ennå. Før dem inn for hånd i HR Fravær.",
+  "legalOpenHint_one": "1 lovpålagt steg er fortsatt åpent. Si hvorfor onboardingen avsluttes uten det.",
+  "legalOpenHint_other": "{count} lovpålagte steg er fortsatt åpne. Si hvorfor onboardingen avsluttes uten dem."
 }

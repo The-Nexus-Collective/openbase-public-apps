@@ -1,5 +1,5 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
-import { f } from '@openbase/app-sdk'
+import { f, OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { isDay, type Item, type Texts } from '../engine'
 import type { DocumentField, ExitDocument, OffboardingPack } from '../rules/offboarding'
@@ -13,8 +13,13 @@ import { runDay } from './zones'
 
 type Lang = (typeof LOCALES)[number]
 type Value = string | number | null
-/** What a document holds: the values the apps gave, what HR filled or corrected, the leave unit and whether sickness figures were shared. */
-export type Content = { auto: Record<string, Value>; edits: Record<string, Value>; unit: 'days' | 'hours' | null; sickDetails: boolean }
+/**
+ * What a document holds: the values the apps gave, what HR filled or corrected, the leave unit and whether sickness
+ * figures were shared. `unanswered` names the apps that gave nothing when it was drafted (OPEN-233): HR Core (the
+ * employment, the person or the legal entity) or HR Leave (its exit figures), so HR knows why fields are empty.
+ */
+export type Content = { auto: Record<string, Value>; edits: Record<string, Value>; unit: 'days' | 'hours' | null; sickDetails: boolean; unanswered?: Unanswered[] }
+export type Unanswered = 'hrCore' | 'leave' | 'leaveNotHr' | 'workingTime'
 
 const kindKey = (kind: string) => kind.replace(/[.-]/g, '_')
 const docText = (kind: string, part: string) => `doc_${kindKey(kind)}_${part}` as Key
@@ -74,22 +79,36 @@ async function gather(ctx: Ctx, run: Rec<'runs'>, doc: ExitDocument, hrYears: Va
   const employment = (await employmentOf(ctx, run.employment)) as Employment | null
   const employee = await employeeOf(ctx, employment?.employee ?? null)
   const entity = await nameOf(ctx, employment?.legalEntity ?? run.legalEntity ?? null)
-  const exit = employment?.exitDate ?? null
+  // What the run copied from HR Core when it started stands in where HR Core gives nothing now (OPEN-233).
+  const kept = (run.values ?? {}) as Record<string, unknown>
+  const keptText = (k: string) => (typeof kept[k] === 'string' && kept[k] ? (kept[k] as string) : null)
+  const exit = employment?.exitDate ?? keptText('exitDate')
   const needsLeave = doc.fields.some((fd) => fd.source.from === 'leave')
-  const leave = needsLeave ? await quietly(() => formats(ctx).call('absence-payroll@1', 'exit', { employment: run.employment }), { status: 'none' as const }) : { status: 'none' as const }
+  let leaveRefused: Unanswered | null = null
+  const leave = needsLeave
+    ? await formats(ctx)
+        .call('absence-payroll@1', 'exit', { employment: run.employment })
+        .catch((err: unknown) => {
+          leaveRefused = err instanceof OpenBaseError && err.status === 403 ? 'leaveNotHr' : 'leave'
+          return { status: 'none' as const }
+        })
+    : { status: 'none' as const }
   const answer = leave.status === 'ok' ? (leave.result as { year?: number; unit?: 'days' | 'hours'; left?: number; inLieu?: number; figures?: Record<string, number>; sickDetails?: boolean }) : null
-  const fte = doc.fields.some((fd) => fd.source.from === 'workingTime') && exit ? await fteOn(ctx, run.employment, exit) : null
+  const needsFte = doc.fields.some((fd) => fd.source.from === 'workingTime') && !!exit
+  const fte = needsFte && exit ? await fteOn(ctx, run.employment, exit) : null
   const pay = doc.fields.some((fd) => fd.source.from === 'pay') && exit ? await payOn(ctx, run.employment, exit, lang) : null
-  const start = employment?.startDate ?? null
+  const start = employment?.startDate ?? keptText('startDate')
   const reported = typeof hrYears === 'number' ? hrYears <= 10 : null
   const computed = start && exit ? offboardingPackFor(run.country).computed({ start, exit, filedReported: reported }) : {}
+  const fromEmployee = (key: 'name' | 'firstName' | 'lastName') => employee?.[key] ?? keptText(key)
+  const fromEmployment = (key: 'startDate' | 'exitDate' | 'jobTitle' | 'exitMode' | 'exitLegalBasis' | 'exitType') => employment?.[key] ?? (key === 'startDate' || key === 'exitDate' || key === 'jobTitle' ? keptText(key) : null)
   const auto: Record<string, Value> = {}
   for (const fd of doc.fields) {
     const src = fd.source
     let v: Value = null
-    if (src.from === 'employee') v = employee?.[src.key] ?? null
-    else if (src.from === 'employment') v = employment?.[src.key] ?? null
-    else if (src.from === 'entity') v = entity.name
+    if (src.from === 'employee') v = fromEmployee(src.key)
+    else if (src.from === 'employment') v = fromEmployment(src.key)
+    else if (src.from === 'entity') v = entity.name ?? keptText('legalEntity')
     else if (src.from === 'workingTime') v = fte
     else if (src.from === 'computed') v = (computed[src.key] as Value | undefined) ?? null
     else if (src.from === 'pay') v = pay
@@ -100,7 +119,11 @@ async function gather(ctx: Ctx, run: Rec<'runs'>, doc: ExitDocument, hrYears: Va
     }
     auto[fd.key] = v
   }
-  return { auto, unit: answer?.unit ?? null, sickDetails: Boolean(answer?.sickDetails) }
+  const unanswered: Unanswered[] = []
+  if (!employment || !employee || (doc.fields.some((fd) => fd.source.from === 'entity') && entity.unread)) unanswered.push('hrCore')
+  if (needsLeave && !answer) unanswered.push(leaveRefused ?? 'leave')
+  if (needsFte && fte === null) unanswered.push('workingTime')
+  return { auto, unit: answer?.unit ?? null, sickDetails: Boolean(answer?.sickDetails), unanswered }
 }
 
 async function requireDocumentStep(ctx: Ctx, id: string) {
@@ -124,6 +147,7 @@ const view = (r: Rec<'documents'>, doc: ExitDocument) => {
     sickDetails: c.sickDetails,
     fields: doc.fields.map((fd) => ({ key: fd.key, type: fd.type, source: fd.source.from, required: Boolean(fd.required), multiline: Boolean(fd.multiline), health: Boolean(fd.health), onRequest: Boolean(fd.onRequest), value: valueOf(c, fd), auto: c.auto[fd.key] ?? null, edited: fd.key in c.edits })),
     missing: missingOf(doc, c),
+    unanswered: c.unanswered ?? [],
     pdf: r.pdf ?? null,
     issuedOn: r.issuedOn ?? null,
     filed: Boolean(r.filed),

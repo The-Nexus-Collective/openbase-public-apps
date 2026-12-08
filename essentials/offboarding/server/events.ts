@@ -3,13 +3,7 @@ import app from '../openbase.app'
 import { waitingFor, type Mail } from '../engine'
 import { listAll, type Ctx } from './model'
 import { finishMail } from './notices'
-import { refreshRun, startRun, stepsOf, syncRun, toRunStep } from './runs'
-
-/** HR Core recorded an exit (O8): the run starts with the first template whose rules match (O7), not yet released to the leaver (O19). */
-export const onLeaving = defineTrigger(app, { on: { contract: 'employment@1', event: 'leaving' }, as: 'app', description: 'Starts the offboarding of an exit HR Core records' }, async (event, ctx) => {
-  if (event.kind !== 'contract' || !event.ref) return
-  await startRun(ctx, event.ref, null)
-})
+import { refreshRun, stepsOf, syncRun, toRunStep } from './runs'
 
 /** A moved exit or last working day, a new manager or a withdrawn exit reaches the open run (O8). */
 export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employment@1', event: 'changed' }, as: 'app', description: 'Moves deadlines and responsible people with the exit' }, async (event, ctx) => {

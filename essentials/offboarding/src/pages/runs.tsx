@@ -146,7 +146,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
           }
         >
           <Stack gap="sm">
-            {ending === 'close' && d.legal.length > 0 && <Text>{t('legalOpenHint', { n: d.legal.length })}</Text>}
+            {ending === 'close' && d.legal.length > 0 && <Text>{t('legalOpenHint', { count: d.legal.length })}</Text>}
             <TextField label={t('reason')} multiline value={reason} onChange={setReason} />
           </Stack>
         </Dialog>

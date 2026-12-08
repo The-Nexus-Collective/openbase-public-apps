@@ -1,0 +1,32 @@
+{
+  "id": "pl-28",
+  "obligations": [
+    "OP19"
+  ],
+  "title": "No notice during pregnancy or maternity leave, also of a fixed-term contract (art. 177 § 1 KP)",
+  "fn": "stopChecks",
+  "facts": {},
+  "input": {
+    "facts": {
+      "byEmployer": true,
+      "contractKind": "fixed-term",
+      "worksCouncil": true,
+      "severeDisability": false,
+      "maternity": true,
+      "parentalLeave": false,
+      "maternityUntil": "2027-10-06"
+    },
+    "hearing": null,
+    "consents": {},
+    "on": "2027-01-04"
+  },
+  "expect": [
+    {
+      "code": "pl.OP19.maternity",
+      "state": "open",
+      "until": "2027-10-06",
+      "needs": "maternityProtected",
+      "consent": "maternityException"
+    }
+  ]
+}

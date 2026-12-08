@@ -42,7 +42,7 @@ export const completeStep = defineAction(
     description: 'Completes a step with its last answers: every required item answered, then the step is done and locked, with who did it and when (§1.3, §4). One of the people responsible is enough. HR (onboarding) may complete any step.',
     effect: 'write',
     input: { step: f.string({ required: true, maxLength: 80 }), answers: f.json({ description: '{ [itemKey]: value }' }) },
-    output: { id: f.string({ required: true }) },
+    output: { id: f.string({ required: true }), handover: f.string({ description: 'Why HR Leave did not take the previous employer’s figures the step hands over (leave_no_account, leave_not_hr, leave_unavailable); empty when it took them or the step hands none over.' }) },
   },
   async (input, ctx) => {
     const { step } = await requireStep(ctx, input.step)
@@ -58,8 +58,8 @@ export const completeStep = defineAction(
     if ((step.mail as Mail | null)?.mode && !(await isHr(ctx))) throw conflict('A mail step is done when its mail is sent')
     if (step.kind === 'sign') throw conflict('A document-to-sign step is done when everyone signed; HR skips it with a reason otherwise')
     const saved = await ctx.db.collection('steps').update(step.id, { answers, state: 'done', doneBy: ctx.user.id, doneAt: new Date().toISOString() }, { expectedVersion: step.version })
-    await handOver(ctx, saved)
-    return { id: saved.id }
+    const handed = await handOver(ctx, saved)
+    return { id: saved.id, handover: handed.leave }
   },
 )
 

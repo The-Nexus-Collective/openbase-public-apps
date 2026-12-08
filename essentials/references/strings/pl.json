@@ -44,7 +44,7 @@
   "missingGrades": "Brak oceny: {n}",
   "noGrade": "Brak oceny",
   "noReferences": "Brak opinii",
-  "noReferencesHint": "Opinię zamawia się na stronie osoby, sam pracownik dla opinii okresowej, albo HR Offboarding przy odejściu.",
+  "noReferencesHint": "Opinię zamawia się na stronie osoby albo tutaj: sam pracownik opinię okresową albo, gdy odejście jest zapisane, końcową, albo HR Offboarding przy odejściu.",
   "notAllowed": "Moduły tekstowe widzi tylko HR odpowiedzialny za opinie.",
   "notFound": "Ta opinia nie istnieje albo nie możesz jej zobaczyć",
   "notReviewed": "Przełożony zmienił projekt: HR sprawdzi go przed zatwierdzeniem.",
@@ -100,5 +100,8 @@
   "errorConflict": "Ktoś to w międzyczasie zmienił albo w tym stanie nie jest to już możliwe.",
   "errorInvalid": "Niektóre dane są niepełne.",
   "errorFailed": "Nie udało się. Spróbuj ponownie.",
-  "suggestedHint": "Zaproponowana, bo zmienił się przełożony; anuluj ją, jeśli nie jest potrzebna."
+  "suggestedHint": "Zaproponowana, bo zmienił się przełożony; anuluj ją, jeśli nie jest potrzebna.",
+  "yourReference": "Twoja opinia",
+  "ownEmploymentUntil": "{job}, do {date}",
+  "askedHrTold": "Wysłano prośbę. HR został powiadomiony i przygotuje Twoją opinię; znajdziesz ją tutaj, gdy zostanie wystawiona."
 }

@@ -32,7 +32,7 @@ export async function settle(): Promise<void> {
   throw new Error(`${open} trigger run(s) still open`)
 }
 
-type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?: 'DE' | 'PL' | 'NL'; account?: string | null; manager?: 'manager' | 'colleague'; workEmail?: string | null; exitType?: string; worksCouncil?: boolean; more?: Record<string, unknown> }
+type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?: 'DE' | 'PL' | 'NL' | 'SE'; account?: string | null; manager?: 'manager' | 'colleague'; workEmail?: string | null; exitType?: string; worksCouncil?: boolean; more?: Record<string, unknown> }
 
 /**
  * HR Core as fake holders for leavers: a German, a Polish and a Dutch legal
@@ -40,12 +40,13 @@ type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?
  * managers and the employment with its exit. Each call replaces the holders,
  * so a test sets every exit it needs at once.
  */
-export async function hrCore(exits: ExitInput[]) {
+export async function hrCore(exits: ExitInput[], opts: { seEntity?: Record<string, unknown> } = {}) {
   const { fakeHolder } = await import('@openbase/app-sdk/testing')
   const council = (c: string) => exits.some((e) => e.worksCouncil && (e.country ?? 'DE') === c)
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', worksCouncil: council('DE') }, { name: 'Acme sp. z o.o.', country: 'PL', worksCouncil: council('PL') }, { name: 'Acme B.V.', country: 'NL' }] })
-  const [de, pl, nl] = entities.refs as [string, string, string]
-  const byCountry = { DE: de, PL: pl, NL: nl }
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', worksCouncil: council('DE') }, { name: 'Acme sp. z o.o.', country: 'PL', worksCouncil: council('PL') }, { name: 'Acme B.V.', country: 'NL' }, { name: 'Acme AB', country: 'SE', ...opts.seEntity }] })
+  // Sweden has no pack and no other test's template: a country rule there matches only the exits a test makes.
+  const [de, pl, nl, se] = entities.refs as [string, string, string, string]
+  const byCountry = { DE: de, PL: pl, NL: nl, SE: se }
   await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })
   const employeeRecords = [
     { id: crypto.randomUUID(), firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
@@ -70,7 +71,7 @@ export async function hrCore(exits: ExitInput[]) {
   const employments = await fakeHolder('employment@1', { records }).catch((e: { issues?: string[] }) => {
     throw new Error(JSON.stringify(e.issues))
   })
-  return { de, pl, nl, employees, employeeRecords, employments, leavers, refs: employments.refs as string[], records }
+  return { de, pl, nl, se, employees, employeeRecords, employments, leavers, refs: employments.refs as string[], records }
 }
 
 /** A template with three steps: the laptop back by HR, a hand-over by the manager that blocks "Dismissal sent", a farewell mail to the leaver. */

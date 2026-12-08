@@ -104,7 +104,7 @@ export const hiresWithoutRun = defineAction(
   app,
   {
     title: 'New hires without an onboarding',
-    description: 'Employments of HR Core starting from 30 days ago on, without an exit and without an onboarding here, by start day, up to 200: to start their onboardings at once. HR (onboarding) only, with what HR Core lets them read.',
+    description: 'Employments of HR Core starting from 30 days ago on, without an exit and without an onboarding here, by start day, up to 200: to start their onboardings at once. Each says why its onboarding did not start on its own, where known (unread, noTemplate). HR (onboarding) only, with what HR Core lets them read.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
@@ -113,7 +113,9 @@ export const hiresWithoutRun = defineAction(
     await requireHr(ctx)
     const zones = await zonesOf(ctx)
     const have = new Set((await listAll(ctx, 'runs', {})).map((r) => r.employment))
-    const items: { employment: string; name: string; startDate: string; legalEntity: string | null }[] = []
+    // Why a hire's run did not start on its own, where the app kept it (OPEN-224).
+    const missed = new Map((await listAll(ctx, 'starts', {})).map((m) => [m.employment, m.problem]))
+    const items: { employment: string; name: string; startDate: string; legalEntity: string | null; problem: string | null }[] = []
     let cursor: string | undefined
     for (let page = 0; page < 10 && items.length < 200; page++) {
       const res = await quietly(() => formats(ctx).list('employment@1', { limit: 100, ...(cursor ? { cursor } : {}) }), { items: [], next: null })
@@ -123,7 +125,7 @@ export const hiresWithoutRun = defineAction(
         if (!start || start < from || e.exitDate || have.has(e.ref)) continue
         const who = typeof e.employee === 'string' ? await quietly(() => formats(ctx).get(e.employee as string), null) : null
         const name = who ? (typeof who.displayName === 'string' && who.displayName ? who.displayName : `${String(who.firstName ?? '')} ${String(who.lastName ?? '')}`.trim()) : ''
-        items.push({ employment: e.ref, name, startDate: start, legalEntity: typeof e.legalEntity === 'string' ? e.legalEntity : null })
+        items.push({ employment: e.ref, name, startDate: start, legalEntity: typeof e.legalEntity === 'string' ? e.legalEntity : null, problem: missed.get(e.ref) ?? null })
         if (items.length >= 200) break
       }
       if (!res.next) break
