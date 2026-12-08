@@ -2,7 +2,7 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { quietly } from '../shared/hr'
-import { strings, type Key } from '../shared/strings'
+import { areaKey, fieldKey, strings } from '../shared/strings'
 import { AREAS, type Values } from '../rules/fields'
 import { checkChange, isSelf, subjectOf, writeArea } from './master'
 import { canPayroll, conflict, forbidden, hasRole, notFound, requireAnyPayroll, scopeOf, teamsOf, type Ctx, type Rec } from './model'
@@ -24,8 +24,6 @@ const approvals = (ctx: Ctx): Approvals => ctx.formats as unknown as Approvals
 const MAX_LINES = 20
 const MAX_SOURCES = 20
 
-const fieldKey = (key: string) => `field_${key}` as Key
-const areaKey = (area: string) => `area_${area}` as Key
 
 /**
  * Who does payroll for a legal entity, never those in `except` (the person themself, the one who submitted):

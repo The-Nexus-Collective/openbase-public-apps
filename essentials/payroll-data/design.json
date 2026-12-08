@@ -561,6 +561,11 @@
           "type": "apps",
           "label": "Apps reading the exit",
           "description": "Apps that may read what payroll holds about an employment’s last month (payroll-exit@1), e.g. HR Offboarding; none by default."
+        },
+        "proposers": {
+          "type": "apps",
+          "label": "Apps handing in payroll data",
+          "description": "Apps that may hand in payroll data a person entered there as the person’s proposal (payroll-proposal@1), e.g. HR Onboarding; none by default."
         }
       }
     },
@@ -1904,6 +1909,22 @@
     "exitReaderApps": {
       "effect": "read",
       "description": "The apps of the workspace, those asking for payroll-exit@1 first, with whether a payroll admin lets them read it as themselves. Payroll roles only."
+    },
+    "proposalFields": {
+      "effect": "read",
+      "description": "payroll-proposal@1 fields: the fields the person of an employment may propose, as the country of its legal entity keeps them (tax, insurance, bank, family), each with kind, whether required, its check, when it applies, and its label and options in every language Payroll data speaks; never a value. For another app’s form, e.g. HR Onboarding’s step for a new hire. Apps a payroll admin named, the person and payroll of the legal entity."
+    },
+    "proposeFor": {
+      "effect": "write",
+      "description": "payroll-proposal@1 propose: another app hands in payroll master data the person entered there, e.g. tax ID, insurance or bank account in HR Onboarding before the first day. Only for the person the employment belongs to (`person`), only fields that person may propose, checked by the country (tax ID, social security number and PESEL with check digits, IBAN, tax office). Nothing applies: it waits as the person’s proposal until payroll confirms it. Named apps or the person. Answers the proposal."
+    },
+    "allowProposer": {
+      "effect": "write",
+      "description": "Lets another app of the workspace hand in payroll data a person entered there as the person’s proposal (payroll-proposal@1), e.g. HR Onboarding for a new hire’s tax, insurance and bank data; or takes that back. A list of its own: apps allowed the payroll facts or the exit get nothing of this. Payroll admins only."
+    },
+    "proposerApps": {
+      "effect": "read",
+      "description": "The apps of the workspace, those asking for payroll-proposal@1 first, with whether a payroll admin lets them hand in payroll data as themselves. Payroll roles only."
     }
   },
   "contracts": {
@@ -1947,6 +1968,10 @@
       "payroll-exit@1": {
         "collection": "closes",
         "consumer": "Offboarding: what payroll holds about an employment's last month for the exit documents (OP24): pay at the exit from a closed month, garnishments and unpaid dues noted for the exit month, and the children with names. HR-only, with its own list of apps a payroll admin names"
+      },
+      "payroll-proposal@1": {
+        "collection": "proposals",
+        "consumer": "Onboarding: tax, insurance, family and bank data a new hire enters before the first day, handed in as the person's own proposal for payroll to confirm (OPEN-245); with the fields the person may hand in and their labels. HR-only, with its own list of apps a payroll admin names"
       }
     }
   },
@@ -2228,6 +2253,16 @@
         "exitMonth",
         "allowExitReader",
         "reviewPerson"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "Another app hands in payroll data only as the person's proposal: only an app a payroll admin names on a list of its own, only for the person the employment belongs to (the app names the person its own record is about, never someone a guest types), only the fields that person may propose, checked as the country keeps them (tax ID, social security number and PESEL with their check digits, IBAN, tax office). Nothing applies before payroll of the legal entity confirms it, and nobody confirms their own.",
+      "enforcedBy": [
+        "proposeFor",
+        "proposalFields",
+        "allowProposer",
+        "decideProposal"
       ]
     }
   ],
@@ -3173,6 +3208,31 @@
       "given": "a Polish legal entity with four eyes",
       "when": "HR closes August",
       "then": "Approvals gets the title and the lines in English, German, Polish and Norwegian, so each approver reads them in their language"
+    },
+    {
+      "id": "S84",
+      "rule": "R32",
+      "covers": [
+        "proposeFor",
+        "allowProposer",
+        "proposerApps",
+        "decideProposal"
+      ],
+      "expect": "refused",
+      "given": "a German and a Polish new hire, and an app no payroll admin named",
+      "when": "the app hands in a tax ID, is named, hands it in for someone else, with a wrong check digit, an HR-only field and the category, then for the person; payroll confirms it; in Poland a family member with a wrong and a right PESEL",
+      "then": "refused until named, for someone else and for every value that fails its check; the right ones wait as the person's proposals, applied only once payroll confirms; the PESEL with a wrong check digit is refused"
+    },
+    {
+      "id": "S85",
+      "rule": "R32",
+      "covers": [
+        "proposalFields"
+      ],
+      "expect": "allowed",
+      "given": "a German and a Polish new hire and an app a payroll admin named",
+      "when": "the app asks which fields the person may hand in",
+      "then": "the person's fields by area with their checks, conditions, labels and options in every language, without the HR-only fields and never a value; refused before the app is named"
     }
   ],
   "answers": {},

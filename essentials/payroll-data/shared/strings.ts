@@ -18,6 +18,16 @@ export const personalKey = (field: string) => `personal_${field}` as Key
 /** The string of a payroll category, e.g. `de.mini-job` → `category_de_mini_job`. */
 export const categoryKey = (category: string) => `category_${category.replace(/[.-]/g, '_')}` as Key
 
+/** The label of a master-data field, e.g. `taxId` → `field_taxId`. */
+export const fieldKey = (key: string) => `field_${key}` as Key
+
+/** The string of an enum value; categories use their own strings, a spouse's confession the confession's; `other` is `otherValue`, since a key ending in `_other` is a plural form. */
+export const optionKey = (key: string, value: string): Key =>
+  key === 'category' ? categoryKey(value) : (`option_${key === 'spouseConfession' ? 'confession' : key}_${value === 'other' ? 'otherValue' : value.replace(/[.-]/g, '_')}` as Key)
+
+/** The label of a master-data area, e.g. `bank` → `area_bank`. */
+export const areaKey = (area: string) => `area_${area}` as Key
+
 /** A month (YYYY-MM) as the language writes it, e.g. "November 2026" or "listopad 2026"; anything else as it is. */
 export function monthText(month: string, language: string): string {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return month

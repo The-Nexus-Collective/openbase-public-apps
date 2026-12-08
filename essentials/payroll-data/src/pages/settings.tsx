@@ -141,17 +141,20 @@ function TeamDialog({ entity, onClose }: { entity: Entity; onClose: () => void }
 
 type ReaderApp = { id: string; name: string; asks: boolean; allowed: boolean }
 
-/** The apps a payroll admin lets read what payroll holds about an exit (payroll-exit@1), e.g. HR Offboarding. */
-function ExitReaders() {
+/**
+ * The apps a payroll admin names for one HR-only contract, each its own list: reading what payroll holds about an exit
+ * (payroll-exit@1, e.g. HR Offboarding) or handing in payroll data a person entered there (payroll-proposal@1, e.g. HR Onboarding).
+ */
+function NamedApps({ allowAction, listAction, title, hint }: { allowAction: 'allowExitReader' | 'allowProposer'; listAction: 'exitReaderApps' | 'proposerApps'; title: Key; hint: Key }) {
   const { t } = useT()
-  const allow = useAction(app, 'allowExitReader')
-  const readers = useReadAction<{ items: ReaderApp[] }>(app, 'exitReaderApps', {}, { collections: ['connections'] })
-  const offered = readers.data?.items ?? []
+  const allow = useAction(app, allowAction)
+  const named = useReadAction<{ items: ReaderApp[] }>(app, listAction, {}, { collections: ['connections'] })
+  const offered = named.data?.items ?? []
   if (!offered.length) return null
   return (
     <Stack gap="sm">
-      <Text weight="medium">{t('exitReaders')}</Text>
-      <Text tone="muted">{t('exitReadersHint')}</Text>
+      <Text weight="medium">{t(title)}</Text>
+      <Text tone="muted">{t(hint)}</Text>
       {offered.map((a) => (
         <Checkbox key={a.id} label={a.name} checked={a.allowed} onChange={(on) => void attempt(t, () => allow.run({ app: a.id, allowed: on }))} />
       ))}
@@ -209,7 +212,8 @@ export function SettingsPage() {
         ) : (
           <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
         )}
-        {admin && <ExitReaders />}
+        {admin && <NamedApps allowAction="allowExitReader" listAction="exitReaderApps" title="exitReaders" hint="exitReadersHint" />}
+        {admin && <NamedApps allowAction="allowProposer" listAction="proposerApps" title="proposers" hint="proposersHint" />}
       </Stack>
       {employer && entities.find((e) => e.ref === employer) && (
         <EmployerDialog

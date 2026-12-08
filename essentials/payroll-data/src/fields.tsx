@@ -1,13 +1,9 @@
 import { Button, Checkbox, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import { isShown, MEMBER_RELATIONS, type Child, type Establishment, type FieldDef, type Member, type Values } from '../rules/fields'
-import { categoryKey, type Key } from '../shared/strings'
+import { fieldKey, optionKey, type Key } from '../shared/strings'
 import { formatDate, type T } from './i18n'
 
-export const fieldKey = (key: string) => `field_${key}` as Key
-/** The string of an enum value; categories use their own strings, a spouse's confession the confession's; `other` is `otherValue`, since a key ending in `_other` is a plural form. */
-export const optionKey = (key: string, value: string): Key =>
-  key === 'category' ? categoryKey(value) : (`option_${key === 'spouseConfession' ? 'confession' : key}_${value === 'other' ? 'otherValue' : value.replace(/[.-]/g, '_')}` as Key)
-export const areaKey = (area: string) => `area_${area}` as Key
+export { areaKey, fieldKey, optionKey } from '../shared/strings'
 
 /** A value of a field as the person reads it: options in their language, days in their format, lists counted. */
 export function formatField(t: T, def: FieldDef, value: unknown, locale: string): string {

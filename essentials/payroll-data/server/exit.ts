@@ -6,7 +6,8 @@ import { valuesOn } from '../shared/master'
 import type { Child, Member } from '../rules/fields'
 import { closeOf } from './close'
 import { rowsOf, subjectOf } from './master'
-import { canPayroll, forbidden, hasRole, invalid, notFound, requireAdmin, requireAnyPayroll, type Ctx } from './model'
+import { allowFor, appsFor, requireNamedApp } from './callers'
+import { canPayroll, forbidden, requireAnyPayroll, type Ctx } from './model'
 import { todayOfEmployment } from './zones'
 
 /** The master-data marks that a garnishment or deduction order is on file, by country (DE `garnishment`, PL `deductions`). */
@@ -16,13 +17,7 @@ type ChildOut = { name: string | null; birthDate: string }
 
 /** Who may read an exit: an app only while a payroll admin named it in `exitReaders`; a person only as payroll of the legal entity. */
 async function requireExitReader(ctx: Ctx): Promise<void> {
-  const asking = ctx.user.app
-  if (asking) {
-    // The platform checks `callers` for calls through the contract; an app reaching the action otherwise is held to the same list.
-    const [row] = await ctx.db.collection('connections').list({ limit: 1 })
-    if (!(row?.exitReaders ?? []).includes(asking.id)) throw forbidden(`${asking.name} may not read what payroll holds about an exit; a payroll admin allows it`)
-    return
-  }
+  if (ctx.user.app) return requireNamedApp(ctx, 'payroll-exit@1', (name) => `${name} may not read what payroll holds about an exit; a payroll admin allows it`)
   await requireAnyPayroll(ctx)
 }
 
@@ -108,16 +103,7 @@ export const allowExitReader = defineAction(
     input: { app: f.string({ required: true, maxLength: 60, label: 'App' }), allowed: f.boolean({ required: true, label: 'Allowed' }) },
     output: { apps: f.json({ required: true }) },
   },
-  async (input, ctx) => {
-    await requireAdmin(ctx)
-    if (input.allowed && !(await ctx.apps.list().catch(() => [])).some((a) => a.id === input.app)) throw notFound('App')
-    const connections = ctx.db.collection('connections')
-    const [row] = await connections.list({ limit: 1 })
-    const now = row?.exitReaders ?? []
-    const exitReaders = (input.allowed ? [...new Set([...now, input.app])] : now.filter((a) => a !== input.app)).slice(0, 20)
-    const saved = row ? await connections.update(row.id, { exitReaders }) : await connections.insert({ exitReaders })
-    return { apps: saved.exitReaders ?? [] }
-  },
+  async (input, ctx) => ({ apps: await allowFor(ctx, 'payroll-exit@1', input.app, input.allowed) }),
 )
 
 export const exitReaderApps = defineAction(
@@ -129,16 +115,5 @@ export const exitReaderApps = defineAction(
     input: {},
     output: { items: f.json({ required: true }) },
   },
-  async (_input, ctx) => {
-    if (!(await hasRole(ctx, 'payroll'))) throw invalid('Only the payroll roles see this')
-    const [row] = await ctx.db.collection('connections').list({ limit: 1 })
-    const allowed = new Set(row?.exitReaders ?? [])
-    const apps = await ctx.apps.list().catch(() => [])
-    return {
-      items: apps
-        .map((a) => ({ id: a.id, name: a.name, asks: (a.asks ?? []).includes('payroll-exit@1'), allowed: allowed.has(a.id) }))
-        .filter((a) => a.asks || a.allowed)
-        .sort((a, b) => Number(b.asks) - Number(a.asks) || a.name.localeCompare(b.name)),
-    }
-  },
+  async (_input, ctx) => ({ items: await appsFor(ctx, 'payroll-exit@1') }),
 )

@@ -411,6 +411,8 @@
   "exitUnpaidDuesHint": "Dues the employer acknowledged but did not pay for lack of funds.",
   "exitReaders": "Apps that read the exit",
   "exitReadersHint": "These apps may read what payroll holds about an employment's last month: pay from the closed month, garnishments, unpaid dues and the children's names. HR Offboarding needs this for the work certificate. No app reads it unless you tick it here.",
+  "proposers": "Apps that hand in payroll data",
+  "proposersHint": "These apps may hand in payroll data a person entered there, such as tax ID, insurance and bank account. HR Onboarding uses this for new hires before their first day. It arrives as the person's proposal, which payroll confirms; nothing changes before. No app hands in data unless you tick it here.",
   "fourEyes": "Four eyes for the close",
   "fourEyesHint": "a second person approves through the Approvals app",
   "rule_core_questions_open": "Payroll questions on the absence from {from} to {to} are not answered",

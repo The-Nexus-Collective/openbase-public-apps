@@ -411,6 +411,8 @@
   "exitUnpaidDuesHint": "Krav arbeidsgiveren har godkjent, men ikke betalt på grunn av manglende midler.",
   "exitReaders": "Apper som leser fratredelsen",
   "exitReadersHint": "Disse appene kan lese det lønnsdataene har om den siste måneden i et arbeidsforhold: lønnen fra den lukkede måneden, utleggstrekk, ubetalte krav og barnas navn. HR Offboarding trenger dette for arbeidsattesten. Ingen app leser det før du krysser den av her.",
+  "proposers": "Apper som leverer lønnsdata",
+  "proposersHint": "Disse appene kan levere lønnsdata en person har fylt inn der, som skatte-ID, forsikring og bankkonto. HR Onboarding bruker dette for nyansatte før første arbeidsdag. Dataene kommer som personens forslag, som lønn bekrefter; før det endres ingenting. Ingen app leverer data før du krysser den av her.",
   "fourEyes": "Fire øyne ved avslutning",
   "fourEyesHint": "en annen person godkjenner i Godkjenninger-appen",
   "rule_core_questions_open": "Lønnsspørsmål om fraværet fra {from} til {to} er ikke besvart",

@@ -47,7 +47,9 @@ describe('field checks', () => {
     const pl = PACKS.PL!.fields
     expect(checkValues(pl.insurance, { zusTitle: '0110 0 0' }).values).toEqual({ zusTitle: '011000' })
     expect(checkValues(pl.insurance, { zusTitle: '011049' }).issues).toEqual([expect.stringContaining('pl-zus-title')])
-    expect(checkValues(pl.family, { members: [{ relation: 'child', name: 'Ola', birthDate: '2019-02-03', nationalId: '19220312345' }] }).issues).toEqual([])
+    expect(checkValues(pl.family, { members: [{ relation: 'child', name: 'Ola', birthDate: '2019-02-03', nationalId: '19220312341' }] }).issues).toEqual([])
+    // OPEN-245: a PESEL with a wrong check digit is refused.
+    expect(checkValues(pl.family, { members: [{ relation: 'child', name: 'Ola', birthDate: '2019-02-03', nationalId: '19220312345' }] }).issues).toEqual([expect.stringContaining('check digit')])
     expect(checkValues(pl.family, { members: [{ relation: 'cousin', name: 'X', birthDate: '2019-02-03' }] }).issues).toHaveLength(1)
   })
 })

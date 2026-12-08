@@ -109,9 +109,17 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   (`connections.exitReaders`, `allowExitReader`): an app allowed the narrow
   `payroll-facts@1` gets nothing of it, and no app reads it by default.
   People read it only as payroll of the legal entity.
+  A third list (`connections.proposers`, `allowProposer`) names the apps that
+  hand in payroll data a person entered there (`payroll-proposal@1`, e.g. HR
+  Onboarding for a new hire who is a guest before the first day, OPEN-245):
+  `propose` makes it the person's own proposal, only for the person the
+  employment belongs to and only fields that person may propose, checked as
+  the country keeps them; payroll confirms it like any proposal, nothing
+  applies before. `fields` gives the calling app the person's fields with
+  labels and options in every language, never a value.
 - **Master data** (`records`): one row per employment, area and day, holding
   the area's fields as the country pack names them (`rules/fields.ts` checks
-  IBAN, German tax ID and social security number, NIP, REGON and the ZUS
+  IBAN, German tax ID and social security number, NIP, REGON, the PESEL of family members and the ZUS
   title by their check digits). A change merges into the row in force that
   day; the same day replaces its row. Values are sensitive, every read is
   logged (`reads: 'logged'`), managers never read them. Not `revision: true`:

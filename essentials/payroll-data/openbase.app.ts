@@ -389,7 +389,7 @@ const holds = defineCollection({
   },
 })
 
-/** The apps a payroll admin lets call as themselves: payroll-facts@1 (`apps`) and payroll-exit@1 (`exitReaders`), each its own list. */
+/** The apps a payroll admin lets call as themselves: payroll-facts@1 (`apps`), payroll-exit@1 (`exitReaders`) and payroll-proposal@1 (`proposers`), each its own list. */
 const connections = defineCollection({
   label: 'Connected apps',
   classification: 'internal',
@@ -398,6 +398,7 @@ const connections = defineCollection({
   fields: {
     apps: f.apps({ label: 'Apps', description: 'Apps that may ask payroll facts: HR Leave, HR Time.' }),
     exitReaders: f.apps({ label: 'Apps reading the exit', description: 'Apps that may read what payroll holds about an employment’s last month (payroll-exit@1), e.g. HR Offboarding; none by default.' }),
+    proposers: f.apps({ label: 'Apps handing in payroll data', description: 'Apps that may hand in payroll data a person entered there as the person’s proposal (payroll-proposal@1), e.g. HR Onboarding; none by default.' }),
   },
 })
 
@@ -429,6 +430,12 @@ export default defineApp({
         fields: { legalEntity: 'legalEntity', month: 'month' },
         actions: { exit: 'exitMonth' },
         callers: 'connections.exitReaders',
+      },
+      'payroll-proposal@1': {
+        collection: 'proposals',
+        fields: { employment: 'employment', area: 'area', validFrom: 'validFrom' },
+        actions: { fields: 'proposalFields', propose: 'proposeFor' },
+        callers: 'connections.proposers',
       },
     },
   },

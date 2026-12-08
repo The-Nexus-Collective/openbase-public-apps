@@ -411,6 +411,8 @@
   "exitUnpaidDuesHint": "Ansprüche, die der Arbeitgeber anerkannt, aber mangels Mitteln nicht gezahlt hat.",
   "exitReaders": "Apps, die den Austritt lesen",
   "exitReadersHint": "Diese Apps dürfen lesen, was die Lohndaten zum letzten Monat einer Beschäftigung haben: das Entgelt aus dem abgeschlossenen Monat, Pfändungen, offene Ansprüche und die Namen der Kinder. HR Offboarding braucht das für die polnische Arbeitsbescheinigung. Keine App liest es, solange du sie hier nicht ankreuzt.",
+  "proposers": "Apps, die Lohndaten einreichen",
+  "proposersHint": "Diese Apps dürfen Lohndaten einreichen, die eine Person dort eingetragen hat, etwa Steuer-ID, Versicherung und Bankverbindung. HR Onboarding nutzt das für neue Mitarbeitende vor dem ersten Arbeitstag. Die Daten kommen als Vorschlag der Person an, den die Lohnabrechnung bestätigt; vorher ändert sich nichts. Keine App reicht Daten ein, solange du sie hier nicht ankreuzt.",
   "fourEyes": "Vier-Augen-Prinzip beim Abschluss",
   "fourEyesHint": "eine zweite Person gibt über die Freigaben-App frei",
   "rule_core_questions_open": "Lohnfragen zur Abwesenheit vom {from} bis {to} sind offen",

@@ -68,6 +68,8 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: minimumWageRecords
 - **R31** The exit documents get from payroll only what an employment's last month needs (OP24): pay at the exit only from a closed month, garnishments and unpaid dues as payroll noted them for the exit month, the children with names where the country keeps them; never bank, tax or insurance data. Only payroll of the legal entity reads it, and apps a payroll admin names on a list of their own, so an app allowed the narrow facts gets nothing of it.
   - Enforced by: exitMonth, allowExitReader, reviewPerson
+- **R32** Another app hands in payroll data only as the person's proposal: only an app a payroll admin names on a list of its own, only for the person the employment belongs to (the app names the person its own record is about, never someone a guest types), only the fields that person may propose, checked as the country keeps them (tax ID, social security number and PESEL with their check digits, IBAN, tax office). Nothing applies before payroll of the legal entity confirms it, and nobody confirms their own.
+  - Enforced by: proposeFor, proposalFields, allowProposer, decideProposal
 
 ## Scenarios
 
@@ -634,10 +636,25 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then Approvals gets the title and the lines in English, German, Polish and Norwegian, so each approver reads them in their language
 - Covers: closeMonth, closes.submit
 
+### S84 (R32) - refused
+
+- Given a German and a Polish new hire, and an app no payroll admin named
+- When the app hands in a tax ID, is named, hands it in for someone else, with a wrong check digit, an HR-only field and the category, then for the person; payroll confirms it; in Poland a family member with a wrong and a right PESEL
+- Then refused until named, for someone else and for every value that fails its check; the right ones wait as the person's proposals, applied only once payroll confirms; the PESEL with a wrong check digit is refused
+- Covers: proposeFor, allowProposer, proposerApps, decideProposal
+
+### S85 (R32)
+
+- Given a German and a Polish new hire and an app a payroll admin named
+- When the app asks which fields the person may hand in
+- Then the person's fields by area with their checks, conditions, labels and options in every language, without the HR-only fields and never a value; refused before the app is named
+- Covers: proposalFields
+
 ## Shared data
 
 - Holds **payroll-facts@1** in records, for Leave: whether a person is statutorily insured (eAU or paper, P6) and how many children under an age (§ 45 SGB V, P5); Time: whether minimum-wage records are required (T7). Narrow answers, never the master data
 - Holds **payroll-exit@1** in closes, for Offboarding: what payroll holds about an employment's last month for the exit documents (OP24): pay at the exit from a closed month, garnishments and unpaid dues noted for the exit month, and the children with names. HR-only, with its own list of apps a payroll admin names
+- Holds **payroll-proposal@1** in proposals, for Onboarding: tax, insurance, family and bank data a new hire enters before the first day, handed in as the person's own proposal for payroll to confirm (OPEN-245); with the fields the person may hand in and their labels. HR-only, with its own list of apps a payroll admin names
 - Asks for **employee@1**: the person behind an employment and their Openbase account
 - Asks for **employment@1**: personnel number, legal entity, relationship, start, exit and cost centre of each employment paid through payroll
 - Asks for **legal-entity@1**: the legal entities payroll is prepared for, the country that picks the country rule pack, and the time zone a legal entity’s days count in

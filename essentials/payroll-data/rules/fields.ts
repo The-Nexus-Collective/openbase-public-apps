@@ -125,6 +125,14 @@ export function validPlNip(raw: string): boolean {
   return sum !== 10 && sum === Number(s[9])
 }
 
+/** The Polish PESEL: eleven digits, weights 1,3,7,9,1,3,7,9,1,3; the last digit makes the sum end in 0. */
+export function validPesel(raw: string): boolean {
+  const s = compact(raw)
+  if (!/^\d{11}$/.test(s)) return false
+  const sum = digitsOf(s.slice(0, 10)).reduce((t, d, i) => t + d * [1, 3, 7, 9, 1, 3, 7, 9, 1, 3][i]!, 0)
+  return (10 - (sum % 10)) % 10 === Number(s[10])
+}
+
 /** The Polish REGON: nine digits (weights 8,9,2,3,4,5,6,7) or fourteen (2,4,8,5,0,9,7,3,6,1,2,4,8); mod 11, 10 counts as 0. */
 export function validPlRegon(raw: string): boolean {
   const s = compact(raw)
@@ -233,10 +241,10 @@ export function checkValues(defs: readonly FieldDef[], values: Values, opts: { s
         const list = Array.isArray(raw) ? (raw as unknown[]) : null
         const ok = list?.every((m) => {
           const x = m as Member
-          return typeof m === 'object' && m !== null && (MEMBER_RELATIONS as readonly string[]).includes(x.relation) && typeof x.name === 'string' && x.name.trim().length > 0 && x.name.length <= 200 && isDay(x.birthDate) && (x.nationalId == null || /^\d{11}$/.test(String(x.nationalId)))
+          return typeof m === 'object' && m !== null && (MEMBER_RELATIONS as readonly string[]).includes(x.relation) && typeof x.name === 'string' && x.name.trim().length > 0 && x.name.length <= 200 && isDay(x.birthDate) && (x.nationalId == null || validPesel(String(x.nationalId)))
         })
-        if (!list || !ok || list.length > 20) issues.push(`${at}: a list of { relation, name, birthDate, nationalId } (PESEL: 11 digits)`)
-        else out[def.key] = list.map((m) => ({ relation: (m as Member).relation, name: (m as Member).name.trim(), birthDate: (m as Member).birthDate, nationalId: (m as Member).nationalId ?? null }))
+        if (!list || !ok || list.length > 20) issues.push(`${at}: a list of { relation, name, birthDate, nationalId } (PESEL: 11 digits with its check digit)`)
+        else out[def.key] = list.map((m) => ({ relation: (m as Member).relation, name: (m as Member).name.trim(), birthDate: (m as Member).birthDate, nationalId: (m as Member).nationalId == null ? null : compact(String((m as Member).nationalId)) }))
         break
       }
       case 'establishments': {

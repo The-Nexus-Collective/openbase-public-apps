@@ -1,5 +1,5 @@
 import type { ContractDefinition } from '@openbase/app-sdk'
-import { AREAS } from './rules/fields'
+import { AREAS, type Area } from './rules/fields'
 import { TIME_RECORDS_REASONS } from './rules/payroll'
 
 /**
@@ -91,4 +91,92 @@ export const payrollExitContract: ContractDefinition = {
   },
 }
 
-export const CONTRACTS = { 'payroll-facts@1': payrollFactsContract, 'payroll-exit@1': payrollExitContract }
+/** The areas another app may propose for a person: what the person enters themself, never the payroll category. */
+export const PROPOSAL_AREAS = ['tax', 'insurance', 'bank', 'family'] as const satisfies readonly Area[]
+
+const text = (maxLength: number) => ({ type: 'string', maxLength }) as const
+const byLanguage = { type: 'object' as const, properties: { en: text(300), de: text(300), pl: text(300), nb: text(300) }, required: ['en', 'de', 'pl', 'nb'] }
+
+/**
+ * `payroll-proposal@1`, which Payroll data defines and holds on its proposed
+ * changes: another app hands in payroll master data a person entered there,
+ * e.g. HR Onboarding's step where a new hire, often a guest before the first
+ * day, enters tax, insurance and bank data (OPEN-245). Nothing is applied: it
+ * becomes the person's proposal, which payroll of the legal entity confirms
+ * as any other (P10). HR-only, like `payroll-exit@1`: apps a payroll admin
+ * names for it alone (its own `callers`). The records are the proposals.
+ */
+export const payrollProposalContract: ContractDefinition = {
+  label: { en: 'payroll data proposal', de: 'Vorschlag zu Lohndaten', nb: 'forslag til lønnsdata', pl: 'propozycja danych płacowych' },
+  fields: {
+    employment: { type: 'ref', ref: 'employment@1', required: true },
+    area: { type: 'enum', values: [...AREAS], required: true },
+    validFrom: { type: 'date', required: true },
+  },
+  actions: {
+    fields: {
+      description:
+        'The fields the person of an employment may propose, as the country of its legal entity keeps them: the areas (tax, insurance, bank, family) with their labels, and per field its area, key, kind (text, enum, boolean, date, number, children, members), whether required, the check a text must pass (e.g. de-tax-id, iban), its longest length, when it applies (`when`: another field and its values as text), and the label and options with their labels in every language Payroll data speaks. For a form in the calling app; never a value. Apps a payroll admin named for it.',
+      apps: true,
+      optional: true,
+      input: { type: 'object', properties: { employment }, required: ['employment'] },
+      output: {
+        type: 'object',
+        properties: {
+          country: { type: ['string', 'null'], maxLength: 2 },
+          areas: { type: 'array', maxItems: 4, items: { type: 'object', properties: { area: { type: 'string', enum: [...PROPOSAL_AREAS] }, labels: byLanguage }, required: ['area', 'labels'] } },
+          fields: {
+            type: 'array',
+            maxItems: 80,
+            items: {
+              type: 'object',
+              properties: {
+                area: { type: 'string', enum: [...PROPOSAL_AREAS] },
+                key: text(60),
+                kind: text(20),
+                required: { type: 'boolean' },
+                check: { type: ['string', 'null'], maxLength: 30 },
+                maxLength: { type: ['number', 'null'] },
+                when: { type: 'object', properties: { field: text(60), is: { type: 'array', maxItems: 20, items: text(60) } }, description: 'Only when another field has one of these values, written as text.' },
+                labels: byLanguage,
+                options: { type: 'array', maxItems: 20, items: { type: 'object', properties: { value: text(60), en: text(300), de: text(300), pl: text(300), nb: text(300) }, required: ['value', 'en', 'de', 'pl', 'nb'] } },
+              },
+              required: ['area', 'key', 'kind', 'required', 'labels', 'options'],
+            },
+          },
+        },
+        required: ['country', 'areas', 'fields'],
+      },
+    },
+    propose: {
+      description:
+        'Hands in a change to the payroll master data of one employment on behalf of its person (`person`, the Openbase account the employment belongs to: the caller passes the person its own record is about, e.g. the onboarding run\'s): the fields of one area from a day (today when empty), only those the person may propose, each checked by the country (German tax ID and social security number with their check digits, IBAN, Polish tax office, PESEL of family members). Nothing is applied: it waits as the person\'s proposal until payroll of the legal entity confirms it, through the Approvals app or in Payroll data. Refused when the employment is not the person\'s. Answers the proposal and its state. Apps a payroll admin named for it.',
+      apps: true,
+      optional: true,
+      input: {
+        type: 'object',
+        properties: {
+          employment,
+          person: text(200),
+          area: { type: 'string', enum: [...PROPOSAL_AREAS] },
+          validFrom: date,
+          // Plain fields by key (null clears one); the lists of children (Germany) and insured family members (Poland) as the country keeps them.
+          changes: {
+            type: 'object',
+            maxProperties: 40,
+            properties: {
+              children: { type: 'array', maxItems: 20, items: { type: 'object', properties: { birthDate: date, proofOn: date }, required: ['birthDate'] } },
+              members: { type: 'array', maxItems: 20, items: { type: 'object', properties: { relation: text(20), name: text(200), birthDate: date, nationalId: text(20) }, required: ['relation', 'name', 'birthDate'] } },
+            },
+            additionalProperties: { type: ['string', 'number', 'boolean', 'null'], maxLength: 300 },
+          },
+          language: text(10),
+        },
+        required: ['employment', 'person', 'area', 'changes'],
+      },
+      output: { type: 'object', properties: { id: text(200), state: text(20) }, required: ['id', 'state'] },
+    },
+  },
+}
+
+export const CONTRACTS = { 'payroll-facts@1': payrollFactsContract, 'payroll-exit@1': payrollExitContract, 'payroll-proposal@1': payrollProposalContract }

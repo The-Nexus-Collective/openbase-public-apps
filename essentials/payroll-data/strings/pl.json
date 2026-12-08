@@ -431,6 +431,8 @@
   "exitUnpaidDuesHint": "Należności uznane przez pracodawcę, ale niewypłacone z powodu braku środków.",
   "exitReaders": "Aplikacje odczytujące dane przy odejściu",
   "exitReadersHint": "Te aplikacje mogą odczytać, co dane płacowe mają o ostatnim miesiącu zatrudnienia: wynagrodzenie z zamkniętego miesiąca, zajęcia wynagrodzenia, niezaspokojone należności i imiona dzieci. HR Offboarding potrzebuje tego do świadectwa pracy. Żadna aplikacja ich nie odczyta, dopóki jej tu nie zaznaczysz.",
+  "proposers": "Aplikacje przekazujące dane płacowe",
+  "proposersHint": "Te aplikacje mogą przekazać dane płacowe, które dana osoba w nich wpisała, np. urząd skarbowy, ubezpieczenie i rachunek bankowy. HR Onboarding korzysta z tego dla nowych pracowników przed pierwszym dniem pracy. Dane trafiają jako propozycja tej osoby, którą zatwierdza dział płac; wcześniej nic się nie zmienia. Żadna aplikacja nie przekaże danych, dopóki jej tu nie zaznaczysz.",
   "fourEyes": "Zasada czterech oczu przy zamknięciu",
   "fourEyesHint": "druga osoba zatwierdza w aplikacji Zatwierdzenia",
   "rule_core_questions_open": "Pytania płacowe do nieobecności od {from} do {to} są bez odpowiedzi",
