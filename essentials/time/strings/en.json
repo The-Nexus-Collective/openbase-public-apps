@@ -81,6 +81,7 @@
   "rule_de_G13_minor_rest": "Only {hours} hours of rest for someone under 18: at least {limit} (§ 13 JArbSchG).",
   "rule_de_G13_minor_night": "Work between 20:00 and 6:00 for someone under 18 (§ 14 JArbSchG).",
   "rule_de_G13_minor_sunday": "Work on a Sunday or holiday for someone under 18 (§§ 17, 18 JArbSchG).",
+  "rule_de_G13_minor_break": "Only {taken} minutes of break for someone under 18: at least {needed} (§ 11 JArbSchG).",
   "rule_de_G14_daily": "{hours} hours under maternity protection: at most {limit} a day (§ 4 MuSchG).",
   "rule_de_G14_night": "Work between 20:00 and 6:00 under maternity protection (§ 5 MuSchG).",
   "rule_de_G14_sunday": "Work on a Sunday or holiday under maternity protection: only with consent (§ 6 MuSchG).",

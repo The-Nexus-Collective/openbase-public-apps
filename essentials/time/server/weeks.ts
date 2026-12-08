@@ -1,4 +1,4 @@
-import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, weekday } from '../rules/core'
@@ -93,6 +93,24 @@ type Formats = {
 }
 const formats = (ctx: Ctx) => ctx.formats as unknown as Formats
 
+/**
+ * approval@1 request whose fallback step asks the manager and escalates to
+ * `escalation`, the HR named for the person's legal entity. An Approvals that
+ * does not take an escalation from a caller yet refuses the field (400): it
+ * is asked again without it and escalates to its own admins.
+ */
+async function requestApproval(ctx: Ctx, request: Record<string, unknown>, escalation: readonly string[], key: string): ReturnType<Formats['call']> {
+  const manager = { mode: 'any', sources: [{ type: 'manager' }] }
+  if (escalation.length) {
+    try {
+      return await formats(ctx).call('approval@1', 'request', { ...request, fallback: [{ ...manager, escalation: escalation.map((person) => ({ type: 'person', person })) }] }, { idempotencyKey: key })
+    } catch (err) {
+      if (!(err instanceof OpenBaseError) || err.status !== 400) throw err
+    }
+  }
+  return formats(ctx).call('approval@1', 'request', { ...request, fallback: [manager] }, { idempotencyKey: escalation.length ? `${key}:plain` : key })
+}
+
 /** The request Approvals shows: in the subject's language, the exceptions and their days. */
 async function askFor(ctx: Ctx, week: Week): Promise<void> {
   const person = await ctx.people.get(week.person)
@@ -113,9 +131,10 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
   const attributes = weekAttributes(mine(days), mine(entries), timeOff.map((a) => a.date), { lateChanges: count('late-change'), ruleBreaks: count('rule'), freeDays: count('free-day'), absenceDays: count('absence-day') })
   // Without Approvals, or when it refuses this app, the manager or HR decides in Time.
   const none = { status: 'none' as const }
-  const asked = await quietly(() => formats(ctx).call(
-    'approval@1',
-    'request',
+  // A week nobody decides escalates to HR of the person's legal entity where Time names it, never to HR of another company (OPEN-241).
+  const hrTeam = (await hrTeamFor(ctx, week.legalEntity)).filter((p) => p !== week.person)
+  const asked = await quietly(() => requestApproval(
+    ctx,
     {
       subject: week.person,
       requestedBy: week.person,
@@ -125,9 +144,9 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
       summary,
       attributes,
       ...(week.employment ? { records: [week.employment] } : {}),
-      fallback: [{ mode: 'any', sources: [{ type: 'manager' }] }],
     },
-    { idempotencyKey: `ask:${week.id}:${week.version}` },
+    hrTeam,
+    `ask:${week.id}:${week.version}`,
   ), none)
   const fresh = await ctx.db.collection('weeks').get(week.id)
   if (!fresh || fresh.state !== 'open') return

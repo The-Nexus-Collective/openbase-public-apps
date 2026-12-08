@@ -143,4 +143,21 @@ describe('approvals of exceptions', () => {
     await expect(as('colleague').collection('weeks').transition(week.id, 'reject', { data: { note: 'No' } })).rejects.toMatchObject({ status: expect.any(Number) })
     await expect(as('employee').collection('weeks').transition(week.id, 'approve')).rejects.toMatchObject({ status: 403 })
   })
+
+  it('[S138] a week of the GmbH escalates to HR named for the GmbH, never to Approvals’ admins of the whole workspace (OPEN-241)', async () => {
+    const day = daysAgo(114)
+    const { week } = await lateChange(day)
+    await hr.action('saveHrScope', { person: people.colleague.id, legalEntities: [job.de] })
+    await settle()
+    try {
+      const { fake, request } = await approvals(week.id)
+      await ask()
+      expect(await weekOf('admin', people.employee.id, day)).toMatchObject({ state: 'asked', approval: expect.stringContaining(request) })
+      const calls = ((await fake.calls()) as { action: string; input: { target?: string; fallback?: { sources: unknown[]; escalation?: unknown[] }[] } }[]).filter((c) => c.input.target === week.id)
+      expect(calls[0]?.input.fallback).toEqual([{ mode: 'any', sources: [{ type: 'manager' }], escalation: [{ type: 'person', person: people.colleague.id }] }])
+    } finally {
+      await hr.action('saveHrScope', { person: people.colleague.id, legalEntities: [] })
+      await settle()
+    }
+  })
 })

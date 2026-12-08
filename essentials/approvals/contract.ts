@@ -31,7 +31,7 @@ export const approvalContract: ContractDefinition = {
   actions: {
     request: {
       description:
-        'Asks for an approval about one record of the calling app, which calls as itself (a trigger or schedule as the app). `subject` is the person the record is about, `requestedBy` who asks; neither ever approves. `kind` is the caller’s word for what is approved (e.g. `absence`, `personal-data`), which picks the workspace’s policy; `target` the caller’s ref or path of its record. Each reader sees the request in their language: `titles` and a line’s `labels` give the caller’s words per language tag (`title` and `label` stay the fallback), `period` the days it is about, and a line’s `format` (`date` with a YYYY-MM-DD value, `number`) lets Approvals write the value as the reader does; with `period`, `title` names the request without its dates. `summary` lines show approvers what they decide; a `confidential` line only reaches requester, subject and those asked. `attributes` are numbers and words policy conditions compare (e.g. `days`, `amount`). `records` are refs of contract records whose person fields name approvers, e.g. the `employment@1` the request is about. `observers` are people who read the request without deciding, as the caller scopes them (e.g. the HR team covering the subject). `fallback` steps apply while the workspace has no policy for the app and kind. Asking again for the same `target` while a request is pending answers that request. Answers the request with its state and the people asked now.',
+        'Asks for an approval about one record of the calling app, which calls as itself (a trigger or schedule as the app). `subject` is the person the record is about, `requestedBy` who asks; neither ever approves. `kind` is the caller’s word for what is approved (e.g. `absence`, `personal-data`), which picks the workspace’s policy; `target` the caller’s ref or path of its record. Each reader sees the request in their language: `titles` and a line’s `labels` give the caller’s words per language tag (`title` and `label` stay the fallback), `period` the days it is about, and a line’s `format` (`date` with a YYYY-MM-DD value, `number`) lets Approvals write the value as the reader does; with `period`, `title` names the request without its dates. `summary` lines show approvers what they decide; a `confidential` line only reaches requester, subject and those asked. `attributes` are numbers and words policy conditions compare (e.g. `days`, `amount`). `records` are refs of contract records whose person fields name approvers, e.g. the `employment@1` the request is about. `observers` are people who read the request without deciding, as the caller scopes them (e.g. the HR team covering the subject). `fallback` steps apply while the workspace has no policy for the app and kind; the `escalation` of a step names whom it escalates to, else the approval admins. Asking again for the same `target` while a request is pending answers that request. Answers the request with its state and the people asked now.',
       apps: true,
       input: {
         type: 'object',
@@ -72,6 +72,13 @@ export const approvalContract: ContractDefinition = {
                 sources: {
                   type: 'array',
                   minItems: 1,
+                  maxItems: MAX_SOURCES,
+                  items: { type: 'object', properties: { type: { type: 'string', enum: ['person', ...CONTRACT_SOURCES] }, person }, required: ['type'] },
+                },
+                // Whom the step escalates to, as the caller scopes it (e.g. HR of the subject's legal entity); without it, the approval admins.
+                escalation: {
+                  type: 'array',
+                  minItems: 0,
                   maxItems: MAX_SOURCES,
                   items: { type: 'object', properties: { type: { type: 'string', enum: ['person', ...CONTRACT_SOURCES] }, person }, required: ['type'] },
                 },

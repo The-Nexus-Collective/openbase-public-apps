@@ -1862,7 +1862,7 @@
     },
     {
       "id": "R16",
-      "text": "A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected. Such a warning reaches the person and HR as a notification the first time a day shows it, once per day and rule; the entry is never blocked, because the hours were worked and are recorded as they were (art. 178 KP, § 4 MuSchG).",
+      "text": "A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected. Such a warning reaches the person and HR of the person's legal entity as a notification the first time a day shows it, once per day and rule: where Time names HR for that legal entity only they are told, never HR of another legal entity that holds Time's roles for the whole workspace (Art. 9 GDPR); only without anyone named do Time admins and workspace admins hear it; the entry is never blocked, because the hours were worked and are recorded as they were (art. 178 KP, § 4 MuSchG).",
       "enforcedBy": [
         "days.access",
         "days.hrFindings"
@@ -1878,7 +1878,7 @@
     },
     {
       "id": "R18",
-      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time. With the request Time passes the week's facts a policy condition compares: the exception counts, hours worked and target, the longest day, earliest start and latest end, weekend days, time off, breaks, edited and manual entries, and hours per premium window (§10).",
+      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise, escalating to HR named for the person's legal entity where Time names any, never to HR of another company). Without Approvals, or when it refuses, the manager or HR decides in Time. With the request Time passes the week's facts a policy condition compares: the exception counts, hours worked and target, the longest day, earliest start and latest end, weekend days, time off, breaks, edited and manual entries, and hours per premium window (§10).",
       "enforcedBy": [
         "weeks.ask",
         "decideWeek",
@@ -3643,6 +3643,43 @@
       "given": "an employee's open day with eight target hours in HR Core",
       "when": "HR Core lowers the target to six and the nightly run computes open days again",
       "then": "the day shows six target hours, computed in a run of its own for the employment"
+    },
+    {
+      "id": "S136",
+      "rule": "R16",
+      "covers": [
+        "saveHrScope",
+        "setFlag",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "a member made HR for the Polish company, an employee who is Time admin for the whole workspace, and a pregnant colleague of the Polish company",
+      "when": "HR records ten hours for the colleague on a day with eight target hours",
+      "then": "the colleague and the member are notified once; the workspace-wide Time admin and the workspace admin are not"
+    },
+    {
+      "id": "S137",
+      "rule": "R16",
+      "covers": [
+        "setFlag",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH flagged as under 18",
+      "when": "HR records 08:00 to 17:00 with a 30-minute break",
+      "then": "the day warns HR and the person that someone under 18 needs at least 60 minutes of break (§ 11 JArbSchG); the manager sees no break warning"
+    },
+    {
+      "id": "S138",
+      "rule": "R18",
+      "covers": [
+        "saveHrScope",
+        "weeks.ask"
+      ],
+      "expect": "allowed",
+      "given": "a colleague made HR for the German GmbH, an employee's late change in the GmbH and Approvals installed",
+      "when": "the morning run asks about the week",
+      "then": "the request's fallback step asks the manager and escalates to the colleague"
     }
   ],
   "answers": {},

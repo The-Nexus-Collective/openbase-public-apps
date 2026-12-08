@@ -78,8 +78,10 @@ function breakOf(c: Context, day: Workday): { deducted: number; finding: Finding
   const { needed, taken } = breakNeed(day, rules)
   if (rules.paid) return { deducted: rules.deductMax > 0 && day.workedMinutes >= 360 ? Math.max(0, rules.deductMax - taken) : 0, finding: null }
   if (needed <= taken) return { deducted: 0, finding: null }
-  if (rules.deductMax > 0) return { deducted: Math.min(needed - taken, rules.deductMax), finding: null }
-  return { deducted: 0, finding: rules.rule ? { rule: rules.rule, severity: 'warning', to: 'manager', on: day.date, data: { needed, taken } } : null }
+  const finding: Finding | null = rules.rule ? { rule: rules.rule, severity: 'warning', to: rules.to ?? 'manager', on: day.date, data: { needed, taken } } : null
+  // A deduction makes the record right, not the day: a protected person's missing break (under 18) still reaches HR.
+  if (rules.deductMax > 0) return { deducted: Math.min(needed - taken, rules.deductMax), finding: rules.to === 'hr' ? finding : null }
+  return { deducted: 0, finding }
 }
 
 /**
@@ -166,10 +168,17 @@ async function computeDaysOnce(ctx: Ctx, person: string, employment: string | nu
   await noteWeeks(ctx, c, person, employment, c.facts.legalEntity || legalEntity, from, to)
 }
 
-/** HR for a person's legal entity: Time admins, workspace admins and those HR for that legal entity only (§17). */
+/**
+ * HR for a person's legal entity (§17). Where HR Time names HR for that legal
+ * entity, only they are told: a protected finding is health data (Art. 9
+ * GDPR), and HR of another company has no need to know it, even when it holds
+ * Time's roles for the whole workspace (OPEN-241). Only a legal entity
+ * without anyone named falls back to Time admins and workspace admins.
+ */
 async function hrOf(ctx: Ctx, team: readonly string[]): Promise<string[]> {
+  if (team.length) return [...new Set(team)]
   const [assigned, people] = await Promise.all([ctx.access.members('timeAdmin'), ctx.people.list({ limit: 500 })])
-  return [...new Set([...assigned.map((a) => a.userId), ...people.filter((p) => p.role === 'admin').map((p) => p.id), ...team])]
+  return [...new Set([...assigned.map((a) => a.userId), ...people.filter((p) => p.role === 'admin').map((p) => p.id)])]
 }
 
 /**

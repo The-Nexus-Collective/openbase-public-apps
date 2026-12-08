@@ -1169,6 +1169,17 @@
       "given": "the trail of a request the app made",
       "when": "it is written in German",
       "then": "it names the app by its name, or reads 'die App hat angefragt'"
+    },
+    {
+      "id": "S38",
+      "rule": "R5",
+      "covers": [
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "no policy, and no app holding HR Core’s contracts",
+      "when": "the app asks with a fallback manager step that escalates to a colleague",
+      "then": "the step names nobody and goes at once to the colleague, not to the approval admins; an escalation naming a role is refused"
     }
   ],
   "answers": {},

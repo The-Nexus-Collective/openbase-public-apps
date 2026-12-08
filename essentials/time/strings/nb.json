@@ -81,6 +81,7 @@
   "rule_de_G13_minor_rest": "Bare {hours} timer hvile for en person under 18: minst {limit} (§ 13 JArbSchG).",
   "rule_de_G13_minor_night": "Arbeid mellom 20.00 og 6.00 for en person under 18 (§ 14 JArbSchG).",
   "rule_de_G13_minor_sunday": "Arbeid på en søndag eller helligdag for en person under 18 (§§ 17, 18 JArbSchG).",
+  "rule_de_G13_minor_break": "Bare {taken} minutter pause for en person under 18: minst {needed} (§ 11 JArbSchG).",
   "rule_de_G14_daily": "{hours} timer under svangerskapsvern: høyst {limit} per dag (§ 4 MuSchG).",
   "rule_de_G14_night": "Arbeid mellom 20.00 og 6.00 under svangerskapsvern (§ 5 MuSchG).",
   "rule_de_G14_sunday": "Arbeid på en søndag eller helligdag under svangerskapsvern: bare med samtykke (§ 6 MuSchG).",

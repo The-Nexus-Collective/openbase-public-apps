@@ -75,6 +75,26 @@ describe('flags', () => {
     expect(seen?.hrFindings ?? null).toBeNull()
     expect(seen?.masked).toContain('hrFindings')
   })
+
+  it('[S137] someone under 18 with 30 minutes of break in 8.5 hours: HR and the person learn of the 60 minutes § 11 JArbSchG asks, the manager sees no break warning', async () => {
+    // A weekday two or more days after S28's, still inside the days 24–28 no other test of the employee uses.
+    let back = 24
+    while ([0, 6].includes(new Date(`${daysAgo(back)}T12:00:00Z`).getUTCDay())) back += 1
+    back += 2
+    while ([0, 6].includes(new Date(`${daysAgo(back)}T12:00:00Z`).getUTCDay())) back += 1
+    const day = daysAgo(back)
+    await hr.action('setFlag', { person: people.employee.id, kind: 'under-18', from: day, to: day })
+    await hr.action('saveEntry', { person: people.employee.id, start: berlin(day, '08:00'), end: berlin(day, '17:00'), breakMinutes: 30, reason: 'From the paper sheet' })
+    await settle()
+    const own = await dayOf('employee', people.employee.id, day)
+    const minorBreak = own?.hrFindings?.find((f) => f.rule === 'de.G13.minor-break') as { rule: string; data?: Record<string, number> } | undefined
+    expect(minorBreak?.data).toMatchObject({ needed: 60, taken: 30 })
+    const seen = await dayOf('manager', people.employee.id, day)
+    expect(seen?.findings.map((f) => f.rule)).not.toContain('de.G2.break')
+    expect(seen?.hrFindings ?? null).toBeNull()
+    const told = (await as('employee').notifications.list({ limit: 100 })).items.filter((n) => n.record.id === own!.id)
+    expect(told.map((n) => n.title).join(' ')).toContain('§ 11 JArbSchG')
+  })
 })
 
 describe('values within the law', () => {

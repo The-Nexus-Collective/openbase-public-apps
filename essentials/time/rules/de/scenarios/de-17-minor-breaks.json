@@ -3,7 +3,7 @@
   "obligations": [
     "G13"
   ],
-  "title": "Someone under 18 needs 30 minutes after 4.5 hours and 60 after 6",
+  "title": "Someone under 18 needs 30 minutes after 4.5 hours and 60 after 6 (§ 11 JArbSchG); a short break is HR's warning",
   "fn": "breaks",
   "facts": {
     "flags": [
@@ -23,6 +23,8 @@
     ]
   },
   "expect": {
+    "rule": "de.G13.minor-break",
+    "to": "hr",
     "rules": [
       {
         "afterMinutes": 270,

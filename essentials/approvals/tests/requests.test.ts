@@ -71,6 +71,13 @@ describe('asking', () => {
     expect((await trailOf(made.id)).map((e) => e.what)).toEqual(['requested', 'escalated'])
   })
 
+  it('[S38] a fallback step that names nobody escalates to the people the calling app names, not to the approval admins', async () => {
+    const made = await ask({ kind: unique('time-week'), fallback: [{ mode: 'any', sources: [{ type: 'manager' }], escalation: [person('colleague')] }] })
+    expect(made.approvers).toEqual([people.colleague.id])
+    expect((await trailOf(made.id)).filter((e) => e.what === 'escalated')).toMatchObject([{ people: [people.colleague.id] }])
+    await expect(ask({ kind: unique('time-week'), fallback: [{ sources: [{ type: 'manager' }], escalation: [{ type: 'role', role: people.manager.id }] }] })).rejects.toMatchObject({ status: 400 })
+  })
+
   it('[S7] the requester and the person it is about are never asked, and cannot decide', async () => {
     const kind = await policy([{ sources: [person('employee'), person('colleague'), person('manager')] }])
     const made = await caller.action<Asked>('request', { subject: people.colleague.id, requestedBy: people.employee.id, kind, title: unique('Address change') })

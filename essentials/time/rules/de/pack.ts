@@ -51,6 +51,7 @@ const RULES = [
   'de.G13.minor-rest',
   'de.G13.minor-night',
   'de.G13.minor-sunday',
+  'de.G13.minor-break',
   'de.G14.daily',
   'de.G14.night',
   'de.G14.sunday',
@@ -160,13 +161,15 @@ function limits({ facts, days: all, plan, span: within }: Parameters<TimePack['l
 function breaks({ facts, day }: { facts: Facts; day: Workday }): Breaks {
   const on = day.date
   if (flagged(facts.flags, 'senior-executive', on)) return { rule: 'de.G2.break', rules: [], minPart: v<number>('de.time.breakMinPart', on), paid: false, deductMax: 0 }
-  const list = (flagged(facts.flags, 'under-18', on) ? v<{ after: number; min: number }[]>('de.time.minor.breaks', on) : v<{ after: number; min: number }[]>('de.time.breaks', on)).map((r) => ({
+  const minor = flagged(facts.flags, 'under-18', on)
+  const list = (minor ? v<{ after: number; min: number }[]>('de.time.minor.breaks', on) : v<{ after: number; min: number }[]>('de.time.breaks', on)).map((r) => ({
     afterMinutes: r.after,
     inclusive: false,
     minutes: r.min,
   }))
   const deduct = facts.settings.get<boolean>('de.time.autoBreaks', on) === true
-  return { rule: 'de.G2.break', rules: list, minPart: v<number>('de.time.breakMinPart', on), paid: false, deductMax: deduct ? Math.max(0, ...list.map((r) => r.minutes)) : 0 }
+  // Under 18 the break follows § 11 JArbSchG, and like every G13 finding it reaches the person and HR only.
+  return { rule: minor ? 'de.G13.minor-break' : 'de.G2.break', ...(minor ? { to: 'hr' as const } : {}), rules: list, minPart: v<number>('de.time.breakMinPart', on), paid: false, deductMax: deduct ? Math.max(0, ...list.map((r) => r.minutes)) : 0 }
 }
 
 /** § 3b EStG: the windows payroll may pay tax-free supplements for, plus the work after midnight begun on a Sunday or holiday. */

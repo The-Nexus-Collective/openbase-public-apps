@@ -81,6 +81,7 @@
   "rule_de_G13_minor_rest": "Nur {hours} Stunden Ruhe für eine Person unter 18: mindestens {limit} (§ 13 JArbSchG).",
   "rule_de_G13_minor_night": "Arbeit zwischen 20 und 6 Uhr für eine Person unter 18 (§ 14 JArbSchG).",
   "rule_de_G13_minor_sunday": "Arbeit an einem Sonn- oder Feiertag für eine Person unter 18 (§§ 17, 18 JArbSchG).",
+  "rule_de_G13_minor_break": "Nur {taken} Minuten Pause für eine Person unter 18: mindestens {needed} (§ 11 JArbSchG).",
   "rule_de_G14_daily": "{hours} Stunden im Mutterschutz: höchstens {limit} am Tag (§ 4 MuSchG).",
   "rule_de_G14_night": "Arbeit zwischen 20 und 6 Uhr im Mutterschutz (§ 5 MuSchG).",
   "rule_de_G14_sunday": "Arbeit an einem Sonn- oder Feiertag im Mutterschutz: nur mit Einwilligung (§ 6 MuSchG).",

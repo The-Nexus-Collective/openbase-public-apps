@@ -85,6 +85,7 @@
   "rule_de_G13_minor_rest": "Tylko {hours} godz. odpoczynku dla osoby poniżej 18 lat: co najmniej {limit} (§ 13 JArbSchG).",
   "rule_de_G13_minor_night": "Praca między 20:00 a 6:00 osoby poniżej 18 lat (§ 14 JArbSchG).",
   "rule_de_G13_minor_sunday": "Praca w niedzielę lub święto osoby poniżej 18 lat (§§ 17, 18 JArbSchG).",
+  "rule_de_G13_minor_break": "Tylko {taken} min przerwy dla osoby poniżej 18 lat: co najmniej {needed} (§ 11 JArbSchG).",
   "rule_de_G14_daily": "{hours} godz. w okresie ochrony macierzyństwa: najwyżej {limit} dziennie (§ 4 MuSchG).",
   "rule_de_G14_night": "Praca między 20:00 a 6:00 w okresie ochrony macierzyństwa (§ 5 MuSchG).",
   "rule_de_G14_sunday": "Praca w niedzielę lub święto w okresie ochrony macierzyństwa: tylko za zgodą (§ 6 MuSchG).",

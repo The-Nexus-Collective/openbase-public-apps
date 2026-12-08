@@ -9,20 +9,24 @@ import { as, daysAgo, entities, hr, people, settle, warsaw } from './helpers'
  * one day. The fakes here are this file's own; every other file sets HR Core again.
  */
 const day = daysAgo(3)
+/** A second day with target hours, for the HR scope's own notice (OPEN-241). */
+const other = daysAgo(4)
 const iso = /\d{4}-\d{2}-\d{2}/
 
 type Day = { id: string; hrFindings: { rule: string }[] }
 type Balance = { employment: string; yearCap: { used: number; limit: number; year: number } | null }
 
 let job = ''
+let polish = ''
 beforeAll(async () => {
   const { pl } = await entities()
+  polish = pl
   const location = (await fakeHolder('location@1', { records: [{ name: 'Warsaw', country: 'PL', legalEntity: pl, timeZone: 'Europe/Warsaw' }] })).refs[0]!
   const employee = (await fakeHolder('employee@1', { records: [{ firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id }] })).refs[0]!
   job = (await fakeHolder('employment@1', { records: [{ employee, legalEntity: pl, location, startDate: '2020-01-01', personnelNumber: '2001' }] })).refs[0]!
   await fakeHolder('working-time@1', {
     records: [{ employment: job, validFrom: '2020-01-01', kind: 'fixed', weeklyHours: 40, daysPerWeek: 5, fte: 1 }],
-    answers: { personDays: { result: { employment: job, from: day, to: day, total: 8, days: [{ date: day, hours: 8, scheduled: 8, reason: 'working' }] } } },
+    answers: { personDays: { result: { employment: job, from: other, to: day, total: 16, days: [{ date: other, hours: 8, scheduled: 8, reason: 'working' }, { date: day, hours: 8, scheduled: 8, reason: 'working' }] } } },
   })
 })
 
@@ -50,6 +54,31 @@ describe('overtime of a pregnant employee in Poland (art. 178 § 1 KP)', () => {
     await settle()
     const [d] = (await as('colleague').collection('days').list({ where: { person: people.colleague.id, date: day }, limit: 5 })) as unknown as Day[]
     expect((await as('colleague').notifications.list({ limit: 100 })).items.filter((n) => n.record.id === d!.id)).toHaveLength(1)
+  })
+})
+
+describe('HR of the person’s own legal entity only (OPEN-241, Art. 9 GDPR)', () => {
+  it('[S136] a pregnant employee’s finding reaches HR named for her company, not a Time admin for the whole workspace nor the workspace admin', async () => {
+    // The employee holds Time's role for everyone, as HR of the German company does through a workspace group.
+    await hr.assignRole('timeAdmin', people.employee.id)
+    await hr.action('saveHrScope', { person: people.member.id, legalEntities: [polish] })
+    await settle()
+    try {
+      await hr.action('setFlag', { person: people.colleague.id, kind: 'pregnant', from: other, to: other })
+      await hr.action('saveEntry', { person: people.colleague.id, start: warsaw(other, '07:00'), end: warsaw(other, '17:00'), reason: 'From the paper sheet' })
+      await settle()
+      const [d] = (await as('colleague').collection('days').list({ where: { person: people.colleague.id, date: other }, limit: 5 })) as unknown as Day[]
+      expect(d?.hrFindings.map((f) => f.rule)).toContain('pl.PL39.pregnant-overtime')
+      const told = async (persona: Parameters<typeof as>[0]) => (await as(persona).notifications.list({ limit: 100 })).items.filter((n) => n.record.id === d!.id)
+      expect(await told('colleague')).toHaveLength(1)
+      expect(await told('member')).toHaveLength(1)
+      expect(await told('employee')).toEqual([])
+      expect((await hr.notifications.list({ limit: 100 })).items.filter((n) => n.record.id === d!.id)).toEqual([])
+    } finally {
+      await hr.revokeRole('timeAdmin', people.employee.id)
+      await hr.action('saveHrScope', { person: people.member.id, legalEntities: [] })
+      await settle()
+    }
   })
 })
 

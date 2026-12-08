@@ -24,6 +24,8 @@ export type BreakRule = { afterMinutes: number; inclusive: boolean; minutes: num
 export type Breaks = {
   /** The rule code of the core's warning when a break is missing. */
   rule: string
+  /** Who the warning goes to; the manager when not given. A break rule that follows from a flag goes to HR (T7). */
+  to?: 'manager' | 'hr'
   /** The break a day of more than (or, `inclusive`, at least) `afterMinutes` of work needs in total. */
   rules: readonly BreakRule[]
   /** A shorter pause does not count as a break. */
