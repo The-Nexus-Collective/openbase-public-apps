@@ -2,6 +2,7 @@ import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import { APP_ACTOR_ID, type RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
 import { strings, type Key } from '../shared/strings'
+import { titleIn } from '../shared/text'
 import type { TrailEvent } from '../shared/states'
 
 export type Collections = (typeof app)['collections']
@@ -63,12 +64,12 @@ export function isPerson(ctx: Ctx): boolean {
   return !ctx.user.app && ctx.user.id !== APP_ACTOR_ID
 }
 
-/** Tells people about a request, each in their own language. */
-export async function tell(ctx: Ctx, to: string[], req: Pick<Request, 'id' | 'title'>, key: Key, vars: Record<string, string>, notifyKey: string): Promise<void> {
+/** Tells people about a request, each in their own language: the request's title too, with its dates as they write them (OPEN-226). */
+export async function tell(ctx: Ctx, to: string[], req: Pick<Request, 'id' | 'title' | 'titles' | 'period'>, key: Key, vars: Record<string, string>, notifyKey: string): Promise<void> {
   const people = unique(to)
   if (!people.length) return
-  const all = { title: req.title, ...vars }
-  const { [strings.source]: title = '', ...others } = strings.byLanguage(key, all)
+  const byLanguage = Object.fromEntries(strings.languages.map((language) => [language, strings.for(language)(key, { title: titleIn(req, language), ...vars })]))
+  const { [strings.source]: title = '', ...others } = byLanguage
   const translations = Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }]))
   await ctx.notify({
     to: people,

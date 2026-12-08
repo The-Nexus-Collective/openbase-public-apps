@@ -2014,10 +2014,13 @@
   "rules": [
     {
       "id": "R1",
-      "text": "The law of an employment comes from the pack of its legal entity's country; any other country, or none, gets the neutral pack, which has no legal values. HR sees whether country rules apply, whether a lawyer reviewed them, or that none apply.",
+      "text": "The law of an employment comes from the pack of its legal entity's country; any other country gets the neutral pack, which has no legal values. HR sees whether country rules apply, whether a lawyer reviewed them, or that none apply. When HR Core gives no country (the legal entity has none, or Leave may not read it as itself), Leave counts nothing for it rather than count with no country's rules: nothing is booked, requests are refused, the screens and findings say why, and HR is told once a leave year per person (OPEN-225).",
       "enforcedBy": [
         "countryRules",
-        "account"
+        "account",
+        "recalculate",
+        "requestAbsence",
+        "findings"
       ]
     },
     {
@@ -2029,25 +2032,27 @@
     },
     {
       "id": "R3",
-      "text": "A type that needs approval goes to Approvals as the app; without Approvals the person's manager or HR decides in Leave. The person never decides their own. Sickness, types booked at once and bookings by HR or the manager are approved by the app at once.",
+      "text": "A type that needs approval goes to Approvals as the app; without Approvals the person's manager or HR decides in Leave. The person never decides their own. Sickness, types booked at once and bookings by HR or the manager are approved by the app at once. Approvals gets the type's name and every label in each language Leave speaks, with the period and the dates and numbers typed, so each approver reads it in their language (OPEN-226); the days left after are what the person's page shows. A decision Approvals makes is told to the person by Approvals alone.",
       "enforcedBy": [
         "decideAbsence",
         "absences.approve",
         "absences.reject",
         "absences.withdraw",
-        "absences.cancel"
+        "absences.cancel",
+        "requestAbsence"
       ]
     },
     {
       "id": "R4",
-      "text": "Only the app and HR write the leave account. The app posts the grants the rules give per leave year and part and books each approved absence in the order of use; a withdrawn, rejected or cancelled absence gives its days back by reversal, never by an edit. Two syncs of one account at the same moment never book the same absence twice: each books at the version of the account's sync record it read first, the second reads again.",
+      "text": "Only the app and HR write the leave account. The app posts the grants the rules give per leave year and part and books each approved absence in the order of use: the older year first, the statutory days before the contractual and company days unless the policy says the contract puts them first; a contractual or company part booked below zero is drawn again. Expiry takes only what is left, never below zero; leave not taken before a maternity or parental period is kept after it. A withdrawn, rejected or cancelled absence gives its days back by reversal, never by an edit. Two syncs of one account at the same moment never book the same absence twice: each books at the version of the account's sync record it read first, the second reads again.",
       "enforcedBy": [
         "ledger.access",
         "ledger.journal",
         "absences.cancel",
         "withdrawAbsence",
         "cancelAbsence",
-        "accountSyncs.book"
+        "accountSyncs.book",
+        "recalculate"
       ]
     },
     {
@@ -2114,11 +2119,14 @@
     },
     {
       "id": "R12",
-      "text": "A sickness that interrupts leave may lie over approved leave; once HR marks its certificate received, the overlapping days go back to the account and the person and manager are told; HR can take them back.",
+      "text": "A sickness that interrupts leave may lie over approved leave; once HR marks its certificate received, the overlapping days go back to the account and the person and manager are told; HR can take them back, and they stay taken. Each night the days a certified sickness covers are given back again, also when its last day moves into the leave later. HR sees a sickness during leave whose sick note is not in yet.",
       "enforcedBy": [
         "markCertificate",
         "undoGiveBack",
-        "requestAbsence"
+        "requestAbsence",
+        "endAbsence",
+        "recalculate",
+        "findings"
       ]
     },
     {
@@ -2288,7 +2296,7 @@
     },
     {
       "id": "R33",
-      "text": "HR keeps named policies with a note only HR reads: for a legal entity, for every legal entity, or for one person's employment, which overrides what it names of the legal entity's; for vacation, and for a company type with its own yearly limit. A policy applies from the next leave year once its scope has one; one that applied is archived, never deleted, and copies keep everything but scope, year and name. Contractual days carried over beyond the policy's cap expire on the first day of the next leave year.",
+      "text": "HR keeps named policies with a note only HR reads: for a legal entity, for every legal entity, or for one person's employment, which overrides what it names of the legal entity's; for vacation, and for a company type with its own yearly limit. A policy applies from the next leave year once its scope has one; one that applied is archived, never deleted, and copies keep everything but scope, year and name. Contractual days carried over beyond the policy's cap expire on the first day of the next leave year. A vacation policy may say leave taken counts first against the contractual days, when the contract says so.",
       "enforcedBy": [
         "savePolicy",
         "copyPolicy",
@@ -2372,11 +2380,13 @@
     },
     {
       "id": "R43",
-      "text": "At the end of an employment Leave gives the leave or work certificate's figures through absence-payroll@1 exit, for Offboarding and payroll: in Germany leave granted and taken (§ 6 (2) BUrlG); in Poland leave due, used and paid in lieu also in whole days and hours, the releases, paternity, parental and childcare leave in parts and per child, occasional remote work days and the art. 92 sick-pay days. Sickness figures only for HR (leave, health) and apps with the sick details. A paternity, parental or childcare leave names which child it is for, never data about the child.",
+      "text": "At the end of an employment Leave gives the leave or work certificate's figures through absence-payroll@1 exit, for Offboarding and payroll: in Germany leave granted and taken (§ 6 (2) BUrlG); in Poland leave due, used and paid in lieu also in whole days and hours, the releases, paternity, parental and childcare leave in parts and per child, occasional remote work days and the art. 92 sick-pay days. Sickness figures only for HR (leave, health) and apps with the sick details. A paternity, parental or childcare leave names which child it is for, never data about the child. From the last day, what is left of the parts not yet expired is paid out: the app books it as paid out (§ 7 (4) BUrlG, art. 171 KP), never as taken, and exit keeps answering it as paid in lieu.",
       "enforcedBy": [
         "exitFigures",
         "payrollExit",
-        "requestAbsence"
+        "requestAbsence",
+        "recalculate",
+        "payrollBalance"
       ]
     },
     {
@@ -3501,6 +3511,143 @@
       "given": "a default legal entity in Lisbon, the employee with no location of their own and a colleague whose location is in New York",
       "when": "each reads the zones today counts in",
       "then": "the company counts in Lisbon; the employee's days count in Lisbon, the colleague's in New York"
+    },
+    {
+      "id": "S92",
+      "rule": "R4",
+      "covers": [],
+      "expect": "allowed",
+      "given": "20 statutory and 10 contractual days of a year, the contractual ones expiring first, and a day left of the year before",
+      "when": "three days of leave in December are drawn, by default and under a policy that puts the contractual days first",
+      "then": "the older year's day goes first, then the statutory days; under that policy the contractual days"
+    },
+    {
+      "id": "S93",
+      "rule": "R4",
+      "covers": [],
+      "expect": "allowed",
+      "given": "13 days booked on a contractual part that holds 10 now",
+      "when": "the account is planned again, and once more after that",
+      "then": "the booking is reversed and drawn again from the statutory days; the second plan has nothing to do and no part is below zero"
+    },
+    {
+      "id": "S94",
+      "rule": "R4",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a statutory part below zero after its expiry date, and one that expired 5 days and then lost 7 by an adjustment",
+      "when": "the account is planned after the expiry date",
+      "then": "nothing expires from the first; the second gets 2 of its expired days back"
+    },
+    {
+      "id": "S95",
+      "rule": "R4",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a year's statutory and contractual days, the contractual ones expiring on 31 March by policy, and a maternity period from February to July",
+      "when": "when each part expires is worked out, with 10 contractual days already expired on 31 March",
+      "then": "both last to the end of the next year after the maternity period, and the expired days come back"
+    },
+    {
+      "id": "S96",
+      "rule": "R4",
+      "covers": [],
+      "expect": "allowed",
+      "given": "the German and Polish packs, a year's days told about, and a maternity period starting in January, one starting in May",
+      "when": "each pack says what happens to the year's days",
+      "then": "Germany keeps them to the end of the next year after the period, not for the period that began after 31 March; Poland keeps contractual days to 30 September after it"
+    },
+    {
+      "id": "S97",
+      "rule": "R43",
+      "covers": [],
+      "expect": "allowed",
+      "given": "an employment ending on 31 December with 15 statutory and 10 contractual days left",
+      "when": "the account is planned the day before, on the last day, and again later",
+      "then": "nothing is paid out before; on the last day 15 and 10 days are paid out, once; the lines show 25 paid out, 5 taken and nothing left"
+    },
+    {
+      "id": "S98",
+      "rule": "R12",
+      "covers": [],
+      "expect": "allowed",
+      "given": "three days of leave, one given back by a sickness",
+      "when": "the sickness runs a day longer after the leave was counted again, and HR then takes the days back",
+      "then": "the counted-again day stays given back and the new one goes back too; days HR took back are not given back again"
+    },
+    {
+      "id": "S99",
+      "rule": "R28",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a notice and a notification about days and a period",
+      "when": "they are written in English, German, Polish and Norwegian",
+      "then": "each writes dates and amounts as its language does, with the unit in the form the amount takes"
+    },
+    {
+      "id": "S100",
+      "rule": "R1",
+      "covers": [
+        "recalculate",
+        "account",
+        "findings",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "HR Core gives the legal entity no country",
+      "when": "HR recalculates the account twice, the person reads it and asks for leave, and HR reads the findings",
+      "then": "nothing is booked; HR is told once; the account shows no numbers and why; the findings name it; the request is refused"
+    },
+    {
+      "id": "S101",
+      "rule": "R3",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a German employment, Approvals holding approval@1, and a request for three days with a comment",
+      "when": "Leave asks Approvals",
+      "then": "Approvals gets the type's name and each label in every language, the period, the dates and numbers typed, the comment confidential, and the days left the person's page shows"
+    },
+    {
+      "id": "S102",
+      "rule": "R3",
+      "covers": [
+        "requestAbsence",
+        "decideAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a request Approvals decides, and one the manager decides in Leave without Approvals",
+      "when": "each is approved",
+      "then": "the first reaches the person from Approvals only; the second from Leave, with the date as the person's language writes it"
+    },
+    {
+      "id": "S103",
+      "rule": "R43",
+      "covers": [
+        "recalculate",
+        "account",
+        "payrollExit",
+        "payrollBalance"
+      ],
+      "expect": "allowed",
+      "given": "a German employment that ended on 30 June with three days taken",
+      "when": "HR recalculates twice and reads the account, the exit figures and the balance on the last day",
+      "then": "what was left is booked once as paid out on the last day; the account shows it paid out, not taken, nothing left; exit answers it as paid in lieu"
+    },
+    {
+      "id": "S104",
+      "rule": "R12",
+      "covers": [
+        "requestAbsence",
+        "markCertificate",
+        "endAbsence",
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "approved leave and a sickness with an open end before it, its sick note received",
+      "when": "the sickness's last day moves two days into the leave, and the account is recalculated again",
+      "then": "the two days go back to the account in the next run, once"
     }
   ],
   "confirmed": true

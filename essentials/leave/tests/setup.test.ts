@@ -31,7 +31,7 @@ describe('setup by HR', () => {
   })
 
   it('[S15] a policy adds days from a leave year on; HR adjusts an account with a reason, and recalculates it', async () => {
-    await hr.action('savePolicy', { legalEntity: '*', fromYear: 2027, extraDays: 2, contractualExpires: '03-31' })
+    const everyone = await hr.action<{ id: string }>('savePolicy', { legalEntity: '*', fromYear: 2027, extraDays: 2, contractualExpires: '03-31' })
     await expect(hr.action('savePolicy', { legalEntity: '*', fromYear: 2027, contractualExpires: '31-03' })).rejects.toMatchObject({ status: 400 })
     await hr.action('adjustAccount', { employment: c.eEmployee, year: 2027, part: 'statutory', amount: 5, label: 'disability', note: 'Severe disability, § 208 SGB IX' })
     await hr.action('recalculate', { employment: c.eEmployee })
@@ -39,6 +39,8 @@ describe('setup by HR', () => {
     const rows = (await hr.collection('ledger').list({ where: { employment: c.eEmployee, year: 2027 }, limit: 100 })) as { part: string; kind: string; amount: number; label: string }[]
     expect(rows.filter((r) => r.part === 'company' && r.kind === 'grant').reduce((s, r) => s + r.amount, 0)).toBe(2)
     expect(rows.find((r) => r.kind === 'adjustment')).toMatchObject({ amount: 5, label: 'disability' })
+    // A policy for every legal entity reaches every other file of the run (S72 counted its 2 days): it goes again.
+    await hr.action('archivePolicy', { policy: everyone.id, archived: true })
   })
 
   it('[S16] a setting of a legal entity without country rules is the company’s own; one resting on an agreement names it', async () => {

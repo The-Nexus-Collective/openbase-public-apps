@@ -3,7 +3,7 @@ import { importCollections } from '@openbase/app-sdk/import'
 import { CONTRACTS, AWAY, HALF, SICK_DETAILS } from './contract'
 import { SETTING_BASES } from './rules/core/rooms'
 import { CATEGORIES } from './rules/leave'
-import { ABSENCE_STATES, APPROVAL_MODES, COLOURS, COUNTS, ENTRY_KINDS, PARTS, ROUNDINGS, UNITS } from './shared/catalog'
+import { ABSENCE_STATES, APPROVAL_MODES, COLOURS, COUNTS, DRAW_ORDERS, ENTRY_KINDS, PARTS, ROUNDINGS, UNITS } from './shared/catalog'
 
 /** HR for leave (the app role) and workspace admins. */
 const HR = ['role:leaveAdmin', 'admin'] as const
@@ -102,6 +102,7 @@ const policies = defineCollection({
     negativeDays: f.number({ min: 0, max: 100, label: 'Below zero', description: 'How many days a request may take beyond the balance.' }),
     rounding: f.enum(ROUNDINGS, { label: 'Rounding of contractual days' }),
     contractualExpires: f.string({ maxLength: 5, label: 'Contractual days expire', description: 'MM-DD of the next year on which carried-over contractual days expire; empty: as the statutory ones.' }),
+    drawOrder: f.enum(DRAW_ORDERS, { label: 'Leave taken counts first against', description: 'statutory (empty): the statutory days, then the contractual and company days; contractual: when the contract says the contractual and company days go first.' }),
   },
 })
 
@@ -159,7 +160,7 @@ const absences = defineCollection({
     decidedAt: f.datetime({ label: 'Decided at' }),
     note: f.text({ maxLength: 1000, label: 'Note', access: { read: [...TEAM] } }),
     partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'Months with part-time work are left out of a reduction (L17).', access: { read: [...TEAM] } }),
-    givenBack: f.json({ label: 'Days given back', description: 'Days a certified sickness gave back to the account (L8): [{ date, amount, sick }].', access: { read: [...TEAM] } }),
+    givenBack: f.json({ label: 'Days given back', description: 'Days a certified sickness gave back to the account (L8): [{ date, amount, sick, undone }]; undone: HR took the day back.', access: { read: [...TEAM] } }),
     child: f.number({ integer: true, min: 1, max: 20, label: 'Child', description: 'Which of the person’s children a sick-child absence is for; no data about the child.', access: { read: ['owner', ...HR, 'app'], write: ['owner', ...HR, 'app'] } }),
     inHours: f.boolean({ label: 'In hours', description: 'A release taken in hours (PL18, PL19); the first of the year decides for the year.' }),
     planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan of the legal entity (PL11, PQ5).' }),

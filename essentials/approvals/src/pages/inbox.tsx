@@ -4,6 +4,7 @@ import { EmptyState, Grid, Page, Stat, Table, Tabs, useNavigate, type TableRow }
 import type { RecordOf, Where } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { readPlan } from '../../shared/rules'
+import { titleIn } from '../../shared/text'
 import { formatDate, useAdmin, useT, type T } from '../i18n'
 
 type Req = RecordOf<(typeof app)['collections']['requests']>
@@ -11,7 +12,7 @@ type Req = RecordOf<(typeof app)['collections']['requests']>
 function rowsOf(items: readonly Req[], t: T, locale: string): TableRow[] {
   return items.map((r) => ({
     id: r.id,
-    title: r.title,
+    title: titleIn(r, locale),
     from: r.requestedBy,
     about: r.subject,
     app: r.callerName ?? '',

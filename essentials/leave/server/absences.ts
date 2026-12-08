@@ -1,5 +1,5 @@
 import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
-import { f } from '@openbase/app-sdk'
+import { APP_ACTOR_ID, f } from '@openbase/app-sdk'
 import { HALF } from '../contract'
 import app from '../openbase.app'
 import { addDays, isDay, maxDay, minDay, overlaps, round, type Day, type Facts, type PlannedDay } from '../rules/core'
@@ -7,9 +7,9 @@ import type { AccountUnit } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import { approvalKind, typeKey, healthTypeOf, offeredIn, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, countFrom, totalOf, type CountedDay, type Half } from '../shared/counting'
-import { strings, type Key } from '../shared/strings'
-import { accountLines, policyIn, shortfall, stateOf, syncAccount } from './account'
-import { runDuties } from './duties'
+import { inEveryLanguage, inPeriod, strings, type Key, type Localized } from '../shared/strings'
+import { accountLines, isNoCountry, policyIn, shortfall, stateOf, syncAccount } from './account'
+import { runDuties, tellNoCountry } from './duties'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, payrollChildren, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
 import { dayOf } from './zones'
@@ -126,10 +126,10 @@ export function chosenLimit(input: { type: TypeDef; country: string | null; fact
 const limitDays = (days: readonly CountedDay[]) => round(days.filter((d) => d.hours > 0).reduce((s, d) => s + d.share, 0), 4)
 
 /** Tells people about an absence, each in their own language. */
-export async function tell(ctx: Ctx, to: (string | null | undefined)[], absence: Pick<Absence, 'id'>, key: Key, vars: Record<string, string>): Promise<void> {
+export async function tell(ctx: Ctx, to: (string | null | undefined)[], absence: Pick<Absence, 'id'>, key: Key, vars: Readonly<Record<string, Localized>>): Promise<void> {
   const people = [...new Set(to.filter((p): p is string => !!p))]
   if (!people.length) return
-  const { [strings.source]: title = '', ...others } = strings.byLanguage(key, vars)
+  const { [strings.source]: title = '', ...others } = inEveryLanguage(key, vars)
   await ctx.notify({
     to: people,
     record: { collection: 'absences', id: absence.id },
@@ -560,28 +560,32 @@ export const askCancellation = defineAction(
     const employment = await getEmployment(ctx, a.employment)
     const country = employment ? await countryOf(ctx, employment.legalEntity) : null
     const type = (await typesOf(ctx, country)).find((t) => t.key === typeOfAbsence(a))
-    const asked = await formats(ctx).call(
-      'approval@1',
-      'request',
+    const unitKey: Key = a.unit === 'hours' ? 'approvalLine_hoursBack' : 'approvalLine_daysBack'
+    const note = input.note?.trim()
+    const asked = await askApprovals(
+      ctx,
       {
         subject: a.person,
         requestedBy: a.person,
         kind: `${approvalKind(type?.key ?? a.type)}-cancellation`.slice(0, 60),
         target: a.id,
-        title: `${type?.name ?? strings.for('en')(typeKey(type?.key ?? a.type) as Key)}: ${periodOf(a)} (cancellation)`,
-        summary: [
-          { label: 'From', value: a.startDate },
-          { label: 'Until', value: a.endDate },
-          { label: a.unit === 'hours' ? 'Hours back' : 'Days back', value: String(a.amount ?? 0) },
-          ...(input.note?.trim() ? [{ label: 'Reason', value: input.note.trim(), confidential: true }] : []),
-        ],
         attributes: { days: a.amount ?? 0, type: type?.key ?? a.type, ...(employment?.legalEntity ? { legalEntity: employment.legalEntity.slice(0, 200) } : {}), ...(employment?.team ? { team: employment.team.slice(0, 200) } : {}) },
         records: employment ? [employment.ref] : [],
       },
-      { idempotencyKey: `cancel-ask:${a.id}:${saved.version}` },
+      {
+        title: (language) => strings.for(language)('approvalTitle_cancellation', { type: typeNameIn(type, a.type, language) }),
+        period: a,
+        lines: [
+          { key: 'from', value: a.startDate, format: 'date' },
+          { key: 'until', value: a.endDate, format: 'date' },
+          { key: unitKey, value: String(a.amount ?? 0), format: 'number' },
+          ...(note ? [{ key: 'approvalLine_reason' as Key, value: note, confidential: true }] : []),
+        ],
+      },
+      `cancel-ask:${a.id}:${saved.version}`,
     )
     if (asked.status === 'ok' && typeof asked.result.id === 'string') await absences.update(a.id, { cancelApproval: asked.result.id })
-    else if (employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyCancelAsk', { name: await nameOf(ctx, a.person), period: periodOf(a) })
+    else if (employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyCancelAsk', { name: await nameOf(ctx, a.person), ...periodVars(a) })
     return { id: a.id, asked: true }
   },
 )
@@ -617,16 +621,20 @@ export const decideCancellation = defineAction(
 )
 
 /** A cancellation the person asked for, decided: cancelled by the app, or kept and the person told. */
-async function settleCancellation(ctx: Ctx, a: Absence, decision: 'approve' | 'reject' | 'withdraw', by: string | null, note: string | null): Promise<Absence> {
+async function settleCancellation(ctx: Ctx, a: Absence, decision: 'approve' | 'reject' | 'withdraw', by: string | null, note: string | null, fromApprovals = false): Promise<Absence> {
   const absences = ctx.db.collection('absences')
   if (decision === 'approve') return (await absences.transition(a.id, 'cancel', { data: { decidedBy: by, decidedAt: new Date().toISOString(), note } })) as Absence
   const kept = (await absences.update(a.id, { cancelAsked: null, cancelApproval: null })) as Absence
-  if (decision === 'reject') await tell(ctx, [a.person], a, 'notifyCancelKept', { period: periodOf(a) })
+  // Approvals told the person of its own rejection (OPEN-226).
+  if (decision === 'reject' && !fromApprovals) await tell(ctx, [a.person], a, 'notifyCancelKept', periodVars(a))
   return kept
 }
 
-/** The absence's period in words for a notification. */
+/** The absence's period with ISO dates, for notes kept on records and the English fallback of an older Approvals. */
 export const periodOf = (a: Pick<Absence, 'startDate' | 'endDate'>) => (a.startDate === a.endDate ? a.startDate : `${a.startDate} – ${a.endDate}`)
+
+/** The absence's period for a notification: each language writes its dates (OPEN-229). */
+export const periodVars = (a: Pick<Absence, 'startDate' | 'endDate'>) => ({ period: inPeriod(a.startDate, a.endDate) })
 
 /** Runs `run` for the absence's employment and account, when both are known. */
 async function withAccount(ctx: Ctx, a: Absence, run: (employment: Employment, person: string) => Promise<void>): Promise<void> {
@@ -652,39 +660,45 @@ export const onAbsenceCreated = defineTrigger(app, { on: { collection: 'absences
 })
 
 /** Approvals decides a request of a type that asks for approval; anything else the app approves at once. */
-async function askApproval(ctx: Ctx, a: Absence, key: string): Promise<void> {
+export async function askApproval(ctx: Ctx, a: Absence, key: string): Promise<void> {
   const absences = ctx.db.collection('absences')
   const employment = await getEmployment(ctx, a.employment)
   const country = employment ? await countryOf(ctx, employment.legalEntity) : null
+  // Without the country Leave does not know the type's rules: the request waits, HR is told, and the daily run asks again (OPEN-225).
+  if (employment && !country) {
+    await tellNoCountry(ctx, [{ employment, person: a.person }])
+    return
+  }
   const type = (await typesOf(ctx, country)).find((t) => t.key === typeOfAbsence(a))
   if (!type || type.approval !== 'request' || a.bookedBy) {
     await absences.transition(a.id, 'approve', { data: { decidedAt: new Date().toISOString() } })
-    if (type?.approval === 'grant' && employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyGranted', { name: await nameOf(ctx, a.person), period: periodOf(a) })
+    if (type?.approval === 'grant' && employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyGranted', { name: await nameOf(ctx, a.person), ...periodVars(a) })
     return
   }
   const name = await nameOf(ctx, a.person)
-  const typeName = type.name ?? strings.for('en')(typeKey(type.key) as Key)
   const context = employment ? await approverContext(ctx, a, employment, type) : []
-  const asked = await formats(ctx).call(
-    'approval@1',
-    'request',
+  const asked = await askApprovals(
+    ctx,
     {
       subject: a.person,
       requestedBy: a.createdBy ?? a.person,
       kind: approvalKind(type.key),
       target: a.id,
-      title: `${typeName}: ${periodOf(a)}`,
-      summary: [
-        { label: 'From', value: a.startDate },
-        { label: 'Until', value: a.endDate },
-        { label: a.unit === 'hours' ? 'Hours' : 'Days', value: String(a.amount ?? 0) },
-        ...context,
-        ...(a.comment ? [{ label: 'Comment', value: a.comment, confidential: true }] : []),
-      ],
       attributes: { days: a.amount ?? 0, type: type.key, ...(employment?.legalEntity ? { legalEntity: employment.legalEntity.slice(0, 200) } : {}), ...(employment?.team ? { team: employment.team.slice(0, 200) } : {}), ...(employment?.location ? { location: employment.location.slice(0, 200) } : {}) },
       records: employment ? [employment.ref] : [],
     },
-    { idempotencyKey: key },
+    {
+      title: (language) => typeNameIn(type, type.key, language),
+      period: a,
+      lines: [
+        { key: 'from', value: a.startDate, format: 'date' },
+        { key: 'until', value: a.endDate, format: 'date' },
+        { key: a.unit === 'hours' ? 'approvalLine_hours' : 'approvalLine_days', value: String(a.amount ?? 0), format: 'number' },
+        ...context,
+        ...(a.comment ? [{ key: 'comment' as Key, value: a.comment, confidential: true }] : []),
+      ],
+    },
+    key,
   )
   if (asked.status === 'ok') {
     const ref = typeof asked.result.id === 'string' ? asked.result.id : null
@@ -692,7 +706,7 @@ async function askApproval(ctx: Ctx, a: Absence, key: string): Promise<void> {
     return
   }
   // No Approvals in the workspace: the manager decides here.
-  if (employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyAsk', { name, period: periodOf(a) })
+  if (employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyAsk', { name, ...periodVars(a) })
 }
 
 /** Reads at most this many pages of 100 employments of a team. */
@@ -702,11 +716,15 @@ const MAX_TEAM_PAGES = 5
  * What approvers weigh besides the dates (L13): what the account holds after this request, and how many others
  * of the person's team are away on any of its days. A count, no names and no types.
  */
-async function approverContext(ctx: Ctx, a: Absence, employment: Employment, type: TypeDef): Promise<{ label: string; value: string }[]> {
-  const out: { label: string; value: string }[] = []
+async function approverContext(ctx: Ctx, a: Absence, employment: Employment, type: TypeDef): Promise<ApprovalLine[]> {
+  const out: ApprovalLine[] = []
   if (type.counts === 'annual') {
-    const { available } = accountLines(await stateOf(ctx, employment))
-    out.push({ label: a.unit === 'hours' ? 'Hours left after' : 'Days left after', value: String(round(available, 2)) })
+    // The same figure the person's own page shows as available, the open requests (this one too) taken off.
+    const state = await stateOf(ctx, employment).catch((err: unknown) => {
+      if (isNoCountry(err)) return null
+      throw err
+    })
+    if (state) out.push({ key: a.unit === 'hours' ? 'approvalLine_hoursLeft' : 'approvalLine_daysLeft', value: String(round(accountLines(state).available, 2)), format: 'number' })
   }
   if (!employment.team) return out
   const team = new Set<string>()
@@ -720,8 +738,49 @@ async function approverContext(ctx: Ctx, a: Absence, employment: Employment, typ
   if (!team.size) return out
   const others = (await listAll(ctx, 'absences', { state: { in: ['requested', 'approved'] }, away: 'yes', startDate: { lte: a.endDate } }))
     .filter((x) => x.endDate >= a.startDate && x.person !== a.person && team.has(x.employment))
-  out.push({ label: 'Team away then', value: `${new Set(others.map((x) => x.person)).size} / ${team.size}` })
+  out.push({ key: 'approvalLine_teamAway', value: `${new Set(others.map((x) => x.person)).size} / ${team.size}` })
   return out
+}
+
+/** A summary line for Approvals: Leave's label key, the value, and how Approvals writes it for each reader. */
+type ApprovalLine = { key: Key; value: string; format?: 'date' | 'number'; confidential?: boolean }
+
+/** The type's name in a language: the company's own name as HR wrote it, else Leave's word for it. */
+function typeNameIn(type: TypeDef | undefined, key: string, language: string): string {
+  return type?.name ?? strings.for(language)(typeKey(type?.key ?? key) as Key)
+}
+
+/**
+ * approval@1 request with the words in every language Leave speaks, the period and the values typed, so each
+ * approver reads it in their language and date format (OPEN-226). An Approvals that does not know these fields
+ * yet refuses them (400): it is asked again as before, in English with ISO dates.
+ */
+async function askApprovals(
+  ctx: Ctx,
+  base: Record<string, unknown>,
+  text: { title: (language: string) => string; period: Pick<Absence, 'startDate' | 'endDate'>; lines: readonly ApprovalLine[] },
+  key: string,
+): Promise<Awaited<ReturnType<ReturnType<typeof formats>['call']>>> {
+  const en = strings.for(strings.source)
+  const every = (make: (language: string) => string) => Object.fromEntries(strings.languages.map((language) => [language, make(language)]))
+  const typed = {
+    ...base,
+    title: text.title(strings.source),
+    titles: every(text.title),
+    period: { from: text.period.startDate, to: text.period.endDate },
+    summary: text.lines.map((l) => ({ label: en(l.key), labels: every((language) => strings.for(language)(l.key)), value: l.value, ...(l.format ? { format: l.format } : {}), ...(l.confidential ? { confidential: true } : {}) })),
+  }
+  try {
+    return await formats(ctx).call('approval@1', 'request', typed, { idempotencyKey: key })
+  } catch (err) {
+    if (!(err instanceof OpenBaseError) || err.status !== 400) throw err
+  }
+  const legacy = {
+    ...base,
+    title: `${text.title(strings.source)}: ${periodOf(text.period)}`,
+    summary: text.lines.map((l) => ({ label: en(l.key), value: l.value, ...(l.confidential ? { confidential: true } : {}) })),
+  }
+  return formats(ctx).call('approval@1', 'request', legacy, { idempotencyKey: `${key}:legacy` })
 }
 
 /** Any decision on an absence: the account follows, the person is told, an open request in Approvals is withdrawn. */
@@ -730,7 +789,7 @@ export const onAbsenceMoved = defineTrigger(app, { on: { collection: 'absences',
   const a = await ctx.db.collection('absences').get(event.recordId)
   if (!a) return
   await withAccount(ctx, a, async (employment, person) => {
-    await syncAccount(ctx, employment, person)
+    await countedOrTold(ctx, employment, person, () => syncAccount(ctx, employment, person))
   })
   // A sick period gets its sick note record at once, so the person can send the file (L10).
   if (a.state === 'approved' && a.type === 'sick') await queueSync(ctx, a.employment)
@@ -743,7 +802,11 @@ export const onAbsenceMoved = defineTrigger(app, { on: { collection: 'absences',
   const decided = a.state === 'approved' && !a.splitFrom && (a.approval || (a.decidedBy && a.decidedBy !== a.person))
   // Leave company leave took or split was told so by its own notice.
   const key: Key | null = decided ? 'notifyApproved' : a.state === 'rejected' ? 'notifyRejected' : a.state === 'cancelled' && !a.companyLeave ? 'notifyCancelled' : null
-  if (key) await tell(ctx, [a.person], a, key, { period: periodOf(a) })
+  // A decision Approvals made it told the requester and the person itself: one notice per decision (OPEN-226).
+  // Approvals' decisions move the absence as the app (fromApproval); the manager or HR deciding in Leave moves it as themselves.
+  const byApp = !event.by || event.by === APP_ACTOR_ID
+  const told = byApp && (key === 'notifyCancelled' ? Boolean(a.cancelAsked && a.cancelApproval) : Boolean(a.approval) && key !== null)
+  if (key && !told) await tell(ctx, [a.person], a, key, periodVars(a))
 })
 
 /**
@@ -785,7 +848,7 @@ const fromApproval = (decision: 'approve' | 'reject' | 'withdraw') =>
     // A cancellation the person asked for (its own kind in Approvals).
     if (a.state === 'approved' && a.cancelAsked) {
       if (a.cancelApproval && a.cancelApproval !== event.ref && decision === 'withdraw') return
-      await settleCancellation(ctx, a, decision, decidedBy, note)
+      await settleCancellation(ctx, a, decision, decidedBy, note, true)
       return
     }
     if (a.state !== 'requested') return
@@ -808,8 +871,18 @@ export const syncTimer = defineTrigger(app, { on: { timer: true }, as: 'app', de
   const employment = await getEmployment(ctx, ref)
   if (!employment) return
   const person = await accountOf(ctx, employment)
-  if (person) await runDuties(ctx, employment, person)
+  if (person) await countedOrTold(ctx, employment, person, () => runDuties(ctx, employment, person))
 })
+
+/** Runs `run` on an account; without the legal entity's country it counts nothing and HR is told instead (OPEN-225). */
+async function countedOrTold(ctx: Ctx, employment: Employment, person: string, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run()
+  } catch (err) {
+    if (!isNoCountry(err)) throw err
+    await tellNoCountry(ctx, [{ employment, person }])
+  }
+}
 
 /** Asks for an account to be brought in line in a moment, as the app. */
 export async function queueSync(ctx: Ctx, employment: string): Promise<void> {

@@ -4,7 +4,8 @@ import app from '../openbase.app'
 import { isDay, overlaps, type Day } from '../rules/core'
 import { typeOfAbsence } from '../shared/catalog'
 import { partsOutside, type CountedDay, type Half } from '../shared/counting'
-import { changeRequest, periodOf, prepareAbsence, tell, typesOf } from './absences'
+import { inPeriod } from '../shared/strings'
+import { changeRequest, periodVars, prepareAbsence, tell, typesOf } from './absences'
 import { accountOf, countryOf, formats, getEmployment, type Employment } from './hr'
 import { invalid, listAll, requireHr, type Absence, type Ctx } from './model'
 
@@ -121,7 +122,7 @@ export const bookCompanyLeave = defineAction(
         for (const a of own) {
           const outcome = await giveWay(ctx, a, made.id, input.startDate, input.endDate)
           split.push({ employment: employment.ref, absence: a.id, outcome })
-          const vars = { period: periodOf(a), shutdown: periodOf(made) }
+          const vars = { ...periodVars(a), shutdown: inPeriod(made.startDate, made.endDate) }
           await tell(ctx, [person], a, outcome === 'covered' ? 'notifyLeaveCovered' : 'notifyLeaveSplit', vars)
         }
       }

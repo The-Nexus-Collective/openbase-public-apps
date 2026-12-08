@@ -1,5 +1,6 @@
 import type { ContractDefinition } from '@openbase/app-sdk'
-import { CONTRACT_SOURCES, MAX_ATTRIBUTES, MAX_OBSERVERS, MAX_RECORDS, MAX_SOURCES, MAX_STEPS, MAX_SUMMARY } from './shared/rules'
+import { CONTRACT_SOURCES, MAX_ATTRIBUTES, MAX_LANGUAGES, MAX_OBSERVERS, MAX_RECORDS, MAX_SOURCES, MAX_STEPS, MAX_SUMMARY } from './shared/rules'
+import { LINE_FORMATS } from './shared/text'
 
 /**
  * `approval@1`, which Approvals defines and holds (ADR 0009). A request
@@ -9,6 +10,8 @@ import { CONTRACT_SOURCES, MAX_ATTRIBUTES, MAX_OBSERVERS, MAX_RECORDS, MAX_SOURC
  */
 
 const person = { type: 'string', format: 'uuid' } as const
+/** The caller's words by language tag, e.g. { "de": "Urlaub", "pl": "Urlop" }. */
+const texts = (maxLength: number) => ({ type: 'object', properties: {}, additionalProperties: { type: 'string', minLength: 1, maxLength }, maxProperties: MAX_LANGUAGES }) as const
 
 export const approvalContract: ContractDefinition = {
   label: { en: 'approvals', de: 'Freigaben', nb: 'godkjenninger', pl: 'zatwierdzenia' },
@@ -28,7 +31,7 @@ export const approvalContract: ContractDefinition = {
   actions: {
     request: {
       description:
-        'Asks for an approval about one record of the calling app, which calls as itself (a trigger or schedule as the app). `subject` is the person the record is about, `requestedBy` who asks; neither ever approves. `kind` is the caller’s word for what is approved (e.g. `absence`, `personal-data`), which picks the workspace’s policy; `target` the caller’s ref or path of its record. `summary` lines show approvers what they decide; a `confidential` line only reaches requester, subject and those asked. `attributes` are numbers and words policy conditions compare (e.g. `days`, `amount`). `records` are refs of contract records whose person fields name approvers, e.g. the `employment@1` the request is about. `observers` are people who read the request without deciding, as the caller scopes them (e.g. the HR team covering the subject). `fallback` steps apply while the workspace has no policy for the app and kind. Asking again for the same `target` while a request is pending answers that request. Answers the request with its state and the people asked now.',
+        'Asks for an approval about one record of the calling app, which calls as itself (a trigger or schedule as the app). `subject` is the person the record is about, `requestedBy` who asks; neither ever approves. `kind` is the caller’s word for what is approved (e.g. `absence`, `personal-data`), which picks the workspace’s policy; `target` the caller’s ref or path of its record. Each reader sees the request in their language: `titles` and a line’s `labels` give the caller’s words per language tag (`title` and `label` stay the fallback), `period` the days it is about, and a line’s `format` (`date` with a YYYY-MM-DD value, `number`) lets Approvals write the value as the reader does; with `period`, `title` names the request without its dates. `summary` lines show approvers what they decide; a `confidential` line only reaches requester, subject and those asked. `attributes` are numbers and words policy conditions compare (e.g. `days`, `amount`). `records` are refs of contract records whose person fields name approvers, e.g. the `employment@1` the request is about. `observers` are people who read the request without deciding, as the caller scopes them (e.g. the HR team covering the subject). `fallback` steps apply while the workspace has no policy for the app and kind. Asking again for the same `target` while a request is pending answers that request. Answers the request with its state and the people asked now.',
       apps: true,
       input: {
         type: 'object',
@@ -38,12 +41,20 @@ export const approvalContract: ContractDefinition = {
           kind: { type: 'string', minLength: 1, maxLength: 60 },
           target: { type: 'string', maxLength: 500 },
           title: { type: 'string', minLength: 1, maxLength: 200 },
+          titles: texts(200),
+          period: { type: 'object', properties: { from: { type: 'string', format: 'date' }, to: { type: 'string', format: 'date' } }, required: ['from'] },
           summary: {
             type: 'array',
             maxItems: MAX_SUMMARY,
             items: {
               type: 'object',
-              properties: { label: { type: 'string', minLength: 1, maxLength: 80 }, value: { type: 'string', maxLength: 500 }, confidential: { type: 'boolean' } },
+              properties: {
+                label: { type: 'string', minLength: 1, maxLength: 80 },
+                value: { type: 'string', maxLength: 500 },
+                confidential: { type: 'boolean' },
+                labels: texts(80),
+                format: { type: 'string', enum: [...LINE_FORMATS] },
+              },
               required: ['label', 'value'],
             },
           },

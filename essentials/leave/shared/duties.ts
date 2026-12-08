@@ -28,9 +28,17 @@ export function noticesDue(input: { pack: LeavePack; facts: Facts; years: readon
  * Certified sickness during approved leave gives the overlapping days back (L8, LD9, PL12): those days take
  * nothing any more. Days given back before stay given back. Answers the new days and what was given back.
  */
-export function giveBack(days: readonly CountedDay[], sick: Span, already: readonly { date: Day; amount: number }[] = []): { days: CountedDay[]; back: { date: Day; amount: number }[] } {
+export type GivenBack = { date: Day; amount: number; undone?: boolean }
+
+export function giveBack(days: readonly CountedDay[], sick: Span, already: readonly GivenBack[] = []): { days: CountedDay[]; back: GivenBack[] } {
   const back = [...already]
+  const given = new Set(already.filter((b) => !b.undone).map((b) => b.date))
+  // A day HR took back stays taken (undoGiveBack): the sick note did not cover it.
+  const undone = new Set(already.filter((b) => b.undone).map((b) => b.date))
   const out = days.map((d) => {
+    if (undone.has(d.date)) return d
+    // A day given back once stays given back, also when the absence was counted again since.
+    if (given.has(d.date)) return d.amount > 0 ? { ...d, amount: 0 } : d
     if (d.date < sick.from || d.date > sick.to || d.amount <= 0) return d
     back.push({ date: d.date, amount: d.amount })
     return { ...d, amount: 0 }
@@ -39,7 +47,7 @@ export function giveBack(days: readonly CountedDay[], sick: Span, already: reado
 }
 
 /** The days of an absence with what was given back restored, for HR undoing a give-back. */
-export function restore(days: readonly CountedDay[], back: readonly { date: Day; amount: number }[]): CountedDay[] {
-  const byDate = new Map(back.map((b) => [b.date, b.amount]))
+export function restore(days: readonly CountedDay[], back: readonly GivenBack[]): CountedDay[] {
+  const byDate = new Map(back.filter((b) => !b.undone).map((b) => [b.date, b.amount]))
   return days.map((d) => (byDate.has(d.date) ? { ...d, amount: round(d.amount + byDate.get(d.date)!, 4) } : d))
 }

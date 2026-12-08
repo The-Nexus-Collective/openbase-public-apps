@@ -1,6 +1,6 @@
 import { daysBetween, firstOfMonth, intersect, lastOfMonth, minDay, onMonthDay, round, yearSpan, type Day, type Facts, type Span } from '../rules/core'
 import type { AccountUnit, Grant, LeavePack } from '../rules/leave'
-import { PARTS, type EntryKind, type Part, type Rounding, type Unit } from './catalog'
+import { PARTS, type DrawOrder, type EntryKind, type Part, type Rounding, type Unit } from './catalog'
 import type { CountedDay } from './counting'
 
 /** One entry of the leave account as the rules need it. */
@@ -20,9 +20,9 @@ export type Entry = {
   reverses?: string | null
 }
 
-/** A policy as it applies in one year (L1, L7, L20). */
-export type Policy = { extraDays: number; defaultDays: number | null; negativeDays: number; rounding: Rounding; contractualExpires: string | null; carryCap: number | null; limitDays: number | null }
-export const DEFAULT_POLICY: Policy = { extraDays: 0, defaultDays: null, negativeDays: 0, rounding: 'up-half', contractualExpires: null, carryCap: null, limitDays: null }
+/** A policy as it applies in one year (L1, L6, L7, L20). */
+export type Policy = { extraDays: number; defaultDays: number | null; negativeDays: number; rounding: Rounding; contractualExpires: string | null; carryCap: number | null; limitDays: number | null; drawOrder: DrawOrder }
+export const DEFAULT_POLICY: Policy = { extraDays: 0, defaultDays: null, negativeDays: 0, rounding: 'up-half', contractualExpires: null, carryCap: null, limitDays: null, drawOrder: 'statutory' }
 
 export const unitName = (u: AccountUnit): Unit => u.unit
 /** Days of the account unit in one day: 1, or the hours of a day. */
@@ -138,14 +138,16 @@ export function bucketsOf(entries: readonly Entry[], expiresOn: (year: number, p
   })
 }
 
-const partOrder = (p: Part) => PARTS.indexOf(p)
+const RANK: Readonly<Record<DrawOrder, readonly Part[]>> = { statutory: PARTS, contractual: ['contractual', 'company', 'statutory'] }
 
 /**
- * Which days a booking takes (L6): the part that expires first; with the same date statutory before contractual;
- * the older year first. Only years already started and parts not expired on the day. What no part covers is
- * taken from the day's own year, statutory, and leaves it below zero.
+ * Which days a booking takes (L6, OPEN-231): the older year first, as the older claim is met first; within a
+ * year the statutory part before the contractual and company parts (the BAG line for Germany, and art. 168 KP's
+ * overdue days first for Poland), unless the policy of the day's year says the contractual days go first. Only
+ * years already started and parts not expired on the day. What no part covers is taken from the day's own year,
+ * statutory, and leaves it below zero.
  */
-export function draw(buckets: Bucket[], days: readonly CountedDay[], yearStart: string): { year: number; part: Part; amount: number; on: Day }[] {
+export function draw(buckets: Bucket[], days: readonly CountedDay[], yearStart: string, orderOf: (year: number) => DrawOrder = () => 'statutory'): { year: number; part: Part; amount: number; on: Day }[] {
   const taken = new Map<string, { year: number; part: Part; amount: number; on: Day }>()
   const take = (year: number, part: Part, amount: number, on: Day) => {
     const k = `${year}:${part}`
@@ -156,9 +158,10 @@ export function draw(buckets: Bucket[], days: readonly CountedDay[], yearStart: 
     let need = d.amount
     if (need <= 0) continue
     const year = leaveYearOf(d.date, yearStart)
+    const rank = RANK[orderOf(year)]
     const usable = buckets
       .filter((b) => b.year <= year && b.left > 1e-9 && (b.expiresOn === null || b.expiresOn >= d.date))
-      .sort((a, b) => (a.expiresOn ?? '9999-12-31').localeCompare(b.expiresOn ?? '9999-12-31') || a.year - b.year || partOrder(a.part) - partOrder(b.part))
+      .sort((a, b) => a.year - b.year || rank.indexOf(a.part) - rank.indexOf(b.part) || (a.expiresOn ?? '9999-12-31').localeCompare(b.expiresOn ?? '9999-12-31'))
     for (const b of usable) {
       if (need <= 1e-9) break
       const n = Math.min(b.left, need)

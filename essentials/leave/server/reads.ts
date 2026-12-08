@@ -6,7 +6,7 @@ import { offeredIn } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import type { Team } from '../shared/teams'
 import { typesOf } from './absences'
-import { accountLines, stateOf } from './account'
+import { accountLines, isNoCountry, stateOf } from './account'
 import { employmentsOf, formats, plannedDays } from './hr'
 import { forbidden, invalid, isHr, isPerson, listAll, manages, notFound, type Absence, type Ctx } from './model'
 import { dayOf, runningEmployment, zonesOf } from './zones'
@@ -53,7 +53,14 @@ export const account = defineAction(
     const list = await employmentsOf(ctx, person)
     const employment = input.employment ? list.find((e) => e.ref === input.employment) : ((await runningEmployment(ctx, list)) ?? list[list.length - 1])
     if (!employment) return { employment: null, unit: null, rules: 'no-employment', country: null, lines: [], pending: 0, available: 0, types: [], timeZone: (await zonesOf(ctx)).company }
-    const state = await stateOf(ctx, employment)
+    let state: Awaited<ReturnType<typeof stateOf>>
+    try {
+      state = await stateOf(ctx, employment)
+    } catch (err) {
+      // Without the legal entity's country nothing is counted: the screen says so instead of showing numbers.
+      if (!isNoCountry(err)) throw err
+      return { employment: employment.ref, unit: null, rules: 'no-country', country: null, lines: [], pending: 0, available: 0, types: [], timeZone: (await zonesOf(ctx)).ofEmployment(employment) }
+    }
     const { lines, pending, available } = accountLines(state)
     const types = (await typesOf(ctx, state.facts.country)).filter((t) => t.active && offeredIn(t, employment.legalEntity)).map((t) => ({ key: t.key, name: t.name, counts: t.counts, approval: t.approval, away: t.away, halfDays: t.halfDays, health: t.health, source: t.source, ...(t.bookedBy ? { bookedBy: t.bookedBy } : {}), ...(t.limit?.per === 'child' ? { perChild: true } : {}), ...(t.limit?.choose ? { inHours: true } : {}) }))
     return {

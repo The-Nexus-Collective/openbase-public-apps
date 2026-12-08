@@ -90,14 +90,35 @@ Till releases it. What it does and why is in
   (L20). Types that need approval go to **Approvals** as the app
   (`approval@1`, kind = the type, attributes days, type, team, location
   and legal entity, the employment in `records`; the summary shows the days
-  left after the request and how many of the team are away then, a count
-  without names); without Approvals the
+  left after the request, the same figure the person's page shows as
+  available, and how many of the team are away then, a count without names).
+  The type's name and every label go in every language, with the period and
+  the dates and numbers typed, so Approvals writes them for each approver
+  (OPEN-226); an Approvals that does not know those fields yet is asked again
+  in English. A decision Approvals makes is told to the person by Approvals,
+  not again by HR Leave. Without Approvals the
   manager decides in HR Leave (`decideAbsence`) and is told. Sickness, types
   booked at once and bookings by HR or the manager are approved by the app.
 - **The account** (`ledger`, a journal) is posted only by the app and HR:
   `syncAccount` posts the grants the pack and policy give per leave year
-  and the booking of each approved absence in the order of use (L6), and
+  and the booking of each approved absence in the order of use (L6: the
+  older year first, then the statutory days before the contractual and
+  company days, unless the policy's `drawOrder` says the contract puts them
+  first; OPEN-231), and
   reverses bookings of absences that were withdrawn, rejected or cancelled.
+  A contractual or company part booked below zero (its grant shrank after the
+  booking) has those bookings drawn again in the order of use. Expiry takes
+  only what is left and never makes a part negative; leave not taken before a
+  maternity or parental period is kept after it, past the policy's own date
+  for contractual days too (§ 24 MuSchG, § 17 (2) BEEG, art. 163 § 3 KP: the
+  pack's `afterYear` gives `keptUntil`), and what had expired comes back. From
+  the last day of an employment, what is left is paid out (`payout` entries,
+  `core.L11.payout`, § 7 (4) BUrlG, art. 171 KP; OPEN-232), shown as paid out,
+  not taken.
+- **No country, no counting** (OPEN-225): when HR Core gives no country for
+  the legal entity (it has none, or HR Leave may not read it as itself),
+  nothing is counted or booked for it: the screens say so, requests are
+  refused, findings name it, and HR is told once a leave year per person.
   It runs after every decision, when HR Core changes an employment, on
   HR's `recalculate` and every night. HR adds adjustments with a reason.
   Two syncs of one employment can run at the same moment (a split absence
@@ -123,7 +144,8 @@ Till releases it. What it does and why is in
   day, at most 500 a page; `balance` (`payrollBalance`) the leave account as it
   stood at the end of a day (for the export, the month's last day: absences
   with their days up to it, HR's adjustments dated up to it, parts expired by
-  then; later years left out); `exit` (`payrollExit`) the figures at the end of
+  then, the payout at the exit as `paidOut`, not taken; later years left out);
+  `exit` (`payrollExit`) the figures at the end of
   an employment, which HR Offboarding draws the DE leave certificate and the PL
   work certificate from (OD22, OP24): in Poland also leave in whole days and
   hours, parental leave per child and in parts (a paternity, parental or
@@ -195,7 +217,9 @@ inside the pack's room.
 Every night, and when HR recalculates an account, HR Leave as the app brings each
 account in line, sends the notices a pack schedules (kept in `notices` as
 evidence), expects sick notes from the pack's day and asks the person once
-for one that is due, tells HR once a leave year when a balance is further below
+for one that is due, gives back the days of approved leave a sickness with a
+received sick note covers (also when the sickness's last day moves into the
+leave later; days HR took back stay taken), tells HR once a leave year when a balance is further below
 zero than the policy allows (L20), withdraws and cancels absences after the
 last day HR Core records (one running over it is a finding), proposes the
 statutory reductions HR declares or dismisses, counts absences from today on

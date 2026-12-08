@@ -172,7 +172,17 @@ function covered(sick: readonly { span: Span }[], span: Span): boolean {
   return eachDay(span).every((d) => sick.some((s) => s.span.from <= d && d <= s.span.to))
 }
 
-function afterYear({ facts, year, left, notices, sick }: { facts: Facts; year: number; left: number; notices: readonly { year: number; on: Day; rule: string }[]; sick: readonly { span: Span }[] }) {
+/**
+ * § 24 S. 2 MuSchG, § 17 (2) BEEG: leave of a year not taken before a maternity period or parental leave began is
+ * taken after it, in the leave year it ends in or the next. Only a protection that began while the year's days
+ * could still be taken keeps them.
+ */
+function keptAfter(year: number, until: Day, protection: readonly Span[]): Day | null {
+  const kept = protection.filter((p) => p.from <= until && p.to >= `${year}-01-01`).map((p) => `${yearOf(p.to) + 1}-12-31`)
+  return kept.length ? kept.reduce((a, b) => (a > b ? a : b)) : null
+}
+
+function afterYear({ facts, year, left, notices, sick, protection = [] }: { facts: Facts; year: number; left: number; notices: readonly { year: number; on: Day; rule: string }[]; sick: readonly { span: Span }[]; protection?: readonly Span[] }) {
   const y = yearSpan(year)
   const carry = onMonthDay(values.get<string>('de.leave.carryOverUntil', y.to), year + 1)
   const noticeOn = onMonthDay(setting<string>(facts, 'de.leave.noticeDate', y.from), year)
@@ -183,13 +193,15 @@ function afterYear({ facts, year, left, notices, sick }: { facts: Facts; year: n
   const lapse = addMonths(y.to, values.get<number>('de.leave.sickLapseMonths', y.to))
   const sickAllYear = !!employed && covered(sick, employed)
   const sickThrough = told && covered(sick, { from: y.to, to: carry })
-  const expiresOn = sickAllYear || sickThrough ? lapse : told ? carry : null
+  const regular = sickAllYear || sickThrough ? lapse : told ? carry : null
+  const keptUntil = keptAfter(year, regular ?? carry, protection)
+  const expiresOn = regular && keptUntil && keptUntil > regular ? keptUntil : regular
   const running = !facts.exit || facts.exit >= noticeOn
   const notices_: { on: Day; to: 'person' | 'hr'; rule: string }[] = []
   if (left > 0 && running && employed) notices_.push({ on: noticeOn, to: 'person', rule: 'de.LD6.notice' })
   if (left > 0 && told && (!facts.exit || facts.exit > y.to)) notices_.push({ on: addDays(carry, -7 * weeks), to: 'person', rule: 'de.LD6.reminder' })
   const deadlines = left > 0 && !told && running && employed ? [{ on: addDays(noticeOn, 14), rule: 'de.LD6.not-told' }] : []
-  return { expiresOn, overdueFrom: null, notices: notices_, deadlines }
+  return { expiresOn, keptUntil, overdueFrom: null, notices: notices_, deadlines }
 }
 
 /**

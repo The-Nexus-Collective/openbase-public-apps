@@ -1,18 +1,18 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { strings } from '../shared/strings'
-import { periodOf } from './absences'
+import { inEveryLanguage, strings, type Localized } from '../shared/strings'
+import { periodVars } from './absences'
 import { healthPeople } from './duties'
 import { getEmployment } from './hr'
 import { conflict, forbidden, notFound, type Ctx } from './model'
 import { dayOf } from './zones'
 
 /** HR (leave, health) hears that a sick note came in; the title names the person, never the sickness. */
-async function tellHealth(ctx: Ctx, certificate: string, vars: Record<string, string>): Promise<void> {
+async function tellHealth(ctx: Ctx, certificate: string, vars: Readonly<Record<string, Localized>>): Promise<void> {
   const to = await healthPeople(ctx)
   if (!to.length) return
-  const { [strings.source]: title = '', ...others } = strings.byLanguage('notifyCertificateSent', vars)
+  const { [strings.source]: title = '', ...others } = inEveryLanguage('notifyCertificateSent', vars)
   await ctx.notify({
     to,
     record: { collection: 'certificates', id: certificate },
@@ -48,7 +48,7 @@ export const sendCertificate = defineAction(
     // The day it was sent is a stamp: when HR Core does not answer, the company's day stands in.
     const sentOn = await dayOf(ctx, await getEmployment(ctx, sick.employment).catch(() => null))
     const saved = await certificates.update(row.id, { file: input.file, sentOn })
-    await tellHealth(ctx, saved.id, { name: (await ctx.people.get(sick.person))?.name ?? '', period: periodOf(sick) })
+    await tellHealth(ctx, saved.id, { name: (await ctx.people.get(sick.person))?.name ?? '', ...periodVars(sick) })
     return { id: saved.id }
   },
 )

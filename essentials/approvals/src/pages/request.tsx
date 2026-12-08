@@ -4,14 +4,12 @@ import { Badge, Banner, Button, Dialog, EmptyState, List, ListItem, Page, People
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { asked as askedIn, readPlan, type PlannedStep } from '../../shared/rules'
+import { lineIn, linesOf, titleIn } from '../../shared/text'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, useAdmin, useT, type T } from '../i18n'
 
 type Req = RecordOf<(typeof app)['collections']['requests']>
 type Entry = RecordOf<(typeof app)['collections']['trail']>
-type Line = { label: string; value: string }
-
-const lines = (raw: unknown): Line[] => (Array.isArray(raw) ? (raw as Line[]).filter((l) => l && typeof l.label === 'string') : [])
 
 const TONE = { pending: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'neutral' } as const
 
@@ -23,14 +21,15 @@ function stepState(req: Req, index: number, step: PlannedStep, t: T): string {
   return ''
 }
 
-function trailText(e: Entry, t: T, name: (id: string | null | undefined) => string): string {
-  const who = e.by ? name(e.by) : t('theApp')
+function trailText(e: Entry, t: T, name: (id: string | null | undefined) => string, app: string | null | undefined): string {
+  // The calling app by its name, which reads right in every sentence; "the app" only when it has none.
+  const who = e.by ? name(e.by) : app || t('theApp')
   const people = (e.people ?? []).map((p) => name(p)).join(', ') || t('nobody')
   return t(`trail_${e.what}` as Key, { who, people, step: e.step ?? 0, for: name(e.forPerson) })
 }
 
 function Decision({ req, kind, onClose }: { req: Req; kind: 'approve' | 'reject' | 'withdraw' | null; onClose: () => void }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const [note, setNote] = useState('')
   const decide = useAction(app, 'decide')
   const withdraw = useAction(app, 'withdraw')
@@ -47,7 +46,7 @@ function Decision({ req, kind, onClose }: { req: Req; kind: 'approve' | 'reject'
     <Dialog
       open={kind !== null}
       title={title}
-      description={req.title}
+      description={titleIn(req, locale)}
       onClose={onClose}
       actions={
         <>
@@ -119,12 +118,12 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
   const mayWithdraw = pending && (req.requestedBy === me || admin)
   const current = plan[(req.step ?? 0) - 1]
   const stuck = pending && current !== undefined && askedIn(current).length === 0
-  const summary = lines(req.summary)
-  const confidential = lines(req.confidential)
+  const summary = linesOf(req.summary).map((l) => lineIn(l, locale))
+  const confidential = linesOf(req.confidential).map((l) => lineIn(l, locale))
 
   return (
     <Page
-      title={req.title}
+      title={titleIn(req, locale)}
       icon="check-circle"
       breadcrumbs={[{ label: t('inbox'), path: '/' }]}
       actions={
@@ -198,7 +197,7 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
       <Section title={t('trail')}>
         <List>
           {trail.items.map((e) => (
-            <ListItem key={e.id} icon={e.what === 'rejected' ? 'x' : e.what === 'approved' || e.what === 'completed' ? 'check' : e.what === 'reassigned' ? 'users' : 'clock'} title={trailText(e, t, name)} {...(e.note ? { subtitle: e.note } : {})} meta={formatDate(e.createdAt, locale)} />
+            <ListItem key={e.id} icon={e.what === 'rejected' ? 'x' : e.what === 'approved' || e.what === 'completed' ? 'check' : e.what === 'reassigned' ? 'users' : 'clock'} title={trailText(e, t, name, req.callerName)} {...(e.note ? { subtitle: e.note } : {})} meta={formatDate(e.createdAt, locale)} />
           ))}
         </List>
       </Section>

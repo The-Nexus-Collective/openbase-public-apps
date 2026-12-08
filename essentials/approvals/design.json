@@ -741,6 +741,13 @@
         "request",
         "dayZones"
       ]
+    },
+    {
+      "id": "R20",
+      "text": "Each reader reads a request in their language: the calling app gives its words per language (the title, a line's label) and the values typed (the period, dates, numbers), and Approvals writes the dates and numbers as each reader does, on its pages and in its notices; the plain title and label are the fallback. The trail names the calling app by its name.",
+      "enforcedBy": [
+        "request"
+      ]
     }
   ],
   "scenarios": [
@@ -1133,6 +1140,35 @@
       "given": "the same HR Core and a policy asking the manager",
       "when": "the test app asks for an approval about the member",
       "then": "the step starts on the member’s today in Kiritimati, not on the company’s"
+    },
+    {
+      "id": "S35",
+      "rule": "R20",
+      "covers": [
+        "request"
+      ],
+      "given": "an app asking with its title in four languages, the period, a date line and a number line with labels, and a confidential comment",
+      "when": "the request is kept and read, and the manager, who reads German, is told",
+      "then": "the words and typed values are kept; German readers get the German title with German dates and numbers, other languages theirs or the fallback; the notice is German"
+    },
+    {
+      "id": "S36",
+      "rule": "R20",
+      "covers": [
+        "request"
+      ],
+      "expect": "refused",
+      "given": "requests with a word that has no language tag, a period ending before it starts, a date line that is no day and a number line that is no number",
+      "when": "the app asks",
+      "then": "each is refused as invalid; a request without them reads as before"
+    },
+    {
+      "id": "S37",
+      "rule": "R11",
+      "covers": [],
+      "given": "the trail of a request the app made",
+      "when": "it is written in German",
+      "then": "it names the app by its name, or reads 'die App hat angefragt'"
     }
   ],
   "answers": {},

@@ -1,14 +1,17 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { addDays, maxDay, minDay, onMonthDay, round, yearOf, type Day, type Facts, type Span } from '../rules/core'
 import { leaveYearOf } from '../shared/account'
-import { ANNUAL } from '../shared/catalog'
-import { noticesDue, ruleKey } from '../shared/duties'
-import { strings, type Key } from '../shared/strings'
-import { countedFrom, OPEN_AHEAD_DAYS, periodOf, recounted, tell } from './absences'
+import { ANNUAL, typeOfAbsence } from '../shared/catalog'
+import { noticesDue, ruleKey, type GivenBack } from '../shared/duties'
+import { formatDate, formatNumber } from '../shared/format'
+import { inNumber, strings, type Key } from '../shared/strings'
+import { askApproval, countedFrom, OPEN_AHEAD_DAYS, periodVars, recounted, tell } from './absences'
 import { sameDays, totalOf, type CountedDay } from '../shared/counting'
 import { accountLines, longAbsences, ownSickness, standing, stateOf, syncAccount, yearsOf, type AccountState } from './account'
 import { extraLeave, needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
+import { giveBackFor } from './hr-desk'
 import { listAll, type Ctx, type Rec } from './model'
+import { dayOf } from './zones'
 
 const BELOW_ALLOWED = 'core.L20.below-allowed'
 
@@ -23,15 +26,61 @@ export async function hrPeople(ctx: Ctx): Promise<string[]> {
   return [...new Set([...assigned.map((a) => a.userId), ...people.filter((p) => p.role === 'admin').map((p) => p.id)])]
 }
 
+const NO_COUNTRY = 'core.rules.no-country'
+
+/**
+ * HR hears once a leave year of each person Leave counted nothing for because HR Core gives no country for their
+ * legal entity (OPEN-225): counting them with no country's rules would book wrong days and send wrong notices.
+ * Kept as a notice, like the others.
+ */
+export async function tellNoCountry(ctx: Ctx, uncounted: readonly { employment: Employment; person: string }[]): Promise<void> {
+  let hr: string[] | null = null
+  for (const { employment, person } of uncounted) {
+    const today = await dayOf(ctx, employment)
+    const year = yearOf(today)
+    if ((await listAll(ctx, 'notices', { employment: employment.ref, rule: NO_COUNTRY, year })).length) continue
+    const name = (await ctx.people.get(person))?.name ?? ''
+    const { [strings.source]: title = '', ...others } = strings.byLanguage('notifyNoCountry', { name })
+    const to = (hr ??= await hrPeople(ctx))
+    const made = await ctx.db.collection('notices').insert({ person, employment: employment.ref, year, rule: NO_COUNTRY, to: 'hr', due: today, sentAt: new Date().toISOString(), recipients: to, content: { title } })
+    if (!to.length) continue
+    await ctx.notify({
+      to,
+      record: { collection: 'notices', id: made.id },
+      title,
+      translations: Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }])),
+      path: '/hr',
+      key: `notice:${made.id}`,
+      group: 'no-country',
+    })
+  }
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const AMOUNT = ['days', 'before', 'after', 'amount']
+
+/**
+ * A notice's values as a language writes them (OPEN-229): days as dates, amounts as numbers, and the unit as a
+ * word in the form the amount takes (1 day, 2 days; dzień, dni, dnia). The year stays a year.
+ */
+export function noticeVars(vars: Readonly<Record<string, string>>, language: string): Record<string, string> {
+  const t = strings.for(language)
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(vars)) {
+    const n = Number(v)
+    out[k] = DAY.test(v) ? formatDate(v, language) : AMOUNT.includes(k) && v.trim() !== '' && Number.isFinite(n) ? formatNumber(n, language) : v
+  }
+  if (vars.unit === 'hours' || vars.unit === 'days') {
+    const count = Number(vars.days)
+    out.unit = t(vars.unit === 'hours' ? 'unitCount_hours' : 'unitCount_days', Number.isFinite(count) ? { count } : {})
+  }
+  return out
+}
+
 /** A notice in every language, kept as evidence. */
 async function send(ctx: Ctx, input: { state: AccountState; person: string; to: string[]; year: number; rule: string; recipient: 'person' | 'hr'; due: Day; vars: Record<string, string>; content: Record<string, unknown> }): Promise<void> {
   const key = ruleKey(input.rule) as Key
-  // The unit is a word too: each language gets its own, not the account's key.
-  const unit = input.vars.unit === 'hours' ? 'unit_hours' : input.vars.unit === 'days' ? 'unit_days' : null
-  const titles = Object.fromEntries(strings.languages.map((tag) => {
-    const t = strings.for(tag)
-    return [tag, t(key, unit ? { ...input.vars, unit: t(unit) } : input.vars)]
-  }))
+  const titles = Object.fromEntries(strings.languages.map((tag) => [tag, strings.for(tag)(key, noticeVars(input.vars, tag))]))
   const { [strings.source]: title = '', ...others } = titles
   const made = await ctx.db.collection('notices').insert({
     person: input.person,
@@ -76,6 +125,33 @@ async function certificatesFor(ctx: Ctx, state: AccountState, person: string): P
   }
 }
 
+/**
+ * Days of approved leave a sickness with a received certificate covers are given back each night (L8, § 9 BUrlG,
+ * art. 165 KP), so a sickness whose end moved into later leave gives those days back too (OPEN-232). Answers
+ * whether anything was given back.
+ */
+async function giveBackCertified(ctx: Ctx, state: AccountState): Promise<boolean> {
+  let changed = false
+  for (const s of state.sick) {
+    if (s.certificate !== 'received' || !s.id) continue
+    const sick = state.absences.find((a) => a.id === s.id)
+    if (!sick || !overlapsLeave(state, sick)) continue
+    if ((await giveBackFor(ctx, sick, state.employment)).length) changed = true
+  }
+  return changed
+}
+
+/** Whether approved leave that takes days still takes a day the sickness covers. */
+export function overlapsLeave(state: Pick<AccountState, 'absences' | 'types'>, sick: Pick<Rec<'absences'>, 'id' | 'startDate' | 'endDate'>): boolean {
+  return state.absences.some(
+    (a) =>
+      a.id !== sick.id &&
+      a.state === 'approved' &&
+      state.types.find((t) => t.key === typeOfAbsence(a))?.counts === 'annual' &&
+      ((a.days ?? []) as CountedDay[]).some((d) => d.amount > 0 && d.date >= sick.startDate && d.date <= sick.endDate),
+  )
+}
+
 /** The person is asked once for a sick note that is due and has not come in (L10). */
 async function remindCertificates(ctx: Ctx, state: AccountState, person: string): Promise<void> {
   const certificates = ctx.db.collection('certificates')
@@ -85,7 +161,7 @@ async function remindCertificates(ctx: Ctx, state: AccountState, person: string)
     if (!a || a.state !== 'approved') continue
     // An eAU comes from the insurer: the statutorily insured are not asked to upload one (P6). Without Payroll data's answer, Leave asks as before.
     if (c.kind === 'eau' && (await payrollInsurance(ctx, state.employment.ref, a.startDate)) === 'statutory') continue
-    await tell(ctx, [person], a, 'notifyCertificateDue', { period: periodOf(a) })
+    await tell(ctx, [person], a, 'notifyCertificateDue', periodVars(a))
     await certificates.update(c.id, { remindedOn: state.today })
   }
 }
@@ -156,6 +232,17 @@ async function disabilityLeaveFor(ctx: Ctx, state: AccountState, person: string)
   }
 }
 
+/**
+ * A request nobody was asked about yet is asked again: Approvals answers the pending request of the same absence,
+ * and without Approvals the manager is told once. It covers a request made while HR Core gave no country.
+ */
+async function askAgain(ctx: Ctx, state: AccountState): Promise<void> {
+  for (const a of state.absences) {
+    if (a.state !== 'requested' || a.approval || a.splitFrom || a.endDate < state.today) continue
+    await askApproval(ctx, a, `ask:${a.id}`)
+  }
+}
+
 /** The team calendar filters by HR Core's teams: absences from today on follow the employment's team. */
 async function keepTeam(ctx: Ctx, state: AccountState): Promise<void> {
   const team = state.employment.team
@@ -220,6 +307,9 @@ async function recountFuture(ctx: Ctx, state: AccountState, person: string): Pro
       if (err instanceof OpenBaseError) continue
       throw err
     }
+    // Days a certified sickness gave back stay given back (L8).
+    const back = new Set((Array.isArray(a.givenBack) ? (a.givenBack as GivenBack[]) : []).filter((b) => !b.undone).map((b) => b.date))
+    if (back.size) days = days.map((d) => (back.has(d.date) ? { ...d, amount: 0 } : d))
     const before = (a.days ?? []) as CountedDay[]
     if (sameDays(days, before)) continue
     const amount = totalOf(days)
@@ -227,7 +317,7 @@ async function recountFuture(ctx: Ctx, state: AccountState, person: string): Pro
     changed++
     if (Math.abs(amount - (a.amount ?? 0)) < 1e-6 || state.types.find((t) => t.key === (a.healthType || a.type))?.counts === 'none') continue
     const key = state.unit.unit === 'hours' ? 'notifyRecountedHours' : 'notifyRecountedDays'
-    await tell(ctx, (hr ??= await hrPeople(ctx)), a, key, { name: (await ctx.people.get(person))?.name ?? '', period: periodOf(a), before: String(round(a.amount ?? 0, 2)), after: String(round(amount, 2)) })
+    await tell(ctx, (hr ??= await hrPeople(ctx)), a, key, { name: (await ctx.people.get(person))?.name ?? '', ...periodVars(a), before: inNumber(round(a.amount ?? 0, 2)), after: inNumber(round(amount, 2)), count: round(amount, 2) })
   }
   return changed
 }
@@ -300,6 +390,7 @@ async function retentionFor(ctx: Ctx, state: AccountState): Promise<number> {
  */
 export async function runDuties(ctx: Ctx, employment: Employment, person: string): Promise<{ notices: number; purged: number }> {
   const before = await stateOf(ctx, employment)
+  await askAgain(ctx, before)
   await keepTeam(ctx, before)
   await endWithExit(ctx, before)
   await runOpenEnds(ctx, before)
@@ -307,6 +398,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
   await syncAccount(ctx, employment, person)
   let state = await stateOf(ctx, employment)
   await certificatesFor(ctx, state, person)
+  if (await giveBackCertified(ctx, state)) state = await stateOf(ctx, employment)
   await remindCertificates(ctx, state, person)
   await reductionsFor(ctx, state, person)
   await disabilityLeaveFor(ctx, state, person)

@@ -13,6 +13,13 @@ export type Unit = (typeof UNITS)[number]
 /** A type's colour in calendars: the shell's tints. */
 export const COLOURS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
 export type Colour = (typeof COLOURS)[number]
+/**
+ * Which part leave taken counts against first (L6, OPEN-231): the statutory days, unless the contract says the
+ * contractual (and company) days go first.
+ */
+export const DRAW_ORDERS = ['statutory', 'contractual'] as const
+export type DrawOrder = (typeof DRAW_ORDERS)[number]
+
 export const ROUNDINGS = ['up-half', 'nearest-half', 'none'] as const
 export type Rounding = (typeof ROUNDINGS)[number]
 

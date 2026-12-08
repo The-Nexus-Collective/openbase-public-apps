@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { checkSetting, createValues, isDay, round, SETTING_BASES, yearOf, type Value } from '../rules/core'
 import { CATEGORIES } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
-import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, isCompanyKey, PARTS, ROUNDINGS } from '../shared/catalog'
+import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, DRAW_ORDERS, isCompanyKey, PARTS, ROUNDINGS, type DrawOrder } from '../shared/catalog'
 import { queueSync, typesOf } from './absences'
 import { accountLines, stateOf } from './account'
 import { accountOf, countryOf, factsOf, formats, getEmployment } from './hr'
@@ -100,11 +100,12 @@ const POLICY_FIELDS = {
   rounding: f.enum(ROUNDINGS, { label: 'Rounding' }),
   contractualExpires: f.string({ maxLength: 5, label: 'Contractual days expire' }),
   carryCap: f.number({ min: 0, max: 366, label: 'Contractual days carried over at most' }),
+  drawOrder: f.enum(DRAW_ORDERS, { label: 'Leave taken counts first against', description: 'statutory (default): the statutory days first; contractual: the contract says the contractual and company days go first.' }),
   limitDays: f.number({ min: 0, max: 366, label: 'Days a year', description: 'For a company type with its own limit.' }),
 }
 
 type Opt<T> = T | null | undefined
-type PolicyInput = { changeNote?: Opt<string>; type?: Opt<string>; legalEntity?: Opt<string>; employment?: Opt<string>; fromYear: number; name?: Opt<string>; description?: Opt<string>; extraDays?: Opt<number>; defaultDays?: Opt<number>; negativeDays?: Opt<number>; rounding?: Opt<(typeof ROUNDINGS)[number]>; contractualExpires?: Opt<string>; carryCap?: Opt<number>; limitDays?: Opt<number> }
+type PolicyInput = { changeNote?: Opt<string>; type?: Opt<string>; legalEntity?: Opt<string>; employment?: Opt<string>; fromYear: number; name?: Opt<string>; description?: Opt<string>; extraDays?: Opt<number>; defaultDays?: Opt<number>; negativeDays?: Opt<number>; rounding?: Opt<(typeof ROUNDINGS)[number]>; contractualExpires?: Opt<string>; carryCap?: Opt<number>; drawOrder?: Opt<DrawOrder>; limitDays?: Opt<number> }
 
 /** Where a policy applies: one employment (over its legal entity's), a legal entity, or every one (*). */
 async function scopeOf(ctx: Ctx, input: Pick<PolicyInput, 'legalEntity' | 'employment'>): Promise<{ legalEntity: string; employment: string | null; person: string | null }> {
@@ -141,6 +142,7 @@ async function policyData(ctx: Ctx, input: PolicyInput) {
     rounding: vacation ? (input.rounding ?? (scope.employment ? null : 'up-half')) : null,
     contractualExpires: vacation ? input.contractualExpires || null : null,
     carryCap: vacation ? (input.carryCap ?? null) : null,
+    drawOrder: vacation ? (input.drawOrder ?? null) : null,
     limitDays: vacation ? null : (input.limitDays ?? null),
     archived: false,
   }
@@ -225,6 +227,7 @@ export const copyPolicy = defineAction(
       rounding: from.rounding ?? null,
       contractualExpires: from.contractualExpires ?? null,
       carryCap: from.carryCap ?? null,
+      drawOrder: from.drawOrder ?? null,
       limitDays: from.limitDays ?? null,
       archived: false,
     }

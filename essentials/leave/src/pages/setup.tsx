@@ -64,6 +64,7 @@ type PolicyRow = {
   negativeDays?: number | null
   contractualExpires?: string | null
   carryCap?: number | null
+  drawOrder?: 'statutory' | 'contractual' | null
   limitDays?: number | null
   archived?: boolean | null
 }
@@ -89,6 +90,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
   const [negative, setNegative] = useState(policy?.negativeDays != null ? String(policy.negativeDays) : '')
   const [expires, setExpires] = useState(policy?.contractualExpires ?? '')
   const [cap, setCap] = useState(policy?.carryCap != null ? String(policy.carryCap) : '')
+  const [order, setOrder] = useState<string>(policy?.drawOrder ?? 'statutory')
   const [limit, setLimit] = useState(policy?.limitDays != null ? String(policy.limitDays) : '')
   const [changeNote, setChangeNote] = useState('')
   const account = useReadAction<{ employment: string | null }>(app, 'account', open && scope === 'person' && person ? { person } : null, { collections: [] })
@@ -109,7 +111,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
             description,
             ...(policy ? { changeNote } : {}),
             ...(type === 'vacation'
-              ? { extraDays: num(extra), negativeDays: num(negative), contractualExpires: expires || undefined, carryCap: num(cap) }
+              ? { extraDays: num(extra), negativeDays: num(negative), contractualExpires: expires || undefined, carryCap: num(cap), drawOrder: order === 'contractual' ? ('contractual' as const) : ('statutory' as const) }
               : { limitDays: num(limit) }),
           }),
     )
@@ -161,6 +163,15 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
             <TextField label={t('negativeDays')} type="number" value={negative} onChange={setNegative} />
             <TextField label={t('contractualExpires')} value={expires} placeholder="03-31" onChange={setExpires} />
             <TextField label={t('carryCap')} type="number" value={cap} onChange={setCap} />
+            <Select
+              label={t('drawOrder')}
+              value={order}
+              options={[
+                { value: 'statutory', label: t('drawOrder_statutory') },
+                { value: 'contractual', label: t('drawOrder_contractual') },
+              ]}
+              onChange={setOrder}
+            />
           </>
         )}
         {!copy && type !== 'vacation' && <TextField label={t('limitDays')} type="number" value={limit} onChange={setLimit} />}
@@ -191,6 +202,7 @@ function Policies({ types }: { types: TypeDef[] }) {
           p.negativeDays ? `${t('negativeDays')}: ${formatNumber(p.negativeDays, locale)}` : '',
           p.carryCap != null ? `${t('carryCap')}: ${formatNumber(p.carryCap, locale)}` : '',
           p.contractualExpires ? `${t('contractualExpires')}: ${p.contractualExpires}` : '',
+          p.drawOrder === 'contractual' ? t('drawOrder_contractual') : '',
         ]
           .filter(Boolean)
           .join(' · ')

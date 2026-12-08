@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { DEFAULT_STEPS, KIND, MAX_OBSERVERS, parseAttributes, parseRecords, parseSteps, parseSummary, readSources, readSteps } from '../shared/rules'
+import { DEFAULT_STEPS, KIND, MAX_OBSERVERS, parseAttributes, parsePeriod, parseRecords, parseSteps, parseSummary, parseTexts, readSources, readSteps } from '../shared/rules'
 import { announce, excluded, start, tellResult } from './flow'
 import { forbidden, invalid, isPerson, notFound, record, unique, type Ctx, type Rec, type Request } from './model'
 import { memberSet, planFor, resolveAll } from './people'
@@ -28,8 +28,10 @@ export const request = defineAction(
       requestedBy: f.person({ label: 'Requested by', description: 'Who asks; the subject when empty.' }),
       kind: f.string({ required: true, maxLength: 60, label: 'Kind', description: 'The calling app’s word for what is approved, e.g. absence.' }),
       target: f.string({ maxLength: 500, label: 'Record', description: 'The calling app’s ref or path of its record.' }),
-      title: f.string({ required: true, maxLength: 200, label: 'Title' }),
-      summary: f.json({ label: 'Summary', description: 'Up to 20 lines: [{ "label": "Days", "value": "3", "confidential": false }].' }),
+      title: f.string({ required: true, maxLength: 200, label: 'Title', description: 'The fallback when `titles` has no text for a reader’s language; without the dates when `period` is given.' }),
+      titles: f.json({ label: 'Titles', description: 'The title by language tag: { "de": "Urlaub", "pl": "Urlop" }.' }),
+      period: f.json({ label: 'Period', description: 'The days the request is about: { "from": "2026-12-28", "to": "2026-12-30" }; each reader sees them as they write dates, after the title.' }),
+      summary: f.json({ label: 'Summary', description: 'Up to 20 lines: [{ "label": "Days", "value": "3", "labels": { "de": "Tage" }, "format": "number", "confidential": false }]; format date takes YYYY-MM-DD.' }),
       attributes: f.json({ label: 'Attributes', description: 'Numbers and words for policy conditions: { "days": 3, "type": "holiday" }.' }),
       records: f.json({ label: 'Records', description: 'Refs of contract records whose person fields name approvers, e.g. ["employment@1:…"].' }),
       observers: f.people({ label: 'Observers', description: 'People who read the request without deciding, as the calling app scopes them, e.g. the HR team covering the subject.' }),
@@ -50,12 +52,14 @@ export const request = defineAction(
     if (!KIND.test(kind)) issues.push('kind: lower-case letters, digits and dashes, starting with a letter')
     if (!title) issues.push('title: required')
     const summary = parseSummary(input.summary)
+    const titles = parseTexts(input.titles, 'titles', 200)
+    const period = parsePeriod(input.period)
     const attributes = parseAttributes(input.attributes)
     const records = parseRecords(input.records)
     const fallback = input.fallback === undefined || input.fallback === null ? null : parseSteps(input.fallback, 'fallback', { roles: false })
-    for (const p of [summary, attributes, records, ...(fallback ? [fallback] : [])]) if (!p.ok) issues.push(...p.issues)
+    for (const p of [summary, titles, period, attributes, records, ...(fallback ? [fallback] : [])]) if (!p.ok) issues.push(...p.issues)
     if ((input.observers ?? []).length > MAX_OBSERVERS) issues.push(`observers: at most ${MAX_OBSERVERS} people`)
-    if (issues.length || !summary.ok || !attributes.ok || !records.ok || (fallback && !fallback.ok)) throw invalid('The request is incomplete', issues)
+    if (issues.length || !summary.ok || !titles.ok || !period.ok || !attributes.ok || !records.ok || (fallback && !fallback.ok)) throw invalid('The request is incomplete', issues)
 
     const target = input.target?.trim() || null
     const requests = ctx.db.collection('requests')
@@ -83,8 +87,10 @@ export const request = defineAction(
       kind,
       target,
       title,
-      summary: summary.value.filter((l) => !l.confidential).map(({ label, value }) => ({ label, value })),
-      confidential: summary.value.filter((l) => l.confidential).map(({ label, value }) => ({ label, value })),
+      titles: titles.value,
+      period: period.value,
+      summary: summary.value.filter((l) => !l.confidential).map(({ confidential: _c, ...line }) => line),
+      confidential: summary.value.filter((l) => l.confidential).map(({ confidential: _c, ...line }) => line),
       attributes: attributes.value,
       records: records.value,
       callerApp: [caller.id],

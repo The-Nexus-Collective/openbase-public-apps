@@ -159,10 +159,14 @@ function reductions({ facts, year, absences }: { facts: Facts; year: number; abs
   return out
 }
 
-function afterYear({ facts, year, left }: { facts: Facts; year: number; left: number; notices: readonly { year: number; on: Day; rule: string }[]; sick: readonly { span: Span }[] }) {
+function afterYear({ facts, year, left, protection = [] }: { facts: Facts; year: number; left: number; notices: readonly { year: number; on: Day; rule: string }[]; sick: readonly { span: Span }[]; protection?: readonly Span[] }) {
   const y = yearSpan(year)
   const employed = intersect(y, { from: facts.start, to: facts.exit ?? '9999-12-31' })
   const deadline = onMonthDay(values.get<string>('pl.leave.lateGrantDeadline', y.to), year + 1)
+  // Art. 163 § 3, art. 165–166, art. 168 KP: leave a maternity or parental period kept from being taken is granted
+  // after it, by 30 September of the year after the one it ends in. Statutory days never expire; this keeps contractual days the policy lets expire.
+  const kept = protection.filter((p) => p.from <= deadline && p.to >= y.from).map((p) => onMonthDay(values.get<string>('pl.leave.lateGrantDeadline', p.to), yearOf(p.to) + 1))
+  const keptUntil = kept.length ? kept.reduce((a, b) => (a > b ? a : b)) : null
   const noticeOn = onMonthDay(setting<string>(facts, 'pl.leave.noticeDate', y.from), year)
   const reminder = addDays(deadline, -values.get<number>('pl.leave.reminderDaysBefore', y.to))
   const running = (on: Day) => !facts.exit || facts.exit >= on
@@ -181,7 +185,7 @@ function afterYear({ facts, year, left }: { facts: Facts; year: number; left: nu
         ]
       : []
   // PQ4: Polish days never expire on a date.
-  return { expiresOn: null, overdueFrom: employed ? addDays(y.to, 1) : null, notices, deadlines }
+  return { expiresOn: null, keptUntil, overdueFrom: employed ? addDays(y.to, 1) : null, notices, deadlines }
 }
 
 function sickness({ facts, sick, on }: { facts: Facts; sick: readonly { span: Span }[]; on: Day }) {

@@ -1,3 +1,5 @@
+import { LINE_FORMATS, type LineFormat, type Period } from './text'
+
 /**
  * The rules of an approval, without the platform: what a policy step is, how
  * a step resolves to people, how a decision counts, and when the schedule
@@ -52,7 +54,7 @@ export type PlannedStep = {
 }
 
 export type Attributes = Record<string, string | number>
-export type SummaryLine = { label: string; value: string; confidential?: boolean }
+export type SummaryLine = { label: string; value: string; confidential?: boolean; labels?: Record<string, string>; format?: LineFormat }
 
 export const DEFAULT_REMIND_AFTER = 2
 export const DEFAULT_ESCALATE_AFTER = 5
@@ -245,6 +247,33 @@ export function parseSteps(raw: unknown, at: string, options: { roles: boolean }
   return issues.length ? { ok: false, issues } : { ok: true, value: steps }
 }
 
+export const MAX_LANGUAGES = 20
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** Text per language tag (`titles`, a line's `labels`): at most 20 languages, each 1 to `max` characters. */
+export function parseTexts(raw: unknown, field: string, max: number): Parsed<Record<string, string> | null> {
+  if (raw === undefined || raw === null) return { ok: true, value: null }
+  if (!isRecord(raw) || Object.keys(raw).length > MAX_LANGUAGES) return { ok: false, issues: [`${field}: at most ${MAX_LANGUAGES} languages, by tag`] }
+  const issues: string[] = []
+  const out: Record<string, string> = {}
+  for (const [tag, text] of Object.entries(raw)) {
+    if (!LANGUAGE.test(tag)) issues.push(`${field}.${tag}: a language tag, e.g. de or pt-BR`)
+    else if (typeof text !== 'string' || !text.trim() || text.length > max) issues.push(`${field}.${tag}: 1 to ${max} characters`)
+    else out[tag] = text.trim()
+  }
+  return issues.length ? { ok: false, issues } : { ok: true, value: Object.keys(out).length ? out : null }
+}
+
+/** The days a request is about, which Approvals shows as each reader writes dates. */
+export function parsePeriod(raw: unknown): Parsed<Period | null> {
+  if (raw === undefined || raw === null) return { ok: true, value: null }
+  const from = isRecord(raw) ? raw.from : undefined
+  const to = isRecord(raw) ? (raw.to ?? raw.from) : undefined
+  if (typeof from !== 'string' || !DAY.test(from) || typeof to !== 'string' || !DAY.test(to) || to < from) return { ok: false, issues: ['period: { from, to } as YYYY-MM-DD, to on or after from'] }
+  return { ok: true, value: { from, to } }
+}
+
 export function parseSummary(raw: unknown): Parsed<SummaryLine[]> {
   if (raw === undefined || raw === null) return { ok: true, value: [] }
   if (!Array.isArray(raw) || raw.length > MAX_SUMMARY) return { ok: false, issues: [`summary: at most ${MAX_SUMMARY} lines`] }
@@ -253,7 +282,20 @@ export function parseSummary(raw: unknown): Parsed<SummaryLine[]> {
     if (!isRecord(l) || typeof l.label !== 'string' || !l.label.trim() || l.label.length > 80) issues.push(`summary[${i}].label: 1 to 80 characters`)
     else if (typeof l.value !== 'string' || l.value.length > 500) issues.push(`summary[${i}].value: up to 500 characters`)
     const line = isRecord(l) ? l : {}
-    return { label: String(line.label ?? '').trim(), value: String(line.value ?? ''), ...(line.confidential === true ? { confidential: true } : {}) }
+    const labels = parseTexts(line.labels, `summary[${i}].labels`, 80)
+    if (!labels.ok) issues.push(...labels.issues)
+    const format = line.format === undefined || line.format === null ? null : (LINE_FORMATS as readonly unknown[]).includes(line.format) ? (line.format as LineFormat) : undefined
+    if (format === undefined) issues.push(`summary[${i}].format: one of ${LINE_FORMATS.join(', ')}`)
+    const value = String(line.value ?? '')
+    if (format === 'date' && !DAY.test(value)) issues.push(`summary[${i}].value: a day as YYYY-MM-DD for format date`)
+    if (format === 'number' && (!value.trim() || !Number.isFinite(Number(value)))) issues.push(`summary[${i}].value: a number for format number`)
+    return {
+      label: String(line.label ?? '').trim(),
+      value,
+      ...(line.confidential === true ? { confidential: true } : {}),
+      ...(labels.ok && labels.value ? { labels: labels.value } : {}),
+      ...(format && format !== 'text' ? { format } : {}),
+    }
   })
   return issues.length ? { ok: false, issues } : { ok: true, value: lines }
 }

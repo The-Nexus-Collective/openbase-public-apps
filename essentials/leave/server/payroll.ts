@@ -180,7 +180,8 @@ export async function exitOf(
   const last = employment.exit ?? state.today
   const year = yearOf(last)
   const { lines } = accountLines(state)
-  const left = round(lines.filter((l) => l.year <= year).reduce((s, l) => s + l.left, 0), 4)
+  // What was left at the last day, before it was paid out (OPEN-232): Payroll data reads it as the days paid in lieu.
+  const left = round(lines.filter((l) => l.year <= year).reduce((s, l) => s + l.left + l.paidOut, 0), 4)
   const bookings = state.absences
     .filter((a) => a.state === 'approved' && a.startDate.slice(0, 4) === String(year))
     .filter((a) => health || (a.type !== 'sick' && !state.types.find((t) => t.key === typeOfAbsence(a))?.health))

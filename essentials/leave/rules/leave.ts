@@ -29,6 +29,12 @@ export type NoticeSent = { year: number; on: Day; rule: string }
 export type AfterYear = {
   /** null: does not expire (Poland), or not yet (Germany without a notice). */
   expiresOn: Day | null
+  /**
+   * Leave of the year not taken before a protection period (maternity, parental leave) may still be taken up to
+   * this day after it, whatever the year's own expiry: the statutory part's `expiresOn` already counts it, the
+   * contractual and company parts follow it past their own date (§ 24 MuSchG, § 17 (2) BEEG, art. 163 § 3 KP).
+   */
+  keptUntil?: Day | null
   overdueFrom: Day | null
   notices: readonly { on: Day; to: 'person' | 'hr'; rule: string }[]
   deadlines: readonly { on: Day; rule: string }[]
@@ -115,7 +121,7 @@ export type LeavePack = PackBase & {
   reductions(input: { facts: Facts; year: number; absences: readonly LongAbsence[] }): readonly Reduction[]
 
   /** What happens to a year's statutory days that are left after it: expiry, overdue, notices, deadlines. */
-  afterYear(input: { facts: Facts; year: number; left: number; notices: readonly NoticeSent[]; sick: readonly SickSpan[] }): AfterYear
+  afterYear(input: { facts: Facts; year: number; left: number; notices: readonly NoticeSent[]; sick: readonly SickSpan[]; protection?: readonly Span[] }): AfterYear
 
   /** Duties around sickness on a day: reporting, certificates, counters, notices to HR. */
   sickness(input: { facts: Facts; sick: readonly SickSpan[]; on: Day }): Sickness

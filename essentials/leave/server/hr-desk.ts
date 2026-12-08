@@ -4,12 +4,14 @@ import app from '../openbase.app'
 import { intersect, lastOfMonth, round, rulesState, yearOf, type Finding } from '../rules/core'
 import { typeOfAbsence } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
-import { giveBack, restore } from '../shared/duties'
+import { giveBack, restore, type GivenBack } from '../shared/duties'
 import { queueSync, tell } from './absences'
-import { accountLines, ownSickness, stateOf, yearsOf } from './account'
+import { accountLines, isNoCountry, ownSickness, stateOf, yearsOf, type AccountState } from './account'
 import { accountOf, formats, getEmployment, personOf, type Employment } from './hr'
 import { exitOf, monthLines } from './payroll'
+import { inNumber } from '../shared/strings'
 import { conflict, invalid, isHealth, listAll, notFound, requireHealth, requireHr, type Absence, type Ctx } from './model'
+import { overlapsLeave } from './duties'
 import { dayOf } from './zones'
 
 /** The Openbase account of the employment's manager at HR Core, or null. */
@@ -32,12 +34,13 @@ export async function giveBackFor(ctx: Ctx, sick: Absence, employment: Employmen
   for (const a of state.absences) {
     if (a.id === sick.id || a.state !== 'approved' || !(a.amount ?? 0) || a.endDate < sick.startDate || a.startDate > sick.endDate) continue
     if (state.types.find((t) => t.key === typeOfAbsence(a))?.counts !== 'annual') continue
-    const already = Array.isArray(a.givenBack) ? (a.givenBack as { date: string; amount: number }[]) : []
+    const already = Array.isArray(a.givenBack) ? (a.givenBack as GivenBack[]) : []
     const { days, back } = giveBack((a.days ?? []) as CountedDay[], { from: sick.startDate, to: sick.endDate }, already)
     if (back.length === already.length) continue
     await ctx.db.collection('absences').update(a.id, { days, amount: round(days.reduce((s, d) => s + d.amount, 0), 4), givenBack: back.map((b) => ({ ...b, sick: sick.id })) })
     changed.push(a.id)
-    await tell(ctx, [a.person, await managerAccount(ctx, employment)], a, 'notifyGivenBack', { days: String(round(back.length - already.length, 2)) })
+    const count = back.length - already.length
+    await tell(ctx, [a.person, await managerAccount(ctx, employment)], a, 'notifyGivenBack', { days: inNumber(count), count })
   }
   if (changed.length) await queueSync(ctx, employment.ref)
   return changed
@@ -100,11 +103,12 @@ export const undoGiveBack = defineAction(
     await requireHr(ctx)
     const a = await ctx.db.collection('absences').get(input.absence)
     if (!a) throw notFound('Absence')
-    const back = Array.isArray(a.givenBack) ? (a.givenBack as { date: string; amount: number }[]) : []
-    if (!back.length) throw conflict('No days were given back')
+    const back = Array.isArray(a.givenBack) ? (a.givenBack as GivenBack[]) : []
+    if (!back.some((b) => !b.undone)) throw conflict('No days were given back')
     const days = restore((a.days ?? []) as CountedDay[], back)
     const amount = round(days.reduce((s, d) => s + d.amount, 0), 4)
-    await ctx.db.collection('absences').update(a.id, { days, amount, givenBack: [] })
+    // The days stay marked as taken back, so the nightly run does not give them back again.
+    await ctx.db.collection('absences').update(a.id, { days, amount, givenBack: back.map((b) => ({ ...b, undone: true })) })
     await queueSync(ctx, a.employment)
     return { id: a.id, amount }
   },
@@ -226,7 +230,11 @@ export const balanceExport = defineAction(
         if (!e || (e.exit && e.exit < (await dayOf(ctx, e)))) continue
         const person = await accountOf(ctx, e)
         if (!person) continue
-        const state = await stateOf(ctx, e)
+        const state = await stateOf(ctx, e).catch((err: unknown) => {
+          if (isNoCountry(err)) return null
+          throw err
+        })
+        if (!state) continue
         for (const l of accountLines(state).lines) {
           if (input.year && l.year !== input.year) continue
           rows.push({ personnelNumber: typeof item.personnelNumber === 'string' ? item.personnelNumber : '', person, year: l.year, part: l.part, granted: l.granted, taken: l.taken, left: l.left, expiresOn: l.expiresOn ?? '', unit: state.unit.unit })
@@ -273,7 +281,14 @@ export const findings = defineAction(
     const open = await listAll(ctx, 'reductions', { state: 'open' })
     for (const e of employments) {
       const person = await personOf(ctx, e)
-      const state = await stateOf(ctx, e)
+      let state: AccountState
+      try {
+        state = await stateOf(ctx, e)
+      } catch (err) {
+        if (!isNoCountry(err)) throw err
+        add(e, person, [{ rule: 'core.rules.no-country', severity: 'warning', to: 'hr', data: { country: '' } }])
+        continue
+      }
       const rules = rulesState(state.pack, state.facts.country)
       if (rules !== 'reviewed') add(e, person, [{ rule: `core.rules.${rules}`, severity: rules === 'not-reviewed' ? 'info' : 'warning', to: 'hr', data: { country: state.facts.country ?? '' } }])
       for (const c of certificates.filter((x) => x.employment === e.ref && x.dueFrom && x.dueFrom <= state.today)) add(e, person, [{ rule: 'core.L10.certificate-missing', severity: 'warning', to: 'hr', on: c.dueFrom!, data: { absence: c.absence } }])
@@ -290,6 +305,13 @@ export const findings = defineAction(
         add(e, person, state.pack.yearChecks({ facts: state.facts, year, bookings, plan: [] }))
       }
       if (health) add(e, person, state.pack.sickness({ facts: state.facts, sick: state.sick, on: state.today }).findings)
+      // Sick during approved leave: the days go back once HR marks the sick note received (L8, OPEN-232).
+      if (health) {
+        for (const s of state.sick) {
+          const sick = s.certificate !== 'received' ? state.absences.find((a) => a.id === s.id) : undefined
+          if (sick && overlapsLeave(state, sick)) add(e, person, [{ rule: 'core.L8.sick-during-leave', severity: 'warning', to: 'hr', on: sick.startDate, data: { from: sick.startDate, to: sick.endDate, absence: sick.id } }])
+        }
+      }
       const exit = e.exit
       if (exit) add(e, person, state.absences.filter((a) => a.state === 'approved' && a.startDate <= exit && a.endDate > exit).map((a) => ({ rule: 'core.exit.runs-over', severity: 'warning' as const, to: 'hr' as const, on: exit, data: { from: a.startDate, to: a.endDate } })))
     }

@@ -1,7 +1,8 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { runDuties } from './duties'
-import { accountOf, formats } from './hr'
+import { isNoCountry } from './account'
+import { runDuties, tellNoCountry } from './duties'
+import { accountOf, formats, type Employment } from './hr'
 import type { Ctx } from './model'
 
 /** Reads on at most this many pages of 100 employments a night. */
@@ -19,17 +20,25 @@ export const daily = defineTrigger(app, { on: { schedule: 'daily', at: '02:30' }
 export async function syncAll(ctx: Ctx): Promise<number> {
   let cursor: string | undefined
   let n = 0
+  const uncounted: { employment: Employment; person: string }[] = []
   for (let i = 0; i < MAX_PAGES; i++) {
     const page = await formats(ctx).list('employment@1', { limit: 100, ...(cursor ? { cursor } : {}) })
     for (const item of page.items) {
       const employment = { ref: item.ref, employee: String(item.employee ?? ''), legalEntity: String(item.legalEntity ?? ''), start: String(item.startDate ?? '1900-01-01'), exit: typeof item.exitDate === 'string' ? item.exitDate : null, lastWorkingDay: typeof item.lastWorkingDay === 'string' ? item.lastWorkingDay : null, relationship: String(item.relationship ?? 'employee'), collectiveAgreement: typeof item.collectiveAgreement === 'string' ? item.collectiveAgreement : null, location: typeof item.location === 'string' ? item.location : null, team: typeof item.team === 'string' ? item.team : null, leaveSeniorityFrom: typeof item.leaveSeniorityFrom === 'string' ? item.leaveSeniorityFrom : null, seniorityMasked: Boolean((item as { masked?: string[] }).masked?.includes('leaveSeniorityFrom')) }
       const person = await accountOf(ctx, employment)
       if (!person) continue
-      await runDuties(ctx, employment, person)
-      n++
+      try {
+        await runDuties(ctx, employment, person)
+        n++
+      } catch (err) {
+        // One account HR Core gives no country for is left as it is; the others are counted.
+        if (!isNoCountry(err)) throw err
+        uncounted.push({ employment, person })
+      }
     }
     if (!page.next) break
     cursor = page.next
   }
+  await tellNoCountry(ctx, uncounted)
   return n
 }

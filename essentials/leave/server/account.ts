@@ -1,5 +1,5 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { onMonthDay, round, yearOf, type Day, type Facts } from '../rules/core'
+import { onMonthDay, round, yearOf, type Day, type Facts, type Span } from '../rules/core'
 import type { AccountUnit, Booking, LeavePack, LongAbsence, NoticeSent, SickSpan } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import {
@@ -17,7 +17,7 @@ import {
   type Policy,
 } from '../shared/account'
 import { pauseSeniority } from '../shared/seniority'
-import { ANNUAL, typeOfAbsence, typesFor, type Part, type TypeDef } from '../shared/catalog'
+import { ANNUAL, PARTS, typeOfAbsence, typesFor, type Part, type TypeDef } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { factsOf, type Employment } from './hr'
 import { listAll, type Absence, type Ctx, type Rec } from './model'
@@ -43,8 +43,21 @@ export type AccountState = {
 
 const daysOf = (a: Pick<Absence, 'days'>): CountedDay[] => (Array.isArray(a.days) ? (a.days as CountedDay[]) : [])
 
+const NO_COUNTRY = 'no-country'
+
+/**
+ * HR Core gave no country for the employment's legal entity: it has none, or HR Leave may not read it as itself
+ * (OPEN-225). Without the country Leave does not know which law counts, so it counts nothing rather than count
+ * with the neutral rules, and HR is told.
+ */
+export const noCountry = () =>
+  new OpenBaseError(409, 'conflict', 'HR Leave cannot read the legal entity’s country from HR Core', [NO_COUNTRY, 'HR Core: the legal entity needs a country, and HR Leave must be among the apps that read people'])
+
+export const isNoCountry = (err: unknown): boolean => err instanceof OpenBaseError && err.status === 409 && err.issues?.[0] === NO_COUNTRY
+
 export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): Promise<AccountState> {
   let f = facts ?? (await factsOf(ctx, employment))
+  if (!f.country) throw noCountry()
   const pack = leavePackFor(f.country)
   const [today, rows, absences, policies, typeRows, sent, certificates, reductions] = await Promise.all([
     dayOf(ctx, employment),
@@ -126,7 +139,18 @@ export function policyIn(state: Pick<AccountState, 'policies' | 'facts' | 'emplo
     contractualExpires: pick('contractualExpires') || null,
     carryCap: pick('carryCap'),
     limitDays: pick('limitDays'),
+    drawOrder: pick('drawOrder') === 'contractual' ? 'contractual' : 'statutory',
   }
+}
+
+/** The categories whose periods keep the leave not taken before them (§ 24 MuSchG, § 17 (2) BEEG, art. 163 § 3 KP). */
+const PROTECTION = ['maternity', 'parental']
+
+/** The person's approved maternity and parental periods, which the pack reads to keep a year's leave past its expiry. */
+export function protectionOf(state: Pick<AccountState, 'absences' | 'types'>): Span[] {
+  return state.absences
+    .filter((a) => a.state === 'approved' && PROTECTION.includes(state.types.find((t) => t.key === typeOfAbsence(a))?.category ?? ''))
+    .map((a) => ({ from: a.startDate, to: a.endDate }))
 }
 
 /**
@@ -153,6 +177,7 @@ function carryCaps(state: AccountState, grants: readonly Entry[]): Entry[] {
 }
 
 const CARRY_CAP = 'core.L7.carry-cap'
+const EXPIRY = 'core.L5.expiry'
 
 /** The years an account is kept for: from the employment's first (not before the pack's first day) to the next. */
 export function yearsOf(state: AccountState): number[] {
@@ -165,11 +190,17 @@ export function yearsOf(state: AccountState): number[] {
 
 /** When a part of a year expires: the pack decides the statutory part; the policy the contractual and company parts. */
 export function expiryOf(state: AccountState, year: number, part: Part): Day | null {
-  const statutory = state.pack.afterYear({ facts: state.facts, year, left: 0, notices: state.notices, sick: state.sick }).expiresOn
-  if (part === 'statutory') return statutory
+  const after = state.pack.afterYear({ facts: state.facts, year, left: 0, notices: state.notices, sick: state.sick, protection: protectionOf(state) })
+  if (part === 'statutory') return after.expiresOn
   const own = policyIn(state, year).contractualExpires
-  return own ? onMonthDay(own, year + 1) : statutory
+  if (!own) return after.expiresOn
+  // Leave a maternity or parental period kept from being taken survives the policy's date too (OPEN-231).
+  const date = onMonthDay(own, year + 1)
+  return after.keptUntil && after.keptUntil > date ? after.keptUntil : date
 }
+
+/** The order of use of the policy of each leave year (L6). */
+const orderOf = (state: AccountState) => (year: number) => policyIn(state, year).drawOrder
 
 /** Bookings of a year as the pack reads them: the approved absences that take leave. */
 function bookingsIn(state: AccountState, year: number): Booking[] {
@@ -225,32 +256,90 @@ export function planAccount(state: AccountState, opts: { reserve?: boolean } = {
     const booked = bookedBy.get(a.id) ?? 0
     if (a.state === 'approved' && (a.amount ?? 0) > 0 && Math.abs(booked + (a.amount ?? 0)) < 1e-6) keep.add(a.id)
   }
-  for (const e of live) if (e.kind === 'booking' && e.absence && !keep.has(e.absence)) reversals.push(e.id)
-  const buckets = bucketsOf([...state.posted.filter((e) => !reversals.includes(e.id)), ...grants], (y, p) => expiryOf(state, y, p))
+  const expires = (y: number, p: Part) => expiryOf(state, y, p)
+  const stale = () => new Set(live.filter((e) => e.kind === 'booking' && e.absence && !keep.has(e.absence)).map((e) => e.id))
+  const without = (out: Set<string>) => bucketsOf([...state.posted.filter((e) => !out.has(e.id)), ...grants], expires)
+  let buckets = without(stale())
+  // Only the fallback of the order of use leaves a part below zero, and that is a statutory one. A contractual or
+  // company part below zero lost grants after its bookings (or was booked by rules that no longer apply): those
+  // bookings are drawn again in the order of use (OPEN-231). Nothing is drawn into a part with nothing left, so a
+  // second sync finds nothing to do.
+  const short = buckets.filter((b) => b.part !== 'statutory' && b.left < -1e-6)
+  if (short.length) {
+    for (const e of live) if (e.kind === 'booking' && e.absence && short.some((b) => b.year === e.year && b.part === e.part)) keep.delete(e.absence)
+    buckets = without(stale())
+  }
+  reversals.push(...stale())
   const bookings: Entry[] = []
   const todo = state.absences
     .filter((a) => (a.amount ?? 0) > 0 && !keep.has(a.id) && (a.state === 'approved' || (opts.reserve && a.state === 'requested')))
     .sort((a, b) => a.startDate.localeCompare(b.startDate))
   for (const a of todo) {
-    for (const t of draw(buckets, daysOf(a), state.yearStart)) {
+    for (const t of draw(buckets, daysOf(a), state.yearStart, orderOf(state))) {
       bookings.push({ year: t.year, part: t.part, kind: 'booking', amount: -t.amount, label: 'booking', absence: a.id, on: t.on, rule: 'core.L6.order-of-use' })
     }
   }
+  const payouts = opts.reserve ? [] : payoutAtExit(state, buckets)
   // What is left of a part after its expiry date has passed expires (L5); a part that got days back after it
-  // expired expires again, and one that expired too much gets the difference back.
+  // expired expires again, and one that expired too much gets the difference back, so expiry never leaves a part
+  // below zero. A part whose expiry moved past today (a maternity or parental period kept its days) gets back
+  // what expired (OPEN-231).
   const expiries: Entry[] = []
   if (!opts.reserve) {
     const expired = new Map<string, number>()
-    for (const e of standing(state.posted)) if (e.kind === 'expiry') expired.set(`${e.year}:${e.part}`, round((expired.get(`${e.year}:${e.part}`) ?? 0) + e.amount, 6))
+    for (const e of standing(state.posted)) if (e.kind === 'expiry' && e.rule === EXPIRY) expired.set(`${e.year}:${e.part}`, round((expired.get(`${e.year}:${e.part}`) ?? 0) + e.amount, 6))
     for (const b of buckets) {
-      if (b.expiresOn === null || b.expiresOn >= state.today) continue
       const already = expired.get(`${b.year}:${b.part}`) ?? 0
+      if (b.expiresOn === null || b.expiresOn >= state.today) {
+        if (already < -1e-6) expiries.push({ year: b.year, part: b.part, kind: 'expiry', amount: round(-already, 4), label: 'expiry', rule: EXPIRY, on: state.today })
+        continue
+      }
       const amount = b.left > 1e-6 ? -b.left : b.left < -1e-6 && already < 0 ? Math.min(-b.left, -already) : 0
-      if (amount) expiries.push({ year: b.year, part: b.part, kind: 'expiry', amount: round(amount, 4), label: 'expiry', rule: 'core.L5.expiry', on: b.expiresOn })
+      if (amount) expiries.push({ year: b.year, part: b.part, kind: 'expiry', amount: round(amount, 4), label: 'expiry', rule: EXPIRY, on: b.expiresOn })
     }
   }
-  return { grants: [...grants, ...expiries], bookings: bookings.filter((b) => state.absences.find((a) => a.id === b.absence)?.state === 'approved'), reversals, buckets }
+  return { grants: [...grants, ...payouts, ...expiries], bookings: bookings.filter((b) => state.absences.find((a) => a.id === b.absence)?.state === 'approved'), reversals, buckets }
 }
+
+/**
+ * L11 (§ 7 (4) BUrlG, art. 171 KP): from the last day of the employment, what is left of the parts that had not
+ * expired by then is paid out, as much as the pack pays (OPEN-232). Booked by the app as `payout` entries dated
+ * the last day, older years and statutory days first, and kept in line like a grant: a later change to the
+ * account before the exit moves the payout with it. HR's own payouts count as paid. Mutates `buckets`.
+ */
+function payoutAtExit(state: AccountState, buckets: Bucket[]): Entry[] {
+  const exit = state.facts.exit
+  if (!exit || state.today < exit) return []
+  const year = leaveYearOf(exit, state.yearStart)
+  const paid = new Map<string, number>()
+  for (const e of standing(state.posted)) if (e.kind === 'payout' && e.rule === PAYOUT) paid.set(`${e.year}:${e.part}`, round((paid.get(`${e.year}:${e.part}`) ?? 0) + e.amount, 6))
+  const before = (b: Bucket) => round(b.left - (paid.get(`${b.year}:${b.part}`) ?? 0), 6)
+  const usable = buckets
+    .filter((b) => b.year <= year && (b.expiresOn === null || b.expiresOn >= exit) && before(b) > 1e-6)
+    .sort((a, b) => a.year - b.year || PARTS.indexOf(a.part) - PARTS.indexOf(b.part))
+  const net = round(buckets.filter((b) => b.year <= year && (b.expiresOn === null || b.expiresOn >= exit)).reduce((s, b) => s + before(b), 0), 6)
+  let due = Math.min(
+    usable.reduce((s, b) => s + before(b), 0),
+    state.pack.exitFigures({ facts: state.facts, year, left: net, bookings: [] }).inLieu,
+  )
+  const pays = new Map<Bucket, number>()
+  for (const b of usable) {
+    const pay = Math.min(before(b), Math.max(0, due))
+    pays.set(b, pay)
+    due = round(due - pay, 6)
+  }
+  const out: Entry[] = []
+  for (const b of buckets) {
+    const pay = pays.get(b) ?? 0
+    const diff = round(-pay - (paid.get(`${b.year}:${b.part}`) ?? 0), 4)
+    if (Math.abs(diff) < 1e-6) continue
+    out.push({ year: b.year, part: b.part, kind: 'payout', amount: diff, label: 'payout', rule: PAYOUT, on: exit })
+    b.left = round(b.left + diff, 6)
+  }
+  return out
+}
+
+const PAYOUT = 'core.L11.payout'
 
 /** The platform books at most this many journal entries with one transition. */
 const PER_BOOK = 20
@@ -342,28 +431,36 @@ function entriesOf(state: AccountState, employment: Employment, person: string):
   return [...reversals, ...entries]
 }
 
-/** One year and part of the account as the person sees it. */
-export type Line = { year: number; part: Part; granted: number; taken: number; left: number; expiresOn: Day | null }
+/** One year and part of the account as the person sees it; `paidOut` is what was paid in lieu at the exit, not taken. */
+export type Line = { year: number; part: Part; granted: number; taken: number; paidOut: number; left: number; expiresOn: Day | null }
+
+function linesOf(entries: readonly Entry[], expiry: (year: number, part: Part) => Day | null): Line[] {
+  const lines = new Map<string, Line>()
+  for (const e of entries) {
+    const k = `${e.year}:${e.part}`
+    const l = lines.get(k) ?? { year: e.year, part: e.part, granted: 0, taken: 0, paidOut: 0, left: 0, expiresOn: expiry(e.year, e.part) }
+    if (e.kind === 'payout') l.paidOut = round(l.paidOut - e.amount, 4)
+    else if (e.amount >= 0) l.granted = round(l.granted + e.amount, 4)
+    else l.taken = round(l.taken - e.amount, 4)
+    l.left = round(l.granted - l.taken - l.paidOut, 4)
+    lines.set(k, l)
+  }
+  return [...lines.values()].sort((a, b) => a.year - b.year || a.part.localeCompare(b.part))
+}
 
 /** The account as it stands with everything the rules give today, and what open requests hold. */
 export function accountLines(state: AccountState): { lines: Line[]; pending: number; available: number; negativeAllowed: number } {
   const plan = planAccount(state, { reserve: true })
-  const all = [...standing(state.posted), ...plan.grants, ...plan.bookings]
-  const lines = new Map<string, Line>()
-  for (const e of all) {
-    const k = `${e.year}:${e.part}`
-    const l = lines.get(k) ?? { year: e.year, part: e.part, granted: 0, taken: 0, left: 0, expiresOn: expiryOf(state, e.year, e.part) }
-    if (e.amount >= 0) l.granted = round(l.granted + e.amount, 4)
-    else l.taken = round(l.taken - e.amount, 4)
-    l.left = round(l.granted - l.taken, 4)
-    lines.set(k, l)
-  }
+  // The lines show the account as the next sync books it, expiries included, so the screens and the daily run agree (OPEN-225).
+  const settled = planAccount(state)
+  const reversed = new Set(settled.reversals)
+  const lines = linesOf([...standing(state.posted).filter((e) => !reversed.has(e.id)), ...settled.grants, ...settled.bookings], (y, p) => expiryOf(state, y, p))
   const pending = round(state.absences.filter((a) => a.state === 'requested').reduce((s, a) => s + (a.amount ?? 0), 0), 4)
   const on = state.today
   const year = leaveYearOf(on, state.yearStart)
   const left = plan.buckets.filter((b) => b.year <= year && (b.expiresOn === null || b.expiresOn >= on)).reduce((s, b) => s + b.left, 0)
   return {
-    lines: [...lines.values()].sort((a, b) => a.year - b.year || a.part.localeCompare(b.part)),
+    lines,
     pending,
     available: round(left, 4),
     negativeAllowed: policyIn(state, year).negativeDays * perDay(state.unit),
@@ -374,7 +471,7 @@ export function accountLines(state: AccountState): { lines: Line[]; pending: num
 export function shortfall(state: AccountState, days: readonly CountedDay[]): number {
   const plan = planAccount(state, { reserve: true })
   const before = plan.buckets.map((b) => ({ ...b }))
-  const taken = draw(before, days, state.yearStart)
+  const taken = draw(before, days, state.yearStart, orderOf(state))
   let short = 0
   for (const t of taken) {
     const b = before.find((x) => x.year === t.year && x.part === t.part)
@@ -401,8 +498,8 @@ export function balanceOn(state: AccountState, on: Day): { unit: AccountUnit['un
   const asOf: AccountState = {
     ...state,
     today: on,
-    // Only what a person decided stays: HR's adjustments and payouts up to the day. What the rules post is planned again.
-    posted: standing(state.posted).filter((e) => (e.kind === 'adjustment' || e.kind === 'payout') && (e.on ?? '') <= on),
+    // Only what a person decided stays: HR's adjustments and payouts up to the day. What the rules post (the payout at the exit too) is planned again.
+    posted: standing(state.posted).filter((e) => (e.kind === 'adjustment' || (e.kind === 'payout' && e.rule !== PAYOUT)) && (e.on ?? '') <= on),
     absences,
     notices: state.notices.filter((n) => n.on <= on),
     sick: state.sick.filter((s) => s.span.from <= on),
@@ -410,16 +507,7 @@ export function balanceOn(state: AccountState, on: Day): { unit: AccountUnit['un
   }
   const plan = planAccount(asOf)
   const year = leaveYearOf(on, state.yearStart)
-  const lines = new Map<string, Line>()
-  for (const e of [...asOf.posted, ...plan.grants, ...plan.bookings]) {
-    if (e.year > year) continue
-    const k = `${e.year}:${e.part}`
-    const l = lines.get(k) ?? { year: e.year, part: e.part, granted: 0, taken: 0, left: 0, expiresOn: expiryOf(asOf, e.year, e.part) }
-    if (e.amount >= 0) l.granted = round(l.granted + e.amount, 4)
-    else l.taken = round(l.taken - e.amount, 4)
-    l.left = round(l.granted - l.taken, 4)
-    lines.set(k, l)
-  }
+  const lines = linesOf([...asOf.posted, ...plan.grants, ...plan.bookings].filter((e) => e.year <= year), (y, p) => expiryOf(asOf, y, p))
   const available = plan.buckets.filter((b) => b.year <= year && (b.expiresOn === null || b.expiresOn >= on)).reduce((s, b) => s + b.left, 0)
-  return { unit, lines: [...lines.values()].sort((a, b) => a.year - b.year || a.part.localeCompare(b.part)), available: round(available, 4) }
+  return { unit, lines, available: round(available, 4) }
 }

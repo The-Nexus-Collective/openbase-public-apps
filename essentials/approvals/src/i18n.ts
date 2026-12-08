@@ -30,8 +30,4 @@ export function useAdmin(): { admin: boolean; me: string | null; loading: boolea
   return { admin: Boolean(access?.isAdmin || access?.roles.includes('approvalAdmin')), me: user?.id ?? null, loading: access === null }
 }
 
-export function formatDate(iso: string | null | undefined, locale: string): string {
-  if (!iso) return ''
-  const d = iso.length === 10 ? new Date(`${iso}T12:00:00Z`) : new Date(iso)
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(iso.length === 10 ? { timeZone: 'UTC' } : {}) }).format(d)
-}
+export { formatDate } from '../shared/text'

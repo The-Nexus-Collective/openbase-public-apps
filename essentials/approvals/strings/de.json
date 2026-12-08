@@ -77,7 +77,7 @@
   "trail_rejected": "Schritt {step}: abgelehnt von {who}",
   "trail_withdrawn": "Zurückgezogen von {who}",
   "trail_completed": "Freigegeben",
-  "theApp": "der App",
+  "theApp": "die App",
   "youDecide": "Du bist gefragt, diesen Schritt zu entscheiden.",
   "stuck": "Niemand kann diesen Schritt entscheiden. Freigabe-Admins ziehen die Anfrage zurück oder ergänzen die Regel um Personen.",
   "delegationsHint": "Während du weg bist, wird neben dir eine Vertretung gefragt. Du kannst weiterhin selbst entscheiden.",

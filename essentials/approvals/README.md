@@ -26,6 +26,12 @@ app hears the result through the contract's events.
    `observers` (people who read without deciding, as the caller scopes
    them) and `fallback`. A person's call is refused. An approval admin allows the
    app first under Apps (`callers` of the contract).
+   Each reader sees the request in their language (OPEN-226): the app gives its
+   words per language tag (`titles`, a summary line's `labels`; `title` and
+   `label` are the fallback) and the values typed (`period`, shown after the
+   title, and a line's `format`, `date` or `number`), and Approvals writes the
+   dates and numbers as each reader does, on its pages and in its notices.
+   The calling app's words come from it; the reader is known only here.
 2. The steps come from the policy for that app and kind, else for every kind
    of the app (`*`), else the caller's `fallback`, else the subject's
    manager. Each step is resolved to people now: named people, roles, and

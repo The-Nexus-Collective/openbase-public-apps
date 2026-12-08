@@ -197,8 +197,16 @@ function PersonAccount() {
       {data?.employment && (
         <>
           <Table
-            columns={[{ key: 'year', label: t('year'), width: 'sm' }, { key: 'part', label: t('part') }, { key: 'granted', label: t('granted'), align: 'end' }, { key: 'taken', label: t('taken'), align: 'end' }, { key: 'left', label: t('left'), align: 'end' }, { key: 'expires', label: t('expires') }]}
-            rows={data.lines.map((l) => ({ id: `${l.year}:${l.part}`, year: String(l.year), part: t(`part_${l.part}` as Key), granted: formatNumber(l.granted, locale), taken: formatNumber(l.taken, locale), left: `${formatNumber(l.left, locale)} ${unit}`, expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never') }))}
+            columns={[
+              { key: 'year', label: t('year'), width: 'sm' },
+              { key: 'part', label: t('part') },
+              { key: 'granted', label: t('granted'), align: 'end' },
+              { key: 'taken', label: t('taken'), align: 'end' },
+              ...(data.lines.some((l) => (l.paidOut ?? 0) > 0) ? [{ key: 'paidOut', label: t('kind_payout'), align: 'end' as const }] : []),
+              { key: 'left', label: t('left'), align: 'end' },
+              { key: 'expires', label: t('expires') },
+            ]}
+            rows={data.lines.map((l) => ({ id: `${l.year}:${l.part}`, year: String(l.year), part: t(`part_${l.part}` as Key), granted: formatNumber(l.granted, locale), taken: formatNumber(l.taken, locale), paidOut: formatNumber(l.paidOut ?? 0, locale), left: `${formatNumber(l.left, locale)} ${unit}`, expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never') }))}
           />
           <Stack direction="horizontal" gap="sm" wrap>
             <Button variant="secondary" icon="edit" onPress={() => setAdjusting(true)}>
