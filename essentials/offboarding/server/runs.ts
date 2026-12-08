@@ -99,7 +99,29 @@ export const stepValuesOf = (run: RunRoles & { values?: unknown }, day: string, 
 
 /** The anchors of a run: HR Core's exit and last working day, and the notice day HR recorded on the run. */
 /** The run's anchors: HR Core's exit, last working day and notice received (OPEN-233); the notice day HR recorded on the run wins. */
-export const anchorsOf = (exit: Pick<Exit, 'anchors'>, run: { noticeOn?: string | null }): Anchors => ({ ...exit.anchors, notice: run.noticeOn ?? exit.anchors.notice ?? null })
+export const anchorsOf = (exit: Pick<Exit, 'anchors'>, run: { noticeOn?: string | null; anchors?: unknown }): Anchors => ({
+  ...exit.anchors,
+  // HR Core's notice day reaches the app only through HR (adoptNotice); a sync as the app keeps the one taken over.
+  notice: run.noticeOn ?? exit.anchors.notice ?? (run.anchors as Anchors | null | undefined)?.notice ?? null,
+})
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * HR Core's notice-received day (`employment@1.noticeReceivedOn`) is one of its sensitive exit fields, shared with HR
+ * for exits but never with an app reading as itself (OPEN-233): a run started by HR Core's event never sees it. So the
+ * run takes it over when HR opens the run or the list, read as that person; its deadlines from the notice follow. A
+ * day HR recorded on the run (`setNotice`, the dismissal) wins and is never replaced.
+ */
+export async function adoptNotice(ctx: Ctx, run: RunRec): Promise<RunRec> {
+  if (run.state !== 'open' || run.noticeOn || !isPerson(ctx) || !(await isHr(ctx))) return run
+  const day = (await employmentOf(ctx, run.employment))?.noticeReceivedOn ?? null
+  if (!day || !DAY.test(day) || (run.anchors as Anchors | null)?.notice === day) return run
+  const updated = await updateRun(ctx, run.id, (fresh) => (fresh.noticeOn ? null : { anchors: { ...((fresh.anchors ?? {}) as Anchors), notice: day } }))
+  if (!updated) return run
+  await resyncSteps(ctx, updated)
+  return (await ctx.db.collection('runs').get(run.id)) ?? updated
+}
 
 export async function stepsOf(ctx: Ctx, run: string): Promise<StepRec[]> {
   return (await listAll(ctx, 'steps', { run })).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))

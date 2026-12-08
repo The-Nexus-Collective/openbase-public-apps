@@ -5,7 +5,7 @@ import { blockingOpen, legalOpen, stepStatus, waitingFor, type Anchors, type Mai
 import { localDay, type Zones } from '../shared/day'
 import { isHr, isPerson, listAll, notFound, type Ctx } from './model'
 import { formats, quietly } from './hr'
-import { stepsOf, toRunStep, type RunRec, type StepRec } from './runs'
+import { adoptNotice, stepsOf, toRunStep, type RunRec, type StepRec } from './runs'
 import { myScope } from './scopes'
 import { zoneOfRun, zonesOf } from './zones'
 
@@ -91,7 +91,9 @@ export const listRuns = defineAction(
     if (input.state) where.state = input.state
     if (input.template) where.template = input.template
     if (input.legalEntity) where.legalEntity = input.legalEntity
-    const runs = (await keptRuns(ctx, await listAll(ctx, 'runs', where))).filter((r) => !input.late || (r.late ?? 0) > 0)
+    const listed = (await keptRuns(ctx, await listAll(ctx, 'runs', where))).filter((r) => !input.late || (r.late ?? 0) > 0)
+    // HR Core's notice day reaches open runs only through HR's own read (OPEN-233).
+    const runs = await Promise.all(listed.map((r) => (r.state === 'open' && !r.noticeOn && !((r.anchors ?? {}) as Anchors).notice ? adoptNotice(ctx, r) : r)))
     const zones = await zonesOf(ctx)
     const items = runs.map((r) => runView(r, zones)).sort((a, b) => (a.exit ?? '9999').localeCompare(b.exit ?? '9999'))
     return { items, hr: await isHr(ctx) }
@@ -119,7 +121,7 @@ export const getRun = defineAction(
   async (input, ctx) => {
     const run = await ctx.db.collection('runs').get(input.run)
     if (!run) throw notFound('Run')
-    return detail(ctx, run)
+    return detail(ctx, await adoptNotice(ctx, run))
   },
 )
 

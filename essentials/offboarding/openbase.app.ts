@@ -14,7 +14,8 @@ const engine = engineCollections({
     // Exits are confidential (O1, O19): members see no run by default. The leaver reads their own run through
     // `readers` only once HR released it; managers and others see only the steps that name them. No `owner`:
     // a run HR starts would otherwise belong to HR.
-    runs: { read: [...HR, 'field:readers'], write: [...HR] },
+    // The consents and the dismissal record are sensitive: HR (offboarding) reads them, not only workspace admins (OPEN-233).
+    runs: { read: [...HR, 'field:readers'], write: [...HR], sensitive: [...HR] },
     // Responsible people read and complete their steps (O5); the people a mail step goes to read it (`readers`).
     // Writes go through actions, which let only responsible people and HR complete a step (mayWork).
     steps: { read: [...HR, 'field:people', 'field:teams', 'field:readers'], write: [...HR, 'field:people', 'field:teams'] },
@@ -41,7 +42,9 @@ const documents = defineCollection({
   label: 'Exit documents',
   classification: 'personal',
   writes: 'actions',
-  access: { read: [...HR], write: [...HR] },
+  // The content holds Leave's figures (sickness ones only with its sick details): HR (offboarding) reads it, not only
+  // workspace admins, or HR's draft shows empty (OPEN-233, 10.1).
+  access: { read: [...HR], write: [...HR], sensitive: [...HR] },
   fields: {
     run: f.ref('runs', { required: true, label: 'Run' }),
     step: f.string({ maxLength: 80, label: 'Step', description: 'The document step of the run it belongs to.' }),

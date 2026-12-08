@@ -63,8 +63,13 @@ direction words (`shared/offboarding.ts`):
   team; O7), or by hand, from the tab or in bulk, for an employment with an
   exit date. It copies the template's steps (O9) with their due days and the
   people their roles stand for. One open run per employment. HR Core's
-  notice-received day, where it shares it, is the run's notice day; a day HR
-  records wins.
+  notice-received day is the run's notice day; a day HR records wins. HR Core
+  shares that day only with HR, not with the app reading as itself, so the run
+  takes it over when HR opens the run or the run list, and its notice
+  deadlines follow (OPEN-233).
+- **Sensitive content** (OPEN-233): an exit document's content and the run's
+  consents and dismissal record are read by HR (offboarding), not only by
+  workspace admins (`sensitive` access of `documents` and `runs`).
 - **A run that does not start** never ends silently (OPEN-224): as in HR
   Onboarding, an unread legal entity is asked for again after 5, 30 and 120
   minutes (`startTimer`), then HR is told; no fitting template is told at once.

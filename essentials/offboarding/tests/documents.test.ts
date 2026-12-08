@@ -165,4 +165,17 @@ describe('exit documents (O12, OD22, OP23–OP26)', () => {
     expect(refused.unanswered).toEqual(['payrollNotHr'])
     expect(value(refused, 'garnishment')).toBeNull()
   })
+
+  it('[S65] HR reads the draft’s content, the figures Leave gave included; nobody else reads the document (OPEN-233, 10.1)', async () => {
+    const { run, steps } = await withDocuments('DE', { year: 2027, unit: 'days', left: 0, inLieu: 32.5, figures: { 'de.LD3.granted': 2, 'de.LD3.taken': 0 } })
+    const step = steps.find((s) => s.key === 'de-leaveCertificate')!
+    await hr.action('draftDocument', { step: step.id })
+    const [doc] = (await hr.action<{ items: Doc[] }>('documentsOf', { run: run.id })).items
+    expect([value(doc!, 'employer'), value(doc!, 'person'), value(doc!, 'year'), value(doc!, 'granted'), value(doc!, 'taken'), value(doc!, 'inLieu')]).toEqual(['Acme GmbH', 'Leaver0 Person', 2027, 2, 0, 32.5])
+    const [stored] = await hr.collection('documents').list({ where: { step: step.id }, limit: 1 })
+    expect(stored?.fields).toBeTruthy()
+    expect(await as('manager').collection('documents').list({ where: { step: step.id }, limit: 1 })).toEqual([])
+    await expect(as('manager').action('documentsOf', { run: run.id })).rejects.toMatchObject({ status: 403 })
+  })
 })
+

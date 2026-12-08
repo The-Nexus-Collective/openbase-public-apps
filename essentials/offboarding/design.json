@@ -1456,6 +1456,23 @@
         "listRuns",
         "exportRuns"
       ]
+    },
+    {
+      "id": "R37",
+      "text": "HR Core shares the day the notice was received (employment@1 noticeReceivedOn) only with HR, not with the app reading as itself (OPEN-233): the run takes it over when HR (offboarding) opens the run or the run list, read as that person, and the deadlines counted from the notice follow. A sync as the app keeps the day taken over; a day HR records on the run wins.",
+      "enforcedBy": [
+        "getRun",
+        "listRuns",
+        "setNotice"
+      ]
+    },
+    {
+      "id": "R38",
+      "text": "HR (offboarding) reads an exit document's content, Leave's figures included (sickness figures only with Leave's sick details), and the run's consents and dismissal record, not only workspace admins; nobody else reads them (OPEN-233, 10.1).",
+      "enforcedBy": [
+        "documentsOf",
+        "draftDocument"
+      ]
     }
   ],
   "scenarios": [
@@ -2219,6 +2236,31 @@
       "given": "a GmbH with HR named for it, a sp. z o.o. with its own HR, a B.V. nobody is named for, and HR for the whole company",
       "when": "HR limits people to legal entities, a non-HR member tries it, and HR names someone without the HR role or a legal entity HR Core does not share",
       "then": "each legal entity's notices and HR steps go to its own HR, the B.V.'s to company-wide HR; each scoped HR lists only their runs; only HR changes it, only for role holders and shared legal entities; an empty list makes them company-wide again"
+    },
+    {
+      "id": "S64",
+      "rule": "R37",
+      "covers": [
+        "getRun",
+        "listRuns",
+        "setNotice"
+      ],
+      "expect": "allowed",
+      "given": "two German dismissals HR Core records, with a step due three weeks after the notice; HR Core's notice-received day is hidden from the app",
+      "when": "HR opens one run and the run list, HR Core then changes the employment as the app sees it, and HR records another day",
+      "then": "both runs take over HR Core's day and the step's due day follows; the app's sync keeps it; HR's recorded day wins; a member reads no run"
+    },
+    {
+      "id": "S65",
+      "rule": "R38",
+      "covers": [
+        "documentsOf",
+        "draftDocument"
+      ],
+      "expect": "refused",
+      "given": "a German exit with Leave giving 2 days granted, 0 taken and 32.5 paid in lieu",
+      "when": "HR drafts the leave certificate and reads it, and the manager tries to read it",
+      "then": "HR sees employer, person, year and Leave's figures; the manager gets nothing"
     }
   ],
   "answers": {},
