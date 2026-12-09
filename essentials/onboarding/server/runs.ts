@@ -27,6 +27,7 @@ import { eraseGuestAddress } from './guest-address'
 import { hireOf, isGuest, leaversAmong, type Hire } from './hr'
 import { hireFacts, notApplying, signDocumentOf, stepByCode, withDetails } from './packs'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
+import { sweepReminders } from './reminders'
 import { hrPeople } from './scopes'
 import { loadSetup } from './setup'
 import { forgetMiss } from './start'
@@ -193,16 +194,20 @@ export async function endAccess(ctx: Ctx, run: RunRec): Promise<RunRec> {
  * was no longer open, closed by another trigger or by HR.
  */
 export async function endRun(ctx: Ctx, run: RunRec, transition: 'close' | 'cancel', data: { closedBy: string | null; reason: string | null }): Promise<RunRec | null> {
-  for (const s of await stepsOf(ctx, run.id)) {
+  const steps = await stepsOf(ctx, run.id)
+  for (const s of steps) {
     await ctx.timers.cancel({ trigger: 'mailTimer', key: `mail:${s.id}` })
     if (s.kind === 'welcome') await ctx.timers.cancel({ trigger: 'welcomeTimer', key: `welcome:${s.id}` })
   }
-  return again(async () => {
+  const ended = await again(async () => {
     const fresh = await ctx.db.collection('runs').get(run.id)
     if (!fresh || fresh.state !== 'open') return null
     const ready = await endAccess(ctx, fresh)
     return ctx.db.collection('runs').transition(ready.id, transition, { expectedVersion: ready.version, data: { closedAt: new Date().toISOString(), ...data } })
   })
+  // The run's reminders end with it (OPEN-237); should taking them back fail, the night's sweep does it.
+  if (ended) await sweepReminders(ctx, steps.map((s) => s.id)).catch(() => 0)
+  return ended
 }
 
 /** Writes one copied step of a run with the people its roles stand for. */

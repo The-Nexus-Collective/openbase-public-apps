@@ -52,4 +52,25 @@ describe('retention of onboardings (O20)', () => {
     expect(await left(runs[1]!)).toEqual({ run: null, steps: [] })
     expect((await left(runs[0]!)).run).toMatchObject({ state: 'closed' })
   })
+
+  it('[S95] when HR Core erases a person, their payroll form and what they entered go with the run, and the reminders that named their steps are taken back (OPEN-263)', async () => {
+    const core = await hrCore([{ start: day(5), country: 'DE' }])
+    const payroll = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Payroll details')), items: [{ key: 'entered', type: 'detail', label: all('Entered'), required: true, target: 'payroll-data' }] })).id
+    const t = await hr.action<{ id: string }>('saveTemplate', { name: all(unique('Erased')), steps: [{ key: 'payroll', step: payroll, responsible: [{ role: 'person' }, { role: 'manager' }], deadline: { anchor: 'start', offset: -1, unit: 'days' } }] })
+    const { run } = await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[0]!, template: t.id })
+    await settle()
+    const [step] = await hr.collection('steps').list({ where: { run }, limit: 1 })
+    expect(await hr.collection('payrollEntries').list({ where: { step: step!.id }, limit: 5 })).toHaveLength(1)
+    await hr.triggers.fire('daily')
+    await settle()
+    const reminded = (await hr.collection('reminders').list({ limit: 100 })).filter((r) => (r.steps as string[]).includes(step!.id))
+    expect(reminded.length).toBeGreaterThan(0)
+
+    await core.employees.raise('erased', core.newHires[0]!)
+    await settle()
+    expect(await left(run)).toEqual({ run: null, steps: [] })
+    expect(await hr.collection('payrollEntries').list({ where: { step: step!.id }, limit: 5 })).toEqual([])
+    expect(await hr.collection('payrollEntries').list({ deleted: true, where: { step: step!.id }, limit: 5 })).toEqual([])
+    expect((await hr.collection('reminders').list({ limit: 100 })).filter((r) => (r.steps as string[]).includes(step!.id))).toEqual([])
+  })
 })

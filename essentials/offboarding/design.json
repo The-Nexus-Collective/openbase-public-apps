@@ -668,6 +668,56 @@
         }
       }
     },
+    "reminders": {
+      "label": "Reminders sent",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "app",
+          "role:hr"
+        ],
+        "write": [
+          "app",
+          "role:hr"
+        ]
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ],
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Notification key"
+        },
+        "day": {
+          "type": "date",
+          "required": true,
+          "label": "Sent on"
+        },
+        "person": {
+          "type": "person",
+          "label": "To",
+          "description": "The person it went to, or none for a team."
+        },
+        "team": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "To team",
+          "description": "The workspace team it went to."
+        },
+        "steps": {
+          "type": "json",
+          "required": true,
+          "label": "Steps",
+          "description": "The ids of the run steps it named."
+        }
+      }
+    },
     "documents": {
       "label": "Exit documents",
       "classification": "personal",
@@ -1261,9 +1311,11 @@
     },
     {
       "id": "R15",
-      "text": "People are reminded once from the template's lead days before a step's deadline and every few days while it is overdue; overdue steps leave reminders and the Monday digest after three months, legal steps never.",
+      "text": "People are reminded once from the template's lead days before a step's deadline and while it is overdue every few days the template names, never more than once a week (OPEN-237); overdue steps leave reminders and the Monday digest after three months, legal steps never. A day's reminders go as one message to each responsible person and each responsible team, naming all their steps; a message is taken back once each step it named is done, skipped or its run closed or cancelled, or a later message named it again.",
       "enforcedBy": [
-        "steps.remindedOn"
+        "steps.remindedOn",
+        "skipStep",
+        "closeRun"
       ]
     },
     {
@@ -1397,7 +1449,7 @@
     },
     {
       "id": "R30",
-      "text": "When HR Core reduces or erases a person, their runs, steps, uploads, copied values, exit documents and timers go for good; a closed or cancelled run expires first, which only the app may do (O20).",
+      "text": "When HR Core reduces or erases a person, their runs, steps, uploads, copied values, exit documents, timers and the reminders naming their steps go for good (O20, OPEN-263); a closed or cancelled run expires first, which only the app may do. What was filed in HR Core (certificates, signed documents) stays there with its own period.",
       "enforcedBy": [
         "runs.expire"
       ]
@@ -2261,6 +2313,17 @@
       "given": "a German exit with Leave giving 2 days granted, 0 taken and 32.5 paid in lieu",
       "when": "HR drafts the leave certificate and reads it, and the manager tries to read it",
       "then": "HR sees employer, person, year and Leave's figures; the manager gets nothing"
+    },
+    {
+      "id": "S66",
+      "rule": "R15",
+      "covers": [
+        "closeRun"
+      ],
+      "expect": "allowed",
+      "given": "two exits in five days, each with steps for one person",
+      "when": "the morning reminder runs twice on one day, HR closes the first run, and HR Core erases the second leaver",
+      "then": "the person gets one message naming both steps of the first run, nothing more that day; closing the run and erasing the leaver take their reminders back"
     }
   ],
   "answers": {},

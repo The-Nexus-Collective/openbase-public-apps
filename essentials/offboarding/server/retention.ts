@@ -1,6 +1,7 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { listAll, type Ctx } from './model'
+import { sweepReminders } from './reminders'
 import { stepsOf, type RunRec } from './runs'
 import { forgetMiss } from './start'
 
@@ -24,6 +25,8 @@ async function forgetRun(ctx: Ctx, run: RunRec): Promise<void> {
   }
   await ctx.db.collection('runs').delete(current.id)
   await ctx.db.collection('runs').purge(current.id)
+  // The reminders that named its steps are taken back and forgotten.
+  await sweepReminders(ctx, steps.map((s) => s.id))
 }
 
 /** Everything Offboarding keeps about one person, gone (O20): the apps keep no second personnel file. Answers how many runs went. */

@@ -53,6 +53,8 @@
   "notAllowed": "Only HR for onboarding sees the setup.",
   "reminderBefore": "{step} for {name} is due on {date}",
   "reminderOverdue": "{step} for {name} was due on {date}",
+  "reminderGroup_one": "Onboarding: {count} step needs you",
+  "reminderGroup_other": "Onboarding: {count} steps need you",
   "digestTitle": "Onboarding this week: due {due}, overdue {overdue}",
   "digestBody": "{lines}",
   "digestOverdue": "Overdue:",

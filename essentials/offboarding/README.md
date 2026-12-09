@@ -111,9 +111,13 @@ direction words (`shared/offboarding.ts`):
   mailbox an admin gave the app (Admin, Mail); everyone else named gets it as
   a notification in their language. HR is told when a mail could not go out.
 - **Reminders** (O14): every morning, once from the template's lead days
-  before a deadline and every few days while overdue; every Monday a digest
-  per responsible person. Overdue steps leave both after three months, legal
-  steps never.
+  before a deadline and every few days while overdue, never more than once a
+  week per step (OPEN-237). A day's reminders go as one message per
+  responsible person and per responsible team; the app notes each message
+  (`reminders`) and takes it back once each step it named is done, skipped or
+  its run closed or cancelled, or a later message named it again. Every
+  Monday a digest per responsible person. Overdue steps leave both after three
+  months, legal steps never.
 
 ## Before a dismissal is sent (OD18–OD20)
 
@@ -248,8 +252,8 @@ Poland, OP31), HR writes the text into the step.
 
 HR Offboarding keeps no second personnel file. When HR Core reduces a former
 person to the small record, or erases them (`employee@1` `reduced`, `erased`),
-their runs, steps, uploads, copied values, exit documents and timers are
-purged; a closed run expires first (an app-only transition of the engine).
+their runs, steps, uploads, copied values, exit documents, timers and the
+reminders naming their steps are purged (OPEN-263); a closed run expires first (an app-only transition of the engine).
 What the law asks to keep was filed in HR Core with its own period.
 
 ## Roles

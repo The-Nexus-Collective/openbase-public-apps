@@ -49,6 +49,8 @@
   "notAllowed": "Nur HR für das Offboarding sieht die Einrichtung.",
   "reminderBefore": "{step} für {name} ist am {date} fällig",
   "reminderOverdue": "{step} für {name} war am {date} fällig",
+  "reminderGroup_one": "Offboarding: {count} Schritt wartet auf dich",
+  "reminderGroup_other": "Offboarding: {count} Schritte warten auf dich",
   "digestTitle": "Offboarding diese Woche: fällig {due}, überfällig {overdue}",
   "digestBody": "{lines}",
   "digestOverdue": "Überfällig:",

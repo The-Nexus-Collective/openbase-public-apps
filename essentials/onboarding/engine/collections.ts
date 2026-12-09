@@ -190,5 +190,22 @@ export function engineCollections<R extends Record<string, AnyField>>(o: {
     },
   })
 
-  return { library, templates, groups, runs, steps, uploads, libraryFiles }
+  // The reminder messages the night sent, one per person or team and day, with the steps each named, so a message
+  // is taken back once its steps no longer need anyone (OPEN-237). Only the app and those who close runs touch them.
+  const reminders = defineCollection({
+    label: 'Reminders sent',
+    classification: 'personal',
+    writes: 'actions',
+    access: { read: [...new Set<Principal>(['app', ...o.access.close])], write: [...new Set<Principal>(['app', ...o.access.close])] },
+    unique: [['key']],
+    fields: {
+      key: f.string({ required: true, maxLength: 200, label: 'Notification key' }),
+      day: f.date({ required: true, label: 'Sent on' }),
+      person: f.person({ label: 'To', description: 'The person it went to, or none for a team.' }),
+      team: f.string({ maxLength: 80, label: 'To team', description: 'The workspace team it went to.' }),
+      steps: f.json({ required: true, label: 'Steps', description: 'The ids of the run steps it named.' }),
+    },
+  })
+
+  return { library, templates, groups, runs, steps, uploads, libraryFiles, reminders }
 }

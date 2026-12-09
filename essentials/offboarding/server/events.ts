@@ -3,6 +3,7 @@ import app from '../openbase.app'
 import { waitingFor, type Mail } from '../engine'
 import { listAll, type Ctx } from './model'
 import { finishMail } from './notices'
+import { sweepReminders } from './reminders'
 import { refreshRun, stepsOf, syncRun, toRunStep } from './runs'
 
 /** A moved exit or last working day, a new manager or a withdrawn exit reaches the open run (O8). */
@@ -46,5 +47,8 @@ export async function afterStep(ctx: Ctx, runId: string): Promise<void> {
 export const onStepChanged = defineTrigger(app, { on: { collection: 'steps', event: 'updated' }, as: 'app', description: 'Keeps the offboarding’s progress and sends mails that wait for other steps' }, async (event, ctx) => {
   if (event.kind !== 'record') return
   const step = await ctx.db.collection('steps').get(event.recordId)
-  if (step) await afterStep(ctx, step.run)
+  if (!step) return
+  await afterStep(ctx, step.run)
+  // A step done or skipped needs nobody any more: its reminders are taken back (OPEN-237).
+  if (step.state !== 'open') await sweepReminders(ctx, [step.id])
 })

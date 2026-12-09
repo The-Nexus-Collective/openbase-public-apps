@@ -25,6 +25,9 @@ import {
   pickTemplate,
   progress,
   reminderDue,
+  reminderKey,
+  remindersByRecipient,
+  staleReminders,
   leftAll,
   resolveResponsible,
   stepStatus,
@@ -285,6 +288,39 @@ describe('reminders and the digest (O14)', () => {
     expect(d.upcoming.map((s) => s.key)).toEqual(['a'])
     expect(d.overdue.map((s) => s.key)).toEqual(['f', 'b'])
     expect(digestFor([steps[1]!], '2027-01-04').overdue).toHaveLength(1)
+  })
+
+  it('a step is named at most once a week, whatever its template asks (OPEN-237)', () => {
+    expect(reminderDue(step, '2027-01-19', null, { lead: 1, every: 1 })).toBe('before')
+    expect(reminderDue(step, '2027-01-21', '2027-01-19', { lead: 1, every: 1 })).toBeNull()
+    expect(reminderDue(step, '2027-01-26', '2027-01-19', { lead: 1, every: 1 })).toBe('overdue')
+    expect(reminderDue(step, '2027-01-28', '2027-01-26', { lead: 1, every: 2 })).toBeNull()
+    expect(reminderDue(step, '2027-02-02', '2027-01-26', { lead: 1, every: 2 })).toBe('overdue')
+    expect(reminderDue({ ...step, legal: 'OD1' }, '2027-02-01', '2027-01-26', { lead: 7, every: 1 })).toBeNull()
+  })
+
+  it('a day’s reminders go as one message per person and per team, and a retried night has the same key (OPEN-237)', () => {
+    const a = { id: 'a', people: ['p', 'q'], teams: ['t'] }
+    const b = { id: 'b', people: ['p', 'p'], teams: [] }
+    const { people, teams } = remindersByRecipient([{ step: a, kind: 'before' }, { step: b, kind: 'overdue' }])
+    expect([...people.entries()].map(([k, v]) => [k, v.map((r) => r.step.id)])).toEqual([['p', ['a', 'b']], ['q', ['a']]])
+    expect([...teams.keys()]).toEqual(['t'])
+    expect(reminderKey('p', '2027-01-20', ['a', 'b'])).toBe(reminderKey('p', '2027-01-20', ['b', 'a']))
+    expect(reminderKey('p', '2027-01-20', ['a', 'b'])).not.toBe(reminderKey('p', '2027-01-20', ['a']))
+    expect(reminderKey('p', '2027-01-20', ['a'])).not.toBe(reminderKey('q', '2027-01-20', ['a']))
+  })
+
+  it('a reminder is taken back once each of its steps is closed or named again later to the same person or team (OPEN-237)', () => {
+    const sent = [
+      { key: 'p1', day: '2027-01-10', person: 'p', team: null, steps: ['a', 'b'] },
+      { key: 'p2', day: '2027-01-17', person: 'p', team: null, steps: ['a'] },
+      { key: 'q1', day: '2027-01-10', person: 'q', team: null, steps: ['b'] },
+      { key: 't1', day: '2027-01-10', person: null, team: 't', steps: ['c'] },
+    ]
+    const open = (closed: string[]) => (s: string) => !closed.includes(s)
+    expect(staleReminders(sent, open([])).map((r) => r.key)).toEqual([])
+    expect(staleReminders(sent, open(['b'])).map((r) => r.key).sort()).toEqual(['p1', 'q1'])
+    expect(staleReminders(sent, open(['a', 'b', 'c'])).map((r) => r.key).sort()).toEqual(['p1', 'p2', 'q1', 't1'])
   })
 })
 

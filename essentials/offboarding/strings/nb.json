@@ -49,6 +49,8 @@
   "notAllowed": "Bare HR for offboarding ser oppsettet.",
   "reminderBefore": "{step} for {name} har frist {date}",
   "reminderOverdue": "{step} for {name} hadde frist {date}",
+  "reminderGroup_one": "Offboarding: {count} steg venter på deg",
+  "reminderGroup_other": "Offboarding: {count} steg venter på deg",
   "digestTitle": "Offboarding denne uken: frist {due}, forfalt {overdue}",
   "digestBody": "{lines}",
   "digestOverdue": "Forfalt:",

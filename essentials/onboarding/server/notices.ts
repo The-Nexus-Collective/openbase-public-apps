@@ -1,6 +1,6 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { answerValues, digestFor, fillPlaceholders, reminderDue, resolveOne, textFor, type Mail, type Reminders, type Texts } from '../engine'
+import { answerValues, digestFor, fillPlaceholders, reminderDue, reminderKey, remindersByRecipient, resolveOne, textFor, type Mail, type Reminded, type Reminders, type Texts } from '../engine'
 import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
 import { followDetails } from './extras'
@@ -8,6 +8,7 @@ import { preparePayrollForms } from './payroll'
 import { syncStepEvents } from './step-events'
 import { guestAddressOf } from './guest-address'
 import { listAll, type Ctx } from './model'
+import { keepReminder, sweepReminders } from './reminders'
 import { again, countsChanged, hrPeople, openRunsWithSteps, peopleOf, refreshRun, toRunStep, type RunRec, type StepRec } from './runs'
 import { companyDay, runDay } from './zones'
 
@@ -129,54 +130,97 @@ export const mailTimer = defineTrigger(app, { on: { timer: true }, as: 'app', de
   await finishMail(ctx, step, run)
 })
 
+/** A notification's title and body in every platform language, from one function of the language. */
+function inLanguages(one: (lang: Lang) => { title: string; body?: string }) {
+  const cut = (x: { title: string; body?: string }) => ({ title: x.title.slice(0, 200), ...(x.body ? { body: x.body.slice(0, 4000) } : {}) })
+  return { ...cut(one('en')), translations: Object.fromEntries(LOCALES.filter((l) => l !== 'en').map((l) => [l, cut(one(l))])) }
+}
+
+type Item = { id: string; people: string[]; teams: string[]; name: Texts; due: string; run: RunRec }
+
+/** One line of a reminder: the step, whose it is and its deadline, as the reader's language writes it. */
+const reminderLine = (l: Lang, r: Reminded<Item>) =>
+  strings.for(l)(r.kind === 'before' ? 'reminderBefore' : 'reminderOverdue', { step: textFor(r.step.name, l), name: r.step.run.name ?? '', date: dayIn(r.step.due, l) })
+
+/** A day's reminder to one person or team: a single step by itself, several as one message listing them (OPEN-237). */
+function reminderText(items: Reminded<Item>[]) {
+  if (items.length === 1) return inLanguages((l) => ({ title: reminderLine(l, items[0]!) }))
+  return inLanguages((l) => ({ title: strings.for(l)('reminderGroup', { count: items.length }), body: items.map((r) => `- ${reminderLine(l, r)}`).join('\n') }))
+}
+
 /**
- * Every morning (O14): a reminder per open step that is due soon or overdue,
- * to the people responsible and their teams, in their language; the late
- * counts of open runs. Legal steps are reminded until they are done. Each run
- * counts on its person's day.
+ * Every morning (O14): the open steps due soon or overdue, at most once a week each, to the people responsible and
+ * their teams in their language, as one message per person and per team and day, never one per step (OPEN-237). A
+ * guest gets theirs by mail. The late counts of open runs follow. Legal steps are reminded until they are done. Each
+ * run counts on its person's day. Answers how many messages went out.
  */
 export async function remindAll(ctx: Ctx, night?: { run: RunRec; steps: StepRec[] }[]): Promise<number> {
-  let sent = 0
-  for (const { run, steps } of night ?? (await openRunsWithSteps(ctx))) {
+  const today = await companyDay(ctx)
+  const runs = night ?? (await openRunsWithSteps(ctx))
+  const due: Reminded<Item>[] = []
+  const days = new Map<string, string>()
+  for (const { run, steps } of runs) {
     const day = await runDay(ctx, run)
+    days.set(run.id, day)
     const reminders = (run.reminders ?? undefined) as Reminders | undefined
-    let reminded = false
     for (const step of steps) {
-      if (step.state !== 'open') continue
-      const s = toRunStep(step)
-      const kind = reminderDue(s, day, step.remindedOn ?? null, reminders)
-      if (!kind || !step.due) continue
-      const due = step.due
-      await ctx.notify({
-        ...((step.people ?? []).length ? { to: step.people ?? [] } : {}),
-        ...((step.teams ?? []).length ? { teams: step.teams ?? [] } : {}),
-        ...texts(kind === 'before' ? 'reminderBefore' : 'reminderOverdue', (l) => ({ step: textFor(step.name as Texts, l), name: run.name ?? '', date: dayIn(due, l) })),
-        key: `remind:${step.id}:${day}`,
-        group: `run:${run.id}`,
-        path: `/steps/${step.id}`,
-        record: { collection: 'steps', id: step.id },
+      if (step.state !== 'open' || !step.due) continue
+      const kind = reminderDue(toRunStep(step), day, step.remindedOn ?? null, reminders)
+      if (kind) due.push({ kind, step: { id: step.id, people: step.people ?? [], teams: step.teams ?? [], name: step.name as Texts, due: step.due, run } })
+    }
+  }
+  const { people, teams } = remindersByRecipient(due)
+  let sent = 0
+  for (const [person, items] of people) {
+    const guestRun = items.find((r) => r.step.run.guest && r.step.run.person === person)?.step.run
+    const key = reminderKey(person, today, items.map((r) => r.step.id))
+    if (guestRun) {
+      if (await mailGuestReminder(ctx, guestRun, items, key)) sent++
+      continue
+    }
+    await ctx.notify({ to: [person], ...reminderText(items), key, group: 'reminders', path: items.length === 1 ? `/steps/${items[0]!.step.id}` : '/tasks', record: { collection: 'steps', id: items[0]!.step.id } })
+    await keepReminder(ctx, { key, day: today, person, team: null, steps: items.map((r) => r.step.id) })
+    sent++
+  }
+  for (const [team, items] of teams) {
+    const key = reminderKey(`team:${team}`, today, items.map((r) => r.step.id))
+    await ctx.notify({ teams: [team], ...reminderText(items), key, group: 'reminders', path: items.length === 1 ? `/steps/${items[0]!.step.id}` : '/tasks', record: { collection: 'steps', id: items[0]!.step.id } })
+    await keepReminder(ctx, { key, day: today, person: null, team, steps: items.map((r) => r.step.id) })
+    sent++
+  }
+  const reminded = new Set(due.map((r) => r.step.id))
+  for (const { run, steps } of runs) {
+    const day = days.get(run.id)!
+    let changed = false
+    for (const step of steps) {
+      if (!reminded.has(step.id)) continue
+      await again(async () => {
+        const fresh = await ctx.db.collection('steps').get(step.id)
+        if (fresh) await ctx.db.collection('steps').update(fresh.id, { remindedOn: day }, { expectedVersion: fresh.version })
       })
-      if (run.guest && run.person && (step.people ?? []).includes(run.person)) await mailGuestReminder(ctx, run, step, kind, due, day)
-      await ctx.db.collection('steps').update(step.id, { remindedOn: day }, { expectedVersion: step.version })
-      reminded = true
-      sent++
+      changed = true
     }
     // Only a run whose counts moved (a step became late overnight) is written again.
-    if (reminded || countsChanged(run, steps, day)) await refreshRun(ctx, run.id)
+    if (changed || countsChanged(run, steps, day)) await refreshRun(ctx, run.id)
   }
+  await sweepReminders(ctx)
   return sent
 }
 
-/** A guest gets no notifications (ADR 0021): their reminder goes to the private email kept while they are a guest. */
-async function mailGuestReminder(ctx: Ctx, run: RunRec, step: StepRec, kind: 'before' | 'overdue', due: string, day: string): Promise<void> {
+/** A guest gets no notifications (ADR 0021): the day's reminders go as one mail to the private email kept while they are a guest. */
+async function mailGuestReminder(ctx: Ctx, run: RunRec, items: Reminded<Item>[], key: string): Promise<boolean> {
   const { address, lang } = await personAddress(ctx, run, {})
-  if (!address) return
-  const t = strings.for(lang as Lang)
-  const subject = t(kind === 'before' ? 'reminderBefore' : 'reminderOverdue', { step: textFor(step.name as Texts, lang), name: run.name ?? '', date: dayIn(due, lang) }).slice(0, 300)
+  if (!address) return false
+  const l = (LOCALES as readonly string[]).includes(lang) ? (lang as Lang) : 'en'
+  const t = strings.for(l)
+  const subject = (items.length === 1 ? reminderLine(l, items[0]!) : t('reminderGroup', { count: items.length })).slice(0, 300)
+  const lines = items.length === 1 ? '' : `${items.map((r) => `- ${reminderLine(l, r)}`).join('\n')}\n\n`
   try {
-    await ctx.mail.send({ to: [address], subject, text: t('reminderMailBody'), idempotencyKey: `remind:${step.id}:${day}` })
+    await ctx.mail.send({ to: [address], subject, text: `${lines}${t('reminderMailBody')}`, idempotencyKey: key })
+    return true
   } catch {
     // No shared mailbox: the guest misses this reminder, as members miss mails then; HR hears of it from the mail steps.
+    return false
   }
 }
 

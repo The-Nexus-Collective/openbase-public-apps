@@ -22,6 +22,7 @@ import {
 import { employmentOf, exitOf, leaversAmong, type Exit } from './hr'
 import { forbidden, isHr, isPerson, listAll, notFound, type Ctx, type Rec } from './model'
 import { notifyHr } from './notices'
+import { sweepReminders } from './reminders'
 import { hrPeople } from './scopes'
 import { loadSetup } from './setup'
 import { offboardingPackFor } from '../rules/registry'
@@ -190,11 +191,14 @@ export async function again<T>(work: () => Promise<T>): Promise<T> {
  * at that moment. Answers null when the run is no longer open.
  */
 export async function endRun(ctx: Ctx, runId: string, to: 'close' | 'cancel', data: { closedAt: string; closedBy: string | null; reason: string | null }): Promise<RunRec | null> {
-  return again(async () => {
+  const ended = await again(async () => {
     const fresh = await ctx.db.collection('runs').get(runId)
     if (!fresh || fresh.state !== 'open') return null
     return ctx.db.collection('runs').transition(fresh.id, to, { expectedVersion: fresh.version, data })
   })
+  // The run's reminders end with it (OPEN-237); should taking them back fail, the night's sweep does it.
+  if (ended) await sweepReminders(ctx, (await stepsOf(ctx, runId)).map((s) => s.id)).catch(() => 0)
+  return ended
 }
 
 /**

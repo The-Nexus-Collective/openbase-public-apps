@@ -4,6 +4,7 @@ import { waitingFor, type Mail } from '../engine'
 import { cancelRepeats, scheduleRepeat } from './added'
 import { followDetails } from './extras'
 import { followPayrollPerson, preparePayrollForm } from './payroll'
+import { sweepReminders } from './reminders'
 import { syncStepEvent } from './step-events'
 import { listAll, type Ctx } from './model'
 import { finishMail } from './notices'
@@ -68,6 +69,8 @@ export const onStepChanged = defineTrigger(app, { on: { collection: 'steps', eve
   if (!fresh) return
   await syncStepEvent(ctx, fresh)
   await followPayrollPerson(ctx, fresh)
+  // A step done or skipped needs nobody any more: its reminders are taken back (OPEN-237).
+  if (fresh.state !== 'open') await sweepReminders(ctx, [fresh.id])
 })
 
 /** A step joined a run: other apps hear it is assigned (O21); written as the app, whoever added the step. */

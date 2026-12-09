@@ -130,7 +130,8 @@ describe('runs (O7, O8, O9, O19)', () => {
     const { run } = await leaving({ exit: day(5) })
     await hr.triggers.fire('daily')
     await settle()
-    expect((await titles('manager')).some((t) => t.includes('Leaver0 Person'))).toBe(true)
+    // The manager's steps of the day come as one message: the leaver is named in it (OPEN-237).
+    expect((await as('manager').notifications.list({ limit: 100 })).items.some((n) => `${n.title}\n${n.body ?? ''}`.includes('Leaver0 Person'))).toBe(true)
     await hr.triggers.fire('digest')
     await settle()
     expect((await titles('manager')).some((t) => /Offboarding/.test(t))).toBe(true)

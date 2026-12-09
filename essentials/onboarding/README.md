@@ -126,9 +126,13 @@ its mails.
   is told when there is none. Everyone else named gets the mail as a
   notification in their language: the app never learns members' addresses.
 - **Reminders** (O14): every morning, once from the template's lead days
-  before a deadline (7 by default) and every few days while overdue (7);
-  every Monday a digest per responsible person. Overdue steps leave both
-  after three months, legal steps never.
+  before a deadline (7 by default) and every few days while overdue (7),
+  never more than once a week per step (OPEN-237). A day's reminders go as
+  one message per responsible person and per responsible team, a guest's as
+  one mail; the app notes each message (`reminders`) and takes it back once
+  each step it named is done, skipped or its run ended, or a later message
+  named it again. Every Monday a digest per responsible person. Overdue steps
+  leave both after three months, legal steps never.
 
 ## Country rule packs (O10)
 
@@ -313,8 +317,10 @@ A welcome is a library step of kind `welcome`: a mail with sections.
 HR Onboarding keeps no second personnel file. When HR Core reduces a former
 person after the retention period (`employee@1` `reduced`) or erases a person
 (`erased`, also a hire entered by mistake), HR Onboarding purges everything it
-keeps for them: runs, steps with their uploads and copied values, and the
-guest's address. A closed or cancelled run is final, so the app first moves
+keeps for them: runs, steps with their uploads and copied values, the
+guest's address, the payroll forms with what the person entered, the step
+timers and the reminders naming their steps (OPEN-263). What was handed on
+(a payroll proposal in HR Payroll data) is that app's, with its own period. A closed or cancelled run is final, so the app first moves
 it to `expired` (a transition only the app may run), then deletes and purges
 it. Documents the law asks to keep were filed in HR Core with their own
 period (O11).

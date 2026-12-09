@@ -128,9 +128,9 @@ describe('runs (O7, O8, O9)', () => {
     const { run } = await hired({ start: day(5) })
     await hr.triggers.fire('daily')
     await settle()
-    const notes = await as('manager').notifications.list()
-    const titles = notes.items.map((n) => (n as { title: string }).title)
-    expect(titles.some((t) => t.includes('New0 Hire'))).toBe(true)
+    // The manager's steps of the day come as one message: the new hire is named in it (OPEN-237).
+    const notes = await as('manager').notifications.list({ limit: 100 })
+    expect(notes.items.some((n) => `${n.title}\n${n.body ?? ''}`.includes('New0 Hire'))).toBe(true)
     await hr.triggers.fire('digest')
     await settle()
     const after = await as('manager').notifications.list()

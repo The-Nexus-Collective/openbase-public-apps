@@ -11,13 +11,20 @@ export function droppedOut(step: Pick<RunStep, 'due' | 'legal'>, today: Day): bo
 }
 
 /**
+ * A step is named in a reminder at most once a week, whatever its template says (OPEN-237): a template's shorter
+ * `every` counts as a week.
+ */
+export const REMINDER_WEEK = 7
+
+/**
  * The reminder to send on `today` for an open step (O14), if any:
  * - `before`: once, from `lead` days before the deadline until the deadline;
- * - `overdue`: the day after the deadline, then every `every` days.
- * `lastSent` is the day the last reminder went out for this step.
+ * - `overdue`: the day after the deadline, then every `every` days, never sooner than a week.
+ * `lastSent` is the day the last reminder went out for this step; no reminder follows within a week of it.
  */
 export function reminderDue(step: Pick<RunStep, 'state' | 'due' | 'legal'>, today: Day, lastSent: Day | null, reminders: Reminders = DEFAULT_REMINDERS): 'before' | 'overdue' | null {
   if (step.state !== 'open' || !step.due) return null
+  if (lastSent && daysBetween(lastSent, today) < REMINDER_WEEK) return null
   const { due } = step
   if (today <= due) {
     const from = addDays(due, -Math.max(0, reminders.lead))
@@ -25,7 +32,59 @@ export function reminderDue(step: Pick<RunStep, 'state' | 'due' | 'legal'>, toda
   }
   if (droppedOut(step, today)) return null
   if (!lastSent || lastSent <= due) return 'overdue'
-  return daysBetween(lastSent, today) >= Math.max(1, reminders.every) ? 'overdue' : null
+  return daysBetween(lastSent, today) >= Math.max(REMINDER_WEEK, reminders.every) ? 'overdue' : null
+}
+
+/** A step a reminder names today, and which reminder it is. */
+export type Reminded<S> = { step: S; kind: 'before' | 'overdue' }
+
+/**
+ * The day's reminders grouped by whom they go to (OPEN-237): each responsible person and each responsible team gets
+ * one message naming all its steps, never one per step. A person also in a responsible team hears it through both.
+ */
+export function remindersByRecipient<S extends { people?: readonly string[] | null; teams?: readonly string[] | null }>(due: readonly Reminded<S>[]): { people: Map<string, Reminded<S>[]>; teams: Map<string, Reminded<S>[]> } {
+  const people = new Map<string, Reminded<S>[]>()
+  const teams = new Map<string, Reminded<S>[]>()
+  for (const r of due) {
+    for (const p of new Set(r.step.people ?? [])) people.set(p, [...(people.get(p) ?? []), r])
+    for (const t of new Set(r.step.teams ?? [])) teams.set(t, [...(teams.get(t) ?? []), r])
+  }
+  return { people, teams }
+}
+
+/**
+ * The notification key of a day's reminder to one person or team (`to`): the same steps on the same day give the
+ * same key, so a night that runs again sends nothing twice, while steps that became due later that day still go out.
+ */
+export function reminderKey(to: string, day: Day, steps: readonly string[]): string {
+  let h = 0x811c9dc5
+  for (const c of [...steps].sort().join(',')) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0
+  return `remind:${to}:${day}:${h.toString(36)}`
+}
+
+/** A reminder message as it was sent: whom it went to and the steps it named. */
+export type SentReminder = { key: string; day: Day; person: string | null; team: string | null; steps: readonly string[] }
+
+/**
+ * The reminder messages that no longer matter (OPEN-237): every step they named is no longer open (done, skipped,
+ * its run closed or cancelled, or gone), or was named again in a later message to the same person or team. The
+ * inbox keeps at most the latest reminder of each open step.
+ */
+export function staleReminders(sent: readonly SentReminder[], stillOpen: (step: string) => boolean): SentReminder[] {
+  const to = (r: SentReminder) => (r.person ? `p:${r.person}` : `t:${r.team ?? ''}`)
+  const byRecipient = new Map<string, SentReminder[]>()
+  for (const r of sent) byRecipient.set(to(r), [...(byRecipient.get(to(r)) ?? []), r])
+  const stale: SentReminder[] = []
+  for (const list of byRecipient.values()) {
+    const ordered = [...list].sort((a, b) => a.day.localeCompare(b.day))
+    const later = new Set<string>()
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const r = ordered[i]!
+      if (r.steps.every((s) => !stillOpen(s) || later.has(s))) stale.push(r)
+      for (const s of r.steps) later.add(s)
+    }
+  }
+  return stale
 }
 
 export type Digest<S> = { upcoming: S[]; overdue: S[] }

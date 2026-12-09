@@ -639,6 +639,56 @@
         }
       }
     },
+    "reminders": {
+      "label": "Reminders sent",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "app",
+          "role:hr"
+        ],
+        "write": [
+          "app",
+          "role:hr"
+        ]
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ],
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Notification key"
+        },
+        "day": {
+          "type": "date",
+          "required": true,
+          "label": "Sent on"
+        },
+        "person": {
+          "type": "person",
+          "label": "To",
+          "description": "The person it went to, or none for a team."
+        },
+        "team": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "To team",
+          "description": "The workspace team it went to."
+        },
+        "steps": {
+          "type": "json",
+          "required": true,
+          "label": "Steps",
+          "description": "The ids of the run steps it named."
+        }
+      }
+    },
     "guestAddresses": {
       "label": "Guest addresses",
       "classification": "personal",
@@ -1419,9 +1469,11 @@
     },
     {
       "id": "R15",
-      "text": "People are reminded once from the template's lead days before a step's deadline and every few days while it is overdue; overdue steps leave reminders and the Monday digest after three months, legal steps never.",
+      "text": "People are reminded once from the template's lead days before a step's deadline and while it is overdue every few days the template names, never more than once a week (OPEN-237); overdue steps leave reminders and the Monday digest after three months, legal steps never. A day's reminders go as one message to each responsible person and each responsible team, naming all their steps; a message is taken back once each step it named is done, skipped or its run closed or cancelled, or a later message named it again.",
       "enforcedBy": [
-        "steps.remindedOn"
+        "steps.remindedOn",
+        "skipStep",
+        "closeRun"
       ]
     },
     {
@@ -1537,7 +1589,7 @@
     },
     {
       "id": "R29",
-      "text": "Onboarding keeps nothing about a person past HR Core's retention (O20): when HR Core reduces or erases the person, their runs, steps, uploads, copied values and guest address go for good; a closed run first expires, which only the app can do.",
+      "text": "Onboarding keeps nothing about a person past HR Core's retention (O20): when HR Core reduces or erases the person, their runs, steps, uploads, copied values, guest address, payroll forms with what they entered, step timers and the reminders naming their steps go for good (OPEN-263); a closed run first expires, which only the app can do. What was handed on (a payroll proposal, a filed document) is kept by the app that took it, with its own period.",
       "enforcedBy": [
         "runs.expire"
       ]
@@ -2810,6 +2862,29 @@
       "given": "the same step",
       "when": "a colleague and the new hire's manager read the payroll record or the step's form",
       "then": "they get nothing of it"
+    },
+    {
+      "id": "S94",
+      "rule": "R15",
+      "covers": [
+        "skipStep",
+        "completeStep"
+      ],
+      "expect": "allowed",
+      "given": "a new hire starting in three days, with two steps for one person due around the start",
+      "when": "the morning reminder runs twice on one day, the person completes one step, HR skips the other, and later another run with a step for that person is cancelled",
+      "then": "the person gets one message naming both steps, nothing more that day; it stays while one step is open and is taken back once both are finished; the cancelled run's reminder is taken back too"
+    },
+    {
+      "id": "S95",
+      "rule": "R29",
+      "covers": [
+        "runs.expire"
+      ],
+      "expect": "allowed",
+      "given": "a new hire whose run has a payroll step and was reminded",
+      "when": "HR Core erases the person",
+      "then": "the run, its steps, the payroll form and the reminders naming the steps are gone, deleted records included"
     }
   ],
   "answers": {},
