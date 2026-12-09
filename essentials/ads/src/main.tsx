@@ -972,21 +972,23 @@ function NetworksPage() {
                     <Properties>
                       {supported ? (
                         <>
-                          <Property label="Connected account">
-                            {n.connectorAccountLabel
-                              ? `${n.connectorAccountLabel} (${n.connectorScope === 'workspace' ? 'workspace' : 'personal'})`
-                              : 'None chosen'}
-                          </Property>
-                          <Property label="Ad account">{n.adAccountId ? n.adAccountName ?? n.adAccountId : 'None chosen'}</Property>
-                          <Property label="Won deals go to">
-                            {n.conversionTargetId ? n.conversionTargetName ?? n.conversionTargetId : 'Nothing chosen, won deals stay in Ads'}
-                          </Property>
-                          {n.lastPerformanceSyncAt ? (
-                            <Property label="Last daily report">{new Date(n.lastPerformanceSyncAt).toLocaleString()}</Property>
-                          ) : null}
+                          <Property
+                            label="Connected account"
+                            value={
+                              n.connectorAccountLabel
+                                ? `${n.connectorAccountLabel} (${n.connectorScope === 'workspace' ? 'workspace' : 'personal'})`
+                                : 'None chosen'
+                            }
+                          />
+                          <Property label="Ad account" value={n.adAccountId ? n.adAccountName ?? n.adAccountId : 'None chosen'} />
+                          <Property
+                            label="Won deals go to"
+                            value={n.conversionTargetId ? n.conversionTargetName ?? n.conversionTargetId : 'Nothing chosen, won deals stay in Ads'}
+                          />
+                          {n.lastPerformanceSyncAt ? <Property label="Last daily report" type="datetime" value={n.lastPerformanceSyncAt} /> : null}
                         </>
                       ) : (
-                        <Property label="Sent to the network">Nothing: {unsupportedReason(net)}</Property>
+                        <Property label="Sent to the network" value={`Nothing: ${unsupportedReason(net)}`} />
                       )}
                     </Properties>
                     {n.lastPerformanceSyncError ? (

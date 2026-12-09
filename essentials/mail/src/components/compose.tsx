@@ -391,9 +391,7 @@ function ComposeDialog({ request, accounts, outbox, i18n }: { request: ComposeRe
             <Button variant="primary" icon="send" onPress={() => void send()} disabled={stored.loading}>
               {t('send')}
             </Button>
-            <UploadButton variant="ghost" size="sm" icon="paperclip" collection="files" field="file" multiple onUpload={(added) => change(setFiles)([...files, ...added])}>
-              {t('attach')}
-            </UploadButton>
+            <UploadButton variant="ghost" size="sm" icon="paperclip" label={t('attach')} collection="files" field="file" multiple onUpload={(added) => change(setFiles)([...files, ...added])} />
             {savedAt ? <Text size="xs" tone="muted">{t('draftSaved')}</Text> : save.loading ? <Text size="xs" tone="muted">{t('saving')}</Text> : null}
           </Stack>
           <Button variant="ghost" size="sm" icon="trash" label={t('discardDraft')} onPress={() => void drop()} />

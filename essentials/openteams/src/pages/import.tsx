@@ -226,14 +226,20 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
           <Section title={t('importPeople')} description={unmatched ? t('importUnmatched', { count: unmatched }) : t('importAllMatched')}>
             <List>
               {humans.map((p) => (
-                <ListItem key={p.key} title={p.name} subtitle={wrote(p)} {...(p.person ? { person: p.person } : { avatar: { name: p.name } })}>
-                  <Stack direction="horizontal" gap="sm">
-                    <PersonSelect app={app} value={p.person} placeholder={t('importNoAccount')} disabled={running} onChange={(person) => void choose(p.key, person)} />
-                    {!p.person && p.messages ? (
-                      <Select options={decisionOptions} value={p.decision ?? ''} placeholder={t('importDecide')} disabled={running} onChange={(decision) => void decideFor(p.key, decision)} />
-                    ) : null}
-                  </Stack>
-                </ListItem>
+                <ListItem
+                  key={p.key}
+                  title={p.name}
+                  subtitle={wrote(p)}
+                  {...(p.person ? { person: p.person } : { avatar: { name: p.name } })}
+                  actions={
+                    <Stack direction="horizontal" gap="sm">
+                      <PersonSelect app={app} value={p.person} placeholder={t('importNoAccount')} disabled={running} onChange={(person) => void choose(p.key, person)} />
+                      {!p.person && p.messages ? (
+                        <Select options={decisionOptions} value={p.decision ?? ''} placeholder={t('importDecide')} disabled={running} onChange={(decision) => void decideFor(p.key, decision)} />
+                      ) : null}
+                    </Stack>
+                  }
+                />
               ))}
             </List>
           </Section>
@@ -272,9 +278,13 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
           <Section title={t('importKeptTitle')} description={t('importKeptText')}>
             <List>
               {kept.map((p) => (
-                <ListItem key={p.key} title={p.name} subtitle={wrote(p)} avatar={{ name: p.name }}>
-                  <PersonSelect app={app} value={null} placeholder={t('importAssign')} disabled={assign.loading} onChange={(person) => void assignTo(p.key, person)} />
-                </ListItem>
+                <ListItem
+                  key={p.key}
+                  title={p.name}
+                  subtitle={wrote(p)}
+                  avatar={{ name: p.name }}
+                  actions={<PersonSelect app={app} value={null} placeholder={t('importAssign')} disabled={assign.loading} onChange={(person) => void assignTo(p.key, person)} />}
+                />
               ))}
             </List>
           </Section>

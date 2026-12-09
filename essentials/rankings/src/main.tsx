@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import {
-  Badge,
   Button,
   Card,
   Chart,
@@ -271,10 +270,10 @@ function AuditorPage() {
                 <Card key={a.id}>
                   <Stack>
                     <Properties>
-                      <Property label="URL">{a.url}</Property>
-                      <Property label="SEO Score"><Badge tone={a.seoScore >= 75 ? 'success' : 'warning'}>{`${a.seoScore}/100`}</Badge></Property>
-                      <Property label="GEO / AI Score"><Badge tone={a.geoScore >= 75 ? 'success' : 'warning'}>{`${a.geoScore}/100`}</Badge></Property>
-                      <Property label="Word count">{String(a.wordCount ?? 0)}</Property>
+                      <Property label="URL" type="url" value={a.url} />
+                      <Property label="SEO Score" type="badge" value={`${a.seoScore}/100`} tones={{ [`${a.seoScore}/100`]: a.seoScore >= 75 ? 'success' : 'warning' }} />
+                      <Property label="GEO / AI Score" type="badge" value={`${a.geoScore}/100`} tones={{ [`${a.geoScore}/100`]: a.geoScore >= 75 ? 'success' : 'warning' }} />
+                      <Property label="Word count" type="number" value={String(a.wordCount ?? 0)} />
                     </Properties>
                     <Text size="sm">{a.recommendations}</Text>
                   </Stack>

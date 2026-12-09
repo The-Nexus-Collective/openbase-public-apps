@@ -404,9 +404,9 @@ function SettingsPage() {
         {cfg ? (
           <Card>
             <Properties>
-              <Property label="Referral Base URL">{cfg.referralBaseUrl}</Property>
-              <Property label="Default Commission">{`${cfg.defaultCommissionBps / 100}%`}</Property>
-              <Property label="Referral Webhook">{cfg.referralHookUrl ?? '—'}</Property>
+              <Property label="Referral Base URL" type="url" value={cfg.referralBaseUrl} />
+              <Property label="Default Commission" value={`${cfg.defaultCommissionBps / 100}%`} />
+              <Property label="Referral Webhook" value={cfg.referralHookUrl ?? '—'} />
             </Properties>
           </Card>
         ) : null}

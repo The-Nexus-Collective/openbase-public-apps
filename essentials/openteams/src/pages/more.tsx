@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAction, useClient, useCollection, useMe, useReadAction, useSearch } from '@openbase/app-sdk/react'
-import { snippetMarkdown, type AppNotification } from '@openbase/app-sdk'
-import { Button, Card, Dialog, EmptyState, Filter, FilterBar, Form, Grid, Icon, List, ListItem, notify, Page, PeopleField, Progress, RichText, Section, Stack, Switch, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import type { AppNotification } from '@openbase/app-sdk'
+import { Button, Card, Dialog, EmptyState, Filter, FilterBar, Form, Grid, Icon, List, ListItem, notify, Page, PeopleField, Progress, Section, Stack, Switch, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { type BrowseRow, type ChannelRow, type MessageRecord, plainText, type Sidebar } from '../../shared/teams'
 import { useT } from '../i18n'
@@ -291,7 +291,7 @@ export function SearchPage() {
 function WordHits({ query, where }: { query: string; where: Record<string, string | boolean> | null }) {
   const { t } = useT()
   const search = useSearch(app, 'messages', { query, order: 'relevance', limit: 30, ...(where ? { where } : {}) })
-  const hits = search.hits.map((h) => ({ m: h.record as unknown as MessageRecord, snippet: h.snippets[0] ? snippetMarkdown(h.snippets[0]) : '' }))
+  const hits = search.hits.map((h) => ({ m: h.record as unknown as MessageRecord, snippet: h.snippets[0] ? plainText(h.snippets[0].text, 200) : '' }))
   return (
     <>
       {!search.loading && search.hits.length > 0 && <Text tone="muted">{t('hits', { n: search.total })}</Text>}
@@ -326,10 +326,9 @@ function Hits({ loading, hits }: { loading: boolean; hits: Hit[] }) {
             {...(m.bot ? { icon: 'grid' } : { person: m.author })}
             title={c ? title(c, t, { hash: true }) : '…'}
             meta={new Date(m.createdAt).toLocaleDateString()}
+            preview={snippet}
             onPress={() => navigate(m.parent ? `/t/${m.parent}/m/${m.id}` : `/c/${m.channel}/m/${m.id}`)}
-          >
-            {snippet && <RichText value={snippet} />}
-          </ListItem>
+          />
         )
       })}
     </List>
