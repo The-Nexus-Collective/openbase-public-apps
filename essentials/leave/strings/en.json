@@ -332,6 +332,7 @@
   "drawOrder_contractual": "Contractual days first (the contract says so)",
   "notifyNoCountry": "{name}: HR Leave cannot read the legal entity’s country from HR Core, so it counts no leave for them. In HR Core, give the legal entity a country and name HR Leave among the apps that read people.",
   "rule_core-L11-payout": "Paid out at the end of the employment",
+  "rule_core-L11-after-exit": "No leave after the end of the employment",
   "rule_core-L8-sick-during-leave": "Sick from {from} to {to} during approved leave: mark the sick note received to give the leave days back",
   "approvalTitle_cancellation": "{type}: cancellation",
   "approvalLine_days": "Days",

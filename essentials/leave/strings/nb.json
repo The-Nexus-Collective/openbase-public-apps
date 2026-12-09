@@ -332,6 +332,7 @@
   "drawOrder_contractual": "Avtalte dager først (avtalen sier det)",
   "notifyNoCountry": "{name}: HR Fravær kan ikke lese landet til den juridiske enheten fra HR Core, og teller derfor ingen ferie for personen. Gi den juridiske enheten et land i HR Core, og legg til HR Fravær blant appene som leser personer.",
   "rule_core-L11-payout": "Utbetalt ved slutt på arbeidsforholdet",
+  "rule_core-L11-after-exit": "Ingen ferie etter at arbeidsforholdet er slutt",
   "rule_core-L8-sick-during-leave": "Syk fra {from} til {to} under godkjent ferie: merk sykmeldingen som mottatt for å gi feriedagene tilbake",
   "approvalTitle_cancellation": "{type}: kansellering",
   "approvalLine_days": "Dager",

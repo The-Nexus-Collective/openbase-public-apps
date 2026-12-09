@@ -11,7 +11,7 @@ import { attempt, formatDate, formatNumber, useAccess, useT, useZones } from '..
 import { RequestDialog, type Account } from './mine'
 
 type Row = { personnelNumber: string; person: string; category: string; type: string; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
-type BalanceRow = { personnelNumber: string; person: string; year: number; part: string; granted: number; taken: number; left: number; expiresOn: string; unit: string }
+type BalanceRow = { personnelNumber: string; person: string; year: number; part: string; granted: number; taken: number; expired: number; left: number; expiresOn: string; unit: string }
 
 /** Semicolons and a byte order mark, so spreadsheet programs in every language open the file with its columns. */
 function csv(rows: (string | number)[][]): string {
@@ -55,8 +55,8 @@ function Export() {
     const people = await client.people({ ids: [...new Set(rows.map((r) => r.person))] })
     const nameOf = new Map<string, string>(people.map((p: { id: string; name: string }) => [p.id, p.name]))
     const text = csv([
-      [t('personnelNumber'), t('person'), t('year'), t('part'), t('granted'), t('taken'), t('left'), t('expires'), t('unit_days')],
-      ...rows.map((r) => [r.personnelNumber, nameOf.get(r.person) ?? '', r.year, t(`part_${r.part}` as Key), formatNumber(r.granted, locale), formatNumber(r.taken, locale), formatNumber(r.left, locale), formatDate(r.expiresOn, locale), t(r.unit === 'hours' ? 'unit_hours' : 'unit_days')]),
+      [t('personnelNumber'), t('person'), t('year'), t('part'), t('granted'), t('taken'), t('kind_expiry'), t('left'), t('expires'), t('unit_days')],
+      ...rows.map((r) => [r.personnelNumber, nameOf.get(r.person) ?? '', r.year, t(`part_${r.part}` as Key), formatNumber(r.granted, locale), formatNumber(r.taken, locale), formatNumber(r.expired ?? 0, locale), formatNumber(r.left, locale), formatDate(r.expiresOn, locale), t(r.unit === 'hours' ? 'unit_hours' : 'unit_days')]),
     ])
     const target = await saveFileDialog({ name: `leave-balances-${localDay(company)}.csv` })
     if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
@@ -202,11 +202,12 @@ function PersonAccount() {
               { key: 'part', label: t('part') },
               { key: 'granted', label: t('granted'), align: 'end' },
               { key: 'taken', label: t('taken'), align: 'end' },
+              ...(data.lines.some((l) => (l.expired ?? 0) > 0) ? [{ key: 'expired', label: t('kind_expiry'), align: 'end' as const }] : []),
               ...(data.lines.some((l) => (l.paidOut ?? 0) > 0) ? [{ key: 'paidOut', label: t('kind_payout'), align: 'end' as const }] : []),
               { key: 'left', label: t('left'), align: 'end' },
               { key: 'expires', label: t('expires') },
             ]}
-            rows={data.lines.map((l) => ({ id: `${l.year}:${l.part}`, year: String(l.year), part: t(`part_${l.part}` as Key), granted: formatNumber(l.granted, locale), taken: formatNumber(l.taken, locale), paidOut: formatNumber(l.paidOut ?? 0, locale), left: `${formatNumber(l.left, locale)} ${unit}`, expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never') }))}
+            rows={data.lines.map((l) => ({ id: `${l.year}:${l.part}`, year: String(l.year), part: t(`part_${l.part}` as Key), granted: formatNumber(l.granted, locale), taken: formatNumber(l.taken, locale), expired: formatNumber(l.expired ?? 0, locale), paidOut: formatNumber(l.paidOut ?? 0, locale), left: `${formatNumber(l.left, locale)} ${unit}`, expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never') }))}
           />
           <Stack direction="horizontal" gap="sm" wrap>
             <Button variant="secondary" icon="edit" onPress={() => setAdjusting(true)}>

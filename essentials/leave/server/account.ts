@@ -221,6 +221,20 @@ export function fullStatutoryYear(state: Pick<AccountState, 'pack' | 'facts' | '
   return round(state.pack.entitlement({ facts, year, bookings: [] }).reduce((s, x) => s + x.amount, 0), 4)
 }
 
+const AFTER_EXIT = 'core.L11.after-exit'
+
+/**
+ * Nothing is owed for a leave year that begins after the employment's last day (OPEN-260). A grant posted ahead
+ * for the next year, before the exit was known, is taken back by a grant entry of the opposite amount, with the rule
+ * that says why; the journal keeps both. An exit taken back grants the year again.
+ */
+function afterExit(state: AccountState): Entry[] {
+  if (!state.facts.exit) return []
+  const last = leaveYearOf(state.facts.exit, state.yearStart)
+  const years = [...new Set(state.posted.filter((e) => e.kind === 'grant' && e.year > last).map((e) => e.year))]
+  return years.flatMap((year) => grantEntries({ year, grants: [], contractual: 0, company: 0, posted: state.posted }).map((e) => ({ ...e, rule: AFTER_EXIT, keys: [] })))
+}
+
 export type Plan = {
   grants: Entry[]
   bookings: Entry[]
@@ -249,6 +263,7 @@ export function planAccount(state: AccountState, opts: { reserve?: boolean } = {
     const { contractual, company } = companyTargets({ facts: state.facts, year, yearStart: state.yearStart, unit: state.unit, fullYear: (w) => fullStatutoryYear(state, year, w), policy: policyIn(state, year) })
     grants.push(...grantEntries({ year, grants: g, contractual, company, posted: state.posted }))
   }
+  grants.push(...afterExit(state))
   grants.push(...carryCaps(state, grants))
   // A declared reduction (L17, PQ7) is posted once, as the app; HR declared it, the date is on its record.
   const reduced = new Set(state.posted.filter((e) => e.kind === 'reduction').map((e) => e.rule))
@@ -440,8 +455,11 @@ function entriesOf(state: AccountState, employment: Employment, person: string):
   return [...reversals, ...entries]
 }
 
-/** One year and part of the account as the person sees it; `paidOut` is what was paid in lieu at the exit, not taken. */
-export type Line = { year: number; part: Part; granted: number; taken: number; paidOut: number; left: number; expiresOn: Day | null }
+/**
+ * One year and part of the account as the person sees it. `taken` is what absences and HR took; `expired` what
+ * lapsed at its expiry or beyond the carry-over cap (OPEN-262); `paidOut` what was paid in lieu at the exit.
+ */
+export type Line = { year: number; part: Part; granted: number; taken: number; expired: number; paidOut: number; left: number; expiresOn: Day | null }
 
 /**
  * What the app posts toward a target, as differences, nets per target before it shows: a grant per kind and day
@@ -472,14 +490,18 @@ function linesOf(entries: readonly Entry[], expiry: (year: number, part: Part) =
   const lines = new Map<string, Line>()
   for (const e of netted(entries)) {
     const k = `${e.year}:${e.part}`
-    const l = lines.get(k) ?? { year: e.year, part: e.part, granted: 0, taken: 0, paidOut: 0, left: 0, expiresOn: expiry(e.year, e.part) }
+    const l = lines.get(k) ?? { year: e.year, part: e.part, granted: 0, taken: 0, expired: 0, paidOut: 0, left: 0, expiresOn: expiry(e.year, e.part) }
     if (e.kind === 'payout') l.paidOut = round(l.paidOut - e.amount, 4)
+    else if (e.kind === 'expiry') l.expired = round(l.expired - e.amount, 4)
     else if (e.amount >= 0) l.granted = round(l.granted + e.amount, 4)
     else l.taken = round(l.taken - e.amount, 4)
-    l.left = round(l.granted - l.taken - l.paidOut, 4)
+    l.left = round(l.granted - l.taken - l.expired - l.paidOut, 4)
     lines.set(k, l)
   }
-  return [...lines.values()].sort((a, b) => a.year - b.year || a.part.localeCompare(b.part))
+  // A year whose grants were all taken back (after an exit, OPEN-260) holds nothing and is not shown.
+  return [...lines.values()]
+    .filter((l) => [l.granted, l.taken, l.expired, l.paidOut].some((n) => Math.abs(n) > 1e-6))
+    .sort((a, b) => a.year - b.year || a.part.localeCompare(b.part))
 }
 
 /** The account as it stands with everything the rules give today, and what open requests hold. */

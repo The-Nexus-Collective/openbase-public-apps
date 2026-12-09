@@ -1971,7 +1971,7 @@
     },
     "account": {
       "effect": "read",
-      "description": "The leave account of a person (the caller when left out; the manager reads their reports’, HR everyone’s): per leave year and part (statutory, contractual, company) what is granted, taken and left, when it expires, what open requests hold and what is available today, in the account’s unit (days or hours, by the country pack). Also the country rules that apply and the types the person may ask for."
+      "description": "The leave account of a person (the caller when left out; the manager reads their reports’, HR everyone’s): per leave year and part (statutory, contractual, company) what is granted, taken, expired and left, when it expires, what open requests hold and what is available today, in the account’s unit (days or hours, by the country pack). Also the country rules that apply and the types the person may ask for."
     },
     "requestAbsence": {
       "effect": "write",
@@ -2091,7 +2091,7 @@
     },
     "balanceExport": {
       "effect": "read",
-      "description": "The leave balances of every running employment HR Core lets the caller read, or of one legal entity (L19): one line per person, leave year and part (statutory, contractual, company) with what is granted, taken and left, when it expires, in the account’s unit. HR for leave."
+      "description": "The leave balances of every running employment HR Core lets the caller read, or of one legal entity (L19): one line per person, leave year and part (statutory, contractual, company) with what is granted, taken, expired and left, when it expires, in the account’s unit. HR for leave."
     },
     "sendCertificate": {
       "effect": "write",
@@ -2179,7 +2179,7 @@
     },
     "payrollBalance": {
       "effect": "read",
-      "description": "absence-payroll@1 balance: the leave account of an employment as it stood at the end of a day, for payroll the month’s last day: per leave year and part what was granted, taken and left by then, when it expires, and what was available. HR for leave, and apps HR named for its legal entity under Payroll apps."
+      "description": "absence-payroll@1 balance: the leave account of an employment as it stood at the end of a day, for payroll the month’s last day: per leave year and part what was granted, taken, expired and left by then, when it expires, and what was available. HR for leave, and apps HR named for its legal entity under Payroll apps."
     },
     "savePreviousEmployer": {
       "effect": "write",
@@ -2328,7 +2328,7 @@
     },
     {
       "id": "R9",
-      "text": "The person, their manager and HR read a leave account: granted, taken and left per leave year and part, when it expires, and what open requests hold.",
+      "text": "The person, their manager and HR read a leave account: granted, taken, expired and left per leave year and part, when it expires, and what open requests hold.",
       "enforcedBy": [
         "account"
       ]

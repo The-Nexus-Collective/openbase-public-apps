@@ -332,6 +332,7 @@
   "drawOrder_contractual": "Najpierw dni umowne (tak stanowi umowa)",
   "notifyNoCountry": "{name}: HR Nieobecności nie może odczytać kraju podmiotu prawnego z HR Core, więc nie liczy urlopu tej osoby. W HR Core nadaj podmiotowi prawnemu kraj i dodaj HR Nieobecności do aplikacji, które czytają dane osób.",
   "rule_core-L11-payout": "Ekwiwalent przy ustaniu zatrudnienia",
+  "rule_core-L11-after-exit": "Brak urlopu po zakończeniu zatrudnienia",
   "rule_core-L8-sick-during-leave": "Choroba od {from} do {to} w trakcie zatwierdzonego urlopu: oznacz zwolnienie lekarskie jako otrzymane, aby dni urlopu wróciły",
   "approvalTitle_cancellation": "{type}: anulowanie",
   "approvalLine_days": "Dni",

@@ -151,7 +151,7 @@ export const absencePayrollContract: ContractDefinition = {
     },
     balance: {
       description:
-        'The leave account of one employment as it stood at the end of the day `on` (for payroll, the month’s last day): per leave year and part (statutory, contractual, company) what was granted, taken and left by then and when it expires, and what was available on that day, in `unit`. Absences count with their days up to `on`, HR’s adjustments dated up to it, and parts that expired by then are expired; later years are left out. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',
+        'The leave account of one employment as it stood at the end of the day `on` (for payroll, the month’s last day): per leave year and part (statutory, contractual, company) what was granted, taken, expired and left by then and when it expires, and what was available on that day, in `unit`. Absences count with their days up to `on`, HR’s adjustments dated up to it, and parts that expired by then are expired; later years are left out. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',
       apps: true,
       optional: true,
       input: { type: 'object', properties: { employment: employmentRef, on: date }, required: ['employment', 'on'] },
@@ -170,6 +170,7 @@ export const absencePayrollContract: ContractDefinition = {
                 part: { type: 'string', enum: ['statutory', 'contractual', 'company'] },
                 granted: { type: 'number' },
                 taken: { type: 'number' },
+                expired: { type: 'number' },
                 left: { type: 'number' },
                 expiresOn: { type: ['string', 'null'], format: 'date' },
               },

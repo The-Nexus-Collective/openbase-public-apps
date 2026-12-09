@@ -332,6 +332,7 @@
   "drawOrder_contractual": "Zuerst vertragliche Tage (laut Vertrag)",
   "notifyNoCountry": "{name}: HR Abwesenheiten kann das Land der Gesellschaft nicht aus HR Core lesen und zählt deshalb keinen Urlaub. Gib der Gesellschaft in HR Core ein Land und nenne HR Abwesenheiten unter den Apps, die Personen lesen.",
   "rule_core-L11-payout": "Beim Austritt abgegolten",
+  "rule_core-L11-after-exit": "Kein Urlaub nach dem Ende des Arbeitsverhältnisses",
   "rule_core-L8-sick-during-leave": "Krank vom {from} bis {to} im genehmigten Urlaub: markiere die Krankmeldung als erhalten, damit die Urlaubstage zurückgehen",
   "approvalTitle_cancellation": "{type}: Stornierung",
   "approvalLine_days": "Tage",

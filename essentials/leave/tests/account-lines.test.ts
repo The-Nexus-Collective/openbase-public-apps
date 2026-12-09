@@ -131,3 +131,40 @@ describe('the figures of the demo company (OPEN-220)', () => {
     expect(line(after, 2027, 'contractual')?.granted).toBe(9.5)
   })
 })
+
+describe('years after the exit (OPEN-260)', () => {
+  it('takes back the grants of a year that begins after the last day, with its rule; an exit taken back grants it again', () => {
+    // On 4 January 2027 the account already holds 2028, granted ahead.
+    const before = state()
+    const posted = synced(before)
+    expect(line(state({ posted }), 2028, 'statutory')).toMatchObject({ granted: 20, left: 20 })
+    // The resignation for 15 January 2027 is recorded: nothing is owed for 2028.
+    const leaving = state({ posted, facts: facts({ exit: '2027-01-15' }) })
+    const withExit = synced(leaving)
+    const back = withExit.slice(posted.length).filter((e) => e.year === 2028)
+    expect(back.map((e) => [e.part, e.amount, e.rule]).sort()).toEqual([
+      ['contractual', -10, 'core.L11.after-exit'],
+      ['statutory', -20, 'core.L11.after-exit'],
+    ])
+    const left = state({ posted: withExit, facts: facts({ exit: '2027-01-15' }) })
+    expect(accountLines(left).lines.filter((l) => l.year === 2028)).toEqual([])
+    expect(synced(left)).toHaveLength(withExit.length)
+    // Taken back, the employment runs on and 2028 is granted again.
+    const again = state({ posted: synced(state({ posted: withExit })) })
+    expect(line(again, 2028, 'statutory')).toMatchObject({ granted: 20, taken: 0, left: 20 })
+    expect(line(again, 2028, 'contractual')).toMatchObject({ granted: 10, taken: 0, left: 10 })
+  })
+})
+
+describe('expired days (OPEN-262)', () => {
+  it('shows what expired apart from what was taken, on every line', () => {
+    // 2026: 20 statutory and 10 contractual days, 8 taken, the rest expired on 31 March 2027.
+    const expiring: LeavePack = { ...pack, afterYear: ({ year }) => ({ expiresOn: `${year + 1}-03-31`, overdueFrom: null, notices: [], deadlines: [] }) }
+    const s = state({ pack: expiring, facts: facts({ start: '2026-01-01' }), today: '2026-12-31' })
+    const taken = { id: 'taken', year: 2026, part: 'statutory' as const, kind: 'adjustment' as const, amount: -8, label: 'taken-before-openbase', rule: null, absence: null, on: '2026-08-10', reverses: null }
+    const granted = [...synced(s), taken]
+    const after = state({ ...s, posted: synced(state({ ...s, posted: granted, today: '2027-04-01' })), today: '2027-04-01' })
+    expect(line(after, 2026, 'statutory')).toMatchObject({ granted: 20, taken: 8, expired: 12, left: 0 })
+    expect(line(after, 2026, 'contractual')).toMatchObject({ granted: 10, taken: 0, expired: 10, left: 0 })
+  })
+})

@@ -218,7 +218,7 @@ export const payrollBalance = defineAction(
   app,
   {
     description:
-      'absence-payroll@1 balance: the leave account of an employment as it stood at the end of a day, for payroll the month’s last day: per leave year and part what was granted, taken and left by then, when it expires, and what was available. HR for leave, and apps HR named for its legal entity under Payroll apps.',
+      'absence-payroll@1 balance: the leave account of an employment as it stood at the end of a day, for payroll the month’s last day: per leave year and part what was granted, taken, expired and left by then, when it expires, and what was available. HR for leave, and apps HR named for its legal entity under Payroll apps.',
     effect: 'read',
     api: true,
     input: { employment: f.string({ required: true, maxLength: 300, label: 'Employment' }), on: f.date({ required: true, label: 'On' }) },

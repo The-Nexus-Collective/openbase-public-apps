@@ -6,7 +6,7 @@ import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
 
 type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr'; perChild?: boolean; inHours?: boolean }
-type Line = { year: number; part: string; granted: number; taken: number; paidOut?: number; left: number; expiresOn: string | null }
+type Line = { year: number; part: string; granted: number; taken: number; expired?: number; paidOut?: number; left: number; expiresOn: string | null }
 export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; lines: Line[]; pending: number; available: number; types: TypeInfo[]; timeZone?: string }
 
 const TONE = { requested: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'neutral', cancelled: 'neutral' } as const
@@ -178,6 +178,7 @@ export function MinePage() {
             { key: 'part', label: t('part') },
             { key: 'granted', label: t('granted'), align: 'end' },
             { key: 'taken', label: t('taken'), align: 'end' },
+            ...(data.lines.some((l) => (l.expired ?? 0) > 0) ? [{ key: 'expired', label: t('kind_expiry'), align: 'end' as const }] : []),
             ...(data.lines.some((l) => (l.paidOut ?? 0) > 0) ? [{ key: 'paidOut', label: t('kind_payout'), align: 'end' as const }] : []),
             { key: 'left', label: t('left'), align: 'end' },
             { key: 'expires', label: t('expires') },
@@ -188,6 +189,7 @@ export function MinePage() {
             part: t(`part_${l.part}` as Key),
             granted: formatNumber(l.granted, locale),
             taken: formatNumber(l.taken, locale),
+            expired: formatNumber(l.expired ?? 0, locale),
             paidOut: formatNumber(l.paidOut ?? 0, locale),
             left: formatNumber(l.left, locale),
             expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never'),
