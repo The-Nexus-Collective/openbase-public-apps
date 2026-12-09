@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays } from '../engine'
+import { addDays, nextWorkingDay } from '../engine'
 import { csvOf } from '../server/reads'
 import { all, as, day, hr, hrCore, officeTemplate, people, settle, unique } from './helpers'
 
@@ -77,7 +77,8 @@ describe('runs (O7, O8, O9)', () => {
     expect(fresh).toMatchObject({ supervisor: people.colleague.id })
     const d = await detail(run.id)
     expect(stepByKey(d, 'laptop')).toMatchObject({ state: 'done', due: day(7) })
-    expect(stepByKey(d, 'safety')).toMatchObject({ due: day(17), people: [people.colleague.id] })
+    // Safety is due on the first working day on or after the start: a start on a weekend moves it to the Monday (OPEN-256).
+    expect(stepByKey(d, 'safety')).toMatchObject({ due: nextWorkingDay(day(17)), people: [people.colleague.id] })
   })
 
   it('[S13] HR skips a step only with a reason; a run with open legal steps closes only with a reason; a run closes by itself when every step is finished', async () => {
