@@ -143,6 +143,11 @@
           "type": "date",
           "label": "Last reminded"
         },
+        "askedAt": {
+          "type": "datetime",
+          "label": "Asked at",
+          "description": "When the calling app asked, on the workspace’s clock; the record’s own creation time is real time."
+        },
         "state": {
           "type": "enum",
           "values": [
@@ -692,7 +697,7 @@
     },
     {
       "id": "R14",
-      "text": "From a step’s reminder day on, its open approvers are reminded once per working day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone. The working days count over any gap since the last run, however long; days the calendar knows no holidays for count Monday to Friday, and one request that cannot be followed keeps no other from its reminders.",
+      "text": "From a step’s reminder day on, its open approvers are reminded, then at most once a week, in one message per person and day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone. The working days count over any gap since the last run, however long; days the calendar knows no holidays for count Monday to Friday, and one request that cannot be followed keeps no other from its reminders.",
       "enforcedBy": [
         "requests.lifecycle",
         "requests.plan"
@@ -970,7 +975,7 @@
       "expect": "allowed",
       "given": "a step reminding after 0 working days",
       "when": "the daily schedule runs twice on one day",
-      "then": "the manager is reminded once, in German, and the request stays pending"
+      "then": "the manager is reminded once, in German, and the request stays pending; over 30 working days a step escalates once and reminds at most once a week; an approver waited on by two requests gets one message"
     },
     {
       "id": "S20",

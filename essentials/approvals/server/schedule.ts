@@ -3,6 +3,7 @@ import app from '../openbase.app'
 import { addDays, asked, due, namesNobody, substitute, type PlannedStep } from '../shared/rules'
 import { delegationsFor, escalationOf, excluded, planOf, withoutLeavers } from './flow'
 import { nameOf, record, tell, unique, type Ctx, type Request } from './model'
+import { strings } from '../shared/strings'
 import { requestToday } from './zones'
 
 /** The longest period the platform's calendar counts in one call (days between its first and last day). */
@@ -65,12 +66,18 @@ export async function workingDaysSince(ctx: Ctx, started: string, day: string, c
   return total
 }
 
-/** One pending request on its day (`requestToday`): new substitutes, then a reminder or the escalation. */
-export async function follow(ctx: Ctx, req: Request, day: string, cache: Map<string, number>): Promise<void> {
+/** A reminder `follow` found due: the people to remind of one request, sent with the day's others (OPEN-237). */
+export type Reminder = { req: Request; people: string[]; key: string; day: string }
+
+/**
+ * One pending request on its day (`requestToday`): new substitutes, then the escalation, or a reminder it answers
+ * instead of sending, so the daily run sends each person one message a day.
+ */
+export async function follow(ctx: Ctx, req: Request, day: string, cache: Map<string, number>): Promise<Reminder | null> {
   const plan = planOf(req)
   const index = (req.step ?? 0) - 1
   let step: PlannedStep | undefined = plan[index]
-  if (!step) return
+  if (!step) return null
   const n = index + 1
   const requests = ctx.db.collection('requests')
   const exclude = excluded(req)
@@ -97,7 +104,7 @@ export async function follow(ctx: Ctx, req: Request, day: string, cache: Map<str
   } else if (todo === 'remind') {
     step = { ...step, remindedFor: elapsed }
   }
-  if (!subs.added.length && !todo && !left.gone.length) return
+  if (!subs.added.length && !todo && !left.gone.length) return null
   const remindedOn = todo === 'remind' ? day : (req.remindedOn ?? null)
   const now = asked(step)
   const next = plan.map((s, i) => (i === index ? step : s))
@@ -108,7 +115,34 @@ export async function follow(ctx: Ctx, req: Request, day: string, cache: Map<str
     await tell(ctx, escalated, updated, 'notifyEscalated', {}, `escalate:${req.id}:${n}`)
   } else if (todo === 'remind') {
     await record(ctx, req.id, 'reminded', { step: n, people: now })
-    await tell(ctx, now, updated, 'notifyRemind', {}, `remind:${req.id}:${n}:${elapsed}`)
+    return { req: updated, people: now, key: `remind:${req.id}:${n}:${elapsed}`, day }
+  }
+  return null
+}
+
+/**
+ * The day's reminders, one message per person (OPEN-237): a person waited on by one request hears of it by its
+ * title; one waited on by several hears once how many wait, and opens their inbox.
+ */
+export async function sendReminders(ctx: Ctx, reminders: readonly Reminder[]): Promise<void> {
+  const byPerson = new Map<string, Reminder[]>()
+  for (const r of reminders) for (const p of unique(r.people)) byPerson.set(p, [...(byPerson.get(p) ?? []), r])
+  for (const [person, mine] of byPerson) {
+    const first = mine[0]!
+    if (mine.length === 1) {
+      await tell(ctx, [person], first.req, 'notifyRemind', {}, first.key)
+      continue
+    }
+    const { [strings.source]: title = '', ...others } = Object.fromEntries(strings.languages.map((language) => [language, strings.for(language)('notifyRemindMany', { count: mine.length })]))
+    await ctx.notify({
+      to: [person],
+      record: { collection: 'requests', id: first.req.id },
+      title,
+      translations: Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }])),
+      path: '/',
+      key: `remind-day:${first.day}`,
+      group: 'reminders',
+    })
   }
 }
 
@@ -117,23 +151,26 @@ export const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '07:00' },
     as: 'app',
-    description: 'Asks again from a step’s sources when an approver left the workspace, adds substitutes whose delegation starts today, reminds approvers of late steps on working days and escalates steps past their deadline',
+    description: 'Asks again from a step’s sources when an approver left the workspace, adds substitutes whose delegation starts today, reminds approvers of late steps at most once a week, in one message per person and day, and escalates steps past their deadline once',
   },
   async (_event, ctx) => {
     const cache = new Map<string, number>()
+    const reminders: Reminder[] = []
     let failed: { count: number; first: unknown } = { count: 0, first: null }
     for (let offset = 0; ; offset += 200) {
       const page = await ctx.db.collection('requests').list({ where: { state: 'pending' }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 200, offset })
       for (const req of page) {
         // One request that cannot be followed today no longer keeps the others from their reminders and escalations.
         try {
-          await follow(ctx, req, await requestToday(ctx, req), cache)
+          const reminder = await follow(ctx, req, await requestToday(ctx, req), cache)
+          if (reminder) reminders.push(reminder)
         } catch (err) {
           failed = { count: failed.count + 1, first: failed.count ? failed.first : err }
         }
       }
       if (page.length < 200) break
     }
+    await sendReminders(ctx, reminders)
     if (failed.count) throw new Error(`${failed.count} pending request(s) could not be followed today; the first: ${failed.first instanceof Error ? failed.first.message : String(failed.first)}`.slice(0, 500))
   },
 )

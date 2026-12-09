@@ -933,6 +933,12 @@
           "maxLength": 300,
           "label": "Employment"
         },
+        "employee": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Person at HR Core",
+          "description": "The employee@1 ref, so Leave finds the account when HR Core erases the person."
+        },
         "state": {
           "type": "enum",
           "values": [
@@ -1509,6 +1515,11 @@
           "type": "json",
           "label": "Notes",
           "description": "Rule codes for HR, e.g. the period still counts from the expected date."
+        },
+        "recordedOn": {
+          "type": "date",
+          "label": "Recorded",
+          "description": "The day HR recorded it, on the workspace’s clock."
         }
       },
       "guarantees": {
@@ -2687,6 +2698,13 @@
       "enforcedBy": [
         "saveHrScope",
         "hrScopes.access"
+      ]
+    },
+    {
+      "id": "R52",
+      "text": "When HR Core reduces or erases a person after the retention period, Leave removes what it keeps about them: absences, sick notes, births, notices, reductions, facts, their own policies, the account's sync record and the holidays kept ahead. What HR marked as kept stays; the account's journal entries stay, as the platform never deletes a journal entry. Every purge is in the platform's audit log.",
+      "enforcedBy": [
+        "accountSyncs.employee"
       ]
     }
   ],
@@ -4009,6 +4027,18 @@
       "given": "two legal entities, the admin HR for every one and the member HR for leave of the GmbH only",
       "when": "Leave tells HR about a person of the sp. z o.o., then the member is made HR of the sp. z o.o. and Leave tells HR about another person there",
       "then": "the first notice reaches the admin and not the member; the second reaches the member alone; someone not HR may not limit anyone"
+    },
+    {
+      "id": "S114",
+      "rule": "R52",
+      "covers": [
+        "keepRecord",
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "a person with two absences, one HR marked as kept, and a leave account",
+      "when": "HR Core erases the person",
+      "then": "the other absence, the notices and the account's sync record are gone; the kept absence stays; another person's account is untouched"
     }
   ],
   "confirmed": true

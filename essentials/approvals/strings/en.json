@@ -149,6 +149,8 @@
   "notifyAsk": "{name} asks you to approve: {title}",
   "notifySubstitute": "You stand in for {name}: {title}",
   "notifyRemind": "Still waiting for your approval: {title}",
+  "notifyRemindMany_one": "{count} request is still waiting for your approval",
+  "notifyRemindMany_other": "{count} requests are still waiting for your approval",
   "notifyEscalated": "Escalated to you: {title}",
   "notifyApproved": "Approved: {title}",
   "notifyRejected": "Rejected: {title}",

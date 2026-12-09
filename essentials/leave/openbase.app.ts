@@ -236,6 +236,7 @@ const accountSyncs = defineCollection({
   unique: [['employment']],
   fields: {
     employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    employee: f.string({ maxLength: 300, label: 'Person at HR Core', description: 'The employee@1 ref, so Leave finds the account when HR Core erases the person.' }),
     state: f.enum(['open'] as const, { required: true, label: 'State' }),
   },
   lifecycle: {
@@ -388,6 +389,7 @@ const births = defineCollection({
     periodTo: f.date({ label: 'Period until' }),
     protectedUntil: f.date({ label: 'Protected against dismissal until' }),
     notes: f.json({ label: 'Notes', description: 'Rule codes for HR, e.g. the period still counts from the expected date.' }),
+    recordedOn: f.date({ label: 'Recorded', description: 'The day HR recorded it, on the workspace’s clock.' }),
   },
 })
 

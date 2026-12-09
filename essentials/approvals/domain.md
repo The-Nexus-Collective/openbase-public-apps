@@ -32,7 +32,7 @@ Approvals asks people to approve records of other apps of the workspace and hold
   - Enforced by: request, savePolicy
 - **R13** While a delegation runs, its substitute is asked next to the approver, also when it starts after the request was made; the approver may still decide. People delegate their own approvals, approval admins also those of others; never to themselves, the requester or the subject.
   - Enforced by: saveDelegation, endDelegation
-- **R14** From a step’s reminder day on, its open approvers are reminded once per working day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone. The working days count over any gap since the last run, however long; days the calendar knows no holidays for count Monday to Friday, and one request that cannot be followed keeps no other from its reminders.
+- **R14** From a step’s reminder day on, its open approvers are reminded, then at most once a week, in one message per person and day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone. The working days count over any gap since the last run, however long; days the calendar knows no holidays for count Monday to Friday, and one request that cannot be followed keeps no other from its reminders.
   - Enforced by: requests.lifecycle, requests.plan
 - **R15** Only approval admins (workspace admins and the role Approval admin) set up policies, roles and calling apps. A policy has one to six valid steps, names roles that exist and is the only one for its app and kind; a role a policy names cannot be deleted.
   - Enforced by: savePolicy, deletePolicy, saveRole, deleteRole, allowApp, callingApps

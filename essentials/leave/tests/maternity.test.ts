@@ -14,6 +14,9 @@ describe('maternity (L16, LD17)', () => {
     await settle()
     const first = await hr.action<Saved>('saveBirth', { person: people.employee.id, expectedBirth: '2031-06-15' })
     expect(first).toMatchObject({ from: '2031-05-04', to: '2031-08-10', protectedUntil: null, notes: ['de.LD17.expected-only', 'de.LD17.notify-authority'] })
+    // The day it was recorded is the workspace's day, not the record's real creation time (OPEN-259).
+    const recordedOn = (await hr.collection('births').get(first.id))?.recordedOn ?? ''
+    expect(Math.abs(Date.parse(`${recordedOn}T12:00:00Z`) - Date.now())).toBeLessThan(36 * 3_600_000)
     await settle()
     expect(await hr.collection('absences').get(first.absence)).toMatchObject({ state: 'approved', healthType: 'de.maternity', startDate: '2031-05-04', endDate: '2031-08-10' })
     expect((await hr.collection('absences').get(vacation.id))?.amount).toBe(0)

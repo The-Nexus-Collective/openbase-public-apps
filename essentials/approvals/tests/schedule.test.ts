@@ -13,13 +13,14 @@ const daily = async () => {
 }
 
 describe('reminders and escalation', () => {
-  it('[S19] from its reminder day on, the schedule reminds the open approvers once per working day, never twice the same day', async () => {
-    const step: PolicyStep = { mode: 'any', sources: [], escalation: [], remindAfter: 2, escalateAfter: 5 }
+  it('[S19] from its reminder day on, the schedule reminds the open approvers, then at most once a week, never twice the same day', async () => {
+    const step: PolicyStep = { mode: 'any', sources: [], escalation: [], remindAfter: 2, escalateAfter: 50 }
     const planned = plan(step, ['a'], [])
     expect(due(planned, 1)).toBeNull()
     expect(due(planned, 2)).toBe('remind')
     expect(due({ ...planned, remindedFor: 2 }, 2)).toBeNull()
-    expect(due({ ...planned, remindedFor: 2 }, 3)).toBe('remind')
+    expect(due({ ...planned, remindedFor: 2 }, 6)).toBeNull()
+    expect(due({ ...planned, remindedFor: 2 }, 7)).toBe('remind')
 
     const kind = await policy([{ sources: [person('manager')], remindAfter: 0, escalateAfter: 5 }])
     const made = await ask({ kind })
@@ -34,7 +35,8 @@ describe('reminders and escalation', () => {
   it('[S20] at its deadline a step adds its escalation, who may decide; nothing is approved by time alone', async () => {
     const planned = plan({ mode: 'any', sources: [], escalation: [], remindAfter: 2, escalateAfter: 5 }, ['a'], ['b'])
     expect(due(planned, 5)).toBe('escalate')
-    expect(due({ ...planned, escalated: true, remindedFor: 5 }, 6)).toBe('remind')
+    expect(due({ ...planned, escalated: true, remindedFor: 5 }, 6)).toBeNull()
+    expect(due({ ...planned, escalated: true, remindedFor: 5 }, 10)).toBe('remind')
 
     const kind = await policy([{ sources: [person('manager')], escalation: [person('colleague')], remindAfter: 0, escalateAfter: 0 }])
     const made = await ask({ kind })
@@ -46,6 +48,42 @@ describe('reminders and escalation', () => {
     expect((await told('colleague', made.id)).length).toBe(1)
     const done = await as('colleague').action<{ state: string }>('decide', { approval: made.id, decision: 'approve' })
     expect(done.state).toBe('approved')
+  })
+})
+
+describe('an undecided request does not flood the inbox (OPEN-237)', () => {
+  it('[S19] 30 working days without a decision: escalated once, reminded at most once a week', () => {
+    let step = plan({ mode: 'any', sources: [], escalation: [], remindAfter: 2, escalateAfter: 5 }, ['a'], ['b'])
+    const events: [number, string][] = []
+    for (let elapsed = 0; elapsed <= 30; elapsed++) {
+      const todo = due(step, elapsed)
+      if (todo === 'escalate') step = { ...step, escalated: true, remindedFor: elapsed }
+      else if (todo === 'remind') step = { ...step, remindedFor: elapsed }
+      if (todo) events.push([elapsed, todo])
+    }
+    expect(events).toEqual([
+      [2, 'remind'],
+      [5, 'escalate'],
+      [10, 'remind'],
+      [15, 'remind'],
+      [20, 'remind'],
+      [25, 'remind'],
+      [30, 'remind'],
+    ])
+  })
+
+  it('[S19] an approver waited on by several requests gets one message that day, not one per request', async () => {
+    const kind = await policy([{ sources: [person('member')], remindAfter: 0, escalateAfter: 50 }])
+    const first = await ask({ kind })
+    const second = await ask({ kind })
+    await daily()
+    for (const made of [first, second]) expect((await trailOf(made.id)).filter((e) => e.what === 'reminded')).toMatchObject([{ people: [people.member.id] }])
+    const list = await as('member').notifications.list({ limit: 100 })
+    const bundled = list.items.filter((x) => /requests are still waiting for your approval$/.test(x.title))
+    expect(bundled).toHaveLength(1)
+    expect(list.items.filter((x) => x.title.startsWith('Still waiting for your approval') && [first.id, second.id].includes(x.record.id))).toEqual([])
+    await daily()
+    expect((await as('member').notifications.list({ limit: 100 })).items.filter((x) => /are still waiting for your approval$/.test(x.title))).toHaveLength(1)
   })
 })
 
@@ -87,11 +125,11 @@ describe('after the workspace clock jumped (OPEN-255)', () => {
     const before = calls.length
     expect(await workingDaysSince(ctx, started, '2076-04-01', cache)).toBe(exact('2027-04-02', '2076-04-01'))
     expect(calls).toHaveLength(before)
-    // Long past its deadline, the step escalates, then reminds once per working day.
+    // Long past its deadline, the step escalates, then reminds once a week.
     const planned = plan({ mode: 'any', sources: [], escalation: [], remindAfter: 2, escalateAfter: 5 }, ['a'], ['b'])
     const elapsed = await workingDaysSince(ctx, started, '2038-01-04', cache)
     expect(due(planned, elapsed)).toBe('escalate')
-    expect(due({ ...planned, escalated: true, remindedFor: elapsed - 1 }, elapsed)).toBe('remind')
+    expect(due({ ...planned, escalated: true, remindedFor: elapsed - 5 }, elapsed)).toBe('remind')
     expect(await workingDaysSince(ctx, started, started, cache)).toBe(0)
   })
 

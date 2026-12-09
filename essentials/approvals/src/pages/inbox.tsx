@@ -17,7 +17,7 @@ function rowsOf(items: readonly Req[], t: T, locale: string): TableRow[] {
     about: r.subject,
     app: r.callerName ?? '',
     step: r.state === 'pending' && r.steps ? t('stepOf', { n: r.step ?? 0, total: r.steps }) : '',
-    askedOn: formatDate(r.createdAt, locale),
+    askedOn: formatDate(r.askedAt ?? r.createdAt, locale),
     state: r.state,
   }))
 }
@@ -60,7 +60,7 @@ function Overview() {
     <Grid columns={3}>
       <Stat label={t('statOpen')} value={String(items.length)} />
       <Stat label={t('statEscalated')} value={String(escalated)} {...(escalated ? { tone: 'warning' as const } : {})} />
-      <Stat label={t('oldest')} value={items[0] ? formatDate(items[0].createdAt, locale) : '–'} />
+      <Stat label={t('oldest')} value={items[0] ? formatDate(items[0].askedAt ?? items[0].createdAt, locale) : '–'} />
     </Grid>
   )
 }

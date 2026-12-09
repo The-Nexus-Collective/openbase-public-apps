@@ -48,16 +48,16 @@ type Posted = AccountState['posted'][number]
  * version that moves with each `book`, refused at another version; the ledger only through `book`'s entries.
  */
 function store() {
-  const syncs: { id: string; version: number; employment: string }[] = []
+  const syncs: { id: string; version: number; employment: string; employee?: string }[] = []
   const ledger: Posted[] = []
   let books = 0
   const collection = (name: string) => {
     if (name !== 'accountSyncs') throw new Error(`the sync writes the ledger only through accountSyncs, not ${name}`)
     return {
       list: async ({ where }: { where: { employment: string } }) => syncs.filter((s) => s.employment === where.employment).map((s) => ({ ...s })),
-      insert: async (data: { employment: string }) => {
+      insert: async (data: { employment: string; employee?: string }) => {
         if (syncs.some((s) => s.employment === data.employment)) throw new OpenBaseError(409, 'conflict', 'unique: employment')
-        const row = { id: `sync-${syncs.length + 1}`, version: 1, employment: data.employment }
+        const row = { id: `sync-${syncs.length + 1}`, version: 1, employment: data.employment, employee: data.employee }
         syncs.push(row)
         return { ...row }
       },

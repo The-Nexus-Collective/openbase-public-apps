@@ -158,7 +158,7 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
         <Property label={t('from')} type="person" value={req.requestedBy} />
         <Property label={t('about')} type="person" value={req.subject} />
         <Property label={t('app')} value={req.callerName ?? ''} />
-        <Property label={t('askedOn')} value={formatDate(req.createdAt, locale)} />
+        <Property label={t('askedOn')} value={formatDate(req.askedAt ?? req.createdAt, locale)} />
         {pending && req.steps ? <Property label={t('step')} value={t('stepOf', { n: req.step ?? 0, total: req.steps })} /> : null}
         {pending ? <Property label={t('asked')} type="people" value={req.approvers ?? []} /> : null}
         {req.decidedBy ? <Property label={t('decidedBy')} type="person" value={req.decidedBy} /> : null}
@@ -198,7 +198,7 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
         {trail.error && <Banner tone="warning">{t('trailUnreadable', { reason: trail.error.message })}</Banner>}
         <List>
           {trail.items.map((e) => (
-            <ListItem key={e.id} icon={e.what === 'rejected' ? 'x' : e.what === 'approved' || e.what === 'completed' ? 'check' : e.what === 'reassigned' ? 'users' : 'clock'} title={trailText(e, t, name, req.callerName)} {...(e.note ? { subtitle: e.note } : {})} meta={formatDate(e.createdAt, locale)} />
+            <ListItem key={e.id} icon={e.what === 'rejected' ? 'x' : e.what === 'approved' || e.what === 'completed' ? 'check' : e.what === 'reassigned' ? 'users' : 'clock'} title={trailText(e, t, name, req.callerName)} {...(e.note ? { subtitle: e.note } : {})} meta={formatDate(e.stamp ? new Date(e.stamp).toISOString() : e.createdAt, locale)} />
           ))}
         </List>
       </Section>

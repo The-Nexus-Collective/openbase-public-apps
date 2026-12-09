@@ -108,6 +108,7 @@ export const request = defineAction(
       approvers: [],
       asked: [],
       observers,
+      askedAt: new Date().toISOString(),
       state: 'pending',
     })
     await record(ctx, made.id, 'requested', { people: [requestedBy] })

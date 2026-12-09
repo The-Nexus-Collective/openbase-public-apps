@@ -149,6 +149,8 @@
   "notifyAsk": "{name} ber deg godkjenne: {title}",
   "notifySubstitute": "Du er stedfortreder for {name}: {title}",
   "notifyRemind": "Venter fortsatt på godkjenningen din: {title}",
+  "notifyRemindMany_one": "{count} forespørsel venter fortsatt på godkjenningen din",
+  "notifyRemindMany_other": "{count} forespørsler venter fortsatt på godkjenningen din",
   "notifyEscalated": "Eskalert til deg: {title}",
   "notifyApproved": "Godkjent: {title}",
   "notifyRejected": "Avslått: {title}",

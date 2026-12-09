@@ -349,7 +349,7 @@ export async function protectionOn(ctx: Ctx, employment: Employment, on: Day, he
   if (health) {
     // A pregnancy HR recorded (expected birth only) protects from the record on; after the birth until `protectedUntil`.
     const zone = (await zonesOf(ctx)).ofEmployment(employment)
-    const births = (await listAll(ctx, 'births', { employment: employment.ref })).filter((b) => localDay(zone, new Date(b.createdAt)) <= on)
+    const births = (await listAll(ctx, 'births', { employment: employment.ref })).filter((b) => (b.recordedOn ?? localDay(zone, new Date(b.createdAt))) <= on)
     const ends = births.map((b) => b.protectedUntil ?? (b.actualBirth ? null : (b.periodTo ?? b.expectedBirth))).filter((d): d is string => !!d && d >= on)
     const pregnant = births.some((b) => !b.actualBirth && !b.protectedUntil)
     maternity = pregnant || ends.length > 0

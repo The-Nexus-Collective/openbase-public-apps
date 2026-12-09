@@ -27,6 +27,7 @@ import { ezlaApply, ezlaCheck } from './ezla'
 import { leaveImport } from './import'
 import { allowPayrollApp, payrollApps, payrollBalance, payrollExit, payrollMonth, payrollProtection, savePreviousEmployer } from './payroll'
 import { countryRules } from './rules'
+import { onEmployeeErased, onEmployeeReduced } from './forget'
 import { listHrScopes, saveHrScope } from './scopes'
 import { absentDays, absentOn, account, dayZones, getAbsence, holidays, listAbsences, teams } from './reads'
 import { daily } from './schedule'
@@ -87,5 +88,5 @@ export default createWorker(app, {
     ezlaApply,
     ...leaveImport.actions,
   },
-  triggers: { onAbsenceCreated, onAbsenceMoved, onApproved, onRejected, onApprovalWithdrawn, syncTimer, onEmploymentChanged, onEmploymentStarted, daily, ...leaveImport.triggers },
+  triggers: { onAbsenceCreated, onAbsenceMoved, onApproved, onRejected, onApprovalWithdrawn, syncTimer, onEmploymentChanged, onEmploymentStarted, daily, onEmployeeReduced, onEmployeeErased, ...leaveImport.triggers },
 })

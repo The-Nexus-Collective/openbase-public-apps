@@ -22,6 +22,9 @@ describe('asking', () => {
       attributes: { days: 3 },
     })
     expect(made).toMatchObject({ state: 'pending', approvers: [people.manager.id] })
+    // When it was asked, on the workspace's clock (OPEN-259); the record's createdAt is real time.
+    const askedAt = (await admin.collection('requests').get(made.id))?.askedAt
+    expect(typeof askedAt === 'string' && Math.abs(Date.parse(askedAt) - Date.now()) < 120_000).toBe(true)
     const req = await admin.collection('requests').get(made.id)
     expect(req).toMatchObject({ callerApp: [CALLER.id], requestedBy: people.employee.id, step: 1, steps: 1, kind })
     const manager = as('manager')

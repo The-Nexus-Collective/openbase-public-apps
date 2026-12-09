@@ -373,16 +373,27 @@ const ATTEMPTS = 5
 type Guard = { id: string; version: number }
 
 /** The employment's record in `accountSyncs`, made on its first sync; a second made at the same moment is refused by the unique key. */
-async function guardOf(ctx: Ctx, employment: string): Promise<Guard> {
+async function guardOf(ctx: Ctx, employment: string, employee: string): Promise<Guard> {
   const syncs = ctx.db.collection('accountSyncs')
   const find = async () => {
     const [row] = await syncs.list({ where: { employment }, limit: 1 })
+    if (row && employee && row.employee !== employee) {
+      // Kept with the account so Leave still finds it when HR Core erases the person (OPEN-263).
+      // Another sync that moved the record first only delays the name to the next sync.
+      const named = await syncs.update(row.id, { employee }, { expectedVersion: row.version }).catch((err: unknown) => {
+        if (isConflict(err)) return null
+        throw err
+      })
+      if (named) return { id: named.id, version: named.version }
+      const [now] = await syncs.list({ where: { employment }, limit: 1 })
+      return now ? { id: now.id, version: now.version } : null
+    }
     return row ? { id: row.id, version: row.version } : null
   }
   const found = await find()
   if (found) return found
   try {
-    const made = await syncs.insert({ employment, state: 'open' })
+    const made = await syncs.insert({ employment, state: 'open', ...(employee ? { employee } : {}) })
     return { id: made.id, version: made.version }
   } catch (err) {
     if (!(err instanceof OpenBaseError) || err.status !== 409) throw err
@@ -403,7 +414,7 @@ const isConflict = (err: unknown) => err instanceof OpenBaseError && err.status 
  */
 export async function syncAccount(ctx: Ctx, employment: Employment, person: string, load: () => Promise<AccountState> = () => stateOf(ctx, employment)): Promise<{ posted: number; reversed: number }> {
   for (let attempt = 1; ; attempt++) {
-    let guard = await guardOf(ctx, employment.ref)
+    let guard = await guardOf(ctx, employment.ref, employment.employee)
     const state = await load()
     const writes = entriesOf(state, employment, person)
     if (!writes.length) return { posted: 0, reversed: 0 }

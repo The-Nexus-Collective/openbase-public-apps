@@ -46,7 +46,7 @@ export type PlannedStep = {
   covered: string[]
   escalated: boolean
   startedOn: string | null
-  /** The working days elapsed at the last reminder: one reminder per working day, none on days off. */
+  /** The working days elapsed at the last reminder or the escalation: the next reminder comes a week later. */
   remindedFor?: number
   /** Where the approvers came from, to resolve the step again when an approver is no longer a member. */
   sources?: Source[]
@@ -153,15 +153,21 @@ export function substitute(step: PlannedStep, delegations: { from: string; to: s
   return { step: { ...step, substitutes }, added }
 }
 
+/** Working days between two reminders of one step: a week (OPEN-237). */
+export const REMIND_EVERY = 5
+
 /**
  * What the daily schedule does for a step that started `elapsed` working
- * days ago: escalate once at its deadline, else remind once per working day
- * from `remindAfter` on. A day off adds no working day, so it reminds nobody.
+ * days ago: escalate once at its deadline, else remind from `remindAfter` on,
+ * then again at most once a week (REMIND_EVERY working days after the last
+ * reminder or the escalation), so an undecided request does not fill the
+ * approvers' inbox (OPEN-237). A day off adds no working day.
  */
 export function due(step: PlannedStep, elapsed: number): 'escalate' | 'remind' | null {
   if (!step.escalated && elapsed >= step.escalateAfter) return 'escalate'
-  if (elapsed >= step.remindAfter && elapsed > (step.remindedFor ?? -1)) return 'remind'
-  return null
+  if (elapsed < step.remindAfter) return null
+  if (step.remindedFor === undefined || step.remindedFor === null) return 'remind'
+  return elapsed >= step.remindedFor + REMIND_EVERY ? 'remind' : null
 }
 
 export function addDays(date: string, days: number): string {

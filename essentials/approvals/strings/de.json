@@ -149,6 +149,8 @@
   "notifyAsk": "{name} bittet dich um Freigabe: {title}",
   "notifySubstitute": "Du vertrittst {name}: {title}",
   "notifyRemind": "Deine Freigabe steht noch aus: {title}",
+  "notifyRemindMany_one": "{count} Anfrage wartet noch auf deine Freigabe",
+  "notifyRemindMany_other": "{count} Anfragen warten noch auf deine Freigabe",
   "notifyEscalated": "An dich eskaliert: {title}",
   "notifyApproved": "Freigegeben: {title}",
   "notifyRejected": "Abgelehnt: {title}",

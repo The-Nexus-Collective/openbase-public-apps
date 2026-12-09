@@ -6,6 +6,7 @@ import { countDays, totalOf } from '../shared/counting'
 import { prepareAbsence, queueSync, typesOf } from './absences'
 import { stateOf } from './account'
 import { employmentOn, employmentsOf, plannedDays } from './hr'
+import { dayOf } from './zones'
 import { giveBackFor } from './hr-desk'
 import { conflict, invalid, notFound, requireHealth } from './model'
 
@@ -85,7 +86,8 @@ export const saveBirth = defineAction(
       protectedUntil: m.protectedUntil,
       notes: [...m.notes],
     }
-    const saved = before ? await births.update(before.id, data) : await births.insert(data)
+    // The day it was recorded, on the workspace's clock: a pregnancy protects from then on (OD20, OPEN-259).
+    const saved = before ? await births.update(before.id, data) : await births.insert({ ...data, recordedOn: await dayOf(ctx, employment) })
     // Leave not taken because of the protection is kept (§ 24 MuSchG; art. 165 KP): approved leave it covers goes back.
     await giveBackFor(ctx, absence, employment)
     await queueSync(ctx, employment.ref)

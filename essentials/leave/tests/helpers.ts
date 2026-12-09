@@ -65,7 +65,7 @@ export async function company(country = 'FR', employeeFields: Record<string, unk
     // A fake answers one fixed result, which cannot follow a range: personDays answers "not here", so Leave asks day by day.
     answers: { plannedHours: { result: { date: '2027-03-01', hours: 8, scheduled: 8, reason: 'working' } }, personDays: { error: { status: 404, message: 'Not in this fake' } } },
   })
-  return { entity, employee, manager, colleague, eEmployee, eManager, eColleague, jobs }
+  return { entity, employee, manager, colleague, eEmployee, eManager, eColleague, jobs, persons }
 }
 
 export type Company = Awaited<ReturnType<typeof company>>
