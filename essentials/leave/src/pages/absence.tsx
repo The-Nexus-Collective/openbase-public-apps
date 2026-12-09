@@ -16,7 +16,7 @@ function SickNote({ absence, own }: { absence: string; own: boolean }) {
   const c = items[0]
   if (!c || c.state === 'none') return null
   return (
-    <Section title={t('sickNote')}>
+    <Section title={t('sickNote')} description={t('sickNoteHint')}>
       <Properties>
         <Property label={t('state')} value={t(`certificate_${c.state}` as Key)} />
         {c.dueFrom ? <Property label={t('dueFrom')} value={formatDate(c.dueFrom, locale)} /> : null}

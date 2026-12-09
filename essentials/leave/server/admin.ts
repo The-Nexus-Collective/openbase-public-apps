@@ -457,6 +457,23 @@ export const allowApp = defineAction(
   },
 )
 
+export const absenceApps = defineAction(
+  app,
+  {
+    description: 'The other apps of the workspace, whether each asks for absence@1 and whether HR allowed it to ask who is absent. HR for leave.',
+    effect: 'read',
+    input: {},
+    output: { apps: f.json({ required: true }) },
+  },
+  async (_input, ctx) => {
+    await requireHr(ctx)
+    const [row] = await ctx.db.collection('connections').list({ limit: 1 })
+    const allowed = new Set(row?.apps ?? [])
+    const apps = await ctx.apps.list()
+    return { apps: apps.map((x) => ({ id: x.id, name: x.name, asks: x.asks.includes('absence@1'), allowed: allowed.has(x.id) })) }
+  },
+)
+
 export const listTypes = defineAction(
   app,
   {

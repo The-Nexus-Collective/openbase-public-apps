@@ -1962,6 +1962,36 @@
           "description": "yes: the sick details go with the absences (certificate, follow-up illness, counters); only HR (leave, health) sets it."
         }
       }
+    },
+    "prefs": {
+      "label": "My preferences",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "direct",
+      "classification": "internal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "setupHidden": {
+          "type": "boolean",
+          "label": "Setup checklist hidden"
+        }
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ]
     }
   },
   "roles": {
@@ -2215,6 +2245,10 @@
     "saveHrScope": {
       "effect": "write",
       "description": "Limits a holder of HR (leave) or HR (leave, health) to some legal entities (OPEN-242): Leave’s notices to HR about a person (expiring days, below zero, sick notes, BEM, permits, recounts) reach them only for people of those legal entities. An empty list makes them HR for every legal entity again. A legal entity nobody is named for stays with the holders named for none. HR for leave."
+    },
+    "absenceApps": {
+      "effect": "read",
+      "description": "The other apps of the workspace, whether each asks for absence@1 and whether HR allowed it to ask who is absent. HR for leave."
     }
   },
   "contracts": {
@@ -2827,12 +2861,13 @@
       "covers": [
         "absentOn",
         "absentDays",
-        "allowApp"
+        "allowApp",
+        "absenceApps"
       ],
       "expect": "allowed",
       "given": "another app of the workspace",
       "when": "it asks who is absent before and after HR allowed it",
-      "then": "it is refused first; then it learns that the employee is away on the sick day and half a day at a training, with the hours, never why"
+      "then": "it is refused first; then it learns that the employee is away on the sick day and half a day at a training, with the hours, never why; HR sees which apps ask and which are allowed"
     },
     {
       "id": "S12",
@@ -2854,11 +2889,12 @@
         "saveSetting",
         "adjustAccount",
         "recalculate",
-        "allowApp"
+        "allowApp",
+        "absenceApps"
       ],
       "expect": "refused",
       "given": "an employee",
-      "when": "they try to set up types, policies, settings, adjustments, recalculation and connected apps",
+      "when": "they try to set up types, policies, settings, adjustments, recalculation and connected apps, or list them",
       "then": "each is refused"
     },
     {

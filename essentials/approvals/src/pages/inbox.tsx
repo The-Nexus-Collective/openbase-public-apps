@@ -5,6 +5,7 @@ import type { RecordOf, Where } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { readPlan } from '../../shared/rules'
 import { titleIn } from '../../shared/text'
+import { Help } from '../help'
 import { formatDate, useAdmin, useT, type T } from '../i18n'
 
 type Req = RecordOf<(typeof app)['collections']['requests']>
@@ -70,7 +71,7 @@ export function InboxPage() {
   const { admin, me } = useAdmin()
   const [tab, setTab] = useState('decide')
   const toDecide = useCollection(app, 'requests', { where: { approvers: me ?? '', state: 'pending' }, limit: 200 })
-  if (!me) return <Page title={t('appName')} icon="check-circle" />
+  if (!me) return <Page title={t('appName')} icon="inbox" />
   const tabs = [
     { value: 'decide', label: t('toDecide'), count: toDecide.items.length },
     { value: 'mine', label: t('mine') },
@@ -79,16 +80,32 @@ export function InboxPage() {
     ...(admin ? [{ value: 'all', label: t('allOpen') }] : []),
   ]
   return (
-    <Page title={t('appName')} icon="check-circle" width="wide">
+    <Page
+      title={t('appName')}
+      subtitle={t('inboxHint')}
+      icon="inbox"
+      width="wide"
+      actions={
+        <Help
+          topic={t('appName')}
+          terms={[
+            { term: 'step', text: 'term_step' },
+            { term: 'statEscalated', text: 'term_escalation' },
+            { term: 'watching', text: 'term_observers' },
+            { term: 'substitute', text: 'term_substitute' },
+          ]}
+        />
+      }
+    >
       <Tabs value={tab} tabs={tabs} onChange={setTab} />
       {tab === 'decide' && <RequestTable where={{ approvers: me, state: 'pending' }} empty={t('noneToDecide')} hint={t('noneToDecideHint')} />}
       {tab === 'mine' && <RequestTable where={{ or: [{ requestedBy: me }, { subject: me }] }} empty={t('noneMine')} hint={t('noneMineHint')} />}
       {tab === 'watching' && <RequestTable where={{ observers: me, state: 'pending' }} empty={t('noneWatching')} hint={t('noneWatchingHint')} />}
-      {tab === 'decided' && <RequestTable where={{ asked: me, state: { in: ['approved', 'rejected', 'withdrawn'] } }} empty={t('noneDecided')} />}
+      {tab === 'decided' && <RequestTable where={{ asked: me, state: { in: ['approved', 'rejected', 'withdrawn'] } }} empty={t('noneDecided')} hint={t('noneDecidedHint')} />}
       {tab === 'all' && admin && (
         <>
           <Overview />
-          <RequestTable where={{ state: 'pending' }} empty={t('noneOpen')} />
+          <RequestTable where={{ state: 'pending' }} empty={t('noneOpen')} hint={t('noneOpenHint')} />
         </>
       )}
     </Page>

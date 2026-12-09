@@ -140,7 +140,10 @@ describe('Approvals (L13)', () => {
 describe('absence@1', () => {
   it('[S11] an allowed app asks who is absent and for how many hours, never why', async () => {
     await expect(caller.action('absentOn', { person: people.employee.id, date: day(28) })).rejects.toMatchObject({ status: 403 })
+    type Listed = { apps: { id: string; allowed: boolean }[] }
+    expect((await hr.action<Listed>('absenceApps', {})).apps.find((a) => a.id === TEST_APPS.caller.id)?.allowed).toBe(false)
     await hr.action('allowApp', { app: TEST_APPS.caller.id, allowed: true })
+    expect((await hr.action<Listed>('absenceApps', {})).apps.find((a) => a.id === TEST_APPS.caller.id)?.allowed).toBe(true)
     expect(await caller.action('absentOn', { person: people.employee.id, date: day(28) })).toMatchObject({ absent: true, share: 1 })
     expect(await caller.action('absentOn', { person: people.employee.id, date: day(29) })).toMatchObject({ absent: false })
     const trip = await as('manager').action<Made>('requestAbsence', { type: 'training', startDate: day(36), endDate: day(36), person: people.employee.id, half: 'end' })

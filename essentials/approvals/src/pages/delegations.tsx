@@ -4,6 +4,7 @@ import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Stack, 
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
+import { Help } from '../help'
 import { attempt, formatDate, useAdmin, useT } from '../i18n'
 
 type Delegation = RecordOf<(typeof app)['collections']['delegations']>
@@ -105,9 +106,12 @@ export function DelegationsPage() {
       subtitle={t('delegationsHint')}
       icon="users"
       actions={
-        <Button variant="primary" icon="add" onPress={() => setOpen(true)}>
-          {t('newDelegation')}
-        </Button>
+        <>
+          <Help topic={t('delegations')} terms={[{ term: 'delegations', text: 'term_delegation' }, { term: 'onlyApps', text: 'term_onlyApps' }]} />
+          <Button variant="primary" icon="add" onPress={() => setOpen(true)}>
+            {t('newDelegation')}
+          </Button>
+        </>
       }
     >
       {rows.length ? (

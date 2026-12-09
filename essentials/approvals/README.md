@@ -15,8 +15,16 @@ app hears the result through the contract's events.
   trail, and Approve, Reject or Withdraw.
 - **Delegations**: hand one's approvals to a substitute for a period, for
   some calling apps or all. Approval admins set them for others too.
-- **Policies**, **Roles**, **Apps** (approval admins): steps per calling app
-  and kind, roles as named groups of people, and which apps may ask.
+- **Settings** (`/settings`, approval admins; `/policies`, `/roles` and
+  `/apps` still open it): a setup checklist at the top while steps are open
+  (allow an app, then roles and policies, which may be skipped; each admin
+  can hide it, kept in `prefs`), then three areas, the app's own first:
+  **Policies** (steps per calling app and kind; a step's HR Core sources,
+  roles, people and escalation each as one multi-select row), **Roles**
+  (named groups of people) and, last, **Apps** (one table: which apps ask,
+  which may, how many policies). Terms (policy, kind, step, any or all,
+  escalation, observers, condition, roles, approval admins) are explained
+  behind each section's info button.
 
 ## How a request runs
 
@@ -27,7 +35,7 @@ app hears the result through the contract's events.
    them), `escalation` (whom a step that names nobody escalates to, as the
    caller scopes them, e.g. HR of the subject's legal entity, before the
    approval admins; OPEN-258) and `fallback`. A person's call is refused. An approval admin allows the
-   app first under Apps (`callers` of the contract).
+   app first under Settings → Apps (`callers` of the contract).
    Each reader sees the request in their language (OPEN-226): the app gives its
    words per language tag (`titles`, a summary line's `labels`; `title` and
    `label` are the fallback) and the values typed (`period`, shown after the

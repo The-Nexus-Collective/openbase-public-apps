@@ -30,9 +30,9 @@ Till releases it. What it does and why is in
 - **Calendar** (`/calendar`): who is away over three months, sorted by name
   in the reader's language, for everyone, the manager's team or one person,
   and by a department or team of HR Core with the teams below it.
-- **Leave plan** (`/plan`, HR): the year's requests people marked as planned
+- **Leave plan** (`/plan`, HR for leave): the year's requests people marked as planned
   (PL11, PQ5), with a CSV export.
-- **Team** (`/team`): the reports' requests and cancellations waiting for a
+- **Team** (`/team`, managers and HR): the reports' requests and cancellations waiting for a
   decision in HR Leave, for workspaces without Approvals (HR sees everyone's).
 - **Import** (`/import`, HR for leave): at go-live, the absences and then the
   balances the earlier tool shows (L23, ADR 0014), with a dry run, a report
@@ -53,21 +53,40 @@ Till releases it. What it does and why is in
   cancelled. The format (ZUS's 35 columns, UTF-8, also Windows-1250) is in one
   place, `shared/ezla.ts`; it was built from ZUS's published description and
   samples, and a real export has not been checked against it yet.
-- **Setup** (`/setup`, HR for leave): types on or off, shown to
-  colleagues, their colour in calendars and the legal entities they are
-  offered in; company types, archived instead
-  of deleted (their bookings stay) and with category and what they take
-  locked once used; named policies with a note for HR, for a legal entity,
-  every legal entity or one person (over the legal entity's), for vacation
-  (extra days, below zero, rounding, expiry and a cap on carried-over
-  contractual days) or a company type's yearly days; copied, archived once
-  applied, deleted only before; a change names why.
+- **Settings** (`/settings`, HR for leave; `/setup` still opens it): a
+  setup checklist at the top while steps are open (each step shows done or
+  open, says whether it may be skipped and opens its place; each HR person
+  can hide it, kept in `prefs`), then four areas, the app's own first:
+  - **Absence types** (`/settings/types`): types on or off, shown to
+    colleagues, half days, their colour in calendars and the legal entities
+    they are offered in; company types, archived instead of deleted (their
+    bookings stay) and with category and what they take locked once used;
+    archived types behind "Show archived" in the same table.
+  - **Policies** (`/settings/policies`): named policies with a note for HR,
+    for a legal entity, every legal entity or one person (over the legal
+    entity's), for vacation (extra days, days when the contract names none,
+    below zero, rounding, expiry and a cap on carried-over contractual days,
+    draw order) or a company type's yearly days; copied, archived once
+    applied, deleted only before; a change names why.
+  - **HR per legal entity** (`/settings/hr`, only with several legal
+    entities): one row per HR person, one column per legal entity.
+  - **Other apps** (`/settings/connections`), last: what to allow in HR Core,
+    the apps that may ask who is absent (`absenceApps`, `allowApp`) and the
+    payroll apps.
+  Every section starts with what it is for; the terms an HR person may not
+  know (types, policy, leave year, parts, carry-over, draw order, rounding,
+  the payroll view) are explained behind the section's info button.
 - **HR desk** (`/hr`, HR for leave): findings, sick notes to mark,
   reductions; one person's account with every entry, adjustments with a
   reason (an amount, or what is left, from a day; HR takes its own back) and
   booking for them; company leave per legal entity; births; the
   month's export (with the sick note's state for HR (leave, health)) and a
   balance export.
+
+The navigation shows Team only to managers and HR, and HR's pages (HR desk,
+Leave plan, Import, Settings) only to HR for leave, together under "HR".
+Every page and section says in one sentence what it is for; empty states say
+what the thing is, when one needs it and that one can do without it.
 
 ## How it works
 
@@ -86,7 +105,7 @@ Till releases it. What it does and why is in
   among HR Core's apps that ask facts from health data (none by default):
   HR Leave then reads `employment@1` `extraLeave`, yes or no and since when,
   never the degree. Without that grant HR books those days by hand with a
-  `disability` adjustment. Setup says both.
+  `disability` adjustment. Settings → Other apps says both.
 - **Extra leave for a disability** (LD20, PL17): each night HR Leave books the
   days the pack computes on the statutory part of the last and the current
   leave year (Germany § 208 SGB IX: five days at a five-day week, a twelfth
@@ -174,7 +193,7 @@ Till releases it. What it does and why is in
   requested or approved parental absence running or starting within the dated
   window: DE 8 weeks, 8–14 weeks answered null by the child's age; PL 21 days)
   protects on a day, and until when, never the birth or the leave; HR only. People with "HR (leave)" read them; an app only once HR
-  names it for a legal entity (or every one) under Setup → Payroll apps
+  names it for a legal entity (or every one) under Settings → Other apps → Payroll apps
   (`allowPayrollApp`, kept in `payrollReaders`, the contract's records). The
   sick details (the certificate's kind and state, the follow-up illness, the
   pack's counters on the absence's last day in the month with the day each

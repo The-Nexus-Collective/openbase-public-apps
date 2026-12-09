@@ -14,7 +14,7 @@ export function TeamPage() {
   // What Approvals decides is not decided here.
   const rows = [...open.items.filter((a) => !a.approval), ...cancelling.items.filter((a) => !a.cancelApproval)]
   return (
-    <Page title={t('team')} icon="users">
+    <Page title={t('team')} subtitle={t('teamHint')} icon="users">
       {rows.length ? (
         <Table
           columns={[

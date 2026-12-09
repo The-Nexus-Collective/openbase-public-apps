@@ -1,0 +1,610 @@
+import { useState } from 'react'
+import { useAction, useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section, Select, Stack, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import { CATEGORIES } from '../../rules/leave'
+import { COLOURS, type TypeDef } from '../../shared/catalog'
+import { localDay } from '../../shared/day'
+import type { Key } from '../../shared/strings'
+import { Help, SetupChecklist, useChecklistHidden, type SetupStep } from '../help'
+import { attempt, formatNumber, typeName, useAccess, useT, useZones } from '../i18n'
+
+type Entity = { ref: string; name: string }
+
+function useEntities(on = true): Entity[] {
+  return useReadAction<{ entities: Entity[] }>(app, 'legalEntities', on ? {} : null, { collections: [] }).data?.entities ?? []
+}
+
+function NewType({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveType')
+  const [name, setName] = useState('')
+  const [category, setCategory] = useState('other')
+  const [counts, setCounts] = useState('none')
+  const [approval, setApproval] = useState('request')
+  const [limit, setLimit] = useState('')
+  async function submit() {
+    const key = `c-${name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'type'}`
+    const ok = await attempt(t, () => save.run({ key, name, category, counts, approval, ...(counts === 'own' ? { limitDays: Number(limit) } : {}) }))
+    if (ok) {
+      setName('')
+      onClose()
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      title={t('newType')}
+      description={t('newTypeHint')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="secondary" onPress={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" type="submit" loading={save.loading} disabled={!name.trim()}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <TextField label={t('name')} value={name} onChange={setName} />
+        <Select label={t('category')} value={category} options={CATEGORIES.map((c) => ({ value: c, label: t(`category-${c}` as Key) }))} onChange={setCategory} />
+        <Select
+          label={t('takes')}
+          value={counts}
+          options={(['annual', 'own', 'none'] as const).map((c) => ({ value: c, label: t(`takes_${c}`), description: t(`takes_${c}_hint`) }))}
+          onChange={setCounts}
+        />
+        {counts === 'own' && <TextField label={t('limitDays')} type="number" value={limit} onChange={setLimit} />}
+        <Select
+          label={t('approvalMode')}
+          value={approval}
+          options={(['request', 'grant', 'none'] as const).map((c) => ({ value: c, label: t(`approval_${c}`), description: t(`approval_${c}_hint`) }))}
+          onChange={setApproval}
+        />
+      </Form>
+    </Dialog>
+  )
+}
+
+/** The types people ask for: built-in, statutory from the country pack and the company's own, archived ones behind a tick. */
+function Types() {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
+  const save = useAction(app, 'saveType')
+  const listed = useReadAction<{ types: TypeDef[] }>(app, 'listTypes', {}, { collections: ['types'] })
+  const entityOptions = useEntities().map((e) => ({ value: e.ref, label: e.name }))
+  const all = listed.data?.types ?? []
+  const types = all.filter((x) => showArchived || !x.archived)
+  const set = (key: string, patch: Record<string, unknown>) => void attempt(t, () => save.run({ key, ...patch }))
+  const colours = [{ value: '', label: t('colourNone') }, ...COLOURS.map((c) => ({ value: c, label: t(`colour_${c}`) }))]
+  return (
+    <Section
+      title={t('types')}
+      description={t('typesHint')}
+      actions={
+        <>
+          <Help
+            topic={t('types')}
+            terms={[
+              { term: 'types', text: 'term_types' },
+              { term: 'part_statutory', text: 'term_statutoryType' },
+              { term: 'takes', text: 'term_takes' },
+              { term: 'approvalMode', text: 'term_approvalMode' },
+              { term: 'shown', text: 'term_shown' },
+              { term: 'halfDays', text: 'term_halfDays' },
+              { term: 'category', text: 'term_category' },
+            ]}
+          />
+          <Button variant="secondary" size="sm" icon="add" onPress={() => setOpen(true)}>
+            {t('newType')}
+          </Button>
+        </>
+      }
+    >
+      {all.some((x) => x.archived) && <Checkbox label={t('showArchived')} checked={showArchived} onChange={setShowArchived} />}
+      <Table
+        columns={[
+          { key: 'name', label: t('name') },
+          { key: 'takes', label: t('takes') },
+          { key: 'approval', label: t('approvalMode') },
+          { key: 'on', label: t('on'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } },
+          { key: 'shown', label: t('shown'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } },
+          { key: 'half', label: t('halfDays'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } },
+          { key: 'color', label: t('colour'), width: 'sm', editor: { type: 'select', options: colours } },
+          ...(entityOptions.length > 1 ? [{ key: 'entities', label: t('legalEntities'), editor: { type: 'multi-select' as const, options: entityOptions } }] : []),
+        ]}
+        rows={types.map((x) => ({
+          id: x.key,
+          name: `${typeName(t, x.key, x.name)}${x.archived ? ` (${t('archived')})` : ''}`,
+          takes: t(`takes_${x.counts}`),
+          approval: t(`approval_${x.approval}`),
+          on: x.active,
+          shown: x.shown,
+          half: x.halfDays,
+          color: x.color ?? '',
+          entities: x.legalEntities ? [...x.legalEntities] : [],
+        }))}
+        rowActions={[
+          { id: 'archive', label: t('archive'), icon: 'archive' },
+          { id: 'restore', label: t('restore'), icon: 'undo' },
+        ]}
+        onRowAction={(d) => {
+          const row = all.find((x) => x.key === d.rowId)
+          if (!row) return
+          if (d.actionId === 'restore') return row.archived ? set(row.key, { archived: false }) : undefined
+          if (row.source === 'company') set(row.key, { archived: true })
+          else set(row.key, { active: false })
+        }}
+        onCellChange={(c) => {
+          const row = all.find((x) => x.key === c.rowId)
+          if (!row) return
+          if (c.key === 'color') return set(row.key, { color: typeof c.value === 'string' && c.value ? c.value : null })
+          if (c.key === 'entities') return set(row.key, { legalEntities: Array.isArray(c.value) ? c.value : [] })
+          if (typeof c.value !== 'boolean' || (c.key === 'shown' && row.health)) return
+          set(row.key, c.key === 'on' ? { active: c.value } : c.key === 'half' ? { halfDays: c.value } : { shown: c.value })
+        }}
+      />
+      <NewType open={open} onClose={() => setOpen(false)} />
+    </Section>
+  )
+}
+
+type PolicyRow = {
+  id: string
+  type: string
+  legalEntity: string
+  employment?: string | null
+  person?: string | null
+  fromYear: number
+  name?: string | null
+  description?: string | null
+  extraDays?: number | null
+  defaultDays?: number | null
+  negativeDays?: number | null
+  rounding?: 'up-half' | 'nearest-half' | 'none' | null
+  contractualExpires?: string | null
+  carryCap?: number | null
+  drawOrder?: 'statutory' | 'contractual' | null
+  limitDays?: number | null
+  archived?: boolean | null
+}
+
+const num = (v: string) => (v.trim() === '' ? undefined : Number(v))
+const ROUNDINGS = ['up-half', 'nearest-half', 'none'] as const
+
+/** One policy: new, changed, or copied to another scope or year (L1, L7, L20). */
+function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; policy: PolicyRow | null; copy: boolean; types: TypeDef[]; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'savePolicy')
+  const duplicate = useAction(app, 'copyPolicy')
+  const list = useEntities(open)
+  const [name, setName] = useState(policy?.name ?? '')
+  const [description, setDescription] = useState(policy?.description ?? '')
+  const [type, setType] = useState(policy?.type ?? 'vacation')
+  const [scope, setScope] = useState(policy?.employment ? 'person' : policy && policy.legalEntity !== '*' ? 'entity' : 'all')
+  const [entity, setEntity] = useState(policy && policy.legalEntity !== '*' ? policy.legalEntity : '')
+  const [person, setPerson] = useState(policy?.person ?? '')
+  const { company } = useZones()
+  const [chosenYear, setFromYear] = useState<string | null>(copy && policy ? String(policy.fromYear + 1) : policy ? String(policy.fromYear) : null)
+  const fromYear = chosenYear ?? String(Number(localDay(company).slice(0, 4)) + 1)
+  const [extra, setExtra] = useState(policy?.extraDays != null ? String(policy.extraDays) : '')
+  const [fallbackDays, setFallbackDays] = useState(policy?.defaultDays != null ? String(policy.defaultDays) : '')
+  const [negative, setNegative] = useState(policy?.negativeDays != null ? String(policy.negativeDays) : '')
+  // A person's policy takes the legal entity's rounding unless it names its own.
+  const [rounding, setRounding] = useState<string>(policy ? (policy.rounding ?? '') : 'up-half')
+  const [expires, setExpires] = useState(policy?.contractualExpires ?? '')
+  const [cap, setCap] = useState(policy?.carryCap != null ? String(policy.carryCap) : '')
+  const [order, setOrder] = useState<string>(policy?.drawOrder ?? 'statutory')
+  const [limit, setLimit] = useState(policy?.limitDays != null ? String(policy.limitDays) : '')
+  const [changeNote, setChangeNote] = useState('')
+  const account = useReadAction<{ employment: string | null }>(app, 'account', open && scope === 'person' && person ? { person } : null, { collections: [] })
+  const where =
+    scope === 'person' ? { employment: account.data?.employment ?? undefined } : scope === 'entity' ? { legalEntity: entity || list[0]?.ref } : { legalEntity: '*' }
+  const own = types.filter((x) => x.source === 'company' && x.counts === 'own' && !x.archived)
+  const roundings = [...(scope === 'person' ? [{ value: '', label: t('roundingInherit') }] : []), ...ROUNDINGS.map((r) => ({ value: r, label: t(`rounding_${r}`) }))]
+  async function submit() {
+    const ok = await attempt(t, () =>
+      copy && policy
+        ? duplicate.run({ policy: policy.id, ...where, fromYear: Number(fromYear), name })
+        : save.run({
+            ...(policy ? { policy: policy.id } : {}),
+            type,
+            ...where,
+            fromYear: Number(fromYear),
+            name,
+            description,
+            ...(policy ? { changeNote } : {}),
+            ...(type === 'vacation'
+              ? {
+                  extraDays: num(extra),
+                  defaultDays: num(fallbackDays),
+                  negativeDays: num(negative),
+                  ...(rounding ? { rounding: rounding as (typeof ROUNDINGS)[number] } : {}),
+                  contractualExpires: expires || undefined,
+                  carryCap: num(cap),
+                  drawOrder: order === 'contractual' ? ('contractual' as const) : ('statutory' as const),
+                }
+              : { limitDays: num(limit) }),
+          }),
+    )
+    if (ok) onClose()
+  }
+  const blocked = (scope === 'person' && !account.data?.employment) || (scope === 'entity' && !(entity || list[0])) || (Boolean(policy) && !copy && !changeNote.trim())
+  return (
+    <Dialog
+      open={open}
+      title={copy ? t('copy') : policy ? t('edit') : t('newPolicy')}
+      description={copy ? t('copyPolicyHint') : t('policyHint')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="secondary" onPress={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" type="submit" loading={save.loading || duplicate.loading} disabled={blocked}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <TextField label={t('name')} value={name} onChange={setName} />
+        {!copy && (
+          <Select
+            label={t('type')}
+            value={type}
+            options={[{ value: 'vacation', label: typeName(t, 'vacation') }, ...own.map((x) => ({ value: x.key, label: typeName(t, x.key, x.name) }))]}
+            onChange={setType}
+          />
+        )}
+        <Select
+          label={t('appliesTo')}
+          value={scope}
+          options={[
+            { value: 'all', label: t('allEntities') },
+            { value: 'entity', label: t('legalEntity') },
+            { value: 'person', label: t('person'), description: t('personPolicyHint') },
+          ]}
+          onChange={setScope}
+        />
+        {scope === 'entity' && <Select label={t('legalEntity')} value={entity || list[0]?.ref || ''} options={list.map((e) => ({ value: e.ref, label: e.name }))} onChange={setEntity} />}
+        {scope === 'person' && <PersonSelect app={app} label={t('person')} value={person || null} onChange={setPerson} />}
+        <TextField label={t('fromYear')} description={t('fromYearHint')} type="number" value={fromYear} onChange={setFromYear} />
+        {!copy && type === 'vacation' && (
+          <>
+            <TextField label={t('extraDays')} description={t('extraDaysHint')} type="number" value={extra} onChange={setExtra} />
+            <TextField label={t('defaultDays')} description={t('defaultDaysHint')} type="number" value={fallbackDays} onChange={setFallbackDays} />
+            <TextField label={t('negativeDays')} description={t('negativeDaysHint')} type="number" value={negative} onChange={setNegative} />
+            <Select
+              label={t('rounding')}
+              value={rounding}
+              options={roundings.map((r) => (r.value ? { ...r, description: t(`rounding_${r.value as (typeof ROUNDINGS)[number]}_hint`) } : r))}
+              onChange={setRounding}
+            />
+            <TextField label={t('contractualExpires')} description={t('contractualExpiresHint')} value={expires} placeholder="03-31" onChange={setExpires} />
+            <TextField label={t('carryCap')} description={t('carryCapHint')} type="number" value={cap} onChange={setCap} />
+            <Select
+              label={t('drawOrder')}
+              value={order}
+              options={[
+                { value: 'statutory', label: t('drawOrder_statutory'), description: t('drawOrder_statutory_hint') },
+                { value: 'contractual', label: t('drawOrder_contractual'), description: t('drawOrder_contractual_hint') },
+              ]}
+              onChange={setOrder}
+            />
+          </>
+        )}
+        {!copy && type !== 'vacation' && <TextField label={t('limitDays')} type="number" value={limit} onChange={setLimit} />}
+        {!copy && <TextField label={t('description')} value={description} multiline onChange={setDescription} />}
+        {policy && !copy && <TextField label={t('changeNote')} value={changeNote} multiline onChange={setChangeNote} />}
+      </Form>
+    </Dialog>
+  )
+}
+
+/** HR's policies: per legal entity, for every one, or for one person over theirs; archived instead of deleted once used. */
+function Policies() {
+  const { t, locale } = useT()
+  const policies = useCollection(app, 'policies', { orderBy: { field: 'fromYear', direction: 'desc' }, limit: 300 })
+  const types = useReadAction<{ types: TypeDef[] }>(app, 'listTypes', {}, { collections: ['types'] }).data?.types ?? []
+  const entities = useEntities()
+  const archive = useAction(app, 'archivePolicy')
+  const remove = useAction(app, 'deletePolicy')
+  const [showArchived, setShowArchived] = useState(false)
+  const [dialog, setDialog] = useState<{ policy: PolicyRow | null; copy: boolean } | null>(null)
+  const all = policies.items as unknown as PolicyRow[]
+  const rows = all.filter((p) => showArchived || !p.archived)
+  const { name: personName } = usePeople(app, { ids: [...new Set(rows.map((p) => p.person).filter((x): x is string => !!x))] })
+  const entityName = new Map(entities.map((e) => [e.ref, e.name]))
+  const scopeOf = (p: PolicyRow) => (p.employment ? personName(p.person ?? '') || t('person') : p.legalEntity === '*' ? t('allEntities') : (entityName.get(p.legalEntity) ?? t('legalEntity')))
+  const what = (p: PolicyRow) =>
+    p.type === 'vacation'
+      ? [
+          p.extraDays ? `${t('extraDays')}: ${formatNumber(p.extraDays, locale)}` : '',
+          p.defaultDays ? `${t('defaultDays')}: ${formatNumber(p.defaultDays, locale)}` : '',
+          p.negativeDays ? `${t('negativeDays')}: ${formatNumber(p.negativeDays, locale)}` : '',
+          p.rounding ? `${t('rounding')}: ${t(`rounding_${p.rounding}`)}` : '',
+          p.carryCap != null ? `${t('carryCap')}: ${formatNumber(p.carryCap, locale)}` : '',
+          p.contractualExpires ? `${t('contractualExpires')}: ${p.contractualExpires}` : '',
+          p.drawOrder === 'contractual' ? t('drawOrder_contractual') : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : `${t('limitDays')}: ${formatNumber(p.limitDays ?? 0, locale)}`
+  const typeLabel = (key: string) => typeName(t, key, types.find((x) => x.key === key)?.name)
+  return (
+    <Section
+      title={t('policiesTitle')}
+      description={t('policiesHint')}
+      actions={
+        <>
+          <Help
+            topic={t('policiesTitle')}
+            terms={[
+              { term: 'policies', text: 'term_policy' },
+              { term: 'leaveYear', text: 'term_leaveYear' },
+              { term: 'part', text: 'term_parts' },
+              { term: 'carryOver', text: 'term_carryOver' },
+              { term: 'drawOrder', text: 'term_drawOrder' },
+              { term: 'rounding', text: 'term_rounding' },
+            ]}
+          />
+          <Button variant="secondary" size="sm" icon="add" onPress={() => setDialog({ policy: null, copy: false })}>
+            {t('newPolicy')}
+          </Button>
+        </>
+      }
+    >
+      {all.some((p) => p.archived) && <Checkbox label={t('showArchived')} checked={showArchived} onChange={setShowArchived} />}
+      {rows.length > 0 ? (
+        <Table
+          columns={[
+            { key: 'name', label: t('name') },
+            { key: 'type', label: t('type') },
+            { key: 'scope', label: t('appliesTo') },
+            { key: 'from', label: t('fromYear'), width: 'sm' },
+            { key: 'what', label: t('policyRules'), wrap: true },
+          ]}
+          rows={rows.map((p) => ({ id: p.id, name: `${p.name ?? ''}${p.archived ? ` (${t('archived')})` : ''}`, type: typeLabel(p.type), scope: scopeOf(p), from: String(p.fromYear), what: what(p) }))}
+          rowActions={[
+            { id: 'edit', label: t('edit'), icon: 'edit' },
+            { id: 'copy', label: t('copy'), icon: 'copy' },
+            { id: 'archive', label: t('archive'), icon: 'archive' },
+            { id: 'restore', label: t('restore'), icon: 'undo' },
+            { id: 'delete', label: t('delete'), icon: 'trash' },
+          ]}
+          onRowAction={(d) => {
+            const p = rows.find((x) => x.id === d.rowId)
+            if (!p) return
+            if (d.actionId === 'edit' || d.actionId === 'copy') setDialog({ policy: p, copy: d.actionId === 'copy' })
+            else if (d.actionId === 'delete') void attempt(t, () => remove.run({ policy: p.id }))
+            else void attempt(t, () => archive.run({ policy: p.id, archived: d.actionId === 'archive' }))
+          }}
+        />
+      ) : (
+        <EmptyState icon="list" title={t('noPolicies')} description={t('noPoliciesHint')} />
+      )}
+      {dialog && <PolicyDialog open policy={dialog.policy} copy={dialog.copy} types={types} onClose={() => setDialog(null)} />}
+    </Section>
+  )
+}
+
+type Scopes = { people: { id: string; name: string; legalEntities: string[] }[]; legalEntities: Entity[] }
+
+/** Holders of HR for leave limited to some legal entities (OPEN-242): one row per person, one column per legal entity. */
+function HrScopes({ scopes }: { scopes: Scopes }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveHrScope')
+  const { people, legalEntities: entities } = scopes
+  return (
+    <Section title={t('hrScopes')} description={t('hrScopesHint')} actions={<Help topic={t('hrScopes')} terms={[{ term: 'hrScopes', text: 'term_hrScopes' }]} />}>
+      {people.length ? (
+        <Table
+          columns={[{ key: 'name', label: t('person') }, ...entities.map((e, i) => ({ key: `e${i}`, label: e.name, width: 'sm' as const, type: 'checkbox' as const, editor: { type: 'checkbox' as const } }))]}
+          rows={people.map((p) => ({ id: p.id, name: p.legalEntities.length ? p.name : `${p.name} · ${t('allEntities')}`, ...Object.fromEntries(entities.map((e, i) => [`e${i}`, p.legalEntities.includes(e.ref)])) }))}
+          onCellChange={(c) => {
+            const p = people.find((x) => x.id === c.rowId)
+            const e = entities[Number(c.key.slice(1))]
+            if (!p || !e || typeof c.value !== 'boolean') return
+            const next = c.value ? [...p.legalEntities, e.ref] : p.legalEntities.filter((x) => x !== e.ref)
+            void attempt(t, () => save.run({ person: p.id, legalEntities: next }))
+          }}
+        />
+      ) : (
+        <EmptyState icon="users" title={t('noHrPeople')} description={t('noHrPeopleHint')} />
+      )}
+    </Section>
+  )
+}
+
+type AbsenceApp = { id: string; name: string; asks: boolean; allowed: boolean }
+
+/** The apps HR lets ask who is absent (absence@1): HR Time, Approvals, shift planning. Never why. */
+function AbsenceApps() {
+  const { t } = useT()
+  const listed = useReadAction<{ apps: AbsenceApp[] }>(app, 'absenceApps', {}, { collections: ['connections'] })
+  const allow = useAction(app, 'allowApp')
+  const apps = (listed.data?.apps ?? []).filter((a) => a.asks || a.allowed)
+  return (
+    <Section title={t('absenceApps')} description={t('absenceAppsHint')}>
+      {apps.length ? (
+        <Table
+          columns={[
+            { key: 'name', label: t('payrollApp') },
+            { key: 'allowed', label: t('allowed'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } },
+          ]}
+          rows={apps.map((a) => ({ id: a.id, name: a.name, allowed: a.allowed }))}
+          onCellChange={(c) => {
+            if (typeof c.value === 'boolean') void attempt(t, () => allow.run({ app: c.rowId, allowed: c.value as boolean }))
+          }}
+        />
+      ) : (
+        <EmptyState icon="grid" title={t('noAbsenceApps')} description={t('noAbsenceAppsHint')} />
+      )}
+    </Section>
+  )
+}
+
+type PayrollGrant = { id: string; app: string; name: string; legalEntity: string | null; sickDetails: boolean }
+
+/** The apps HR names to read the absences for payroll (absence-payroll@1, L19); never any by default. */
+function PayrollApps() {
+  const { t } = useT()
+  const listed = useReadAction<{ grants: PayrollGrant[]; apps: { id: string; name: string }[]; health: boolean }>(app, 'payrollApps', {}, { collections: ['payrollReaders'] })
+  const entities = useEntities()
+  const allow = useAction(app, 'allowPayrollApp')
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState('')
+  const [entity, setEntity] = useState('')
+  const [sickDetails, setSickDetails] = useState(false)
+  const grants = listed.data?.grants ?? []
+  const health = listed.data?.health ?? false
+  const entityName = new Map(entities.map((e) => [e.ref, e.name]))
+  const run = (g: Pick<PayrollGrant, 'app' | 'legalEntity'>, patch: { allowed: boolean; sickDetails?: boolean }) => attempt(t, () => allow.run({ app: g.app, ...(g.legalEntity ? { legalEntity: g.legalEntity } : {}), ...patch }))
+  async function submit() {
+    if (await run({ app: picked, legalEntity: entity || null }, { allowed: true, sickDetails })) {
+      setPicked('')
+      setEntity('')
+      setSickDetails(false)
+      setOpen(false)
+    }
+  }
+  return (
+    <Section
+      title={t('payrollApps')}
+      description={t('payrollAppsHint')}
+      actions={
+        <>
+          <Help topic={t('payrollApps')} terms={[{ term: 'payrollView', text: 'term_payrollView' }, { term: 'sickDetails', text: 'term_sickDetails' }]} />
+          <Button variant="secondary" size="sm" icon="add" onPress={() => setOpen(true)}>
+            {t('namePayrollApp')}
+          </Button>
+        </>
+      }
+    >
+      {grants.length > 0 ? (
+        <Table
+          columns={[
+            { key: 'name', label: t('payrollApp') },
+            { key: 'scope', label: t('legalEntity') },
+            { key: 'sick', label: t('sickDetails'), width: 'sm', type: 'checkbox', editor: health ? { type: 'checkbox' } : undefined },
+          ]}
+          rows={grants.map((g) => ({ id: g.id, name: g.name || g.app, scope: g.legalEntity ? (entityName.get(g.legalEntity) ?? t('legalEntity')) : t('allEntities'), sick: g.sickDetails }))}
+          rowActions={[{ id: 'remove', label: t('delete'), icon: 'trash' }]}
+          onRowAction={(d) => {
+            const g = grants.find((x) => x.id === d.rowId)
+            if (g) void run(g, { allowed: false })
+          }}
+          onCellChange={(c) => {
+            const g = grants.find((x) => x.id === c.rowId)
+            if (g && typeof c.value === 'boolean') void run(g, { allowed: true, sickDetails: c.value })
+          }}
+        />
+      ) : (
+        <EmptyState icon="grid" title={t('noPayrollApps')} description={t('noPayrollAppsHint')} />
+      )}
+      <Dialog
+        open={open}
+        title={t('namePayrollApp')}
+        onClose={() => setOpen(false)}
+        actions={
+          <>
+            <Button variant="secondary" onPress={() => setOpen(false)}>
+              {t('cancel')}
+            </Button>
+            <Button variant="primary" type="submit" loading={allow.loading} disabled={!picked}>
+              {t('save')}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={() => void submit()}>
+          <Select label={t('payrollApp')} value={picked} options={[{ value: '', label: '' }, ...(listed.data?.apps ?? []).map((x) => ({ value: x.id, label: x.name }))]} onChange={setPicked} />
+          <Select label={t('legalEntity')} value={entity} options={[{ value: '', label: t('allEntities') }, ...entities.map((e) => ({ value: e.ref, label: e.name }))]} onChange={setEntity} />
+          {health && <Checkbox label={t('sickDetails')} checked={sickDetails} onChange={setSickDetails} />}
+          <Text tone="muted">{t(health ? 'sickDetailsHint' : 'sickDetailsHealthOnly')}</Text>
+        </Form>
+      </Dialog>
+    </Section>
+  )
+}
+
+/** What HR Leave needs from other apps, and which apps read from it: last in Settings. */
+function Connections() {
+  const { t } = useT()
+  return (
+    <>
+      <Section title={t('hrCoreGrants')} description={t('hrCoreGrantsShort')}>
+        <Text tone="muted">{t('hrCoreGrantsHint')}</Text>
+      </Section>
+      <AbsenceApps />
+      <PayrollApps />
+    </>
+  )
+}
+
+const AREAS = ['types', 'policies', 'hr', 'connections'] as const
+type Area = (typeof AREAS)[number]
+const isArea = (v: string | undefined): v is Area => (AREAS as readonly string[]).includes(v ?? '')
+
+/** What HR sets up, in order; read from what is already set, so a step shows done once it is. */
+function useSetupSteps(scopes: Scopes | undefined, hr: boolean): SetupStep[] {
+  const entities = useEntities(hr)
+  const choices = useCollection(app, 'types', { limit: 1 })
+  const policies = useCollection(app, 'policies', { limit: 1 })
+  const imports = useCollection(app, 'importRuns', { where: { state: 'done' }, limit: 1 })
+  const asking = useReadAction<{ apps: AbsenceApp[] }>(app, 'absenceApps', hr ? {} : null, { collections: ['connections'] }).data?.apps ?? []
+  const payroll = useReadAction<{ grants: unknown[] }>(app, 'payrollApps', hr ? {} : null, { collections: ['payrollReaders'] }).data?.grants ?? []
+  const several = entities.length > 1
+  return [
+    { id: 'hrCore', title: 'setup_hrCore', why: 'setup_hrCore_why', done: entities.length > 0, optional: false, path: '/settings/connections' },
+    { id: 'types', title: 'setup_types', why: 'setup_types_why', done: choices.items.length > 0, optional: true, path: '/settings/types' },
+    { id: 'policies', title: 'setup_policies', why: 'setup_policies_why', done: policies.items.length > 0, optional: true, path: '/settings/policies' },
+    ...(several ? [{ id: 'hr', title: 'setup_hr' as const, why: 'setup_hr_why' as const, done: Boolean(scopes?.people.some((p) => p.legalEntities.length)), optional: true, path: '/settings/hr' }] : []),
+    { id: 'import', title: 'setup_import', why: 'setup_import_why', done: imports.items.length > 0, optional: true, path: '/import' },
+    { id: 'apps', title: 'setup_apps', why: 'setup_apps_why', done: asking.some((a) => a.allowed), optional: true, path: '/settings/connections' },
+    { id: 'payroll', title: 'setup_payroll', why: 'setup_payroll_why', done: payroll.length > 0, optional: true, path: '/settings/connections' },
+  ]
+}
+
+/** HR for leave: the app's own settings first (types, policies, HR per legal entity), the connections to other apps last. */
+export function SettingsPage({ params }: { params?: Record<string, string> }) {
+  const { t } = useT()
+  const { hr } = useAccess()
+  const navigate = useNavigate()
+  const scopes = useReadAction<Scopes>(app, 'listHrScopes', hr ? {} : null, { collections: ['hrScopes'] }).data ?? undefined
+  const steps = useSetupSteps(scopes, hr)
+  const checklist = useChecklistHidden()
+  if (!hr) return <Page title={t('settings')} icon="settings"><EmptyState icon="lock" title={t('errorForbidden')} description={t('hrOnlyHint')} /></Page>
+  const several = (scopes?.legalEntities.length ?? 0) > 1
+  const areas = AREAS.filter((a) => a !== 'hr' || several)
+  const area: Area = isArea(params?.area) && areas.includes(params.area) ? params.area : 'types'
+  const open = steps.some((s) => !s.done)
+  return (
+    <Page
+      title={t('settings')}
+      icon="settings"
+      width="wide"
+      views={areas.map((a) => ({ value: a, label: t(`area_${a}`) }))}
+      view={area}
+      onViewChange={(v) => navigate(`/settings/${v}`)}
+      actions={
+        checklist.ready && checklist.hidden && open ? (
+          <Button variant="ghost" icon="list" onPress={() => void checklist.setHidden(false)}>
+            {t('setupShow')}
+          </Button>
+        ) : undefined
+      }
+    >
+      {checklist.ready && !checklist.hidden && open && <SetupChecklist steps={steps} onOpen={navigate} onHide={() => void checklist.setHidden(true)} />}
+      {area === 'types' && <Types />}
+      {area === 'policies' && <Policies />}
+      {area === 'hr' && scopes && <HrScopes scopes={scopes} />}
+      {area === 'connections' && <Connections />}
+    </Page>
+  )
+}

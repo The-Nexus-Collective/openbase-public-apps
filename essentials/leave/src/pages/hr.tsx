@@ -7,6 +7,7 @@ import { localDay } from '../../shared/day'
 import { ruleKey } from '../../shared/duties'
 import { findingText } from '../../shared/findings'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, formatDate, formatNumber, useAccess, useT, useZones } from '../i18n'
 import { RequestDialog, type Account } from './mine'
 
@@ -62,7 +63,11 @@ function Export() {
     if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
   }
   return (
-    <Section title={t('exportMonth')}>
+    <Section
+      title={t('exportMonth')}
+      description={t('exportMonthHint')}
+      actions={<Help topic={t('exportMonth')} terms={[{ term: 'payrollView', text: 'term_payrollView' }, { term: 'exportBalances', text: 'term_exportBalances' }]} />}
+    >
       <Stack direction="horizontal" gap="sm" wrap>
         <TextField label={t('month')} value={month} placeholder="2027-03" onChange={setMonth} />
         <Button variant="secondary" icon="download" loading={run.loading} onPress={() => void exportCsv()}>
@@ -190,9 +195,23 @@ function PersonAccount() {
     }
   }
   return (
-    <Section title={t('leaveAccount')}>
+    <Section
+      title={t('leaveAccount')}
+      description={t('leaveAccountHint')}
+      actions={
+        <Help
+          topic={t('leaveAccount')}
+          terms={[
+            { term: 'part', text: 'term_parts' },
+            { term: 'adjust', text: 'term_adjust' },
+            { term: 'book', text: 'term_book' },
+            { term: 'takeBack', text: 'term_takeBack' },
+          ]}
+        />
+      }
+    >
       <PersonSelect app={app} label={t('person')} value={person || null} onChange={setPerson} />
-      {!person && <EmptyState icon="user" title={t('pickPerson')} />}
+      {!person && <EmptyState icon="user" title={t('pickPerson')} description={t('pickPersonHint')} />}
       {data && !data.employment && <Banner tone="info" title={t('noEmploymentHint')} />}
       {data?.employment && (
         <>
@@ -269,7 +288,7 @@ function CompanyLeave() {
     if (ok) setResult(out)
   }
   return (
-    <Section title={t('type_company-leave')}>
+    <Section title={t('type_company-leave')} description={t('companyLeaveHint')} actions={<Help topic={t('type_company-leave')} terms={[{ term: 'type_company-leave', text: 'term_companyLeave' }]} />}>
       <Form onSubmit={() => void submit()}>
         <Select label={t('legalEntity')} value={chosen} options={list.map((e) => ({ value: e.ref, label: e.name }))} onChange={setEntity} />
         <Stack direction="horizontal" gap="sm" wrap>
@@ -340,7 +359,7 @@ function Maternity() {
     if (ok) setOpen(null)
   }
   return (
-    <Section title={t('maternity')}>
+    <Section title={t('maternity')} description={t('maternityHint')} actions={<Help topic={t('maternity')} terms={[{ term: 'maternity', text: 'term_maternity' }, { term: 'protectedUntil', text: 'term_protectedUntil' }]} />}>
       <Button variant="secondary" icon="add" onPress={() => edit(null)}>
         {t('newBirth')}
       </Button>
@@ -394,10 +413,10 @@ export function HrPage() {
   const [follows, setFollows] = useState<{ absence: string; person: string } | null>(null)
   const list = found.data?.findings ?? []
   const { name } = usePeople(app, { ids: [...new Set([...list.map((f) => f.person), ...notes.items.map((n) => n.person), ...open.items.map((r) => r.person)].filter((x): x is string => !!x))] })
-  if (!hr) return <Page title={t('hrDesk')} icon="briefcase"><EmptyState icon="lock" title={t('errorForbidden')} /></Page>
+  if (!hr) return <Page title={t('hrDesk')} icon="briefcase"><EmptyState icon="lock" title={t('errorForbidden')} description={t('hrOnlyHint')} /></Page>
   return (
-    <Page title={t('hrDesk')} icon="briefcase" width="wide">
-      <Section title={t('findings')}>
+    <Page title={t('hrDesk')} subtitle={t('hrDeskHint')} icon="briefcase" width="wide">
+      <Section title={t('findings')} description={t('findingsHint')}>
         {list.length ? (
           <Table
             columns={[{ key: 'person', label: t('person') }, { key: 'what', label: t('findings') }, { key: 'on', label: t('dueFrom'), width: 'sm' }]}
@@ -412,7 +431,7 @@ export function HrPage() {
         )}
       </Section>
       {notes.items.length > 0 && (
-        <Section title={t('sickNotes')}>
+        <Section title={t('sickNotes')} description={t('sickNotesHint')} actions={<Help topic={t('sickNotes')} terms={[{ term: 'sickNote', text: 'term_sickNote' }, { term: 'followsIllness', text: 'term_followsIllness' }]} />}>
           <Table
             columns={[{ key: 'person', label: t('person'), type: 'person' }, { key: 'due', label: t('dueFrom'), width: 'sm' }]}
             rows={notes.items.map((n) => ({ id: n.absence, person: n.person, due: formatDate(n.dueFrom, locale) }))}
@@ -431,7 +450,7 @@ export function HrPage() {
         </Section>
       )}
       {open.items.length > 0 && (
-        <Section title={t('reductions')}>
+        <Section title={t('reductions')} description={t('reductionsHint')} actions={<Help topic={t('reductions')} terms={[{ term: 'reductions', text: 'term_reduction' }, { term: 'declare', text: 'term_declare' }]} />}>
           <Table
             columns={[{ key: 'person', label: t('person'), type: 'person' }, { key: 'year', label: t('year'), width: 'sm' }, { key: 'amount', label: t('takes'), align: 'end', width: 'sm' }, { key: 'span', label: t('from') }]}
             rows={open.items.map((r) => ({ id: r.id, person: r.person, year: String(r.year), amount: formatNumber(r.amount, locale), span: `${formatDate(r.from, locale)} – ${formatDate(r.to, locale)}` }))}

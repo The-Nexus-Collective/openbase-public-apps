@@ -3,6 +3,7 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Banner, Button, Calendar, Checkbox, Dialog, EmptyState, Form, Grid, Page, Section, Select, Stat, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
 
 type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr'; perChild?: boolean; inHours?: boolean }
@@ -84,6 +85,7 @@ export function RequestDialog({ open, account, person, editing, onClose }: { ope
         {chosen?.perChild && <TextField label={t('child')} type="number" value={child} onChange={setChild} />}
         <TextField label={t('comment')} value={comment} multiline onChange={setComment} />
         <Checkbox label={t('planned')} checked={planned} onChange={setPlanned} />
+        <Text tone="muted" size="sm">{t('plannedHint')}</Text>
       </Form>
     </Dialog>
   )
@@ -110,7 +112,7 @@ function MonthView({ person, absences }: { person: string; absences: { id: strin
     ...(days.data?.days ?? []).map((d) => ({ id: `day:${d.date}`, title: d.name ?? t(d.kind === 'company-day' ? 'companyDay' : 'holiday'), start: d.date, end: d.date, allDay: true, tone: 'neutral' as const })),
   ]
   return (
-    <Section title={t('monthView')}>
+    <Section title={t('monthView')} description={t('monthViewHint')}>
       <Calendar view="month" events={events} label={t('monthView')} onSelect={(id) => !id.startsWith('day:') && navigate(`/absences/${id}`)} />
     </Section>
   )
@@ -123,7 +125,7 @@ function Holidays({ person }: { person: string }) {
   const list = days.data?.days ?? []
   if (!list.length) return null
   return (
-    <Section title={t('holidays')}>
+    <Section title={t('holidays')} description={t('holidaysHint')}>
       <Table
         columns={[
           { key: 'date', label: t('on'), width: 'sm' },
@@ -171,51 +173,72 @@ export function MinePage() {
         <Stat label={t('available')} value={amount(data.available)} {...(data.available < 0 ? { tone: 'danger' as const } : {})} />
         <Stat label={t('pending')} value={amount(data.pending)} />
       </Grid>
-      {data.lines.length > 0 && (
-        <Table
-          columns={[
-            { key: 'year', label: t('year'), width: 'sm' },
-            { key: 'part', label: t('part') },
-            { key: 'granted', label: t('granted'), align: 'end' },
-            { key: 'taken', label: t('taken'), align: 'end' },
-            ...(data.lines.some((l) => (l.expired ?? 0) > 0) ? [{ key: 'expired', label: t('kind_expiry'), align: 'end' as const }] : []),
-            ...(data.lines.some((l) => (l.paidOut ?? 0) > 0) ? [{ key: 'paidOut', label: t('kind_payout'), align: 'end' as const }] : []),
-            { key: 'left', label: t('left'), align: 'end' },
-            { key: 'expires', label: t('expires') },
-          ]}
-          rows={data.lines.map((l) => ({
-            id: `${l.year}:${l.part}`,
-            year: String(l.year),
-            part: t(`part_${l.part}` as Key),
-            granted: formatNumber(l.granted, locale),
-            taken: formatNumber(l.taken, locale),
-            expired: formatNumber(l.expired ?? 0, locale),
-            paidOut: formatNumber(l.paidOut ?? 0, locale),
-            left: formatNumber(l.left, locale),
-            expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never'),
-          }))}
-        />
-      )}
-      {mine.items.length ? (
-        <Table
-          columns={[
-            { key: 'period', label: t('from') },
-            { key: 'type', label: t('type') },
-            { key: 'takes', label: t('takes'), align: 'end', width: 'sm' },
-            { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: Object.fromEntries(Object.entries(TONE).map(([s, tone]) => [t(`state_${s}` as Key), tone])) },
-          ]}
-          rows={mine.items.map((a) => ({
-            id: a.id,
-            period: periodText(a, locale),
-            type: typeName(t, a.healthType || a.type, data.types.find((x) => x.key === (a.healthType || a.type))?.name),
-            takes: a.amount ? formatNumber(a.amount, locale) : '',
-            state: t(`state_${a.state}` as Key),
-          }))}
-          rowPath="/absences/{id}"
-        />
-      ) : (
-        <EmptyState icon="calendar" title={t('noAbsences')} description={t('noAbsencesHint')} />
-      )}
+      <Section
+        title={t('myAccount')}
+        description={t('myAccountHint')}
+        actions={
+          <Help
+            topic={t('myAccount')}
+            terms={[
+              { term: 'available', text: 'term_available' },
+              { term: 'part', text: 'term_parts' },
+              { term: 'expires', text: 'term_carryOver' },
+              { term: 'leaveYear', text: 'term_leaveYear' },
+              { term: 'halfDays', text: 'term_halfDaysMine' },
+            ]}
+          />
+        }
+      >
+        {data.lines.length > 0 ? (
+          <Table
+            columns={[
+              { key: 'year', label: t('year'), width: 'sm' },
+              { key: 'part', label: t('part') },
+              { key: 'granted', label: t('granted'), align: 'end' },
+              { key: 'taken', label: t('taken'), align: 'end' },
+              ...(data.lines.some((l) => (l.expired ?? 0) > 0) ? [{ key: 'expired', label: t('kind_expiry'), align: 'end' as const }] : []),
+              ...(data.lines.some((l) => (l.paidOut ?? 0) > 0) ? [{ key: 'paidOut', label: t('kind_payout'), align: 'end' as const }] : []),
+              { key: 'left', label: t('left'), align: 'end' },
+              { key: 'expires', label: t('expires') },
+            ]}
+            rows={data.lines.map((l) => ({
+              id: `${l.year}:${l.part}`,
+              year: String(l.year),
+              part: t(`part_${l.part}` as Key),
+              granted: formatNumber(l.granted, locale),
+              taken: formatNumber(l.taken, locale),
+              expired: formatNumber(l.expired ?? 0, locale),
+              paidOut: formatNumber(l.paidOut ?? 0, locale),
+              left: formatNumber(l.left, locale),
+              expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never'),
+            }))}
+          />
+        ) : (
+          <EmptyState icon="calendar" title={t('noAccountLines')} description={t('noAccountLinesHint')} />
+        )}
+      </Section>
+      <Section title={t('myAbsences')} description={t('myAbsencesHint')}>
+        {mine.items.length ? (
+          <Table
+            columns={[
+              { key: 'period', label: t('from') },
+              { key: 'type', label: t('type') },
+              { key: 'takes', label: t('takes'), align: 'end', width: 'sm' },
+              { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: Object.fromEntries(Object.entries(TONE).map(([s, tone]) => [t(`state_${s}` as Key), tone])) },
+            ]}
+            rows={mine.items.map((a) => ({
+              id: a.id,
+              period: periodText(a, locale),
+              type: typeName(t, a.healthType || a.type, data.types.find((x) => x.key === (a.healthType || a.type))?.name),
+              takes: a.amount ? formatNumber(a.amount, locale) : '',
+              state: t(`state_${a.state}` as Key),
+            }))}
+            rowPath="/absences/{id}"
+          />
+        ) : (
+          <EmptyState icon="calendar" title={t('noAbsences')} description={t('noAbsencesHint')} />
+        )}
+      </Section>
       <MonthView person={me} absences={mine.items} />
       <Holidays person={me} />
       <RequestDialog open={open} account={data} onClose={() => setOpen(false)} />

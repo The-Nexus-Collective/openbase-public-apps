@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Card, Checkbox, Dialog, EmptyState, Form, Page, PeopleField, SegmentedControl, Select, Stack, Switch, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Dialog, EmptyState, Form, Properties, Property, Section, SegmentedControl, Select, Stack, Switch, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { CONTRACT_SOURCES, DEFAULT_ESCALATE_AFTER, DEFAULT_REMIND_AFTER, MAX_STEPS, OPERATORS, readSources, readSteps, type ContractSource, type Mode, type Operator, type PolicyStep, type Source } from '../../shared/rules'
-import { attempt, useAdmin, useT, type T } from '../i18n'
+import { Help } from '../help'
+import { attempt, useT, type T } from '../i18n'
 
 type Policy = RecordOf<(typeof app)['collections']['policies']>
 type Role = RecordOf<(typeof app)['collections']['roles']>
@@ -67,20 +68,12 @@ function fromDraft(d: Draft): Record<string, unknown> {
   }
 }
 
-function RolePicker({ label, roles, value, onChange }: { label: string; roles: readonly Role[]; value: string[]; onChange: (v: string[]) => void }) {
-  if (!roles.length) return null
-  return (
-    <Stack gap="xs">
-      <Text weight="medium">{label}</Text>
-      {roles.map((r) => (
-        <Checkbox key={r.id} label={r.name} checked={value.includes(r.id)} onChange={(on) => onChange(on ? [...value, r.id] : value.filter((x) => x !== r.id))} />
-      ))}
-    </Stack>
-  )
-}
+const NUMBER = /^\d{0,2}$/
 
 function StepEditor({ n, draft, roles, t, onChange, onRemove }: { n: number; draft: Draft; roles: readonly Role[]; t: T; onChange: (d: Draft) => void; onRemove?: () => void }) {
   const set = <K extends keyof Draft>(k: K) => (v: Draft[K]) => onChange({ ...draft, [k]: v })
+  const list = (v: string | string[]) => (Array.isArray(v) ? v : v ? [v] : [])
+  const roleOptions = roles.map((r) => ({ value: r.id, label: r.name }))
   return (
     <Card padding="md">
       <Stack gap="md">
@@ -92,28 +85,32 @@ function StepEditor({ n, draft, roles, t, onChange, onRemove }: { n: number; dra
             </Button>
           )}
         </Stack>
-        <SegmentedControl value={draft.mode} options={[{ value: 'any', label: t('mode_any') }, { value: 'all', label: t('mode_all') }]} onChange={(v) => set('mode')(v as Mode)} />
+        <SegmentedControl label={t('stepMode')} value={draft.mode} options={[{ value: 'any', label: t('mode_any') }, { value: 'all', label: t('mode_all') }]} onChange={(v) => set('mode')(v as Mode)} />
+        <Properties labelWidth="md">
+          <Property
+            label={t('fromHrCore')}
+            type="multi-select"
+            value={draft.contract}
+            options={CONTRACT_SOURCES.map((s) => ({ value: s, label: t(`source_${s}`) }))}
+            placeholder={t('nobody')}
+            onChange={(v) => set('contract')(list(v).filter((x): x is ContractSource => (CONTRACT_SOURCES as readonly string[]).includes(x)))}
+          />
+          {roles.length > 0 && <Property label={t('roles')} type="multi-select" value={draft.roles} options={roleOptions} placeholder={t('nobody')} onChange={(v) => set('roles')(list(v))} />}
+          <Property label={t('people')} type="people" value={draft.people} placeholder={t('nobody')} onChange={(v) => set('people')(list(v))} />
+          <Property label={t('remindAfter')} type="number" value={draft.remindAfter} onChange={(v) => typeof v === 'string' && NUMBER.test(v) && set('remindAfter')(v)} />
+          <Property label={t('escalateAfter')} type="number" value={draft.escalateAfter} onChange={(v) => typeof v === 'string' && NUMBER.test(v) && set('escalateAfter')(v)} />
+          {roles.length > 0 && <Property label={t('escalationRoles')} type="multi-select" value={draft.escalationRoles} options={roleOptions} placeholder={t('approvalAdmins')} onChange={(v) => set('escalationRoles')(list(v))} />}
+          <Property label={t('escalationPeople')} type="people" value={draft.escalationPeople} placeholder={t('approvalAdmins')} onChange={(v) => set('escalationPeople')(list(v))} />
+        </Properties>
         <Stack gap="xs">
-          <Text weight="medium">{t('fromHrCore')}</Text>
+          <Text weight="medium">{t('condition')}</Text>
           <Text tone="muted" size="sm">
-            {t('fromHrCoreHint')}
+            {t('conditionHint')}
           </Text>
-          {CONTRACT_SOURCES.map((s) => (
-            <Checkbox key={s} label={t(`source_${s}`)} checked={draft.contract.includes(s)} onChange={(on) => set('contract')(on ? [...draft.contract, s] : draft.contract.filter((x) => x !== s))} />
-          ))}
         </Stack>
-        <RolePicker label={t('roles')} roles={roles} value={draft.roles} onChange={set('roles')} />
-        <PeopleField label={t('people')} value={draft.people} onChange={set('people')} />
-        <Stack direction="horizontal" gap="md">
-          <TextField label={t('remindAfter')} type="number" min="0" max="60" value={draft.remindAfter} onChange={set('remindAfter')} />
-          <TextField label={t('escalateAfter')} type="number" min="0" max="60" value={draft.escalateAfter} onChange={set('escalateAfter')} />
-        </Stack>
-        <RolePicker label={t('escalation')} roles={roles} value={draft.escalationRoles} onChange={set('escalationRoles')} />
-        <PeopleField label={t('escalation')} description={t('escalationHint')} value={draft.escalationPeople} onChange={set('escalationPeople')} />
-        <Text weight="medium">{t('condition')}</Text>
-        <Stack direction="horizontal" gap="md">
+        <Stack direction="horizontal" gap="md" wrap>
           <TextField label={t('attribute')} placeholder={t('always')} value={draft.attribute} onChange={set('attribute')} />
-          <Select value={draft.op} options={OPERATORS.map((o) => ({ value: o, label: t(`op_${o}`) }))} onChange={(v) => set('op')(v as Operator)} />
+          <Select label={t('operator')} value={draft.op} options={OPERATORS.map((o) => ({ value: o, label: t(`op_${o}`) }))} onChange={(v) => set('op')(v as Operator)} />
           <TextField label={t('value')} value={draft.value} onChange={set('value')} />
         </Stack>
       </Stack>
@@ -158,6 +155,7 @@ function PolicyDialog({ policy, apps, roles, onClose }: { policy: Policy | 'new'
     <Dialog
       open={policy !== null}
       title={existing ? existing.name : t('newPolicy')}
+      description={t('policyDialogHint')}
       size="lg"
       side="right"
       onClose={onClose}
@@ -181,6 +179,9 @@ function PolicyDialog({ policy, apps, roles, onClose }: { policy: Policy | 'new'
         <TextField label={t('name')} value={name} required onChange={setName} />
         <Select label={t('app')} value={callerApp} options={apps.map((a) => ({ value: a.id, label: a.name }))} onChange={setCallerApp} />
         <TextField label={t('kind')} value={kind} placeholder="absence" description={t('kindHint')} onChange={setKind} />
+        <Text tone="muted" size="sm">
+          {t('stepsHint')}
+        </Text>
         {steps.map((d, i) => (
           <StepEditor
             key={i}
@@ -198,39 +199,72 @@ function PolicyDialog({ policy, apps, roles, onClose }: { policy: Policy | 'new'
           </Button>
         )}
         <Switch label={t('noneNeeded')} description={t('noneNeededHint')} checked={noneNeeded} onChange={setNoneNeeded} />
-        <RolePicker label={t('observers')} roles={roles} value={observerRoles} onChange={setObserverRoles} />
-        <PeopleField label={t('observers')} description={t('observersHint')} value={observerPeople} onChange={setObserverPeople} />
+        <Stack gap="xs">
+          <Text weight="medium">{t('observers')}</Text>
+          <Text tone="muted" size="sm">
+            {t('observersHint')}
+          </Text>
+        </Stack>
+        <Properties labelWidth="md">
+          {roles.length > 0 && (
+            <Property
+              label={t('roles')}
+              type="multi-select"
+              value={observerRoles}
+              options={roles.map((r) => ({ value: r.id, label: r.name }))}
+              placeholder={t('nobody')}
+              onChange={(v) => setObserverRoles(Array.isArray(v) ? v : v ? [v] : [])}
+            />
+          )}
+          <Property label={t('people')} type="people" value={observerPeople} placeholder={t('nobody')} onChange={(v) => setObserverPeople(Array.isArray(v) ? v : v ? [v] : [])} />
+        </Properties>
       </Form>
     </Dialog>
   )
 }
 
-export function PoliciesPage() {
+/** The policies: which steps a request of an app and kind goes through. Approval admins only. */
+export function PoliciesSection() {
   const { t } = useT()
-  const { admin } = useAdmin()
   const navigate = useNavigate()
   const { items } = useCollection(app, 'policies', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
   const roles = useCollection(app, 'roles', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
-  const listed = useReadAction<{ items: CallingApp[] }>(app, 'callingApps', admin ? {} : null, { collections: ['connections', 'policies'] })
+  const listed = useReadAction<{ items: CallingApp[] }>(app, 'callingApps', {}, { collections: ['connections', 'policies'] })
   const apps = listed.data?.items ?? []
   const [editing, setEditing] = useState<Policy | 'new' | null>(null)
-  if (!admin) return <Page title={t('policies')} icon="list"><EmptyState icon="lock" title={t('adminsOnly')} description={t('adminsOnlyHint')} /></Page>
   const rows = items.map((p) => ({ id: p.id, name: p.name, app: p.callerName ?? '', kind: p.kind === '*' ? t('everyKind') : p.kind, steps: readSteps(p.steps).length }))
   return (
-    <Page
+    <Section
       title={t('policies')}
-      icon="list"
+      description={t('policiesHint')}
       actions={
-        <Stack direction="horizontal" gap="sm">
-          <Button variant="secondary" icon="users" onPress={() => navigate('/roles')}>
-            {t('roles')}
-          </Button>
-          <Button variant="primary" icon="add" disabled={!apps.length} onPress={() => setEditing('new')}>
+        <>
+          <Help
+            topic={t('policies')}
+            terms={[
+              { term: 'policy', text: 'term_policy' },
+              { term: 'kind', text: 'term_kind' },
+              { term: 'step', text: 'term_step' },
+              { term: 'stepMode', text: 'term_mode' },
+              { term: 'fromHrCore', text: 'term_fromHrCore' },
+              { term: 'escalation', text: 'term_escalation' },
+              { term: 'observers', text: 'term_observers' },
+              { term: 'condition', text: 'term_condition' },
+            ]}
+          />
+          <Button variant="secondary" size="sm" icon="add" disabled={!apps.length} onPress={() => setEditing('new')}>
             {t('newPolicy')}
           </Button>
-        </Stack>
+        </>
       }
     >
+      {apps.length > 0 && !apps.some((a) => a.allowed) && (
+        <Banner tone="info" title={t('allowAppFirst')}>
+          <Button variant="ghost" size="sm" onPress={() => navigate('/settings/apps')}>
+            {t('apps')}
+          </Button>
+        </Banner>
+      )}
       {rows.length ? (
         <Table
           columns={[
@@ -246,6 +280,6 @@ export function PoliciesPage() {
         <EmptyState icon="list" title={t('noPolicies')} description={t('noPoliciesHint')} />
       )}
       <PolicyDialog policy={editing} apps={apps} roles={roles.items} onClose={() => setEditing(null)} />
-    </Page>
+    </Section>
   )
 }

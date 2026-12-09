@@ -506,6 +506,36 @@
           "description": "Apps that may ask for approvals."
         }
       }
+    },
+    "prefs": {
+      "label": "My preferences",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "direct",
+      "classification": "internal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "setupHidden": {
+          "type": "boolean",
+          "label": "Setup checklist hidden"
+        }
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ]
     }
   },
   "roles": {

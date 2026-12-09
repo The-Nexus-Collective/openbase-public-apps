@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Form, Page, PeopleField, Switch, Table, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Form, PeopleField, Section, Table, TextField } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
-import { attempt, useAdmin, useT } from '../i18n'
+import { Help } from '../help'
+import { attempt, useT } from '../i18n'
 
 type Role = RecordOf<(typeof app)['collections']['roles']>
 
@@ -31,6 +32,7 @@ function RoleDialog({ role, onClose }: { role: Role | 'new' | null; onClose: () 
     <Dialog
       open={role !== null}
       title={existing ? existing.name : t('newRole')}
+      description={t('roleDialogHint')}
       onClose={onClose}
       actions={
         <>
@@ -57,21 +59,28 @@ function RoleDialog({ role, onClose }: { role: Role | 'new' | null; onClose: () 
   )
 }
 
-export function RolesPage() {
+/** Roles: named groups of people a policy asks or lets watch. Approval admins only. */
+export function RolesSection() {
   const { t } = useT()
-  const { admin } = useAdmin()
   const { items } = useCollection(app, 'roles', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
   const [editing, setEditing] = useState<Role | 'new' | null>(null)
-  if (!admin) return <Page title={t('roles')} icon="users"><EmptyState icon="lock" title={t('adminsOnly')} description={t('adminsOnlyHint')} /></Page>
   return (
-    <Page
+    <Section
       title={t('roles')}
-      icon="users"
-      breadcrumbs={[{ label: t('policies'), path: '/policies' }]}
+      description={t('rolesHint')}
       actions={
-        <Button variant="primary" icon="add" onPress={() => setEditing('new')}>
-          {t('newRole')}
-        </Button>
+        <>
+          <Help
+            topic={t('roles')}
+            terms={[
+              { term: 'role', text: 'term_role' },
+              { term: 'approvalAdmins', text: 'term_approvalAdmins' },
+            ]}
+          />
+          <Button variant="secondary" size="sm" icon="add" onPress={() => setEditing('new')}>
+            {t('newRole')}
+          </Button>
+        </>
       }
     >
       {items.length ? (
@@ -88,36 +97,36 @@ export function RolesPage() {
         <EmptyState icon="users" title={t('noRoles')} description={t('noRolesHint')} />
       )}
       <RoleDialog role={editing} onClose={() => setEditing(null)} />
-    </Page>
+    </Section>
   )
 }
 
 type CallingApp = { id: string; name: string; asks: boolean; allowed: boolean; policies: number }
 
-export function AppsPage() {
+/** The apps that may ask for approvals: one row per app, allowed or not in its own column. */
+export function AppsSection() {
   const { t } = useT()
-  const { admin } = useAdmin()
   const allow = useAction(app, 'allowApp')
-  const listed = useReadAction<{ items: CallingApp[] }>(app, 'callingApps', admin ? {} : null, { collections: ['connections', 'policies'] })
-  if (!admin) return <Page title={t('apps')} icon="grid"><EmptyState icon="lock" title={t('adminsOnly')} description={t('adminsOnlyHint')} /></Page>
+  const listed = useReadAction<{ items: CallingApp[] }>(app, 'callingApps', {}, { collections: ['connections', 'policies'] })
   const items = listed.data?.items ?? []
   return (
-    <Page title={t('apps')} subtitle={t('appsHint')} icon="grid">
+    <Section title={t('apps')} description={t('appsHint')} actions={<Help topic={t('apps')} terms={[{ term: 'apps', text: 'term_apps' }]} />}>
       {items.length ? (
         <Table
           columns={[
             { key: 'name', label: t('app') },
             { key: 'asks', label: t('asksForIt'), type: 'checkbox', width: 'sm' },
+            { key: 'allowed', label: t('allowed'), type: 'checkbox', width: 'sm', editor: { type: 'checkbox' } },
             { key: 'policies', label: t('policyCount'), type: 'number', width: 'sm' },
           ]}
-          rows={items.map((a) => ({ id: a.id, name: a.name, asks: a.asks, policies: a.policies }))}
+          rows={items.map((a) => ({ id: a.id, name: a.name, asks: a.asks, allowed: a.allowed, policies: a.policies }))}
+          onCellChange={(c) => {
+            if (c.key === 'allowed' && typeof c.value === 'boolean') void attempt(t, () => allow.run({ app: c.rowId, allowed: c.value as boolean }).then(() => listed.refresh()))
+          }}
         />
       ) : (
-        <EmptyState icon="grid" title={t('noApps')} />
+        <EmptyState icon="grid" title={t('noApps')} description={t('noAppsHint')} />
       )}
-      {items.map((a) => (
-        <Switch key={a.id} label={a.name} description={t('allowed')} checked={a.allowed} onChange={(on) => void attempt(t, () => allow.run({ app: a.id, allowed: on }).then(() => listed.refresh()))} />
-      ))}
-    </Page>
+    </Section>
   )
 }

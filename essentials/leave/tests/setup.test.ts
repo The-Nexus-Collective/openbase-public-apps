@@ -15,6 +15,7 @@ describe('setup by HR', () => {
     await expect(employee.action('adjustAccount', { employment: c.eEmployee, year: 2027, part: 'statutory', amount: 5, note: 'x' })).rejects.toMatchObject({ status: 403 })
     await expect(employee.action('recalculate', { employment: c.eEmployee })).rejects.toMatchObject({ status: 403 })
     await expect(employee.action('allowApp', { app: 'x', allowed: true })).rejects.toMatchObject({ status: 403 })
+    await expect(employee.action('absenceApps', {})).rejects.toMatchObject({ status: 403 })
   })
 
   it('[S14] a company type with its own yearly limit; a person cannot take more than it allows', async () => {

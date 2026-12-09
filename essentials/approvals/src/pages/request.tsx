@@ -6,6 +6,7 @@ import app from '../../openbase.app'
 import { asked as askedIn, readPlan, type PlannedStep } from '../../shared/rules'
 import { lineIn, linesOf, titleIn } from '../../shared/text'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, formatDate, useAdmin, useT, type T } from '../i18n'
 
 type Req = RecordOf<(typeof app)['collections']['requests']>
@@ -176,7 +177,21 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
         </Section>
       )}
       {plan.length > 0 && (
-        <Section title={t('steps')}>
+        <Section
+          title={t('steps')}
+          description={t('stepsSectionHint')}
+          actions={
+            <Help
+              topic={t('steps')}
+              terms={[
+                { term: 'step', text: 'term_step' },
+                { term: 'stepMode', text: 'term_mode' },
+                { term: 'statEscalated', text: 'term_escalation' },
+                { term: 'substitute', text: 'term_substitute' },
+              ]}
+            />
+          }
+        >
           <List>
             {plan.map((s, i) => {
               const subs = Object.entries(s.substitutes).flatMap(([a, ps]) => ps.map((p) => t('substituteFor', { name: name(p), approver: name(a) })))
@@ -194,7 +209,7 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
           </List>
         </Section>
       )}
-      <Section title={t('trail')}>
+      <Section title={t('trail')} description={t('trailHint')}>
         {trail.error && <Banner tone="warning">{t('trailUnreadable', { reason: trail.error.message })}</Banner>}
         <List>
           {trail.items.map((e) => (

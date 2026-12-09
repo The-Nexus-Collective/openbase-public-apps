@@ -18,9 +18,9 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
   const navigate = useNavigate()
   const target: Target = isTarget(params.target) ? params.target : 'absences'
   const run = params.run
-  if (!hr) return <Page title={t('import')} icon="upload"><EmptyState icon="lock" title={t('errorForbidden')} /></Page>
+  if (!hr) return <Page title={t('import')} icon="upload"><EmptyState icon="lock" title={t('errorForbidden')} description={t('hrOnlyHint')} /></Page>
   return (
-    <Page title={t('import')} icon="upload" width="wide">
+    <Page title={t('import')} subtitle={t('importPageHint')} icon="upload" width="wide">
       {!run ? (
         <Stack gap="sm">
           <SegmentedControl

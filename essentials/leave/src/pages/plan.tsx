@@ -4,6 +4,7 @@ import { Button, EmptyState, Page, Stack, Table, TextField, saveFileDialog } fro
 import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { formatDate, periodText, typeName, useAccess, useT, useZones } from '../i18n'
 
 const cell = (v: string) => {
@@ -24,7 +25,7 @@ export function PlanPage() {
   const year = chosen ?? String(Number(localDay(company).slice(0, 4)) + 1)
   const { items } = useCollection(app, 'absences', { where: { planned: true, startDate: { gte: `${year}-01-01`, lte: `${year}-12-31` }, state: { in: ['requested', 'approved'] } }, orderBy: { field: 'startDate', direction: 'asc' }, limit: 500 })
   const { name } = usePeople(app, { ids: [...new Set(items.map((a) => a.person))] })
-  if (!hr) return <Page title={t('plan')} icon="calendar"><EmptyState icon="lock" title={t('errorForbidden')} /></Page>
+  if (!hr) return <Page title={t('plan')} icon="list"><EmptyState icon="lock" title={t('errorForbidden')} description={t('hrOnlyHint')} /></Page>
   async function exportCsv() {
     const rows = [[t('person'), t('type'), t('from'), t('until'), t('state')], ...items.map((a) => [name(a.person) || '', typeName(t, a.healthType || a.type), formatDate(a.startDate, locale), formatDate(a.endDate, locale), t(`state_${a.state}` as Key)])]
     const text = `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`
@@ -32,7 +33,13 @@ export function PlanPage() {
     if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
   }
   return (
-    <Page title={t('plan')} icon="calendar" width="wide">
+    <Page
+      title={t('plan')}
+      subtitle={t('planHint')}
+      icon="list"
+      width="wide"
+      actions={<Help topic={t('plan')} terms={[{ term: 'plan', text: 'term_plan' }, { term: 'planned', text: 'term_planned' }]} />}
+    >
       <Stack direction="horizontal" gap="sm" wrap>
         <TextField label={t('year')} type="number" value={year} onChange={setYear} />
         <Button variant="secondary" icon="download" onPress={() => void exportCsv()}>
@@ -46,7 +53,7 @@ export function PlanPage() {
           rowPath="/absences/{id}"
         />
       ) : (
-        <EmptyState icon="calendar" title={t('noPlan')} description={t('noPlanHint')} />
+        <EmptyState icon="list" title={t('noPlan')} description={t('noPlanHint')} />
       )}
     </Page>
   )

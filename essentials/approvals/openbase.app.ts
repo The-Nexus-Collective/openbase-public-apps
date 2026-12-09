@@ -150,6 +150,19 @@ const connections = defineCollection({
   },
 })
 
+/** What one person chose about Approvals' pages for themselves: for approval admins, whether the setup checklist is hidden. */
+const prefs = defineCollection({
+  label: 'My preferences',
+  classification: 'internal',
+  writes: 'direct',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['person']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    setupHidden: f.boolean({ label: 'Setup checklist hidden' }),
+  },
+})
+
 export default defineApp({
   name: 'Approvals',
   description: 'Approvals for every app of the workspace: steps per app and kind, managers and team leads from HR Core, roles and named people, substitutes, reminders and escalation, one inbox and a revision-safe trail.',
@@ -160,7 +173,7 @@ export default defineApp({
   roles: {
     approvalAdmin: { label: 'Approval admin', description: 'Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck.', default: 'admin' },
   },
-  collections: { requests, trail, policies, roles, delegations, connections },
+  collections: { requests, trail, policies, roles, delegations, connections, prefs },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS],

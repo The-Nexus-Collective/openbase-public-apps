@@ -29,7 +29,7 @@ export function CalendarPage() {
   const types = useCollection(app, 'types', { limit: 200 })
   const colourOf = new Map(types.items.filter((x) => x.color).map((x) => [x.key, x.color as Colour]))
   const teams = useReadAction<{ teams: Team[] }>(app, 'teams', {}, { collections: [] }).data?.teams ?? []
-  if (!me) return <Page title={t('calendar')} icon="calendar" />
+  if (!me) return <Page title={t('calendar')} icon="users" />
   const collator = new Intl.Collator(locale, { sensitivity: 'base' })
   const people = [...new Set(items.map((a) => a.person))].sort((x, y) => collator.compare(name(x) || x, name(y) || y))
   const under = department === 'all' ? null : teamsUnder(teams, department)
@@ -54,7 +54,7 @@ export function CalendarPage() {
     }
   })
   return (
-    <Page title={t('calendar')} icon="calendar" width="wide">
+    <Page title={t('calendar')} subtitle={t('calendarHint')} icon="users" width="wide">
       <Stack direction="horizontal" gap="sm" wrap>
         <Select
           label={t('teamFilter')}
@@ -81,7 +81,7 @@ export function CalendarPage() {
       {rows.length || loading ? (
         <Timeline rows={rows} from={range.from} to={range.to} label={t('calendar')} scale="month" />
       ) : (
-        <EmptyState icon="calendar" title={t('noAbsences')} />
+        <EmptyState icon="calendar" title={t('nobodyAway')} description={t('nobodyAwayHint')} />
       )}
     </Page>
   )
