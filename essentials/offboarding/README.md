@@ -208,12 +208,19 @@ the last day whatever is still open (art. 97 § 1³ KP).
 
 ## Legal steps of the country packs (O10, §16, §17)
 
-HR adds a country's pack under Setup (`seedCountryPack`): its legal steps,
-the hand-over to HR Payroll data, the steps every exit has and the exit
-documents join the library, named in every language, with a template for the
-country. Once they are in the library, a template for that country keeps
-every legal step that applies to every exit, or names a reason for leaving it
-out (the setup check).
+HR creates a country's template under Settings, "Template for a country"
+(`seedCountryPack`): its legal steps, the hand-over to HR Payroll data, the
+steps every exit has and the exit documents join the library, named in every
+language, and the template holds all of them. The table shows each country's
+template, how many steps it holds, its exit documents and a badge while a
+lawyer has not reviewed the legal steps (`countryRules`). Once they are in the
+library, a template for that country keeps every legal step that applies to
+every exit, or names a reason for leaving it out (the setup check).
+
+The step library never shows a legal step's internal code: it shows the legal
+basis in words (`basis_<code>` strings, every language, checked by
+`tests/help.test.ts`) and a "Legal · DE" badge. A legal step is read-only; pressing
+it says why and offers a copy as an own step.
 
 - **Germany**: the three weeks to sue after the notice (OD18, § 4 KSchG), the
   job-seeking notice (OD21, § 2 SGB III), the immigration authority within

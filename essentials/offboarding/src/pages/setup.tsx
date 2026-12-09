@@ -237,32 +237,117 @@ function GroupDialog({ draft, onClose }: { draft: { id?: string; name: Texts; me
   )
 }
 
-type Packs = { items: { country: string; state: string; steps: number; added: boolean }[] }
+type Pack = { country: string; state: string; added: boolean; template: string | null; steps: number; documents: string[] }
+type Packs = { items: Pack[] }
 type Scopes = { people: { id: string; name: string; legalEntities: string[] }[]; legalEntities: { ref: string; name: string }[] }
 
-/** The countries' legal steps (O10), with the hand-overs and the exit documents, as one table: added, and reviewed by a lawyer (CP1). */
-function CountryPacks({ data }: { data: Packs | null | undefined }) {
+/** The title of an exit document, from its kind (e.g. `pl.workCertificate`). */
+const documentTitle = (kind: string) => `doc_${kind.replace(/[.-]/g, '_')}_title` as Key
+
+/** The button that creates a country's template, or brings it up to date once it exists. */
+function CountryTemplateButton({ pack, onDone }: { pack: Pack; onDone: (country: string) => void }) {
   const { t, country } = useT()
   const seed = useAction(app, 'seedCountryPack')
-  const items = data?.items ?? []
-  const open = items.filter((i) => i.state === 'not-reviewed').map((i) => country(i.country))
+  const run = async () => {
+    await seed.run({ country: pack.country })
+    onDone(pack.country)
+  }
   return (
-    <Section title={t('seedPack')} description={t('seedPackHint')} actions={<Help terms={['legalSteps', 'handover']} />}>
+    <Button variant="secondary" icon={pack.template ? 'refresh' : 'add'} loading={seed.loading} onPress={() => void attempt(t, run)}>
+      {t(pack.template ? 'countryTemplateUpdate' : 'countryTemplateCreate', { country: country(pack.country) })}
+    </Button>
+  )
+}
+
+/**
+ * The templates a country pack makes (O10): legal steps, hand-overs, the steps every exit has and the exit documents,
+ * as one table with what each template holds and whether a lawyer reviewed the country's legal steps (CP1). Right
+ * after HR creates one, it says what the template holds and opens it.
+ */
+function CountryTemplates({ data, names, created, onCreated, onOpen }: { data: Packs | null | undefined; names: Map<string, string>; created: string | null; onCreated: (country: string) => void; onOpen: (template: string) => void }) {
+  const { t, country } = useT()
+  const items = data?.items ?? []
+  const unreviewed = items.some((i) => i.state === 'not-reviewed')
+  const documents = (p: Pack) => p.documents.map((d) => t(documentTitle(d))).join(', ')
+  const made = items.find((i) => i.country === created && i.template)
+  return (
+    <Section
+      title={t('countryTemplate')}
+      description={unreviewed ? `${t('countryTemplateHint')} ${t('countryNotReviewed')}` : t('countryTemplateHint')}
+      actions={
+        <Stack direction="horizontal" gap="xs" align="center" wrap>
+          <Help terms={['legalSteps', 'handover', 'exitDocument']} />
+          {items.map((p) => <CountryTemplateButton key={p.country} pack={p} onDone={onCreated} />)}
+        </Stack>
+      }
+    >
       <Stack gap="sm">
-        {open.length > 0 && <Banner tone="warning">{t('rulesNotReviewed', { countries: open.join(', ') })}</Banner>}
+        {made?.template && (
+          <Banner tone="success" title={t('countryTemplateReady', { name: names.get(made.template) ?? '' })}>
+            <Stack direction="horizontal" gap="sm" align="center" justify="between" wrap>
+              <Text>{t('countryTemplateHolds', { steps: t('steps', { count: made.steps }), documents: documents(made) })}</Text>
+              <Button variant="secondary" icon="edit" onPress={() => onOpen(made.template as string)}>{t('openTemplate')}</Button>
+            </Stack>
+          </Banner>
+        )}
         <Table
           columns={[
             { key: 'country', label: t('country') },
+            { key: 'template', label: t('templateHeading') },
             { key: 'steps', label: t('stepsHeading'), width: 'sm' },
-            { key: 'added', label: t('packAdded'), width: 'sm', type: 'badge', tones: { [t('yes')]: 'success', [t('no')]: 'neutral' } },
-            { key: 'reviewed', label: t('packReviewed'), width: 'sm', type: 'badge', tones: { [t('yes')]: 'success', [t('no')]: 'warning' } },
+            { key: 'documents', label: t('exitDocumentsHeading'), wrap: true },
+            { key: 'reviewed', label: t('reviewHeading'), width: 'md', type: 'badge', tones: { [t('reviewedYes')]: 'success', [t('reviewedNo')]: 'warning' } },
           ]}
-          rows={items.map((i) => ({ id: i.country, country: country(i.country), steps: String(i.steps), added: i.added ? t('yes') : t('no'), reviewed: i.state === 'not-reviewed' ? t('no') : t('yes') }))}
-          rowActions={[{ id: 'add', label: t('addPack'), icon: 'add' }]}
-          onRowAction={({ rowId }) => void attempt(t, () => seed.run({ country: rowId }))}
+          rows={items.map((i) => ({
+            id: i.country,
+            country: country(i.country),
+            template: i.template ? (names.get(i.template) ?? '') : t('countryTemplateMissing'),
+            steps: t('steps', { count: i.steps }),
+            documents: documents(i),
+            reviewed: t(i.state === 'not-reviewed' ? 'reviewedNo' : 'reviewedYes'),
+          }))}
+          openRowLabel={t('openTemplate')}
+          onRowPress={(id) => {
+            const p = items.find((x) => x.country === id)
+            if (p?.template) onOpen(p.template)
+          }}
         />
       </Stack>
     </Section>
+  )
+}
+
+/** A legal step's country, from its code (`de.OD29.property` → `DE`); the code itself is never shown. */
+const legalCountry = (code: string) => code.slice(0, 2).toUpperCase()
+/** The legal basis of a legal step in words, e.g. "§ 4 KSchG". */
+const legalBasis = (code: string) => `basis_${code.replace(/[.-]/g, '_')}` as Key
+
+type LegalView = { name: Texts; legal: string; items: Item[] }
+
+/** A legal step, read-only: why it cannot be edited, how to adapt it, and a copy HR can change. */
+function LegalStepDialog({ step, onCopy, onClose }: { step: LegalView; onCopy: () => void; onClose: () => void }) {
+  const { t, tx } = useT()
+  return (
+    <Dialog
+      open
+      title={tx(step.name)}
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm">
+          <Button variant="ghost" onPress={onClose}>{t('close')}</Button>
+          <Button variant="primary" icon="copy" onPress={onCopy}>{t('copyAsOwnStep')}</Button>
+        </Stack>
+      }
+    >
+      <Stack gap="sm">
+        <Stack direction="horizontal" gap="sm" align="center" wrap>
+          <Badge tone="info">{t('legalBadge', { country: legalCountry(step.legal) })}</Badge>
+          <Text tone="muted">{`${t('legalBasisHeading')}: ${t(legalBasis(step.legal))}`}</Text>
+        </Stack>
+        <Text>{t('legalStepReadOnly')}</Text>
+        <Text>{t('legalStepAdapt')}</Text>
+      </Stack>
+    </Dialog>
   )
 }
 
@@ -338,21 +423,22 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function SetupPage() {
-  const { t, tx, country } = useT()
+  const { t, tx } = useT()
   const { hr, loading } = useAccess()
   const templates = useCollection(app, 'templates', { limit: 200 })
   const library = useCollection(app, 'library', { limit: 500 })
   const groups = useCollection(app, 'groups', { limit: 200 })
-  const packs = useReadAction<Packs>(app, 'countryRules', hr ? {} : null, { collections: ['library'] })
+  const packs = useReadAction<Packs>(app, 'countryRules', hr ? {} : null, { collections: ['library', 'templates'] })
   const scopes = useReadAction<Scopes>(app, 'listHrScopes', hr ? {} : null, { collections: ['hrScopes'] })
   const check = useReadAction<{ problems: Problem[] }>(app, 'setupCheck', hr ? {} : null, { collections: ['templates', 'library', 'groups'] })
   const copy = useAction(app, 'copyTemplate')
   const archive = useAction(app, 'archiveTemplate')
   const apply = useAction<{ runs: number }>(app, 'applyTemplate')
-  const seed = useAction(app, 'seedCountryPack')
   const [step, setStep] = useState<StepDraft | null>(null)
   const [template, setTemplate] = useState<TemplateDraft | null>(null)
   const [group, setGroup] = useState<{ id?: string; name: Texts; members: string[] } | null>(null)
+  const [legal, setLegal] = useState<LegalView | null>(null)
+  const [created, setCreated] = useState<string | null>(null)
   const setup = useCollection(app, 'setup', { limit: 1 })
   const finish = useAction(app, 'finishSetup')
   const setupDone = Boolean(setup.items[0]?.doneAt)
@@ -370,9 +456,13 @@ export function SetupPage() {
   const ready = !setup.loading && !templates.loading && !groups.loading && Boolean(packs.data) && Boolean(scopes.data) && Boolean(check.data)
   const addPacks = (
     <Stack direction="horizontal" gap="sm" wrap>
-      {(packs.data?.items ?? []).map((p) => <Button key={p.country} variant="secondary" icon="add" onPress={() => void attempt(t, () => seed.run({ country: p.country }))}>{country(p.country)}</Button>)}
+      {(packs.data?.items ?? []).map((p) => <CountryTemplateButton key={p.country} pack={p} onDone={setCreated} />)}
     </Stack>
   )
+  const openTemplate = (id: string) => {
+    const x = templates.items.find((y) => y.id === id)
+    if (x) setTemplate({ id: x.id, name: (x.name ?? {}) as Texts, rules: (x.rules ?? []) as TemplateRule[], steps: (x.steps ?? []) as TemplateStep[] })
+  }
   const newTemplate = <Button variant="secondary" icon="add" onPress={() => setTemplate({ name: {}, rules: [], steps: [] })}>{t('newTemplate')}</Button>
   const newGroup = <Button variant="secondary" icon="add" onPress={() => setGroup({ name: {}, members: [] })}>{t('newGroup')}</Button>
   return (
@@ -411,7 +501,7 @@ export function SetupPage() {
                 onRowAction={({ rowId, actionId }) => {
                   const x = templates.items.find((y) => y.id === rowId)
                   if (!x) return
-                  if (actionId === 'edit') setTemplate({ id: x.id, name: (x.name ?? {}) as Texts, rules: (x.rules ?? []) as TemplateRule[], steps: (x.steps ?? []) as TemplateStep[] })
+                  if (actionId === 'edit') openTemplate(x.id)
                   if (actionId === 'copy') void attempt(t, () => copy.run({ id: x.id }))
                   if (actionId === 'apply') void attempt(t, () => apply.run({ template: x.id }))
                   if (actionId === 'archive') void attempt(t, () => archive.run({ id: x.id, archived: !x.archived }))
@@ -421,15 +511,26 @@ export function SetupPage() {
               <EmptyState icon="list" title={t('noTemplates')} description={t('noTemplatesHint')} />
             )}
           </Section>
-          <CountryPacks data={packs.data} />
+          <CountryTemplates data={packs.data} names={names} created={created} onCreated={setCreated} onOpen={openTemplate} />
           <Section title={t('library')} description={t('libraryHint')} actions={<Stack direction="horizontal" gap="xs" align="center"><Help terms={['step']} /><Button variant="secondary" icon="add" onPress={() => setStep({ kind: 'general', name: {}, items: [], mail: null })}>{t('newStep')}</Button></Stack>}>
             {library.items.length ? (
               <Table
-                columns={[{ key: 'name', label: t('step') }, { key: 'kind', label: t('kind') }]}
-                rows={library.items.map((x) => ({ id: x.id, name: `${tx(x.name)}${x.legal ? ` · ${x.legal}` : ''}${x.archived ? ` · ${t('archived')}` : ''}`, kind: t(`kind_${x.kind}` as Key) }))}
+                columns={[
+                  { key: 'name', label: t('step') },
+                  { key: 'basis', label: t('legalBasisHeading') },
+                  { key: 'kind', label: t('kind'), type: 'badge', tones: Object.fromEntries(['DE', 'PL'].map((c) => [t('legalBadge', { country: c }), 'info' as const])) },
+                ]}
+                rows={library.items.map((x) => ({
+                  id: x.id,
+                  name: `${tx(x.name)}${x.archived ? ` · ${t('archived')}` : ''}`,
+                  basis: x.legal ? t(legalBasis(x.legal)) : '',
+                  kind: x.legal ? t('legalBadge', { country: legalCountry(x.legal) }) : t(`kind_${x.kind}` as Key),
+                }))}
                 onRowPress={(id) => {
                   const x = library.items.find((y) => y.id === id)
-                  if (x && !x.legal) setStep({ id: x.id, kind: x.kind, name: (x.name ?? {}) as Texts, items: (x.items ?? []) as Item[], mail: (x.mail ?? null) as Mail | null })
+                  if (!x) return
+                  if (x.legal) setLegal({ name: (x.name ?? {}) as Texts, legal: x.legal, items: (x.items ?? []) as Item[] })
+                  else setStep({ id: x.id, kind: x.kind, name: (x.name ?? {}) as Texts, items: (x.items ?? []) as Item[], mail: (x.mail ?? null) as Mail | null })
                 }}
               />
             ) : (
@@ -458,6 +559,16 @@ export function SetupPage() {
       {step && <StepDialog draft={step} onClose={() => setStep(null)} />}
       {template && <TemplateDialog draft={template} onClose={() => setTemplate(null)} />}
       {group && <GroupDialog draft={group} onClose={() => setGroup(null)} />}
+      {legal && (
+        <LegalStepDialog
+          step={legal}
+          onClose={() => setLegal(null)}
+          onCopy={() => {
+            setStep({ kind: 'general', name: legal.name, items: legal.items, mail: null })
+            setLegal(null)
+          }}
+        />
+      )}
     </Page>
   )
 }

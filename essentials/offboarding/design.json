@@ -1141,11 +1141,11 @@
     },
     "seedCountryPack": {
       "effect": "write",
-      "description": "Adds a country pack’s legal steps, hand-overs and exit documents to the library and a template for the country. HR (offboarding) only."
+      "description": "Creates the template of a country, or brings it up to date: the pack’s legal steps, hand-overs, the steps every exit has and the exit documents go into the library and the template. HR (offboarding) only."
     },
     "countryRules": {
       "effect": "read",
-      "description": "The countries with legal steps, whether a lawyer reviewed them and whether they are in the library."
+      "description": "The countries with a template of their own: whether a lawyer reviewed their legal steps, whether those are in the library, the template, how many steps it holds and its exit documents."
     },
     "askReference": {
       "effect": "write",
@@ -2021,7 +2021,7 @@
       "expect": "refused",
       "given": "no German pack in the library",
       "when": "an employee and then HR add the German pack, HR adds a Dutch one, then the German one again",
-      "then": "the employee and the Dutch pack are refused; the template for Germany has the legal steps, the hand-over, the final meeting, accounts and exit interview, and the leave certificate; adding again updates the same template; the country rules show Germany not reviewed and added"
+      "then": "the employee and the Dutch pack are refused; the template for Germany has the legal steps, the hand-over, the final meeting, accounts and exit interview, and the leave certificate; adding again updates the same template; the country rules show Germany not reviewed and added, with that template, its 13 steps and the leave certificate"
     },
     {
       "id": "S38",

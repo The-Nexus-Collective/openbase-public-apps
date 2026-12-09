@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LEGAL_STEPS } from '../rules/registry'
 import { setupChecklist } from '../src/checklist'
 import { TERMS, termKeys } from '../src/terms'
 import { strings } from '../shared/strings'
@@ -31,5 +32,16 @@ describe('in-app help', () => {
     const done = { templates: 1, packs: [{ country: 'DE', added: true }], groups: 1, legalEntities: 2, scoped: true, problems: 0 }
     expect(setupChecklist(done).every((s) => s.done)).toBe(true)
     expect(setupChecklist({ ...done, problems: 2 }).find((s) => s.key === 'check')?.done).toBe(false)
+  })
+
+  it('every legal step names its legal basis in words in every language, so the library never shows the internal code', () => {
+    for (const locale of ['en', 'de', 'pl', 'nb'] as const) {
+      const t = strings.for(locale) as (key: string) => string
+      for (const step of LEGAL_STEPS) {
+        const key = `basis_${step.code.replace(/[.-]/g, '_')}`
+        expect(t(key), `${locale} ${key}`).not.toBe(key)
+        expect(t(key)).not.toContain(step.obligation)
+      }
+    }
   })
 })

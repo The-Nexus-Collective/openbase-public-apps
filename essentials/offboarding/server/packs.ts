@@ -64,7 +64,7 @@ export function notApplying(step: LegalStep, facts: ExitFacts, pack: Offboarding
 export const seedCountryPack = defineAction(
   app,
   {
-    title: 'Add the legal steps of a country',
+    title: 'Create the template of a country',
     description:
       'Adds the legal steps of a country pack (DE, PL) to the library, or brings them up to date, with the hand-overs to HR Payroll data, the steps every exit has (final meeting, accounts, exit interview with a note only HR reads) and the exit documents: names and items in every language. Then a template for the country with every step in order, deadlines from the dated values valid today and a rule for the country (O10); an existing template of the pack is updated. HR (offboarding) only.',
     effect: 'write',
@@ -96,26 +96,41 @@ export const seedCountryPack = defineAction(
     const templates = ctx.db.collection('templates')
     const name = strings.byLanguage(`packTemplate_${code}` as Key)
     const all = await listAll(ctx, 'templates')
-    const first = ids.get(pack.steps[0]?.code ?? '')
-    const ours = all.find((t) => (t.steps as { step: string }[] | null)?.some((s) => s.step === first) && ((t.rules ?? []) as { country?: string }[]).some((r) => r.country === code))
+    const ours = templateOfPack(all, code, ids.get(pack.steps[0]?.code ?? ''))
     const saved = ours
       ? await templates.update(ours.id, { steps }, { expectedVersion: ours.version })
       : await templates.insert({ name, position: Math.max(-1, ...all.map((t) => t.position)) + 1, rules: [{ country: code }], steps, reminders: { lead: 7, every: 7 }, dropped: {}, archived: false })
-    return { steps: pack.steps.length, template: saved.id }
+    return { steps: steps.length, template: saved.id }
   },
 )
+
+/** The template a country's pack made: the one with the pack's first legal step and a rule for the country. */
+function templateOfPack<T extends { steps?: unknown; rules?: unknown }>(templates: readonly T[], country: string, firstStep: string | undefined): T | undefined {
+  if (!firstStep) return undefined
+  return templates.find((t) => (t.steps as { step: string }[] | null)?.some((s) => s.step === firstStep) && ((t.rules ?? []) as { country?: string }[]).some((r) => r.country === country))
+}
 
 export const countryRules = defineAction(
   app,
   {
-    description: 'The countries with legal steps (DE, PL), whether a lawyer reviewed them (until then HR sees that they are not reviewed, CP1), how many steps each has and whether they are in the library.',
+    description:
+      'The countries with a template of their own (DE, PL): whether a lawyer reviewed their legal steps (until then HR sees that they are not reviewed, CP1), whether the legal steps are in the library, the template the country made, how many steps it holds (before it exists: how many it would hold) and its exit documents.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
   },
   async (_input, ctx) => {
     const hr = await isHr(ctx)
-    const have = hr ? new Set((await listAll(ctx, 'library')).map((s) => s.legal).filter(Boolean)) : new Set<string>()
-    return { items: Object.entries(PACKS).map(([country, pack]) => ({ country, state: rulesState(pack, country), steps: pack.steps.length, added: pack.steps.every((s) => have.has(s.code)) })) }
+    const library = hr ? await listAll(ctx, 'library') : []
+    const templates = hr ? await listAll(ctx, 'templates') : []
+    const have = new Set(library.map((s) => s.legal).filter(Boolean))
+    return {
+      items: Object.entries(PACKS).map(([country, pack]) => {
+        const first = library.find((s) => s.legal === pack.steps[0]?.code && s.country === country)?.id
+        const template = templateOfPack(templates, country, first)
+        const steps = template ? ((template.steps ?? []) as unknown[]).length : pack.steps.length + pack.handovers.length + COMMON_STEPS.length + pack.documents.length
+        return { country, state: rulesState(pack, country), added: pack.steps.every((s) => have.has(s.code)), template: template?.id ?? null, steps, documents: pack.documents.map((d) => d.kind) }
+      }),
+    }
   },
 )
