@@ -175,6 +175,9 @@ describe('runs (O7, O8, O9)', () => {
     expect(text.split('\n')[0]).toBe('name,start,state,steps,finished,late')
     expect(text.trim().split('\n')).toHaveLength(out.rows + 1)
     expect(text).toContain('New0 Hire')
+    // With the list's filter "Only with late steps", the export holds what the list shows.
+    const late = await hr.action<{ rows: number }>('exportRuns', { state: 'open', late: true })
+    expect(late.rows).toBe((await hr.action<{ items: RunView[] }>('listRuns', { state: 'open', late: true })).items.length)
   })
 
   it('[S69] an export is a file only the person who made it reads, with every row; the night removes it a day later', async () => {

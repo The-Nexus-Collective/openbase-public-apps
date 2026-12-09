@@ -1250,11 +1250,11 @@
     },
     "seedCountryPack": {
       "effect": "write",
-      "description": "Adds or updates a country pack's legal steps in the library and its template for the country. HR (onboarding) only."
+      "description": "Creates the template of a country, or brings it up to date: the pack's legal steps, hand-overs and the document to sign go into the library and the template. HR (onboarding) only."
     },
     "countryRules": {
       "effect": "read",
-      "description": "The countries with legal steps, whether a lawyer reviewed them, and whether they are in the library."
+      "description": "The countries with a template of their own: whether a lawyer reviewed their legal steps, whether those are in the library, the template, how many steps it holds and its documents to sign."
     },
     "fileUploads": {
       "effect": "write",
@@ -2169,7 +2169,7 @@
       "expect": "allowed",
       "given": "a German hire without a fixed term whom HR Core's age bands show as an adult",
       "when": "HR starts the onboarding with the German template and reads the country rules",
-      "then": "the fixed-term and minor steps are skipped with their reason, the check-ups stay open for HR, and Germany shows as added and not reviewed"
+      "then": "the fixed-term and minor steps are skipped with their reason, the check-ups stay open for HR, and Germany shows as added and not reviewed, with its template and the number of steps it holds"
     },
     {
       "id": "S31",
@@ -2847,7 +2847,7 @@
       "expect": "allowed",
       "given": "a guest before the start, a member and HR (onboarding)",
       "when": "each opens HR Onboarding",
-      "then": "the guest's navigation shows no HR page and no run list; the member's the run list; HR's starting onboardings, the reports and the settings, and no second entry for the run list it starts on"
+      "then": "the guest's navigation shows only their tasks; the member's their tasks and the run list; HR's the run list it starts on, their tasks, starting onboardings, the reports and the settings; no page shows twice and every entry has an icon"
     },
     {
       "id": "S90",

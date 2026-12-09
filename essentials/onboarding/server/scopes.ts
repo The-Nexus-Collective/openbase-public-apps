@@ -64,7 +64,7 @@ export const listHrScopes = defineAction(
   app,
   {
     title: 'HR per legal entity',
-    description: 'Every holder of HR (onboarding) with the legal entities HR limited them to (none: every legal entity), and the legal entities HR Core shares. HR (onboarding) only.',
+    description: 'Every holder of HR (onboarding) with the legal entities HR limited them to (none: every legal entity), and the legal entities HR Core shares with their country. HR (onboarding) only.',
     effect: 'read',
     input: {},
     output: { people: f.json({ required: true }), legalEntities: f.json({ required: true }) },
@@ -80,7 +80,7 @@ export const listHrScopes = defineAction(
     const names = new Map(everyone.map((p) => [p.id, p.name]))
     return {
       people: all.map((id) => ({ id, name: names.get(id) ?? '', legalEntities: scopes.get(id) ?? [] })).sort((a, b) => a.name.localeCompare(b.name)),
-      legalEntities: entities.items.map((e) => ({ ref: e.ref, name: typeof e.name === 'string' ? e.name : e.ref })),
+      legalEntities: entities.items.map((e) => ({ ref: e.ref, name: typeof e.name === 'string' ? e.name : e.ref, country: typeof e.country === 'string' ? e.country : null })),
     }
   },
 )

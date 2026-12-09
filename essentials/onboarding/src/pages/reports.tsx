@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, EmptyState, Grid, Page, Section, Select, Stack, Stat, Table, Text } from '@openbase/app-sdk/ui'
+import { Button, EmptyState, Grid, Page, Section, Select, Stack, Stat, Table, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Texts } from '../../engine'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
+import { ANY, picked } from '../select'
 
 type Overview = { open: number; late: number; onTrack: number; beforeStart: number; firstWeeks: number; startingSoon: number; closedRecently: number }
 
@@ -35,25 +36,23 @@ export function StartPage() {
   const templates = useCollection(app, 'templates', { limit: 200 })
   const start = useAction<{ started: string[]; skipped: string[] }>(app, 'startOnboardings')
   const [selected, setSelected] = useState<string[]>([])
-  const [template, setTemplate] = useState('')
-  const [result, setResult] = useState<{ started: number; skipped: number } | null>(null)
+  const [template, setTemplate] = useState(ANY)
   const hires = res.data?.items ?? []
   return (
-    <Page title={t('startOnboardings')} subtitle={t('startHint')} icon="play">
+    <Page title={t('startOnboardings')} subtitle={t('startHint')} icon="play" actions={<Help terms={['template', 'rules']} />}>
       <Stack gap="md">
-        {result && <Text>{t('startedResult', { started: result.started, skipped: result.skipped })}</Text>}
         {hires.length ? (
           <>
             <Stack direction="horizontal" gap="sm" align="end" wrap>
-              <Select label={t('template')} value={template} options={[{ value: '', label: t('templateFirstMatch') }, ...templates.items.filter((x) => !x.archived).map((x) => ({ value: x.id, label: tx(x.name) }))]} onChange={setTemplate} />
+              <Select label={t('template')} value={template} options={[{ value: ANY, label: t('templateFirstMatch') }, ...templates.items.filter((x) => !x.archived).map((x) => ({ value: x.id, label: tx(x.name) }))]} onChange={setTemplate} />
               <Button
                 variant="primary"
                 icon="play"
                 disabled={!selected.length}
                 onPress={() =>
                   void attempt(t, async () => {
-                    const out = await start.run({ employments: selected, ...(template ? { template } : {}) })
-                    setResult({ started: out.started.length, skipped: out.skipped.length })
+                    const out = await start.run({ employments: selected, ...(picked(template) ? { template } : {}) })
+                    void notify({ message: t('startedResult', { started: out.started.length, skipped: out.skipped.length }), tone: out.skipped.length ? 'warning' : 'success' })
                     setSelected([])
                   })
                 }
@@ -89,8 +88,8 @@ export function ReportsPage() {
   const { t, tx } = useT()
   const templates = useCollection(app, 'templates', { limit: 200 })
   const groups = useCollection(app, 'groups', { limit: 200 })
-  const [template, setTemplate] = useState('')
-  const res = useReadAction<Report>(app, 'stepReport', template ? { template } : {}, { collections: ['steps', 'runs'] })
+  const [template, setTemplate] = useState(ANY)
+  const res = useReadAction<Report>(app, 'stepReport', picked(template) ? { template } : {}, { collections: ['steps', 'runs'] })
   const names = new Map(templates.items.map((x) => [x.id, tx(x.name)]))
   const groupNames = new Map(groups.items.map((g) => [g.id, tx(g.name)]))
   const r = res.data
@@ -98,30 +97,31 @@ export function ReportsPage() {
   return (
     <Page title={t('reports')} subtitle={t('reportsHint')} icon="chart" actions={<Help terms={['reports']} />}>
       <Stack gap="md">
-        <Select label={t('template')} value={template} options={[{ value: '', label: t('allTemplates') }, ...templates.items.map((x) => ({ value: x.id, label: tx(x.name) }))]} onChange={setTemplate} />
+        <Select label={t('template')} value={template} options={[{ value: ANY, label: t('allTemplates') }, ...templates.items.map((x) => ({ value: x.id, label: tx(x.name) }))]} onChange={setTemplate} />
         <Section title={t('reportSteps')} description={t('reportStepsHint')}>
-          {r?.steps.length ? (
+          {!r ? null : r.steps.length ? (
             <Table
               columns={[
                 { key: 'step', label: t('step') },
                 { key: 'template', label: t('template') },
                 { key: 'total', label: t('reportTotal'), width: 'sm' },
                 { key: 'done', label: t('reportDone'), width: 'sm' },
+                { key: 'skipped', label: t('reportSkipped'), width: 'sm' },
                 { key: 'late', label: t('reportLate'), width: 'sm' },
                 { key: 'doneLate', label: t('reportDoneLate'), width: 'sm' },
                 { key: 'avgDays', label: t('reportAvgDays'), width: 'sm' },
               ]}
-              rows={r.steps.map((s) => ({ id: `${s.template ?? ''}:${s.key}`, step: tx(s.name), template: s.template ? (names.get(s.template) ?? '') : t('noTemplate'), total: String(s.total), done: `${s.done} / ${s.skipped}`, late: String(s.late), doneLate: String(s.doneLate), avgDays: num(s.avgDays) }))}
+              rows={r.steps.map((s) => ({ id: `${s.template ?? ''}:${s.key}`, step: tx(s.name), template: s.template ? (names.get(s.template) ?? '') : t('noTemplate'), total: String(s.total), done: String(s.done), skipped: String(s.skipped), late: String(s.late), doneLate: String(s.doneLate), avgDays: num(s.avgDays) }))}
             />
           ) : (
             <EmptyState icon="chart" title={t('reportEmpty')} description={t('reportEmptyHint')} />
           )}
         </Section>
         <Section title={t('reportLateByGroup')} description={t('reportLateByGroupHint')}>
-          {r?.groups.length ? <Table columns={[{ key: 'group', label: t('group') }, { key: 'late', label: t('reportLate'), width: 'sm' }]} rows={r.groups.map((g) => ({ id: g.group, group: groupNames.get(g.group) ?? '', late: String(g.late) }))} /> : <Text tone="muted">{t('reportNoneLate')}</Text>}
+          {!r ? null : r.groups.length ? <Table columns={[{ key: 'group', label: t('group') }, { key: 'late', label: t('reportLate'), width: 'sm' }]} rows={r.groups.map((g) => ({ id: g.group, group: groupNames.get(g.group) ?? '', late: String(g.late) }))} /> : <EmptyState icon="check" title={t('reportNoneLate')} description={t('reportNoneLateGroupHint')} />}
         </Section>
         <Section title={t('reportLateByPerson')} description={t('reportLateByPersonHint')}>
-          {r?.people.length ? <Table columns={[{ key: 'person', label: t('person'), type: 'people' }, { key: 'late', label: t('reportLate'), width: 'sm' }]} rows={r.people.map((p) => ({ id: p.person, person: [p.person], late: String(p.late) }))} /> : <Text tone="muted">{t('reportNoneLate')}</Text>}
+          {!r ? null : r.people.length ? <Table columns={[{ key: 'person', label: t('person'), type: 'people' }, { key: 'late', label: t('reportLate'), width: 'sm' }]} rows={r.people.map((p) => ({ id: p.person, person: [p.person], late: String(p.late) }))} /> : <EmptyState icon="check" title={t('reportNoneLate')} description={t('reportNoneLatePersonHint')} />}
         </Section>
       </Stack>
     </Page>

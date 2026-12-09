@@ -3,7 +3,9 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Banner, Button, EmptyState, Progress, Section, Select, Stack, useNavigate, type SurfaceObject } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
+import { ANY, picked } from '../select'
 import type { RunDetail } from '../views'
 import { GuestInvite, StepsTable } from './runs'
 
@@ -12,17 +14,19 @@ function Start({ employment, startDate }: { employment: string; startDate: strin
   const { t, tx, date } = useT()
   const templates = useCollection(app, 'templates', { limit: 200 })
   const start = useAction(app, 'startOnboarding')
-  const [template, setTemplate] = useState('')
+  const [template, setTemplate] = useState(ANY)
   return (
-    <Stack direction="horizontal" gap="sm" align="end" wrap>
-      <Select
-        label={startDate ? t('startsOn', { date: date(startDate) }) : t('onboarding')}
-        value={template}
-        options={[{ value: '', label: t('byRules') }, ...templates.items.filter((x) => !x.archived).map((x) => ({ value: x.id, label: tx(x.name) }))]}
-        onChange={setTemplate}
-      />
-      <Button variant="primary" onPress={() => void attempt(t, () => start.run({ employment, ...(template ? { template } : {}) }))}>{t('startOnboarding')}</Button>
-    </Stack>
+    <Section title={t('startOnboarding')} description={startDate ? t('startTabHint', { date: date(startDate) }) : t('startTabHintNoDate')} actions={<Help terms={['template', 'rules']} />}>
+      <Stack direction="horizontal" gap="sm" align="end" wrap>
+        <Select
+          label={t('template')}
+          value={template}
+          options={[{ value: ANY, label: t('byRules') }, ...templates.items.filter((x) => !x.archived).map((x) => ({ value: x.id, label: tx(x.name) }))]}
+          onChange={setTemplate}
+        />
+        <Button variant="primary" onPress={() => void attempt(t, () => start.run({ employment, ...(picked(template) ? { template } : {}) }))}>{t('startOnboarding')}</Button>
+      </Stack>
+    </Section>
   )
 }
 
@@ -39,9 +43,19 @@ export function PersonTab({ object }: { object: SurfaceObject }) {
     <Stack gap="md">
       {startable.map((e) => <Start key={e.ref} employment={e.ref} startDate={e.startDate} />)}
       {items.map(({ run, steps, readyToStart }) => (
-        <Section key={run.id} title={run.start ? t('startsOn', { date: date(run.start) }) : t('onboarding')} actions={<Button variant="ghost" onPress={() => navigate(`/runs/${run.id}`)}>{t('open')}</Button>}>
+        <Section
+          key={run.id}
+          title={run.start ? t('startsOn', { date: date(run.start) }) : t('onboarding')}
+          description={t('tabRunHint')}
+          actions={
+            <Stack direction="horizontal" gap="xs" align="center">
+              {run.state === 'open' && !run.repeat && <Help terms={['readyToStart']} />}
+              <Button variant="ghost" onPress={() => navigate(`/runs/${run.id}`)}>{t('open')}</Button>
+            </Stack>
+          }
+        >
           <Stack gap="sm">
-            {run.state === 'open' ? (!readyToStart && !run.repeat && <Banner tone="warning" title={t('notReadyToStart')} />) : <Banner tone="info" title={t(`run_${run.state}` as Key)} />}
+            {run.state === 'open' ? (!readyToStart && !run.repeat && <Banner tone="warning" title={t('notReadyToStart')}>{t('notReadyTabHint')}</Banner>) : <Banner tone="info" title={t(`run_${run.state}` as Key)} />}
             <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />
             {hr && <GuestInvite run={run} />}
             <StepsTable steps={steps} />

@@ -21,6 +21,8 @@ export type StepView = {
   doneAt: string | null
   reason: string | null
   waitingFor: string[]
+  /** The names of the steps it waits for, in every language. */
+  waitingForNames: Texts[]
   values: Record<string, string | null>
   own: boolean
   /** A document to sign and the caller is the new hire, who signs what HR sends (`getStep` only). */

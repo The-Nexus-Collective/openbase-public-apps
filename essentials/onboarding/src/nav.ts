@@ -4,13 +4,20 @@ import type { Key } from '../shared/strings'
 export type NavEntry = { title: string; path: string; icon: string }
 
 /**
- * The pages only some people use, in the navigation only for them (OPEN-245): the run list for members (managers,
- * buddies and mentors), starting onboardings, the reports and the settings for HR, whose start page is the run list
- * already. A guest before the start sees their own onboarding and their tasks.
+ * The whole navigation, one entry per page and none twice (OPEN-245, Till's review 2026-12-10). The start page is
+ * HR's list of onboardings ("Onboardings") and everyone else's own tasks ("My tasks"), so it carries that name: HR
+ * also gets My tasks, starting onboardings, the reports and the settings; a member (manager, buddy, mentor) also gets
+ * the onboardings they may see; a guest before the start only their tasks.
  */
 export function navEntries(who: { hr: boolean; guest: boolean }, t: (key: Key) => string): NavEntry[] {
-  const out: NavEntry[] = []
-  if (!who.guest && !who.hr) out.push({ title: t('onboardings'), path: '/runs', icon: 'list' })
-  if (who.hr) out.push({ title: t('startOnboardings'), path: '/start', icon: 'play' }, { title: t('reports'), path: '/reports', icon: 'chart' }, { title: t('setup'), path: '/setup', icon: 'settings' })
-  return out
+  if (who.hr)
+    return [
+      { title: t('onboardings'), path: '/', icon: 'briefcase' },
+      { title: t('myTasks'), path: '/tasks', icon: 'check' },
+      { title: t('startOnboardings'), path: '/start', icon: 'play' },
+      { title: t('reports'), path: '/reports', icon: 'chart' },
+      { title: t('setup'), path: '/setup', icon: 'settings' },
+    ]
+  const tasks = { title: t('myTasks'), path: '/', icon: 'check' }
+  return who.guest ? [tasks] : [tasks, { title: t('onboardings'), path: '/runs', icon: 'list' }]
 }

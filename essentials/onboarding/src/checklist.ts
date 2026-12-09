@@ -1,5 +1,5 @@
 /** What HR sets up, in the order to do it; each step says when it is needed and when to skip it. */
-export type ChecklistStep = { key: 'template' | 'legal' | 'groups' | 'hrScope' | 'check'; done: boolean }
+export type ChecklistStep = { key: 'template' | 'legal' | 'groups' | 'hrScope' | 'connections' | 'check'; done: boolean }
 
 export type ChecklistInput = {
   /** Templates not archived with at least one step. */
@@ -11,6 +11,8 @@ export type ChecklistInput = {
   legalEntities: number
   /** Whether any HR holder is named for a legal entity. */
   scoped: boolean
+  /** Apps HR lets read the steps of onboardings (connections). */
+  readers: number
   /** Findings of the setup check. */
   problems: number
 }
@@ -22,6 +24,7 @@ export function setupChecklist(i: ChecklistInput): ChecklistStep[] {
     { key: 'groups', done: i.groups > 0 },
   ]
   if (i.legalEntities > 1) steps.push({ key: 'hrScope', done: i.scoped })
+  steps.push({ key: 'connections', done: i.readers > 0 })
   steps.push({ key: 'check', done: i.templates > 0 && i.problems === 0 })
   return steps
 }

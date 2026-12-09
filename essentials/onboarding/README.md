@@ -147,8 +147,16 @@ The law comes from packs in `rules/`, as in HR Leave, HR Time and HR Payroll dat
 | `rules/pl/` | Poland, OP1–OP18 of `obligations-pl.md`; the steps before admission to work block "Ready to start". |
 | `rules/neutral.ts` | Any other country: no legal steps. |
 
-HR adds a country's legal steps under Setup (`seedCountryPack`): they join
-the library, named in every language, with a template for the country. Once
+HR creates a country's template under Settings, "Template for a country"
+(`seedCountryPack`): the legal steps, the hand-overs to HR Payroll data and,
+with a signing app, the document to sign join the library, named in every
+language, and the template holds all of them. The table shows each country's
+template, how many steps it holds, its documents to sign and a badge while a
+lawyer has not reviewed the legal steps (`countryRules`). The step library
+never shows a legal step's internal code: it shows the legal basis in words
+(`basis_<code>` strings, every language, checked by `tests/help.test.ts`) and
+a "Legal · DE" badge. A legal step is read-only; pressing it says why and
+offers a copy as an own step. Once
 they are in the library, a template for that country keeps every legal step
 that applies to everyone, or names a reason for leaving it out. When a run
 starts, a step whose fact rules it out is kept as skipped with the reason.

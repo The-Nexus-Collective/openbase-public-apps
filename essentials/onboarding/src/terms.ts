@@ -21,6 +21,8 @@ export const TERMS = [
   'readyToStart',
   'previousLeave',
   'reports',
+  'overview',
+  'repeat',
 ] as const
 export type Term = (typeof TERMS)[number]
 

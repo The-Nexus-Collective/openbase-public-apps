@@ -7,6 +7,7 @@ import type { Item } from '../../engine'
 import { LOCALES } from '../../shared/onboarding'
 import type { Key } from '../../shared/strings'
 import { attempt, REASONS, useAccess, useT } from '../i18n'
+import { legalBasis, legalCountry } from '../legal'
 import { STATUS_TONE, type StepView } from '../views'
 
 type Upload = { id: string; item: string; file: FileRef | null; by: string | null; filed: boolean }
@@ -42,6 +43,7 @@ function ItemField({ item, value, locked, uploads, onChange, onUpload }: { item:
     case 'upload':
       return (
         <Stack gap="xs">
+          {locked && <Text weight="medium">{label}</Text>}
           {uploads.filter((u) => u.item === item.key && u.file).map((u) => <FileLink key={u.id} file={u.file as FileRef} collection="uploads" record={u.id} field="file" />)}
           {!locked && <FileField label={label} collection="uploads" field="file" accept={['application/pdf', 'image/png', 'image/jpeg']} onChange={(f) => f && onUpload(f)} />}
         </Stack>
@@ -155,7 +157,7 @@ function WelcomePanel({ step }: { step: StepView }) {
         <Stack direction="horizontal" gap="sm" align="end" wrap>
           <Button variant="primary" icon="send" onPress={() => void attempt(t, () => send.run({ step: step.id, language: lang }))}>{t('sendWelcomeNow')}</Button>
           <TextField label={t('sendWelcomeAt')} type="date" value={day} onChange={setDay} />
-          <TextField label=" " type="time" value={time} onChange={setTime} />
+          <TextField label={t('sendWelcomeTime')} type="time" value={time} onChange={setTime} />
           <Button variant="secondary" icon="clock" onPress={() => void attempt(t, () => send.run({ step: step.id, language: lang, at: new Date(`${day}T${time}`).toISOString() }))}>{t('scheduleWelcome')}</Button>
         </Stack>
       )}
@@ -194,10 +196,10 @@ export function StepPage({ params }: { params: Record<string, string> }) {
           {values.jobTitle && <Property label={t('jobTitle')} value={values.jobTitle} />}
           {values.location && <Property label={t('location')} value={values.location} />}
           {values.workEmail && <Property label={t('workEmail')} value={values.workEmail} />}
-          {step.legal && <Property label={t('legalStep')} value={step.legal} />}
+          {step.legal && <Property label={t('legalBasisHeading')} type="badge" value={`${t('legalBadge', { country: legalCountry(step.legal) })} · ${t(legalBasis(step.legal))}`} tones={{ [`${t('legalBadge', { country: legalCountry(step.legal) })} · ${t(legalBasis(step.legal))}`]: 'info' }} />}
         </Properties>
         {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason === 'paper-form' ? t('reasonPaperForm') : step.reason}</Banner>}
-        {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}
+        {step.waitingFor.length > 0 && <Banner tone="info" title={t('waitsFor')}>{step.waitingForNames.map((n) => tx(n)).join(', ')}</Banner>}
         {step.kind === 'guest' && !locked && <Text>{t('inviteGuestHint')}</Text>}
         {step.kind === 'welcome' && <WelcomePanel step={step} />}
         {step.kind === 'sign' && !locked && answers.signing && <Banner tone="info">{t(step.signer ? 'signNow' : 'outForSigning')}</Banner>}

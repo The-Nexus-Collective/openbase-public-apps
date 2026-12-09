@@ -57,10 +57,13 @@ export function packsMissing(countries: readonly string[], library: ReadonlyMap<
   return countries.filter((c) => onboardingPackFor(c).steps.some((s) => !have.has(s.code)))
 }
 
+/** The names the country templates had in English until Till's review of 2026-12-10 ("Germany: legal steps at the start"). */
+const FORMER_NAMES: Readonly<Record<string, string>> = { DE: 'Germany: legal steps at the start', PL: 'Poland: legal steps at the start' }
+
 export const seedCountryPack = defineAction(
   app,
   {
-    title: 'Add the legal steps of a country',
+    title: 'Create the template of a country',
     description:
       'Adds the legal steps of a country pack (DE or PL) to the library, or brings them up to date: names and items in every language, and a template for the country with every legal step in order, its deadline from the dated values valid today, the steps that block "Ready to start", and a rule for the country (O10). An existing template of the pack is updated. HR (onboarding) only.',
     effect: 'write',
@@ -95,26 +98,57 @@ export const seedCountryPack = defineAction(
     const templates = ctx.db.collection('templates')
     const name = strings.byLanguage(`packTemplate_${code}` as Key)
     const all = await listAll(ctx, 'templates')
-    const ours = all.find((t) => (t.steps as { step: string }[] | null)?.some((s) => s.step === ids.get(pack.steps[0]?.code ?? '')) && ((t.rules ?? []) as { country?: string }[]).some((r) => r.country === code))
+    const ours = templateOfPack(all, code, ids.get(pack.steps[0]?.code ?? ''))
+    // A template still named as the app first named it gets the new name; a name HR gave it stays.
+    const renamed = ours && (ours.name as Texts | null)?.en === FORMER_NAMES[code]
     const saved = ours
-      ? await templates.update(ours.id, { steps }, { expectedVersion: ours.version })
+      ? await templates.update(ours.id, { steps, ...(renamed ? { name } : {}) }, { expectedVersion: ours.version })
       : await templates.insert({ name, position: Math.max(-1, ...all.map((t) => t.position)) + 1, rules: [{ country: code }], steps, reminders: { lead: 7, every: 7 }, dropped: {}, archived: false })
-    return { steps: pack.steps.length, template: saved.id }
+    return { steps: steps.length, template: saved.id }
   },
 )
+
+/** The template a country's pack made: the one with the pack's first legal step and a rule for the country. */
+function templateOfPack<T extends { steps?: unknown; rules?: unknown }>(templates: readonly T[], country: string, firstStep: string | undefined): T | undefined {
+  if (!firstStep) return undefined
+  return templates.find((t) => (t.steps as { step: string }[] | null)?.some((s) => s.step === firstStep) && ((t.rules ?? []) as { country?: string }[]).some((r) => r.country === country))
+}
 
 export const countryRules = defineAction(
   app,
   {
-    description: 'The countries with legal steps (DE, PL), whether a lawyer reviewed them (until then HR sees that they are not reviewed, CP1), how many steps each has and whether they are in the library.',
+    description:
+      'The countries with a template of their own (DE, PL): whether a lawyer reviewed their legal steps (until then HR sees that they are not reviewed, CP1), whether the legal steps are in the library, the template the country made, how many steps it holds (before it exists: how many it would hold) and its documents to sign.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
   },
   async (_input, ctx) => {
     const hr = await isHr(ctx)
-    const have = hr ? new Set((await listAll(ctx, 'library')).map((s) => s.legal).filter(Boolean)) : new Set<string>()
-    return { items: Object.entries(PACKS).map(([country, pack]) => ({ country, state: rulesState(pack, country), steps: pack.steps.length, added: pack.steps.every((s) => have.has(s.code)) })) }
+    const library = hr ? await listAll(ctx, 'library') : []
+    const templates = hr ? await listAll(ctx, 'templates') : []
+    const have = new Set(library.map((s) => s.legal).filter(Boolean))
+    const byId = new Map(library.map((s) => [s.id, s]))
+    const found = Object.entries(PACKS).map(([country, pack]) => {
+      const first = library.find((s) => s.legal === pack.steps[0]?.code && s.country === country)?.id
+      return { country, pack, template: templateOfPack(templates, country, first) }
+    })
+    // Before a template exists, its document to sign counts only with a signing app, as seedCountryPack adds it.
+    const signing = hr && found.some((x) => !x.template) ? (await quietly(() => formats(ctx).call('signature-request@1', 'templates', {}), { status: 'none' as const })).status === 'ok' : false
+    return {
+      items: found.map(({ country, pack, template }) => {
+        const handovers = pack.handovers.filter((h) => !h.sign || signing)
+        const held = template ? ((template.steps ?? []) as { step: string }[]).map((s) => byId.get(s.step)).filter((s) => s?.kind === 'sign') : null
+        return {
+          country,
+          state: rulesState(pack, country),
+          added: pack.steps.every((s) => have.has(s.code)),
+          template: template?.id ?? null,
+          steps: template ? ((template.steps ?? []) as unknown[]).length : pack.steps.filter((s) => !s.added).length + handovers.length,
+          documents: held ? held.map((s) => signDocumentOf(s?.items)) : handovers.flatMap((h) => (h.sign ? [h.sign] : [])),
+        }
+      }),
+    }
   },
 )
 

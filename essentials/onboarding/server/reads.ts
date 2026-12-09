@@ -19,6 +19,7 @@ async function keptRuns(ctx: Ctx, runs: RunRec[]): Promise<RunRec[]> {
 function stepView(s: StepRec, all: StepRec[], day: string) {
   const rs = toRunStep(s)
   const mail = s.mail as Mail | null
+  const waits = waitingFor(rs, all.map(toRunStep))
   return {
     id: s.id,
     run: s.run,
@@ -38,7 +39,8 @@ function stepView(s: StepRec, all: StepRec[], day: string) {
     doneBy: s.doneBy ?? null,
     doneAt: s.doneAt ?? null,
     reason: s.reason ?? null,
-    waitingFor: waitingFor(rs, all.map(toRunStep)),
+    waitingFor: waits,
+    waitingForNames: waits.map((key) => all.find((x) => x.key === key)?.name ?? {}),
     values: s.values ?? {},
     own: Boolean(s.own),
   }
@@ -204,14 +206,14 @@ export const exportRuns = defineAction(
   app,
   {
     title: 'Export onboardings',
-    description: 'The onboardings the caller may see as a CSV file only they read, kept for a day: name, start, state, steps, done or skipped, late (§8). HR (onboarding) and managers.',
+    description: 'The onboardings the caller may see as a CSV file only they read, kept for a day: name, start, state, steps, done or skipped, late (§8); with `late`, only those with late steps, as the list filters them. HR (onboarding) and managers.',
     api: true,
     effect: 'write',
-    input: { state: f.enum(['open', 'closed', 'cancelled'] as const) },
+    input: { state: f.enum(['open', 'closed', 'cancelled'] as const), late: f.boolean() },
     output: { id: f.string({ required: true }), file: f.json({ required: true, description: 'The CSV file with a header row and every run: { id, name, contentType, size }. Download it through the files API.' }), rows: f.number({ required: true }) },
   },
   async (input, ctx) => {
-    const runs = await keptRuns(ctx, await listAll(ctx, 'runs', input.state ? { state: input.state } : {}))
+    const runs = (await keptRuns(ctx, await listAll(ctx, 'runs', input.state ? { state: input.state } : {}))).filter((r) => !input.late || (r.late ?? 0) > 0)
     const zones = await zonesOf(ctx)
     const rows = [['name', 'start', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r, zones); return [v.name, v.start, v.state, v.total, v.finished, v.late] })]
     // A file, not text in the answer: every run goes in, however many there are.

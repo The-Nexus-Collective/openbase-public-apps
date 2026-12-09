@@ -8,7 +8,7 @@ import { StepPage } from './pages/step'
 import { PersonTab } from './pages/tab'
 import { ReportsPage, StartPage } from './pages/reports'
 
-/** HR's pages and the run list, in the navigation only for whom they are (OPEN-245). */
+/** Every page in the navigation once, only for whom it is (OPEN-245): see `navEntries`. */
 function useNavigation(): AppNavigation {
   const { t } = useT()
   const { hr } = useAccess()
@@ -18,14 +18,15 @@ function useNavigation(): AppNavigation {
 
 mountApp({
   pages: {
-    '/': { title: 'HR Onboarding', titles: strings.byLanguage('appName'), icon: 'briefcase', component: HomePage },
+    '/': { title: 'HR Onboarding', titles: strings.byLanguage('appName'), icon: 'briefcase', component: HomePage, nav: false },
     '/runs': { title: 'Onboardings', titles: strings.byLanguage('onboardings'), icon: 'list', component: RunsPage, nav: false },
     '/runs/:id': { title: 'Onboarding', titles: strings.byLanguage('onboarding'), icon: 'briefcase', component: RunPage },
     '/steps/:id': { title: 'Step', titles: strings.byLanguage('step'), icon: 'check', component: StepPage },
-    '/tasks': { title: 'My tasks', titles: strings.byLanguage('myTasks'), icon: 'check', component: TasksPage },
+    '/tasks': { title: 'My tasks', titles: strings.byLanguage('myTasks'), icon: 'check', component: TasksPage, nav: false },
     '/start': { title: 'Start onboardings', titles: strings.byLanguage('startOnboardings'), icon: 'play', component: StartPage, nav: false },
     '/reports': { title: 'Reports', titles: strings.byLanguage('reports'), icon: 'chart', component: ReportsPage, nav: false },
     '/setup': { title: 'Settings', titles: strings.byLanguage('setup'), icon: 'settings', component: SetupPage, nav: false },
+    '/setup/:part': { title: 'Settings', titles: strings.byLanguage('setup'), icon: 'settings', component: SetupPage, nav: false },
   },
   surfaces: { 'record:employee@1': PersonTab },
   navigation: useNavigation,

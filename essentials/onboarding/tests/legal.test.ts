@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { repeatKey } from '../server/added'
+import { PACKS } from '../rules/registry'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { all, as, day, hr, hrCore, people, settle, unique } from './helpers'
 
@@ -16,7 +17,9 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
     const again = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
     expect(again.template).toBe(seeded.template)
     const legal = await hr.collection('library').list({ where: { country: 'DE' }, limit: 100 })
-    expect(legal.filter((s) => s.legal)).toHaveLength(seeded.steps)
+    expect(legal.filter((s) => s.legal)).toHaveLength(PACKS.DE!.steps.length)
+    // The answer counts every step of the template: the legal steps for everyone, the hand-overs, the document to sign.
+    expect(seeded.steps).toBe(((await hr.collection('templates').get(seeded.template))!.steps as unknown[]).length)
     expect(legal.find((s) => s.legal === 'de.OD8.instruction')).toMatchObject({ kind: 'legal', name: { en: 'Safety instruction before the first work', de: 'Sicherheitsunterweisung vor der ersten Arbeit' } })
     // The statement is written and filed in HR Core; the step says where (OD1, OD3, OP17).
     expect((legal.find((s) => s.legal === 'de.OD1.first')!.items as { key: string; type: string }[])[0]).toMatchObject({ key: 'how', type: 'text' })
@@ -71,8 +74,9 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
     expect(legalOf(d, 'de.OD4.fixedTerm')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:fixedTerm' })
     expect(legalOf(d, 'de.OD10.minorExam')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:minor' })
     expect(legalOf(d, 'de.OD9.checkups')).toMatchObject({ state: 'open' })
-    const rules = await hr.action<{ items: { country: string; state: string; added: boolean }[] }>('countryRules', {})
-    expect(rules.items).toEqual(expect.arrayContaining([expect.objectContaining({ country: 'DE', state: 'not-reviewed', added: true })]))
+    const rules = await hr.action<{ items: { country: string; state: string; added: boolean; template: string | null; steps: number; documents: string[] }[] }>('countryRules', {})
+    const template = await hr.collection('templates').get(seeded.template)
+    expect(rules.items).toEqual(expect.arrayContaining([expect.objectContaining({ country: 'DE', state: 'not-reviewed', added: true, template: seeded.template, steps: (template!.steps as unknown[]).length })]))
     await settle()
   })
 
