@@ -84,6 +84,10 @@ describe('an undecided request does not flood the inbox (OPEN-237)', () => {
     expect(list.items.filter((x) => x.title.startsWith('Still waiting for your approval') && [first.id, second.id].includes(x.record.id))).toEqual([])
     await daily()
     expect((await as('member').notifications.list({ limit: 100 })).items.filter((x) => /are still waiting for your approval$/.test(x.title))).toHaveLength(1)
+    // Decided, a request needs nobody any more: the reminder about it leaves the inbox (round 7).
+    for (const made of [first, second]) await as('member').action('decide', { approval: made.id, decision: 'approve' })
+    const after = (await as('member').notifications.list({ limit: 100 })).items.filter((x) => /are still waiting for your approval$/.test(x.title))
+    expect(after.every((x) => x.readAt !== null)).toBe(true)
   })
 })
 

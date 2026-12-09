@@ -1,5 +1,5 @@
 import { addDays, asked, goneFrom, namesNobody, readPlan, reassign, substitute, type PlannedStep } from '../shared/rules'
-import { approvalAdmins, nameOf, record, tell, unique, type Ctx, type Request } from './model'
+import { approvalAdmins, nameOf, record, tell, unique, withdrawReminders, type Ctx, type Request } from './model'
 import { memberSet, resolveAll } from './people'
 import { requestToday, todayOf } from './zones'
 
@@ -93,6 +93,8 @@ export async function announce(ctx: Ctx, req: Request, news: News): Promise<void
 
 /** Requester and subject hear the result once. */
 export async function tellResult(ctx: Ctx, req: Request, state: 'approved' | 'rejected' | 'withdrawn'): Promise<void> {
+  // A decided or withdrawn request needs nobody any more: its last reminders leave the inbox (OPEN-237).
+  await withdrawReminders(ctx, req)
   const key = state === 'approved' ? 'notifyApproved' : state === 'rejected' ? 'notifyRejected' : 'notifyWithdrawn'
   const to = state === 'withdrawn' ? (req.approvers ?? []) : excluded(req)
   const others = isSelf(ctx) ? to.filter((p) => p !== ctx.user.id) : to

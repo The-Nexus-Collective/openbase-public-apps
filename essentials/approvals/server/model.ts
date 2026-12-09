@@ -65,6 +65,23 @@ export function isPerson(ctx: Ctx): boolean {
 }
 
 /** Tells people about a request, each in their own language: the request's title too, with its dates as they write them (OPEN-226). */
+/** Per person, the key of the last reminder they got about a request. */
+export function remindersOf(req: Pick<Request, 'reminders'>): Record<string, string> {
+  const raw = req.reminders
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'))
+}
+
+/**
+ * Takes back the reminders `people` (everyone when left out) got last about a request (OPEN-237): they count as
+ * read and leave the badge. Before the next weekly one, and when the request ends.
+ */
+export async function withdrawReminders(ctx: Ctx, req: Pick<Request, 'reminders'>, people?: readonly string[]): Promise<void> {
+  const byKey = new Map<string, string[]>()
+  for (const [person, key] of Object.entries(remindersOf(req))) if (!people || people.includes(person)) byKey.set(key, [...(byKey.get(key) ?? []), person])
+  for (const [key, to] of byKey) await ctx.notifications.withdraw({ key, to })
+}
+
 export async function tell(ctx: Ctx, to: string[], req: Pick<Request, 'id' | 'title' | 'titles' | 'period'>, key: Key, vars: Record<string, string>, notifyKey: string): Promise<void> {
   const people = unique(to)
   if (!people.length) return

@@ -49,6 +49,7 @@ const requests = defineCollection({
     asked: f.people({ label: 'Asked', description: 'Everyone asked at any step, substitutes included; they keep reading the request.' }),
     observers: f.people({ label: 'Observers', description: 'People who read the request without deciding: those the policy names (e.g. HR for leave) and those the calling app passed (e.g. the HR team covering the subject).' }),
     remindedOn: f.date({ label: 'Last reminded' }),
+    reminders: f.json({ label: 'Last reminders', description: 'Per person, the key of the last reminder they got about this request: withdrawn when the next one goes out or the request ends, so only one is unread.' }),
     askedAt: f.datetime({ label: 'Asked at', description: 'When the calling app asked, on the workspace’s clock; the record’s own creation time is real time.' }),
     state: f.enum(REQUEST_STATES, { required: true, label: 'State' }),
     decidedBy: f.person({ label: 'Decided by' }),

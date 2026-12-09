@@ -2,7 +2,7 @@ import { defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays, asked, due, namesNobody, substitute, type PlannedStep } from '../shared/rules'
 import { delegationsFor, escalationOf, excluded, planOf, withoutLeavers } from './flow'
-import { nameOf, record, tell, unique, type Ctx, type Request } from './model'
+import { nameOf, record, remindersOf, tell, unique, withdrawReminders, type Ctx, type Request } from './model'
 import { strings } from '../shared/strings'
 import { requestToday } from './zones'
 
@@ -122,28 +122,38 @@ export async function follow(ctx: Ctx, req: Request, day: string, cache: Map<str
 
 /**
  * The day's reminders, one message per person (OPEN-237): a person waited on by one request hears of it by its
- * title; one waited on by several hears once how many wait, and opens their inbox.
+ * title; one waited on by several hears once how many wait, and opens their inbox. The reminders the person got
+ * last about these requests are withdrawn first, so each week's reminder replaces the one before and only the
+ * current one is unread. Each request keeps, per person, the key of the reminder they got.
  */
 export async function sendReminders(ctx: Ctx, reminders: readonly Reminder[]): Promise<void> {
   const byPerson = new Map<string, Reminder[]>()
   for (const r of reminders) for (const p of unique(r.people)) byPerson.set(p, [...(byPerson.get(p) ?? []), r])
+  const sent = new Map<string, { req: Request; keys: Record<string, string> }>()
   for (const [person, mine] of byPerson) {
+    for (const r of mine) await withdrawReminders(ctx, r.req, [person])
     const first = mine[0]!
+    const key = mine.length === 1 ? first.key : `remind-day:${first.day}`
     if (mine.length === 1) {
-      await tell(ctx, [person], first.req, 'notifyRemind', {}, first.key)
-      continue
+      await tell(ctx, [person], first.req, 'notifyRemind', {}, key)
+    } else {
+      const { [strings.source]: title = '', ...others } = Object.fromEntries(strings.languages.map((language) => [language, strings.for(language)('notifyRemindMany', { count: mine.length })]))
+      await ctx.notify({
+        to: [person],
+        record: { collection: 'requests', id: first.req.id },
+        title,
+        translations: Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }])),
+        path: '/',
+        key,
+        group: 'reminders',
+      })
     }
-    const { [strings.source]: title = '', ...others } = Object.fromEntries(strings.languages.map((language) => [language, strings.for(language)('notifyRemindMany', { count: mine.length })]))
-    await ctx.notify({
-      to: [person],
-      record: { collection: 'requests', id: first.req.id },
-      title,
-      translations: Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }])),
-      path: '/',
-      key: `remind-day:${first.day}`,
-      group: 'reminders',
-    })
+    for (const r of mine) {
+      const had = sent.get(r.req.id) ?? { req: r.req, keys: remindersOf(r.req) }
+      sent.set(r.req.id, { req: had.req, keys: { ...had.keys, [person]: key } })
+    }
   }
+  for (const { req, keys } of sent.values()) await ctx.db.collection('requests').update(req.id, { reminders: keys })
 }
 
 export const daily = defineTrigger(

@@ -49,7 +49,7 @@ app hears the result through the contract's events.
    one; an escalation approver settles the step. One rejection rejects.
 5. A daily schedule at 07:00 asks a step's sources again when an approver
    left the workspace (or escalates when they name nobody), adds
-   substitutes whose delegation starts that day, reminds open approvers from `remindAfter`, then at most once a week, in one message per person and day (OPEN-237), and
+   substitutes whose delegation starts that day, reminds open approvers from `remindAfter`, then at most once a week, in one message per person and day that replaces the one before (OPEN-237), and
    escalates at `escalateAfter` working days (`ctx.calendar.workingDays`). It counts over any gap since its last run
    (a workspace clock that jumped years ahead, OPEN-255): in pieces of at most 1098 days, the calendar's longest
    period, and Monday to Friday for years its holiday catalogue does not know; a request it cannot follow keeps no
