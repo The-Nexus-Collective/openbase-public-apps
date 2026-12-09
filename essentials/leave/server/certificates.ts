@@ -3,14 +3,14 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { inEveryLanguage, strings, type Localized } from '../shared/strings'
 import { periodVars } from './absences'
-import { healthPeople } from './duties'
 import { getEmployment } from './hr'
 import { conflict, forbidden, notFound, type Ctx } from './model'
+import { healthPeople } from './scopes'
 import { dayOf } from './zones'
 
-/** HR (leave, health) hears that a sick note came in; the title names the person, never the sickness. */
-async function tellHealth(ctx: Ctx, certificate: string, vars: Readonly<Record<string, Localized>>): Promise<void> {
-  const to = await healthPeople(ctx)
+/** HR (leave, health) of the person's legal entity hears that a sick note came in; the title names the person, never the sickness. */
+async function tellHealth(ctx: Ctx, certificate: string, legalEntity: string | null, vars: Readonly<Record<string, Localized>>): Promise<void> {
+  const to = await healthPeople(ctx, legalEntity)
   if (!to.length) return
   const { [strings.source]: title = '', ...others } = inEveryLanguage('notifyCertificateSent', vars)
   await ctx.notify({
@@ -46,9 +46,10 @@ export const sendCertificate = defineAction(
     const [row] = await certificates.list({ where: { absence: sick.id }, limit: 1 })
     if (!row) throw conflict('HR Leave is still recording this sick period: try again in a minute')
     // The day it was sent is a stamp: when HR Core does not answer, the company's day stands in.
-    const sentOn = await dayOf(ctx, await getEmployment(ctx, sick.employment).catch(() => null))
+    const employment = await getEmployment(ctx, sick.employment).catch(() => null)
+    const sentOn = await dayOf(ctx, employment)
     const saved = await certificates.update(row.id, { file: input.file, sentOn })
-    await tellHealth(ctx, saved.id, { name: (await ctx.people.get(sick.person))?.name ?? '', ...periodVars(sick) })
+    await tellHealth(ctx, saved.id, employment?.legalEntity ?? null, { name: (await ctx.people.get(sick.person))?.name ?? '', ...periodVars(sick) })
     return { id: saved.id }
   },
 )

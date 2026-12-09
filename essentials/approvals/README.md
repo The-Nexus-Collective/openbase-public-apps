@@ -24,7 +24,9 @@ app hears the result through the contract's events.
    (`approval@1` `request`), with `subject`, `requestedBy`, `kind`,
    `target`, `title`, `summary`, `attributes`, and optionally `records`,
    `observers` (people who read without deciding, as the caller scopes
-   them) and `fallback`. A person's call is refused. An approval admin allows the
+   them), `escalation` (whom a step that names nobody escalates to, as the
+   caller scopes them, e.g. HR of the subject's legal entity, before the
+   approval admins; OPEN-258) and `fallback`. A person's call is refused. An approval admin allows the
    app first under Apps (`callers` of the contract).
    Each reader sees the request in their language (OPEN-226): the app gives its
    words per language tag (`titles`, a summary line's `labels`; `title` and

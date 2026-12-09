@@ -314,6 +314,8 @@
   "changeNote": "Powód zmiany",
   "legalEntities": "Spółki",
   "monthView": "Miesiąc",
+  "hrScopes": "HR według podmiotu prawnego",
+  "hrScopesHint": "Zaznacz podmioty prawne, dla których dana osoba jest HR. Powiadomienia HR Leave o pracowniku trafią wtedy tylko do HR jego podmiotu prawnego. Jeśli dla podmiotu nikt nie jest zaznaczony, jego powiadomienia trafiają do HR bez zaznaczeń, a w ich braku do wszystkich w HR.",
   "payrollApps": "Aplikacje płacowe",
   "hrCoreGrants": "W HR Core",
   "hrCoreGrantsHint": "HR Nieobecności korzystają z HR Core tylko w takim zakresie, na jaki HR tam pozwoli. Dodaj HR Nieobecności do aplikacji HR Core, które czytają dane osób, aby nocne przeliczenie odczytywało zatrudnienia i czas pracy. Aby HR Nieobecności same księgowały dodatkowy urlop z tytułu niepełnosprawności (art. 19 ustawy o rehabilitacji, w Niemczech § 208 SGB IX), dodaj HR Nieobecności także do aplikacji, które pytają o fakty z danych o zdrowiu: HR Nieobecności otrzymują wtedy tylko tak lub nie i datę, nigdy stopień. Bez tego HR księguje te dni ręcznie.",

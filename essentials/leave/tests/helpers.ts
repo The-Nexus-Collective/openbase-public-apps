@@ -38,9 +38,9 @@ async function giveHealth(): Promise<void> {
   healthGiven = true
 }
 
-export async function company(country = 'FR', employeeFields: Record<string, unknown> = {}, colleagueFields: Record<string, unknown> = {}, employmentAnswers: Record<string, { result: Record<string, unknown> }> = {}) {
+export async function company(country = 'FR', employeeFields: Record<string, unknown> = {}, colleagueFields: Record<string, unknown> = {}, employmentAnswers: Record<string, { result: Record<string, unknown> }> = {}, entityId?: string) {
   await giveHealth()
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme SAS', country }] })
+  const entities = await fakeHolder('legal-entity@1', { records: [{ ...(entityId ? { id: entityId } : {}), name: 'Acme SAS', country }] })
   const [entity] = entities.refs as [string]
   const persons = await fakeHolder('employee@1', {
     records: [

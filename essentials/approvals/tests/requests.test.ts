@@ -78,6 +78,18 @@ describe('asking', () => {
     await expect(ask({ kind: unique('time-week'), fallback: [{ sources: [{ type: 'manager' }], escalation: [{ type: 'role', role: people.manager.id }] }] })).rejects.toMatchObject({ status: 400 })
   })
 
+  it('[S38] a step that names no escalation escalates to the people the calling app scoped for it, e.g. HR of the subject’s legal entity; a policy’s own escalation wins (OPEN-258)', async () => {
+    const made = await ask({ kind: unique('vacation'), escalation: [people.colleague.id, people.employee.id] })
+    const req = await admin.collection('requests').get(made.id)
+    // Without a holder of the HR contracts the manager step names nobody and escalates at once: to the people passed,
+    // not to the approval admins; the subject never decides, so it is left out.
+    expect(made.approvers).toEqual([people.colleague.id])
+    expect((req?.plan as { escalation: string[] }[])[0]?.escalation).toEqual([people.colleague.id])
+    const kind = await policy([{ sources: [person('manager')], escalation: [person('member')] }])
+    const own = await ask({ kind, escalation: [people.colleague.id] })
+    expect(((await admin.collection('requests').get(own.id))?.plan as { escalation: string[] }[])[0]?.escalation).toEqual([people.member.id])
+  })
+
   it('[S7] the requester and the person it is about are never asked, and cannot decide', async () => {
     const kind = await policy([{ sources: [person('employee'), person('colleague'), person('manager')] }])
     const made = await caller.action<Asked>('request', { subject: people.colleague.id, requestedBy: people.employee.id, kind, title: unique('Address change') })

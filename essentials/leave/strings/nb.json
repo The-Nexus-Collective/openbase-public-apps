@@ -314,6 +314,8 @@
   "changeNote": "Hvorfor det endres",
   "legalEntities": "Selskaper",
   "monthView": "Måned",
+  "hrScopes": "HR per juridisk enhet",
+  "hrScopesHint": "Kryss av de juridiske enhetene en person er HR for. Varsler fra HR Leave om en person går da bare til HR for personens juridiske enhet. Er ingen krysset av for en enhet, går varslene til HR uten avkrysninger, ellers til alle i HR.",
   "payrollApps": "Lønnsapper",
   "hrCoreGrants": "I HR Core",
   "hrCoreGrantsHint": "HR Fravær arbeider med HR Core bare så langt HR tillater det der. Legg til HR Fravær blant appene i HR Core som leser personer, slik at nattkjøringen leser ansettelser og arbeidstid. For at HR Fravær selv skal føre ekstra ferie ved funksjonsnedsettelse (§ 208 SGB IX, i Polen art. 19), legg også til HR Fravær blant appene som spør om fakta fra helsedata: HR Fravær får da bare ja eller nei og en dato, aldri graden. Uten dette fører HR disse dagene for hånd.",

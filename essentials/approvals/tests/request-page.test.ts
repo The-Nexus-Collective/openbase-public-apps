@@ -6,4 +6,8 @@ describe('the request page in the reader’s language (OPEN-252)', () => {
     expect(page).toContain('trailText')
     expect(page).not.toMatch(/\breq\.kind\b/)
   })
+
+  it('says when the trail cannot be read, instead of showing it empty (OPEN-257)', () => {
+    expect(page).toMatch(/trail\.error && <Banner[^>]*>\{t\('trailUnreadable'/)
+  })
 })

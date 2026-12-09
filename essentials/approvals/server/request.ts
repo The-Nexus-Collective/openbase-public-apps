@@ -35,6 +35,7 @@ export const request = defineAction(
       attributes: f.json({ label: 'Attributes', description: 'Numbers and words for policy conditions: { "days": 3, "type": "holiday" }.' }),
       records: f.json({ label: 'Records', description: 'Refs of contract records whose person fields name approvers, e.g. ["employment@1:…"].' }),
       observers: f.people({ label: 'Observers', description: 'People who read the request without deciding, as the calling app scopes them, e.g. the HR team covering the subject.' }),
+      escalation: f.people({ label: 'Escalation', description: 'Whom a step escalates to when it names nobody itself, as the calling app scopes them, e.g. HR of the subject’s legal entity; else the approval admins.' }),
       fallback: f.json({ label: 'Fallback steps', description: 'Steps while the workspace has no policy: [{ "mode": "any", "sources": [{ "type": "manager" }] }].' }),
     },
     output: {
@@ -59,6 +60,7 @@ export const request = defineAction(
     const fallback = input.fallback === undefined || input.fallback === null ? null : parseSteps(input.fallback, 'fallback', { roles: false })
     for (const p of [summary, titles, period, attributes, records, ...(fallback ? [fallback] : [])]) if (!p.ok) issues.push(...p.issues)
     if ((input.observers ?? []).length > MAX_OBSERVERS) issues.push(`observers: at most ${MAX_OBSERVERS} people`)
+    if ((input.escalation ?? []).length > MAX_OBSERVERS) issues.push(`escalation: at most ${MAX_OBSERVERS} people`)
     if (issues.length || !summary.ok || !titles.ok || !period.ok || !attributes.ok || !records.ok || (fallback && !fallback.ok)) throw invalid('The request is incomplete', issues)
 
     const target = input.target?.trim() || null
@@ -77,6 +79,10 @@ export const request = defineAction(
     // Every step's condition failed: only a policy that says so needs no approval; otherwise the subject's manager decides.
     const noneNeeded = !planned.length && Boolean(policy?.noneNeeded)
     if (!planned.length && !noneNeeded) planned = await planFor(ctx, DEFAULT_STEPS, attributes.value, subject, records.value, exclude)
+    // A step that names no escalation escalates to the people the caller scoped for it before the approval admins (OPEN-258).
+    const members = await memberSet(ctx, input.escalation ?? [])
+    const escalation = unique((input.escalation ?? []).filter((p) => members.has(p) && !exclude.includes(p)))
+    if (escalation.length) planned = planned.map((s) => (s.escalation.length ? s : { ...s, escalation }))
     const fromPolicy = policy ? await resolveAll(ctx, readSources(policy.observers), subject, records.value, exclude) : []
     const passed = await memberSet(ctx, input.observers ?? [])
     const observers = unique([...fromPolicy, ...(input.observers ?? []).filter((p) => passed.has(p))])

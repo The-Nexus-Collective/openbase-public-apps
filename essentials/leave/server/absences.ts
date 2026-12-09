@@ -11,6 +11,7 @@ import { inEveryLanguage, inPeriod, strings, type Key, type Localized } from '..
 import { accountLines, isNoCountry, policyIn, shortfall, stateOf, syncAccount } from './account'
 import { runDuties, tellNoCountry } from './duties'
 import { keepHolidays } from './holidays'
+import { hrPeople } from './scopes'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, payrollChildren, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
 import { dayOf } from './zones'
@@ -584,6 +585,7 @@ export const askCancellation = defineAction(
         ],
       },
       `cancel-ask:${a.id}:${saved.version}`,
+      employment?.legalEntity ?? null,
     )
     if (asked.status === 'ok' && typeof asked.result.id === 'string') await absences.update(a.id, { cancelApproval: asked.result.id })
     else if (employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyCancelAsk', { name: await nameOf(ctx, a.person), ...periodVars(a) })
@@ -700,6 +702,7 @@ export async function askApproval(ctx: Ctx, a: Absence, key: string): Promise<vo
       ],
     },
     key,
+    employment?.legalEntity ?? null,
   )
   if (asked.status === 'ok') {
     const ref = typeof asked.result.id === 'string' ? asked.result.id : null
@@ -761,15 +764,26 @@ async function askApprovals(
   base: Record<string, unknown>,
   text: { title: (language: string) => string; period: Pick<Absence, 'startDate' | 'endDate'>; lines: readonly ApprovalLine[] },
   key: string,
+  legalEntity: string | null,
 ): Promise<Awaited<ReturnType<ReturnType<typeof formats>['call']>>> {
   const en = strings.for(strings.source)
   const every = (make: (language: string) => string) => Object.fromEntries(strings.languages.map((language) => [language, make(language)]))
+  // An undecided request escalates to HR of the person's legal entity, not to every approval admin (OPEN-258).
+  const escalation = await hrPeople(ctx, legalEntity)
   const typed = {
     ...base,
     title: text.title(strings.source),
     titles: every(text.title),
     period: { from: text.period.startDate, to: text.period.endDate },
     summary: text.lines.map((l) => ({ label: en(l.key), labels: every((language) => strings.for(language)(l.key)), value: l.value, ...(l.format ? { format: l.format } : {}), ...(l.confidential ? { confidential: true } : {}) })),
+  }
+  // An Approvals that does not know `escalation` yet refuses it (400): it is asked again without it, then as before.
+  if (escalation.length) {
+    try {
+      return await formats(ctx).call('approval@1', 'request', { ...typed, escalation: escalation.slice(0, 50) }, { idempotencyKey: `${key}:escalation` })
+    } catch (err) {
+      if (!(err instanceof OpenBaseError) || err.status !== 400) throw err
+    }
   }
   try {
     return await formats(ctx).call('approval@1', 'request', typed, { idempotencyKey: key })

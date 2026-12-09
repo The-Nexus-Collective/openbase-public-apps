@@ -195,6 +195,7 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
         </Section>
       )}
       <Section title={t('trail')}>
+        {trail.error && <Banner tone="warning">{t('trailUnreadable', { reason: trail.error.message })}</Banner>}
         <List>
           {trail.items.map((e) => (
             <ListItem key={e.id} icon={e.what === 'rejected' ? 'x' : e.what === 'approved' || e.what === 'completed' ? 'check' : e.what === 'reassigned' ? 'users' : 'clock'} title={trailText(e, t, name, req.callerName)} {...(e.note ? { subtitle: e.note } : {})} meta={formatDate(e.createdAt, locale)} />

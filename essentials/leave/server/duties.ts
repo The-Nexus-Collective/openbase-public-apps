@@ -11,20 +11,10 @@ import { accountLines, longAbsences, ownSickness, standing, stateOf, syncAccount
 import { extraLeave, needsPermit, payrollInsurance, polishRetention, type Employment } from './hr'
 import { giveBackFor } from './hr-desk'
 import { listAll, type Ctx, type Rec } from './model'
+import { healthPeople, hrPeople } from './scopes'
 import { dayOf } from './zones'
 
 const BELOW_ALLOWED = 'core.L20.below-allowed'
-
-/** HR with the health role: who hears of the duties around sickness (BEM). */
-export async function healthPeople(ctx: Ctx): Promise<string[]> {
-  return [...new Set((await ctx.access.members('leaveHealth')).map((a) => a.userId))]
-}
-
-/** HR for leave: the people with the role and the workspace admins. */
-export async function hrPeople(ctx: Ctx): Promise<string[]> {
-  const [assigned, people] = await Promise.all([ctx.access.members('leaveAdmin'), ctx.people.list({ limit: 500 })])
-  return [...new Set([...assigned.map((a) => a.userId), ...people.filter((p) => p.role === 'admin').map((p) => p.id)])]
-}
 
 const NO_COUNTRY = 'core.rules.no-country'
 
@@ -34,14 +24,13 @@ const NO_COUNTRY = 'core.rules.no-country'
  * Kept as a notice, like the others.
  */
 export async function tellNoCountry(ctx: Ctx, uncounted: readonly { employment: Employment; person: string }[]): Promise<void> {
-  let hr: string[] | null = null
   for (const { employment, person } of uncounted) {
     const today = await dayOf(ctx, employment)
     const year = yearOf(today)
     if ((await listAll(ctx, 'notices', { employment: employment.ref, rule: NO_COUNTRY, year })).length) continue
     const name = (await ctx.people.get(person))?.name ?? ''
     const { [strings.source]: title = '', ...others } = strings.byLanguage('notifyNoCountry', { name })
-    const to = (hr ??= await hrPeople(ctx))
+    const to = await hrPeople(ctx, employment.legalEntity)
     const made = await ctx.db.collection('notices').insert({ person, employment: employment.ref, year, rule: NO_COUNTRY, to: 'hr', due: today, sentAt: new Date().toISOString(), recipients: to, content: { title } })
     if (!to.length) continue
     await ctx.notify({
@@ -193,7 +182,7 @@ async function permitBreaksFor(ctx: Ctx, state: AccountState, person: string, se
     const on = f.on!
     if (!(await needsPermit(ctx, state.employment.ref, on))) continue
     const vars = { name: (await ctx.people.get(person))?.name ?? '', ...Object.fromEntries(Object.entries(f.data).map(([k, v]) => [k, String(v)])) }
-    await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx)), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
+    await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx, state.employment.legalEntity)), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
   }
 }
 
@@ -317,7 +306,7 @@ async function recountFuture(ctx: Ctx, state: AccountState, person: string): Pro
     changed++
     if (Math.abs(amount - (a.amount ?? 0)) < 1e-6 || state.types.find((t) => t.key === (a.healthType || a.type))?.counts === 'none') continue
     const key = state.unit.unit === 'hours' ? 'notifyRecountedHours' : 'notifyRecountedDays'
-    await tell(ctx, (hr ??= await hrPeople(ctx)), a, key, { name: (await ctx.people.get(person))?.name ?? '', ...periodVars(a), before: inNumber(round(a.amount ?? 0, 2)), after: inNumber(round(amount, 2)), count: round(amount, 2) })
+    await tell(ctx, (hr ??= await hrPeople(ctx, state.employment.legalEntity)), a, key, { name: (await ctx.people.get(person))?.name ?? '', ...periodVars(a), before: inNumber(round(a.amount ?? 0, 2)), after: inNumber(round(amount, 2)), count: round(amount, 2) })
   }
   return changed
 }
@@ -415,7 +404,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
     const parts = lines.filter((l) => l.year === n.year && l.left > 0).map((l) => ({ part: l.part, left: l.left, expiresOn: l.expiresOn }))
     const days = String(round(parts.reduce((s, p) => s + p.left, 0), 2))
     const vars = { days, unit, year: String(n.year), date: n.expiresOn ?? '', name: (await ctx.people.get(person))?.name ?? '' }
-    const to = n.to === 'person' ? [person] : (hr ??= await hrPeople(ctx))
+    const to = n.to === 'person' ? [person] : (hr ??= await hrPeople(ctx, state.employment.legalEntity))
     await send(ctx, { state, person, to, year: n.year, rule: n.rule, recipient: n.to, due: n.due, vars, content: { parts, unit, expiresOn: n.expiresOn } })
   }
 
@@ -425,7 +414,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
     const on = f.on ?? state.today
     if (sent.some((n) => n.rule === f.rule && n.due === on)) continue
     const vars = { name: (await ctx.people.get(person))?.name ?? '', date: on, ...Object.fromEntries(Object.entries(f.data).map(([k, v]) => [k, String(v)])) }
-    await send(ctx, { state, person, to: await healthPeople(ctx), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
+    await send(ctx, { state, person, to: await healthPeople(ctx, state.employment.legalEntity), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
   }
 
   await permitBreaksFor(ctx, state, person, sent)
@@ -435,7 +424,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
   const year = leaveYearOf(state.today, state.yearStart)
   if (available < -negativeAllowed - 1e-6 && !sent.some((n) => n.rule === BELOW_ALLOWED && n.year === year)) {
     const vars = { name: (await ctx.people.get(person))?.name ?? '', days: String(round(-available, 2)), unit, year: String(year) }
-    await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx)), year, rule: BELOW_ALLOWED, recipient: 'hr', due: state.today, vars, content: { available, negativeAllowed, unit } })
+    await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx, state.employment.legalEntity)), year, rule: BELOW_ALLOWED, recipient: 'hr', due: state.today, vars, content: { available, negativeAllowed, unit } })
   }
 
   const purged = await retentionFor(ctx, state)

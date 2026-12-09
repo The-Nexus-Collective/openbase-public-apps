@@ -1648,6 +1648,40 @@
         ]
       ]
     },
+    "hrScopes": {
+      "label": "HR per legal entity",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "legalEntities": {
+          "type": "json",
+          "required": true,
+          "label": "Legal entities",
+          "description": "The legal-entity@1 refs they are HR for leave for; empty: every legal entity."
+        }
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ]
+    },
     "connections": {
       "label": "Connected apps",
       "access": {
@@ -2162,6 +2196,14 @@
     "ezlaApply": {
       "effect": "write",
       "description": "Writes what ezlaCheck showed, a batch per call, each row checked again first; a row whose answer changed since the preview is left out. Importing the same file again changes nothing. HR (leave) with the health role (PL63)."
+    },
+    "listHrScopes": {
+      "effect": "read",
+      "description": "Every holder of HR (leave) or HR (leave, health) with the legal entities HR limited them to (none: every legal entity), and the legal entities HR Core shares. HR for leave."
+    },
+    "saveHrScope": {
+      "effect": "write",
+      "description": "Limits a holder of HR (leave) or HR (leave, health) to some legal entities (OPEN-242): Leave’s notices to HR about a person (expiring days, below zero, sick notes, BEM, permits, recounts) reach them only for people of those legal entities. An empty list makes them HR for every legal entity again. A legal entity nobody is named for stays with the holders named for none. HR for leave."
     }
   },
   "contracts": {
@@ -2637,6 +2679,14 @@
         "ezlaCheck",
         "ezlaApply",
         "ezlaImports.access"
+      ]
+    },
+    {
+      "id": "R51",
+      "text": "HR for leave may be limited to some legal entities: Leave's notices to HR about a person (expiring days, below zero, sick notes, BEM, permits, recounts, no country) and the escalation of their requests in Approvals reach only HR of that person's legal entity; one nobody is named for falls to the HR named for none, else to every holder, so nothing is left without HR. Only HR for leave sets it.",
+      "enforcedBy": [
+        "saveHrScope",
+        "hrScopes.access"
       ]
     }
   ],
@@ -3947,6 +3997,18 @@
       "given": "the account sync kept the person's holidays ahead, and HR Core refuses the call because the request may only read data",
       "when": "the person and their manager ask for the person's days, and a colleague does",
       "then": "the person and the manager see the kept holiday with the day it was read; the colleague is refused; nobody but the app writes the kept days"
+    },
+    {
+      "id": "S113",
+      "rule": "R51",
+      "covers": [
+        "saveHrScope",
+        "listHrScopes"
+      ],
+      "expect": "allowed",
+      "given": "two legal entities, the admin HR for every one and the member HR for leave of the GmbH only",
+      "when": "Leave tells HR about a person of the sp. z o.o., then the member is made HR of the sp. z o.o. and Leave tells HR about another person there",
+      "then": "the first notice reaches the admin and not the member; the second reaches the member alone; someone not HR may not limit anyone"
     }
   ],
   "confirmed": true

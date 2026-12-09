@@ -57,6 +57,7 @@
   "confidentialHint": "Only the requester, the person it is about and those asked see these lines.",
   "steps": "Steps",
   "trail": "Trail",
+  "trailUnreadable": "The trail could not be read: {reason}",
   "notFound": "This request does not exist or you may not see it.",
   "mode_all": "All of them",
   "mode_any": "Any one of them",

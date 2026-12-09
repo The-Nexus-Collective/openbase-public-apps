@@ -117,6 +117,16 @@ describe('deciding', () => {
     expect((await trailOf(made.id)).length).toBeGreaterThan(0)
     expect(await as('colleague').collection('trail').list({ where: { request: made.id }, limit: 100 })).toEqual([])
   })
+
+  it('[S32] everyone who reads a request reads its trail: the approver before and after deciding, the subject and the observers (OPEN-257)', async () => {
+    const kind = await policy([{ sources: [person('manager')] }], { observers: [person('member')] })
+    const made = await ask({ kind })
+    const read = (persona: Parameters<typeof as>[0]) => as(persona).collection('trail').list({ where: { request: made.id }, orderBy: { field: 'stamp', direction: 'asc' }, limit: 500 })
+    expect((await read('manager')).map((e) => e.what)).toEqual(['requested', 'asked'])
+    await decide('manager', made.id, 'approve')
+    const all = (await trailOf(made.id)).map((e) => e.what)
+    for (const persona of ['manager', 'employee', 'member'] as const) expect((await read(persona)).map((e) => e.what), persona).toEqual(all)
+  })
 })
 
 describe('reassigning', () => {

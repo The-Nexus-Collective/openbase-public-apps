@@ -325,6 +325,32 @@ function PayrollApps() {
   )
 }
 
+/** Holders of HR for leave limited to some legal entities (OPEN-242): Leave's notices about a person follow. */
+function HrScopes() {
+  const { t } = useT()
+  const res = useReadAction<{ people: { id: string; name: string; legalEntities: string[] }[]; legalEntities: { ref: string; name: string }[] }>(app, 'listHrScopes', {}, { collections: ['hrScopes'] })
+  const save = useAction(app, 'saveHrScope')
+  const people = res.data?.people ?? []
+  const entities = res.data?.legalEntities ?? []
+  if (entities.length < 2 || !people.length) return null
+  return (
+    <Section title={t('hrScopes')} description={t('hrScopesHint')}>
+      <Stack gap="md">
+        {people.map((p) => (
+          <Stack key={p.id} gap="xs">
+            <Text>{p.legalEntities.length ? p.name : `${p.name} · ${t('allEntities')}`}</Text>
+            <Stack direction="horizontal" gap="sm" wrap>
+              {entities.map((e) => (
+                <Checkbox key={e.ref} label={e.name} checked={p.legalEntities.includes(e.ref)} onChange={(on) => void attempt(t, () => save.run({ person: p.id, legalEntities: on ? [...p.legalEntities, e.ref] : p.legalEntities.filter((x) => x !== e.ref) }))} />
+              ))}
+            </Stack>
+          </Stack>
+        ))}
+      </Stack>
+    </Section>
+  )
+}
+
 /** HR for leave: types, shown to colleagues, on or off, and the leave policy. */
 export function SetupPage() {
   const { t } = useT()
@@ -401,6 +427,7 @@ export function SetupPage() {
       <Section title={t('hrCoreGrants')}>
         <Text tone="muted">{t('hrCoreGrantsHint')}</Text>
       </Section>
+      <HrScopes />
       <PayrollApps />
       <NewType open={open} onClose={() => setOpen(false)} />
     </Page>

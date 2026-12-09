@@ -57,6 +57,7 @@
   "confidentialHint": "Nur wer anfragt, die betroffene Person und die Gefragten sehen diese Zeilen.",
   "steps": "Schritte",
   "trail": "Verlauf",
+  "trailUnreadable": "Der Verlauf konnte nicht gelesen werden: {reason}",
   "notFound": "Diese Anfrage gibt es nicht, oder du darfst sie nicht sehen.",
   "mode_all": "Alle von ihnen",
   "mode_any": "Eine Person von ihnen",

@@ -314,6 +314,8 @@
   "changeNote": "Grund der Änderung",
   "legalEntities": "Gesellschaften",
   "monthView": "Monat",
+  "hrScopes": "HR je Gesellschaft",
+  "hrScopesHint": "Hake an, für welche Gesellschaften jemand HR ist. Hinweise von HR Leave zu einer Person gehen dann nur an HR ihrer Gesellschaft. Ist für eine Gesellschaft niemand angehakt, gehen ihre Hinweise an HR ohne Haken, sonst an alle in HR.",
   "payrollApps": "Apps für die Lohnabrechnung",
   "hrCoreGrants": "In HR Core",
   "hrCoreGrantsHint": "HR Abwesenheiten arbeitet mit HR Core nur so weit, wie HR es dort erlaubt. Nenne HR Abwesenheiten unter den Apps von HR Core, die Personen lesen, damit der nächtliche Lauf Beschäftigungen und Arbeitszeit liest. Damit HR Abwesenheiten den Zusatzurlaub wegen Behinderung selbst bucht (§ 208 SGB IX, in Polen Art. 19), nenne HR Abwesenheiten auch unter den Apps, die Fakten aus Gesundheitsdaten abfragen: HR Abwesenheiten erhält dann nur Ja oder Nein und ein Datum, nie den Grad. Ohne das bucht HR diese Tage von Hand.",

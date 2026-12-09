@@ -314,6 +314,8 @@
   "changeNote": "Why it changes",
   "legalEntities": "Legal entities",
   "monthView": "Month",
+  "hrScopes": "HR per legal entity",
+  "hrScopesHint": "Tick the legal entities a person is HR for. Leave’s notices about a person then reach only HR of that person’s legal entity. Nobody ticked for a legal entity: its notices go to HR with nothing ticked, or to everyone in HR.",
   "payrollApps": "Payroll apps",
   "hrCoreGrants": "In HR Core",
   "hrCoreGrantsHint": "HR Leave works with HR Core only as far as HR allows it there. Name HR Leave among HR Core’s apps that read people, so the nightly run reads employments and working time. To book the extra leave for a disability on its own (§ 208 SGB IX, Polish art. 19), also name HR Leave among the apps that ask facts from health data: HR Leave then gets only yes or no and a date, never the degree. Without it, HR books those days by hand.",

@@ -57,6 +57,7 @@
   "confidentialHint": "Te wiersze widzą tylko wnioskodawca, osoba, której wniosek dotyczy, i pytani.",
   "steps": "Etapy",
   "trail": "Historia",
+  "trailUnreadable": "Nie udało się odczytać historii: {reason}",
   "notFound": "Ten wniosek nie istnieje albo nie masz do niego dostępu.",
   "mode_all": "Wszyscy z nich",
   "mode_any": "Dowolna osoba z nich",

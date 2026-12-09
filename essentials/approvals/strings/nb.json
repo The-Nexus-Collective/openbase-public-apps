@@ -57,6 +57,7 @@
   "confidentialHint": "Bare den som spør, personen det gjelder, og de som er spurt, ser disse linjene.",
   "steps": "Trinn",
   "trail": "Historikk",
+  "trailUnreadable": "Historikken kunne ikke leses: {reason}",
   "notFound": "Denne forespørselen finnes ikke, eller du har ikke tilgang til den.",
   "mode_all": "Alle sammen",
   "mode_any": "Én av dem",
