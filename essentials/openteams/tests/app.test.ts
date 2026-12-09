@@ -570,6 +570,34 @@ describe('teams', () => {
       expect(await admin().collection('messages').list({ where: { channel: first.channel.id }, limit: 50 })).toHaveLength(before.length)
     })
 
+    it('[S28] a channel named with umlauts and accents keeps its messages, though Slack does not mark its file names as UTF-8', async () => {
+      const tag = Math.random().toString(36).slice(2, 8)
+      const name = `grüße-café-${tag}`
+      const zip = zipSync({
+        'export/users.json': strToU8(JSON.stringify([{ id: 'U1', name: 'chef', profile: { real_name: 'Chefin Slack', email: 'Admin@test.openbase.one' } }])),
+        'export/channels.json': strToU8(JSON.stringify([{ id: `C${tag}`, name, created: 1709200000, creator: 'U1', members: ['U1'] }])),
+        [`export/${name}/2024-03-01.json`]: strToU8(JSON.stringify([{ type: 'message', user: 'U1', ts: '1709280000.000100', text: 'Schöne Grüße' }])),
+      })
+      // Slack writes UTF-8 names but leaves general purpose bit 11 clear in both headers of every entry.
+      const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
+      const clearUtf8 = (at: number) => view.setUint16(at, view.getUint16(at, true) & ~0x800, true)
+      const end = zip.length - 22
+      for (let at = view.getUint32(end + 16, true), n = view.getUint16(end + 10, true); n > 0; n--) {
+        clearUtf8(at + 8)
+        clearUtf8(view.getUint32(at + 42, true) + 6)
+        at += 46 + view.getUint16(at + 28, true) + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
+      }
+      const file = await admin().files.upload(new Blob([zip]), { collection: 'imports', field: 'file', name: 'umlaute.zip' })
+      const started = await admin().action<ImportView>('startSlackImport', { file })
+      expect(started.people.find((p) => p.key === 'U1')).toMatchObject({ person: ADMIN, messages: 1, conversations: [`#${name}`] })
+      const done = await admin().action<ImportView>('runSlackImport', { id: started.id })
+      expect(done).toMatchObject({ status: 'done', report: { channels: 1, messages: 1 } })
+
+      const channel = (await admin().action<{ items: BrowseRow[] }>('browse', { query: name })).items.find((r) => r.name === name)!
+      const list = (await admin().collection('messages').list({ where: { channel: channel.id }, limit: 50 })) as unknown as MessageRecord[]
+      expect(list.map((m) => m.text)).toEqual(['Schöne Grüße'])
+    })
+
     it('[S31] someone kept under their Slack name is named after the import and takes over their messages, reactions and channels', async () => {
       const { id: first, channel } = await importedOnce()
       expect((await admin().action<ImportView>('slackImport', { id: first })).people.find((p) => p.key === 'U3')).toMatchObject({ person: null, decision: 'keep' })

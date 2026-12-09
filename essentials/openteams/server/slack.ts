@@ -93,13 +93,30 @@ const META: Record<Kind, string> = { public: 'channels.json', private: 'groups.j
 
 type Export = { prefix: string; names: string[]; read(names: string[]): Record<string, Uint8Array> }
 
-function openExport(bytes: Uint8Array): Export {
-  const names: string[] = []
+const utf8 = new TextDecoder('utf-8', { fatal: true })
+
+/**
+ * Slack writes UTF-8 file names without the ZIP's UTF-8 flag, so fflate reads them as latin1 and a
+ * channel like "grüße" would find none of its days. A name that is valid UTF-8 read byte by byte is
+ * taken as UTF-8; a flagged name or a real latin1 one stays as it is.
+ */
+function entryName(raw: string): string {
+  if (!/^[\0-\xff]*$/.test(raw)) return raw
   try {
-    unzipSync(bytes, { filter: (file) => (names.push(file.name), false) })
+    return utf8.decode(Uint8Array.from(raw, (c) => c.charCodeAt(0)))
+  } catch {
+    return raw
+  }
+}
+
+function openExport(bytes: Uint8Array): Export {
+  const raw = new Map<string, string>()
+  try {
+    unzipSync(bytes, { filter: (file) => (raw.set(entryName(file.name), file.name), false) })
   } catch {
     throw new OpenBaseError(400, 'invalid', 'The file is not a ZIP archive; export the Slack workspace and upload the ZIP file as it is')
   }
+  const names = [...raw.keys()]
   const users = names.find((n) => n === 'users.json' || n.endsWith('/users.json'))
   if (!users) throw new OpenBaseError(400, 'invalid', 'This ZIP file is no Slack export: users.json is missing')
   const prefix = users.slice(0, users.length - 'users.json'.length)
@@ -107,9 +124,9 @@ function openExport(bytes: Uint8Array): Export {
     prefix,
     names,
     read: (wanted) => {
-      const set = new Set(wanted.map((n) => prefix + n))
+      const set = new Set(wanted.flatMap((n) => raw.get(prefix + n) ?? []))
       const out = unzipSync(bytes, { filter: (file) => set.has(file.name) })
-      return Object.fromEntries(Object.entries(out).map(([k, v]) => [k.slice(prefix.length), v]))
+      return Object.fromEntries(Object.entries(out).map(([k, v]) => [entryName(k).slice(prefix.length), v]))
     },
   }
 }
