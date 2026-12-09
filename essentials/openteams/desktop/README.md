@@ -126,7 +126,7 @@ again and redraws the rows whose content changed.
   *Allow*; a reply it drafts goes into the composer for the person to send (on the phone the sheet
   steps aside for it).
 - **Meetings in the program** (macOS, Windows, iPhone, iPad and Android): *Beitreten* opens the meeting in
-  its own window (on the phone over the app), not in the browser. The engine (`engine/call`, LiveKit's Rust SDK with WebRTC) asks the
+  its own window (on the phone over the app), not in the browser. The engine (with the desktop SDK's call, `desktop/crates/openbase-call`, LiveKit's Rust SDK with WebRTC) asks the
   workspace's `meeting@1` holder to let the person in (`join`), waits in its lobby, connects, and
   reconnects with a fresh ticket after a drop; the window draws prejoin with device choice and
   preview, gallery and speaker layout, screen share (a whole screen or one window, chosen in a sheet
@@ -246,7 +246,7 @@ other apps (`ACTION_SEND`), and light, dark or as the system. What differs from 
 - **Huddles and meetings run in the app**, as on the iPhone (`Call.kt`, `ui/CallScreen.kt`): the
   engine is built with `media`, and WebRTC's Java half ships as `app/libs/libwebrtc.jar`. The app
   loads the engine with `System.loadLibrary` before JNA opens it, so WebRTC gets the Java VM
-  (`JNI_OnLoad` in `engine/call`), then hands WebRTC its context (`ContextUtils.initialize`); the
+  (`JNI_OnLoad` in `openbase-call`), then hands WebRTC its context (`ContextUtils.initialize`); the
   engine's `build.rs` keeps WebRTC's JNI symbols in the library. The microphone is asked for before
   a huddle starts (also on *Answer* of a pushed call), the camera (CameraX, frames in BGRA to
   `meeting_push_camera`) when it is turned on; `CallService` keeps the microphone while the screen

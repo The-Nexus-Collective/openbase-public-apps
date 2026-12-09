@@ -1,6 +1,6 @@
 //! The meeting room as the engine sees it: who is there, what they send, the person's own
 //! microphone, camera and screen. The programs on macOS and Windows build with the `media`
-//! feature, which joins the room through [`openteams_call`]; without it (the phone, tests)
+//! feature, which joins the room through [`openbase_call`]; without it (the phone, tests)
 //! there is no [`Connector`] and meetings open in the browser.
 
 use std::collections::HashMap;
@@ -119,7 +119,7 @@ pub fn connector() -> Option<Arc<dyn Connector>> {
 mod media {
     use std::sync::Arc;
 
-    use openteams_call::{Call, End, Event, Join, Quality, ScreenKind, Sink};
+    use openbase_call::{Call, End, Event, Join, Quality, ScreenKind, Sink};
 
     use super::{Connector, DeviceView, JoinMedia, OnEvent, Room, RoomEnd, RoomEvent, RoomPerson, RoomState, ScreenSourceView, VideoFrame};
 
@@ -158,16 +158,16 @@ mod media {
         }
 
         fn screen_sources(&self, window: bool) -> Vec<ScreenSourceView> {
-            openteams_call::screen_sources(kind(window)).into_iter().map(|s| ScreenSourceView { id: s.id, title: s.title }).collect()
+            openbase_call::screen_sources(kind(window)).into_iter().map(|s| ScreenSourceView { id: s.id, title: s.title }).collect()
         }
 
         fn devices(&self) -> (Vec<DeviceView>, Vec<DeviceView>) {
-            let (microphones, speakers) = openteams_call::devices();
+            let (microphones, speakers) = openbase_call::devices();
             (devices(microphones), devices(speakers))
         }
     }
 
-    fn devices(list: Vec<openteams_call::Device>) -> Vec<DeviceView> {
+    fn devices(list: Vec<openbase_call::Device>) -> Vec<DeviceView> {
         list.into_iter().map(|d| DeviceView { id: d.id, name: d.name }).collect()
     }
 
