@@ -87,6 +87,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "openmeet.camera")
     private var last = CMTime.zero
+    private var rotation: AVCaptureDevice.RotationCoordinator?
+    private var turning: NSKeyValueObservation?
 
     init(engine: Engine, deviceID: String?) {
         self.engine = engine
@@ -119,14 +121,31 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         session.addInput(input)
         session.addOutput(output)
-        #if os(iOS)
-        if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
-        }
-        #endif
         session.commitConfiguration()
+        if let connection = output.connection(with: .video) {
+            keepUpright(connection, device: device)
+        }
         queue.async { self.session.startRunning() }
         return true
+    }
+
+    /// The angle that stands the frames upright depends on how the camera sits in the device (the
+    /// front camera of the iPhone 17 is mounted a quarter turn from earlier ones) and on how the
+    /// device is held, so it comes from the system and follows the device as it turns.
+    private func keepUpright(_ connection: AVCaptureConnection, device: AVCaptureDevice) {
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        let turn = { [queue] (angle: CGFloat) in
+            queue.async {
+                if connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+            }
+        }
+        turn(coordinator.videoRotationAngleForHorizonLevelCapture)
+        turning = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: .new) { _, change in
+            if let angle = change.newValue { turn(angle) }
+        }
+        rotation = coordinator
     }
 
     func stop() {
