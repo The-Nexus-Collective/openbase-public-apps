@@ -70,6 +70,16 @@ In Web Vault, owners can open **More → Edit vault** to change a vault's
 name or picture. The new name and picture are encrypted together before
 saving, just like when the vault is created.
 
+In Web Vault, owners and editors can share a single item by link from the item
+view: choose an expiry from 1 hour to 30 days, optionally limit the link to one
+view, and optionally include the item's one-time password. The browser seals a
+snapshot of the item under a fresh random key placed only in the URL fragment
+(`#…`), so the server never sees the key. Recipients open the read-only link at
+`/s/:id` without signing in; view-once links ask the recipient to press **Show**
+before opening. Owners and editors see active shared links on the item and can
+revoke them at any time, which purges the encrypted snapshot; removing a member
+from a shared vault also revokes and purges the links they created there.
+
 On supported web shells, explicitly confirmed owner fingerprints are
 stored encrypted on this device and read only after unlocking. An unchanged
 owner key does not need another comparison after locking; a changed key
@@ -225,8 +235,10 @@ On Mac, time asleep counts toward the idle-lock timeout even if immediate
 Lock on sleep is off. Changing the system date or time does not reset it.
 
 - Argon2id (3 passes, 64 MiB, parallelism 1) derives the profile-encryption key.
-- XChaCha20-Poly1305 encrypts private keys and item/name payloads. Authenticated
-  context binds identities, vault/item IDs, key epochs and item revisions.
+- XChaCha20-Poly1305 encrypts private keys, item/name payloads and shared-item
+  snapshots. Authenticated context binds identities, vault/item IDs, key epochs
+  and item revisions (and `vault-share-v1:<keyId>` for shared links, whose fresh
+  32-byte key travels only in the URL fragment and is never sent to the server).
 - Curve25519-XSalsa20-Poly1305 wraps a random vault key separately for each
   recipient. Members manually verify public-key fingerprints through a trusted
   channel before sharing or accepting a shared key.

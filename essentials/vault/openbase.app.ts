@@ -93,4 +93,21 @@ export const preferences = defineCollection({
   },
 })
 
-export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items, preferences }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })
+export const shares = defineCollection({
+  label: "Shared links",
+  classification: "internal",
+  links: true,
+  opens: "/s/:id",
+  access: {"read": ["app"], "write": ["app"], "inherit": ["vault"]},
+  writes: 'actions',
+  trash: { purgeAfterDays: 1 },
+  fields: {
+    vault: f.ref("vaults", {"required": true}),
+    item: f.string({"required": true, "maxLength": 36, "access": {"read": ["members"]}}),
+    keyId: f.string({"required": true, "maxLength": 36}),
+    payload: f.text({"required": true, "maxLength": 14000}),
+    expiresAt: f.string({"required": true, "maxLength": 40}),
+  },
+})
+
+export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items, preferences, shares }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })

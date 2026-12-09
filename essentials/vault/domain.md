@@ -26,6 +26,8 @@ Client-encrypted personal and shared team vaults for logins, secure notes and ot
   - Enforced by: listDeletedItems, restoreItem, itemHistory, saveItem
 - **R10** Each person keeps one Vault preferences record: the list sort, the idle lock time and the items they opened most recently, so all three survive a reload and follow them to other browsers. Only that person reads or changes it. The sort and lock time hold no secret and are not encrypted; the recently opened list holds only item record IDs, at most 100, sealed in the browser under a key derived from the person’s private key, so the server and admins cannot see which items they open. Only the offered lock times and an encrypted envelope for the list are accepted.
   - Enforced by: preferences.access, preferences.unique, getPreferences, savePreferences
+- **R11** Vault owners and editors may share a read-only snapshot of one item through an expiring (up to 30 days), optionally one-time link (`maxOpens: 1`), refused while key rotation is required. The snapshot is built from an explicit allowlist (kind/type, title, username, password, websites, typed sections and fields, notes, and TOTP seeds only when opted in; never passkeys, password history, tags, attachments, or internal item links) and encrypted client-side with XChaCha20-Poly1305 under a fresh 32-byte random key bound to `vault-share-v1:<keyId>` that travels only in the URL fragment (`#…`), so the server never sees the key. `shares` is Vault's one `internal` collection because OpenBase.one share links (`links: true`, opening `/s/:id`) are allowed only on `internal` collections; it inherits vault access (`owner` and `editors` write/share/revoke, `viewers` read only), keeps `item` hidden from link readers (`members` only), and never returns ciphertexts from `listShares`. Revoking a share, lazily cleaning expired shares (a used-up one-time share stays listed as opened until it expires, unreadable by anyone), or removing a member (`revokeAccess`) revokes the links and deletes and purges the share record so its ciphertext is erased (`trash.purgeAfterDays: 1` backs this up). The trust model is the same as R1: whoever publishes Vault's client code serves the `/s/:id` reader page and is trusted.
+  - Enforced by: shares.access, shares.item, shareItem, listShares, revokeShare, revokeAccess
 
 ## Further decisions
 
@@ -36,7 +38,7 @@ Client-encrypted personal and shared team vaults for logins, secure notes and ot
 - **security**: Local encryption and per-recipient key wrapping are required, but crypto suite, key verification protocol, lock lifecycle and secure inputs must be resolved and reviewed before use. The platform serving the client, workspace admins and builder keys with publish scope remain trusted code suppliers; a second approver or signed releases for Vault are out of first-version scope.
 - **limits**: Passkeys are stored as part of logins, sealed like other secrets; they are created and used only in Vault for Mac's AutoFill and in Vault for Chrome, never in the web Vault. Attachments, offline mode and automatic org-chart provisioning are excluded; Vault for Chrome fills and copies from vaults it unlocks in the browser. No plaintext assistant access.
 - **verification**: In addition to platform action scenarios: crypto known-answer/tamper tests, wrong-password behavior, recipient isolation, key-substitution detection, no-plaintext network/log/storage checks, lock/background/restart and real-device tests are required. A model design gate passing does not verify these.
-- **access**: Items and key grants inherit member rights from the vault. The schema requires nonempty base grants, so the only base principal is app; no app-identity triggers or public actions are planned. No unconditional creator/recipient grant may survive vault revocation.
+- **access**: Items, key grants and shared item links inherit member rights from the vault. The schema requires nonempty base grants, so the only base principal is app; no app-identity triggers or public actions are planned. `shares` is the one `internal` collection (`links: true`, opening `/s/:id`) so visitors holding a share link can read only that single encrypted snapshot record while its decryption key stays in the URL fragment. No unconditional creator/recipient grant may survive vault revocation, and removing a member revokes and purges the shares they created in that vault.
 - **implementation**: User authorized extending OpenBase.one for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.
 - **nativeVersions**: Use OpenBase.one’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.
 - **batches**: User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption. Changes to many items at once, such as renaming or deleting a tag, use the same batches through updateItems; each batch commits atomically, so an interrupted change leaves every item either changed or untouched and running it again finishes it.
@@ -213,3 +215,24 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When She sends the list as plain text, Bob or a workspace admin reads her record, or she later saves only her sort
 - Then The plain-text list is refused and the record is inaccessible to them; a save without a list keeps the encrypted one, and she reads back exactly the envelope she saved
 - Covers: getPreferences, savePreferences
+
+### S26 (R11)
+
+- Given An owner and an editor of a shared vault holding an item
+- When The editor shares the item by expiring link with an encrypted snapshot, lists the vault's shares, revokes a share, and the owner removes the editor
+- Then Active shares list without payloads, revoking purges the share and its ciphertext, and removing the editor revokes and purges the shares that editor created while keeping the owner's shares
+- Covers: shareItem, listShares, revokeShare, revokeAccess
+
+### S27 (R11) - refused
+
+- Given A shared vault with an editor, a viewer and an item
+- When The viewer attempts to share, list or revoke shares; an editor attempts to share during key rotation, for another vault's item, with a past or over-30-day expiry, with maxOpens other than 1 or with plaintext
+- Then Every unauthorized or invalid share operation is refused without storing a share
+- Covers: shareItem, listShares, revokeShare
+
+### S28 (R11)
+
+- Given An editor shared an item by a view-once link
+- When Someone outside the workspace opens the link, reads before pressing Show, presses Show, reads the share and decrypts it with the key from the link; then a second browser opens the same link
+- Then The first read waits for Show, after Show the reader gets the encrypted share without the member-only item identifier and nothing else of the vault, the key from the link decrypts it, and the second browser finds the link ended
+- Covers: shareItem

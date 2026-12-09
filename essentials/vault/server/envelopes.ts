@@ -9,8 +9,9 @@ export function uuid(value: string): string {
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value)) invalid('Invalid key identifier')
   return value
 }
-export function encrypted(value: string, kind: 'profile' | 'item' | 'grant'): string {
-  if (typeof value !== 'string' || value.length > (kind === 'item' ? 10000 : 4096)) invalid()
+export function encrypted(value: string, kind: 'profile' | 'item' | 'grant' | 'share'): string {
+  const limit = kind === 'share' ? 14000 : kind === 'item' ? 10000 : 4096
+  if (typeof value !== 'string' || value.length > limit) invalid()
   let envelope: Record<string, unknown>
   try { envelope = JSON.parse(value) } catch { invalid() }
   if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) invalid()

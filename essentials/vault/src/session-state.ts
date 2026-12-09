@@ -47,6 +47,7 @@ export function rememberVaultNames(found: Record<string, VaultLabel>): void {
 }
 export const rememberVaultName = (id: string, label: VaultLabel): void => rememberVaultNames({ [id]: label })
 export function shellChanged(context: ShellContext): void {
+  if (context.user === null && person === null && session === null) return
   const nextPerson = context.user?.id ?? null
   const switched = person !== null && (person !== nextPerson || env !== context.env)
   if (context.foreground !== true || context.secureInput !== true || switched) lockSession('away')

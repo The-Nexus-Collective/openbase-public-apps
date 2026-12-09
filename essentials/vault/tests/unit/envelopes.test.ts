@@ -6,7 +6,7 @@ import { MAX_ITEM_TEXT } from '../../src/item'
 import { encrypt, nameContext } from '../../src/sealing'
 import { testIdentity, testProfile } from '../identity'
 
-type Kind = 'profile' | 'item' | 'grant'
+type Kind = 'profile' | 'item' | 'grant' | 'share'
 const ITEM = 'xchacha20poly1305-v1'
 const GRANT = 'curve25519-xsalsa20poly1305-v1'
 const nonce = 'A'.repeat(32)
@@ -56,6 +56,7 @@ it.each<[string, string, Kind]>([
   ['data outside the alphabet', shaped(ITEM, `${'A'.repeat(63)}=`), 'item'],
   ['data shorter than an authentication tag', shaped(ITEM, 'A'.repeat(21)), 'item'],
   ['an item over 10,000 characters', shaped(ITEM, 'A'.repeat(10_000)), 'item'],
+  ['a share over 14,000 characters', shaped(ITEM, 'A'.repeat(14_000)), 'share'],
   ['a grant over 4,096 characters', shaped(GRANT, 'A'.repeat(4_096)), 'grant'],
   ['a profile key of the wrong length', shaped(ITEM, 'A'.repeat(65)), 'profile'],
 ])('refuses %s', (_name, value, kind) => {
@@ -67,6 +68,7 @@ it.each<[string, string, Kind]>([
 it('accepts shaped envelopes at the size limits', () => {
   const overhead = shaped(ITEM, '').length
   expect(() => encrypted(shaped(ITEM, 'A'.repeat(10_000 - overhead)), 'item')).not.toThrow()
+  expect(() => encrypted(shaped(ITEM, 'A'.repeat(14_000 - overhead)), 'share')).not.toThrow()
   expect(() => encrypted(shaped(GRANT, 'A'.repeat(4_096 - shaped(GRANT, '').length)), 'grant')).not.toThrow()
   expect(() => encrypted(shaped(ITEM, 'A'.repeat(22)), 'item')).not.toThrow()
 })

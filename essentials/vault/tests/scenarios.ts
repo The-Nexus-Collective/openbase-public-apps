@@ -1,9 +1,11 @@
 import { beforeAll, afterAll, expect, it } from 'vitest'
 import { createClient } from '@openbase/app-sdk/client'
-import { TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { Identity, VaultKey, type LockedProfile } from '../src/crypto/vault'
+import { buildShareSnapshot, openShare, sealShare } from '../src/crypto/share'
+import { EMPTY } from '../src/item'
 import { readDeleted, readVersions, restoredPayload, restoredVersion } from '../src/recover'
 import { readOpened, sealOpened } from '../src/recent'
 import { testIdentity, testProfile } from './identity'
@@ -637,5 +639,85 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
   })
   it('[S11] personal vaults cannot be shared', async () => {
     await expect(alice.action('grantAccess', { vault: privateVault.id, expectedVersion: privateVault.version, recipient: bobIdentity.personId, role: 'viewer', wrappedKey: grant(bobIdentity, privateKey), keyVersion: 1 })).rejects.toThrow(/shared/)
+  })
+  it('[S26] owners and editors share encrypted item snapshots, list without payload, revoke and purge on member removal', async () => {
+    const t = await team()
+    const item = await save(t, bob, { title: 'API token', password: testSecret })
+    const expiresAt = new Date(Date.now() + 24 * 3_600_000).toISOString()
+    const snapshot = buildShareSnapshot({ ...EMPTY, title: 'API token', password: testSecret })
+    const makeShare = async (api: Api) => {
+      const keyId = crypto.randomUUID()
+      const { payload, fragment } = await sealShare(snapshot, keyId)
+      const created = await api.action<{ url: string; share: { id: string; item: string; expiresAt: string }; link: { id: string; maxOpens: number | null; opened: number } }>('shareItem', {
+        vault: t.vault.id, item: item.keyId, keyId, payload, expiresAt,
+      })
+      await refresh(t)
+      return { ...created, keyId, fragment, payload }
+    }
+    const first = await makeShare(bob)
+    const second = await makeShare(bob)
+    const owned = await makeShare(alice)
+    expect(first.url).toContain('/l/obl_')
+    expect(openShare(first.payload, first.fragment, first.keyId).password).toBe(testSecret)
+
+    const listed = await bob.action<{ items: Array<{ id: string; item: string; createdBy: string | null }> }>('listShares', { vault: t.vault.id, item: item.keyId })
+    expect(listed.items.map((s) => s.id).sort()).toEqual([first.share.id, second.share.id, owned.share.id].sort())
+    expect(JSON.stringify(listed)).not.toContain('payload')
+    expect(JSON.stringify(listed)).not.toContain(testSecret)
+
+    await bob.action('revokeShare', { id: first.share.id })
+    expect(await alice.collection('shares').get(first.share.id)).toBeNull()
+
+    await revoke(t, bobIdentity)
+    const afterRevoke = await alice.action<{ items: Array<{ id: string }> }>('listShares', { vault: t.vault.id })
+    expect(afterRevoke.items.map((s) => s.id)).toEqual([owned.share.id])
+    expect(await alice.collection('shares').get(second.share.id)).toBeNull()
+  })
+  it('[S27] refuses unauthorized or invalid item shares and hides member-only fields', async () => {
+    const t = await team()
+    const other = await team()
+    const item = await save(t, bob, { title: 'Secret', password: testSecret })
+    const foreignItem = await save(other, alice, { title: 'Other', password: testSecret })
+    const keyId = crypto.randomUUID()
+    const { payload } = await sealShare(buildShareSnapshot({ ...EMPTY, title: 'Secret', password: testSecret }), keyId)
+    const expiresAt = new Date(Date.now() + 24 * 3_600_000).toISOString()
+
+    await Promise.all([
+      expect(viewer.action('shareItem', { vault: t.vault.id, item: item.keyId, keyId, payload, expiresAt })).rejects.toThrow(),
+      expect(viewer.action('listShares', { vault: t.vault.id })).rejects.toThrow(),
+      expect(bob.action('shareItem', { vault: t.vault.id, item: foreignItem.keyId, keyId, payload, expiresAt })).rejects.toThrow(),
+      expect(bob.action('shareItem', { vault: t.vault.id, item: item.keyId, keyId, payload, expiresAt: new Date(Date.now() - 60_000).toISOString() })).rejects.toThrow(),
+      expect(bob.action('shareItem', { vault: t.vault.id, item: item.keyId, keyId, payload, expiresAt: new Date(Date.now() + 31 * 86_400_000).toISOString() })).rejects.toThrow(),
+      expect(bob.action('shareItem', { vault: t.vault.id, item: item.keyId, keyId, payload, expiresAt, maxOpens: 2 })).rejects.toThrow(),
+      expect(bob.action('shareItem', { vault: t.vault.id, item: item.keyId, keyId, payload: 'plaintext-secret', expiresAt })).rejects.toThrow(),
+    ])
+    const created = await alice.action<{ share: { id: string } }>('shareItem', { vault: t.vault.id, item: item.keyId, keyId, payload, expiresAt })
+    await refresh(t)
+    await expect(viewer.action('revokeShare', { id: created.share.id })).rejects.toThrow()
+    await revoke(t, bobIdentity)
+    await expect(alice.action('shareItem', { vault: t.vault.id, item: item.keyId, keyId: crypto.randomUUID(), payload, expiresAt })).rejects.toThrow(/Rotate/)
+  })
+  it('[S28] someone outside the workspace opens a view-once link on Show, decrypts it with the key from the link, and a second browser finds it ended', async () => {
+    const t = await team()
+    const item = await save(t, bob, { title: 'Agency API key', password: testSecret })
+    const keyId = crypto.randomUUID()
+    const { payload, fragment } = await sealShare(buildShareSnapshot({ ...EMPTY, title: 'Agency API key', password: testSecret }), keyId)
+    const expiresAt = new Date(Date.now() + 3_600_000).toISOString()
+    const created = await bob.action<{ url: string; share: { id: string } }>('shareItem', { vault: t.vault.id, item: item.keyId, keyId, payload, expiresAt, maxOpens: 1 })
+    await refresh(t)
+
+    const reader = createTestClient(app, { as: 'visitor', link: created.url })
+    await expect(reader.collection('shares').get(created.share.id)).rejects.toMatchObject({ code: 'link_not_opened' })
+    expect(await reader.openLink()).toBe('opened')
+    const share = await reader.collection('shares').get(created.share.id)
+    expect(share?.item).toBeUndefined()
+    expect(openShare(share!.payload, fragment, share!.keyId).password).toBe(testSecret)
+    await expect(reader.collection('vaults').get(t.vault.id)).rejects.toMatchObject({ status: 401 })
+    expect(await reader.openLink()).toBe('opened')
+
+    const second = createTestClient(app, { as: 'visitor', link: created.url })
+    expect(await second.openLink()).toBe('ended')
+    const listed = await bob.action<{ items: Array<{ id: string; opened: number; maxOpens: number | null }> }>('listShares', { vault: t.vault.id, item: item.keyId })
+    expect(listed.items.find((s) => s.id === created.share.id)).toMatchObject({ opened: 1, maxOpens: 1 })
   })
 }

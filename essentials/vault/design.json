@@ -294,6 +294,59 @@
         ]
       ],
       "writes": "actions"
+    },
+    "shares": {
+      "label": "Shared links",
+      "classification": "internal",
+      "links": true,
+      "opens": "/s/:id",
+      "trash": {
+        "purgeAfterDays": 1
+      },
+      "fields": {
+        "vault": {
+          "type": "ref",
+          "collection": "vaults",
+          "required": true
+        },
+        "item": {
+          "type": "string",
+          "required": true,
+          "maxLength": 36,
+          "access": {
+            "read": [
+              "members"
+            ]
+          }
+        },
+        "keyId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 36
+        },
+        "payload": {
+          "type": "text",
+          "required": true,
+          "maxLength": 14000
+        },
+        "expiresAt": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40
+        }
+      },
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "vault"
+        ]
+      },
+      "writes": "actions"
     }
   },
   "actions": {
@@ -392,6 +445,18 @@
     "rotationStatus": {
       "effect": "read",
       "description": "Report key versions, total items and items still on the old key for a vault the caller can read."
+    },
+    "shareItem": {
+      "effect": "write",
+      "description": "Owner or editor creates an expiring (up to 30 days), optionally one-time link for a client-encrypted snapshot of an item in that vault, guarded atomically by vault revision and refused during key rotation. Requires encryption in the Vault screen."
+    },
+    "listShares": {
+      "effect": "read",
+      "description": "Owner or editor lists active shared links of a vault or one item with their expiry and view-once state, lazily purging ended shares and never returning encrypted payloads."
+    },
+    "revokeShare": {
+      "effect": "write",
+      "description": "Owner or editor revokes every open link of a share and deletes and purges its encrypted snapshot immediately."
     }
   },
   "rules": [
@@ -516,6 +581,18 @@
         "preferences.unique",
         "getPreferences",
         "savePreferences"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Vault owners and editors may share a read-only snapshot of one item through an expiring (up to 30 days), optionally one-time link, encrypted client-side under a fresh 32-byte random key carried only in the URL fragment so the server never sees the key. Shares live in the one internal collection (links: true, opens /s/:id) inheriting vault access, hide the item identifier from link readers, and purge on revoke, lazy expiry cleanup and member removal. The trust model is the same as R1.",
+      "enforcedBy": [
+        "shares.access",
+        "shares.item",
+        "shareItem",
+        "listShares",
+        "revokeShare",
+        "revokeAccess"
       ]
     }
   ],
@@ -848,6 +925,44 @@
         "getPreferences",
         "savePreferences"
       ]
+    },
+    {
+      "id": "S26",
+      "rule": "R11",
+      "expect": "allowed",
+      "covers": [
+        "shareItem",
+        "listShares",
+        "revokeShare",
+        "revokeAccess"
+      ],
+      "given": "An owner and an editor of a shared vault holding an item",
+      "when": "The editor shares the item by expiring link with an encrypted snapshot, lists the vault's shares, revokes a share, and the owner removes the editor",
+      "then": "Active shares list without payloads, revoking purges the share and its ciphertext, and removing the editor revokes and purges the shares that editor created while keeping the owner's shares"
+    },
+    {
+      "id": "S27",
+      "rule": "R11",
+      "expect": "refused",
+      "covers": [
+        "shareItem",
+        "listShares",
+        "revokeShare"
+      ],
+      "given": "A shared vault with an editor, a viewer and an item",
+      "when": "The viewer attempts to share, list or revoke shares; an editor attempts to share during key rotation, for another vault's item, with a past or over-30-day expiry, with maxOpens other than 1 or with plaintext",
+      "then": "Every unauthorized or invalid share operation is refused without storing a share"
+    },
+    {
+      "id": "S28",
+      "rule": "R11",
+      "expect": "allowed",
+      "covers": [
+        "shareItem"
+      ],
+      "given": "An editor shared an item by a view-once link",
+      "when": "Someone outside the workspace opens the link, reads before pressing Show, presses Show, reads the share and decrypts it with the key from the link; then a second browser opens the same link",
+      "then": "The first read waits for Show, after Show the reader gets the encrypted share without the member-only item identifier and nothing else of the vault, the key from the link decrypts it, and the second browser finds the link ended"
     }
   ],
   "answers": {

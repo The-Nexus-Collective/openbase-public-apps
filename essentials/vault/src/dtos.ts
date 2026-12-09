@@ -1,9 +1,11 @@
 import type { HistoryTruncation } from './recovery-limits'
+import type { ShareLink } from '@openbase/app-sdk/server'
 import { f, type InputOfFields, type RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
 
 const required = () => f.string({ required: true })
-const ciphertext = (kind: 'item' | 'grant') => f.string({ required: true, maxLength: kind === 'item' ? 10000 : 4096 })
+const ciphertext = (kind: 'item' | 'grant' | 'share') =>
+  kind === 'share' ? f.text({ required: true, maxLength: 14000 }) : f.string({ required: true, maxLength: kind === 'item' ? 10000 : 4096 })
 const versionField = () => f.number({ required: true, integer: true, min: 1 })
 const role = () => f.enum(['editor', 'viewer'] as const, { required: true })
 
@@ -33,6 +35,9 @@ export const requests = {
   relabelVault: { vault: required(), expectedVersion: versionField(), encryptedName: ciphertext('item') },
   abortRotation: { vault: required(), expectedVersion: versionField() },
   rotationStatus: { vault: required() },
+  shareItem: { vault: required(), expectedVersion: f.number({ integer: true, min: 1 }), item: required(), keyId: required(), payload: ciphertext('share'), expiresAt: f.string({ required: true, maxLength: 40 }), maxOpens: f.number({ integer: true, min: 1, max: 1 }) },
+  listShares: { vault: required(), item: f.string({ maxLength: 36 }) },
+  revokeShare: { id: required() },
 }
 
 export type ActionName = keyof typeof requests
@@ -49,6 +54,7 @@ export type ItemRecord = RecordOf<Collections['items']>
 export type GrantRecord = RecordOf<Collections['keyGrants']>
 export type ProfileRecord = RecordOf<Collections['profiles']>
 export type PublicKeyRecord = RecordOf<Collections['publicKeys']>
+export type ShareRecord = RecordOf<Collections['shares']>
 export type DeletedItem = ItemRecord & { deletedAt: string; deletedBy?: string | null }
 
 export type Removed = { deleted: boolean }
@@ -60,6 +66,19 @@ export type Preferences = { sortBy: Request<'savePreferences'>['sortBy']; ascend
 export type ItemsPage = { vault: VaultRecord; items: ItemRecord[]; grant: GrantRecord; grants: GrantRecord[]; senderPublicKey: string; next: string | null }
 export type HistoryVersion = { version: number; at: string; actor: string | null; keyId: string; keyVersion: number; payload: string }
 export type RotationStatus = { keyVersion: number; pendingKeyVersion: number | null; total: number; remaining: number }
+export type ShareSummary = { id: string; item: string; expiresAt: string }
+export type ListedShare = {
+  id: string
+  vault: string
+  item: string
+  linkId: string
+  createdBy: string | null
+  createdAt: string
+  expiresAt: string
+  revokedAt: string | null
+  maxOpens: number | null
+  opened: number
+}
 
 export type Responses = {
   setupProfile: { results: [ProfileRecord, PublicKeyRecord] }
@@ -87,4 +106,7 @@ export type Responses = {
   relabelVault: { results: [Changed] }
   abortRotation: { results: Array<Removed | Changed> }
   rotationStatus: RotationStatus
+  shareItem: { url: string; share: ShareSummary; link: ShareLink }
+  listShares: { items: ListedShare[] }
+  revokeShare: { revoked: boolean }
 }

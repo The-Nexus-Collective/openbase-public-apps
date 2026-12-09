@@ -27,6 +27,8 @@ import { fieldStillPresent, HIDDEN_SECRET, isPrivateField, isRevealed, toggledRe
 import { SecretReplacement } from '../secret-replacement'
 import { PasswordGenerator, quickPassword } from '../password-generator'
 import { ItemHistory, PasswordHistory } from '../item-history'
+import { ShareItemDialog } from '../share-dialog'
+import { SharedLinksSection } from '../shared-links'
 import type { Slot } from '../recover'
 import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel, validVaultLabel, VAULT_COLORS, VAULT_ICONS, type VaultAvatar, type VaultLabel } from '../sealing'
 import { parseTotp } from '../crypto/totp'
@@ -135,6 +137,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const [rotationKeys, setRotationKeys] = useState<Array<{ person: string; publicKey: string; fingerprint: string }> | null>(null)
   const [rotationVerified, setRotationVerified] = useState(false)
   const [generating, setGenerating] = useState(false), [generatingField, setGeneratingField] = useState<[number, number] | null>(null), [history, setHistory] = useState<Item | null>(null)
+  const [shareItemOpen, setShareItemOpen] = useState(false), [shareListTick, setShareListTick] = useState(0)
   const [oldPasswords, setOldPasswords] = useState<{ slot: Slot; label: string } | null>(null), [arranging, setArranging] = useState<number | null>(null), [totpOpen, setTotpOpen] = useState(false)
   useEffect(() => { setTotpOpen(false); setReplaceSecret(null) }, [editing, editMode])
   const [rows, setRows] = useState<Map<string, Row>>(new Map()), [shown, setShown] = useState(PAGE), [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -187,7 +190,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     vaultLoad.current.select(id, () => {
       dialogAttempts.current.reset(); setDialogErrors({}); setLabelEdit(null)
       setPinNotSaved(false); setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE); setOpenFailure(null)
-      setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); resetReveal(); clearConflict()
+      setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); setShareItemOpen(false); resetReveal(); clearConflict()
     })
   }
   async function openConfirmedVault() {
@@ -351,6 +354,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     (vault.owner === session.identity().personId || vault.editors?.includes(session.identity().personId)))
   const canEdit = editable(v)
   const isOwner = !!(session && v && v.owner === session.identity().personId)
+  const isWriter = !!(session && v && (v.owner === session.identity().personId || v.editors?.includes(session.identity().personId)))
   const canDelete = canEdit || isOwner
   const present = facets(rows.values(), filter.archive, locale)
   const shownFilter = within(filter, present)
@@ -592,9 +596,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (id.startsWith('idle:')) { const minutes = Number(id.slice(5)); keepIdle(minutes); setIdle(minutes); session!.setIdle(minutes * 60_000); void vaultAction('savePreferences', savedPreferences()).catch(() => {}) }
     if (id === 'fingerprint') void run(async () => { const value = await publicKeyFingerprint(session!.identity().publicKey); if (alive()) setMyFingerprint(value) })
   }
-  const openItem = (record: Item, content: Contents) => { touch(); seen(record.id); clearConflict(); closeDialog('editor'); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); resetReveal() }
-  const newItem = (type: string) => { touch(); clearConflict(); closeDialog('editor'); setChoosing(false); setDraft(template(type, t)); setEditing('new'); setEditMode(true); resetReveal() }
-  const closeItem = () => { clearConflict(); closeDialog('editor'); setEditing(null); setDraft({ ...EMPTY }); resetReveal() }
+  const openItem = (record: Item, content: Contents) => { touch(); seen(record.id); clearConflict(); closeDialog('editor'); setShareItemOpen(false); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); resetReveal() }
+  const newItem = (type: string) => { touch(); clearConflict(); closeDialog('editor'); setChoosing(false); setShareItemOpen(false); setDraft(template(type, t)); setEditing('new'); setEditMode(true); resetReveal() }
+  const closeItem = () => { clearConflict(); closeDialog('editor'); setShareItemOpen(false); setEditing(null); setDraft({ ...EMPTY }); resetReveal() }
   const cancelEdit = () => { const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined; if (row && !row.damaged) openItem(row.record, row.content); else closeItem() }
   const useCurrent = () => { if (openRow && !openRow.damaged) openItem(openRow.record, openRow.content) }
   const secret = (key: string, label: string, value: string, shown: ReactNode = value, slot?: Slot) => <Line key={key} label={label} value={revealed(key) ? shown : HIDDEN_SECRET}>
@@ -694,7 +698,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       ? conflict
         ? <><Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button disabled={busy || !openRow || !!openRow.damaged} onPress={useCurrent}>{t('editUseCurrent')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save(conflict), 'editor')}>{t('editSaveMine')}</Button></>
         : <>{editing !== 'new' && editing && canDelete && <Button variant="danger" disabled={busy} onPress={() => { closeDialog('delete'); setDeleteTarget(editing) }}>{t('delete')}</Button>}<Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save(), 'editor')}>{t('save')}</Button></>
-      : <>{openRow && !openRow.damaged && <Menu label={t('more')} items={itemMenu} onSelect={(id) => chooseItemAction(openRow, id)} />}{editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setHistory(rows.get(editing.id)?.record ?? editing) }}>{t('history')}</Button>}{canEdit && editing && editing !== 'new' && <Button icon={draft.archived ? 'restore' : 'archive'} loading={busy} onPress={() => { touch(); void run(() => archiveItem(!draft.archived), 'editor') }}>{draft.archived ? t('restoreItem') : t('archiveItem')}</Button>}{canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>{t('edit')}</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => { closeDialog('delete'); setDeleteTarget(editing) }}>{t('delete')}</Button> : undefined}</>}>
+      : <>{openRow && !openRow.damaged && <Menu label={t('more')} items={itemMenu} onSelect={(id) => chooseItemAction(openRow, id)} />}{canEdit && editing && editing !== 'new' && <Button icon="share" onPress={() => { touch(); setShareItemOpen(true) }}>{t('share')}</Button>}{editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setHistory(rows.get(editing.id)?.record ?? editing) }}>{t('history')}</Button>}{canEdit && editing && editing !== 'new' && <Button icon={draft.archived ? 'restore' : 'archive'} loading={busy} onPress={() => { touch(); void run(() => archiveItem(!draft.archived), 'editor') }}>{draft.archived ? t('restoreItem') : t('archiveItem')}</Button>}{canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>{t('edit')}</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => { closeDialog('delete'); setDeleteTarget(editing) }}>{t('delete')}</Button> : undefined}</>}>
       {problemIn('editor')}
       {!editMode ? <Stack gap="lg">
         {draft.archived && <Banner tone="info">{t('archivedBanner')}</Banner>}
@@ -747,6 +751,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         {draft.notes && <Section title={t('notes')} actions={<Button icon="copy" copy={draft.notes} onPress={touch}>{t('copy')}</Button>}><Stack gap="none">{draft.notes.split('\n').map((line, i) => <Text key={i}>{line || '\u00a0'}</Text>)}</Stack></Section>}
         {draft.tags.length > 0 && <Line label={t('tags')} value={draft.tags.join(', ')} />}
         {editing && editing !== 'new' && <Stack gap="lg"><Line label={t('lastModified')} value={stamp(modifiedAt(editing))} /><Line label={t('itemCreated')} value={stamp(editing.createdAt)} /></Stack>}
+        {v && editing && editing !== 'new' && isWriter && <SharedLinksSection vault={v} item={editing} refreshKey={shareListTick} t={t} locale={locale} name={directory.name} touch={touch} />}
       </Stack> : <Stack gap="lg">
       <Text size="sm" tone="muted">{t('editBackgroundLock')}</Text>
       {editError && <Banner tone="danger">{editError}</Banner>}
@@ -868,6 +873,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     </Dialog>
     <PasswordHistory vault={v} item={oldPasswords && editing && editing !== 'new' ? rows.get(editing.id)?.record ?? editing : null} slot={oldPasswords?.slot ?? null} label={oldPasswords?.label ?? ''} t={t} locale={locale} touch={touch} onClose={() => setOldPasswords(null)} />
     <ItemHistory vault={v} item={history} canEdit={canEdit} t={t} locale={locale} name={directory.name} touch={touch} onClose={() => setHistory(null)} onRestored={restoredVersion} />
+    <ShareItemDialog open={shareItemOpen && canEdit && !!editing && editing !== 'new'} vault={v} item={editing && editing !== 'new' ? editing : null} content={editing && editing !== 'new' ? draft : null} t={t} touch={touch} onClose={() => setShareItemOpen(false)} onCreated={() => setShareListTick((n) => n + 1)} />
     <Dialog open={deletingPasskey && !!draft.passkey} title={t('deletePasskeyTitle')} onClose={() => { closeDialog('passkey'); setDeletingPasskey(false) }} actions={<Button variant="danger" loading={busy} disabled={!canEdit} onPress={() => void run(deletePasskey, 'passkey')}>{t('deletePasskey')}</Button>}>{problemIn('passkey')}<Text>{t('deletePasskeyText')}</Text></Dialog>
     <Dialog open={moving !== null} title={moving ? t('moveTitle', { title: moving.row.content.title, vault: destinations.find((d) => d.id === moving.to)?.name ?? '' }) : ''} onClose={closeMove} dismissible={!busy} actions={moveResult ? <Button variant="primary" onPress={closeMove}>{t('done')}</Button> : <Button variant="primary" loading={busy} onPress={() => { if (moving) void run(() => transferItem(moving.row, 'move', moving.to), 'move') }}>{t('move')}</Button>}>{problemIn('move')}{moveResult && <Banner tone="warning">{moveResult.text}</Banner>}<Text>{moving ? t('moveText', { to: destinations.find((d) => d.id === moving.to)?.name ?? '', from: v && labels[v.id] ? shownName(v, labels[v.id]!.name, t) : '' }) : ''}</Text></Dialog>
     <Dialog open={deleteTarget !== null} title={t('deleteItemTitle')} onClose={() => { closeDialog('delete'); setDeleteTarget(null) }} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !deleteTarget) return; const target = deleteTarget; if (rows.get(target.id)?.unsupported) throw new VaultNotice('unsupportedItemText'); const { results: [vault] } = await vaultAction('deleteItem', { vault: v.id, expectedVersion: v.version, item: target.id, expectedItemVersion: target.version }); if (alive()) { setDetails((d) => d && { ...d, vault }); setRows((old) => { const next = new Map(old); next.delete(target.id); return next }); closeDialog('delete'); closeDialog('editor'); setDeleteTarget(null); setEditing(null); setDraft({ ...EMPTY }) } }, 'delete')}>{t('deleteItem')}</Button>}>{problemIn('delete')}<Text>{t('deleteItemText')}</Text></Dialog>

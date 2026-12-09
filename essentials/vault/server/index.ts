@@ -3,12 +3,16 @@ import { createWorker, defineAction, OpenBaseError, type ActionContext, type Ato
 import app from '../openbase.app'
 import { encrypted, invalid, publicKey, uuid } from './envelopes'
 import { MAX_BATCH, MAX_BATCH_CHARS } from '../src/batches'
+import { dateValid } from '../src/field-kinds'
 import { IDLE_OPTIONS } from '../src/preferences'
-import { requests, type Batch, type Changed, type DeletedItem, type HistoryVersion, type ImportRow, type Removed, type Responses, type RotateRow, type UpdateRow } from '../src/dtos'
+import type { ShareLink } from '@openbase/app-sdk/server'
+import { requests, type Batch, type Changed, type DeletedItem, type HistoryVersion, type ImportRow, type ListedShare, type Removed, type Responses, type RotateRow, type ShareRecord, type UpdateRow } from '../src/dtos'
 
 type Context = ActionContext<typeof app.collections>
 type Operation = AtomicRecordOperation<typeof app.collections>
 const PROFILE_FORMAT = 'vault-profile-argon2id-3-64m-v1'
+const MAX_SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const ISO_DATETIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/
 function forbidden(): never { throw new OpenBaseError(403, 'forbidden', 'You do not have permission for this operation') }
 function conflict(): never { throw new OpenBaseError(409, 'conflict', 'The vault changed. Refresh and try again.') }
 
@@ -21,9 +25,82 @@ async function vaultFor(ctx: Context, id: string, expectedVersion?: number) {
 function owner(ctx: Context, vault: Awaited<ReturnType<typeof vaultFor>>) {
   if (vault.owner !== ctx.user.id) forbidden()
 }
+function canWriteVault(ctx: Context, vault: Awaited<ReturnType<typeof vaultFor>>) {
+  return vault.owner === ctx.user.id || !!vault.editors?.includes(ctx.user.id)
+}
 function editor(ctx: Context, vault: Awaited<ReturnType<typeof vaultFor>>) {
-  if (vault.owner !== ctx.user.id && !vault.editors?.includes(ctx.user.id)) forbidden()
+  if (!canWriteVault(ctx, vault)) forbidden()
   if (vault.rotationRequired) throw new OpenBaseError(409, 'rotation_required', 'Rotate the vault key before making changes')
+}
+function shareExpiry(value: string, now = Date.now()): string {
+  const match = ISO_DATETIME.exec(value)
+  if (!match || !dateValid(match[1]!)) invalid('Expiry must be in the future and at most 30 days ahead')
+  const [hours, minutes, seconds] = [Number(match[2]), Number(match[3]), Number(match[4])]
+  if (hours > 23 || minutes > 59 || seconds > 59) invalid('Expiry must be in the future and at most 30 days ahead')
+  const ms = Date.parse(value)
+  if (Number.isNaN(ms) || ms <= now || ms > now + MAX_SHARE_TTL_MS) invalid('Expiry must be in the future and at most 30 days ahead')
+  return value
+}
+function linkActive(link: ShareLink, now: number): boolean {
+  if (link.revokedAt !== null) return false
+  if (link.expiresAt !== null && Date.parse(link.expiresAt) <= now) return false
+  // A used-up view-once link stays listed until it expires, so the sharer sees it was opened; nobody can read it any more.
+  return true
+}
+async function destroyShare(ctx: Context, share: Pick<ShareRecord, 'id' | 'version'>, knownLinks?: ShareLink[]): Promise<void> {
+  const links = knownLinks ?? await ctx.links.list({ collection: 'shares', id: share.id })
+  for (const link of links) {
+    if (!link.revokedAt) await ctx.links.revoke(link.id)
+  }
+  await ctx.db.collection('shares').delete(share.id)
+  await ctx.db.collection('shares').purge(share.id)
+}
+async function collectActiveShares(ctx: Context, vaultId: string, itemKeyId?: string): Promise<ListedShare[]> {
+  const now = Date.now()
+  const shares = await ctx.db.collection('shares').list({
+    where: { vault: vaultId, ...(itemKeyId ? { item: itemKeyId } : {}) },
+    limit: 200,
+  })
+  const active: ListedShare[] = []
+  for (const share of shares) {
+    const links = await ctx.links.list({ collection: 'shares', id: share.id })
+    const live = Date.parse(share.expiresAt) > now ? links.find((link) => linkActive(link, now)) : undefined
+    if (!live) {
+      await destroyShare(ctx, share, links).catch(() => {})
+      continue
+    }
+    active.push({
+      id: share.id,
+      vault: share.vault,
+      item: share.item,
+      linkId: live.id,
+      createdBy: live.createdBy,
+      createdAt: live.createdAt,
+      expiresAt: live.expiresAt ?? share.expiresAt,
+      revokedAt: live.revokedAt,
+      maxOpens: live.maxOpens,
+      opened: live.opened,
+    })
+  }
+  return active.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+}
+async function purgeMemberShares(ctx: Context, vaultId: string, member: string): Promise<void> {
+  let offset = 0
+  for (;;) {
+    const shares = await ctx.db.collection('shares').list({ where: { vault: vaultId }, limit: 200, offset })
+    if (!shares.length) break
+    let removed = 0
+    for (const share of shares) {
+      if (share.createdBy === member) {
+        // Purging removes the share's links with it, so this needs no ctx.links call an agent could be refused.
+        await ctx.db.collection('shares').delete(share.id)
+        await ctx.db.collection('shares').purge(share.id)
+        removed++
+      }
+    }
+    if (shares.length < 200) break
+    offset += shares.length - removed
+  }
 }
 const memberIds = (v: Awaited<ReturnType<typeof vaultFor>>) => [...new Set([v.owner, ...(v.editors ?? []), ...(v.viewers ?? [])])]
 type Row = Record<string, unknown>
@@ -298,7 +375,7 @@ const grantAccess = defineAction(app, {
   ] }) as Promise<Responses['grantAccess']>
 })
 const revokeAccess = defineAction(app, {
-  description: 'Owner only: revoke a member immediately and freeze writes until all remaining keys and items are rotated. Refused while the vault is frozen by an earlier revocation, until its rotation finishes.', effect: 'write',
+  description: 'Owner only: revoke a member immediately and freeze writes until all remaining keys and items are rotated. Refused while the vault is frozen by an earlier revocation, until its rotation finishes. Also revokes and purges any shared item links that member created in this vault.', effect: 'write',
   input: requests.revokeAccess,
 }, async (input, ctx): Promise<Responses['revokeAccess']> => {
   const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
@@ -307,10 +384,13 @@ const revokeAccess = defineAction(app, {
   if (vault.kind !== 'shared' || input.recipient === vault.owner || !memberIds(vault).includes(input.recipient)) invalid('Invalid member removal')
   const grants = await ctx.db.collection('keyGrants').list({ where: { vault: vault.id, recipient: input.recipient }, limit: 5 })
   if (!grants.length) conflict()
-  return ctx.db.atomic({ operations: [
+  // Before the removal commits: if erasing the member's shares fails, the member stays and the owner can retry.
+  await purgeMemberShares(ctx, vault.id, input.recipient)
+  const result = await ctx.db.atomic({ operations: [
     ...grants.map((grant): Operation => ({ op: 'delete', collection: 'keyGrants', id: grant.id, expectedVersion: grant.version })),
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { editors: vault.editors?.filter((p) => p !== input.recipient) ?? [], viewers: vault.viewers?.filter((p) => p !== input.recipient) ?? [], rotationRequired: true } },
-  ] }) as Promise<Responses['revokeAccess']>
+  ] }) as Responses['revokeAccess']
+  return result
 })
 const changeRole = defineAction(app, {
   description: 'Owner only: make a member of a shared vault an editor or a viewer. Both roles already hold the vault key, so no key changes. Refused while the vault is frozen by a revocation.', effect: 'write',
@@ -418,6 +498,60 @@ const rotationStatus = defineAction(app, { description: 'Progress of a running k
   const pending = vault.pendingKeyVersion ?? null
   return { keyVersion: vault.keyVersion, pendingKeyVersion: pending, total, remaining: pending ? total - await ctx.db.collection('items').count({ vault: vault.id, keyVersion: pending }) : 0 }
 })
+const shareItem = defineAction(app, {
+  description: 'Owners and editors only: create an expiring, optionally one-time link for a locally encrypted snapshot of one item. Requires encryption in the Vault screen; assistants must guide users there, never request secrets or invent encrypted inputs. Refused during key rotation.', effect: 'write',
+  input: requests.shareItem,
+}, async (input, ctx): Promise<Responses['shareItem']> => {
+  const vault = await vaultFor(ctx, input.vault, input.expectedVersion ?? undefined)
+  editor(ctx, vault)
+  uuid(input.item); uuid(input.keyId); encrypted(input.payload, 'share')
+  const expiresAt = shareExpiry(input.expiresAt)
+  const maxOpens = input.maxOpens ?? undefined
+  if (maxOpens !== undefined && maxOpens !== 1) invalid('Only one-time links are supported')
+  const existing = (await ctx.db.collection('items').list({ where: { vault: vault.id, keyId: input.item }, limit: 1 }))[0]
+  if (!existing) throw new OpenBaseError(404, 'not_found', 'Item not found')
+  await collectActiveShares(ctx, vault.id)
+  const { results } = await ctx.db.atomic({ operations: [
+    { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
+    { op: 'insert', collection: 'shares', data: { vault: vault.id, item: input.item, keyId: input.keyId, payload: input.payload, expiresAt } },
+  ] })
+  const share = results[1] as ShareRecord
+  try {
+    const { url, link } = await ctx.links.create({
+      collection: 'shares',
+      id: share.id,
+      expiresAt,
+      ...(maxOpens !== undefined ? { maxOpens } : {}),
+    })
+    return { url, share: { id: share.id, item: share.item, expiresAt: share.expiresAt }, link }
+  } catch (error) {
+    await ctx.db.collection('shares').delete(share.id)
+      .then(() => ctx.db.collection('shares').purge(share.id))
+      .catch(() => {})
+    throw error
+  }
+})
+const listShares = defineAction(app, {
+  description: 'Owners and editors: list active shared links of a vault or one item with their expiry and view-once state. Never returns encrypted payloads; lazily purges ended shares.', effect: 'read',
+  input: requests.listShares,
+}, async (input, ctx): Promise<Responses['listShares']> => {
+  const vault = await vaultFor(ctx, input.vault)
+  if (!canWriteVault(ctx, vault)) forbidden()
+  const item = input.item ?? undefined
+  if (item !== undefined) uuid(item)
+  return { items: await collectActiveShares(ctx, vault.id, item) }
+})
+const revokeShare = defineAction(app, {
+  description: 'Owners and editors: revoke every open link of a shared item and purge its encrypted snapshot immediately.', effect: 'write',
+  input: requests.revokeShare,
+}, async (input, ctx): Promise<Responses['revokeShare']> => {
+  const share = await ctx.db.collection('shares').get(input.id)
+  if (!share) throw new OpenBaseError(404, 'not_found', 'Shared link not found')
+  const vault = await vaultFor(ctx, share.vault)
+  if (!canWriteVault(ctx, vault)) forbidden()
+  await destroyShare(ctx, share)
+  return { revoked: true }
+})
 
-export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
+export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus, shareItem, listShares, revokeShare }
 export default createWorker(app, { actions })

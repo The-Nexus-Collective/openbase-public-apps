@@ -28,6 +28,8 @@ const DETAILS = {
   'Use a master password of at least 14 UTF-8 bytes': 'actionPasswordBytes',
   'Invalid master password length': 'actionPasswordBytes',
   'Item is too large': 'actionItemSize',
+  'Expiry must be in the future and at most 30 days ahead': 'actionShareExpiry',
+  'Only one-time links are supported': 'actionInvalid',
 } satisfies Record<string, Key>
 
 /** Present a known Vault message, not raw platform or parser diagnostics. */

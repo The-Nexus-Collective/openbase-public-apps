@@ -14,6 +14,7 @@ const WITH_SLOTS: Key[] = [
   'relocks', 'toImport', 'leftOut', 'newVaultNamed', 'imported', 'alreadyThere', 'preparing', 'importProgress',
   'deletedBy', 'deletedListLimited', 'historyDisplayLimited', 'restoredItem', 'checkOwnerFirst', 'savedBy', 'unreadableMany', 'duplicateBlocked', 'vaultBlocked', 'moveTitle',
   'moveText', 'copyTitle', 'copiedTo', 'movedTo', 'copiedNotRemoved', 'checkOwnerForAll', 'replacedOn',
+  'sharedByOn', 'sharedExpiresOn', 'sharedAvailableUntil',
 ]
 const slots = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort()
 

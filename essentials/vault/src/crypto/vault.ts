@@ -51,6 +51,15 @@ export class VaultCryptoError extends Error {
   }
 }
 
+export const SHARE_CRYPTO_ERROR = 'Unable to open shared item'
+
+export class ShareCryptoError extends VaultCryptoError {
+  constructor() {
+    super(SHARE_CRYPTO_ERROR)
+    this.name = 'ShareCryptoError'
+  }
+}
+
 async function ready() {
   if (typeof globalThis.crypto?.getRandomValues !== 'function') throw new VaultCryptoError('Secure random generation is unavailable')
 }
@@ -282,4 +291,35 @@ export class VaultKey {
 export async function publicKeyFingerprint(publicKey: string): Promise<string> {
   await ready()
   return bytesToHex(blake2b(decode(publicKey, KEY_BYTES), { dkLen: 32 }))
+}
+
+function shareContext(keyId: string): string {
+  return `vault-share-v1:${id(keyId)}`
+}
+
+export async function sealShareBytes(plaintext: Uint8Array, keyId: string, maxBytes: number): Promise<{ envelope: Ciphertext; fragment: string }> {
+  await ready()
+  if (!(plaintext instanceof Uint8Array) || plaintext.length > maxBytes) throw new VaultCryptoError('Item is too large')
+  const context = shareContext(keyId)
+  const key = randomBytes(KEY_BYTES)
+  try {
+    return { envelope: seal(plaintext, key, context), fragment: encode(key) }
+  } finally {
+    wipe(key)
+  }
+}
+
+export function openShareBytes(envelope: unknown, fragment: string, keyId: string, maxBytes: number): Uint8Array {
+  let key: Uint8Array | undefined
+  try {
+    if (typeof fragment !== 'string' || !fragment || typeof keyId !== 'string' || !keyId) throw new ShareCryptoError()
+    const context = shareContext(keyId)
+    key = decode(fragment, KEY_BYTES)
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) throw new ShareCryptoError()
+    return open(envelope as Ciphertext, key, context, maxBytes)
+  } catch {
+    throw new ShareCryptoError()
+  } finally {
+    if (key) wipe(key)
+  }
 }

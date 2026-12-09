@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { useCollection, usePeople } from '@openbase/app-sdk/react'
+import { useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { useShellContext, type AppNavigation, type NavItem } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
@@ -35,11 +35,14 @@ export function vaultNavigation(vaults: VaultEntry[], labels: Record<string, Vau
   return { page: '/', items: sortedVaults(vaults, labels, ownerName, me, t, locale).map(entry) }
 }
 
-export function useVaultNavigation(): AppNavigation {
-  const vaults = useCollection(app, 'vaults', { limit: 500 })
-  const { name } = usePeople(app)
+export function useVaultNavigation(): AppNavigation | null {
+  const shell = useShellContext()
+  const me = useMe(app)
+  const isMember = shell.user !== null && me.user !== null
+  const vaults = useReadAction<VaultEntry[]>(app, 'listVaults', isMember ? {} : null, { collections: ['vaults'] })
+  const { name } = usePeople(app, isMember ? {} : { ids: [] })
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
-  const me = useShellContext().user?.id ?? null
   const { t, locale } = useT()
-  return vaultNavigation(vaults.items, labels, name, me, t, locale)
+  if (!isMember) return null
+  return vaultNavigation(vaults.data ?? [], labels, name, me.user!.id, t, locale)
 }
