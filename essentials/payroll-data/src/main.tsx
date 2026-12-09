@@ -12,7 +12,7 @@ import { SettingsPage } from './pages/settings'
 
 mountApp({
   pages: {
-    '/': { title: 'HR Payroll data', titles: strings.byLanguage('appName'), icon: 'banknote', component: HomePage },
+    '/': { title: 'HR Payroll data', titles: strings.byLanguage('appName'), icon: 'sheet', component: HomePage },
     '/me': { title: 'My payroll data', titles: strings.byLanguage('myData'), icon: 'user', component: MePage },
     '/months': { title: 'Months', titles: strings.byLanguage('months'), icon: 'calendar', component: MonthsPage },
     '/exports': { title: 'Exports', titles: strings.byLanguage('exports'), icon: 'download', component: ExportsPage },
@@ -20,7 +20,7 @@ mountApp({
     '/proposals': { title: 'Proposed changes', titles: strings.byLanguage('proposals'), icon: 'inbox', component: ProposalsPage },
     '/import': { title: 'Import', titles: strings.byLanguage('import'), icon: 'upload', component: ImportPage },
     '/import/:run': { title: 'Import', titles: strings.byLanguage('import'), icon: 'upload', component: ImportPage },
-    '/rules': { title: 'Country rules', titles: strings.byLanguage('rules'), icon: 'scale', component: RulesPage },
+    '/rules': { title: 'Country rules', titles: strings.byLanguage('rules'), icon: 'globe', component: RulesPage },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage },
   },
 })

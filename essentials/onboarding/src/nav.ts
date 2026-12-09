@@ -11,6 +11,6 @@ export type NavEntry = { title: string; path: string; icon: string }
 export function navEntries(who: { hr: boolean; guest: boolean }, t: (key: Key) => string): NavEntry[] {
   const out: NavEntry[] = []
   if (!who.guest) out.push({ title: t('onboardings'), path: '/runs', icon: 'list' })
-  if (who.hr) out.push({ title: t('startOnboardings'), path: '/start', icon: 'play' }, { title: t('reports'), path: '/reports', icon: 'bar-chart' }, { title: t('setup'), path: '/setup', icon: 'settings' })
+  if (who.hr) out.push({ title: t('startOnboardings'), path: '/start', icon: 'play' }, { title: t('reports'), path: '/reports', icon: 'chart' }, { title: t('setup'), path: '/setup', icon: 'settings' })
   return out
 }

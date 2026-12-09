@@ -18,13 +18,13 @@ function useNavigation(): AppNavigation {
 
 mountApp({
   pages: {
-    '/': { title: 'HR Onboarding', titles: strings.byLanguage('appName'), icon: 'clipboard-check', component: HomePage },
+    '/': { title: 'HR Onboarding', titles: strings.byLanguage('appName'), icon: 'briefcase', component: HomePage },
     '/runs': { title: 'Onboardings', titles: strings.byLanguage('onboardings'), icon: 'list', component: RunsPage, nav: false },
-    '/runs/:id': { title: 'Onboarding', titles: strings.byLanguage('onboarding'), icon: 'clipboard-check', component: RunPage },
-    '/steps/:id': { title: 'Step', titles: strings.byLanguage('step'), icon: 'check-circle', component: StepPage },
-    '/tasks': { title: 'My tasks', titles: strings.byLanguage('myTasks'), icon: 'check-circle', component: TasksPage },
+    '/runs/:id': { title: 'Onboarding', titles: strings.byLanguage('onboarding'), icon: 'briefcase', component: RunPage },
+    '/steps/:id': { title: 'Step', titles: strings.byLanguage('step'), icon: 'check', component: StepPage },
+    '/tasks': { title: 'My tasks', titles: strings.byLanguage('myTasks'), icon: 'check', component: TasksPage },
     '/start': { title: 'Start onboardings', titles: strings.byLanguage('startOnboardings'), icon: 'play', component: StartPage, nav: false },
-    '/reports': { title: 'Reports', titles: strings.byLanguage('reports'), icon: 'bar-chart', component: ReportsPage, nav: false },
+    '/reports': { title: 'Reports', titles: strings.byLanguage('reports'), icon: 'chart', component: ReportsPage, nav: false },
     '/setup': { title: 'Setup', titles: strings.byLanguage('setup'), icon: 'settings', component: SetupPage, nav: false },
   },
   surfaces: { 'record:employee@1': PersonTab },
