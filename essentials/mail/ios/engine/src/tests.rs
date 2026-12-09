@@ -74,6 +74,21 @@ fn flagged_mail_of_every_workspace_and_a_search_over_all() {
 }
 
 #[test]
+fn switching_between_all_inboxes_unread_and_flagged_changes_the_list() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    engine.show(Place::AllUnread);
+    until("only unread", || engine.list().title == "Unread" && !engine.list().loading && engine.list().items.iter().all(|r| !r.seen));
+    assert!(!engine.list().items.is_empty());
+    engine.show(Place::AllFlagged);
+    until("flagged", || engine.list().title == "Flagged" && engine.list().items.len() == 1 && !engine.list().loading);
+    engine.show(Place::AllUnread);
+    until("unread again", || engine.list().title == "Unread" && !engine.list().loading && engine.list().items.iter().all(|r| !r.seen));
+    engine.show(Place::AllInboxes);
+    until("every inbox again", || engine.list().items.len() == 8 && !engine.list().loading);
+}
+
+#[test]
 fn an_answer_goes_from_the_account_it_was_sent_to() {
     let engine = demo();
     until("the inboxes", || engine.list().items.len() == 8);

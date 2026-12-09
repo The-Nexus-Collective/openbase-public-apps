@@ -782,15 +782,17 @@ impl Core {
                 self.spaces.iter().filter(|s| s.state != SpaceState::Unavailable).map(|s| (s.id.clone(), String::new())).collect()
             }
         };
+        let unread = self.place == Place::AllUnread;
         let mut old: Vec<Source> = std::mem::take(&mut self.sources);
         let mut changed = old.len() != wanted.len();
         for (workspace, folder) in wanted {
-            match old.iter().position(|s| s.workspace == workspace && s.folder == folder) {
+            match old.iter().position(|s| s.workspace == workspace && s.folder == folder && s.unread == unread) {
                 Some(i) => self.sources.push(old.swap_remove(i)),
                 None => {
                     changed = true;
-                    let mut source = Source::new(&workspace, &folder);
+                    let mut source = Source { unread, ..Source::new(&workspace, &folder) };
                     if self.paged()
+                        && !unread
                         && let Some(kept) =
                             self.store.get(&workspace, &format!("folder:{folder}")).and_then(|t| serde_json::from_str::<Vec<Summary>>(&t).ok())
                     {
@@ -817,7 +819,6 @@ impl Core {
     /// Loads a folder of the list: its next page, or (`renew`) its newest page again.
     fn load(&mut self, i: usize, renew: bool) {
         let paged = self.paged();
-        let unread = self.place == Place::AllUnread;
         let generation = self.generation;
         let Some(source) = self.sources.get_mut(i) else { return };
         if source.loading || (!renew && source.loaded && (source.done || !paged)) {
@@ -827,6 +828,7 @@ impl Core {
         source.loading = true;
         let backend = Arc::clone(&space.backend);
         let folder = source.folder.clone();
+        let unread = source.unread;
         if paged {
             let before = if renew || !source.loaded { None } else { source.next };
             let mut input = json!({ "folder": folder, "limit": PAGE });
@@ -1010,7 +1012,7 @@ impl Core {
                 } else {
                     s.append(page.items, page.next);
                 }
-                if renew && self.place != Place::AllUnread {
+                if renew && !s.unread {
                     let kept: Vec<&Summary> = s.items.iter().take(KEEP).map(|(m, _)| m).collect();
                     if let Ok(text) = serde_json::to_string(&kept) {
                         self.store.put(&s.workspace, &format!("folder:{}", s.folder), &text);

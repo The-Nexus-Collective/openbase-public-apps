@@ -11,6 +11,9 @@ use crate::time;
 pub struct Source {
     pub workspace: String,
     pub folder: String,
+    /// Only the folder's unread mail: what it loaded is not the whole folder, so a list of all
+    /// mail does not reuse it, and it is not kept as the folder's mail.
+    pub unread: bool,
     pub items: Vec<(Summary, i64)>,
     pub next: Option<u32>,
     /// A page arrived.
