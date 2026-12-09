@@ -4,9 +4,11 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using uniffi.openteams_engine;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.UI;
 using Span = uniffi.openteams_engine.Span;
 
@@ -226,7 +228,8 @@ internal static class Ui
     }
 
     /// A message's text from the engine's styled runs; a code block gets a paragraph and a box of
-    /// its own, a quoted line a bar and quieter text.
+    /// its own, a quoted line a bar and quieter text. A right click on a link offers to copy or
+    /// open it, as in Slack.
     public static RichTextBlock Rich(Span[] spans, Brush? color = null, int maxLines = 0)
     {
         var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 21, MaxLines = maxLines };
@@ -235,6 +238,7 @@ internal static class Ui
         var p = new Paragraph();
         var quoted = false;
         var afterCode = false;
+        var links = new List<(Hyperlink Link, string Target, Uri Uri)>();
         foreach (var span in spans)
         {
             if (afterCode && span.Kind == SpanKind.Break) continue;
@@ -299,7 +303,11 @@ internal static class Ui
                     break;
                 case SpanKind.Link:
                     var link = new Hyperlink();
-                    if (Uri.TryCreate(span.Target, UriKind.Absolute, out var uri)) link.NavigateUri = uri;
+                    if (Uri.TryCreate(span.Target, UriKind.Absolute, out var uri))
+                    {
+                        link.NavigateUri = uri;
+                        links.Add((link, span.Target, uri));
+                    }
                     link.Inlines.Add(new Run { Text = span.Text });
                     p.Inlines.Add(link);
                     break;
@@ -313,7 +321,42 @@ internal static class Ui
             }
         }
         if (p.Inlines.Count > 0 || block.Blocks.Count == 0) block.Blocks.Add(p);
+        if (links.Count > 0)
+        {
+            // Also when the text took the click for itself; handled, the message's own menu
+            // stays shut.
+            block.AddHandler(UIElement.RightTappedEvent, new RightTappedEventHandler((_, e) =>
+            {
+                var at = e.GetPosition(block);
+                var offset = block.GetPositionFromPoint(at).Offset;
+                foreach (var (link, target, uri) in links)
+                {
+                    if (offset < link.ContentStart.Offset || offset > link.ContentEnd.Offset) continue;
+                    e.Handled = true;
+                    LinkMenu(target, uri).ShowAt(block, at);
+                    return;
+                }
+            }), true);
+        }
         return block;
+    }
+
+    private static MenuFlyout LinkMenu(string target, Uri uri)
+    {
+        var menu = new MenuFlyout();
+        var copy = new MenuFlyoutItem { Text = L("Copy link"), Icon = new FontIcon { Glyph = "\uE8C8" } };
+        copy.Click += (_, _) =>
+        {
+            var data = new DataPackage();
+            data.SetText(target);
+            data.SetWebLink(uri);
+            Clipboard.SetContent(data);
+        };
+        var open = new MenuFlyoutItem { Text = L("Open link"), Icon = new FontIcon { Glyph = "\uE8A7" } };
+        open.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(uri);
+        menu.Items.Add(copy);
+        menu.Items.Add(open);
+        return menu;
     }
 
     /// Fades an element in and out instead of popping it.

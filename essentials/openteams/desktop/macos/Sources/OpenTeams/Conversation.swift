@@ -1389,11 +1389,12 @@ struct RichText: View {
         return out
     }
 
-    /// A paragraph's styled text, cut where a mention of someone starts and ends so each
-    /// mention can lead to that person.
+    /// A paragraph's styled text, cut where a mention of someone or a link starts and ends so
+    /// each can lead to whom or where it points.
     struct Piece {
         var text = AttributedString()
         var person: String?
+        var link: URL?
     }
 
     private static func pieces(_ spans: [Span]) -> [Piece] {
@@ -1429,14 +1430,16 @@ struct RichText: View {
                 part.backgroundColor = Color.yellow.opacity(0.3)
                 part.font = .body.weight(.semibold)
             case .link:
-                if let url = URL(string: span.target) { part.link = url }
-                part.foregroundColor = Color.accentColor
+                part.foregroundColor = Color(nsColor: .linkColor)
             case .match:
                 part.font = .body.weight(.semibold)
                 part.backgroundColor = Color.yellow.opacity(0.35)
             }
             if (span.kind == .mention || span.kind == .mentionMe) && !span.target.isEmpty {
                 out.append(Piece(text: part, person: span.target))
+                out.append(Piece())
+            } else if span.kind == .link, let url = URL(string: span.target) {
+                out.append(Piece(text: part, link: url))
                 out.append(Piece())
             } else {
                 out[out.count - 1].text.append(part)
@@ -1446,54 +1449,87 @@ struct RichText: View {
     }
 }
 
-/// A paragraph of a message. Where the system can say where its mentions are drawn (macOS 15
-/// and later), each mention is a ProfileLink like the author's name: the person's card while
-/// the pointer rests on it, their profile on a click.
+/// A paragraph of a message. Where the system can say where its mentions and links are drawn
+/// (macOS 15 and later), each mention is a ProfileLink like the author's name: the person's card
+/// while the pointer rests on it, their profile on a click. Each link underlines while the pointer
+/// is on it, opens on a click and has a menu to copy or open it, as in Slack.
 private struct Paragraph: View {
     @Environment(AppModel.self) private var model: AppModel?
     let pieces: [RichText.Piece]
-    @State private var places: [MentionPlace] = []
+    @State private var places: [TextPlace] = []
+    /// The places the pointer is on, by id; a link over two lines underlines on both.
+    @State private var hovering: Set<Int> = []
 
     var body: some View {
-        let text = Text(pieces.reduce(into: AttributedString()) { $0.append($1.text) })
-            .lineSpacing(2.5)
-            .fixedSize(horizontal: false, vertical: true)
-        if #available(macOS 15, *), model != nil, pieces.contains(where: { $0.person != nil }) {
-            text
+        if #available(macOS 15, *), pieces.contains(where: { $0.link != nil || ($0.person != nil && model != nil) }) {
+            Text(pieces.reduce(into: AttributedString()) { $0.append($1.text) })
+                .lineSpacing(2.5)
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 // Selectable text is not drawn through a TextRenderer, so an unseen copy of the
-                // same text at the same width finds where the mentions lie.
+                // same text at the same width finds where the mentions and links lie.
                 .background(alignment: .topLeading) {
                     tagged
                         .lineSpacing(2.5)
                         .fixedSize(horizontal: false, vertical: true)
-                        .textRenderer(MentionPlaces { found in
+                        .textRenderer(Places { found in
                             DispatchQueue.main.async { if found != places { places = found } }
                         })
                         .accessibilityHidden(true)
                         .allowsHitTesting(false)
                 }
                 .overlay(alignment: .topLeading) {
-                    ForEach(places) { place in
-                        ProfileLink(person: place.person, tour: "mention:\(place.person)") {
-                            MentionHover(size: place.rect.size)
+                    // Its own stack: the overlay's would centre the places on one another.
+                    ZStack(alignment: .topLeading) {
+                        ForEach(places) { place in
+                            if pieces.indices.contains(place.piece) { mark(place, pieces[place.piece]) }
                         }
-                        .accessibilityLabel(place.name)
-                        .offset(x: place.rect.minX, y: place.rect.minY)
                     }
                 }
+                .onChange(of: places) { hovering = [] }
+                .onReceive(NotificationCenter.default.publisher(for: .tourLink)) { note in
+                    hovering = Set(places.filter { pieces.indices.contains($0.piece) && pieces[$0.piece].link?.absoluteString == note.object as? String }.map(\.id))
+                }
         } else {
-            text.textSelection(.enabled)
+            // Before macOS 15 the text opens its links itself.
+            Text(pieces.reduce(into: AttributedString()) { all, piece in
+                var text = piece.text
+                text.link = piece.link
+                all.append(text)
+            })
+            .lineSpacing(2.5)
+            .fixedSize(horizontal: false, vertical: true)
+            .tint(Color(nsColor: .linkColor))
+            .textSelection(.enabled)
         }
     }
 
-    /// The same text with each mention marked with whom it names.
+    @available(macOS 15, *)
+    @ViewBuilder private func mark(_ place: TextPlace, _ piece: RichText.Piece) -> some View {
+        let name = String(piece.text.characters)
+        if let url = piece.link {
+            let underlined = hovering.contains { places.indices.contains($0) && places[$0].piece == place.piece }
+            LinkHover(url: url, size: place.rect.size, baseline: place.baseline - place.rect.minY, underlined: underlined) { inside in
+                if inside { hovering.insert(place.id) } else { hovering.remove(place.id) }
+            }
+            .accessibilityLabel(name)
+            .offset(x: place.rect.minX, y: place.rect.minY)
+        } else if let person = piece.person, model != nil {
+            ProfileLink(person: person, tour: "mention:\(person)") {
+                MentionHover(size: place.rect.size)
+            }
+            .accessibilityLabel(name)
+            .offset(x: place.rect.minX, y: place.rect.minY)
+        }
+    }
+
+    /// The same text with each mention and link marked with which piece it is.
     @available(macOS 15, *)
     private var tagged: Text {
-        pieces.reduce(Text(verbatim: "")) { all, piece in
-            let text = Text(piece.text)
-            guard let person = piece.person else { return all + text }
-            return all + text.customAttribute(MentionTag(person: person, name: String(piece.text.characters)))
+        pieces.indices.reduce(Text(verbatim: "")) { all, index in
+            let text = Text(pieces[index].text)
+            guard pieces[index].person != nil || pieces[index].link != nil else { return all + text }
+            return all + text.customAttribute(PieceTag(piece: index))
         }
     }
 }
@@ -1514,36 +1550,80 @@ private struct MentionHover: View {
     }
 }
 
-/// Where a mention of someone is drawn in its paragraph, one per line it runs over.
-private struct MentionPlace: Identifiable, Equatable {
+/// What lies over a link: an underline while the pointer is on it, a click opens it, and a
+/// right click offers to copy or open it, as Slack does.
+@available(macOS 15, *)
+private struct LinkHover: View {
+    @Environment(\.openURL) private var openURL
+    let url: URL
+    let size: CGSize
+    /// How far below the top the line the link stands on lies.
+    let baseline: CGFloat
+    let underlined: Bool
+    let hover: (Bool) -> Void
+
+    var body: some View {
+        Button { openURL(url) } label: {
+            Color.clear
+                .frame(width: size.width, height: size.height)
+                .overlay(alignment: .topLeading) {
+                    if underlined {
+                        Rectangle()
+                            .fill(Color(nsColor: .linkColor))
+                            .frame(width: size.width, height: 1)
+                            .offset(y: baseline + 1.5)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover(perform: hover)
+        .pointerStyle(.link)
+        .contextMenu {
+            Button(L("Copy link")) {
+                let item = NSPasteboardItem()
+                item.setString(url.absoluteString, forType: .URL)
+                item.setString(url.absoluteString, forType: .string)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects([item])
+            }
+            Button(L("Open link")) { openURL(url) }
+        }
+        .accessibilityAddTraits(.isLink)
+    }
+}
+
+/// Where a mention or link is drawn in its paragraph, one per line it runs over.
+private struct TextPlace: Identifiable, Equatable {
     let id: Int
-    let person: String
-    let name: String
+    /// Which of the paragraph's pieces it is.
+    let piece: Int
     var rect: CGRect
+    /// Where the line it stands on lies, in the same space as `rect`.
+    let baseline: CGFloat
 }
 
 @available(macOS 15, *)
-private struct MentionTag: TextAttribute {
-    let person: String
-    let name: String
+private struct PieceTag: TextAttribute {
+    let piece: Int
 }
 
-/// Draws nothing; tells where the paragraph's mentions came to lie.
+/// Draws nothing; tells where the paragraph's mentions and links came to lie.
 @available(macOS 15, *)
-private struct MentionPlaces: TextRenderer {
-    let found: ([MentionPlace]) -> Void
+private struct Places: TextRenderer {
+    let found: ([TextPlace]) -> Void
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
-        var places: [MentionPlace] = []
+        var places: [TextPlace] = []
         for line in layout {
             for run in line {
-                guard let tag = run[MentionTag.self] else { continue }
-                let rect = run.typographicBounds.rect
-                // A mention drawn in more than one run on a line is one place.
-                if let last = places.last, last.person == tag.person, abs(last.rect.midY - rect.midY) < 1, abs(last.rect.maxX - rect.minX) < 1 {
-                    places[places.count - 1].rect = last.rect.union(rect)
+                guard let tag = run[PieceTag.self] else { continue }
+                let bounds = run.typographicBounds
+                // A piece drawn in more than one run on a line is one place.
+                if let last = places.last, last.piece == tag.piece, abs(last.baseline - bounds.origin.y) < 1, abs(last.rect.maxX - bounds.rect.minX) < 1 {
+                    places[places.count - 1].rect = last.rect.union(bounds.rect)
                 } else {
-                    places.append(MentionPlace(id: places.count, person: tag.person, name: tag.name, rect: rect))
+                    places.append(TextPlace(id: places.count, piece: tag.piece, rect: bounds.rect, baseline: bounds.origin.y))
                 }
             }
         }

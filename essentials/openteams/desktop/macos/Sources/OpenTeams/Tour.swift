@@ -119,6 +119,13 @@ enum Tour {
                 model.closeProfile()
                 try? await Task.sleep(for: .seconds(0.8))
             }
+            // A link stands out in the link colour and underlines under the pointer.
+            model.engine.sendMessage(thread: false, text: "Die Folien: [Roadmap Q1](\(Self.link)), alles andere unter https://openbase.one/drive", alsoInChannel: false)
+            try? await Task.sleep(for: .seconds(2))
+            NotificationCenter.default.post(name: .tourLink, object: Self.link)
+            try? await Task.sleep(for: .seconds(1))
+            shot("06f-link-hover", folder)
+            NotificationCenter.default.post(name: .tourLink, object: "")
             withAnimation(.snappy(duration: 0.18)) { model.switcher = true }
             try? await Task.sleep(for: .seconds(1.5))
             shot("07-switcher", folder)
@@ -224,6 +231,8 @@ enum Tour {
         return true
     }
 
+    private static let link = "https://openbase.one/drive/roadmap-q1"
+
     private static let draft = "Release **morgen** um _10 Uhr_:\n- Changelog ist fertig\n- ~~Demo~~ Video aufnehmen\n> Bitte bis 9 Uhr Bescheid geben"
 
     private static func picture() -> URL? {
@@ -286,6 +295,8 @@ extension Notification.Name {
     static let tourProfile = Notification.Name("OpenTeamsTourProfile")
     /// Who gave a reaction: the object is "MESSAGE EMOJI".
     static let tourReaction = Notification.Name("OpenTeamsTourReaction")
+    /// Shows the link to this address as under the pointer.
+    static let tourLink = Notification.Name("OpenTeamsTourLink")
     /// The account's popover: `false` shows it, `true` with "Set status", `nil` closes it.
     static let tourStatus = Notification.Name("OpenTeamsTourStatus")
 }

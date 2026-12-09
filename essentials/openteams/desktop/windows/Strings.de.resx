@@ -65,6 +65,8 @@
   <data name="Copy" xml:space="preserve"><value>Kopieren</value></data>
   <data name="Copy guest link" xml:space="preserve"><value>Gastlink kopieren</value></data>
   <data name="Copy text" xml:space="preserve"><value>Text kopieren</value></data>
+  <data name="Copy link" xml:space="preserve"><value>Link kopieren</value></data>
+  <data name="Open link" xml:space="preserve"><value>Link öffnen</value></data>
   <data name="Create" xml:space="preserve"><value>Erstellen</value></data>
   <data name="Ctrl" xml:space="preserve"><value>Strg</value></data>
   <data name="Decline" xml:space="preserve"><value>Ablehnen</value></data>

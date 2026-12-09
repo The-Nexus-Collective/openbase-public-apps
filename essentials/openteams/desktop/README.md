@@ -87,6 +87,10 @@ again and redraws the rows whose content changed.
   status of now. What an integration or a
   Slack app posted has no profile, and e-mail addresses are not shown: OpenBase.one gives apps
   none.
+- **Links** in a message stand out in the system's link colour and open on a click, as in Slack.
+  On the Mac (macOS 15 and later) a link underlines while the pointer is on it, all its lines
+  together; Windows shades it. A right click on a link offers *Copy link* and *Open link*
+  instead of the message's menu.
 - **Own status**: *Set status* (in the account popover on the Mac, the account menu on Windows,
   the You menu, page and drawer on the phone) takes a text, *Busy*, and when both end: in an
   hour, tonight, at the end of Sunday, at a time the person picks (*until 08:00*), or when they

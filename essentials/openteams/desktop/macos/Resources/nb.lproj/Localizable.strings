@@ -60,6 +60,7 @@
 "Collapse %@" = "Skjul %@";
 "Copy" = "Kopier";
 "Copy guest link" = "Kopier gjestelenke";
+"Copy link" = "Kopier lenke";
 "Copy text" = "Kopier tekst";
 "Create" = "Opprett";
 "Create or browse channels" = "Opprett eller bla gjennom kanaler";
@@ -139,6 +140,7 @@
 "Only in this conversation" = "Bare i denne samtalen";
 "Open" = "Åpne";
 "Open large as a chat" = "Åpne stort som chat";
+"Open link" = "Åpne lenke";
 "Teams may not record the screen yet – allow it in System Settings under Privacy." = "Teams kan ikke ta opp skjermen ennå – tillat det i Systeminnstillinger under Personvern.";
 "People" = "Personer";
 "People (⇧⌘P)" = "Personer (⇧⌘P)";

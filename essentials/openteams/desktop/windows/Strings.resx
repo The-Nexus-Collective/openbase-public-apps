@@ -65,6 +65,8 @@
   <data name="Copy" xml:space="preserve"><value>Copy</value></data>
   <data name="Copy guest link" xml:space="preserve"><value>Copy guest link</value></data>
   <data name="Copy text" xml:space="preserve"><value>Copy text</value></data>
+  <data name="Copy link" xml:space="preserve"><value>Copy link</value></data>
+  <data name="Open link" xml:space="preserve"><value>Open link</value></data>
   <data name="Create" xml:space="preserve"><value>Create</value></data>
   <data name="Ctrl" xml:space="preserve"><value>Ctrl</value></data>
   <data name="Decline" xml:space="preserve"><value>Decline</value></data>
