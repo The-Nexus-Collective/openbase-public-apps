@@ -131,8 +131,9 @@ its mails.
   one message per responsible person and per responsible team, a guest's as
   one mail; the app notes each message (`reminders`) and takes it back once
   each step it named is done, skipped or its run ended, or a later message
-  named it again. Every Monday a digest per responsible person. Overdue steps
-  leave both after three months, legal steps never.
+  named it again. Every Monday a digest per responsible person; a new digest
+  withdraws the earlier ones, so only the current one stays unread. Overdue
+  steps leave both after three months, legal steps never.
 
 ## Country rule packs (O10)
 

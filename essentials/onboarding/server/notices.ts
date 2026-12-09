@@ -1,6 +1,6 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { answerValues, digestFor, fillPlaceholders, reminderDue, reminderKey, remindersByRecipient, resolveOne, textFor, type Mail, type Reminded, type Reminders, type Texts } from '../engine'
+import { answerValues, digestFor, digestKey, fillPlaceholders, reminderDue, reminderKey, remindersByRecipient, resolveOne, textFor, type Mail, type Reminded, type Reminders, type Texts } from '../engine'
 import { LOCALES } from '../shared/onboarding'
 import { strings, type Key } from '../shared/strings'
 import { followDetails } from './extras'
@@ -8,7 +8,7 @@ import { preparePayrollForms } from './payroll'
 import { syncStepEvents } from './step-events'
 import { guestAddressOf } from './guest-address'
 import { listAll, type Ctx } from './model'
-import { keepReminder, sweepReminders } from './reminders'
+import { keepDigest, keepReminder, sweepReminders } from './reminders'
 import { again, countsChanged, hrPeople, openRunsWithSteps, peopleOf, refreshRun, toRunStep, type RunRec, type StepRec } from './runs'
 import { companyDay, runDay } from './zones'
 
@@ -277,7 +277,11 @@ export async function sendDigests(ctx: Ctx): Promise<number> {
       if (await mailGuestDigest(ctx, guestRun, { due: d.upcoming.length, overdue: d.overdue.length }, body, day)) sent++
       continue
     }
-    await ctx.notify({ to: [person], ...texts('digestTitle', () => ({ due: d.upcoming.length, overdue: d.overdue.length }), 'digestBody', body), key: `digest:${person}:${day}`, path: '/tasks', record: { collection: 'steps', id: (d.overdue[0] ?? d.upcoming[0])!.id } })
+    const listed = [...d.overdue, ...d.upcoming].map((s) => s.id)
+    const key = digestKey(person, day, listed)
+    await ctx.notify({ to: [person], ...texts('digestTitle', () => ({ due: d.upcoming.length, overdue: d.overdue.length }), 'digestBody', body), key, path: '/tasks', record: { collection: 'steps', id: (d.overdue[0] ?? d.upcoming[0])!.id } })
+    // Only this week's digest stays unread: the earlier ones are withdrawn (OPEN-237).
+    await keepDigest(ctx, { key, day, person, team: null, steps: listed })
     sent++
   }
   return sent

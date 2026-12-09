@@ -26,6 +26,7 @@ import {
   progress,
   reminderDue,
   reminderKey,
+  digestKey,
   remindersByRecipient,
   staleReminders,
   leftAll,
@@ -321,6 +322,19 @@ describe('reminders and the digest (O14)', () => {
     expect(staleReminders(sent, open([])).map((r) => r.key)).toEqual([])
     expect(staleReminders(sent, open(['b'])).map((r) => r.key).sort()).toEqual(['p1', 'q1'])
     expect(staleReminders(sent, open(['a', 'b', 'c'])).map((r) => r.key).sort()).toEqual(['p1', 'p2', 'q1', 't1'])
+  })
+
+  it('a digest is apart from the daily reminders: neither takes the other back, and its key follows its steps (OPEN-237)', () => {
+    const week = digestKey('p', '2027-01-18', ['a'])
+    expect(week).toBe(digestKey('p', '2027-01-18', ['a']))
+    expect(week).not.toBe(digestKey('p', '2027-01-25', ['a']))
+    expect(week).not.toBe(digestKey('p', '2027-01-18', ['a', 'b']))
+    const sent = [
+      { key: week, day: '2027-01-18', person: 'p', team: null, steps: ['a'] },
+      { key: 'remind:p', day: '2027-01-19', person: 'p', team: null, steps: ['a'] },
+    ]
+    expect(staleReminders(sent, () => true)).toEqual([])
+    expect(staleReminders(sent, () => false).map((r) => r.key).sort()).toEqual(['remind:p', week].sort())
   })
 })
 

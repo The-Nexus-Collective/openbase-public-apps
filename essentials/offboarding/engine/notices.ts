@@ -57,9 +57,24 @@ export function remindersByRecipient<S extends { people?: readonly string[] | nu
  * same key, so a night that runs again sends nothing twice, while steps that became due later that day still go out.
  */
 export function reminderKey(to: string, day: Day, steps: readonly string[]): string {
+  return `remind:${to}:${day}:${stepsHash(steps)}`
+}
+
+/** Keys of the Monday digest begin with this; a digest is replaced by the next one, never by a daily reminder. */
+export const DIGEST_KEY = 'digest:'
+
+/**
+ * The notification key of a person's Monday digest: the same steps on the same day give the same key, so a retried
+ * run sends it once. A new digest withdraws the earlier ones of that person (OPEN-237).
+ */
+export function digestKey(person: string, day: Day, steps: readonly string[]): string {
+  return `${DIGEST_KEY}${person}:${day}:${stepsHash(steps)}`
+}
+
+function stepsHash(steps: readonly string[]): string {
   let h = 0x811c9dc5
   for (const c of [...steps].sort().join(',')) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0
-  return `remind:${to}:${day}:${h.toString(36)}`
+  return h.toString(36)
 }
 
 /** A reminder message as it was sent: whom it went to and the steps it named. */
@@ -67,11 +82,12 @@ export type SentReminder = { key: string; day: Day; person: string | null; team:
 
 /**
  * The reminder messages that no longer matter (OPEN-237): every step they named is no longer open (done, skipped,
- * its run closed or cancelled, or gone), or was named again in a later message to the same person or team. The
- * inbox keeps at most the latest reminder of each open step.
+ * its run closed or cancelled, or gone), or was named again in a later message of the same kind (daily reminder or
+ * digest) to the same person or team. The inbox keeps at most the latest reminder of each open step.
  */
 export function staleReminders(sent: readonly SentReminder[], stillOpen: (step: string) => boolean): SentReminder[] {
-  const to = (r: SentReminder) => (r.person ? `p:${r.person}` : `t:${r.team ?? ''}`)
+  // Digests and daily reminders are apart: one never takes the other back.
+  const to = (r: SentReminder) => `${r.key.startsWith(DIGEST_KEY) ? 'd' : 'r'}:${r.person ? `p:${r.person}` : `t:${r.team ?? ''}`}`
   const byRecipient = new Map<string, SentReminder[]>()
   for (const r of sent) byRecipient.set(to(r), [...(byRecipient.get(to(r)) ?? []), r])
   const stale: SentReminder[] = []

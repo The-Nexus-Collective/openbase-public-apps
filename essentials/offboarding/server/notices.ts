@@ -1,10 +1,10 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { digestFor, fillPlaceholders, reminderDue, reminderKey, remindersByRecipient, resolveOne, textFor, type Mail, type Reminded, type Reminders, type Texts } from '../engine'
+import { digestFor, digestKey, fillPlaceholders, reminderDue, reminderKey, remindersByRecipient, resolveOne, textFor, type Mail, type Reminded, type Reminders, type Texts } from '../engine'
 import { LOCALES } from '../shared/offboarding'
 import { strings, type Key } from '../shared/strings'
 import { listAll, type Ctx } from './model'
-import { keepReminder, sweepReminders } from './reminders'
+import { keepDigest, keepReminder, sweepReminders } from './reminders'
 import { again, hrPeople, leaverOf, peopleOf, refreshRun, toRunStep, updateStep, type RunRec, type StepRec } from './runs'
 import { companyDay, runDay, type RunPlace } from './zones'
 
@@ -221,7 +221,11 @@ export async function sendDigests(ctx: Ctx): Promise<number> {
         ...(d.upcoming.length ? [strings.for(l)('digestUpcoming'), ...d.upcoming.map((s) => `- ${line(l, s)}`)] : []),
       ].join('\n'),
     })
-    await ctx.notify({ to: [person], ...texts('digestTitle', () => ({ due: d.upcoming.length, overdue: d.overdue.length }), 'digestBody', body), key: `digest:${person}:${day}`, path: '/tasks', record: { collection: 'steps', id: (d.overdue[0] ?? d.upcoming[0])!.id } })
+    const listed = [...d.overdue, ...d.upcoming].map((s) => s.id)
+    const key = digestKey(person, day, listed)
+    await ctx.notify({ to: [person], ...texts('digestTitle', () => ({ due: d.upcoming.length, overdue: d.overdue.length }), 'digestBody', body), key, path: '/tasks', record: { collection: 'steps', id: (d.overdue[0] ?? d.upcoming[0])!.id } })
+    // Only this week's digest stays unread: the earlier ones are withdrawn (OPEN-237).
+    await keepDigest(ctx, { key, day, person, team: null, steps: listed })
     sent++
   }
   return sent

@@ -1311,7 +1311,7 @@
     },
     {
       "id": "R15",
-      "text": "People are reminded once from the template's lead days before a step's deadline and while it is overdue every few days the template names, never more than once a week (OPEN-237); overdue steps leave reminders and the Monday digest after three months, legal steps never. A day's reminders go as one message to each responsible person and each responsible team, naming all their steps; a message is taken back once each step it named is done, skipped or its run closed or cancelled, or a later message named it again.",
+      "text": "People are reminded once from the template's lead days before a step's deadline and while it is overdue every few days the template names, never more than once a week (OPEN-237); overdue steps leave reminders and the Monday digest after three months, legal steps never. A day's reminders go as one message to each responsible person and each responsible team, naming all their steps; a message is taken back once each step it named is done, skipped or its run closed or cancelled, or a later message named it again. The Monday digest is one message per person too: a new digest withdraws the earlier ones, so only the current digest stays unread, and a digest whose steps are all finished is withdrawn.",
       "enforcedBy": [
         "steps.remindedOn",
         "skipStep",
@@ -2324,6 +2324,17 @@
       "given": "two exits in five days, each with steps for one person",
       "when": "the morning reminder runs twice on one day, HR closes the first run, and HR Core erases the second leaver",
       "then": "the person gets one message naming both steps of the first run, nothing more that day; closing the run and erasing the leaver take their reminders back"
+    },
+    {
+      "id": "S67",
+      "rule": "R15",
+      "covers": [
+        "skipStep"
+      ],
+      "expect": "allowed",
+      "given": "one person with an open step due this week, and the next week another",
+      "when": "the Monday digest runs each week and HR then skips both steps",
+      "then": "the person has one unread digest each week, listing both steps the second week; once the steps are finished, no unread digest is left"
     }
   ],
   "answers": {},
