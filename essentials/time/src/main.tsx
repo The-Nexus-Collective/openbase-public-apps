@@ -1,6 +1,5 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { strings } from '../shared/strings'
-import { AboutPage } from './pages/about'
 import { AccountPage } from './pages/account'
 import { FlagsPage } from './pages/flags'
 import { HomePage } from './pages/home'
@@ -17,7 +16,8 @@ mountApp({
     '/months': { title: 'Months', titles: strings.byLanguage('months'), icon: 'calendar', component: MonthsPage },
     '/policies': { title: 'Policies', titles: strings.byLanguage('policies'), icon: 'list', component: PoliciesPage },
     '/flags': { title: 'Flags', titles: strings.byLanguage('flags'), icon: 'bell', component: FlagsPage },
-    '/about': { title: 'What is recorded', titles: strings.byLanguage('about'), icon: 'eye', component: AboutPage },
+    // No menu item: the information opens from My time and Settings; old links to /about open it on My time.
+    '/about': { title: 'What is recorded', titles: strings.byLanguage('about'), icon: 'eye', nav: false, component: () => <HomePage about /> },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage },
   },
 })

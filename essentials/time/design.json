@@ -1,5 +1,5 @@
 {
-  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the employment's time zone (the location's, else the legal entity's, else the company's), or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11). Policies for groups inside a legal entity set the clock, an own or read-only timesheet, an overtime account or none, and whether managers correct time; HR assigns them from a day, until a day or for good.",
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the employment's time zone (the location's, else the legal entity's, else the company's), or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); My time and Settings show what Time records and who sees it (G11). Policies for groups inside a legal entity set the clock, an own or read-only timesheet, an overtime account or none, and whether managers correct time; HR assigns them from a day, until a day or for good.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -870,6 +870,28 @@
         }
       }
     },
+    "setup": {
+      "label": "Setup",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When HR marked the setup done; empty while the checklist shows."
+        }
+      }
+    },
     "months": {
       "label": "Months",
       "access": {
@@ -1737,6 +1759,10 @@
       "effect": "write",
       "description": "Makes one person’s timesheet from one day to another (at most a year) as a CSV file: every entry with its workday, start and end in local time, break, hours, state, who changed it and why. For a customs or labour inspection (MiLoG § 17, G9) or the person’s request (art. 149 KP, PL31). The person themself, their manager or HR."
     },
+    "finishSetup": {
+      "effect": "write",
+      "description": "HR marks the setup of HR Time done (done: true), so the setup checklist on Settings no longer shows, or shows it again (false)."
+    },
     "holdRecords": {
       "effect": "write",
       "description": "HR keeps a person’s time records from deletion while a dispute lasts (T17), with why; `until` ends the hold, empty keeps it open. Time admins only."
@@ -2307,6 +2333,13 @@
       "text": "A person whose planned workday has no time and no absence is reminded at most once a week (Monday to Sunday), however many days stay missing; every missing day stays marked in Time, and a day with a duty of its own (PL22, MiLoG § 17) is still told on its day. HR and the manager are never told per missing day (T5, OPEN-237).",
       "enforcedBy": [
         "days.findings"
+      ]
+    },
+    {
+      "id": "R54",
+      "text": "Settings shows HR a setup checklist in order (rules per legal entity, opening balances, policies, flags, HR for some legal entities, connections), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only Time admins mark it (Till, 2026-12-09).",
+      "enforcedBy": [
+        "finishSetup"
       ]
     }
   ],
@@ -3852,6 +3885,28 @@
       "given": "a person without time on 30 days in a row",
       "when": "the morning reminder runs on each of them",
       "then": "they are told at most once per week, five times in those 30 days, never twice in one week"
+    },
+    {
+      "id": "S142",
+      "rule": "R54",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR has not finished setting up Time",
+      "when": "HR marks the setup done, and later shows the checklist again",
+      "then": "the setup records when; showing it again clears that"
+    },
+    {
+      "id": "S143",
+      "rule": "R54",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "refused",
+      "given": "a workspace whose HR has not finished setting up Time",
+      "when": "an employee or a manager marks the setup done",
+      "then": "it is refused: only Time admins mark it"
     }
   ],
   "answers": {},

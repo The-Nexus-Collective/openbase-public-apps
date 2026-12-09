@@ -10,6 +10,7 @@ import { WeeksToDecide } from './weeks'
 import { Balances } from './account'
 import { MonthTable } from './months'
 import { Table } from '../table'
+import { Help } from '../help'
 
 /** Matches no record: a manager without reports sees nothing. */
 const NOBODY = '00000000-0000-4000-8000-000000000000'
@@ -39,12 +40,12 @@ export function TeamPage() {
   // The workspace says who reports to whom (its teams and managers): without that a manager sees nobody here, and nobody's week reaches them.
   if (!admin && !reports.length)
     return (
-      <Page title={t('team')} subtitle={t('teamHint')} icon="users">
+      <Page title={t('team')} subtitle={t('teamHint')} icon="users" actions={<Help label="helpWhen" texts={['when_team']} />}>
         <EmptyState icon="users" title={t('noReports')} description={t('noReportsHint')} />
       </Page>
     )
   return (
-    <Page title={t('team')} subtitle={t('teamHint')} icon="users">
+    <Page title={t('team')} subtitle={t('teamHint')} icon="users" actions={<Help label="helpWhen" texts={['when_team']} />}>
       <Stack gap="lg">
         <Stack direction="horizontal" gap="sm" align="center">
           <Button variant="secondary" icon="chevron-left" label={t('previousWeek')} onPress={() => setWeek(addDays(week, -7))} />

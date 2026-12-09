@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, Section, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { today } from '../../shared/day'
 import { SETTING_BASES, type SettingBasis } from '../../rules/core'
@@ -9,9 +9,11 @@ import type { LegalEntity } from '../../shared/hr'
 import type { Key } from '../../shared/strings'
 import { DEFAULTS, settingsOn, type Settings } from '../../shared/settings'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { Help } from '../help'
+import { AboutButton } from './about'
 import { HrScopes } from './scopes'
-import { SettingsReaders } from './settings-readers'
-import { WeekConditions } from './conditions'
+import { Connections } from './connections'
+import { SetupChecklist } from './setup-checklist'
 import { Table } from '../table'
 
 
@@ -91,11 +93,11 @@ function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; cur
           <TextField label={t('closeDay')} description={t('closeDayHint')} type="number" min="1" max="28" value={closeDay} onChange={setCloseDay} />
           <TextField label={t('editDays')} description={t('editDaysHint')} type="number" min="0" max="62" value={editDays} onChange={setEditDays} />
         </Stack>
-        <TextField label={t('splitHours')} type="number" min="2" max="14" value={splitHours} onChange={setSplitHours} />
+        <TextField label={t('splitHours')} description={t('splitHoursHint')} type="number" min="2" max="14" value={splitHours} onChange={setSplitHours} />
         <Checkbox label={`${t('livePresence')} (${t('livePresenceHint')})`} checked={livePresence} onChange={setLivePresence} />
         {livePresence && <TextField label={t('liveAnnouncedOn')} type="date" value={liveAnnouncedOn} onChange={setLiveAnnouncedOn} />}
         <Checkbox label={t('set_weekly')} checked={weekly} onChange={setWeekly} />
-        <TextField label={t('approvalExpiryDays')} type="number" min="0" max="365" value={expiry} onChange={setExpiry} />
+        <TextField label={t('approvalExpiryDays')} description={t('approvalExpiryHint')} type="number" min="0" max="365" value={expiry} onChange={setExpiry} />
         {entity.settable.length > 0 && (
           <Stack gap="sm">
             <Text weight="medium">{t('lawValues')}</Text>
@@ -131,6 +133,9 @@ export function SettingsPage() {
   const [editing, setEditing] = useState<string | null>(null)
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', {}, { collections: ['settings'] })
   const { items: rows } = useCollection(app, 'settings', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
+  const { items: setup, loading: setupLoading } = useCollection(app, 'setup', { limit: 1 })
+  const finish = useAction(app, 'finishSetup')
+  const setupDone = Boolean(setup[0]?.doneAt)
   const entities = listed.data?.items ?? []
   const table = entities.map((e) => {
     const day = today(e.timeZone)
@@ -150,31 +155,49 @@ export function SettingsPage() {
   })
   const open = entities.find((e) => e.ref === editing)
   return (
-    <Page title={t('settings')} subtitle={t('settingsHint')} icon="settings">
-      {table.length ? (
-        <Table
-          columns={[
-            { key: 'name', label: t('legalEntity') },
-            { key: 'country', label: t('country'), width: 'sm' },
-            { key: 'rules', label: t('rules') },
-            { key: 'closeDay', label: t('closeDay'), width: 'sm' },
-            { key: 'editDays', label: t('editDays'), width: 'sm' },
-            { key: 'splitHours', label: t('splitHours'), width: 'sm' },
-            { key: 'livePresence', label: t('livePresence'), width: 'sm' },
-            { key: 'validFrom', label: t('validFrom'), width: 'sm' },
-          ]}
-          rows={table}
-          rowActions={admin ? [{ id: 'edit', label: t('edit'), icon: 'edit' }] : []}
-          onRowAction={(detail) => {
-            if (detail.actionId === 'edit') setEditing(detail.rowId)
-          }}
-        />
-      ) : (
-        <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
-      )}
-      {admin && entities.length > 0 && <HrScopes entities={entities} />}
-      {admin && <WeekConditions />}
-      {admin && <SettingsReaders />}
+    <Page
+      title={t('settings')}
+      subtitle={t('settingsIntro')}
+      icon="settings"
+      actions={
+        <Stack direction="horizontal" wrap gap="sm">
+          {admin && setupDone && (
+            <Button variant="ghost" icon="list" loading={finish.loading} onPress={() => void attempt(t, () => finish.run({ done: false }))}>
+              {t('setupShow')}
+            </Button>
+          )}
+          <AboutButton />
+        </Stack>
+      }
+    >
+      <Stack gap="xl">
+        {admin && !setupLoading && !setupDone && <SetupChecklist entities={entities} configured={new Set(rows.map((r) => r.legalEntity))} onEntity={setEditing} />}
+        <Section title={t('settingsEntities')} description={t('settingsHint')} actions={<Help label="helpTerms" texts={['term_rules', 'term_closeDay', 'term_editDays', 'term_splitHours', 'term_livePresence']} />}>
+          {table.length ? (
+            <Table
+              columns={[
+                { key: 'name', label: t('legalEntity') },
+                { key: 'country', label: t('country'), width: 'sm' },
+                { key: 'rules', label: t('rules') },
+                { key: 'closeDay', label: t('closeDay'), width: 'sm' },
+                { key: 'editDays', label: t('editDays'), width: 'sm' },
+                { key: 'splitHours', label: t('splitHours'), width: 'sm' },
+                { key: 'livePresence', label: t('livePresence'), width: 'sm' },
+                { key: 'validFrom', label: t('validFrom'), width: 'sm' },
+              ]}
+              rows={table}
+              rowActions={admin ? [{ id: 'edit', label: t('edit'), icon: 'edit' }] : []}
+              onRowAction={(detail) => {
+                if (detail.actionId === 'edit') setEditing(detail.rowId)
+              }}
+            />
+          ) : (
+            <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
+          )}
+        </Section>
+        {admin && entities.length > 0 && <HrScopes entities={entities} />}
+        {admin && <Connections />}
+      </Stack>
       {open && (
         <SettingsDialog
           entity={open}

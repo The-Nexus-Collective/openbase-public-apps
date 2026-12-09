@@ -11,6 +11,7 @@ import { WeekWarnings } from './warnings'
 import { Balances } from './account'
 import { WeekDays } from './week-days'
 import { Table } from '../table'
+import { AboutButton } from './about'
 
 
 export function ClockCard({ me }: { me: string }) {
@@ -40,7 +41,7 @@ export function ClockCard({ me }: { me: string }) {
   )
 }
 
-export function HomePage() {
+export function HomePage({ about = false }: { about?: boolean; params?: Record<string, string> }) {
   const { t, locale } = useT()
   const { user } = useMe(app)
   const me = user?.id ?? null
@@ -77,6 +78,7 @@ export function HomePage() {
       icon="clock"
       actions={
         <Stack direction="horizontal" wrap gap="sm">
+          <AboutButton initiallyOpen={about} />
           <Button variant="secondary" icon="download" loading={exportSheet.loading} onPress={() => void attempt(t, () => exportSheet.run({ from: week, to: addDays(week, 6), pdf: true }))}>
             {t('exportTimesheet')}
           </Button>

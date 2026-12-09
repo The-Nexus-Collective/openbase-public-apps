@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Select, Stack, Stat, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Form, Page, PersonSelect, Select, Stack, Stat, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, findingText, formatDate, useT, useTimeAdmin, type ShownFinding } from '../i18n'
+import { Help } from '../help'
 import { useToday } from '../day'
 import { Table } from '../table'
 
 type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null; upcoming?: number; findings?: ShownFinding[]; yearCap?: { used: number; limit: number; year: number } | null }
 type MonthLine = { id: string; month: string; state: 'open' | 'closed'; target: number | null; worked: number; overtime: number }
-type DrawingApp = { id: string; name: string; asks: boolean; allowed: boolean }
 
 const KINDS = ['opening', 'adjustment', 'payout'] as const
 const kindKey = (k: string) => `booking_${k.replace(/-/g, '_')}` as Key
@@ -141,7 +141,7 @@ function BookDialog({ person, employments, onClose }: { person: string; employme
   )
 }
 
-/** HR's view of one person's overtime account: bookings, the balance, and which apps may draw time off in lieu (T13). */
+/** HR's view of one person's overtime account: bookings and the balance (T13); the apps that may draw time off in lieu are named under Settings. */
 export function AccountPage() {
   const { t, locale } = useT()
   const hours = useHours()
@@ -151,10 +151,8 @@ export function AccountPage() {
   const person = picked ?? user?.id ?? null
   const [booking, setBooking] = useState(false)
   const reverse = useAction(app, 'reverseBooking')
-  const allow = useAction(app, 'allowApp')
   const { items } = useCollection(app, 'account', { ...(person ? { where: { person } } : { where: { person: '00000000-0000-4000-8000-000000000000' } }), orderBy: { field: 'date', direction: 'desc' }, limit: 300 })
   const balances = useReadAction<{ items: Balance[] }>(app, 'myBalances', person ? { people: [person] } : null, { collections: ['account'] })
-  const apps = useReadAction<{ items: DrawingApp[] }>(app, 'drawingApps', admin ? {} : null, { collections: ['connections'] })
   const employments = [...new Set([...(balances.data?.items ?? []).map((b) => b.employment), ...items.map((b) => b.employment)])]
   return (
     <Page
@@ -162,11 +160,14 @@ export function AccountPage() {
       subtitle={t('accountHint')}
       icon="calculator"
       actions={
-        admin && person ? (
-          <Button variant="primary" icon="add" onPress={() => setBooking(true)} disabled={!employments.length}>
-            {t('book')}
-          </Button>
-        ) : undefined
+        <Stack direction="horizontal" wrap gap="sm">
+          <Help label="helpWhen" texts={['when_account', 'term_bookings']} />
+          {admin && person && (
+            <Button variant="primary" icon="add" onPress={() => setBooking(true)} disabled={!employments.length}>
+              {t('book')}
+            </Button>
+          )}
+        </Stack>
       }
     >
       <Stack gap="lg">
@@ -191,17 +192,6 @@ export function AccountPage() {
           ) : (
             <EmptyState icon="calculator" title={t('noBookings')} description={t('noBookingsHint')} />
           ))}
-        {admin && (apps.data?.items ?? []).some((a) => a.asks || a.allowed) && (
-          <Stack gap="sm">
-            <Text weight="medium">{t('drawingApps')}</Text>
-            <Text tone="muted">{t('drawingAppsHint')}</Text>
-            {(apps.data?.items ?? [])
-              .filter((a) => a.asks || a.allowed)
-              .map((a) => (
-                <Checkbox key={a.id} label={a.name} checked={a.allowed} onChange={(on) => void attempt(t, () => allow.run({ app: a.id, allowed: on }))} />
-              ))}
-          </Stack>
-        )}
       </Stack>
       {booking && person && <BookDialog person={person} employments={employments} onClose={() => setBooking(false)} />}
     </Page>

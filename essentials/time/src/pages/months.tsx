@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, FileLink, Form, Page, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, FileLink, Form, Page, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { today } from '../../shared/day'
 import { monthBefore } from '../../shared/time'
 import type { LegalEntity } from '../../shared/hr'
 import { attempt, useT, useTimeAdmin } from '../i18n'
+import { Help } from '../help'
 import { useHours } from './account'
 import { Table } from '../table'
 
-type ReaderApp = { id: string; name: string; asks: boolean; allowed: boolean }
 
 type Totals = { target: number | null; worked: number; overtime: number; balance: number | null; paidOut: number; warnings: number }
 
@@ -77,7 +77,7 @@ export function MonthTable({ people, month, admin }: { people: string[] | null; 
   )
 }
 
-/** HR closes, reopens and exports months per legal entity for payroll, and names the apps that read them (T3, T15). */
+/** HR closes, reopens and exports months per legal entity for payroll (T3, T15); the apps that read them are named under Settings. */
 export function MonthsPage() {
   const { t } = useT()
   const { admin } = useTimeAdmin()
@@ -88,9 +88,6 @@ export function MonthsPage() {
   const entities = listed.data?.items ?? []
   const chosen = entity || entities[0]?.ref || ''
   const month = picked ?? monthBefore(today(entities.find((e) => e.ref === chosen)?.timeZone))
-  const allow = useAction(app, 'allowMonthReader')
-  const readers = useReadAction<{ items: ReaderApp[] }>(app, 'monthReaderApps', admin ? {} : null, { collections: ['connections'] })
-  const offered = (readers.data?.items ?? []).filter((a) => a.asks || a.allowed)
   const { items: files } = useCollection(app, 'exports', { where: chosen ? { legalEntity: chosen } : {}, orderBy: { field: 'month', direction: 'desc' }, limit: 24 })
   return (
     <Page
@@ -98,11 +95,14 @@ export function MonthsPage() {
       subtitle={t('monthsHint')}
       icon="calendar"
       actions={
-        admin && chosen ? (
-          <Button variant="primary" icon="download" loading={run.loading} onPress={() => void attempt(t, () => run.run({ legalEntity: chosen, month }))}>
-            {t('exportMonth')}
-          </Button>
-        ) : undefined
+        <Stack direction="horizontal" wrap gap="sm">
+          <Help label="helpWhen" texts={['when_months']} />
+          {admin && chosen && (
+            <Button variant="primary" icon="download" loading={run.loading} onPress={() => void attempt(t, () => run.run({ legalEntity: chosen, month }))}>
+              {t('exportMonth')}
+            </Button>
+          )}
+        </Stack>
       }
     >
       <Stack gap="lg">
@@ -115,15 +115,6 @@ export function MonthsPage() {
           <Stack gap="sm">
             <Text weight="medium">{t('exports')}</Text>
             {files.map((x) => (x.file ? <FileLink key={x.id} file={x.file as FileRef} label={`${x.name ?? ''} ${x.month}`} /> : null))}
-          </Stack>
-        )}
-        {admin && offered.length > 0 && (
-          <Stack gap="sm">
-            <Text weight="medium">{t('monthReaders')}</Text>
-            <Text tone="muted">{t('monthReadersHint')}</Text>
-            {offered.map((a) => (
-              <Checkbox key={a.id} label={a.name} checked={a.allowed} onChange={(on) => void attempt(t, () => allow.run({ app: a.id, allowed: on }))} />
-            ))}
           </Stack>
         )}
       </Stack>

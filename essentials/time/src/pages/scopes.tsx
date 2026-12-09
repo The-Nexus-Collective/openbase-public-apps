@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, Form, PersonSelect, Stack, Text } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, Form, PersonSelect, Section } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { LegalEntity } from '../../shared/hr'
 import { attempt, useT } from '../i18n'
@@ -22,14 +22,15 @@ export function HrScopes({ entities }: { entities: LegalEntity[] }) {
     if (await attempt(t, () => save.run({ person, legalEntities: chosen }))) setOpen(false)
   }
   return (
-    <Stack gap="sm">
-      <Stack direction="horizontal" wrap justify="between" align="center">
-        <Text weight="medium">{t('hrScopes')}</Text>
+    <Section
+      title={t('hrScopes')}
+      description={t('hrScopesHint')}
+      actions={
         <Button variant="secondary" icon="add" onPress={() => setOpen(true)}>
           {t('addHrScope')}
         </Button>
-      </Stack>
-      <Text tone="muted">{t('hrScopesHint')}</Text>
+      }
+    >
       {rows.length > 0 && (
         <Table
           columns={[
@@ -69,6 +70,6 @@ export function HrScopes({ entities }: { entities: LegalEntity[] }) {
           </Form>
         </Dialog>
       )}
-    </Stack>
+    </Section>
   )
 }

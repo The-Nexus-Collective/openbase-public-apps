@@ -4,6 +4,7 @@ import { Button, Checkbox, Dialog, EmptyState, Form, Page, PeopleField, Select, 
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { Help } from '../help'
 import { useToday } from '../day'
 import { Table } from '../table'
 
@@ -112,16 +113,19 @@ export function PoliciesPage() {
       subtitle={t('policiesHint')}
       icon="list"
       actions={
-        admin ? (
-          <Stack direction="horizontal" wrap gap="sm">
+        <Stack direction="horizontal" wrap gap="sm">
+          <Help label="helpWhen" texts={['when_policies']} />
+          {admin && (
             <Button variant="secondary" icon="users" disabled={!policies.length} onPress={() => setAssigning(true)}>
               {t('assignPolicy')}
             </Button>
+          )}
+          {admin && (
             <Button variant="primary" icon="add" onPress={() => setEditing('new')}>
               {t('newPolicy')}
             </Button>
-          </Stack>
-        ) : undefined
+          )}
+        </Stack>
       }
     >
       <Stack gap="lg">

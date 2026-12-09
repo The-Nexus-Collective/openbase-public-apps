@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import { FLAG_KINDS } from '../../rules/registry'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { Help } from '../help'
 import { useToday } from '../day'
 import { Table } from '../table'
 
@@ -65,11 +66,14 @@ export function FlagsPage() {
       subtitle={t('flagsHint')}
       icon="flag"
       actions={
-        admin ? (
-          <Button variant="primary" icon="add" onPress={() => setOpen(true)}>
-            {t('addFlag')}
-          </Button>
-        ) : undefined
+        <Stack direction="horizontal" wrap gap="sm">
+          <Help label="helpWhen" texts={['when_flags']} />
+          {admin && (
+            <Button variant="primary" icon="add" onPress={() => setOpen(true)}>
+              {t('addFlag')}
+            </Button>
+          )}
+        </Stack>
       }
     >
       {items.length ? (

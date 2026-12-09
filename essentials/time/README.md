@@ -30,7 +30,17 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   back people change their own entries (T3, default 14), the break after
   which an entry starts a new workday (T4, default 4 hours) and whether
   managers see who is clocked in (T18, off). A value the law sets is never
-  a setting: it comes from the country pack.
+  a setting: it comes from the country pack. The page puts HR Time's own
+  settings first (rules per legal entity, HR for some legal entities) and
+  its connections to other apps last: the apps that read closed months,
+  draw time off in lieu or ask the working-time values, and what Approvals
+  can check. Every page and term explains itself in place: a section's
+  description, a "When do I need this?" or "What the terms mean" popover,
+  and empty states that say what to do (Till, 2026-12-09). Until HR presses
+  "Setup is done" (`finishSetup`, kept in `setup`), Settings opens with a
+  setup checklist: rules per legal entity, opening balances, policies,
+  flags, HR for some legal entities and connections, each with "you need
+  this if" and "skip if", done or open, and a way to its place.
 
 - **Country rules** (`rules/`): a pack per country picked by the legal
   entity's country (`legal-entity@1.country`): Germany and Poland, the
@@ -113,22 +123,24 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   HR's flag `minimum-wage-records` as the override) is reminded of a
   planned day still without time on the sixth day. `workingTimeRules` gives documents an employment's break,
   rest and overtime rules (G15).
-- **What is recorded** (`/about`, G11, G12): what is recorded, who sees
-  what, how long it is kept, and per legal entity its rules, live presence,
-  automatic breaks and the agreement it follows.
+- **What is recorded?** (G11, G12): a button in the header of My time, and
+  of Settings for HR, opens a dialog with what is recorded, who sees what,
+  how long it is kept, and per legal entity its rules, live presence,
+  automatic breaks and the agreement it follows. It is information only, so
+  it has no menu item; old links to `/about` open My time with the dialog.
 
 ## What HR Time shares
 
 - `overtime-account@1` (T13) on `account`: HR Leave's hour-based time off in
   lieu draws on it (`balance`, `draw`, `release`), once HR lets HR Leave draw
-  (Overtime account page).
+  (Settings, Connections to other apps).
 - `time-month@1` (T15) on `payrollMonths`: one record per employment and
   month for payroll, open until the month closes, then with its hours
   (target, worked, absent, overtime change and balance, paid out with
   factor, time off in lieu, overtime by 50 and 100 %, hours per premium
   window, Sunday and holiday hours without a day off, the month's and the
   settlement period's norm). HR-only: HR Time admins, HR Time payroll, HR for the
-  legal entity, and the apps HR ticks under Months; `months` itself stays
+  legal entity, and the apps HR ticks under Settings, Connections to other apps; `months` itself stays
   readable by the person and their manager, so the contract has a
   collection of its own that triggers keep in step. `closedThrough` names a
   legal entity's last closed month (P8). Events `closed` and `reopened`.
@@ -139,7 +151,7 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   and its agreement). For the papers that state them: HR Core's Polish
   statement of terms (art. 29 § 3 KP) and HR Onboarding (OP17). HR-only: HR Time
   admins, HR Time setup, HR Time payroll, HR for the legal entity, and the apps HR
-  ticks under Settings, a list of its own beside the month readers.
+  ticks under Settings, Connections to other apps, a list of its own beside the month readers.
 
 ## What HR Time reads
 
