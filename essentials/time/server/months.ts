@@ -293,6 +293,70 @@ export const exportMonth = defineAction(
   },
 )
 
+/** Records one retention run looks at per collection; the rest follow in further runs right after it. */
+const SWEEP = 200
+
+type Sweep = { collection: 'entries' | 'months'; cutoff: string; after?: string }
+
+/** Whether a person's record of a day is past the country's retention, while HR holds none of their records. */
+function dueCheck(ctx: Ctx, holds: readonly Rec<'holds'>[]) {
+  const contexts = new Map<string, { keep: (record: string, date: string) => string | null; now: string }>()
+  return async (person: string, employment: string | null, legalEntity: string | null, record: string, date: string): Promise<boolean> => {
+    const key = `${person}:${employment ?? '-'}`
+    if (!contexts.has(key)) {
+      const c = await contextOf(ctx, reader(ctx), person, employment, legalEntity)
+      contexts.set(key, { keep: retentionWith(c.pack, c.facts, c.facts.exit ? await polishRetentionOf(ctx, employment) : null), now: today(c.zone) })
+    }
+    const { keep: keepOf, now } = contexts.get(key)!
+    if (holds.some((h) => h.person === person && (!h.until || h.until >= now))) return false
+    const keep = keepOf(record, date)
+    return Boolean(keep && keep < now)
+  }
+}
+
+/**
+ * One page of old entries or closed months, oldest first, from where the last
+ * page stopped. Records still kept (an active person in Poland keeps them ten
+ * years after the employment's last year) stay behind the cursor, so they never
+ * hold back the expired ones after them, e.g. a leaver's (OPEN-236). While
+ * there is more, the next page runs right after as a run of its own.
+ */
+async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
+  const due = dueCheck(ctx, await ctx.db.collection('holds').list({ limit: 500 }))
+  const page = job.collection === 'entries'
+    ? await ctx.db.collection('entries').window({ where: { workday: { lt: job.cutoff } }, orderBy: { field: 'workday', direction: 'asc' }, limit: SWEEP, ...(job.after ? { after: job.after } : {}) })
+    : await ctx.db.collection('months').window({ where: { month: { lt: job.cutoff.slice(0, 7) }, state: 'closed' }, orderBy: { field: 'month', direction: 'asc' }, limit: SWEEP, ...(job.after ? { after: job.after } : {}) })
+  if (job.collection === 'entries') {
+    for (const e of page.items as Rec<'entries'>[]) {
+      if (!(await due(e.person, e.employment ?? null, e.legalEntity ?? null, 'entry', e.workday))) continue
+      try {
+        await ctx.db.collection('entries').delete(e.id)
+        await ctx.db.collection('entries').purge(e.id)
+      } catch {
+        // The collection's own floor (two years from creation) may keep a late import longer: it is tried again tomorrow.
+      }
+      const days = await ctx.db.collection('days').list({ where: { person: e.person, date: e.workday }, limit: 5 })
+      for (const d of days) {
+        await ctx.db.collection('days').delete(d.id)
+        await ctx.db.collection('days').purge(d.id)
+      }
+    }
+  } else {
+    // A closed month's totals are working-time records of its days: they go when its last day's records go (T17, PQ8),
+    // with its record for payroll. Payroll data keeps the payroll documents it made from them under its own rules.
+    for (const m of page.items as Rec<'months'>[]) {
+      if (!(await due(m.person, m.employment ?? null, m.legalEntity ?? null, 'month', lastOfMonth(`${m.month}-01`)))) continue
+      for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: m.key }, limit: 2 })) {
+        await ctx.db.collection('payrollMonths').delete(p.id)
+        await ctx.db.collection('payrollMonths').purge(p.id)
+      }
+      await ctx.db.collection('months').delete(m.id)
+      await ctx.db.collection('months').purge(m.id)
+    }
+  }
+  if (page.hasAfter && page.after) await ctx.timers.set({ trigger: 'retentionMore', key: `retention:${job.collection}`, at: new Date(), data: { ...job, after: page.after } })
+}
+
 /**
  * Every night: entries past the country's retention are deleted for good
  * (T17: two years after their year in Germany; PQ8: ten years after the
@@ -305,47 +369,15 @@ export const exportMonth = defineAction(
  */
 export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries, workdays and closed months past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
   const cutoff = addDays(today((await zonesOf(ctx)).company), -365 * 2)
-  const holds = await ctx.db.collection('holds').list({ limit: 500 })
-  const contexts = new Map<string, { keep: (record: string, date: string) => string | null; now: string }>()
-  /** Whether a person's record of a day is past the country's retention, while HR holds none of their records. */
-  const due = async (person: string, employment: string | null, legalEntity: string | null, record: string, date: string): Promise<boolean> => {
-    const key = `${person}:${employment ?? '-'}`
-    if (!contexts.has(key)) {
-      const c = await contextOf(ctx, reader(ctx), person, employment, legalEntity)
-      contexts.set(key, { keep: retentionWith(c.pack, c.facts, c.facts.exit ? await polishRetentionOf(ctx, employment) : null), now: today(c.zone) })
-    }
-    const { keep: keepOf, now } = contexts.get(key)!
-    if (holds.some((h) => h.person === person && (!h.until || h.until >= now))) return false
-    const keep = keepOf(record, date)
-    return Boolean(keep && keep < now)
-  }
-  const old = await ctx.db.collection('entries').list({ where: { workday: { lt: cutoff } }, orderBy: { field: 'workday', direction: 'asc' }, limit: 200 })
-  for (const e of old) {
-    if (!(await due(e.person, e.employment ?? null, e.legalEntity ?? null, 'entry', e.workday))) continue
-    try {
-      await ctx.db.collection('entries').delete(e.id)
-      await ctx.db.collection('entries').purge(e.id)
-    } catch {
-      // The collection's own floor (two years from creation) may keep a late import longer: it is tried again tomorrow.
-    }
-    const days = await ctx.db.collection('days').list({ where: { person: e.person, date: e.workday }, limit: 5 })
-    for (const d of days) {
-      await ctx.db.collection('days').delete(d.id)
-      await ctx.db.collection('days').purge(d.id)
-    }
-  }
-  // A closed month's totals are working-time records of its days: they go when its last day's records go (T17, PQ8),
-  // with its record for payroll. Payroll data keeps the payroll documents it made from them under its own rules.
-  const months = await ctx.db.collection('months').list({ where: { month: { lt: cutoff.slice(0, 7) }, state: 'closed' }, orderBy: { field: 'month', direction: 'asc' }, limit: 200 })
-  for (const m of months) {
-    if (!(await due(m.person, m.employment ?? null, m.legalEntity ?? null, 'month', lastOfMonth(`${m.month}-01`)))) continue
-    for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: m.key }, limit: 2 })) {
-      await ctx.db.collection('payrollMonths').delete(p.id)
-      await ctx.db.collection('payrollMonths').purge(p.id)
-    }
-    await ctx.db.collection('months').delete(m.id)
-    await ctx.db.collection('months').purge(m.id)
-  }
+  await sweep(ctx, { collection: 'entries', cutoff })
+  await sweep(ctx, { collection: 'months', cutoff })
+})
+
+export const retentionMore = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Goes on with the night’s retention from where the last page stopped, until every old record was looked at (T17, PQ8).' }, async (event, ctx) => {
+  if (event.kind !== 'timer') return
+  const data = (event.data ?? {}) as Partial<Sweep>
+  if ((data.collection !== 'entries' && data.collection !== 'months') || typeof data.cutoff !== 'string' || typeof data.after !== 'string') return
+  await sweep(ctx, { collection: data.collection, cutoff: data.cutoff, after: data.after })
 })
 
 export const holdRecords = defineAction(

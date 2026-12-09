@@ -21,7 +21,10 @@ describe('workdays under the country rules', () => {
   })
 
   it('[S24] ten hours without a break in Poland: breaks are paid, nothing is deducted or warned', async () => {
-    const day = daysAgo(10)
+    // A weekday: work on a Polish Sunday owes a day off, which turns overdue and warns once its span has passed.
+    let back = 10
+    while ([0, 6].includes(new Date(`${daysAgo(back)}T12:00:00Z`).getUTCDay())) back += 1
+    const day = daysAgo(back)
     await as('colleague').action('saveEntry', { start: warsaw(day, '07:00'), end: warsaw(day, '17:00') })
     await settle()
     const d = await dayOf('colleague', people.colleague.id, day)

@@ -3680,6 +3680,17 @@
       "given": "a colleague made HR for the German GmbH, an employee's late change in the GmbH and Approvals installed",
       "when": "the morning run asks about the week",
       "then": "the request's fallback step asks the manager and escalates to the colleague"
+    },
+    {
+      "id": "S139",
+      "rule": "R32",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "more than 200 entries of March 2023 of an employee of the Polish company still employed, and an entry of June 2023 of someone who left the German GmbH at the end of 2023",
+      "when": "the nightly retention runs",
+      "then": "it pages past the entries still kept and deletes the leaver's expired workday; the Polish employee's stay"
     }
   ],
   "answers": {},
