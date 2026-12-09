@@ -458,21 +458,33 @@ const createChannel = defineAction(
 const openDirect = defineAction(
   app,
   { description: 'Opens the direct message with one or more colleagues, creating it the first time', effect: 'write', input: { people: f.json({ required: true, description: 'Person ids, e.g. ["p1"]' }) } },
-  async (input, ctx) => {
-    const me = ctx.user.id
-    const people = [...new Set([me, ...personList(input.people, MAX_DIRECT, 'people')])]
-    if (people.length > MAX_DIRECT + 1) throw new OpenBaseError(400, 'invalid', `A direct message has at most ${MAX_DIRECT + 1} people`)
-    const known = await ctx.people.list({ ids: people, limit: people.length })
-    if (known.length !== people.length) throw new OpenBaseError(400, 'invalid', 'Everyone in a direct message must be in the workspace')
-    const key = directKey(people)
-    const found = (await ctx.db.collection('channels').list({ where: { dmKey: key }, limit: 1 }))[0]
-    if (found) return { id: found.id, created: false }
-    const c = (await ctx.db.collection('channels').insert({ kind: 'direct', public: false, owner: me, dmKey: key, lastMessageAt: new Date().toISOString() })) as unknown as Channel
-    for (const p of people) await ctx.db.collection('memberships').insert({ channel: c.id, person: p, role: 'member' })
-    await ensureState(ctx, c.id, me)
-    return { id: c.id, created: true }
-  },
+  async (input, ctx) => directWith(ctx, personList(input.people, MAX_DIRECT, 'people')),
 )
+
+/** The direct message of the person with `others`, made the first time; with nobody else it is their own, for notes as in Slack. */
+async function directWith(ctx: Ctx, others: string[]): Promise<{ id: string; created: boolean }> {
+  const me = ctx.user.id
+  const people = [...new Set([me, ...others])]
+  if (people.length > MAX_DIRECT + 1) throw new OpenBaseError(400, 'invalid', `A direct message has at most ${MAX_DIRECT + 1} people`)
+  const known = await ctx.people.list({ ids: people, limit: people.length })
+  if (known.length !== people.length) throw new OpenBaseError(400, 'invalid', 'Everyone in a direct message must be in the workspace')
+  const key = directKey(people)
+  const existing = async () => (await ctx.db.collection('channels').list({ where: { dmKey: key }, limit: 1 }))[0]
+  const found = await existing()
+  if (found) return { id: found.id, created: false }
+  let c: Channel
+  try {
+    c = (await ctx.db.collection('channels').insert({ kind: 'direct', public: false, owner: me, dmKey: key, lastMessageAt: new Date().toISOString() })) as unknown as Channel
+  } catch (err) {
+    // Every device of the person opens their own conversation when the app starts, often at the same time.
+    const made = err instanceof OpenBaseError && err.code === 'conflict' ? await existing() : undefined
+    if (made) return { id: made.id, created: false }
+    throw err
+  }
+  for (const p of people) await ctx.db.collection('memberships').insert({ channel: c.id, person: p, role: 'member' })
+  await ensureState(ctx, c.id, me)
+  return { id: c.id, created: true }
+}
 
 const updateChannel = defineAction(
   app,
@@ -585,10 +597,15 @@ const setMandatory = defineAction(
 
 const joinMandatory = defineAction(
   app,
-  { description: 'Adds the person to every channel everyone in the workspace is a member of that they are not in yet; called when the app starts', effect: 'write', input: {} },
+  {
+    description: 'Called when the app starts: adds the person to every channel everyone in the workspace is a member of that they are not in yet, and makes their own direct message, so it is in the sidebar from the start as in Slack',
+    effect: 'write',
+    input: {},
+  },
   async (_input, ctx) => {
     if (ctx.user.role === 'visitor' || ctx.user.agent) return { joined: [] }
     const me = ctx.user.id
+    await directWith(ctx, [])
     const all = (await ctx.db.collection('channels').list({ where: { kind: 'channel', mandatory: true }, limit: LIMIT })) as unknown as Channel[]
     const mine = new Set(((await ctx.db.collection('memberships').list({ where: { person: me }, limit: LIMIT })) as unknown as Membership[]).map((m) => m.channel))
     const joined: string[] = []

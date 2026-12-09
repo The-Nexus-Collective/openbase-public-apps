@@ -103,9 +103,9 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 ### S3a (R3)
 
 - Given one person
-- When they open a direct message with only themselves and write in it
-- Then it is a conversation of their own, the same every time, shown with their face, and nobody else reads it
-- Covers: openDirect, post, sidebar
+- When they open the app, and later a direct message with only themselves, and write in it
+- Then a conversation of their own is in their direct messages from the start, as in Slack, the same every time, shown with their face, and nobody else reads it
+- Covers: joinMandatory, openDirect, post, sidebar
 
 ### S4 (R4)
 

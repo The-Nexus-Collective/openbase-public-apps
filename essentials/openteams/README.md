@@ -18,9 +18,10 @@ language of the person they are for.
 
 A click on someone's picture, name or mention in a conversation opens their profile in a panel
 at the right: their picture, their role in the workspace, how they are reachable, the status
-they wrote, and *Message*, which opens the direct conversation with them. On one's own profile
-*Message* opens the conversation with oneself, for notes, drafts and files to keep, as in Slack; it
-is also found by picking only oneself in a new direct message.
+they wrote, and *Message*, which opens the direct conversation with them. Everyone has a
+conversation with oneself among their direct messages from the first start, for notes, drafts and
+files to keep, as in Slack; *Message* on one's own profile and picking only oneself in a new direct
+message open it too.
 
 ## Huddles
 
@@ -70,7 +71,7 @@ a meeting app the person is told to install Meet.
 
 | Collection | What |
 |---|---|
-| `channels` | Channels and direct messages. Public channels are read by everyone (`members:public`), the rest by their members (`rel:memberships.person`). A direct message is found again by its sorted people (`dmKey`, unique). A `mandatory` channel has everyone in the workspace as a member: only workspace admins set it (`setMandatory`, which makes it public and adds everyone), people who come later are added by `joinMandatory` when the web app or the desktop program starts, and nobody leaves, is removed or archives it while it is set. `huddle` holds who is in its huddle now, `huddleThread` the line of the one going on, whose thread is its chat. |
+| `channels` | Channels and direct messages. Public channels are read by everyone (`members:public`), the rest by their members (`rel:memberships.person`). A direct message is found again by its sorted people (`dmKey`, unique). A `mandatory` channel has everyone in the workspace as a member: only workspace admins set it (`setMandatory`, which makes it public and adds everyone), people who come later are added by `joinMandatory` when the web app or the desktop program starts (which also makes the person's own direct message), and nobody leaves, is removed or archives it while it is set. `huddle` holds who is in its huddle now, `huddleThread` the line of the one going on, whose thread is its chat. |
 | `memberships` | Who is in a channel and who manages it (`admin`). |
 | `messages` | Messages, lines about the channel (`system`, with what happened in `event`) and meetings (`meeting`). Replies point at their thread's first message (`parent`); that message keeps the reply count and who replied. Reactions are kept on the message, reaction → people; a reaction is an emoji or up to 24 characters. A reply also sent to the conversation (`alsoInChannel`) gets a top-level copy (`echo` → the reply, `echoRoot` → its thread) that changes and goes with it. `hasLink` and `inThread` serve the search filters; `links` keeps the previews by web address, `bot` the name of the integration that posted, `from` the Slack name of an imported author without an account here. |
 | `attachments` | The files of a message (`message`) or of a draft (`draft`); the composer uploads into `attachments.file`. `setDraftFiles` keeps the files of the person's draft, so they survive a reload and follow to other devices; `channel` and `thread` return them as `draftFiles`, and `post` moves those rows to the message instead of copying them. Access is inherited from whichever of the two is set; a draft holding files is not deleted directly (`onDelete: restrict`). |

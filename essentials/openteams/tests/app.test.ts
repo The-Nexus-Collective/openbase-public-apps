@@ -69,9 +69,13 @@ describe('teams', () => {
     expect(row).toMatchObject({ kind: 'direct', people: [ADMIN], last: { author: ADMIN, text: 'Kurze Frage', files: false } })
   })
 
-  it('[S3a] a person writes to themselves in a direct message of their own, shown with their own face', async () => {
+  it('[S3a] a person has a direct message of their own from the start and writes to themselves in it, shown with their own face', async () => {
+    await admin().action('joinMandatory', {})
+    await admin().action('joinMandatory', {})
+    const own = (await admin().action<Sidebar>('sidebar', {})).direct.filter((r) => r.people.length === 1 && r.people[0] === ADMIN)
+    expect(own).toHaveLength(1)
     const a = await admin().action<{ id: string; created: boolean }>('openDirect', { people: [ADMIN] })
-    expect(a.created).toBe(true)
+    expect(a).toEqual({ id: own[0]?.id, created: false })
     expect((await admin().action<{ id: string; created: boolean }>('openDirect', { people: [] })).id).toBe(a.id)
     await admin().action('post', { channel: a.id, text: 'Nicht vergessen' })
     expect(rowOf(await admin().action<Sidebar>('sidebar', {}), a.id)).toMatchObject({ kind: 'direct', people: [ADMIN], ring: null, last: { author: ADMIN, text: 'Nicht vergessen' } })
