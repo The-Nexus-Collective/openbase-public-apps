@@ -25,6 +25,7 @@ import { parseInvite } from './ics'
 import { BOOKING_MODELS, EXTRACT_SCHEMA, EXTRACT_SYSTEM, fromMarkup, fromModel, htmlToText, keyOf, linksOf, type Draft } from './bookings'
 
 type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
+type RawAccount = Awaited<ReturnType<Ctx['mailboxes']['accounts']>>[number]
 type RawSummary = Awaited<ReturnType<Ctx['mailboxes']['list']>>['items'][number]
 type RawFolder = Awaited<ReturnType<Ctx['mailboxes']['folders']>>[number]
 
@@ -64,24 +65,32 @@ function toSummary(raw: RawSummary): Summary {
   }
 }
 
+function compareAccounts(a: { kind: string; name: string }, b: { kind: string; name: string }): number {
+  return a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'person' ? -1 : 1
+}
+
+function toAccount(raw: RawAccount, rawFolders: RawFolder[]): Account {
+  return {
+    id: raw.id,
+    kind: raw.kind,
+    name: raw.name,
+    addresses: raw.addresses,
+    primary: raw.primary,
+    canSend: raw.canSend,
+    folders: sortFolders(rawFolders.map(toFolder)),
+  }
+}
+
 async function loadAccounts(ctx: Ctx): Promise<Account[]> {
   const accounts = await ctx.mailboxes.accounts()
-  const out = await Promise.all(
-    accounts.map(async (a) => ({
-      id: a.id,
-      kind: a.kind,
-      name: a.name,
-      addresses: a.addresses,
-      primary: a.primary,
-      canSend: a.canSend,
-      folders: sortFolders((await ctx.mailboxes.folders(a.id)).map(toFolder)),
-    })),
-  )
-  return out.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'person' ? -1 : 1))
+  const out = await Promise.all(accounts.map(async (a) => toAccount(a, await ctx.mailboxes.folders(a.id))))
+  return out.sort(compareAccounts)
 }
 
 async function accountOf(ctx: Ctx, mailbox: string): Promise<{ account: Account; folder: Folder }> {
-  for (const account of await loadAccounts(ctx)) {
+  const accounts = [...(await ctx.mailboxes.accounts())].sort(compareAccounts)
+  for (const raw of accounts) {
+    const account = toAccount(raw, await ctx.mailboxes.folders(raw.id))
     const folder = account.folders.find((x) => x.id === mailbox)
     if (folder) return { account, folder }
   }

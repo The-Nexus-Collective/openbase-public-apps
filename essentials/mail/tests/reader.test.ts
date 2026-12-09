@@ -209,4 +209,78 @@ describe('server actions called by the assistant', () => {
     const large = await callWorker('original', { mailbox: 'acc-1/INBOX', uid: 43 }, true)
     expect(large.json.result).toEqual({ source: null, size: 0, checks: [] })
   })
+
+  it('stops fetching folders once the mailbox account is found', async () => {
+    async function readFrom(mailbox: string) {
+      const folderCalls: string[] = []
+      const PLATFORM: PlatformBinding = {
+        async call(op, args) {
+          if (op === 'os.mailboxes.accounts') {
+            return {
+              ok: true,
+              result: [
+                { id: 'shared-z', kind: 'shared', name: 'Support', addresses: ['support@example.org'], primary: 'support@example.org', canSend: true, readOnly: false },
+                { id: 'shared-a', kind: 'shared', name: 'Billing', addresses: ['billing@example.org'], primary: 'billing@example.org', canSend: true, readOnly: false },
+                { id: 'own-1', kind: 'person', name: 'Ada', addresses: ['ada@example.org'], primary: 'ada@example.org', canSend: true, readOnly: false },
+                { id: 'shared-m', kind: 'shared', name: 'Info', addresses: ['info@example.org'], primary: 'info@example.org', canSend: true, readOnly: false },
+              ],
+            }
+          }
+          if (op === 'os.mailboxes.folders') {
+            const account = (args as { account: string }).account
+            folderCalls.push(account)
+            return { ok: true, result: [{ id: `${account}/INBOX`, name: 'INBOX', specialUse: '\\Inbox', messages: 1, unseen: 0 }] }
+          }
+          if (op === 'os.mailboxes.read') {
+            return {
+              ok: true,
+              result: {
+                mailbox,
+                uid: 7,
+                messageId: '<7@example.org>',
+                threadId: 't-7',
+                subject: 'Hello',
+                from: [{ name: 'Emil', address: 'emil@example.org' }],
+                to: [{ name: 'Ada', address: 'ada@example.org' }],
+                cc: [],
+                replyTo: [],
+                inReplyTo: null,
+                references: [],
+                date: '2026-12-01T12:00:00Z',
+                receivedAt: '2026-12-01T12:00:00Z',
+                flags: ['\\Seen'],
+                hasAttachments: false,
+                size: 120,
+                preview: 'Hello',
+                text: 'Hello',
+                html: null,
+                attachments: [],
+              },
+            }
+          }
+          return { ok: true, result: null }
+        },
+      }
+      const ctx = btoa(JSON.stringify({ userId: '33333333-3333-4333-8333-333333333333', role: 'admin', env: 'live', actor: 'signed' }))
+      const res = await worker.fetch(
+        new Request('http://app/api/actions/message', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-openbase-context': ctx },
+          body: JSON.stringify({ mailbox, uid: 7 }),
+        }),
+        { PLATFORM },
+      )
+      return { status: res.status, json: (await res.json()) as { result: { account: string } }, folderCalls }
+    }
+
+    const own = await readFrom('own-1/INBOX')
+    expect(own.status).toBe(200)
+    expect(own.json.result.account).toBe('own-1')
+    expect(own.folderCalls).toEqual(['own-1'])
+
+    const shared = await readFrom('shared-a/INBOX')
+    expect(shared.status).toBe(200)
+    expect(shared.json.result.account).toBe('shared-a')
+    expect(shared.folderCalls).toEqual(['own-1', 'shared-a'])
+  })
 })
