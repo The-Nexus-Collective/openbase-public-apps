@@ -35,6 +35,7 @@ them against the SDK of the same commit.
 | [`offboarding`](offboarding/README.md) | HR Offboarding: the people HR Core records an exit for, confidential until HR shows the run to the person; shares HR Onboarding's step engine (identical `engine/`, checked by `scripts/essentials/engine-copies.mjs`); being built (OPEN-204); held back; experimental |
 | [`onboarding`](onboarding/README.md) | HR Onboarding: the people HR Core hires, from the hire to their first weeks; a step engine shared with HR Offboarding (`engine/`, identical copies checked by `scripts/essentials/engine-copies.mjs`); being built (OPEN-203); held back; experimental |
 | [`references`](references/README.md) | HR References: German job references, final and interim, drafted from text modules by the manager's assessment, printed for a handwritten signature and filed in the personnel file; holds `reference@1` for Offboarding; being built (OPEN-204); held back; experimental |
+| [`app-store-admin`](app-store-admin/README.md) | App Store Admin: the publisher's back office (ADR 0093): the workspace's apps with their state here and in the App Store, and the requests people send about them; holds the publisher service and `publisher-request@1`; experimental, held back while we try it |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in
