@@ -72,6 +72,8 @@ function originOf(r: Room): string {
 }
 
 const memberLink = (r: Room) => `${originOf(r)}/apps/meet/j/${r.code}`
+/** A guest link of a meeting on OpenBase.one, which `ctx.meetings.invite` hands out. */
+const GUEST_LINK = /^https:\/\/[^/]+\/meet\/g\/[^/?#]+/i
 
 function text(value: unknown, max: number, what: string): string {
   if (value == null) return ''
@@ -303,6 +305,7 @@ const home = defineAction(
             room: own ? own.id : null,
             code: own ? own.code : meetCode,
             url: own || meetCode ? null : (other?.url ?? null),
+            calendarCall: !own && !meetCode && other && GUEST_LINK.test(other.url) ? { calendar: e.calendar, uid: e.uid } : null,
             label: other?.label ?? null,
             attendees: e.attendees.length,
           }

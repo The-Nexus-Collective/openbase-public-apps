@@ -44,9 +44,19 @@ fn the_meetings_of_every_workspace_in_one_list_running_ones_first() {
     assert!(home.meetings[1..].windows(2).all(|w| w[0].recent >= w[1].recent), "by the latest start");
     let workspaces: std::collections::BTreeSet<&str> = home.meetings.iter().map(|m| m.workspace.as_str()).collect();
     assert_eq!(workspaces.len(), 2);
-    assert_eq!(home.upcoming.len(), 2);
+    assert_eq!(home.upcoming.len(), 3);
     assert_eq!(home.upcoming[0].meeting.as_deref(), Some("acme#acme-design"));
-    assert!(home.upcoming[1].url.is_some());
+    assert!(home.upcoming[1].url.is_some() && !home.upcoming[1].calendar_call);
+    assert!(home.upcoming[2].calendar_call, "Calendar's own meeting");
+}
+
+#[test]
+fn a_calendar_meeting_runs_here_through_the_calendar_app() {
+    let engine = demo();
+    loaded(&engine);
+    let planning = engine.home().upcoming.into_iter().find(|u| u.title == "Release planning").unwrap();
+    engine.join_upcoming(planning.key);
+    until("the call", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin && m.title == "Release planning"));
 }
 
 #[test]

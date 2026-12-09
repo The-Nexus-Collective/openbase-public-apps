@@ -93,6 +93,8 @@ pub struct UpcomingView {
     pub code: Option<String>,
     /// Another video link, opened outside.
     pub url: Option<String>,
+    /// The Calendar app holds the meeting: [`crate::Engine::join_upcoming`] joins it here.
+    pub calendar_call: bool,
     pub label: Option<String>,
     pub attendees: u32,
     pub origin: String,

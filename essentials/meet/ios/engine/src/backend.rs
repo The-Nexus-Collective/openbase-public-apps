@@ -6,12 +6,14 @@ use std::sync::Arc;
 
 use openbase_desktop::meet::{Admission, MeetTarget, MeetTicket};
 use openbase_desktop::{ApiError, AppClient, Desktop};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 pub type Result<T> = std::result::Result<T, ApiError>;
 
 /// The app's slug in the workspace.
 pub const SLUG: &str = "meet";
+/// The Calendar app, which holds the video meetings it adds to events.
+pub const CALENDAR: &str = "calendar";
 
 pub trait Backend: Send + Sync {
     /// An action the app declares with `effect: 'read'`.
@@ -28,6 +30,9 @@ pub trait Backend: Send + Sync {
     fn meet_room(&self, target: &MeetTarget) -> Result<MeetTicket>;
     /// One room control: hand, mute, remove, end, lobby, admit, invite, recording.
     fn meet_control(&self, target: &MeetTarget, action: &Value) -> Result<Value>;
+    /// Calendar's `join` action: the record of an event's video meeting, once the person may join
+    /// it; none while an invited colleague is being let in.
+    fn calendar_join(&self, calendar: &str, uid: &str, key: &str) -> Result<Option<String>>;
 }
 
 pub struct Server {
@@ -69,6 +74,12 @@ impl Backend for Server {
 
     fn meet_control(&self, target: &MeetTarget, action: &Value) -> Result<Value> {
         self.desktop.call(&self.tenant, |api, t| api.meet_control(t, target, action))
+    }
+
+    fn calendar_join(&self, calendar: &str, uid: &str, key: &str) -> Result<Option<String>> {
+        let calendar_app = AppClient::new(Arc::clone(&self.desktop), &self.tenant, CALENDAR);
+        let joined = calendar_app.action("join", &json!({ "calendar": calendar, "uid": uid }), Some(key))?;
+        Ok(joined.get("id").and_then(Value::as_str).map(str::to_string))
     }
 }
 

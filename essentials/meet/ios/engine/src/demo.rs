@@ -171,6 +171,7 @@ impl Backend for Demo {
                     json!([
                         { "key": "cal|design|", "title": "Design review", "start": time::iso(start), "end": time::iso(start + HOUR), "allDay": false, "room": "acme-design", "code": "kmn-pqrs-tuv", "url": null, "label": null, "attendees": 4 },
                         { "key": "cal|partner|", "title": "Partner sync", "start": time::iso(start + 3 * HOUR), "end": time::iso(start + 4 * HOUR), "allDay": false, "room": null, "code": null, "url": "https://meet.example.com/partner", "label": "Video call", "attendees": 3 },
+                        { "key": "cal|planning|", "title": "Release planning", "start": time::iso(start + 5 * HOUR), "end": time::iso(start + 6 * HOUR), "allDay": false, "room": null, "code": null, "url": "https://openbase.one/meet/g/demo", "calendarCall": { "calendar": "cal", "uid": "planning" }, "label": "Video-Meeting", "attendees": 5 },
                     ])
                 } else {
                     json!([])
@@ -271,6 +272,10 @@ impl Backend for Demo {
     fn meet_control(&self, _target: &MeetTarget, action: &Value) -> Result<Value> {
         demo_meet::control(action)
     }
+
+    fn calendar_join(&self, _calendar: &str, uid: &str, _key: &str) -> Result<Option<String>> {
+        Ok(Some(format!("call-{uid}")))
+    }
 }
 
 /// A workspace without Meet: the app is not found there.
@@ -304,6 +309,10 @@ impl Backend for Bare {
     }
 
     fn meet_control(&self, _target: &MeetTarget, _action: &Value) -> Result<Value> {
+        Err(ApiError::NotFound)
+    }
+
+    fn calendar_join(&self, _calendar: &str, _uid: &str, _key: &str) -> Result<Option<String>> {
         Err(ApiError::NotFound)
     }
 }

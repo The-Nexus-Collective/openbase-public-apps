@@ -278,6 +278,12 @@ impl Engine {
         self.send(Command::OpenLink(url));
     }
 
+    /// Joins a video meeting of the person's calendar (its `UpcomingView::key`): here when the
+    /// Calendar app holds it, otherwise at its link.
+    pub fn join_upcoming(&self, key: String) {
+        self.send(Command::JoinUpcoming(key));
+    }
+
     // MARK: The call
 
     /// The call the person is in or about to go into.

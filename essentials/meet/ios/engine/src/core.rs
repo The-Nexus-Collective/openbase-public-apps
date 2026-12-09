@@ -13,7 +13,7 @@ use openbase_desktop::signin::{self, Handed};
 use openbase_desktop::{ApiError, Desktop, Workspace};
 use serde_json::{Value, json};
 
-use crate::backend::{Backend, SLUG, Server};
+use crate::backend::{Backend, CALENDAR, SLUG, Server};
 use crate::demo::Demo;
 use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
 use crate::meet_room::Connector;
@@ -37,6 +37,8 @@ const ROOM_EVERY: f64 = 10.0;
 /// Asking again while the app lets the person in or the hosts decide.
 const ENTER_SOON: f64 = 2.0;
 const ENTER_LATER: f64 = 5.0;
+/// How often Calendar is asked while it lets an invited colleague into its meeting, a second apart.
+const CALENDAR_JOIN_TRIES: u32 = 20;
 
 pub type Inbox = Sender<Input>;
 
@@ -75,6 +77,8 @@ pub enum Command {
     OpenPush(String, String),
     /// An `openmeet://meeting?…` link another app opened.
     OpenLink(String),
+    /// A video meeting from the person's calendar (its key in [`HomeView::upcoming`]).
+    JoinUpcoming(String),
 }
 
 pub enum Meet {
@@ -101,6 +105,7 @@ pub enum Done {
     Changed { tenant: String, key: String, result: Result<Value, ApiError>, ok: &'static str, failed: &'static str, after: After },
     Created { tenant: String, join: bool, result: Result<Created, ApiError> },
     Entered { workspace: String, code: String, result: Result<Entered, ApiError> },
+    CalendarCall { workspace: String, title: String, link: Option<String>, result: Result<Option<String>, ApiError> },
 }
 
 pub enum Input {
@@ -468,6 +473,7 @@ impl Core {
             Command::Meet(meet) => self.meet(meet),
             Command::OpenPush(workspace, path) => self.open_push(&workspace, &path),
             Command::OpenLink(url) => self.open_link(&url),
+            Command::JoinUpcoming(key) => self.join_upcoming(&key),
         }
     }
 
@@ -593,6 +599,53 @@ impl Core {
             self.start_room(link, time::now());
         } else {
             self.pending_link = Some(link);
+        }
+    }
+
+    /// Joins a meeting of the person's calendar the Calendar app holds the way the Calendar app
+    /// does: its `join` lets an invited colleague in first, then the call runs here. Any other
+    /// meeting opens at its link.
+    fn join_upcoming(&mut self, key: &str) {
+        let Some((workspace, inner)) = split_key(key) else { return };
+        let Some(space) = self.space(workspace) else { return };
+        let Some(u) = space.home.upcoming.iter().find(|u| u.key == inner).cloned() else { return };
+        let Some(call) = u.calendar_call else {
+            self.open_outside(u.url);
+            return;
+        };
+        let backend = Arc::clone(&space.backend);
+        let workspace = workspace.to_string();
+        self.job("calendar-call", move || {
+            let mut result = Ok(None);
+            for attempt in 0..CALENDAR_JOIN_TRIES {
+                if attempt > 0 {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                let key = format!("openmeet-join-{}-{attempt}", (time::now() * 1000.0) as u64);
+                result = backend.calendar_join(&call.calendar, &call.uid, &key);
+                if !matches!(result, Ok(None)) {
+                    break;
+                }
+            }
+            Done::CalendarCall { workspace, title: u.title, link: u.url, result }
+        });
+    }
+
+    fn calendar_call(&mut self, workspace: String, title: String, link: Option<String>, result: Result<Option<String>, ApiError>) {
+        match result {
+            Ok(Some(record)) => {
+                let target = MeetTarget { app: CALENDAR.into(), env: "live".into(), collection: "calls".into(), record };
+                self.start_room(RoomLink { workspace, target, title, link }, time::now());
+            }
+            Err(ApiError::Unauthorized) => self.check_signed_in(),
+            Ok(None) | Err(_) => self.open_outside(link),
+        }
+    }
+
+    fn open_outside(&mut self, link: Option<String>) {
+        match (link, &self.listener) {
+            (Some(url), Some(listener)) => listener.open_url(url),
+            _ => self.say(lang::t().meeting_cannot_open),
         }
     }
 
@@ -914,6 +967,7 @@ impl Core {
                 Err(e) => self.say(lang::fill(lang::t().not_created, &lang::error(&e))),
             },
             Done::Entered { workspace, code, result } => self.entered(workspace, code, result),
+            Done::CalendarCall { workspace, title, link, result } => self.calendar_call(workspace, title, link, result),
         }
     }
 
@@ -1052,6 +1106,7 @@ impl Core {
                     meeting: u.room.as_ref().map(|id| row_key(&space.id, id)),
                     code: u.code.clone(),
                     url: u.url.clone(),
+                    calendar_call: u.calendar_call.is_some(),
                     label: u.label.clone(),
                     attendees: u.attendees,
                     origin: origin.clone(),

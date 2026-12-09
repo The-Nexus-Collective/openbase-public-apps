@@ -49,7 +49,7 @@ struct MeetingRow: View {
 }
 
 /// A video meeting from the person's calendars: their own opens, an invitation joins by its
-/// code, any other link opens outside.
+/// code, one the Calendar app holds joins here through it, any other link opens outside.
 struct UpcomingRow: View {
     @Environment(AppModel.self) private var model
     let item: UpcomingView
@@ -64,7 +64,7 @@ struct UpcomingRow: View {
                 }
                 Spacer(minLength: 4)
                 if item.meeting != nil || item.code != nil || item.url != nil {
-                    Image(systemName: item.url != nil && item.meeting == nil && item.code == nil ? "arrow.up.right.square" : "chevron.right")
+                    Image(systemName: item.url != nil && item.meeting == nil && item.code == nil && !item.calendarCall ? "arrow.up.right.square" : "chevron.right")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -87,8 +87,8 @@ struct UpcomingRow: View {
             model.selected = key
         } else if let code = item.code {
             model.engine.enter(workspace: item.workspace, code: code, ask: false)
-        } else if let link = item.url, let url = URL(string: link) {
-            Platform.open(url)
+        } else if item.url != nil || item.calendarCall {
+            model.engine.joinUpcoming(key: item.key)
         }
     }
 }

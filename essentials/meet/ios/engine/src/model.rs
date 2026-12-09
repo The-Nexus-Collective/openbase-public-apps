@@ -30,8 +30,18 @@ pub struct Upcoming {
     pub room: Option<String>,
     pub code: Option<String>,
     pub url: Option<String>,
+    /// The Calendar app holds the meeting (its `url` is a guest link): the person joins through it.
+    pub calendar_call: Option<CalendarCall>,
     pub label: Option<String>,
     pub attendees: u32,
+}
+
+/// The event whose video meeting the Calendar app holds.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct CalendarCall {
+    pub calendar: String,
+    pub uid: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
