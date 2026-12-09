@@ -5414,7 +5414,7 @@
     },
     {
       "id": "R57",
-      "text": "The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice. From 1 March until 31 March HR of the whole company is told which German legal entities with 20 or more employments in the past year may have to report it to the Federal Employment Agency (§ 163 (2) SGB IX, dated values), and before April the list covers that past year.",
+      "text": "The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice. From 1 March until 31 March the HR teams of each such legal entity with the personal-details and export rights, or HR of the whole company where it has none, are told which German legal entities with 20 or more employments in the past year may have to report it to the Federal Employment Agency (§ 163 (2) SGB IX, dated values), and before April the list covers that past year.",
       "enforcedBy": [
         "personOverview",
         "orgData",

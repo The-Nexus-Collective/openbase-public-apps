@@ -133,7 +133,7 @@ export async function isHr(ctx: Ctx): Promise<boolean> {
 }
 
 export async function requireHr(ctx: Ctx): Promise<void> {
-  if (!(await isHr(ctx))) throw forbidden('Only HR changes this: workspace admins and people with the HR role of HR Core')
+  if (!(await isHr(ctx))) throw forbidden('Only HR may do this: workspace admins and people with the HR role of HR Core')
 }
 
 /** What an HR team may do beyond people, employments, organisation and working time. */
@@ -216,7 +216,7 @@ const RIGHT: Record<HrRight, string> = {
 
 export async function requireAnyHr(ctx: Ctx): Promise<HrScope> {
   const scope = await hrScope(ctx)
-  if (!isAnyHr(scope)) throw forbidden('Only HR changes this: workspace admins, people with the HR role of HR Core, and members of an HR team')
+  if (!isAnyHr(scope)) throw forbidden('Only HR may do this: workspace admins, people with the HR role of HR Core, and members of an HR team')
   return scope
 }
 
