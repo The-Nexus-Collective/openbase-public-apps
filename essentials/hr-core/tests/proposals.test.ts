@@ -82,13 +82,15 @@ describe('proposed changes', () => {
   it('[S141] personal details with approval: health values never reach the request, lines are confidential, sharing the birthday never waits', async () => {
     await settings({ selfDetails: 'approval' })
     const fake = await approvals()
-    const asked = await employee.action<Proposed>('savePersonalDetails', { employee: mine.employee, privateCity: 'Kraków', disabilityDegree: 50, shareBirthday: true, language: 'pl' })
+    const asked = await employee.action<Proposed>('savePersonalDetails', { employee: mine.employee, privateCity: 'Kraków', nationality: 'IN', disabilityDegree: 50, shareBirthday: true, language: 'pl' })
     await settle()
     const [call] = await requests(fake)
     const lines = call?.input.summary as { label: string; value: string; confidential?: boolean }[]
     expect(lines.every((l) => l.confidential)).toBe(true)
     expect(JSON.stringify(lines)).not.toContain('50')
     expect(lines.find((l) => l.label === 'Niepełnosprawność')?.value).toContain('HR Core')
+    // OPEN-229: a country reads as its name in the approver's language, not as its code.
+    expect(lines.find((l) => l.label === 'Obywatelstwo')?.value).toMatch(/→ Indie$/)
     const [details] = await hr.collection('personalDetails').list({ where: { employee: mine.employee }, limit: 1 })
     expect(details).toMatchObject({ shareBirthday: true })
     expect(details?.privateCity ?? null).not.toBe('Kraków')
@@ -97,7 +99,7 @@ describe('proposed changes', () => {
     await decided.raise('approved', decided.refs[0]!)
     await settle()
     const [after] = await hr.collection('personalDetails').list({ where: { employee: mine.employee }, limit: 1 })
-    expect(after).toMatchObject({ privateCity: 'Kraków', disabilityDegree: 50 })
+    expect(after).toMatchObject({ privateCity: 'Kraków', nationality: 'IN', disabilityDegree: 50 })
     await settings({ selfDetails: null })
   })
 

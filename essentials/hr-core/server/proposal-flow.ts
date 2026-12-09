@@ -2,6 +2,7 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { sameDayRefusal } from '../shared/hr'
+import { countryName } from '../shared/country-names'
 import { APPROVAL_KINDS, HEALTH_FIELDS, IDENTIFIER_FIELDS, type ProposalReason } from '../shared/proposals'
 import { LABELS, PAY_PER, PAY_REASON_TEXT, TITLES, VALUES, fill, proposalLanguage, type ProposalLanguage } from '../shared/proposal-text'
 import { changePercent } from '../shared/pay'
@@ -21,6 +22,8 @@ const MAX_OBSERVERS = 50
 
 const DATE_KEYS = new Set(['validFrom', 'until', 'dateOfBirth', 'workPermitValidUntil', 'disabilityValidUntil', 'disabilitySince'])
 const PEOPLE_KEYS = new Set(['manager', 'dottedLineManager'])
+/** Countries are named in the approver's language, never shown as their code (OPEN-229). */
+const COUNTRY_KEYS = new Set(['nationality', 'birthCountry', 'privateCountry', 'country'])
 /** Inputs that only carry how a change is applied, never something an approver decides on. */
 const HIDDEN_KEYS = new Set(['template', 'rotation', 'keepsSplit', 'split'])
 
@@ -35,6 +38,7 @@ async function valueText(ctx: Ctx, key: string, value: unknown, lang: ProposalLa
   if (typeof value === 'number') return new Intl.NumberFormat(lang).format(value)
   const text = String(value)
   if (DATE_KEYS.has(key)) return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${text}T00:00:00Z`))
+  if (COUNTRY_KEYS.has(key)) return countryName(text, lang)
   if (PEOPLE_KEYS.has(key)) {
     const p = await ctx.db.collection('employees').get(text)
     return p ? nameOf(p) : text

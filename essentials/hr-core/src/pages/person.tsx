@@ -30,6 +30,7 @@ import {
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { asksLeaveSeniority, showsStatutoryLeave } from '../../shared/countries'
+import { countryName, countryOptions } from '../../shared/country-names'
 import { CONTRACT_KINDS, contractKindOf, EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType, PL_EXIT_BASIS, PL_EXIT_MODES, PL_MODE_OF_EXIT, type PlExitMode } from '../../shared/exits'
 import { plNoticeGiven } from '../../shared/statement'
 import { nationalIdTypesFor, type NationalIdType } from '../../shared/national-ids'
@@ -40,6 +41,7 @@ import { NACHWG_SINCE, owedHeading } from '../../shared/term-changes'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
 import { AccessEndBanner } from '../components/access-end'
+import { DayProperty } from '../components/day-property'
 import { PhoneAccess } from '../components/activation-code'
 import { TurnIntoEmployee } from '../components/turn-into-employee'
 import { Reminders } from '../components/reminders'
@@ -47,7 +49,7 @@ import { GivenOutsideDialog, StatementDialog, type OutsideTarget } from '../comp
 import { PersonDocuments } from './documents'
 import { PayChangeFields, PersonPay, payDraftOf, payDraftReady, payInputOf, useEditablePay, type PayDraft } from './pay'
 import { ProposalHistory, Proposals, useProposals } from '../components/proposals'
-import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, dayRow, formatDate, formatHours, formatPercent, useChoices, useEmploymentDay, usePeopleDays, usePersonDay, type EmploymentView, type Overview } from '../hr'
+import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, formatDate, formatHours, formatPercent, useChoices, useEmploymentDay, usePeopleDays, usePersonDay, type EmploymentView, type Overview } from '../hr'
 import { pluralKey, useT, type T } from '../i18n'
 
 /** HR Core's own tabs, or another app's view (`ext:…`). */
@@ -175,7 +177,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
   )
 }
 
-function OverviewView({ data, current, onExit }: { data: Overview; current: EmploymentView | null; onExit: () => void }) {
+export function OverviewView({ data, current, onExit }: { data: Overview; current: EmploymentView | null; onExit: () => void }) {
   const personToday = usePersonDay(data.person.id)
   const { t, locale, lang } = useT()
   const update = useAction(app, 'updatePerson')
@@ -420,7 +422,7 @@ function EmploymentsView({ data, onNew }: { data: Overview; onNew: () => void })
 }
 
 /** An employment's own fields: personnel number, relationship and dates, editable by HR while it runs. */
-function EmploymentFields({ employment: e, hr, withState = false }: { employment: EmploymentView; hr: boolean; withState?: boolean }) {
+export function EmploymentFields({ employment: e, hr, withState = false }: { employment: EmploymentView; hr: boolean; withState?: boolean }) {
   const { t, locale } = useT()
   const update = useAction(app, 'updateEmployment')
   // HR of another legal entity reads this employment only as the person's manager or as the person themself.
@@ -431,12 +433,7 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
   const leaveSeniority = asksLeaveSeniority(e.legalEntityCountry) && !masked.has('leaveSeniorityFrom')
   const shown = (field: 'exitType' | 'noticeReceivedOn' | 'exitReason' | 'regretted' | 'exitMode' | 'exitLegalBasis') => Boolean(e.exitDate) && !masked.has(field) && e[field] !== null && e[field] !== undefined
   const date = (label: string, field: 'startDate' | 'seniorityDate' | 'leaveSeniorityFrom' | 'probationEndDate' | 'contractEndDate', required = false) => (
-    <Property
-      label={label}
-      {...dayRow(e[field], locale, Boolean(editable))}
-      readOnly={!editable}
-      onChange={editable ? (v) => (typeof v === 'string' && (v || !required) ? save(field)(v) : undefined) : undefined}
-    />
+    <DayProperty label={label} value={e[field]} editable={Boolean(editable)} required={required} onSave={(v) => save(field)(v ?? '')} />
   )
   return (
     <Stack gap="sm">
@@ -862,7 +859,7 @@ function WorkingTimeDialog({ open, employment, onClose, propose = false }: { ope
 
 type Planned = { date: string; hours: number; scheduled: number; reason: PlannedReason; holiday?: string; companyDay?: string }
 
-function TimeView({ data, onChange }: { data: Overview; onChange: () => void }) {
+export function TimeView({ data, onChange }: { data: Overview; onChange: () => void }) {
   const personToday = usePersonDay(data.person.id)
   const { t, locale, lang } = useT()
   const remove = useAction(app, 'removeWorkingTime')
@@ -950,7 +947,7 @@ function historyValue(field: string, value: unknown, t: T, locale: string): stri
   return undefined
 }
 
-function HistoryView({ data, current }: { data: Overview; current: EmploymentView | null }) {
+export function HistoryView({ data, current }: { data: Overview; current: EmploymentView | null }) {
   const { t, locale } = useT()
   const labels = { fields: Object.fromEntries(HISTORY_FIELDS.map((f) => [f, t(f === 'hiddenInOrgChart' ? 'hiddenInChart' : f)])) }
   const formatValue = (field: string, value: unknown) => historyValue(field, value, t, locale)
@@ -997,7 +994,7 @@ type DetailKey =
   | 'disabilityValidUntil'
   | 'disabilitySince'
 
-function DetailsView({ data }: { data: Overview }) {
+export function DetailsView({ data }: { data: Overview }) {
   const personToday = usePersonDay(data.person.id)
   const { t, locale } = useT()
   const save = useAction(app, 'savePersonalDetails')
@@ -1009,15 +1006,21 @@ function DetailsView({ data }: { data: Overview }) {
   const added = useCustomFields(app, 'personalDetails').fields
   const { lang } = useT()
   const run = (patch: Record<string, unknown>) => void attemptChange(() => save.run({ employee: data.person.id, ...patch, ...(data.self ? { language: lang } : {}) }), t('proposal_sent'))
-  const field = (label: string, key: DetailKey, type?: 'date') => (
-    <Property
-      label={label}
-      {...(masked.has(key) ? { value: '' } : type ? dayRow(d?.[key] as string | undefined, locale, editable) : { value: (d?.[key] as string | undefined) ?? '' })}
-      placeholder={masked.has(key) ? t('hidden') : undefined}
-      readOnly={!editable || masked.has(key)}
-      onChange={editable ? (v) => run({ [key]: typeof v === 'string' ? v.trim() || null : null }) : undefined}
-    />
-  )
+  const field = (label: string, key: DetailKey, type?: 'date' | 'country') => {
+    const value = masked.has(key) ? '' : ((d?.[key] as string | undefined) ?? '')
+    const open = editable && !masked.has(key)
+    const placeholder = masked.has(key) ? t('hidden') : undefined
+    const change = (v: string | string[] | null) => run({ [key]: typeof v === 'string' ? v.trim() || null : null })
+    if (type === 'date') return <DayProperty label={label} value={value} editable={open} placeholder={placeholder} onSave={change} />
+    // A country shows by its name in the reader's language, never as its code (IN → Indien, Indie).
+    if (type === 'country')
+      return open ? (
+        <Property label={label} type="select" value={value} options={countryOptions(locale, value || null)} onChange={change} />
+      ) : (
+        <Property label={label} value={countryName(value, locale)} placeholder={placeholder} readOnly />
+      )
+    return <Property label={label} value={value} placeholder={placeholder} readOnly={!open} onChange={editable ? change : undefined} />
+  }
   const today = personToday
   // The identifier follows the countries of the person's legal entities; one that has none shows nothing (a German entity never sees PESEL).
   const offered = nationalIdTypesFor(data.employments.map((e) => e.legalEntityCountry))
@@ -1033,7 +1036,7 @@ function DetailsView({ data }: { data: Overview }) {
           {field(t('namePrefix'), 'namePrefix')}
           {field(t('nameSuffix'), 'nameSuffix')}
           {field(t('birthPlace'), 'birthPlace')}
-          {field(t('birthCountry'), 'birthCountry')}
+          {field(t('birthCountry'), 'birthCountry', 'country')}
           <Property
             label={t('gender')}
             type="select"
@@ -1043,7 +1046,7 @@ function DetailsView({ data }: { data: Overview }) {
             readOnly={!editable || masked.has('gender')}
             onChange={editable ? (v) => run({ gender: typeof v === 'string' && v ? v : null }) : undefined}
           />
-          {field(t('nationality'), 'nationality')}
+          {field(t('nationality'), 'nationality', 'country')}
           {idType ? (
             <Property
               label={t(`nationalId_${idType}`)}
@@ -1082,7 +1085,7 @@ function DetailsView({ data }: { data: Overview }) {
           {field(t('street'), 'privateAddress')}
           {field(t('postalCode'), 'privatePostalCode')}
           {field(t('city'), 'privateCity')}
-          {field(t('country'), 'privateCountry')}
+          {field(t('country'), 'privateCountry', 'country')}
         </Properties>
       </Section>
       <Section title={t('workPermit')} description={t('workPermitHint')}>
@@ -1132,7 +1135,7 @@ function DetailsView({ data }: { data: Overview }) {
                 key={c.id}
                 icon={c.applied ? 'history' : 'clock'}
                 title={`${t(`change_${c.kind}`)} · ${t('fromDate', { date: formatDate(c.validFrom, locale) })}`}
-                subtitle={c.kind === 'name' ? [c.firstName, c.lastName].filter(Boolean).join(' ') : [c.street, [c.postalCode, c.city].filter(Boolean).join(' '), c.country].filter(Boolean).join(', ') || t('hidden')}
+                subtitle={c.kind === 'name' ? [c.firstName, c.lastName].filter(Boolean).join(' ') : [c.street, [c.postalCode, c.city].filter(Boolean).join(' '), countryName(c.country, locale)].filter(Boolean).join(', ') || t('hidden')}
                 meta={c.applied ? undefined : t('planned')}
                 menu={!c.applied && c.validFrom > today && (data.hr || (data.self && c.kind === 'address')) ? [{ id: 'remove', label: t('cancelChange'), icon: 'trash', tone: 'danger' }] : undefined}
                 onMenuSelect={() => void attempt(() => remove.run({ change: c.id }))}
@@ -1141,19 +1144,19 @@ function DetailsView({ data }: { data: Overview }) {
           </List>
         </Section>
       ) : null}
-      <AddressDialog open={moving} employee={data.person.id} onClose={() => setMoving(false)} />
+      <AddressDialog open={moving} employee={data.person.id} country={d?.privateCountry ?? data.employments.find((e) => e.id === data.current)?.legalEntityCountry ?? ''} onClose={() => setMoving(false)} />
     </Stack>
   )
 }
 
-function AddressDialog({ open, employee, onClose }: { open: boolean; employee: string; onClose: () => void }) {
+function AddressDialog({ open, employee, country, onClose }: { open: boolean; employee: string; country: string; onClose: () => void }) {
   const today = usePersonDay(employee)
-  const { t, lang } = useT()
+  const { t, lang, locale } = useT()
   const save = useAction(app, 'savePersonalDetails')
-  const empty = { validFrom: '', street: '', postalCode: '', city: '', country: 'DE' }
+  const empty = { validFrom: '', street: '', postalCode: '', city: '', country: '' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
-    if (open) setForm({ ...empty, validFrom: today })
+    if (open) setForm({ ...empty, validFrom: today, country })
   }, [open])
   const set = (k: keyof typeof empty) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
   async function submit() {
@@ -1194,7 +1197,7 @@ function AddressDialog({ open, employee, onClose }: { open: boolean; employee: s
           <TextField label={t('street')} value={form.street} onChange={set('street')} autoFocus />
           <TextField label={t('postalCode')} value={form.postalCode} onChange={set('postalCode')} />
           <TextField label={t('city')} value={form.city} onChange={set('city')} />
-          <TextField label={t('country')} value={form.country} onChange={set('country')} />
+          <Select label={t('country')} value={form.country} options={countryOptions(locale, form.country || null)} onChange={set('country')} />
         </Stack>
       </Form>
     </Dialog>
