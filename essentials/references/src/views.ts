@@ -1,5 +1,7 @@
 import type { FileRef } from '@openbase/app-sdk'
-import type { Category } from '../shared/references'
+import type { Assessment } from '../server/compose'
+
+export type { Assessment, Planned } from '../server/compose'
 
 export type ReferenceView = {
   id: string
@@ -19,8 +21,11 @@ export type ReferenceView = {
   signerTitle: string | null
   leads: boolean
   duties: string | null
+  achievements: string | null
+  leavingWished: boolean
+  choices: Record<string, string[]>
   values: Record<string, string | null>
-  assessment: { grades: Partial<Record<Category, number | null>>; notes: Partial<Record<Category, string>> } | null
+  assessment: Assessment | null
   draft: string | null
   reviewed: boolean
   basedOn: string | null

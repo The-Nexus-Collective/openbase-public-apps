@@ -1,43 +1,71 @@
 import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page, PersonSelect, Properties, Property, Section, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Grid, Page, PersonSelect, Properties, Property, Section, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
-import { CATEGORIES, DELIVERY, GRADES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category } from '../../shared/references'
+import { DELIVERY, GRADED, GRADES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category } from '../../shared/references'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 import { STATE_TONE, type ReferenceView } from '../views'
+import { SectionsBuilder } from './sections'
 
-/** The manager's grades and notes (O24): a grade below satisfactory asks for its reason (Z2). */
-function Assessment({ r }: { r: ReferenceView }) {
+/**
+ * The manager's input (O24, OPEN-268): grades with a note per category for a qualified reference, a grade below
+ * satisfactory with its reason (Z2), the tasks and responsibilities, achievements and projects, and a free comment.
+ * HR sees it next to the draft and takes from it. Never shown to the person.
+ */
+function ManagerInput({ r, hr }: { r: ReferenceView; hr: boolean }) {
   const { t } = useT()
   const save = useAction(app, 'saveAssessment')
-  const [grades, setGrades] = useState<Partial<Record<Category, number | null>>>(r.assessment?.grades ?? {})
-  const [notes, setNotes] = useState<Partial<Record<Category, string>>>(r.assessment?.notes ?? {})
-  const shown = CATEGORIES.filter((c) => c !== 'leadership' || r.leads)
+  const a = r.assessment
+  const [grades, setGrades] = useState<Partial<Record<Category, number | null>>>(a?.grades ?? {})
+  const [notes, setNotes] = useState<Partial<Record<Category, string>>>(a?.notes ?? {})
+  const [tasks, setTasks] = useState(a?.tasks ?? '')
+  const [achievements, setAchievements] = useState(a?.achievements ?? '')
+  const [comment, setComment] = useState(a?.comment ?? '')
+  const shown = GRADED.filter((c) => c !== 'leadership' || r.leads)
   const below = (c: Category) => (grades[c] ?? 0) > SATISFACTORY && !notes[c]?.trim()
   return (
-    <Section title={t('assessment')} description={t('assessmentHint')} actions={<Help terms={['grades']} />}>
+    <Section title={t('managerInput')} description={hr ? t('managerInputHintHr') : t('managerInputHint')} actions={<Help terms={['managerInput', 'grades']} />}>
       <Stack gap="sm">
-        <Table
-          columns={[
-            { key: 'category', label: t('category') },
-            { key: 'grade', label: t('grade'), width: 'md', editor: { type: 'select', options: [{ value: '', label: t('noGrade') }, ...GRADES.map((g) => ({ value: String(g), label: t(`grade_${g}` as Key) }))] } },
-            { key: 'note', label: t('note'), editor: { type: 'text' } },
-          ]}
-          rows={shown.map((c) => ({ id: c, category: below(c) ? `${t(`category_${c}` as Key)} · ${t('reasonNeeded')}` : t(`category_${c}` as Key), grade: grades[c] ? String(grades[c]) : '', note: notes[c] ?? '' }))}
-          onCellChange={({ rowId, key, value }) => {
-            const c = rowId as Category
-            if (key === 'grade') setGrades({ ...grades, [c]: typeof value === 'string' && value ? Number(value) : null })
-            if (key === 'note') setNotes({ ...notes, [c]: typeof value === 'string' ? value : '' })
-          }}
-        />
+        {r.type === 'qualified' && (
+          <Table
+            columns={[
+              { key: 'category', label: t('category') },
+              { key: 'grade', label: t('grade'), width: 'md', editor: { type: 'select', options: [{ value: '', label: t('noGrade') }, ...GRADES.map((g) => ({ value: String(g), label: t(`grade_${g}` as Key) }))] } },
+              { key: 'note', label: t('note'), editor: { type: 'text' } },
+            ]}
+            rows={shown.map((c) => ({ id: c, category: below(c) ? `${t(`category_${c}` as Key)} · ${t('reasonNeeded')}` : t(`category_${c}` as Key), grade: grades[c] ? String(grades[c]) : '', note: notes[c] ?? '' }))}
+            onCellChange={({ rowId, key, value }) => {
+              const c = rowId as Category
+              if (key === 'grade') setGrades({ ...grades, [c]: typeof value === 'string' && value ? Number(value) : null })
+              if (key === 'note') setNotes({ ...notes, [c]: typeof value === 'string' ? value : '' })
+            }}
+          />
+        )}
+        <TextField label={t('managerTasks')} description={t('managerTasksHint')} multiline value={tasks} onChange={setTasks} />
+        {r.type === 'qualified' && <TextField label={t('managerAchievements')} description={t('managerAchievementsHint')} multiline value={achievements} onChange={setAchievements} />}
+        <TextField label={t('managerComment')} description={t('managerCommentHint')} multiline value={comment} onChange={setComment} />
         <Stack direction="horizontal" gap="sm">
-          <Button variant="secondary" onPress={() => void attempt(t, () => save.run({ id: r.id, grades, notes }))}>{t('save')}</Button>
+          <Button variant="secondary" icon="save" loading={save.loading} onPress={() => void attempt(t, () => save.run({ id: r.id, grades, notes, tasks, achievements, comment }))}>
+            {t('save')}
+          </Button>
         </Stack>
       </Stack>
     </Section>
+  )
+}
+
+/** A one-line field that saves when it loses focus, not on every letter. */
+function SavedField({ label, description, value, onSave }: { label: string; description?: string; value: string; onSave: (v: string) => void }) {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  return (
+    <Stack direction="horizontal" gap="xs" align="end">
+      <TextField label={label} description={description} value={text} onChange={setText} />
+      {text !== value && <Button variant="secondary" size="sm" icon="save" label={label} onPress={() => onSave(text)} />}
+    </Stack>
   )
 }
 
@@ -59,7 +87,7 @@ function Setup({ r }: { r: ReferenceView }) {
         <PersonSelect app={app} label={t('manager')} value={r.manager} onChange={(manager) => run({ manager: manager || null })} />
         <Stack direction="horizontal" gap="sm" align="end" wrap>
           <PersonSelect app={app} label={t('signer')} value={r.signer} onChange={(signer) => run({ signer: signer || null })} />
-          <TextField label={t('signerTitle')} value={r.signerTitle ?? ''} onChange={(signerTitle) => run({ signerTitle })} />
+          <SavedField label={t('signerTitle')} value={r.signerTitle ?? ''} onSave={(signerTitle) => run({ signerTitle })} />
           <TextField label={t('due')} type="date" value={r.due ?? ''} onChange={(due) => run({ due: due || null })} />
         </Stack>
         {choices.length > 0 && (
@@ -72,9 +100,8 @@ function Setup({ r }: { r: ReferenceView }) {
             ))}
           </Stack>
         )}
-        {r.kind === 'interim' && <TextField label={t('why')} value={r.why ?? ''} onChange={(why) => run({ why })} />}
+        {r.kind === 'interim' && <SavedField label={t('why')} description={t('whyHint')} value={r.why ?? ''} onSave={(why) => run({ why })} />}
         <Checkbox label={t('leads')} checked={r.leads} onChange={(leads) => run({ leads })} />
-        <TextField label={r.template === 'trainee' ? t('trainingDuties') : t('duties')} multiline value={r.duties ?? ''} onChange={(duties) => run({ duties })} />
       </Stack>
     </Section>
   )
@@ -101,6 +128,22 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
   if (!r) return <Page title={t('reference')} icon="document">{!res.loading && <EmptyState icon="lock" title={t('notFound')} />}</Page>
   const drafting = r.state === 'requested' || r.state === 'drafting'
   const drafter = r.draft !== null || r.assessment !== null || drafting
+  const draftSection = (
+    <Section title={t('draft')} description={t('draftHint')} actions={<Help terms={['tone']} />}>
+      <Stack gap="sm">
+        {hints && hints.missing.length > 0 && <Banner tone="warning">{t('missingGrades', { n: hints.missing.map((c) => t(`category_${c}` as Key)).join(', ') })}</Banner>}
+        {hints && hints.changes.length > 0 && <Banner tone="info">{t('changedSinceInterim', { n: hints.changes.map((c) => t(`category_${c}` as Key)).join(', ') })}</Banner>}
+        {r.draft && !r.reviewed && <Banner tone="warning">{t('notReviewed')}</Banner>}
+        {!text && <Text tone="muted">{t('draftEmpty')}</Text>}
+        <TextField label={t('text')} multiline value={text} onChange={setText} />
+        <Stack direction="horizontal" gap="sm" wrap>
+          <Button variant="secondary" icon="refresh" loading={draft.loading} onPress={() => void attempt(t, async () => { const out = await draft.run({ id: r.id }); if (out) { setText(out.text); setHints(out) } })}>{t('draftFromModules')}</Button>
+          {text !== (r.draft ?? '') && <Button variant="secondary" icon="save" onPress={() => void attempt(t, () => saveDraft.run({ id: r.id, text }))}>{t('save')}</Button>}
+          {hr && r.state === 'drafting' && <Button variant="primary" icon="check" disabled={text !== (r.draft ?? '') || !text.trim()} onPress={() => void attempt(t, () => finalize.run({ id: r.id }))}>{t('finalize')}</Button>}
+        </Stack>
+      </Stack>
+    </Section>
+  )
   return (
     <Page title={r.name} subtitle={t(`kind_${r.kind}` as Key)} icon="document">
       <Stack gap="md">
@@ -119,21 +162,22 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
         </Properties>
         {r.state === 'cancelled' && r.reason && <Banner tone="info" title={t('state_cancelled')}>{r.reason}</Banner>}
         {hr && drafting && <Setup r={r} />}
-        {drafting && drafter && r.type === 'qualified' && <Assessment r={r} />}
-        {drafting && drafter && (
-          <Section title={t('draft')} description={t('draftHint')} actions={<Help terms={['tone']} />}>
-            <Stack gap="sm">
-              {hints && hints.missing.length > 0 && <Banner tone="warning">{t('missingGrades', { n: hints.missing.map((c) => t(`category_${c}` as Key)).join(', ') })}</Banner>}
-              {hints && hints.changes.length > 0 && <Banner tone="info">{t('changedSinceInterim', { n: hints.changes.map((c) => t(`category_${c}` as Key)).join(', ') })}</Banner>}
-              {r.draft && !r.reviewed && <Banner tone="warning">{t('notReviewed')}</Banner>}
-              <TextField label={t('text')} multiline value={text} onChange={setText} />
-              <Stack direction="horizontal" gap="sm" wrap>
-                <Button variant="secondary" onPress={() => void attempt(t, async () => { const out = await draft.run({ id: r.id }); if (out) { setText(out.text); setHints(out) } })}>{t('draftFromModules')}</Button>
-                {text !== (r.draft ?? '') && <Button variant="secondary" onPress={() => void attempt(t, () => saveDraft.run({ id: r.id, text }))}>{t('save')}</Button>}
-                {hr && r.state === 'drafting' && <Button variant="primary" disabled={text !== (r.draft ?? '')} onPress={() => void attempt(t, () => finalize.run({ id: r.id }))}>{t('finalize')}</Button>}
-              </Stack>
+        {drafting && drafter && hr && (
+          <Grid columns={2} gap="md">
+            <Stack gap="md">
+              <Section title={t('buildTitle')} description={t('buildHint')} actions={<Help terms={['sections', 'modules']} />}>
+                <SectionsBuilder r={r} />
+              </Section>
+              {draftSection}
             </Stack>
-          </Section>
+            <ManagerInput r={r} hr />
+          </Grid>
+        )}
+        {drafting && drafter && !hr && (
+          <Stack gap="md">
+            <ManagerInput r={r} hr={false} />
+            {draftSection}
+          </Stack>
         )}
         {r.finalText && (
           <Section title={t('finalText')}>

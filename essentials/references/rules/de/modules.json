@@ -1,8 +1,8 @@
 {
   "country": "DE",
-  "version": "2026-12-05",
+  "version": "2026-12-09",
   "reviewed": null,
-  "source": "Drafted for OPEN-204 from the BAG case law on references (Z1–Z8 of docs/designs/hr-bundle/onboarding/checklist.md §18.2); benevolent and true, no coded wording (§ 109 (2) GewO). Not reviewed by a lawyer yet (CP1).",
+  "source": "Drafted for OPEN-204 and OPEN-268 from the BAG case law on references (Z1–Z8 of docs/designs/hr-bundle/onboarding/checklist.md §18.2); benevolent and true, no coded wording (§ 109 (2) GewO). Not reviewed by a lawyer yet (CP1).",
   "modules": [
     {
       "category": "expertise",
@@ -303,189 +303,743 @@
       "grade": 5,
       "language": "en",
       "text": "{{name}} did not succeed in leading the team in every respect."
-    },
-    {
-      "category": "closing",
-      "grade": 1,
-      "language": "de",
-      "text": "Wir bedauern das Ausscheiden von {{name}} sehr, danken für die stets hervorragende Zusammenarbeit und wünschen für die Zukunft beruflich wie privat alles Gute und weiterhin viel Erfolg."
-    },
-    {
-      "category": "closing",
-      "grade": 1,
-      "language": "en",
-      "text": "We very much regret the departure of {{name}}, are grateful for the always excellent cooperation and wish {{name}} all the best and continued success, professionally and personally."
-    },
-    {
-      "category": "closing",
-      "grade": 2,
-      "language": "de",
-      "text": "Wir bedauern das Ausscheiden von {{name}}, danken für die gute Zusammenarbeit und wünschen für die Zukunft alles Gute und viel Erfolg."
-    },
-    {
-      "category": "closing",
-      "grade": 2,
-      "language": "en",
-      "text": "We regret the departure of {{name}}, are grateful for the good cooperation and wish {{name}} all the best and every success."
-    },
-    {
-      "category": "closing",
-      "grade": 3,
-      "language": "de",
-      "text": "Wir danken {{name}} für die Zusammenarbeit und wünschen für die Zukunft alles Gute und viel Erfolg."
-    },
-    {
-      "category": "closing",
-      "grade": 3,
-      "language": "en",
-      "text": "We thank {{name}} for the cooperation and wish {{name}} all the best and every success."
-    },
-    {
-      "category": "closing",
-      "grade": 4,
-      "language": "de",
-      "text": "Wir danken {{name}} für die Mitarbeit und wünschen für die Zukunft alles Gute."
-    },
-    {
-      "category": "closing",
-      "grade": 4,
-      "language": "en",
-      "text": "We thank {{name}} for the work and wish {{name}} all the best for the future."
-    },
-    {
-      "category": "closing",
-      "grade": 5,
-      "language": "de",
-      "text": "Wir wünschen {{name}} für die Zukunft alles Gute."
-    },
-    {
-      "category": "closing",
-      "grade": 5,
-      "language": "en",
-      "text": "We wish {{name}} all the best for the future."
     }
   ],
+  "choices": [
+    {
+      "section": "opening",
+      "id": "employedFinal",
+      "language": "de",
+      "text": "{{name}} war vom {{start}} bis zum {{end}} bei {{legalEntity}} als {{jobTitle}} beschäftigt.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "employee"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "employedFinal",
+      "language": "en",
+      "text": "{{name}} was employed by {{legalEntity}} as {{jobTitle}} from {{start}} to {{end}}.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "employee"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "employedInterim",
+      "language": "de",
+      "text": "{{name}} ist seit dem {{start}} bei {{legalEntity}} als {{jobTitle}} beschäftigt.",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "employee"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "employedInterim",
+      "language": "en",
+      "text": "{{name}} has been employed by {{legalEntity}} as {{jobTitle}} since {{start}}.",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "employee"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "traineeFinal",
+      "language": "de",
+      "text": "{{name}} wurde vom {{start}} bis zum {{end}} bei {{legalEntity}} zum Beruf {{jobTitle}} ausgebildet.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "trainee"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "traineeFinal",
+      "language": "en",
+      "text": "{{name}} was trained by {{legalEntity}} as {{jobTitle}} from {{start}} to {{end}}.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "trainee"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "traineeInterim",
+      "language": "de",
+      "text": "{{name}} wird seit dem {{start}} bei {{legalEntity}} zum Beruf {{jobTitle}} ausgebildet.",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "trainee"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "traineeInterim",
+      "language": "en",
+      "text": "{{name}} has been trained by {{legalEntity}} as {{jobTitle}} since {{start}}.",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "trainee"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "internFinal",
+      "language": "de",
+      "text": "{{name}} absolvierte vom {{start}} bis zum {{end}} ein Praktikum bei {{legalEntity}} im Bereich {{jobTitle}}.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "internship"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "internFinal",
+      "language": "en",
+      "text": "{{name}} completed an internship with {{legalEntity}} in {{jobTitle}} from {{start}} to {{end}}.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "internship"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "internInterim",
+      "language": "de",
+      "text": "{{name}} absolviert seit dem {{start}} ein Praktikum bei {{legalEntity}} im Bereich {{jobTitle}}.",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "internship"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "internInterim",
+      "language": "en",
+      "text": "{{name}} has been an intern with {{legalEntity}} in {{jobTitle}} since {{start}}.",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "internship"
+      ],
+      "default": true
+    },
+    {
+      "section": "opening",
+      "id": "confirmFinal",
+      "language": "de",
+      "text": "Wir bestätigen gerne, dass {{name}} vom {{start}} bis zum {{end}} bei {{legalEntity}} als {{jobTitle}} tätig war.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "employee"
+      ]
+    },
+    {
+      "section": "opening",
+      "id": "confirmFinal",
+      "language": "en",
+      "text": "We are pleased to confirm that {{name}} worked for {{legalEntity}} as {{jobTitle}} from {{start}} to {{end}}.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "employee"
+      ]
+    },
+    {
+      "section": "opening",
+      "id": "confirmInterim",
+      "language": "de",
+      "text": "Wir bestätigen gerne, dass {{name}} seit dem {{start}} bei {{legalEntity}} als {{jobTitle}} tätig ist.",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "employee"
+      ]
+    },
+    {
+      "section": "opening",
+      "id": "confirmInterim",
+      "language": "en",
+      "text": "We are pleased to confirm that {{name}} has been working for {{legalEntity}} as {{jobTitle}} since {{start}}.",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "employee"
+      ]
+    },
+    {
+      "section": "tasks",
+      "id": "tasksFinal",
+      "language": "de",
+      "text": "Zu den Aufgaben gehörten:",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "employee",
+        "internship"
+      ],
+      "default": true
+    },
+    {
+      "section": "tasks",
+      "id": "tasksFinal",
+      "language": "en",
+      "text": "The tasks included:",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "employee",
+        "internship"
+      ],
+      "default": true
+    },
+    {
+      "section": "tasks",
+      "id": "tasksInterim",
+      "language": "de",
+      "text": "Zu den Aufgaben gehören:",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "employee",
+        "internship"
+      ],
+      "default": true
+    },
+    {
+      "section": "tasks",
+      "id": "tasksInterim",
+      "language": "en",
+      "text": "The tasks include:",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "employee",
+        "internship"
+      ],
+      "default": true
+    },
+    {
+      "section": "tasks",
+      "id": "trainingAim",
+      "language": "de",
+      "text": "Ziel, Inhalt und erworbene Fertigkeiten der Ausbildung:",
+      "templates": [
+        "trainee"
+      ],
+      "default": true
+    },
+    {
+      "section": "tasks",
+      "id": "trainingAim",
+      "language": "en",
+      "text": "Aim and content of the training and the skills acquired:",
+      "templates": [
+        "trainee"
+      ],
+      "default": true
+    },
+    {
+      "section": "tasks",
+      "id": "responsibilityFinal",
+      "language": "de",
+      "text": "Der Verantwortungsbereich umfasste insbesondere:",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "employee"
+      ]
+    },
+    {
+      "section": "tasks",
+      "id": "responsibilityFinal",
+      "language": "en",
+      "text": "The area of responsibility included in particular:",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "employee"
+      ]
+    },
+    {
+      "section": "tasks",
+      "id": "responsibilityInterim",
+      "language": "de",
+      "text": "Der Verantwortungsbereich umfasst insbesondere:",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "employee"
+      ]
+    },
+    {
+      "section": "tasks",
+      "id": "responsibilityInterim",
+      "language": "en",
+      "text": "The area of responsibility includes in particular:",
+      "kinds": [
+        "interim"
+      ],
+      "templates": [
+        "employee"
+      ]
+    },
+    {
+      "section": "achievements",
+      "id": "highlight",
+      "language": "de",
+      "text": "Besonders hervorzuheben sind folgende Leistungen und Projekte:",
+      "default": true
+    },
+    {
+      "section": "achievements",
+      "id": "highlight",
+      "language": "en",
+      "text": "Particularly noteworthy are the following achievements and projects:",
+      "default": true
+    },
+    {
+      "section": "achievements",
+      "id": "contributed",
+      "language": "de",
+      "text": "{{name}} trug insbesondere zu folgenden Erfolgen bei:"
+    },
+    {
+      "section": "achievements",
+      "id": "contributed",
+      "language": "en",
+      "text": "{{name}} contributed in particular to the following successes:"
+    },
+    {
+      "section": "reason",
+      "id": "ownWish",
+      "language": "de",
+      "text": "{{name}} scheidet auf eigenen Wunsch aus.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "ownWish",
+      "language": "en",
+      "text": "{{name}} is leaving at their own request.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "mutual",
+      "language": "de",
+      "text": "Das Arbeitsverhältnis endet im gegenseitigen Einvernehmen.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "mutual",
+      "language": "en",
+      "text": "The employment ends by mutual agreement.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "fixedTerm",
+      "language": "de",
+      "text": "Das Arbeitsverhältnis endet mit Ablauf der vereinbarten Befristung.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "fixedTerm",
+      "language": "en",
+      "text": "The employment ends when the agreed fixed term expires.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "operational",
+      "language": "de",
+      "text": "Das Arbeitsverhältnis endet aus betriebsbedingten Gründen.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "operational",
+      "language": "en",
+      "text": "The employment ends for operational reasons.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "trainingPassed",
+      "language": "de",
+      "text": "Die Ausbildung endet mit der bestandenen Abschlussprüfung.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "trainee"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "trainingPassed",
+      "language": "en",
+      "text": "The training ends with the final examination passed.",
+      "kinds": [
+        "final"
+      ],
+      "templates": [
+        "trainee"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "occasion",
+      "language": "de",
+      "text": "Dieses Zwischenzeugnis wird aus folgendem Anlass ausgestellt: {{why}}.",
+      "kinds": [
+        "interim"
+      ],
+      "default": true
+    },
+    {
+      "section": "reason",
+      "id": "occasion",
+      "language": "en",
+      "text": "This interim reference is issued for the following reason: {{why}}.",
+      "kinds": [
+        "interim"
+      ],
+      "default": true
+    },
+    {
+      "section": "reason",
+      "id": "ownRequest",
+      "language": "de",
+      "text": "Dieses Zwischenzeugnis wird auf Wunsch von {{name}} ausgestellt.",
+      "kinds": [
+        "interim"
+      ]
+    },
+    {
+      "section": "reason",
+      "id": "ownRequest",
+      "language": "en",
+      "text": "This interim reference is issued at the request of {{name}}.",
+      "kinds": [
+        "interim"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "warmest",
+      "language": "de",
+      "text": "Wir bedauern das Ausscheiden von {{name}} sehr, danken für die stets hervorragende Zusammenarbeit und wünschen für die Zukunft beruflich wie privat alles Gute und weiterhin viel Erfolg.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "warmest",
+      "language": "en",
+      "text": "We very much regret the departure of {{name}}, are grateful for the always excellent cooperation and wish {{name}} all the best and continued success, professionally and personally.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "warm",
+      "language": "de",
+      "text": "Wir bedauern das Ausscheiden von {{name}}, danken für die gute Zusammenarbeit und wünschen für die Zukunft alles Gute und viel Erfolg.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "warm",
+      "language": "en",
+      "text": "We regret the departure of {{name}}, are grateful for the good cooperation and wish {{name}} all the best and every success.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "thanks",
+      "language": "de",
+      "text": "Wir danken {{name}} für die Zusammenarbeit und wünschen für die Zukunft alles Gute und viel Erfolg.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "thanks",
+      "language": "en",
+      "text": "We thank {{name}} for the cooperation and wish {{name}} all the best and every success.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "work",
+      "language": "de",
+      "text": "Wir danken {{name}} für die Mitarbeit und wünschen für die Zukunft alles Gute.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "work",
+      "language": "en",
+      "text": "We thank {{name}} for the work and wish {{name}} all the best for the future.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "wishes",
+      "language": "de",
+      "text": "Wir wünschen {{name}} für die Zukunft alles Gute.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "wishes",
+      "language": "en",
+      "text": "We wish {{name}} all the best for the future.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "regretStrong",
+      "language": "de",
+      "text": "Wir bedauern das Ausscheiden von {{name}} sehr.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "regretStrong",
+      "language": "en",
+      "text": "We very much regret the departure of {{name}}.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "regret",
+      "language": "de",
+      "text": "Wir bedauern das Ausscheiden von {{name}}.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "regret",
+      "language": "en",
+      "text": "We regret the departure of {{name}}.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "thanksExcellent",
+      "language": "de",
+      "text": "Wir danken {{name}} für die stets hervorragende Zusammenarbeit.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "thanksExcellent",
+      "language": "en",
+      "text": "We thank {{name}} for the always excellent cooperation.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "thanksGood",
+      "language": "de",
+      "text": "Wir danken {{name}} für die gute Zusammenarbeit.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "thanksGood",
+      "language": "en",
+      "text": "We thank {{name}} for the good cooperation.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "wishesFull",
+      "language": "de",
+      "text": "Für die Zukunft wünschen wir {{name}} beruflich wie privat alles Gute und weiterhin viel Erfolg.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "wishesFull",
+      "language": "en",
+      "text": "We wish {{name}} all the best and continued success, professionally and personally.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "wishesSuccess",
+      "language": "de",
+      "text": "Für die Zukunft wünschen wir {{name}} alles Gute und viel Erfolg.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "wishesSuccess",
+      "language": "en",
+      "text": "We wish {{name}} all the best and every success for the future.",
+      "kinds": [
+        "final"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "continue",
+      "language": "de",
+      "text": "Wir freuen uns auf die weitere Zusammenarbeit mit {{name}}.",
+      "kinds": [
+        "interim"
+      ],
+      "default": true
+    },
+    {
+      "section": "closing",
+      "id": "continue",
+      "language": "en",
+      "text": "We look forward to continuing to work with {{name}}.",
+      "kinds": [
+        "interim"
+      ],
+      "default": true
+    },
+    {
+      "section": "closing",
+      "id": "thanksSoFar",
+      "language": "de",
+      "text": "Wir danken {{name}} für die bisherige sehr gute Zusammenarbeit.",
+      "kinds": [
+        "interim"
+      ]
+    },
+    {
+      "section": "closing",
+      "id": "thanksSoFar",
+      "language": "en",
+      "text": "We thank {{name}} for the very good cooperation so far.",
+      "kinds": [
+        "interim"
+      ]
+    }
+  ],
+  "simpleClosing": "wishes",
+  "legacyClosing": {
+    "1": "warmest",
+    "2": "warm",
+    "3": "thanks",
+    "4": "work",
+    "5": "wishes"
+  },
   "phrases": [
-    {
-      "key": "introFinal",
-      "language": "de",
-      "text": "{{name}} war vom {{start}} bis zum {{end}} bei {{legalEntity}} als {{jobTitle}} beschäftigt."
-    },
-    {
-      "key": "introInterim",
-      "language": "de",
-      "text": "{{name}} ist seit dem {{start}} bei {{legalEntity}} als {{jobTitle}} beschäftigt."
-    },
-    {
-      "key": "introTraineeFinal",
-      "language": "de",
-      "text": "{{name}} wurde vom {{start}} bis zum {{end}} bei {{legalEntity}} zum Beruf {{jobTitle}} ausgebildet."
-    },
-    {
-      "key": "introTraineeInterim",
-      "language": "de",
-      "text": "{{name}} wird seit dem {{start}} bei {{legalEntity}} zum Beruf {{jobTitle}} ausgebildet."
-    },
-    {
-      "key": "introInternshipFinal",
-      "language": "de",
-      "text": "{{name}} absolvierte vom {{start}} bis zum {{end}} ein Praktikum bei {{legalEntity}} im Bereich {{jobTitle}}."
-    },
-    {
-      "key": "introInternshipInterim",
-      "language": "de",
-      "text": "{{name}} absolviert seit dem {{start}} ein Praktikum bei {{legalEntity}} im Bereich {{jobTitle}}."
-    },
-    {
-      "key": "dutiesFinal",
-      "language": "de",
-      "text": "Zu den Aufgaben gehörten:"
-    },
-    {
-      "key": "dutiesInterim",
-      "language": "de",
-      "text": "Zu den Aufgaben gehören:"
-    },
-    {
-      "key": "trainingAim",
-      "language": "de",
-      "text": "Ziel, Inhalt und erworbene Fertigkeiten der Ausbildung:"
-    },
-    {
-      "key": "interimWhy",
-      "language": "de",
-      "text": "Dieses Zwischenzeugnis wird aus folgendem Anlass ausgestellt: {{why}}."
-    },
-    {
-      "key": "interimClosing",
-      "language": "de",
-      "text": "Wir freuen uns auf die weitere Zusammenarbeit mit {{name}}."
-    },
-    {
-      "key": "simpleClosing",
-      "language": "de",
-      "text": "Wir wünschen {{name}} für die Zukunft alles Gute."
-    },
-    {
-      "key": "introFinal",
-      "language": "en",
-      "text": "{{name}} was employed by {{legalEntity}} as {{jobTitle}} from {{start}} to {{end}}."
-    },
-    {
-      "key": "introInterim",
-      "language": "en",
-      "text": "{{name}} has been employed by {{legalEntity}} as {{jobTitle}} since {{start}}."
-    },
-    {
-      "key": "introTraineeFinal",
-      "language": "en",
-      "text": "{{name}} was trained by {{legalEntity}} as {{jobTitle}} from {{start}} to {{end}}."
-    },
-    {
-      "key": "introTraineeInterim",
-      "language": "en",
-      "text": "{{name}} has been trained by {{legalEntity}} as {{jobTitle}} since {{start}}."
-    },
-    {
-      "key": "introInternshipFinal",
-      "language": "en",
-      "text": "{{name}} completed an internship with {{legalEntity}} in {{jobTitle}} from {{start}} to {{end}}."
-    },
-    {
-      "key": "introInternshipInterim",
-      "language": "en",
-      "text": "{{name}} has been an intern with {{legalEntity}} in {{jobTitle}} since {{start}}."
-    },
-    {
-      "key": "dutiesFinal",
-      "language": "en",
-      "text": "The tasks included:"
-    },
-    {
-      "key": "dutiesInterim",
-      "language": "en",
-      "text": "The tasks include:"
-    },
-    {
-      "key": "trainingAim",
-      "language": "en",
-      "text": "Aim and content of the training and the skills acquired:"
-    },
-    {
-      "key": "interimWhy",
-      "language": "en",
-      "text": "This interim reference is issued for the following reason: {{why}}."
-    },
-    {
-      "key": "interimClosing",
-      "language": "en",
-      "text": "We look forward to continuing to work with {{name}}."
-    },
-    {
-      "key": "simpleClosing",
-      "language": "en",
-      "text": "We wish {{name}} all the best for the future."
-    },
     {
       "key": "titleFinal",
       "language": "de",

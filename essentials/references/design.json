@@ -1,5 +1,5 @@
 {
-  "summary": "References drafts German job references (O12, §18 of docs/designs/hr-bundle/onboarding/checklist.md): final at an exit and interim without one, simple or qualified, for employees, trainees and interns. HR, the person for their own interim one, or Offboarding through reference@1 asks for one; a new manager makes the app suggest an interim one. The manager grades six categories 1–5 with a reason below satisfactory (Z2); the draft comes from dated text modules of the German pack in German or English, HR's own modules winning; a final reference names what changed since the last interim one (Z5). HR checks every wording, makes it final with a signer senior to the person (Z4), prints it for a handwritten signature (never e-signing), and records it issued with the scan, which is filed in HR Core's personnel file; the person then reads the text, and the draft and assessment are deleted (O20). A correction keeps the original date (Z7). Assessment and draft are HR's and the manager's only; nobody else sees a reference before it is issued. When HR Core reduces or erases a person their references go.",
+  "summary": "References drafts German job references (O12, §18 of docs/designs/hr-bundle/onboarding/checklist.md): final at an exit and interim without one, simple or qualified, for employees, trainees and interns. HR, the person for their own interim one, or Offboarding through reference@1 asks for one; a new manager makes the app suggest an interim one. HR also starts one from the app. A reference is built from sections in order: opening, tasks, the graded assessment, special achievements, the reason for leaving only as the person wishes, the closing formula (no claim, Z3). Only the assessment goes by grade (1–5, a reason below satisfactory, Z2); elsewhere HR picks dated modules of the German pack in German or English, or its own per legal entity, also in own sections. The manager gives grades, notes, tasks, achievements and a comment; HR takes them over. A final reference names what changed since the last interim one (Z5). Settings, with the modules and a setup checklist, is HR's only. HR checks every wording, makes it final with a signer senior to the person (Z4), prints it for a handwritten signature (never e-signing), and records it issued with the scan, which is filed in HR Core's personnel file; the person then reads the text, and the draft and assessment are deleted (O20). A correction keeps the original date (Z7). Assessment and draft are HR's and the manager's only; nobody else sees a reference before it is issued. When HR Core reduces or erases a person their references go.",
   "collections": {
     "modules": {
       "label": "Text modules",
@@ -16,6 +16,12 @@
         ]
       },
       "fields": {
+        "section": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Section",
+          "description": "One of opening, tasks, expertise, wayOfWorking, results, leadership, conduct, achievements, reason, closing, or the id of HR’s own section; empty on a module from before OPEN-268, which has its category."
+        },
         "category": {
           "type": "enum",
           "values": [
@@ -26,17 +32,16 @@
             "leadership",
             "closing"
           ],
-          "required": true,
-          "label": "Category"
+          "label": "Category",
+          "description": "The section of a module from before OPEN-268."
         },
         "grade": {
           "type": "number",
-          "required": true,
           "integer": true,
           "min": 1,
           "max": 5,
           "label": "Grade",
-          "description": "1 very good to 5 poor; 3 is satisfactory."
+          "description": "In an assessment section: 1 very good to 5 poor; 3 is satisfactory. Empty in the other sections."
         },
         "language": {
           "type": "enum",
@@ -63,7 +68,7 @@
           "type": "string",
           "maxLength": 300,
           "label": "Legal entity",
-          "description": "Empty for every legal entity; HR’s own module for one legal entity wins over the pack’s."
+          "description": "Empty for every legal entity; HR’s own module for one legal entity wins over one for every legal entity."
         },
         "pack": {
           "type": "string",
@@ -78,6 +83,83 @@
       },
       "guarantees": {
         "revision": true
+      }
+    },
+    "sections": {
+      "label": "Own sections",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "label": "Name",
+          "description": "What HR calls the section; never printed."
+        },
+        "after": {
+          "type": "enum",
+          "values": [
+            "opening",
+            "tasks",
+            "expertise",
+            "wayOfWorking",
+            "results",
+            "leadership",
+            "conduct",
+            "achievements",
+            "reason",
+            "closing"
+          ],
+          "required": true,
+          "label": "After",
+          "description": "The section of the reference it follows."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "Empty for every legal entity."
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "setup": {
+      "label": "Setup",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When HR marked the setup done; empty while the checklist shows."
+        }
       }
     },
     "references": {
@@ -311,6 +393,22 @@
           "label": "Tasks",
           "description": "The tasks and, for a trainee, the aim and the skills learned (Z6)."
         },
+        "achievements": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Special achievements",
+          "description": "Achievements and projects HR names, often from the manager’s input."
+        },
+        "leavingWished": {
+          "type": "boolean",
+          "label": "Reason for leaving wished",
+          "description": "The person wishes the reason for leaving stated; without it the reference names none."
+        },
+        "choices": {
+          "type": "json",
+          "label": "Modules picked",
+          "description": "{ section: [\"pack:<id>\" | \"own:<id>\"] }: the modules HR picked per section; a section HR did not touch takes the pack’s default."
+        },
         "assessment": {
           "type": "json",
           "label": "Assessment",
@@ -326,7 +424,7 @@
               "field:manager"
             ]
           },
-          "description": "{ grades: { category: 1–5 }, notes: { category: text } }: the manager’s; never shown to the person (O24); deleted at issue."
+          "description": "{ grades: { category: 1–5 }, notes: { category: text }, tasks, achievements, comment }: the manager’s input; never shown to the person (O24); deleted at issue."
         },
         "draft": {
           "type": "text",
@@ -473,7 +571,7 @@
   "roles": {
     "hr": {
       "label": "HR (references)",
-      "description": "Keeps the text modules, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.",
+      "description": "Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.",
       "default": "admin"
     }
   },
@@ -484,7 +582,7 @@
     },
     "updateReference": {
       "effect": "write",
-      "description": "Sets type, template, language, manager, signer and position, due day, interim reason, leadership and tasks before the reference is final; a new signer brings their HR Core job title as position unless HR gives one. HR (references) only."
+      "description": "Sets type, template, language, manager, signer and position, due day, interim reason, leadership, tasks, special achievements, whether the reason for leaving is wished and the modules picked per section, before the reference is final. HR (references) only."
     },
     "signerChoices": {
       "effect": "read",
@@ -492,11 +590,11 @@
     },
     "saveAssessment": {
       "effect": "write",
-      "description": "The manager’s grades 1–5 per category with notes; a grade below satisfactory needs its reason. The manager drafting it and HR."
+      "description": "The manager’s input: grades 1–5 per category with notes, a grade below satisfactory needing its reason, the tasks, achievements and a free comment; the closing is no longer graded. The manager drafting it and HR."
     },
     "draftReference": {
       "effect": "write",
-      "description": "Drafts the text from the modules for the grades in the reference’s language; names missing grades and, for a final one, changes since the last interim one. The manager drafting it and HR."
+      "description": "Drafts the text from the sections in the reference’s language: modules by grade in the assessment, HR’s picks elsewhere; names missing grades and, for a final one, changes since the last interim one. The manager drafting it and HR."
     },
     "saveDraft": {
       "effect": "write",
@@ -544,15 +642,39 @@
     },
     "listModules": {
       "effect": "read",
-      "description": "The pack’s and HR’s own text modules and whether the pack is reviewed. HR (references) only."
+      "description": "The pack’s graded modules and choices per section with their version, HR’s own modules and sections, and whether a lawyer reviewed the pack. HR (references) only."
     },
     "saveModule": {
       "effect": "write",
-      "description": "HR’s own text module for a category, grade and language; it wins over the pack’s. HR (references) only."
+      "description": "HR’s own module for a section and language, for every legal entity or one: in an assessment section for one grade, winning over the pack’s; elsewhere one more choice. Known placeholders only; versioned. HR (references) only."
     },
     "archiveModule": {
       "effect": "write",
-      "description": "Archives HR’s own module; the pack’s is used again. HR (references) only."
+      "description": "Archives HR’s own module or brings it back. HR (references) only."
+    },
+    "draftSections": {
+      "effect": "read",
+      "description": "The sections of a reference in order: whether each applies, the modules offered and picked, an assessment section’s grade and text. The manager drafting it and HR."
+    },
+    "referenceCandidates": {
+      "effect": "read",
+      "description": "The employments HR Core shares, with name, job title, legal entity and end, to start a reference from the app. HR (references) only."
+    },
+    "saveSection": {
+      "effect": "write",
+      "description": "HR’s own section after one of the reference’s sections, for every legal entity or one; filled with HR’s own modules by choice; versioned. HR (references) only."
+    },
+    "archiveSection": {
+      "effect": "write",
+      "description": "Archives HR’s own section or brings it back. HR (references) only."
+    },
+    "legalEntities": {
+      "effect": "read",
+      "description": "The legal entities HR Core shares, for own modules and sections of one legal entity. HR (references) only."
+    },
+    "finishSetup": {
+      "effect": "write",
+      "description": "Marks the setup of HR References done, or shows the checklist again. HR (references) only."
     }
   },
   "contracts": {
@@ -580,7 +702,7 @@
   "rules": [
     {
       "id": "R1",
-      "text": "Only HR (references) reads and keeps the text modules; HR’s own module for a category, grade and language wins over the pack’s, an archived one gives way to the pack’s again, and a module uses only the known placeholders.",
+      "text": "Only HR (references) reads and keeps the text modules and own sections; HR’s own module for an assessment section and grade wins over the pack’s, an own module elsewhere is one more choice, an archived one is no longer used, and a module uses only the known placeholders.",
       "enforcedBy": [
         "listModules",
         "saveModule",
@@ -607,7 +729,7 @@
     },
     {
       "id": "R4",
-      "text": "The draft comes from the modules for the manager’s grades in the reference’s language: type and length of the work, the tasks, the graded categories in order and the closing; a simple reference states type and length only; a final one names what is graded differently from the last interim one (Z5).",
+      "text": "The draft comes from the reference’s sections in order and in its language: the opening with type and length of the work, the tasks, for a qualified one the modules for the manager’s grades and the special achievements, the reason for leaving only as the person wishes, and the closing HR picks, which the person has no claim to (Z3); a simple reference states type and length only; a final one names what is graded differently from the last interim one (Z5).",
       "enforcedBy": [
         "draftReference"
       ]
@@ -690,9 +812,54 @@
     },
     {
       "id": "R13",
-      "text": "The text modules are the app's settings and are in the navigation only for HR (references); the page stays protected by the actions behind it.",
+      "text": "Settings, with the text modules and own sections, is HR’s only and opens from the start page; the sidebar shows only HR References. The setup checklist shows HR until HR marks the setup done, and can be shown again.",
       "enforcedBy": [
+        "finishSetup",
+        "legalEntities",
+        "setup.access",
         "myAccess"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "HR starts a reference from the app for any employment HR Core shares with them, interim or final, and lands in it; whom it may start one for only HR sees.",
+      "enforcedBy": [
+        "referenceCandidates",
+        "requestReference"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "HR builds a reference section by section: only the assessment goes by grade; in every other section HR picks modules, or the pack’s default applies while HR picked none; only HR picks, only modules a section offers, and only HR and the manager drafting see the sections.",
+      "enforcedBy": [
+        "draftSections",
+        "updateReference",
+        "draftReference"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "HR adds own modules to every section and own sections after a section, for every legal entity or one; each is offered only for references of its legal entity, an archived one no more, and a draft records the version of each module it used.",
+      "enforcedBy": [
+        "saveSection",
+        "archiveSection",
+        "saveModule",
+        "sections.access"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "The manager gives more than grades: the tasks and responsibilities, achievements and projects, a note per category and a free comment; HR sees it next to the draft and takes it over; it is never shown to the person and is deleted at issue (O20).",
+      "enforcedBy": [
+        "saveAssessment",
+        "references.assessment"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "What was written before the sections keeps working: an own module with a category is in that section, and an assessment that graded the closing drafts the closing it used to until HR picks one.",
+      "enforcedBy": [
+        "draftReference"
       ]
     }
   ],
@@ -729,9 +896,9 @@
         "draftReference"
       ],
       "expect": "allowed",
-      "given": "a final reference with a signer and good grades",
+      "given": "a final reference with a signer, good grades and the closing HR picked",
       "when": "the manager drafts it, HR switches to English and drafts, then to simple and drafts",
-      "then": "the German text has the employment from 1 February 2020 to 31 March 2027 at Acme GmbH as Software Engineer, the tasks, the modules for the grades and the closing; it waits for HR’s check; the English one says the same; the simple one has no grades and the plain closing"
+      "then": "the German text has the employment from 1 February 2020 to 31 March 2027 at Acme GmbH as Software Engineer, the tasks, the modules for the grades and the picked closing; it waits for HR’s check; the English one says the same; the simple one has no grades and the plain closing"
     },
     {
       "id": "S4",
@@ -786,8 +953,8 @@
       ],
       "expect": "refused",
       "given": "the German pack",
-      "when": "the manager lists and saves a module, HR saves one with an unknown placeholder, then its own module for conduct 1, drafts, archives it and drafts again",
-      "then": "the manager and the unknown placeholder are refused; HR sees 60 pack modules, not reviewed; the draft uses HR’s module, after archiving the pack’s again"
+      "when": "the manager lists and saves a module, HR saves one with an unknown placeholder and a graded one without a grade, then its own module for conduct 1, drafts, archives it and drafts again",
+      "then": "the manager, the unknown placeholder and the missing grade are refused; HR sees 50 graded pack modules and the choices, not reviewed; the draft uses HR’s module, after archiving the pack’s again"
     },
     {
       "id": "S8",
@@ -881,12 +1048,91 @@
       "id": "S15",
       "rule": "R13",
       "covers": [
+        "finishSetup",
+        "legalEntities",
+        "listModules",
         "myAccess"
       ],
+      "expect": "refused",
+      "given": "HR (references) and a manager without the role",
+      "when": "the manager reads the modules, the legal entities and the setup and marks it done; HR marks the setup done and shows the checklist again",
+      "then": "the manager is refused and reads nothing; HR’s setup is done, then open again; HR sees the legal entities"
+    },
+    {
+      "id": "S16",
+      "rule": "R14",
+      "covers": [
+        "referenceCandidates",
+        "requestReference"
+      ],
+      "expect": "refused",
+      "given": "a person HR Core employs",
+      "when": "HR and the manager ask whom a reference can be started for, and HR starts an interim one",
+      "then": "HR sees the person with job title and legal entity; the manager is refused; the reference is asked for"
+    },
+    {
+      "id": "S17",
+      "rule": "R15",
+      "covers": [
+        "draftSections",
+        "updateReference",
+        "draftReference"
+      ],
       "expect": "allowed",
-      "given": "HR (references) and a member without the role",
-      "when": "each opens HR References",
-      "then": "HR's navigation shows the text modules; the member's does not"
+      "given": "a final qualified reference with tasks and good grades",
+      "when": "HR reads the sections, names achievements, picks a reason for leaving and a closing, drafts, ticks that the person wishes the reason, drafts, resets the closing, then makes it simple and English",
+      "then": "ten sections in order, the default opening and no closing; the reason appears only once wished; the text follows the section order; without the pick no closing; the simple one has no achievements and the plain closing"
+    },
+    {
+      "id": "S18",
+      "rule": "R15",
+      "covers": [
+        "draftSections",
+        "updateReference"
+      ],
+      "expect": "refused",
+      "given": "a reference asked for",
+      "when": "the manager picks a module, HR picks in a graded section, an unknown form or a list, and the manager, a colleague and the person read the sections",
+      "then": "the manager’s pick and the wrong picks are refused; the manager reads the sections; the colleague and the person find nothing"
+    },
+    {
+      "id": "S19",
+      "rule": "R16",
+      "covers": [
+        "saveSection",
+        "archiveSection",
+        "saveModule",
+        "draftReference"
+      ],
+      "expect": "refused",
+      "given": "a reference of a legal entity",
+      "when": "the manager adds a section; HR adds a section for this and another legal entity, a module in an unknown section, a module in its section and a closing for each legal entity, picks them, drafts and archives the section",
+      "then": "the manager and the unknown section are refused; only this legal entity’s section and closing are offered, after the tasks; the draft uses them with their versions; once archived the section is gone"
+    },
+    {
+      "id": "S20",
+      "rule": "R17",
+      "covers": [
+        "saveAssessment",
+        "getReference",
+        "updateReference"
+      ],
+      "expect": "refused",
+      "given": "a reference asked for",
+      "when": "the manager gives grades with a note, tasks, achievements and a comment, then only grades; HR takes them over; a colleague gives input and the colleague and the person read it",
+      "then": "HR and the manager read the input, the later save keeps the tasks and the comment; the draft has the achievements; the colleague is refused and nobody else finds it"
+    },
+    {
+      "id": "S21",
+      "rule": "R18",
+      "covers": [
+        "saveAssessment",
+        "draftReference"
+      ],
+      "expect": "allowed",
+      "given": "an assessment that graded the closing 2, as before the sections",
+      "when": "HR drafts, then picks a closing and drafts again",
+      "then": "the first draft has the old closing for grade 2; after the pick only the picked closing"
     }
   ],
   "answers": {},

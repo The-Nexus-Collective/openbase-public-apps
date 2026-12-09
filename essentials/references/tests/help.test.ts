@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { navEntries } from '../src/nav'
 import { TERMS, termKeys } from '../src/terms'
+import { SECTIONS } from '../shared/references'
 import { strings } from '../shared/strings'
 
-describe('in-app help and navigation', () => {
+describe('in-app help', () => {
   it('every term is explained in every language: its name, what it is and an example', () => {
     for (const locale of ['en', 'de', 'pl', 'nb'] as const) {
       const t = strings.for(locale)
@@ -11,9 +11,10 @@ describe('in-app help and navigation', () => {
     }
   })
 
-  it('[S15] the text modules are in the navigation only for HR (references)', () => {
-    const t = (key: string) => key
-    expect(navEntries({ hr: false }, t)).toEqual([])
-    expect(navEntries({ hr: true }, t).map((e) => e.path)).toEqual(['/modules'])
+  it('every section has a name and a one-sentence description in every language', () => {
+    for (const locale of ['en', 'de', 'pl', 'nb'] as const) {
+      const t = strings.for(locale) as (key: string) => string
+      for (const key of [...SECTIONS.flatMap((s) => [`section_${s}`, `sectionHint_${s}`]), 'section_assessment', 'sectionHint_assessment', 'sectionHint_reasonInterim', 'sectionHint_own']) expect(t(key), `${locale} ${key}`).not.toBe(key)
+    }
   })
 })

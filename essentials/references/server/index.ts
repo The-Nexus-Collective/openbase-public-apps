@@ -1,11 +1,12 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { onEmployeeErased, onEmployeeReduced, onEmploymentChanged } from './events'
-import { archiveModule, listModules, saveModule } from './modules'
+import { archiveModule, archiveSection, finishSetup, legalEntities, listModules, saveModule, saveSection } from './modules'
 import {
   cancelReference,
   correctReference,
   draftReference,
+  draftSections,
   finalizeReference,
   getReference,
   issueReference,
@@ -13,6 +14,7 @@ import {
   myAccess,
   printReference,
   onReferenceCreated,
+  referenceCandidates,
   referencePrinted,
   referencesOf,
   reopenReference,
@@ -30,6 +32,7 @@ export default createWorker(app, {
     signerChoices,
     saveAssessment,
     draftReference,
+    draftSections,
     saveDraft,
     finalizeReference,
     reopenReference,
@@ -41,9 +44,14 @@ export default createWorker(app, {
     getReference,
     referencesOf,
     myAccess,
+    referenceCandidates,
     listModules,
     saveModule,
     archiveModule,
+    saveSection,
+    archiveSection,
+    legalEntities,
+    finishSetup,
   },
   triggers: { onEmploymentChanged, onEmployeeReduced, onEmployeeErased, referencePrinted, onReferenceCreated },
 })

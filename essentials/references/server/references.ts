@@ -1,16 +1,15 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { packKey, PACKS, phraseOf, type ModulePack } from '../rules/pack'
-import { CATEGORIES, DELIVERY, GRADES, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category, type TextLanguage } from '../shared/references'
+import { PACKS, phraseOf, type ModulePack } from '../rules/pack'
+import { CATEGORIES, CHOICE_SECTIONS, DELIVERY, GRADES, isBuiltIn, MAX_PICKS, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category, type TextLanguage } from '../shared/references'
 import { strings } from '../shared/strings'
-import { formats, ownEmployments, quietly, reportingLine, titleOf, workOf, type Work } from './hr'
+import { assessmentOf, choicesOf, plan, type Assessment, type Choices, type OwnModule, type OwnSection, type Values } from './compose'
+import { formats, ownEmployments, quietly, reportingLine, text, titleOf, workOf, type Work } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
 import { todayOfEmployment } from './zones'
 
 export type RefRec = Rec<'references'>
-type Assessment = { grades: Partial<Record<Category, number | null>>; notes: Partial<Record<Category, string>> }
-type Values = Record<string, string | null>
 
 const PACK = PACKS.DE as ModulePack
 
@@ -134,7 +133,7 @@ export const updateReference = defineAction(
   {
     title: 'Set up a reference',
     description:
-      'Sets what a reference is before it is final: simple or qualified (qualified unless the person asks for a simple one), the template (employee, trainee, intern), the language of the text (German or English, O23), the manager who assesses and drafts it, who signs it and their position (senior to the person, Z4; a new signer brings the job title HR Core holds for them unless a position is given), the due day, the reason for an interim reference, whether the person leads others, and the tasks (for a trainee also the aim and skills, Z6). HR (references) only.',
+      'Sets what a reference is before it is final: simple or qualified (qualified unless the person asks for a simple one), the template (employee, trainee, intern), the language of the text (German or English, O23), the manager who assesses and drafts it, who signs it and their position (senior to the person, Z4; a new signer brings the job title HR Core holds for them unless a position is given), the due day, the reason for an interim reference, whether the person leads others, the tasks (for a trainee also the aim and skills, Z6), the special achievements, whether the person wishes the reason for leaving stated, and the modules HR picks per section (`choices`: { section: ["pack:<id>" | "own:<id>"] }, null to take the default again). HR (references) only.',
     effect: 'write',
     input: {
       id: f.string({ required: true, maxLength: 80 }),
@@ -148,6 +147,9 @@ export const updateReference = defineAction(
       why: f.text({ maxLength: 500 }),
       leads: f.boolean(),
       duties: f.text({ maxLength: 4000 }),
+      achievements: f.text({ maxLength: 4000 }),
+      leavingWished: f.boolean(),
+      choices: f.json({ description: '{ "closing": ["pack:warm"], "opening": null }: the modules picked per section, in order; merged into what is picked.' }),
     },
     output: { id: f.string({ required: true }) },
   },
@@ -155,8 +157,9 @@ export const updateReference = defineAction(
     await requireHr(ctx)
     const r = await requireRef(ctx, input.id)
     await requireDraft(ctx, r)
-    const { id: _id, ...rest } = input
+    const { id: _id, choices, ...rest } = input
     const data: Record<string, unknown> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
+    if (choices !== undefined && choices !== null) data.choices = mergeChoices(choicesOf(r.choices), choices)
     // A new signer brings their position from HR Core (Z4); a position HR types wins, and one HR Core lacks stays empty.
     if (input.signer !== undefined && input.signerTitle === undefined && input.signer !== r.signer) data.signerTitle = input.signer ? await titleOf(ctx, input.signer, await todayOfEmployment(ctx, await workOf(ctx, r.employment))) : null
     return { id: (await drafting(ctx, r, data)).id }
@@ -188,9 +191,16 @@ export const saveAssessment = defineAction(
   {
     title: 'Assess for a reference',
     description:
-      'The manager’s assessment for a qualified reference (O24): a grade per category from 1 (very good) to 5 (poor), 3 being satisfactory, with an optional note; leadership only for people who lead others; the closing formula is optional (Z3). A grade below satisfactory needs its reason, kept for HR with the draft (Z2). Never shown to the person; deleted when the reference is issued (O20). The manager drafting it and HR (references).',
+      'The manager’s input (O24, OPEN-268): for a qualified reference a grade per category from 1 (very good) to 5 (poor), 3 being satisfactory, with an optional note; leadership only for people who lead others. A grade below satisfactory needs its reason, kept for HR with the draft (Z2). Also the tasks and responsibilities, achievements and projects and a free comment, which HR picks from or edits. The closing formula is HR’s choice (Z3), no longer graded. Never shown to the person; deleted when the reference is issued (O20). The manager drafting it and HR (references).',
     effect: 'write',
-    input: { id: f.string({ required: true, maxLength: 80 }), grades: f.json({ required: true, description: '{ "expertise": 2, "wayOfWorking": 2, "results": 2, "conduct": 1, "leadership": null, "closing": 2 }' }), notes: f.json({ description: '{ category: text }; required for a grade of 4 or 5.' }) },
+    input: {
+      id: f.string({ required: true, maxLength: 80 }),
+      grades: f.json({ required: true, description: '{ "expertise": 2, "wayOfWorking": 2, "results": 2, "conduct": 1, "leadership": null }' }),
+      notes: f.json({ description: '{ category: text }; required for a grade of 4 or 5.' }),
+      tasks: f.text({ maxLength: 4000, description: 'The tasks and responsibilities as the manager sees them.' }),
+      achievements: f.text({ maxLength: 4000, description: 'Achievements and projects worth naming.' }),
+      comment: f.text({ maxLength: 4000, description: 'Anything else for HR.' }),
+    },
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
@@ -213,83 +223,81 @@ export const saveAssessment = defineAction(
     }
     for (const [k, g] of Object.entries(grades)) if (typeof g === 'number' && g > SATISFACTORY && !notes[k as Category]) issues.push(`notes.${k}: the reason for a grade below satisfactory (Z2)`)
     if (issues.length) throw invalid('The assessment is incomplete', issues)
-    return { id: (await drafting(ctx, r, { assessment: { grades, notes } })).id }
+    const had = assessmentOf(r.assessment)
+    const keep = (v: string | null | undefined, before: string | null | undefined) => (v === undefined ? (before ?? null) : v?.trim() || null)
+    const assessment: Assessment = { grades, notes, tasks: keep(input.tasks, had.tasks), achievements: keep(input.achievements, had.achievements), comment: keep(input.comment, had.comment) }
+    return { id: (await drafting(ctx, r, { assessment })).id }
   },
 )
 
-/** The modules HR wrote for a legal entity (or every one), which win over the pack's. */
-async function ownModules(ctx: Ctx, legalEntity: string | null) {
-  const rows = (await listAll(ctx, 'modules', {})).filter((m) => !m.archived && (!m.legalEntity || m.legalEntity === legalEntity))
-  // A legal entity's own module wins over one for every legal entity.
-  return rows.sort((a, b) => Number(Boolean(b.legalEntity)) - Number(Boolean(a.legalEntity)))
+/** HR's own modules and sections, for every legal entity: `plan` keeps those of the reference's legal entity. */
+export async function ownOf(ctx: Ctx): Promise<{ modules: OwnModule[]; sections: OwnSection[] }> {
+  const [modules, sections] = await Promise.all([listAll(ctx, 'modules', {}), listAll(ctx, 'sections', {})])
+  return { modules: modules as OwnModule[], sections: (sections as OwnSection[]).sort((a, b) => a.name.localeCompare(b.name)) }
 }
 
-const fill = (text: string, values: Values, lang: TextLanguage) =>
-  text.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (_m, k: string) => {
-    const v = values[k]
-    if (!v) return ''
-    return /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${v}T00:00:00Z`)) : v
-  })
-
 /**
- * The draft of a reference from the pack and HR's own modules (O23): the introduction with type and length of the
- * work, the tasks, for a qualified one the modules for the manager's grades in order, the reason of an interim one
- * and the closing; for a final one the categories whose grade differs from the last interim reference (Z5).
+ * The draft of a reference from its sections (OPEN-268, `plan`): the pack's and HR's own modules (O23), by grade in
+ * the assessment and by HR's picks elsewhere; for a final one also the categories whose grade differs from the last
+ * interim reference (Z5).
  */
 export async function compose(ctx: Ctx, r: RefRec) {
-  const lang = (r.language ?? 'de') as TextLanguage
-  const values: Values = { ...((r.values ?? {}) as Values), why: r.why ?? null }
-  const own = await ownModules(ctx, r.legalEntity ?? null)
-  const a = (r.assessment ?? { grades: {}, notes: {} }) as Assessment
-  const used: string[] = []
-  const pick = (category: Category, grade: number) => {
-    const mine = own.find((m) => m.category === category && m.grade === grade && m.language === lang)
-    if (mine) {
-      used.push(`own:${mine.id}@${mine.version}`)
-      return mine.text
-    }
-    const m = PACK.modules.find((x) => x.category === category && x.grade === grade && x.language === lang)
-    if (m) used.push(packKey(PACK, m))
-    return m?.text ?? ''
-  }
-  const phrase = (key: string) => phraseOf(PACK, key, lang)
-  const final = r.kind === 'final'
-  const template = r.template ?? 'employee'
-  const intro = template === 'trainee' ? (final ? 'introTraineeFinal' : 'introTraineeInterim') : template === 'internship' ? (final ? 'introInternshipFinal' : 'introInternshipInterim') : final ? 'introFinal' : 'introInterim'
-  const parts: string[] = [phrase(intro)]
-  if (r.duties?.trim()) parts.push(`${phrase(template === 'trainee' ? 'trainingAim' : final ? 'dutiesFinal' : 'dutiesInterim')}\n${r.duties.trim()}`)
-  const missing: string[] = []
-  if (r.type !== 'simple') {
-    const order: Category[] = ['expertise', 'wayOfWorking', 'results', ...(r.leads ? (['leadership'] as const) : []), 'conduct']
-    for (const c of order) {
-      const g = a.grades[c]
-      if (typeof g === 'number') parts.push(pick(c, g))
-      else missing.push(c)
-    }
-  }
-  if (!final && r.why?.trim()) parts.push(phrase('interimWhy'))
-  if (final) {
-    const closing = a.grades.closing
-    if (r.type === 'simple') parts.push(phrase('simpleClosing'))
-    else if (typeof closing === 'number') parts.push(pick('closing', closing))
-  } else parts.push(phrase('interimClosing'))
-  const text = parts.filter(Boolean).map((p) => fill(p, values, lang)).join('\n\n')
+  const own = await ownOf(ctx)
+  const out = plan(r as never, own.modules, own.sections)
+  const a = assessmentOf(r.assessment)
   // Z5: a final reference starts from the last interim one; the categories graded differently are named for HR.
   let changes: string[] = []
-  if (final && r.basedOn) {
+  if (r.kind === 'final' && r.basedOn) {
     const interim = await ctx.db.collection('references').get(r.basedOn)
     const before = new Map(((interim?.used ?? []) as string[]).map((k) => k.split('.')).filter((p) => p.length >= 3).map((p) => [p[1] as string, Number(p[2])]))
     changes = CATEGORIES.filter((c) => c !== 'closing' && typeof a.grades[c] === 'number' && before.has(c) && before.get(c) !== a.grades[c])
   }
-  return { text, used, missing, changes }
+  return { ...out, changes }
 }
+
+const PICK = /^(pack|own):[A-Za-z0-9-]{1,80}$/
+
+/** Merges HR's picks into what is picked: a section set to null takes the default again. */
+export function mergeChoices(had: Choices, raw: unknown): Choices {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid('choices: { section: ["pack:<id>" | "own:<id>"] }')
+  const out: Choices = { ...had }
+  const issues: string[] = []
+  for (const [key, v] of Object.entries(raw as Record<string, unknown>)) {
+    const known = (CHOICE_SECTIONS as readonly string[]).includes(key) || (!isBuiltIn(key) && /^[A-Za-z0-9-]{8,80}$/.test(key))
+    if (!known) issues.push(`choices.${key}: a section HR picks modules in`)
+    else if (v === null) delete out[key]
+    else if (!Array.isArray(v) || v.length > MAX_PICKS || !v.every((x) => typeof x === 'string' && PICK.test(x))) issues.push(`choices.${key}: at most ${MAX_PICKS} of "pack:<id>" or "own:<id>"`)
+    else out[key] = [...new Set(v as string[])]
+  }
+  if (issues.length) throw invalid('The picked modules are not valid', issues)
+  return out
+}
+
+export const draftSections = defineAction(
+  app,
+  {
+    title: 'Sections of a reference',
+    description:
+      'The sections of a reference in order as HR builds it (OPEN-268): for each, whether it applies, the modules it offers with their text filled in, the ones picked (or the default while HR picked none), the grade of an assessment section and the text it gives. The manager drafting it and HR (references).',
+    effect: 'read',
+    input: { id: f.string({ required: true, maxLength: 80 }) },
+    output: { sections: f.json({ required: true }), missing: f.json({ required: true }), reviewed: f.boolean({ required: true }), version: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const r = await requireRef(ctx, input.id)
+    if (!(await mayDraft(ctx, r))) throw notFound('Reference')
+    const own = await ownOf(ctx)
+    const out = plan(r as never, own.modules, own.sections)
+    return { sections: out.sections, missing: out.missing, reviewed: Boolean(PACK.reviewed), version: PACK.version }
+  },
+)
 
 export const draftReference = defineAction(
   app,
   {
     title: 'Draft a reference',
     description:
-      'Drafts the text of a reference from the text modules (O23) in its language: type and length of the work, the tasks, for a qualified one the modules for the manager’s grades, the closing. Answers the text, the categories still without a grade and, for a final reference, the categories graded differently from the last interim one (Z5). A draft by the manager waits for HR’s check (Z1). The manager drafting it and HR (references).',
+      'Drafts the text of a reference from its sections in its language (O23, OPEN-268): the opening with type and length of the work, the tasks, for a qualified one the modules for the manager’s grades and the special achievements, the reason for leaving only as the person wishes, the closing HR picked. Answers the text, the categories still without a grade and, for a final reference, the categories graded differently from the last interim one (Z5). A draft by the manager waits for HR’s check (Z1). The manager drafting it and HR (references).',
     effect: 'write',
     input: { id: f.string({ required: true, maxLength: 80 }) },
     output: { text: f.text({ required: true }), missing: f.json({ required: true }), changes: f.json({ required: true }), interim: f.text() },
@@ -492,6 +500,9 @@ export const correctReference = defineAction(
       values: r.values ?? {},
       leads: Boolean(r.leads),
       duties: r.duties ?? null,
+      achievements: r.achievements ?? null,
+      leavingWished: Boolean(r.leavingWished),
+      choices: r.choices ?? {},
       used: r.used ?? [],
       basedOn: r.basedOn ?? null,
       state: 'requested',
@@ -527,6 +538,9 @@ export function referenceView(r: RefRec) {
     signerTitle: r.signerTitle ?? null,
     leads: Boolean(r.leads),
     duties: r.duties ?? null,
+    achievements: r.achievements ?? null,
+    leavingWished: Boolean(r.leavingWished),
+    choices: choicesOf(r.choices),
     values: r.values ?? {},
     assessment: r.assessment ?? null,
     draft: r.draft ?? null,
@@ -597,6 +611,41 @@ export const referencesOf = defineAction(
     return { items, employments }
   },
 )
+
+export const referenceCandidates = defineAction(
+  app,
+  {
+    title: 'Whom HR may write a reference for',
+    description:
+      'The employments HR Core shares with HR, to start a reference from the app (OPEN-268): the person’s name, the job title, the legal entity and the end HR Core records, sorted by name. HR (references) only.',
+    effect: 'read',
+    input: {},
+    output: { items: f.json({ required: true, description: '[{ employment, name, jobTitle, legalEntity, end }]' }) },
+  },
+  async (_input, ctx) => {
+    await requireHr(ctx)
+    const [jobs, people, entities] = await Promise.all([everyOf(ctx, 'employment@1'), everyOf(ctx, 'employee@1'), everyOf(ctx, 'legal-entity@1')])
+    const names = new Map(people.map((p) => [p.ref, text(p.displayName) ?? `${text(p.firstName) ?? ''} ${text(p.lastName) ?? ''}`.trim()]))
+    const entityNames = new Map(entities.map((e) => [e.ref, text(e.name)]))
+    const items = jobs
+      .filter((j) => names.has(text(j.employee) ?? ''))
+      .map((j) => ({ employment: j.ref, name: names.get(text(j.employee) ?? '') ?? '', jobTitle: text(j.jobTitle), legalEntity: entityNames.get(text(j.legalEntity) ?? '') ?? null, end: text(j.exitDate) ?? text(j.contractEndDate) }))
+    return { items: items.sort((a, b) => a.name.localeCompare(b.name) || (b.end ?? '9').localeCompare(a.end ?? '9')) }
+  },
+)
+
+/** Every record of a format HR Core shares with the caller, in pages of 100, at most 2,000. */
+async function everyOf(ctx: Ctx, format: string) {
+  const out: Awaited<ReturnType<ReturnType<typeof formats>['list']>>['items'] = []
+  let cursor: string | undefined
+  for (let page = 0; page < 20; page++) {
+    const res = await quietly(() => formats(ctx).list(format, { limit: 100, ...(cursor ? { cursor } : {}) }), { items: [], next: null })
+    out.push(...res.items.filter((i) => !i.format || i.format === format))
+    if (!res.next) break
+    cursor = res.next
+  }
+  return out
+}
 
 export const myAccess = defineAction(
   app,

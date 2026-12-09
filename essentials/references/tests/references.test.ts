@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { as, get, hr, hrCore, people, settle, type Ref } from './helpers'
 
-const GOOD = { expertise: 2, wayOfWorking: 2, results: 2, conduct: 1, closing: 2 }
+const GOOD = { expertise: 2, wayOfWorking: 2, results: 2, conduct: 1 }
 
 async function drafted(exit: string | null = '2027-03-31') {
   const core = await hrCore([{ exit }])
@@ -38,7 +38,7 @@ describe('references (§18, O23–O27)', () => {
 
   it('[S3] the draft comes from the modules for the grades, in German or English, with the type and length of the work and the tasks', async () => {
     const { id } = await drafted()
-    await hr.action('updateReference', { id, signer: people.manager.id, signerTitle: 'Head of Engineering' })
+    await hr.action('updateReference', { id, signer: people.manager.id, signerTitle: 'Head of Engineering', choices: { closing: ['pack:warm'] } })
     await as('manager').action('saveAssessment', { id, grades: GOOD })
     const de = await as('manager').action<{ text: string; missing: string[] }>('draftReference', { id })
     expect(de.missing).toEqual([])
@@ -51,7 +51,7 @@ describe('references (§18, O23–O27)', () => {
     await hr.action('updateReference', { id, language: 'en' })
     const en = await hr.action<{ text: string }>('draftReference', { id })
     expect(en.text).toContain('Erik Example was employed by Acme GmbH as Software Engineer from February 1, 2020 to March 31, 2027.')
-    await hr.action('updateReference', { id, type: 'simple' })
+    await hr.action('updateReference', { id, type: 'simple', choices: { closing: null } })
     const simple = await hr.action<{ text: string }>('draftReference', { id })
     expect(simple.text).not.toContain('satisfied')
     expect(simple.text).toContain('We wish Erik Example all the best for the future.')
@@ -113,11 +113,13 @@ describe('references (§18, O23–O27)', () => {
   it('[S7] HR’s own module wins over the pack’s; only HR sees and keeps modules', async () => {
     const { id } = await drafted()
     await expect(as('manager').action('listModules', {})).rejects.toMatchObject({ status: 403 })
-    await expect(as('manager').action('saveModule', { category: 'conduct', grade: 1, language: 'de', text: 'x' })).rejects.toMatchObject({ status: 403 })
-    await expect(hr.action('saveModule', { category: 'conduct', grade: 1, language: 'de', text: '{{salary}} ist hoch' })).rejects.toMatchObject({ status: 400 })
-    const mod = await hr.action<{ id: string }>('saveModule', { category: 'conduct', grade: 1, language: 'de', text: '{{name}} war bei allen sehr geschätzt.' })
-    const list = await hr.action<{ pack: unknown[]; own: { id: string }[]; reviewed: boolean }>('listModules', {})
-    expect(list.pack.length).toBe(60)
+    await expect(as('manager').action('saveModule', { section: 'conduct', grade: 1, language: 'de', text: 'x' })).rejects.toMatchObject({ status: 403 })
+    await expect(hr.action('saveModule', { section: 'conduct', grade: 1, language: 'de', text: '{{salary}} ist hoch' })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('saveModule', { section: 'conduct', language: 'de', text: '{{name}} war freundlich.' })).rejects.toMatchObject({ status: 400 })
+    const mod = await hr.action<{ id: string }>('saveModule', { section: 'conduct', grade: 1, language: 'de', text: '{{name}} war bei allen sehr geschätzt.' })
+    const list = await hr.action<{ pack: unknown[]; choices: unknown[]; own: { id: string }[]; reviewed: boolean }>('listModules', {})
+    expect(list.pack.length).toBe(50)
+    expect(list.choices.length).toBeGreaterThan(50)
     expect(list.reviewed).toBe(false)
     await hr.action('saveAssessment', { id, grades: GOOD })
     expect((await hr.action<{ text: string }>('draftReference', { id })).text).toContain('Erik Example war bei allen sehr geschätzt.')
@@ -219,5 +221,113 @@ describe('references (§18, O23–O27)', () => {
     await as('employee').action('requestReference', { employment: alone.refs[0]!, kind: 'final' })
     await settle()
     expect(await hr.collection('references').list({ where: { employment: alone.refs[0]!, kind: 'final' }, limit: 10 })).toHaveLength(1)
+  })
+
+  it('[S15] Settings is HR’s: the manager reads no modules, legal entities or setup and cannot mark it done; HR marks the setup done and shows the checklist again', async () => {
+    await hrCore([{ exit: null }])
+    for (const name of ['listModules', 'legalEntities'] as const) await expect(as('manager').action(name, {})).rejects.toMatchObject({ status: 403 })
+    await expect(as('manager').action('finishSetup', { done: true })).rejects.toMatchObject({ status: 403 })
+    expect(await as('manager').collection('setup').list({ limit: 1 })).toEqual([])
+    expect(await hr.action('finishSetup', { done: true })).toEqual({ done: true })
+    expect((await hr.collection('setup').list({ limit: 1 }))[0]?.doneAt).toBeTruthy()
+    expect(await hr.action('finishSetup', { done: false })).toEqual({ done: false })
+    expect((await hr.action<{ items: { ref: string; name: string }[] }>('legalEntities', {})).items.map((e) => e.name)).toContain('Acme GmbH')
+    expect(await as('manager').action('myAccess', {})).toEqual({ hr: false })
+  })
+
+  it('[S16] HR starts a reference from the app for anyone HR Core employs, interim or final; only HR sees whom it may start one for', async () => {
+    const core = await hrCore([{ exit: null }])
+    const { items } = await hr.action<{ items: { employment: string; name: string; jobTitle: string | null; legalEntity: string | null; end: string | null }[] }>('referenceCandidates', {})
+    expect(items).toEqual(expect.arrayContaining([{ employment: core.refs[0], name: 'Erik Example', jobTitle: 'Software Engineer', legalEntity: 'Acme GmbH', end: null }]))
+    await expect(as('manager').action('referenceCandidates', {})).rejects.toMatchObject({ status: 403 })
+    const { id } = await hr.action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: 'interim', why: 'A new manager' })
+    expect(await get(id)).toMatchObject({ kind: 'interim', state: 'requested' })
+  })
+
+  it('[S17] HR builds the reference section by section: the opening, tasks, graded assessment, special achievements, the reason for leaving only as wished, and the closing HR picks', async () => {
+    const { id } = await drafted()
+    type Section = { key: string; applies: boolean; options: { id: string; text: string }[]; picked: string[]; chosen: boolean; grade: number | null }
+    const before = await hr.action<{ sections: Section[]; missing: string[] }>('draftSections', { id })
+    expect(before.sections.map((s) => s.key)).toEqual(['opening', 'tasks', 'expertise', 'wayOfWorking', 'results', 'leadership', 'conduct', 'achievements', 'reason', 'closing'])
+    expect(before.sections.find((s) => s.key === 'opening')?.picked).toEqual(['pack:employedFinal'])
+    // No claim to a closing formula (Z3): a qualified final reference has none until HR picks one.
+    expect(before.sections.find((s) => s.key === 'closing')).toMatchObject({ picked: [], chosen: false })
+    expect(before.sections.find((s) => s.key === 'reason')).toMatchObject({ applies: false })
+    await as('manager').action('saveAssessment', { id, grades: GOOD })
+    await hr.action('updateReference', { id, achievements: 'Led the move of billing to the new platform.', choices: { reason: ['pack:ownWish'], closing: ['pack:regretStrong', 'pack:thanksExcellent', 'pack:wishesFull'] } })
+    const unwished = await hr.action<{ text: string }>('draftReference', { id })
+    expect(unwished.text).not.toContain('auf eigenen Wunsch')
+    await hr.action('updateReference', { id, leavingWished: true })
+    const { text } = await hr.action<{ text: string }>('draftReference', { id })
+    const order = ['Erik Example war vom', 'Zu den Aufgaben gehörten:', 'Building and running', 'Wir waren mit den Leistungen stets voll zufrieden.', 'stets vorbildlich', 'Besonders hervorzuheben', 'Led the move', 'Erik Example scheidet auf eigenen Wunsch aus.', 'Wir bedauern das Ausscheiden von Erik Example sehr.', 'Wir danken Erik Example für die stets hervorragende Zusammenarbeit.', 'beruflich wie privat alles Gute']
+    const at = order.map((part) => text.indexOf(part))
+    expect(at.every((i) => i >= 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    await hr.action('updateReference', { id, choices: { closing: null } })
+    expect((await hr.action<{ text: string }>('draftReference', { id })).text).not.toContain('Wir bedauern')
+    await hr.action('updateReference', { id, type: 'simple', language: 'en' })
+    const simple = await hr.action<{ text: string }>('draftReference', { id })
+    expect(simple.text).not.toContain('Led the move')
+    expect(simple.text).toContain('Erik Example is leaving at their own request.')
+    expect(simple.text).toContain('We wish Erik Example all the best for the future.')
+  })
+
+  it('[S18] only HR picks modules, and only known ones; only HR and the manager drafting see the sections', async () => {
+    const { id } = await drafted()
+    await expect(as('manager').action('updateReference', { id, choices: { closing: ['pack:warm'] } })).rejects.toMatchObject({ status: 403 })
+    await expect(hr.action('updateReference', { id, choices: { expertise: ['pack:x'] } })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('updateReference', { id, choices: { closing: ['warm'] } })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('updateReference', { id, choices: ['pack:warm'] })).rejects.toMatchObject({ status: 400 })
+    expect((await as('manager').action<{ sections: unknown[] }>('draftSections', { id })).sections.length).toBe(10)
+    for (const persona of ['colleague', 'employee'] as const) await expect(as(persona).action('draftSections', { id })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('[S19] HR adds own modules to any section and own sections, for every legal entity or one; each is offered only where it belongs and drafts with its version', async () => {
+    const { id, core } = await drafted()
+    const [entity] = (await hr.action<{ items: { ref: string }[] }>('legalEntities', {})).items
+    await expect(as('manager').action('saveSection', { name: 'x', after: 'tasks' })).rejects.toMatchObject({ status: 403 })
+    const training = await hr.action<{ id: string; version: number }>('saveSection', { name: 'Further training', after: 'tasks', legalEntity: entity!.ref })
+    const elsewhere = await hr.action<{ id: string }>('saveSection', { name: 'Elsewhere', after: 'tasks', legalEntity: 'legal-entity@1:other' })
+    await expect(hr.action('saveModule', { section: 'nowhere', language: 'de', text: 'x' })).rejects.toMatchObject({ status: 400 })
+    const course = await hr.action<{ id: string; version: number }>('saveModule', { section: training.id, language: 'de', text: '{{name}} besuchte regelmäßig Fortbildungen.' })
+    const thanks = await hr.action<{ id: string; version: number }>('saveModule', { section: 'closing', language: 'de', text: 'Wir danken {{name}} herzlich.', legalEntity: entity!.ref })
+    await hr.action('saveModule', { section: 'closing', language: 'de', text: 'Anderswo.', legalEntity: 'legal-entity@1:other' })
+    type Section = { key: string; name: string | null; options: { id: string }[] }
+    const { sections } = await hr.action<{ sections: Section[] }>('draftSections', { id })
+    expect(sections.map((s) => s.key).slice(0, 3)).toEqual(['opening', 'tasks', training.id])
+    expect(sections.some((s) => s.key === elsewhere.id)).toBe(false)
+    expect(sections.find((s) => s.key === 'closing')?.options.filter((o) => o.id.startsWith('own:')).map((o) => o.id)).toEqual([`own:${thanks.id}`])
+    await hr.action('updateReference', { id, choices: { [training.id]: [`own:${course.id}`], closing: [`own:${thanks.id}`] } })
+    await hr.action('draftReference', { id })
+    const r = await hr.collection('references').get(id)
+    expect(r?.used).toEqual(expect.arrayContaining([`own:${course.id}@${course.version}`, `own:${thanks.id}@${thanks.version}`]))
+    expect(r?.draft).toContain('Erik Example besuchte regelmäßig Fortbildungen.')
+    expect(r?.draft).toContain('Wir danken Erik Example herzlich.')
+    await hr.action('archiveSection', { id: training.id, archived: true })
+    expect((await hr.action<{ text: string }>('draftReference', { id })).text).not.toContain('Fortbildungen')
+    expect(core.refs.length).toBe(1)
+  })
+
+  it('[S20] the manager gives tasks, achievements, a note per category and a comment; HR reads them and takes them over; nobody else does', async () => {
+    const { id } = await drafted()
+    await as('manager').action('saveAssessment', { id, grades: GOOD, notes: { results: 'Shipped every release on time' }, tasks: 'Billing service\nOn-call', achievements: 'Migration of billing', comment: 'Wants it in English' })
+    expect((await get(id)).assessment).toMatchObject({ grades: GOOD, notes: { results: 'Shipped every release on time' }, tasks: 'Billing service\nOn-call', achievements: 'Migration of billing', comment: 'Wants it in English' })
+    await as('manager').action('saveAssessment', { id, grades: { ...GOOD, expertise: 1 } })
+    expect((await get(id, 'manager')).assessment).toMatchObject({ grades: { expertise: 1 }, tasks: 'Billing service\nOn-call', comment: 'Wants it in English' })
+    await hr.action('updateReference', { id, duties: 'Billing service\nOn-call', achievements: 'Migration of billing' })
+    expect((await hr.action<{ text: string }>('draftReference', { id })).text).toContain('Migration of billing')
+    await expect(as('colleague').action('saveAssessment', { id, grades: GOOD, comment: 'x' })).rejects.toMatchObject({ status: 404 })
+    for (const persona of ['colleague', 'employee'] as const) await expect(as(persona).action('getReference', { id })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('[S21] an assessment from before the sections that graded the closing drafts the closing it used to, until HR picks one', async () => {
+    const { id } = await drafted()
+    await as('manager').action('saveAssessment', { id, grades: { ...GOOD, closing: 2 } })
+    const old = await hr.action<{ text: string }>('draftReference', { id })
+    expect(old.text).toContain('Wir bedauern das Ausscheiden von Erik Example, danken für die gute Zusammenarbeit')
+    await hr.action('updateReference', { id, choices: { closing: ['pack:thanksGood'] } })
+    const picked = await hr.action<{ text: string }>('draftReference', { id })
+    expect(picked.text).not.toContain('Wir bedauern')
+    expect(picked.text).toContain('Wir danken Erik Example für die gute Zusammenarbeit.')
   })
 })

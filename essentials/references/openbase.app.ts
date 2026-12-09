@@ -1,6 +1,6 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONTRACTS } from './contract'
-import { CATEGORIES, DELIVERY, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, TEMPLATES, TEXT_LANGUAGES } from './shared/references'
+import { CATEGORIES, DELIVERY, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SECTIONS, TEMPLATES, TEXT_LANGUAGES } from './shared/references'
 
 /** HR for references (O19): HR by legal entity through groups HR Core keeps (ADR 0062); workspace admins by default. */
 const HR = ['role:hr', 'app'] as const
@@ -8,8 +8,10 @@ const HR = ['role:hr', 'app'] as const
 const DRAFTERS = [...HR, 'field:manager'] as const
 
 /**
- * Text modules per category, grade and language (O23): the DE pack's, with a dated version so an issued reference
- * can be traced to the modules it used, and HR's own per legal entity. No coded wording (§ 109 (2) GewO).
+ * Text modules per section and language (O23, OPEN-268): the DE pack's, with a dated version so an issued reference
+ * can be traced to the modules it used, and HR's own per legal entity. In an assessment section a module is for one
+ * grade and HR's own wins over the pack's; in every other section it is one more choice HR picks. No coded wording
+ * (§ 109 (2) GewO). A module from before OPEN-268 has a category instead of a section, and its closing a grade.
  */
 const modules = defineCollection({
   label: 'Text modules',
@@ -17,16 +19,46 @@ const modules = defineCollection({
   writes: 'actions',
   access: { read: [...HR], write: [...HR] },
   fields: {
-    category: f.enum(CATEGORIES, { required: true, label: 'Category' }),
-    grade: f.number({ required: true, integer: true, min: 1, max: 5, label: 'Grade', description: '1 very good to 5 poor; 3 is satisfactory.' }),
+    section: f.string({ maxLength: 80, label: 'Section', description: `One of ${SECTIONS.join(', ')}, or the id of HR’s own section; empty on a module from before OPEN-268, which has its category.` }),
+    category: f.enum(CATEGORIES, { label: 'Category', description: 'The section of a module from before OPEN-268.' }),
+    grade: f.number({ integer: true, min: 1, max: 5, label: 'Grade', description: 'In an assessment section: 1 very good to 5 poor; 3 is satisfactory. Empty in the other sections.' }),
     language: f.enum(TEXT_LANGUAGES, { required: true, label: 'Language' }),
     text: f.text({ required: true, maxLength: 2000, label: 'Text', description: 'May use {{name}}, {{firstName}}, {{lastName}}, {{start}}, {{end}}, {{jobTitle}}, {{legalEntity}}.' }),
     country: f.string({ maxLength: 2, label: 'Country' }),
-    legalEntity: f.string({ maxLength: 300, label: 'Legal entity', description: 'Empty for every legal entity; HR’s own module for one legal entity wins over the pack’s.' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity', description: 'Empty for every legal entity; HR’s own module for one legal entity wins over one for every legal entity.' }),
     pack: f.string({ maxLength: 80, label: 'Pack module', description: 'The pack’s key and version, e.g. de.expertise.2@2026-12-05; empty for HR’s own.' }),
     archived: f.boolean({ label: 'Archived' }),
   },
   guarantees: { revision: true },
+})
+
+/**
+ * HR's own sections of a reference (OPEN-268), e.g. a paragraph on further training: a place after one of the
+ * reference's sections, filled with HR's own modules by choice, never by grade. For every legal entity or one.
+ */
+const sections = defineCollection({
+  label: 'Own sections',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    name: f.string({ required: true, maxLength: 120, label: 'Name', description: 'What HR calls the section; never printed.' }),
+    after: f.enum(SECTIONS, { required: true, label: 'After', description: 'The section of the reference it follows.' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity', description: 'Empty for every legal entity.' }),
+    archived: f.boolean({ label: 'Archived' }),
+  },
+  guarantees: { revision: true },
+})
+
+/** Whether HR finished setting HR References up: while `doneAt` is empty, Settings shows HR the setup checklist. One record for the workspace. */
+const setup = defineCollection({
+  label: 'Setup',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    doneAt: f.datetime({ label: 'Done at', description: 'When HR marked the setup done; empty while the checklist shows.' }),
+  },
 })
 
 /**
@@ -75,7 +107,14 @@ const references = defineCollection({
     values: f.json({ label: 'Copied values', description: 'Name, start, end, job title, job description and legal entity, as HR Core gave them.' }),
     leads: f.boolean({ label: 'Leads others', description: 'Whether leadership is assessed.' }),
     duties: f.text({ maxLength: 4000, label: 'Tasks', description: 'The tasks and, for a trainee, the aim and the skills learned (Z6).' }),
-    assessment: f.json({ label: 'Assessment', access: { read: [...DRAFTERS], write: [...DRAFTERS] }, description: '{ grades: { category: 1–5 }, notes: { category: text } }: the manager’s; never shown to the person (O24); deleted at issue.' }),
+    achievements: f.text({ maxLength: 4000, label: 'Special achievements', description: 'Achievements and projects HR names, often from the manager’s input.' }),
+    leavingWished: f.boolean({ label: 'Reason for leaving wished', description: 'The person wishes the reason for leaving stated; without it the reference names none.' }),
+    choices: f.json({ label: 'Modules picked', description: '{ section: ["pack:<id>" | "own:<id>"] }: the modules HR picked per section; a section HR did not touch takes the pack’s default.' }),
+    assessment: f.json({
+      label: 'Assessment',
+      access: { read: [...DRAFTERS], write: [...DRAFTERS] },
+      description: '{ grades: { category: 1–5 }, notes: { category: text }, tasks, achievements, comment }: the manager’s input; never shown to the person (O24); deleted at issue.',
+    }),
     draft: f.text({ maxLength: 20000, label: 'Draft', access: { read: [...DRAFTERS], write: [...DRAFTERS] }, description: 'The text while HR and the manager work on it; deleted at issue.' }),
     draftBy: f.person({ label: 'Last changed by' }),
     reviewed: f.boolean({ label: 'Checked by HR', description: 'HR checked the latest change of the draft (Z1).' }),
@@ -110,15 +149,15 @@ const managers = defineCollection({
 export default defineApp({
   name: 'HR References',
   description:
-    'German job references for the people HR Core employs: final and interim, simple and qualified, drafted from text modules by the manager’s assessment, checked by HR, printed on the legal entity’s paper for a handwritten signature and filed in the personnel file. HR Offboarding opens one at an exit.',
+    'German job references for the people HR Core employs: final and interim, simple and qualified, built section by section from text modules with the manager’s grades and input, checked by HR, printed on the legal entity’s paper for a handwritten signature and filed in the personnel file. HR Offboarding opens one at an exit.',
   subtitle: 'Job references drafted, signed and filed',
   icon: 'file-text',
   color: 'purple',
   category: 'hr',
   roles: {
-    hr: { label: 'HR (references)', description: 'Keeps the text modules, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.', default: 'admin' },
+    hr: { label: 'HR (references)', description: 'Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.', default: 'admin' },
   },
-  collections: { modules, references, managers },
+  collections: { modules, sections, setup, references, managers },
   contracts: {
     defines: CONTRACTS,
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1'],
