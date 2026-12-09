@@ -25,8 +25,7 @@ def find_build(client: Client, app: str, number: str) -> dict | None:
     return builds[0] if builds else None
 
 
-def wait_until_processed(client: Client, app: str, number: str) -> str | None:
-    deadline = time.monotonic() + WAIT_SECONDS
+def wait_until_processed(client: Client, app: str, number: str, deadline: float) -> str | None:
     state = "not yet in App Store Connect"
     while time.monotonic() < deadline:
         build = find_build(client, app, number)
@@ -43,14 +42,16 @@ def wait_until_processed(client: Client, app: str, number: str) -> str | None:
     return None
 
 
-def add_to_group(client: Client, group: dict, build: str, number: str) -> None:
-    for attempt in range(10):
+def add_to_group(client: Client, group: dict, build: str, number: str, deadline: float) -> None:
+    # App Store Connect lists a build as VALID minutes before a group can see it; until then
+    # adding it answers 404. How long that takes varies, so it waits as long as processing may.
+    while True:
         try:
             client.post(f"/v1/betaGroups/{group['id']}/relationships/builds", {"data": [{"type": "builds", "id": build}]})
             print(f"build {number} is in the group {group['attributes']['name']}")
             return
         except HTTPError as e:
-            if e.code != 404 or attempt == 9:
+            if e.code != 404 or time.monotonic() >= deadline:
                 print(f"App Store Connect refused build {number} for {group['attributes']['name']} ({e.code}): {e.read().decode(errors='replace')}", file=sys.stderr)
                 raise
             print(f"build {number} is not ready for {group['attributes']['name']} yet, waiting")
@@ -78,12 +79,13 @@ def main() -> int:
         print("the app has no external TestFlight group; nothing to release")
         return 0
 
-    build = wait_until_processed(client, app, number)
+    deadline = time.monotonic() + WAIT_SECONDS
+    build = wait_until_processed(client, app, number, deadline)
     if not build:
         return 1
 
     for group in groups:
-        add_to_group(client, group, build, number)
+        add_to_group(client, group, build, number, deadline)
 
     submitted = client.get(f"/v1/builds/{build}/betaAppReviewSubmission")["data"]
     if submitted:
