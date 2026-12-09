@@ -48,7 +48,7 @@ export async function hrCore() {
       reachesAge: { result: { employment: colleagueJob, age: 26, from: '2026-11-01', to: '2026-11-30', reached: false, reaches: true } },
     },
   })
-  return { de, pl, nl, employee, colleague, member, employeeJob, colleagueJob, memberJob, employeeRecords }
+  return { de, pl, nl, employee, colleague, member, employeeJob, colleagueJob, memberJob, employeeRecords, employmentRecords: records }
 }
 
 export async function settle(): Promise<void> {

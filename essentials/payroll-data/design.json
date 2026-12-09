@@ -3049,9 +3049,9 @@
         "importStatus"
       ],
       "expect": "allowed",
-      "given": "a checked run of two rows",
-      "when": "payroll runs it, stops it and continues it",
-      "then": "it ends done"
+      "given": "a checked run of 60 people, more than one step takes",
+      "when": "payroll continues it before it runs, runs and stops it, a colleague continues it, payroll continues it, and continues it again once done",
+      "then": "it stops after the first step with what that step wrote; continuing is refused unless it is stopped and for anyone but who started it; continued, it ends done with every row written once"
     },
     {
       "id": "S71",

@@ -541,9 +541,9 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 ### S70 (R28)
 
-- Given a checked run of two rows
-- When payroll runs it, stops it and continues it
-- Then it ends done
+- Given a checked run of 60 people, more than one step takes
+- When payroll continues it before it runs, runs and stops it, a colleague continues it, payroll continues it, and continues it again once done
+- Then it stops after the first step with what that step wrote; continuing is refused unless it is stopped and for anyone but who started it; continued, it ends done with every row written once
 - Covers: importRun, importStop, importContinue, importStatus
 
 ### S71 (R28) - refused
