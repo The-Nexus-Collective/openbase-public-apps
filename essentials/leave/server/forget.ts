@@ -9,10 +9,11 @@ import { listAll, type Ctx } from './model'
  * record and the holidays kept ahead. Records HR marked as kept (a dispute) stay. Each purge is in the platform's
  * audit log (who purged which id, never what it held). Answers how many records went.
  *
- * The leave account's journal stays: the platform never deletes a journal entry, and purges only deleted records.
- * Its entries name no one but by the account's id and hold days and rule codes.
+ * Once HR Core erased the person (`erased`), the leave account's journal goes too: the platform lets a journal
+ * forget an employment its holder erased with the person (ADR 0093). After `reduced` it stays, as HR Core still
+ * keeps the employment.
  */
-export async function forgetEmployment(ctx: Ctx, employment: string): Promise<number> {
+export async function forgetEmployment(ctx: Ctx, employment: string, erased = false): Promise<number> {
   let purged = 0
   const gone = async (name: 'absences' | 'certificates' | 'births' | 'notices' | 'reductions' | 'facts' | 'policies' | 'accountSyncs' | 'holidaysAhead', id: string) => {
     const col = ctx.db.collection(name)
@@ -28,8 +29,20 @@ export async function forgetEmployment(ctx: Ctx, employment: string): Promise<nu
   for (const p of await listAll(ctx, 'policies', { employment })) await gone('policies', p.id)
   for (const h of await listAll(ctx, 'holidaysAhead', { employment })) await gone('holidaysAhead', h.id)
   for (const s of await listAll(ctx, 'accountSyncs', { employment })) await gone('accountSyncs', s.id)
+  if (erased) purged += await forgetLedger(ctx, employment)
   await ctx.timers.cancel({ trigger: 'syncTimer', key: `sync:${employment.replace(/[^A-Za-z0-9_:./-]/g, '_')}`.slice(0, 160) })
   return purged
+}
+
+/** Every entry of the employment's leave account, purged in batches; refused while HR Core has not erased the employment. */
+async function forgetLedger(ctx: Ctx, employment: string): Promise<number> {
+  let forgotten = 0
+  for (let more = true; more; ) {
+    const r = await ctx.db.collection('ledger').forget({ field: 'employment', value: employment, because: 'erased' })
+    forgotten += r.forgotten
+    more = r.more
+  }
+  return forgotten
 }
 
 /** The employments of an HR Core person Leave keeps an account for: those it named on the account, and those HR Core still shows. */
@@ -46,9 +59,9 @@ async function employmentsOf(ctx: Ctx, employee: string): Promise<string[]> {
   return [...new Set([...named, ...shown])]
 }
 
-export async function forgetEmployee(ctx: Ctx, employee: string): Promise<number> {
+export async function forgetEmployee(ctx: Ctx, employee: string, erased = false): Promise<number> {
   let purged = 0
-  for (const employment of await employmentsOf(ctx, employee)) purged += await forgetEmployment(ctx, employment)
+  for (const employment of await employmentsOf(ctx, employee)) purged += await forgetEmployment(ctx, employment, erased)
   return purged
 }
 
@@ -58,8 +71,8 @@ export const onEmployeeReduced = defineTrigger(app, { on: { contract: 'employee@
   await forgetEmployee(ctx, event.ref)
 })
 
-/** HR Core deleted the person for good. */
-export const onEmployeeErased = defineTrigger(app, { on: { contract: 'employee@1', event: 'erased' }, as: 'app', description: 'Removes a person’s leave records when HR Core erases the person' }, async (event, ctx) => {
+/** HR Core deleted the person for good: the leave account goes with the rest. */
+export const onEmployeeErased = defineTrigger(app, { on: { contract: 'employee@1', event: 'erased' }, as: 'app', description: 'Removes a person’s leave records and leave account when HR Core erases the person' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
-  await forgetEmployee(ctx, event.ref)
+  await forgetEmployee(ctx, event.ref, true)
 })

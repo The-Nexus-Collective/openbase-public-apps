@@ -1,11 +1,11 @@
-import { defineTrigger } from '@openbase/app-sdk/server'
+import { defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays, lastOfMonth } from '../rules/core'
 import { quietly, text } from '../shared/hr'
 import { today } from '../shared/day'
 import { polishRetentionOf } from './facts'
 import { reader, stable, type Ctx, type Rec } from './model'
-import { dueCheck, sweep } from './months'
+import { dueCheck, SWEPT, sweep } from './months'
 import { zonesOf } from './zones'
 
 /** Records one erasure run looks at; the rest follow in further runs right after it. */
@@ -27,6 +27,9 @@ export async function keepLeaver(ctx: Ctx, employment: string): Promise<void> {
   if (!item || !employee) return
   const rows = ctx.db.collection('leavers')
   const [had] = await rows.list({ where: { employment }, limit: 1 })
+  // Never again whose it was, once HR Core reduced or erased the person (OPEN-263).
+  if (had?.erasedOn) return
+  if (!had && (await ctx.db.collection('erasures').list({ where: { employee }, limit: 1 })).length) return
   // HR Core clears the account when it reduces a person; the one Time saw before stays.
   const person = text((await quietly(() => r.get(employee), null))?.account) ?? had?.person ?? null
   const polish = await polishRetentionOf(ctx, employment)
@@ -100,10 +103,10 @@ type Erasable = {
   purge(id: string): Promise<unknown>
 }
 
-const collection = (ctx: Ctx, name: Name | 'payrollMonths') => ctx.db.collection(name) as unknown as Erasable
+const collection = (ctx: Ctx, name: Name | 'payrollMonths' | 'leavers') => ctx.db.collection(name) as unknown as Erasable
 
 /** Deletes a record for good; false where the collection's own floor still keeps it (two years from creation). */
-async function drop(ctx: Ctx, name: Name | 'payrollMonths', id: string): Promise<boolean> {
+async function drop(ctx: Ctx, name: Name | 'payrollMonths' | 'leavers', id: string): Promise<boolean> {
   try {
     await collection(ctx, name).delete(id)
     await collection(ctx, name).purge(id)
@@ -148,6 +151,23 @@ async function erase(ctx: Ctx, job: Job): Promise<void> {
   }
   while (step < steps.length) {
     const s = steps[step]!
+    if (s.name === 'account') {
+      // A journal: the employment's bookings go together or not at all.
+      if (s.employment && !after) {
+        const r = await forgetAccount(ctx, s.employment, s.legalEntity, job.event === 'erased' ? 'erased' : 'retention', due)
+        if (r.removed) job.removed.account = (job.removed.account ?? 0) + r.removed
+        if (r.kept) job.kept.account = (job.kept.account ?? 0) + r.kept
+        if (r.keptUntil && (!job.keptUntil || r.keptUntil > job.keptUntil)) job.keptUntil = r.keptUntil
+        budget -= r.removed + r.kept
+      }
+      step += 1
+      after = undefined
+      if (budget <= 0 && step < steps.length) {
+        await ctx.timers.set({ trigger: 'continueRun', key: `erase:${job.employee.split(':').pop() ?? job.employee}`, at: new Date(), data: { run: 'erase', ...job, step } })
+        return
+      }
+      continue
+    }
     const page = await collection(ctx, s.name).window({ where: s.where, orderBy: { field: s.order, direction: 'asc' }, limit: Math.min(budget, 100), ...(after ? { after } : {}) })
     for (const r of page.items) {
       const record = RECORDS[s.name]
@@ -176,13 +196,92 @@ async function erase(ctx: Ctx, job: Job): Promise<void> {
       return
     }
   }
-  // What stays is kept under its own retention: the nightly run reads the kept employment to delete it in time.
+  // What stays is kept under its own retention: the nightly run reads the kept employment, without whose it was, to
+  // delete it in time, the account's bookings included (they go as a whole, ADR 0093).
   const stays = Object.values(job.kept).some((n) => n > 0)
-  if (!stays) for (const r of rows) await ctx.db.collection('leavers').delete(r.id)
+  for (const r of rows) {
+    if (stays) await ctx.db.collection('leavers').update(r.id, { person: null, employee: null, erasedOn: now }, { expectedVersion: r.version })
+    else await drop(ctx, 'leavers', r.id)
+  }
   await ctx.db.collection('erasures').insert({ employee: job.employee, event: job.event, on: now, removed: job.removed, kept: job.kept, keptUntil: stays ? job.keptUntil : null })
 }
 
+type Due = ReturnType<typeof dueCheck>
+type Kept = { removed: number; kept: number; keptUntil: string | null }
+
+/** Pages of 100 bookings one account check reads; an account with more waits for a later night. */
+const ACCOUNT_PAGES = 20
+
+/**
+ * The overtime account of an ended employment goes as a whole (OPEN-263, OPEN-236): once every booking is past Time's
+ * own retention (T17, PQ8) and HR holds none of the person's records, the journal forgets the employment (ADR 0093),
+ * because HR Core erased it with the person (`erased`) or the platform's two years have passed for every booking
+ * (`retention`). Never some bookings and not others, so the balance is never changed. Where the platform refuses (a
+ * booking it still retains), all stay for a later night.
+ */
+export async function forgetAccount(ctx: Ctx, employment: string, legalEntity: string | null, because: 'erased' | 'retention', due: Due): Promise<Kept> {
+  const bookings: Rec<'account'>[] = []
+  let after: string | undefined
+  for (let i = 0; ; i++) {
+    const page = await ctx.db.collection('account').window({ where: { employment }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 100, ...(after ? { after } : {}) })
+    bookings.push(...page.items)
+    if (!page.hasAfter || !page.after) break
+    if (i + 1 >= ACCOUNT_PAGES) return { removed: 0, kept: bookings.length, keptUntil: null }
+    after = page.after
+  }
+  if (!bookings.length) return { removed: 0, kept: 0, keptUntil: null }
+  let keptUntil: string | null = null
+  for (const b of bookings) if (!(await due(b.person, employment, legalEntity, 'entry', b.date)) && (!keptUntil || b.date > keptUntil)) keptUntil = b.date
+  if (keptUntil) return { removed: 0, kept: bookings.length, keptUntil }
+  let removed = 0
+  try {
+    for (let more = true; more; ) {
+      const r = await ctx.db.collection('account').forget({ field: 'employment', value: employment, because })
+      removed += r.forgotten
+      more = r.more
+    }
+  } catch (err) {
+    if (!(err instanceof OpenBaseError)) throw err
+    return { removed, kept: bookings.length - removed, keptUntil: null }
+  }
+  return { removed, kept: 0, keptUntil: null }
+}
+
+/** Every night: the accounts of employments that ended, once all their bookings are past Time's retention (OPEN-236). */
+export async function forgetAccounts(ctx: Ctx): Promise<void> {
+  const due = dueCheck(ctx, await ctx.db.collection('holds').list({ limit: 500 }))
+  const now = today((await zonesOf(ctx)).company)
+  let after: string | undefined
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const page = await ctx.db.collection('leavers').window({ orderBy: { field: 'createdAt', direction: 'asc' }, limit: 100, ...(after ? { after } : {}) })
+    for (const row of page.items) if (row.exitDate && row.exitDate < now) await forgetAccount(ctx, row.employment, row.legalEntity ?? null, 'retention', due)
+    if (!page.hasAfter || !page.after) break
+    after = page.after
+  }
+}
+
 const fresh = (employee: string, event: 'reduced' | 'erased'): Job => ({ employee, event, step: 0, removed: {}, kept: {}, keptUntil: null })
+
+/**
+ * Every night: what Time kept of an erased person's employment goes for good once the retention deleted the
+ * employment's last working-time record and its account (OPEN-263).
+ */
+export async function forgetLeavers(ctx: Ctx): Promise<void> {
+  let after: string | undefined
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const page = await ctx.db.collection('leavers').window({ where: { erasedOn: { lte: '9999-12-31' } }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 100, ...(after ? { after } : {}) })
+    for (const row of page.items) {
+      let left = false
+      for (const name of ['entries', 'days', 'weeks', 'months', 'account'] as const) {
+        if ((await collection(ctx, name).window({ where: { employment: row.employment }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 1 })).items.length) left = true
+        if (left) break
+      }
+      if (!left) await drop(ctx, 'leavers', row.id)
+    }
+    if (!page.hasAfter || !page.after) break
+    after = page.after
+  }
+}
 
 /** HR Core reduced a former person to the small record after its retention period. */
 export const employeeReduced = defineTrigger(app, { on: { contract: 'employee@1', event: 'reduced' }, as: 'app', description: 'Removes what Time holds of a person HR Core reduced, except working-time records still under their retention (OPEN-263).' }, async (event, ctx) => {
@@ -199,8 +298,9 @@ export const continueRun = defineTrigger(app, { on: { timer: true }, as: 'app', 
   if (event.kind !== 'timer') return
   const d = (event.data ?? {}) as Record<string, unknown>
   if (d.run === 'sweep') {
-    if ((d.collection !== 'entries' && d.collection !== 'months') || typeof d.cutoff !== 'string' || typeof d.after !== 'string') return
-    await sweep(ctx, { collection: d.collection, cutoff: d.cutoff, after: d.after })
+    const collection = SWEPT.find((c) => c === d.collection)
+    if (!collection || typeof d.cutoff !== 'string' || typeof d.after !== 'string') return
+    await sweep(ctx, { collection, cutoff: d.cutoff, after: d.after })
     return
   }
   if (d.run !== 'erase' || typeof d.employee !== 'string' || (d.event !== 'reduced' && d.event !== 'erased') || typeof d.step !== 'number') return

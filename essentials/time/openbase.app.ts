@@ -465,7 +465,9 @@ const hrScopes = defineCollection({
  * applies after HR Core deleted the employment and erased the person
  * (OPEN-263): whose it was, its legal entity and dates, and HR Core's answer
  * on Polish retention. Written by Time's nightly run for every employment
- * with an exit; gone once Time holds nothing more of the person.
+ * with an exit. Once HR Core erased the person it keeps only the employment's
+ * dates and legal entity, naming no one, and goes for good with the last
+ * working-time record of the employment.
  */
 const leavers = defineCollection({
   label: 'Ended employments',
@@ -475,7 +477,7 @@ const leavers = defineCollection({
   unique: [['employment']],
   fields: {
     employment: f.string({ required: true, maxLength: 200, label: 'Employment', description: 'The employment@1 ref.' }),
-    employee: f.string({ required: true, maxLength: 200, label: 'Person in HR Core', description: 'The employee@1 ref.' }),
+    employee: f.string({ maxLength: 200, label: 'Person in HR Core', description: 'The employee@1 ref; empty once HR Core erased the person.' }),
     person: f.person({ label: 'Person' }),
     legalEntity: f.string({ maxLength: 200, label: 'Legal entity' }),
     location: f.string({ maxLength: 200, label: 'Location' }),
@@ -483,6 +485,7 @@ const leavers = defineCollection({
     exitDate: f.date({ label: 'Exit' }),
     polishYears: f.number({ min: 0, max: 100, integer: true, label: 'Years kept in Poland', description: 'HR Core’s answer: 10 or 50 (PL32).' }),
     deleteFrom: f.date({ label: 'Deleted from', description: 'HR Core’s first day of destruction in Poland (OP34).' }),
+    erasedOn: f.date({ label: 'Erased on', description: 'When HR Core reduced or erased the person; from then on the row names no one.' }),
   },
 })
 

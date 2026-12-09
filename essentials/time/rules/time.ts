@@ -79,8 +79,10 @@ export type TimePack = PackBase & {
   /**
    * A duty to report an absence by a day of it, which the core's reminder of
    * a planned workday without time names; none where the law sets none.
+   * `dayOfRun` counts the planned workdays without time in a row up to `on`
+   * (1 on the first): the duty falls once per run, on its day (OPEN-237).
    */
-  reportAbsence?(input: { facts: Facts; on: Day }): { rule: string; byDay: number } | null
+  reportAbsence?(input: { facts: Facts; on: Day; dayOfRun: number }): { rule: string; byDay: number } | null
   /** Days or hours off the law owes for work in a span, and by when. */
   daysOff(input: { facts: Facts; days: readonly Workday[]; plan: readonly PlannedDay[]; span: Span }): readonly Owed[]
 }

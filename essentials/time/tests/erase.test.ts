@@ -60,7 +60,76 @@ describe('a person HR Core erases (OPEN-263)', () => {
     for (const name of ['days', 'months']) expect(kept[name]).toBeGreaterThanOrEqual(1)
     expect(kept.entries).toBeGreaterThanOrEqual(2)
     expect((erasure?.keptUntil as string) >= '2025-06-30').toBe(true)
-    // What stays keeps its retention: Time still knows the employment's legal entity and dates.
-    expect(await hr.collection('leavers').list({ where: { employment }, limit: 1 })).toHaveLength(1)
+    // What stays keeps its retention: Time still knows the employment's legal entity and dates, but no more whose it was.
+    const stripped = { employment, legalEntity: de, exitDate: '2025-06-30' }
+    const named = (row: Record<string, unknown> | undefined) => ({ employee: row?.employee ?? null, person: row?.person ?? null })
+    const [row] = await hr.collection('leavers').list({ where: { employment }, limit: 1 })
+    expect(row).toMatchObject(stripped)
+    expect(named(row)).toEqual({ employee: null, person: null })
+    expect(row?.erasedOn).toBeTruthy()
+
+    // A later night, even where HR Core still lists the employment (after `reduced`), never names the person again;
+    // the row stays while the employment's working-time records do.
+    await fakeHolder('employment@1', { records: [{ employee, legalEntity: de, location: site, startDate: '2020-01-01', exitDate: '2025-06-30', personnelNumber: '1077' }] })
+    await hr.triggers.fire('retention')
+    await settle()
+    const [later] = await hr.collection('leavers').list({ where: { employment }, limit: 1 })
+    expect(later).toMatchObject(stripped)
+    expect(named(later)).toEqual({ employee: null, person: null })
+  }, 120_000)
+
+  it('[S145] with no working-time record left, nothing of the ended employment stays, not even on a later night', async () => {
+    const guests = await fakeHolder('employee@1', { records: [{ firstName: 'Greta', lastName: 'Gone', account: people.guest.id }] })
+    const guest = guests.refs[0]!
+    const ended = { employee: guest, legalEntity: de, location: site, startDate: '2021-01-01', exitDate: '2024-03-31', personnelNumber: '1143' }
+    const job = (await fakeHolder('employment@1', { records: [ended] })).refs[0]!
+    await hr.triggers.fire('retention')
+    await settle()
+    expect(await hr.collection('leavers').list({ where: { employment: job }, limit: 1 })).toHaveLength(1)
+    await hr.action('setFlag', { person: people.guest.id, kind: 'under-18', from: '2021-01-01', to: '2021-12-31' })
+    await settle()
+
+    await guests.raise('reduced', guest)
+    await settle()
+    expect(await hr.collection('leavers').list({ where: { employment: job }, limit: 1 })).toEqual([])
+    expect(await hr.collection('flags').list({ where: { person: people.guest.id, kind: 'under-18' }, limit: 5 })).toEqual([])
+    const [erasure] = await hr.collection('erasures').list({ where: { employee: guest }, limit: 1 })
+    expect(erasure?.event).toBe('reduced')
+    expect(erasure?.keptUntil ?? null).toBeNull()
+
+    // HR Core keeps the reduced person's employment: the nightly run does not take it up again.
+    await hr.triggers.fire('retention')
+    await settle()
+    expect(await hr.collection('leavers').list({ where: { employment: job }, limit: 1 })).toEqual([])
+  }, 120_000)
+
+  it('[S146] an account goes as a whole once HR Core erased the person and every booking is past the retention, else it stays as a whole', async () => {
+    const someone = await fakeHolder('employee@1', { records: [{ firstName: 'Anna', lastName: 'Account', account: people.colleague.id }] })
+    const anna = someone.refs[0]!
+    const older = { employee: anna, legalEntity: de, location: site, startDate: '2023-02-01', exitDate: '2023-09-30', personnelNumber: '1144' }
+    const newer = { employee: anna, legalEntity: de, location: site, startDate: '2023-10-01', exitDate: '2025-12-31', personnelNumber: '1145' }
+    const [gone, kept] = (await fakeHolder('employment@1', { records: [older, newer] })).refs as [string, string]
+    await hr.triggers.fire('retention')
+    await settle()
+    const book = (employment: string, kind: 'opening' | 'payout', hours: number, date: string) =>
+      hr.action('bookAccount', { person: people.colleague.id, employment, kind, hours, date, note: 'S144', ...(kind === 'payout' ? { factor: 1 } : {}) })
+    await book(gone, 'opening', 12, '2023-07-03')
+    await book(gone, 'payout', -12, '2023-09-29')
+    await book(kept, 'opening', 5, '2023-10-02')
+    await book(kept, 'payout', -5, '2025-12-31')
+    const account = (employment: string) => hr.collection('account').list({ where: { employment }, limit: 10 })
+
+    await someone.raise('erased', anna)
+    await settle()
+
+    expect(await account(gone)).toEqual([])
+    expect(await account(kept)).toHaveLength(2)
+    const [erasure] = await hr.collection('erasures').list({ where: { employee: anna }, limit: 1 })
+    expect(erasure?.removed).toMatchObject({ account: 2 })
+    expect(erasure?.kept).toMatchObject({ account: 2 })
+    expect((erasure?.keptUntil as string) >= '2025-12-31').toBe(true)
+    const [row] = await hr.collection('leavers').list({ where: { employment: kept }, limit: 1 })
+    expect(row).toMatchObject({ employment: kept, exitDate: '2025-12-31' })
+    expect({ employee: row?.employee ?? null, person: row?.person ?? null }).toEqual({ employee: null, person: null })
   }, 120_000)
 })

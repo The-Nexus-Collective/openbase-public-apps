@@ -101,7 +101,8 @@ export const employeeContract: ContractDefinition = {
     },
   },
   // reduced: the retention period passed and the person is the small record; erased: the record is deleted right after. Apps holding copies erase theirs on both.
-  states: { joining: {}, active: {}, departing: {}, former: {}, reduced: {}, erased: {} },
+  // erasure (ADR 0093): the person and their employments are erased for good, so apps forget what their journals keep.
+  states: { joining: {}, active: {}, departing: {}, former: {}, reduced: {}, erased: { erasure: true } },
   events: {
     joining: { when: 'enters joining' },
     joined: { when: 'enters active' },

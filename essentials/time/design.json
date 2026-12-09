@@ -2151,7 +2151,7 @@
     },
     {
       "id": "R32",
-      "text": "Entries past the country's retention are deleted for good every night, and a closed month's totals with its record for payroll once its last day is past it, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.",
+      "text": "Entries, workdays (those without an entry too, such as days marked missing) and weeks past the country's retention are deleted for good every night, and a closed month's totals with its record for payroll once its last day is past it, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.",
       "enforcedBy": [
         "holdRecords",
         "holds.access"
@@ -2216,7 +2216,7 @@
     },
     {
       "id": "R40",
-      "text": "In Poland an absence is reported by its second day (PL22, agreed with Leave): the morning reminder of a planned workday without time or absence names that duty, and the manager sees it on the missing day; nobody is told per case (T5).",
+      "text": "In Poland an absence is reported by its second day (PL22, agreed with Leave): the morning reminder of the second planned workday in a row without time or absence names that duty, once per run of missing days, and the manager sees it on that missing day; the run's later days fall under the weekly reminder, and nobody is told per case (T5, OPEN-237).",
       "enforcedBy": [
         "days.access",
         "days.findings"
@@ -2322,7 +2322,7 @@
     },
     {
       "id": "R52",
-      "text": "When HR Core reduces or erases a person (employee@1 reduced, erased), Time keeps nothing more of them than the law asks: flags, clocks, policies, ended holds and their own timesheets go at once; working-time records (entries, workdays, weeks, account bookings, months) go once their own retention has passed (T17, PQ8), unless HR holds them, and the nightly retention deletes the rest then. For that Time keeps what an ended employment's retention needs (legal entity, dates, HR Core's Polish answer) in the nightly run, for every employment with an exit, and each erasure leaves a record of what went and what stays, naming no one (OPEN-263).",
+      "text": "When HR Core reduces or erases a person (employee@1 reduced, erased), Time keeps no more of them than the law asks: flags, clocks, policies, ended holds and their own timesheets go at once; working-time records (entries, workdays, weeks, months) go once their own retention has passed (T17, PQ8), unless HR holds them, at once or in the nightly retention. An ended employment's account goes as a whole once every booking is past it, never in part (ADR 0093). For that Time keeps what an ended employment's retention needs (legal entity, dates, HR Core's Polish answer) for every employment with an exit; each erasure leaves a record of what went and what stays, naming no one. Once the person is erased, what Time kept of the employment names no one either and goes with the employment's last working-time record and account booking (OPEN-263, OPEN-236).",
       "enforcedBy": [
         "leavers.access",
         "erasures.access"
@@ -2330,7 +2330,7 @@
     },
     {
       "id": "R53",
-      "text": "A person whose planned workday has no time and no absence is reminded at most once a week (Monday to Sunday), however many days stay missing; every missing day stays marked in Time, and a day with a duty of its own (PL22, MiLoG § 17) is still told on its day. HR and the manager are never told per missing day (T5, OPEN-237).",
+      "text": "A person whose planned workday has no time and no absence is reminded at most once a week (Monday to Sunday), however many days stay missing; every missing day stays marked in Time, and a day with a duty of its own (the second day of a run in Poland, PL22; MiLoG § 17) is still told on its day. HR and the manager are never told per missing day (T5, OPEN-237).",
       "enforcedBy": [
         "days.findings"
       ]
@@ -3178,9 +3178,9 @@
       "id": "S77",
       "rule": "R40",
       "expect": "allowed",
-      "given": "a colleague of the Polish company with a planned workday yesterday and no time",
+      "given": "a colleague of the Polish company with two planned workdays in a row without time, the second yesterday",
       "when": "the morning reminder runs",
-      "then": "they are reminded with the duty to report an absence by its second day, and their manager sees it on the missing day"
+      "then": "they are reminded with the duty to report an absence by its second day, and their manager sees it on that missing day"
     },
     {
       "id": "S78",
@@ -3861,9 +3861,9 @@
         "saveEntry"
       ],
       "expect": "allowed",
-      "given": "more than 200 entries of March 2023 of an employee of the Polish company still employed, and an entry of June 2023 of someone who left the German GmbH at the end of 2023",
+      "given": "more than 200 entries of March 2023 of an employee of the Polish company still employed, and an entry of June 2023, made years later, of someone who left the German GmbH at the end of 2023",
       "when": "the nightly retention runs",
-      "then": "it pages past the entries still kept and deletes the leaver's expired workday; the Polish employee's stay"
+      "then": "it pages past the entries still kept and deletes the leaver's expired workday and week; the Polish employee's stay"
     },
     {
       "id": "S140",
@@ -3875,7 +3875,7 @@
       "expect": "allowed",
       "given": "someone who left the German GmbH in June 2025, with a workday of 2023 past its retention, one of 2025 still under it and a flag, whose employment HR Core has since deleted",
       "when": "HR Core erases the person",
-      "then": "the 2023 workday and the flag are deleted, the 2025 workday stays, and the erasure is recorded with what went and what stays until when"
+      "then": "the 2023 workday and the flag are deleted, the 2025 workday stays, the erasure is recorded with what went and what stays until when, and what Time kept of the employment names no one, even after a later night"
     },
     {
       "id": "S141",
@@ -3907,6 +3907,37 @@
       "given": "a workspace whose HR has not finished setting up Time",
       "when": "an employee or a manager marks the setup done",
       "then": "it is refused: only Time admins mark it"
+    },
+    {
+      "id": "S144",
+      "rule": "R40",
+      "covers": [],
+      "expect": "allowed",
+      "given": "someone of the Polish company with three planned workdays in a row without time, the third yesterday",
+      "when": "the morning reminder runs",
+      "then": "yesterday is marked missing without the duty to report an absence, which fell on the run's second day"
+    },
+    {
+      "id": "S145",
+      "rule": "R52",
+      "covers": [
+        "setFlag"
+      ],
+      "expect": "allowed",
+      "given": "someone who left the German GmbH in March 2024 with a flag and no working-time record",
+      "when": "HR Core reduces the person, and the nightly retention runs after",
+      "then": "the flag and what Time kept of the employment are deleted, the erasure is recorded, and the next night does not take the employment up again"
+    },
+    {
+      "id": "S146",
+      "rule": "R52",
+      "covers": [
+        "bookAccount"
+      ],
+      "expect": "allowed",
+      "given": "someone who left the German GmbH in September 2023 with an account booked in 2023, and who worked again until December 2025 with an account booked in 2023 and 2025",
+      "when": "HR Core erases the person",
+      "then": "the 2023 employment's account is gone as a whole; the 2025 employment's account stays as a whole, since one booking is still under Time's retention, and what Time kept of that employment names no one"
     }
   ],
   "answers": {},

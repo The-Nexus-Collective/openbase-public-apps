@@ -1,0 +1,14 @@
+{
+  "id": "pl-37",
+  "obligations": [
+    "PL22"
+  ],
+  "title": "A run’s days after the second name the duty no more",
+  "fn": "reportAbsence",
+  "facts": {},
+  "input": {
+    "on": "2026-03-04",
+    "dayOfRun": 3
+  },
+  "expect": null
+}

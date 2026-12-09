@@ -3,11 +3,12 @@
   "obligations": [
     "PL22"
   ],
-  "title": "An absence is reported by its second day",
+  "title": "An absence is reported by its second day: named on the second missing day of a run",
   "fn": "reportAbsence",
   "facts": {},
   "input": {
-    "on": "2026-03-03"
+    "on": "2026-03-03",
+    "dayOfRun": 2
   },
   "expect": {
     "rule": "pl.PL22.report-by-day-2",

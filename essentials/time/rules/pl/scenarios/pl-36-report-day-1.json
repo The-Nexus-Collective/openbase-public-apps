@@ -1,0 +1,14 @@
+{
+  "id": "pl-36",
+  "obligations": [
+    "PL22"
+  ],
+  "title": "The first missing day of a run names no duty yet",
+  "fn": "reportAbsence",
+  "facts": {},
+  "input": {
+    "on": "2026-03-02",
+    "dayOfRun": 1
+  },
+  "expect": null
+}

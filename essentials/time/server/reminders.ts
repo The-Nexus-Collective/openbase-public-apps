@@ -33,11 +33,30 @@ async function absent(ctx: Ctx, employment: string, date: string): Promise<boole
  */
 export const missingKey = (person: string, day: string): string => `missing:${person}:${addDays(day, 1 - weekday(day))}`
 
+/** How far back a run of missing workdays is counted: past it, no duty falls on a day of the run any more. */
+const RUN_LOOKBACK = 5
+
+/**
+ * Which day of a run of planned workdays without time `day` is: 1 when the planned workday before it has time or an
+ * absence, else one more than that day's (OPEN-237). Days off in between do not break the run. Counted up to
+ * RUN_LOOKBACK + 1.
+ */
+async function dayOfRun(ctx: Ctx, person: string, employment: string, day: string): Promise<number> {
+  const plan = (await planOf(ctx, employment, addDays(day, -31), addDays(day, -1))) ?? []
+  const before = [...new Set(plan.filter((p) => p.hours > 0 && p.date < day).map((p) => p.date))].sort().reverse().slice(0, RUN_LOOKBACK)
+  let n = 1
+  for (const date of before) {
+    if ((await ctx.db.collection('entries').count({ person, workday: date })) > 0 || (await absent(ctx, employment, date))) break
+    n += 1
+  }
+  return n
+}
+
 /**
  * T5, every morning: a person whose planned workday yesterday has no entry,
  * no running clock and no absence is reminded, in their language, at most
- * once a week. A day the law sets a duty for (PL22) or a MiLoG deadline is
- * still told on its day. The manager sees the same days in Team; HR and the
+ * once a week. The day of a run the law sets a duty for (PL22: its second) or
+ * a MiLoG deadline is still told on its day. The manager sees the same days in Team; HR and the
  * manager are never told per case. Yesterday is the person's, in their
  * employment's zone.
  */
@@ -65,8 +84,8 @@ export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '
       if (recorded > 0) continue
       if (await ctx.db.collection('clocks').count({ person })) continue
       if (await absent(ctx, job.ref, yesterday)) continue
-      // Where the law sets a day by which an absence is reported (PL22), the reminder on that day names the duty.
-      const duty = c.pack.reportAbsence?.({ facts: c.facts, on: yesterday }) ?? null
+      // Where the law sets a day by which an absence is reported (PL22), the reminder on that day of the run names the duty.
+      const duty = c.pack.reportAbsence ? c.pack.reportAbsence({ facts: c.facts, on: yesterday, dayOfRun: await dayOfRun(ctx, person, job.ref, yesterday) }) : null
       const named = duty && duty.byDay === 2 ? duty.rule : null
       // The missing day is a record of its own: the manager's list shows it, and the reminder points to it.
       const key = dayKey(person, job.ref, yesterday)

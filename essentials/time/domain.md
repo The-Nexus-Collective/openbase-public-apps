@@ -68,7 +68,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: months.access
 - **R31** HR exports a legal entity's month for payroll as a CSV file: personnel number, cost centre, target, worked and absent hours, overtime change and balance, hours paid out with factor, time off in lieu, warnings and hours per premium window, whether closed; headers in the exporter's language; only HR reads month exports (T15, T16).
   - Enforced by: exportMonth
-- **R32** Entries past the country's retention are deleted for good every night, and a closed month's totals with its record for payroll once its last day is past it, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.
+- **R32** Entries, workdays (those without an entry too, such as days marked missing) and weeks past the country's retention are deleted for good every night, and a closed month's totals with its record for payroll once its last day is past it, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8). In Poland HR Core's employment@1 polishRetention decides: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's flag records-50-years still forces 50; without HR Core's answer, ten years and the flag.
   - Enforced by: holdRecords, holds.access
 - **R33** Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year, all or those in one state; only the person, their manager and HR read them (§21).
   - Enforced by: listEntries, clockIn, saveEntry
@@ -84,7 +84,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: myBalances, closeMonth, exportMonth
 - **R39** Time off in lieu costs the account its hours divided by the time-off factor: the law's where it sets one (Poland 1 at the person's request, 1.5 set by the employer), else the legal entity's factor (T13).
   - Enforced by: drawTimeOff, saveSettings
-- **R40** In Poland an absence is reported by its second day (PL22, agreed with Leave): the morning reminder of a planned workday without time or absence names that duty, and the manager sees it on the missing day; nobody is told per case (T5).
+- **R40** In Poland an absence is reported by its second day (PL22, agreed with Leave): the morning reminder of the second planned workday in a row without time or absence names that duty, once per run of missing days, and the manager sees it on that missing day; the run's later days fall under the weekly reminder, and nobody is told per case (T5, OPEN-237).
   - Enforced by: days.access, days.findings
 - **R41** HR keeps policies for groups inside a legal entity and assigns them to people from a day, until a day or for good; a policy's empty fields keep the legal entity's settings, and after an assignment ends the legal entity's settings apply again (§1).
   - Enforced by: savePolicy, assignPolicy, endAssignment, assignments.access
@@ -639,7 +639,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given a colleague of the Polish company with a planned workday yesterday and no time
 - When the morning reminder runs
-- Then they are reminded with the duty to report an absence by its second day, and their manager sees it on the missing day
+- Then they are reminded with the duty to report an absence by its second day, and their manager sees it on that missing day
 
 ### S78 (R42)
 

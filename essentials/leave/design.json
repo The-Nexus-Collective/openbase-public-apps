@@ -2736,7 +2736,7 @@
     },
     {
       "id": "R52",
-      "text": "When HR Core reduces or erases a person after the retention period, Leave removes what it keeps about them: absences, sick notes, births, notices, reductions, facts, their own policies, the account's sync record and the holidays kept ahead. What HR marked as kept stays; the account's journal entries stay, as the platform never deletes a journal entry. Every purge is in the platform's audit log.",
+      "text": "When HR Core reduces or erases a person after the retention period, Leave removes what it keeps about them: absences, sick notes, births, notices, reductions, facts, their own policies, the account's sync record and the holidays kept ahead. What HR marked as kept stays. Once HR Core erases the person, the account's journal entries go too, as a whole per employment (ADR 0093); after a reduction they stay. Every purge is in the platform's audit log.",
       "enforcedBy": [
         "accountSyncs.employee"
       ]
@@ -4073,8 +4073,8 @@
       ],
       "expect": "allowed",
       "given": "a person with two absences, one HR marked as kept, and a leave account",
-      "when": "HR Core erases the person",
-      "then": "the other absence, the notices and the account's sync record are gone; the kept absence stays; another person's account is untouched"
+      "when": "HR Core reduces, then erases the person",
+      "then": "after the reduction the account stays; after the erasure the other absence, the notices, the account's sync record and the account's entries are gone; the kept absence stays; another person's account is untouched"
     }
   ],
   "confirmed": true

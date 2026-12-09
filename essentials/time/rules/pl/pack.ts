@@ -384,8 +384,12 @@ export const plPack: TimePack = {
   breaks,
   limits,
   period,
-  // § 2 of the regulation on absences (PL22): an absence is reported by its second day; Time's morning reminder names it (agreed with Leave).
-  reportAbsence: ({ on }) => ({ rule: 'pl.PL22.report-by-day-2', byDay: v<number>('pl.absence.reportByDay', on) }),
+  // § 2 of the regulation on absences (PL22): an absence is reported by its second day; Time's morning reminder names it
+  // on that day of each run of missing workdays, not on every day after it (agreed with Leave, OPEN-237).
+  reportAbsence: ({ on, dayOfRun }) => {
+    const byDay = v<number>('pl.absence.reportByDay', on)
+    return dayOfRun === byDay ? { rule: 'pl.PL22.report-by-day-2', byDay } : null
+  },
   overtime,
   windows,
   daysOff,

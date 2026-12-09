@@ -12,7 +12,7 @@ import { settingsFor, settingsRows } from './entries'
 import { absentOf, contextOf, planOf, polishRetentionOf, retentionWith } from './facts'
 import { conflict, hrTeamFor, invalid, lostRace, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { trustBased } from './weeks'
-import { keepLeavers } from './erase'
+import { forgetAccounts, forgetLeavers, keepLeavers } from './erase'
 import { zonesOf } from './zones'
 
 type Month = Rec<'months'>
@@ -297,7 +297,8 @@ export const exportMonth = defineAction(
 /** Records one retention run looks at per collection; the rest follow in further runs right after it. */
 const SWEEP = 200
 
-export type Sweep = { collection: 'entries' | 'months'; cutoff: string; after?: string }
+export const SWEPT = ['entries', 'days', 'weeks', 'months'] as const
+export type Sweep = { collection: (typeof SWEPT)[number]; cutoff: string; after?: string }
 
 /** Whether a person's record of a day is past the country's retention, while HR holds none of their records. */
 export function dueCheck(ctx: Ctx, holds: readonly Rec<'holds'>[]) {
@@ -324,9 +325,14 @@ export function dueCheck(ctx: Ctx, holds: readonly Rec<'holds'>[]) {
  */
 export async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
   const due = dueCheck(ctx, await ctx.db.collection('holds').list({ limit: 500 }))
+  const after = job.after ? { after: job.after } : {}
   const page = job.collection === 'entries'
-    ? await ctx.db.collection('entries').window({ where: { workday: { lt: job.cutoff } }, orderBy: { field: 'workday', direction: 'asc' }, limit: SWEEP, ...(job.after ? { after: job.after } : {}) })
-    : await ctx.db.collection('months').window({ where: { month: { lt: job.cutoff.slice(0, 7) }, state: 'closed' }, orderBy: { field: 'month', direction: 'asc' }, limit: SWEEP, ...(job.after ? { after: job.after } : {}) })
+    ? await ctx.db.collection('entries').window({ where: { workday: { lt: job.cutoff } }, orderBy: { field: 'workday', direction: 'asc' }, limit: SWEEP, ...after })
+    : job.collection === 'days'
+      ? await ctx.db.collection('days').window({ where: { date: { lt: job.cutoff } }, orderBy: { field: 'date', direction: 'asc' }, limit: SWEEP, ...after })
+      : job.collection === 'weeks'
+        ? await ctx.db.collection('weeks').window({ where: { week: { lt: job.cutoff } }, orderBy: { field: 'week', direction: 'asc' }, limit: SWEEP, ...after })
+        : await ctx.db.collection('months').window({ where: { month: { lt: job.cutoff.slice(0, 7) }, state: 'closed' }, orderBy: { field: 'month', direction: 'asc' }, limit: SWEEP, ...after })
   if (job.collection === 'entries') {
     for (const e of page.items as Rec<'entries'>[]) {
       if (!(await due(e.person, e.employment ?? null, e.legalEntity ?? null, 'entry', e.workday))) continue
@@ -341,6 +347,14 @@ export async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
         await ctx.db.collection('days').delete(d.id)
         await ctx.db.collection('days').purge(d.id)
       }
+    }
+  } else if (job.collection === 'days' || job.collection === 'weeks') {
+    // A day without an entry, e.g. one marked missing, and a week's approval are working-time records of their own (OPEN-236).
+    for (const r of page.items as (Rec<'days'> | Rec<'weeks'>)[]) {
+      const day = 'week' in r ? addDays(r.week, 6) : r.date
+      if (!(await due(r.person, r.employment ?? null, r.legalEntity ?? null, 'entry', day))) continue
+      await ctx.db.collection(job.collection).delete(r.id)
+      await ctx.db.collection(job.collection).purge(r.id)
     }
   } else {
     // A closed month's totals are working-time records of its days: they go when its last day's records go (T17, PQ8),
@@ -359,21 +373,24 @@ export async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
 }
 
 /**
- * Every night: entries past the country's retention are deleted for good
+ * Every night: entries, workdays (those without an entry too) and weeks past
+ * the country's retention are deleted for good
  * (T17: two years after their year in Germany; PQ8: ten years after the
  * employment's last year in Poland), unless HR holds the person's records.
  * In Poland HR Core's `polishRetention` decides: its 50 years count as HR's
  * flag `records-50-years`, which still forces 50 where HR set it, and nothing
  * goes before HR Core's first day of destruction (PL32, OP34). Without
  * country rules nothing is deleted. A closed month's totals follow its last
- * day. The account's bookings are a journal and stay.
+ * day. The account of an ended employment goes as a whole once every booking
+ * is past it (ADR 0093).
  */
-export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries, workdays and closed months past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
+export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries, workdays, weeks and closed months past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
   const cutoff = addDays(today((await zonesOf(ctx)).company), -365 * 2)
   // First, so an employment HR Core deletes later still has what its retention needs (OPEN-263).
   await keepLeavers(ctx)
-  await sweep(ctx, { collection: 'entries', cutoff })
-  await sweep(ctx, { collection: 'months', cutoff })
+  for (const collection of SWEPT) await sweep(ctx, { collection, cutoff })
+  await forgetAccounts(ctx)
+  await forgetLeavers(ctx)
 })
 
 export const holdRecords = defineAction(
