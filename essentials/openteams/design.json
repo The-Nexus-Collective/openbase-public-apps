@@ -613,25 +613,9 @@
           "required": true,
           "label": "Ready to start, running or done"
         },
-        "mapping": {
-          "type": "json",
-          "label": "People of the export and who they are here, or nobody"
-        },
-        "decisions": {
-          "type": "json",
-          "label": "People without an account: keep under their Slack name or leave out"
-        },
-        "people": {
-          "type": "json",
-          "label": "The people of the export, how many messages each wrote and where"
-        },
         "conversations": {
           "type": "json",
           "label": "Public, private and direct conversations in the export"
-        },
-        "waiting": {
-          "type": "json",
-          "label": "Channels and reactions of people kept under their Slack name"
         },
         "fileLinks": {
           "type": "number",
@@ -646,8 +630,106 @@
         "report": {
           "type": "json",
           "label": "What was brought over and left out"
+        },
+        "mapping": {
+          "type": "json",
+          "label": "Earlier imports: people of the export and who they are here"
+        },
+        "decisions": {
+          "type": "json",
+          "label": "Earlier imports: keep under their Slack name or leave out"
+        },
+        "people": {
+          "type": "json",
+          "label": "Earlier imports: the people of the export"
+        },
+        "waiting": {
+          "type": "json",
+          "label": "Earlier imports: channels and reactions of people kept under their Slack name"
         }
       }
+    },
+    "importPeople": {
+      "label": "People of an import",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "The workspace admin who runs the import"
+        },
+        "import": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "The import the person belongs to"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40,
+          "label": "Slack id of the person (U…, B…)"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Name in Slack"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 320,
+          "label": "E-mail address in Slack"
+        },
+        "bot": {
+          "type": "boolean",
+          "label": "An app, not a person"
+        },
+        "written": {
+          "type": "number",
+          "integer": true,
+          "label": "Messages they wrote in the export"
+        },
+        "conversations": {
+          "type": "json",
+          "label": "Some of the conversations they wrote in"
+        },
+        "person": {
+          "type": "person",
+          "label": "Who they are here; empty when they have no account"
+        },
+        "decision": {
+          "type": "enum",
+          "values": [
+            "keep",
+            "drop"
+          ],
+          "label": "Without an account: keep under their Slack name or leave out"
+        },
+        "waiting": {
+          "type": "json",
+          "label": "Kept under their Slack name: channels and reactions that move to them once named"
+        }
+      },
+      "unique": [
+        [
+          "import",
+          "key"
+        ]
+      ],
+      "imports": true
     },
     "importFiles": {
       "label": "Files of an import still to fetch from Slack",
@@ -2561,6 +2643,21 @@
       "given": "a huddle one of two people in a direct message started, and one in a channel",
       "when": "the other person reads the sidebar, answers Not now, a new huddle starts, they mute the conversation, and someone outside answers",
       "then": "it rings only the other person of the direct message; Not now stops the ring while the huddle goes on, a new huddle rings again, a muted conversation does not ring, and someone outside is refused"
+    },
+    {
+      "id": "S56",
+      "rule": "R24",
+      "covers": [
+        "startSlackImport",
+        "slackImport",
+        "setImportPerson",
+        "decideImportPerson",
+        "rematchImportPeople",
+        "runSlackImport"
+      ],
+      "given": "a Slack export of a workspace with 900 people in a channel, a few of whom wrote messages, and 50 deactivated accounts that were only members, one of which reacted",
+      "when": "an admin uploads it, names one person, leaves the others out, matches again and runs the import",
+      "then": "every active person and the deactivated account that reacted are listed with what they wrote, the other deactivated accounts are not, the decisions hold, and the import brings the channel over"
     }
   ],
   "answers": {},

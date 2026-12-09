@@ -31,6 +31,7 @@ type SlackUser = {
   name?: string
   real_name?: string
   is_bot?: boolean
+  deleted?: boolean
   profile?: { email?: string; real_name?: string; display_name?: string }
 }
 
@@ -71,15 +72,31 @@ type ImportRow = {
   file?: FileRef | null
   name?: string | null
   status: ImportView['status']
-  mapping?: Record<string, string | null> | null
-  decisions?: Record<string, ImportDecision> | null
-  people?: ImportPeopleSummary | null
   conversations?: Record<string, number> | null
-  waiting?: Record<string, ImportWaiting> | null
   step?: number | null
   report?: Partial<ImportReport> | null
   fileLinks?: number | null
+  /** Imports started before their people were records of their own kept them here; moveEarlierPeople moves them. */
+  mapping?: Record<string, string | null> | null
+  decisions?: Record<string, ImportDecision> | null
+  people?: ImportPeopleSummary | null
+  waiting?: Record<string, ImportWaiting> | null
 }
+
+type PersonRow = {
+  id: string
+  key: string
+  name: string
+  email?: string | null
+  bot?: boolean | null
+  written?: number | null
+  conversations?: string[] | null
+  person?: string | null
+  decision?: ImportDecision | null
+  waiting?: ImportWaiting | null
+}
+
+type PersonInput = Omit<PersonRow, 'id'>
 
 /** Conversations of one export brought over in one call; the screen calls again until the import is done. */
 const MESSAGES_PER_CALL = 3000
@@ -200,13 +217,28 @@ function labelOf(c: Conversation): string {
   return c.kind === 'public' || c.kind === 'private' ? `#${c.name ?? c.id}` : c.kind === 'dm' ? 'Direktnachricht' : 'Gruppennachricht'
 }
 
-/** Everyone of the export with how many messages they wrote and in which conversations, read once when the export is uploaded. */
-function summarize(ex: Export, users: SlackUser[], conversations: Conversation[]): { people: ImportPeopleSummary; links: number } {
+const MENTION = /<@([A-Z0-9]+)(?:\|[^>]*)?>/g
+
+/**
+ * Everyone of the export with how many messages they wrote and in which
+ * conversations, read once when the export is uploaded, and who of them it
+ * refers to: authors, reactions and mentions, and for accounts still active
+ * in Slack also members and creators of conversations. A deactivated
+ * account that was only a member (Slack keeps hundreds of erased ones in
+ * default channels) has nothing to bring over and nobody to name.
+ */
+function summarize(ex: Export, users: SlackUser[], conversations: Conversation[]): { people: ImportPeopleSummary; referenced: Set<string>; links: number } {
   const wrote = new Map<string, { messages: number; conversations: Set<string> }>()
+  const referenced = new Set<string>()
+  const active = new Set(users.filter((u) => !u.deleted).map((u) => u.id))
   let links = 0
   for (const c of conversations) {
+    for (const u of [...(c.members ?? []), ...(c.creator ? [c.creator] : [])]) if (active.has(u)) referenced.add(u)
     for (const m of messagesOf(ex, c)) {
       links += (m.files ?? []).filter((x) => linkOf(x)).length
+      if (m.user) referenced.add(m.user)
+      for (const r of m.reactions ?? []) for (const u of r.users ?? []) referenced.add(u)
+      for (const [, u] of (m.text ?? '').matchAll(MENTION)) referenced.add(u!)
       if (m.subtype === 'bot_message' || !m.user) continue
       const w = wrote.get(m.user) ?? { messages: 0, conversations: new Set<string>() }
       w.messages++
@@ -218,7 +250,7 @@ function summarize(ex: Export, users: SlackUser[], conversations: Conversation[]
     const w = wrote.get(u.id)
     return { ...personOf(u), messages: w?.messages ?? 0, conversations: [...(w?.conversations ?? [])] }
   })
-  return { people, links }
+  return { people, referenced, links }
 }
 
 /* ---------- Converting ---------- */
@@ -449,10 +481,89 @@ async function requireAdmin(ctx: Ctx): Promise<void> {
   }
 }
 
-async function importOf(ctx: Ctx, id: string): Promise<ImportRow> {
+/** `move`: an action that writes moves the people of an earlier import into records of their own. */
+async function importOf(ctx: Ctx, id: string, move = true): Promise<ImportRow> {
   const row = (await ctx.db.collection('imports').get(id).catch(() => null)) as unknown as ImportRow | null
   if (!row || row.owner !== ctx.user.id) throw new OpenBaseError(404, 'not_found', 'Import not found')
-  return row
+  return move ? moveEarlierPeople(ctx, row) : row
+}
+
+const PEOPLE_PAGE = 500
+/** Channels and reactions a person kept under their Slack name waits for, at most, so their record stays within the record size. */
+const MAX_WAITING_CHANNELS = 300
+const MAX_WAITING_REACTIONS = 1000
+
+const personId = (importId: string, key: string) => uuidOf(`person:${importId}:${key}`)
+
+async function peopleRows(ctx: Ctx, row: ImportRow): Promise<PersonRow[]> {
+  if (row.people?.length) return earlierPeople(row)
+  const importId = row.id
+  const list = ctx.db.collection('importPeople')
+  const rows: PersonRow[] = []
+  for (let offset = 0; ; offset += PEOPLE_PAGE) {
+    const page = (await list.list({ where: { import: importId }, orderBy: { field: 'key' }, limit: PEOPLE_PAGE, offset })) as unknown as PersonRow[]
+    rows.push(...page)
+    if (page.length < PEOPLE_PAGE) return rows
+  }
+}
+
+export function earlierPeople(row: Pick<ImportRow, 'mapping' | 'decisions' | 'people' | 'waiting'>): PersonRow[] {
+  const mapping = row.mapping ?? {}
+  const decisions = row.decisions ?? {}
+  return (row.people ?? []).map((p) => {
+    const w = row.waiting?.[p.key]
+    const waiting = w ? { channels: w.channels.slice(0, MAX_WAITING_CHANNELS), reactions: w.reactions.slice(0, MAX_WAITING_REACTIONS) } : null
+    return { ...p, id: '', written: p.messages, person: mapping[p.key] ?? null, decision: decisions[p.key] ?? null, waiting }
+  })
+}
+
+async function personRow(ctx: Ctx, row: ImportRow, key: string): Promise<PersonRow> {
+  const p = (await ctx.db.collection('importPeople').get(await personId(row.id, key)).catch(() => null)) as unknown as PersonRow | null
+  if (!p) throw new OpenBaseError(400, 'invalid', 'This person is not in the export')
+  return p
+}
+
+/** One record per person; ids follow from the import and the Slack id, so storing again skips who is already there. */
+async function storePeople(ctx: Ctx, importId: string, owner: string, people: PersonInput[]): Promise<void> {
+  const at = new Date().toISOString()
+  const records: ImportedRecord[] = []
+  for (const p of people) {
+    records.push({
+      id: await personId(importId, p.key),
+      createdAt: at,
+      createdBy: owner,
+      data: {
+        owner,
+        import: importId,
+        key: p.key,
+        name: p.name,
+        bot: Boolean(p.bot),
+        written: p.written ?? 0,
+        conversations: p.conversations ?? [],
+        ...(p.email ? { email: p.email.slice(0, 320) } : {}),
+        ...(p.person ? { person: p.person } : {}),
+        ...(p.decision ? { decision: p.decision } : {}),
+        ...(p.waiting ? { waiting: p.waiting } : {}),
+      },
+    })
+  }
+  await importAll(ctx, 'importPeople', records)
+}
+
+/** An import started before its people were records of their own keeps them on itself until an action that writes moves them. */
+async function moveEarlierPeople(ctx: Ctx, row: ImportRow): Promise<ImportRow> {
+  if (!row.people?.length) return row
+  await storePeople(ctx, row.id, row.owner, earlierPeople(row))
+  return (await ctx.db.collection('imports').update(row.id, { people: null, mapping: null, decisions: null, waiting: null })) as unknown as ImportRow
+}
+
+async function removeAll(ctx: Ctx, collection: 'importFiles' | 'importPeople', importId: string): Promise<void> {
+  const list = ctx.db.collection(collection)
+  for (let i = 0; i < 1000; i++) {
+    const batch = await list.list({ where: { import: importId }, limit: 200 })
+    for (const r of batch) await list.delete(r.id)
+    if (batch.length < 200) return
+  }
 }
 
 async function exportOf(ctx: Ctx, row: ImportRow): Promise<Export> {
@@ -462,10 +573,17 @@ async function exportOf(ctx: Ctx, row: ImportRow): Promise<Export> {
 
 const NO_REPORT: ImportReport = { channels: 0, direct: 0, members: 0, messages: 0, files: 0, skipped: 0, dropped: 0 }
 
-function peopleOf(row: ImportRow): ImportPerson[] {
-  const mapping = row.mapping ?? {}
-  const decisions = row.decisions ?? {}
-  return (row.people ?? []).map((p) => ({ ...p, person: mapping[p.key] ?? null, decision: mapping[p.key] ? null : decisions[p.key] ?? null }))
+function peopleOf(rows: PersonRow[]): ImportPerson[] {
+  return rows.map((p) => ({
+    key: p.key,
+    name: p.name,
+    email: p.email ?? null,
+    bot: Boolean(p.bot),
+    messages: p.written ?? 0,
+    conversations: p.conversations ?? [],
+    person: p.person || null,
+    decision: p.person ? null : p.decision ?? null,
+  }))
 }
 
 async function filesOf(ctx: Ctx, row: ImportRow): Promise<ImportFiles> {
@@ -476,11 +594,12 @@ async function filesOf(ctx: Ctx, row: ImportRow): Promise<ImportFiles> {
 }
 
 async function viewOf(ctx: Ctx, row: ImportRow): Promise<ImportView> {
-  return view(row, await filesOf(ctx, row))
+  const [files, rows] = await Promise.all([filesOf(ctx, row), peopleRows(ctx, row)])
+  return view(row, files, rows)
 }
 
-function view(row: ImportRow, files: ImportFiles): ImportView {
-  const people: ImportPerson[] = peopleOf(row).sort((a, b) => Number(a.bot) - Number(b.bot) || Number(Boolean(a.person)) - Number(Boolean(b.person)) || b.messages - a.messages || a.name.localeCompare(b.name))
+function view(row: ImportRow, files: ImportFiles, rows: PersonRow[]): ImportView {
+  const people: ImportPerson[] = peopleOf(rows).sort((a, b) => Number(a.bot) - Number(b.bot) || Number(Boolean(a.person)) - Number(Boolean(b.person)) || b.messages - a.messages || a.name.localeCompare(b.name))
   const c = row.conversations ?? {}
   const conversations = { public: c.public ?? 0, private: c.private ?? 0, direct: c.direct ?? 0 }
   return {
@@ -497,7 +616,7 @@ function view(row: ImportRow, files: ImportFiles): ImportView {
   }
 }
 
-async function importAll(ctx: Ctx, collection: 'channels' | 'memberships' | 'messages' | 'importFiles', records: ImportedRecord[]): Promise<number> {
+async function importAll(ctx: Ctx, collection: 'channels' | 'memberships' | 'messages' | 'importFiles' | 'importPeople', records: ImportedRecord[]): Promise<number> {
   let n = 0
   for (let i = 0; i < records.length; i += BATCH) n += (await ctx.db.collection(collection).import(records.slice(i, i + BATCH) as never)).imported.length
   return n
@@ -512,12 +631,6 @@ async function importChannel(ctx: Ctx, built: Built): Promise<boolean> {
     const { dmKey: _dmKey, ...data } = built.channel!.data
     return (await importAll(ctx, 'channels', [{ ...built.channel!, data }])) > 0
   }
-}
-
-function personInExport(row: ImportRow, key: string): ImportPeopleSummary[number] {
-  const p = (row.people ?? []).find((x) => x.key === key)
-  if (!p) throw new OpenBaseError(400, 'invalid', 'This person is not in the export')
-  return p
 }
 
 const startSlackImport = defineAction(
@@ -541,9 +654,6 @@ const startSlackImport = defineAction(
       file: file as FileRef,
       name: String(file.name ?? 'slack.zip').slice(0, 200),
       status: 'ready',
-      mapping,
-      decisions: {},
-      people: summary.people,
       fileLinks: summary.links,
       conversations: {
         public: conversations.filter((c) => c.kind === 'public').length,
@@ -552,6 +662,15 @@ const startSlackImport = defineAction(
       },
       step: 0,
     })) as unknown as ImportRow
+    try {
+      // People the export leaves no trace of (accounts Slack erased, people who left) are not listed; anyone matched here stays.
+      const listed = summary.people.filter((p) => summary.referenced.has(p.key) || mapping[p.key])
+      await storePeople(ctx, row.id, ctx.user.id, listed.map((p) => ({ ...p, written: p.messages, person: mapping[p.key] ?? null })))
+    } catch (err) {
+      await removeAll(ctx, 'importPeople', row.id).catch(() => undefined)
+      await ctx.db.collection('imports').delete(row.id).catch(() => undefined)
+      throw err
+    }
     return viewOf(ctx, row)
   },
 )
@@ -561,7 +680,7 @@ const slackImport = defineAction(
   { description: 'One of the admin’s Slack imports: the people of the export, who they are here or what happens with their messages, the conversations and how far the import is', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
   async (input, ctx): Promise<ImportView> => {
     await requireAdmin(ctx)
-    return viewOf(ctx, await importOf(ctx, input.id))
+    return viewOf(ctx, await importOf(ctx, input.id, false))
   },
 )
 
@@ -576,10 +695,9 @@ const setImportPerson = defineAction(
     await requireAdmin(ctx)
     const row = await importOf(ctx, input.id)
     if (row.status !== 'ready') throw new OpenBaseError(409, 'conflict', 'The import has started; the people are set')
-    const mapping = row.mapping ?? {}
-    if (!(input.key in mapping)) throw new OpenBaseError(400, 'invalid', 'This person is not in the export')
+    const p = await personRow(ctx, row, input.key)
     if (input.person && !(await ctx.people.get(input.person))) throw new OpenBaseError(400, 'invalid', 'No member of this workspace with this id')
-    await ctx.db.collection('imports').update(row.id, { mapping: { ...mapping, [input.key]: input.person ?? null } })
+    await ctx.db.collection('importPeople').update(p.id, { person: input.person || null })
     return { key: input.key, person: input.person ?? null }
   },
 )
@@ -600,12 +718,10 @@ const decideImportPerson = defineAction(
     await requireAdmin(ctx)
     const row = await importOf(ctx, input.id)
     if (row.status !== 'ready') throw new OpenBaseError(409, 'conflict', 'The import has started; the people are set')
-    const p = personInExport(row, input.key)
+    const p = await personRow(ctx, row, input.key)
     if (p.bot) throw new OpenBaseError(400, 'invalid', 'Messages of apps keep their name; there is nothing to decide')
-    if (row.mapping?.[input.key]) throw new OpenBaseError(409, 'conflict', 'This person has an account here; their messages come over under it')
-    const { [input.key]: _old, ...rest } = row.decisions ?? {}
-    const decisions = input.decision ? { ...rest, [input.key]: input.decision } : rest
-    await ctx.db.collection('imports').update(row.id, { decisions })
+    if (p.person) throw new OpenBaseError(409, 'conflict', 'This person has an account here; their messages come over under it')
+    await ctx.db.collection('importPeople').update(p.id, { decision: input.decision ?? null })
     return { key: input.key, decision: input.decision ?? null }
   },
 )
@@ -621,21 +737,16 @@ const rematchImportPeople = defineAction(
     await requireAdmin(ctx)
     const row = await importOf(ctx, input.id)
     if (row.status !== 'ready') throw new OpenBaseError(409, 'conflict', 'The import has started; the people are set')
-    const mapping = { ...(row.mapping ?? {}) }
-    const open = (row.people ?? []).filter((p) => !p.bot && !mapping[p.key] && p.email)
+    const open = (await peopleRows(ctx, row)).filter((p) => !p.bot && !p.person && p.email)
     if (!open.length) return viewOf(ctx, row)
     const byEmail = await membersByEmail(ctx, open.map((p) => p.email!))
-    let found = 0
     for (const p of open) {
       const person = byEmail.get(p.email!)
-      if (person) (mapping[p.key] = person), found++
+      if (person) await ctx.db.collection('importPeople').update(p.id, { person })
     }
-    if (!found) return viewOf(ctx, row)
-    return viewOf(ctx, (await ctx.db.collection('imports').update(row.id, { mapping })) as unknown as ImportRow)
+    return viewOf(ctx, row)
   },
 )
-
-const MAX_WAITING_REACTIONS = 5000
 
 const runSlackImport = defineAction(
   app,
@@ -649,20 +760,22 @@ const runSlackImport = defineAction(
     await requireAdmin(ctx)
     const row = await importOf(ctx, input.id)
     if (row.status === 'done') return viewOf(ctx, row)
-    const undecided = undecidedPeople(peopleOf(row)).length
+    const rows = await peopleRows(ctx, row)
+    const undecided = undecidedPeople(peopleOf(rows)).length
     if (undecided) throw new OpenBaseError(409, 'conflict', `${undecided} people of the export have no account here and no decision yet; decide for each of them first`)
     const ex = await exportOf(ctx, row)
     const { conversations } = contentsOf(ex)
-    const mapping = row.mapping ?? {}
-    const decisions = row.decisions ?? {}
-    const byKey = new Map((row.people ?? []).map((p) => [p.key, p]))
+    const byKey = new Map(rows.map((p) => [p.key, p]))
     const names: Names = {
-      person: (key) => (key ? mapping[key] ?? null : null),
+      person: (key) => (key ? byKey.get(key)?.person || null : null),
       name: (key) => (key && byKey.get(key) ? byKey.get(key)!.name : key ?? 'Slack'),
-      decision: (key) => (key && !byKey.get(key)?.bot && !mapping[key] ? decisions[key] ?? null : null),
+      decision: (key) => {
+        const p = key ? byKey.get(key) : undefined
+        return p && !p.bot && !p.person ? p.decision ?? null : null
+      },
     }
     const report: ImportReport = { ...NO_REPORT, ...(row.report ?? {}) }
-    const waiting: Record<string, ImportWaiting> = { ...(row.waiting ?? {}) }
+    const waiting = new Map<string, ImportWaiting>()
     let step = row.step ?? 0
     let moved = 0
     while (step < conversations.length && moved < MESSAGES_PER_CALL) {
@@ -679,15 +792,22 @@ const runSlackImport = defineAction(
         report.dropped += built.dropped
         moved += built.messages.length
         for (const [key, w] of Object.entries(built.waiting)) {
-          const before = waiting[key] ?? { channels: [], reactions: [] }
-          waiting[key] = { channels: [...new Set([...before.channels, ...w.channels])], reactions: [...new Set([...before.reactions, ...w.reactions])].slice(0, MAX_WAITING_REACTIONS) }
+          const before = waiting.get(key) ?? byKey.get(key)?.waiting ?? { channels: [], reactions: [] }
+          waiting.set(key, {
+            channels: [...new Set([...before.channels, ...w.channels])].slice(0, MAX_WAITING_CHANNELS),
+            reactions: [...new Set([...before.reactions, ...w.reactions])].slice(0, MAX_WAITING_REACTIONS),
+          })
         }
       }
       step++
     }
+    for (const [key, w] of waiting) {
+      const p = byKey.get(key)
+      if (p) await ctx.db.collection('importPeople').update(p.id, { waiting: w })
+    }
     const done = step >= conversations.length
-    if (done) for (const [key, person] of Object.entries(mapping)) if (person && !byKey.get(key)?.bot) await keepSlackUser(ctx, person, key)
-    const next = (await ctx.db.collection('imports').update(row.id, { step, report, waiting, status: done ? 'done' : 'running', ...(done ? { file: null } : {}) })) as unknown as ImportRow
+    if (done) for (const p of rows) if (p.person && !p.bot) await keepSlackUser(ctx, p.person, p.key)
+    const next = (await ctx.db.collection('imports').update(row.id, { step, report, status: done ? 'done' : 'running', ...(done ? { file: null } : {}) })) as unknown as ImportRow
     return viewOf(ctx, next)
   },
 )
@@ -709,12 +829,12 @@ const assignImportPerson = defineAction(
     await requireAdmin(ctx)
     const row = await importOf(ctx, input.id)
     if (row.status !== 'done') throw new OpenBaseError(409, 'conflict', 'The import is not done; set the person before it starts')
-    const p = personInExport(row, input.key)
-    if (p.bot || row.mapping?.[input.key] || row.decisions?.[input.key] !== 'keep') {
+    const p = await personRow(ctx, row, input.key)
+    if (p.bot || p.person || p.decision !== 'keep') {
       throw new OpenBaseError(409, 'conflict', 'Only people kept under their Slack name can be named after the import')
     }
     if (!(await ctx.people.get(input.person))) throw new OpenBaseError(400, 'invalid', 'No member of this workspace with this id')
-    await ctx.db.collection('imports').update(row.id, { mapping: { ...(row.mapping ?? {}), [input.key]: input.person } })
+    await ctx.db.collection('importPeople').update(p.id, { person: input.person })
     await keepSlackUser(ctx, input.person, input.key)
     const data: Relink = { import: row.id, key: input.key, person: input.person }
     await ctx.timers.set({ trigger: RELINK_TRIGGER, key: `relink:${row.id}:${input.key}:0`.slice(0, 200), at: new Date(), data })
@@ -730,10 +850,16 @@ const relinked = defineTrigger(
     if (event.kind !== 'timer') return
     const data = event.data as Relink
     const row = (await ctx.db.collection('imports').get(data.import).catch(() => null)) as unknown as ImportRow | null
-    if (!row || row.mapping?.[data.key] !== data.person) return
+    if (!row) return
+    // A timer cannot move an earlier import's people (only an admin's action imports), so it reads them where they are.
+    const earlier = Boolean(row.people?.length)
+    const p = earlier
+      ? earlierPeople(row).find((x) => x.key === data.key) ?? null
+      : ((await ctx.db.collection('importPeople').get(await personId(row.id, data.key)).catch(() => null)) as unknown as PersonRow | null)
+    if (!p || p.person !== data.person) return
     const messages = ctx.db.collection('messages')
     let more = false
-    const waiting = row.waiting?.[data.key]
+    const waiting = earlier ? row.waiting?.[data.key] : p.waiting
     if (waiting) {
       for (const channel of waiting.channels) {
         const there = await ctx.db.collection('memberships').list({ where: { channel, person: data.person }, limit: 1 })
@@ -754,8 +880,11 @@ const relinked = defineTrigger(
         await messages.update(id, { reactions, slackReactions: Object.keys(slack).length ? slack : null })
       }
       const rest = waiting.reactions.slice(RELINK_BATCH)
-      const { [data.key]: _done, ...others } = row.waiting ?? {}
-      await ctx.db.collection('imports').update(row.id, { waiting: rest.length ? { ...others, [data.key]: { channels: [], reactions: rest } } : others })
+      const left = rest.length ? { channels: [], reactions: rest } : null
+      if (earlier) {
+        const { [data.key]: _done, ...others } = row.waiting ?? {}
+        await ctx.db.collection('imports').update(row.id, { waiting: left ? { ...others, [data.key]: left } : others })
+      } else await ctx.db.collection('importPeople').update(p.id, { waiting: left })
       more = rest.length > 0
     }
     const authored = await messages.list({ where: { fromSlack: data.key }, limit: RELINK_BATCH })
@@ -806,7 +935,7 @@ const fetchSlackFiles = defineAction(
       const data: FilesRun = { import: row.id, round: 0 }
       await ctx.timers.set({ trigger: FILES_TRIGGER, key: `files:${row.id}:0`, at: new Date(), data })
     }
-    return view(row, files)
+    return view(row, files, await peopleRows(ctx, row))
   },
 )
 
@@ -861,12 +990,8 @@ const discardImport = defineAction(
   async (input, ctx) => {
     await requireAdmin(ctx)
     const row = await importOf(ctx, input.id)
-    const links = ctx.db.collection('importFiles')
-    for (let i = 0; i < 100; i++) {
-      const batch = await links.list({ where: { import: row.id }, limit: 200 })
-      for (const l of batch) await links.delete(l.id)
-      if (batch.length < 200) break
-    }
+    await removeAll(ctx, 'importFiles', row.id)
+    await removeAll(ctx, 'importPeople', row.id)
     await ctx.db.collection('imports').delete(row.id)
     return { id: row.id, deleted: true }
   },

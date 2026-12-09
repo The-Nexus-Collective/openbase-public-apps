@@ -470,6 +470,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then it rings only the other person of the direct message; Not now stops the ring while the huddle goes on, a new huddle rings again, a muted conversation does not ring, and someone outside is refused
 - Covers: dismissHuddle, sidebar, channel, openDirect
 
+### S56 (R24)
+
+- Given a Slack export of a workspace with 900 people in a channel, a few of whom wrote messages, and 50 deactivated accounts that were only members, one of which reacted
+- When an admin uploads it, names one person, leaves the others out, matches again and runs the import
+- Then every active person and the deactivated account that reacted are listed with what they wrote, the other deactivated accounts are not, the decisions hold, and the import brings the channel over
+- Covers: startSlackImport, slackImport, setImportPerson, decideImportPerson, rematchImportPeople, runSlackImport
+
 ## Shared data
 
 - Holds **chat-channel@1** in channels, for Apps of the workspace that post into channels, such as a daily code updates note

@@ -165,14 +165,37 @@ export const imports = defineCollection({
     file: f.file({ maxSizeMb: 25, label: 'The export, removed when the import is done' }),
     name: f.string({ maxLength: 200, label: 'File name of the export' }),
     status: f.enum(['ready', 'running', 'done'] as const, { required: true, label: 'Ready to start, running or done' }),
-    mapping: f.json<Record<string, string | null>>({ label: 'People of the export and who they are here, or nobody' }),
-    decisions: f.json<Record<string, 'keep' | 'drop'>>({ label: 'People without an account: keep under their Slack name or leave out' }),
-    people: f.json<ImportPeopleSummary>({ label: 'The people of the export, how many messages each wrote and where' }),
     conversations: f.json<Record<string, number>>({ label: 'Public, private and direct conversations in the export' }),
-    waiting: f.json<Record<string, ImportWaiting>>({ label: 'Channels and reactions of people kept under their Slack name' }),
     fileLinks: f.number({ integer: true, label: 'Files the export names with an address to fetch them from' }),
     step: f.number({ integer: true, label: 'The next conversation to bring over' }),
     report: f.json<Record<string, number>>({ label: 'What was brought over and left out' }),
+    // Imports started before their people were records of their own (importPeople) kept them here; they move there on first read.
+    mapping: f.json<Record<string, string | null>>({ label: 'Earlier imports: people of the export and who they are here' }),
+    decisions: f.json<Record<string, 'keep' | 'drop'>>({ label: 'Earlier imports: keep under their Slack name or leave out' }),
+    people: f.json<ImportPeopleSummary>({ label: 'Earlier imports: the people of the export' }),
+    waiting: f.json<Record<string, ImportWaiting>>({ label: 'Earlier imports: channels and reactions of people kept under their Slack name' }),
+  },
+})
+
+/** One person of an import's export: one record each, so an export of any size fits. */
+export const importPeople = defineCollection({
+  label: 'People of an import',
+  classification: 'personal',
+  access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
+  unique: [['import', 'key']],
+  imports: true,
+  fields: {
+    owner: f.person({ required: true, label: 'The workspace admin who runs the import' }),
+    import: f.string({ required: true, maxLength: 64, label: 'The import the person belongs to' }),
+    key: f.string({ required: true, maxLength: 40, label: 'Slack id of the person (U…, B…)' }),
+    name: f.string({ required: true, maxLength: 80, label: 'Name in Slack' }),
+    email: f.string({ maxLength: 320, label: 'E-mail address in Slack' }),
+    bot: f.boolean({ label: 'An app, not a person' }),
+    written: f.number({ integer: true, label: 'Messages they wrote in the export' }),
+    conversations: f.json<string[]>({ label: 'Some of the conversations they wrote in' }),
+    person: f.person({ label: 'Who they are here; empty when they have no account' }),
+    decision: f.enum(['keep', 'drop'] as const, { label: 'Without an account: keep under their Slack name or leave out' }),
+    waiting: f.json<ImportWaiting>({ label: 'Kept under their Slack name: channels and reactions that move to them once named' }),
   },
 })
 
@@ -353,7 +376,7 @@ export default defineApp({
   icon: 'message',
   color: 'purple',
   category: 'communication',
-  collections: { channels, memberships, messages, attachments, states, unread, drafts, saved, imports, importFiles, slackUsers, slackApps, slackCommands, slackSecrets, appChannels, ephemerals, slackDeliveries, slackInteractions, slackViews },
+  collections: { channels, memberships, messages, attachments, states, unread, drafts, saved, imports, importPeople, importFiles, slackUsers, slackApps, slackCommands, slackSecrets, appChannels, ephemerals, slackDeliveries, slackInteractions, slackViews },
   contracts: {
     asks: ['meeting@1'],
     defines: { 'chat-channel@1': chatChannelContract, 'chat-message@1': chatMessageContract },

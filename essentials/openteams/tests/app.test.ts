@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { createApiTestClient, createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
+import { earlierPeople } from '../server/slack'
 import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
@@ -685,6 +686,66 @@ describe('teams', () => {
       }
       expect((await admin().action<ImportView>('slackImport', { id: started.id })).status).toBe('ready')
       await admin().action('discardImport', { id: started.id })
+    })
+
+    it('[S56] an export of a workspace with 900 people is read, decided and brought over, without accounts that left no trace', async () => {
+      const tag = Math.random().toString(36).slice(2, 8)
+      const name = `gross-${tag}`
+      const users = Array.from({ length: 900 }, (_, i) => ({
+        id: `U${String(i).padStart(9, '0')}`,
+        name: `person.${i}`,
+        profile: { real_name: `Vorname Nachname-Doppelname ${i}`, display_name: `Person ${i}`, email: `vorname.nachname.${i}@eine-lange-firmendomain.example` },
+      }))
+      const writers = users.slice(0, 4)
+      const left = Array.from({ length: 50 }, (_, i) => ({ id: `W${String(i).padStart(9, '0')}`, name: `deactivateduser${i}`, deleted: true, profile: { real_name: `deactivateduser${i}`, email: `deactivateduser${i}@slack-corp.com` } }))
+      const reacted = left[0]!
+      const zip = zipSync({
+        'users.json': strToU8(JSON.stringify([...users, ...left])),
+        'channels.json': strToU8(JSON.stringify([{ id: `C${tag}`, name, created: 1709200000, creator: writers[0]!.id, members: [...users, ...left].map((u) => u.id) }])),
+        [`${name}/2024-03-01.json`]: strToU8(JSON.stringify(writers.map((u, i) => ({ type: 'message', user: u.id, ts: `17092800${i}0.000100`, text: `Hallo von ${u.name}`, ...(i === 0 ? { reactions: [{ name: 'tada', users: [reacted.id] }] } : {}) })))),
+      })
+      const file = await admin().files.upload(new Blob([zip]), { collection: 'imports', field: 'file', name: 'gross.zip' })
+      const started = await admin().action<ImportView>('startSlackImport', { file })
+      expect(started.people).toHaveLength(901)
+      expect(started.people.some((p) => p.key === reacted.id)).toBe(true)
+      expect(started.people.some((p) => p.key === left[1]!.id)).toBe(false)
+      expect(started.undecided).toBe(4)
+      expect(started.people.find((p) => p.key === writers[0]!.id)).toMatchObject({ messages: 1, conversations: [`#${name}`], person: null })
+
+      await admin().action('setImportPerson', { id: started.id, key: writers[0]!.id, person: EMPLOYEE })
+      for (const u of writers.slice(1)) await admin().action('decideImportPerson', { id: started.id, key: u.id, decision: 'drop' })
+      const rematched = await admin().action<ImportView>('rematchImportPeople', { id: started.id })
+      expect(rematched.undecided).toBe(0)
+      expect(rematched.people.find((p) => p.key === writers[0]!.id)?.person).toBe(EMPLOYEE)
+      expect(rematched.people.find((p) => p.key === writers[1]!.id)?.decision).toBe('drop')
+      expect((await failure(admin().action('setImportPerson', { id: started.id, key: 'UNOTTHERE', person: '' }))).status).toBe(400)
+
+      const done = await admin().action<ImportView>('runSlackImport', { id: started.id })
+      expect(done).toMatchObject({ status: 'done', report: { channels: 1, messages: 1, dropped: 3 } })
+      expect(done.people).toHaveLength(901)
+      await admin().action('discardImport', { id: started.id })
+      expect(await admin().collection('importPeople').list({ where: { import: started.id }, limit: 1 })).toEqual([])
+    })
+
+    it('an import started before its people were records of their own gives each of them the same person record', () => {
+      const conversations = ['#allgemein']
+      const rows = earlierPeople({
+        people: [
+          { key: 'U1', name: 'Chefin Slack', email: 'admin@test.openbase.one', bot: false, messages: 1, conversations },
+          { key: 'U3', name: 'Ex Kollegin', email: 'ex@firma.example', bot: false, messages: 2, conversations },
+          { key: 'B1', name: 'CI', email: null, bot: true, messages: 0, conversations: [] },
+        ],
+        mapping: { U1: ADMIN, U3: null, B1: null },
+        decisions: { U3: 'keep' },
+        waiting: { U3: { channels: Array.from({ length: 400 }, (_, i) => `C${i}`), reactions: ['M1'] } },
+      })
+      expect(rows.map((r) => [r.key, r.person, r.decision, r.written])).toEqual([
+        ['U1', ADMIN, null, 1],
+        ['U3', null, 'keep', 2],
+        ['B1', null, null, 0],
+      ])
+      expect(rows[1]!.waiting).toEqual({ channels: Array.from({ length: 300 }, (_, i) => `C${i}`), reactions: ['M1'] })
+      expect(rows[0]!.waiting).toBeNull()
     })
 
     it('[S30] discarding an import keeps what was brought over', async () => {

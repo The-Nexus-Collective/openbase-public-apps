@@ -77,7 +77,8 @@ a meeting app the person is told to install Meet.
 | `attachments` | The files of a message (`message`) or of a draft (`draft`); the composer uploads into `attachments.file`. `setDraftFiles` keeps the files of the person's draft, so they survive a reload and follow to other devices; `channel` and `thread` return them as `draftFiles`, and `post` moves those rows to the message instead of copying them. Access is inherited from whichever of the two is set; a draft holding files is not deleted directly (`onDelete: restrict`). |
 | `states` | Each person's read state, unread and mention counts, stars, muting and notification setting per conversation. Only the person and the app read them. |
 | `drafts`, `saved` | Each person's own drafts and saved messages. The web app writes the text of a draft directly with the version it last saw (`expectedVersion`), so a device showing an older draft does not overwrite a newer one. |
-| `imports` | A workspace admin's Slack imports: the uploaded export (until the import is done), who each person of the export is here, how far it got and what came over. Only the admin who started one reads it. |
+| `imports` | A workspace admin's Slack imports: the uploaded export (until the import is done), how far it got and what came over. Only the admin who started one reads it. |
+| `importPeople` | One record per person of an import's export: who they are here or what happens with their messages, what they wrote, and for someone kept under their Slack name the channels and reactions (at most 300 and 1,000) that move to them once named. One record each, so an export of any number of people fits; imports started before kept them on the import and move them on the admin's next change. |
 
 The trigger `delivered` (as the app) counts a new message as unread for the other members and
 notifies those who want to hear about it: every message of a direct message and mentions in
@@ -103,8 +104,11 @@ when the integration is disconnected or the channel archived.
 Workspace admins open *Import from Slack* from the menu of the channel list and upload the
 ZIP export of a Slack workspace (up to 25 MB). `startSlackImport` reads `users.json`,
 `channels.json`, `groups.json`, `mpims.json` and `dms.json` and matches the people by e-mail
-address (`ctx.people.byEmail`, admins only), and counts who wrote how many messages where. The
-admin can pick another person for anyone before starting (`setImportPerson`). Everyone without an
+address (`ctx.people.byEmail`, admins only), and counts who wrote how many messages where. It
+lists only people the export refers to: authors, reactions and mentions, members and creators of
+conversations while their Slack account is active, and anyone matched here. Deactivated accounts
+that were only members are left out; Slack keeps hundreds of erased ones (`deactivateduser…`) in
+default channels, and nothing of theirs would come over. The admin can pick another person for anyone before starting (`setImportPerson`). Everyone without an
 account who wrote messages needs a decision first: the screen lists them with their counts, copies
 their addresses for an invitation, matches again after it (`rematchImportPeople`), or keeps or
 leaves out their messages (`decideImportPerson`); `runSlackImport` refuses until each has one.
