@@ -1382,8 +1382,8 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
     expect(await readRunWorkingData(ctxAs({ id: TEST_PEOPLE.manager.id, role: 'manager' }), 'run-actor', now)).toEqual({ step: 1 })
     expect(await readRunWorkingData(ctxAs({ id: TEST_PEOPLE.admin.id, role: 'admin' }), 'run-actor', now)).toEqual({ step: 1 })
     expect(await readRunWorkingData(ctxAs({ id: APP_ACTOR_ID, role: 'app' }), 'run-actor', now)).toEqual({ step: 1 })
-    expect(await readRunWorkingData(ctxAs({ id: TEST_PEOPLE.colleague.id, role: 'employee' }), 'run-actor', now)).toBeNull()
-    expect(await readRunWorkingData(ctxAs({ id: TEST_PEOPLE.employee.id, role: 'employee' }), 'run-actor', now)).toBeNull()
+    expect(await readRunWorkingData(ctxAs({ id: TEST_PEOPLE.colleague.id, role: 'member' }), 'run-actor', now)).toBeNull()
+    expect(await readRunWorkingData(ctxAs({ id: TEST_PEOPLE.employee.id, role: 'member' }), 'run-actor', now)).toBeNull()
 
     // App-scheduled runs omit initiator and remain readable by app + admin only
     await saveRunWorkingData(ctxAs({ id: APP_ACTOR_ID, role: 'app' }), 'run-app', { step: 2 }, now)
