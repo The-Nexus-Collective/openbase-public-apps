@@ -207,6 +207,37 @@ describe('the designer agent', () => {
     expect(JSON.stringify(design!.doc)).toContain('String Body')
   })
 
+  it('[S20e] keeps the previous body and css when the designer updates only the form', async () => {
+    const event = await makeEvent({ published: false })
+    const initial = samplePage('Partial Keep')
+    await script([designerAnswer(event.title, { reply: 'Initial page.', page: initial })])
+    await client.action('ask', { event: event.id, instruction: 'Build the page' })
+    await settle()
+    const [, v2] = await designsOf(event.id)
+
+    await script([
+      designerAnswer(event.title, {
+        reply: 'Added two questions.',
+        page: {
+          form: {
+            title: 'Join us',
+            questions: [
+              { id: 'diet', label: 'Diet', type: 'select', options: ['None', 'Vegetarian'] },
+              { id: 'company', label: 'Company', type: 'text', required: true },
+            ],
+          },
+        },
+      }),
+    ])
+    await client.action('ask', { event: event.id, instruction: 'Ask for company too' })
+    await settle()
+    const [, , v3] = await designsOf(event.id)
+    expect(v3!.status).toBe('ready')
+    expect(v3!.doc!.css).toBe(v2!.doc!.css)
+    expect(v3!.doc!.body).toEqual(v2!.doc!.body)
+    expect(v3!.doc!.form.questions.map((q) => q.id)).toEqual(['diet', 'company'])
+  })
+
   it('[S20d] makes the pictures it asks for and puts them into the page', async () => {
     const event = await makeEvent({ published: false })
     const page = samplePage('With Pictures')

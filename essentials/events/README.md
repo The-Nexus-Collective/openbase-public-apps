@@ -24,7 +24,10 @@ text, choice, checkbox) are part of the page.
 Whatever the agent answers is cleaned before it is kept: unknown elements are
 drawn as plain containers, event handlers are dropped, links go only to
 anchors, http(s), mail and phone, the stylesheet loses imports, fonts and
-pictures from elsewhere, and every page has the reservation form. When the
+pictures from elsewhere, and every page has the reservation form. The agent
+may send only the parts of the page that change (`css`, `body` or `form`) and
+leave out the rest to keep them as they are. An answer outside the answer
+format gets one repair round while enough of the run budget remains. When the
 colours are unreadable (text, buttons or fields below 4.5:1 contrast) or the
 page is empty, the agent gets one more round to fix it; an empty page after
 that fails the request. Pictures come from the organizer (attached in the

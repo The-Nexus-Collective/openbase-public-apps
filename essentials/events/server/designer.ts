@@ -14,6 +14,8 @@ const MAX_REFERENCES = 4
 const SEEN_PICTURES = 6
 /** Pictures are made only when the page took less than this, so the run ends within the platform's two minutes. */
 const IMAGES_BY_MS = 75_000
+/** An answer outside the schema gets one repair round only while enough of the platform's two-minute run budget remains. */
+const REPAIR_BY_MS = 50_000
 const ASPECTS = ['21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4', '2:3', '9:16'] as const
 const RASTER = /^image\/(png|jpe?g|webp|gif)$/
 
@@ -25,13 +27,13 @@ export const ANSWER_SCHEMA = {
     reply: { type: 'string', description: 'What you did or what you need to know, to the organizer, in the language they wrote in. Two to four sentences.' },
     page: {
       type: ['object', 'null'],
-      description: 'The whole new page, or null to keep the page as it is (e.g. when you only ask a question).',
-      required: ['css', 'body', 'form'],
+      description: 'Parts of the page to change (leave out css, body or form, or set them to null, to keep them as they are), or null to keep the whole page as it is (e.g. when you only ask a question).',
       properties: {
-        css: { type: 'string' },
-        body: { type: 'string', description: 'The body: a JSON array of nodes as described under THE PAGE FORMAT, written as a string.' },
+        css: { type: ['string', 'null'], description: 'The full stylesheet; leave out or null to keep it as it is.' },
+        body: { type: ['string', 'null'], description: 'The body: a JSON array of nodes as described under THE PAGE FORMAT, written as a string. Leave out or null to keep it as it is.' },
         form: {
-          type: 'object',
+          type: ['object', 'null'],
+          description: 'The reservation form and its questions; leave out or null to keep it as it is.',
           required: ['questions'],
           properties: {
             title: { type: 'string' },
@@ -66,7 +68,7 @@ export const ANSWER_SCHEMA = {
         seoTitle: { type: 'string' },
         seoDescription: { type: 'string' },
         waitlist: { type: 'boolean' },
-        maxSeats: { type: 'integer', minimum: 1, maximum: 10 },
+        maxSeats: { type: 'integer', description: 'Maximum seats per reservation (1 to 10), not a limit on total guests.' },
       },
     },
     tickets: {
@@ -75,7 +77,14 @@ export const ANSWER_SCHEMA = {
       items: {
         type: 'object',
         required: ['name', 'capacity'],
-        properties: { id: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' }, price: { type: 'string' }, capacity: { type: 'integer', minimum: 0 }, hidden: { type: 'boolean' } },
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          description: { type: 'string' },
+          price: { type: 'string' },
+          capacity: { type: 'integer', description: 'Total seats available for this ticket (0 or more).' },
+          hidden: { type: 'boolean' },
+        },
       },
     },
     images: {
@@ -95,7 +104,7 @@ export const ANSWER_SCHEMA = {
   },
 } as const
 
-type Answer = {
+export type Answer = {
   reply?: unknown
   page?: unknown
   event?: Record<string, unknown> | null
@@ -109,10 +118,10 @@ export function systemPrompt(language: string): string {
   const fonts = Object.entries(FONTS)
     .map(([id, f]) => `var(--ev-font-${id}) = ${f.label}`)
     .join('; ')
-  return `You are the designer of an event's public page: the landing page and its reservation form. The organizer tells you in plain words what they want; you answer with the whole new page. You design at the level of the best agencies: a clear idea per page, a strong typographic hierarchy, generous whitespace, considered colour, real rhythm between sections, and details that feel crafted. Never generic templates.
+  return `You are the designer of an event's public page: the landing page and its reservation form. The organizer tells you in plain words what they want; you answer with the parts of the page that change, or the whole new page. You design at the level of the best agencies: a clear idea per page, a strong typographic hierarchy, generous whitespace, considered colour, real rhythm between sections, and details that feel crafted. Never generic templates.
 
 THE PAGE FORMAT
-"page" has "css" (a stylesheet), "body" (a JSON array of nodes, sent as a string) and "form" (the reservation form's questions).
+"page" has "css" (a stylesheet), "body" (a JSON array of nodes, sent as a string) and "form" (the reservation form's questions). "page" may carry only the parts that change; leave out a part or set it to null to keep it as it is (for example send only "form" when only the questions change, so "css" and "body" stay).
 A node is one of:
 - a string: text, written as it is shown (no HTML, no Markdown).
 - an element: {"t": tag, "c": "class names", "id": "anchor", "a": {attributes}, "k": [child nodes]}.
@@ -142,7 +151,8 @@ PICTURES
 - Responsive from 360px phones to wide screens: fluid type with clamp(), grid/flex layouts, media queries. Accessible: text contrast at least 4.5:1 (also on buttons and form fields), visible focus, alt texts, headings in order, @media (prefers-reduced-motion: reduce) for motion.
 - All text on the page in ${LANGUAGES[language] ?? 'English'} (the page's language), unless the organizer asks otherwise.
 - Keep what the organizer did not ask to change. When they point at an element, change that element first.
-- "form.questions": extra questions of the reservation form, at most 10 (ids in snake_case; name, email, seats, ticket and consent are always asked and are not questions). Ask only what the organizer wants to know.
+- Everything your reply says was changed must be in the answer: a change described in "reply" without sending it in "page", "event" or "tickets" is lost.
+- "form.questions": extra questions of the reservation form, at most 10 (ids in snake_case; name, email, seats, ticket and consent are always asked and are not questions). Ask only what the organizer wants to know. The form has no conditional questions: every question is always shown, so explain in its "help" when a follow-up question applies.
 - Change "event" or "tickets" only when the organizer asks for it (e.g. "50 seats", "add a student ticket", "turn on the waiting list"); say so in the reply.
 - If the request is unclear, reply with one short question and "page": null.`
 }
@@ -229,6 +239,30 @@ async function ask(ctx: Ctx, system: string, messages: AiTextMessage[]): Promise
   const res = await ctx.ai.text({ model: [...MODELS], system, messages, output: { schema: ANSWER_SCHEMA }, maxTokens: 32_000, variant: { reasoning: 'low' } })
   const answer = res.json && typeof res.json === 'object' ? (res.json as Answer) : {}
   return { answer, costCents: res.costCents }
+}
+
+function repairMessage(issues: string[] | undefined): string {
+  const list = (issues ?? []).slice(0, 10)
+  if (!list.length) return 'Your previous answer did not fit the answer format. Answer again within the format.'
+  return `Your previous answer did not fit the answer format:\n- ${list.join('\n- ')}\nAnswer again within the format.`
+}
+
+export async function askWithRepair(
+  ctx: Ctx,
+  system: string,
+  messages: AiTextMessage[],
+  started: number,
+  now: () => number = Date.now,
+): Promise<{ answer: Answer; costCents: number }> {
+  try {
+    return await ask(ctx, system, messages)
+  } catch (err) {
+    if (!(err instanceof OpenBaseError) || err.code !== 'invalid_answer' || now() - started >= REPAIR_BY_MS) {
+      throw err
+    }
+    messages.push({ role: 'user', content: repairMessage(err.issues) })
+    return ask(ctx, system, messages)
+  }
 }
 
 function str(v: unknown, max: number): string | undefined {
@@ -331,11 +365,49 @@ async function applyTicketChanges(ctx: Ctx, event: EventRecord, changes: Answer[
   return done
 }
 
-/** One turn of the designer: reads what was asked, writes the new page into the design record. */
-function hasPage(page: unknown): boolean {
-  return (!!page && typeof page === 'object') || (typeof page === 'string' && page.trim().startsWith('{'))
+export type MergedPage = { css: unknown; body: unknown; form: unknown }
+
+/** Merges a full or partial page answer onto the base page, or returns null when none of css, body or form was sent. */
+export function mergePage(raw: unknown, base: Pick<PageDoc, 'css' | 'body' | 'form'> | MergedPage): MergedPage | null {
+  let page = raw
+  if (typeof page === 'string') {
+    const trimmed = page.trim()
+    if (!trimmed.startsWith('{')) return null
+    try {
+      page = JSON.parse(trimmed)
+    } catch {
+      return null
+    }
+  }
+  if (!page || typeof page !== 'object' || Array.isArray(page)) return null
+  const p = page as Record<string, unknown>
+  const hasCss = p.css !== undefined && p.css !== null
+  const hasBody = p.body !== undefined && p.body !== null
+  const hasForm = p.form !== undefined && p.form !== null
+  if (!hasCss && !hasBody && !hasForm) return null
+  return {
+    css: hasCss ? p.css : base.css,
+    body: hasBody ? p.body : base.body,
+    form: hasForm ? p.form : base.form,
+  }
 }
 
+/**
+ * A correction round may send only what it fixes: what the first answer asked
+ * for (pictures, event and ticket changes) stays unless the correction says otherwise.
+ */
+export function mergeCorrection(first: Answer, correction: Answer): Answer {
+  const event = first.event || correction.event ? { ...(first.event ?? {}), ...(correction.event ?? {}) } : null
+  return {
+    reply: str(correction.reply, 4_000) ? correction.reply : first.reply,
+    page: correction.page,
+    event,
+    tickets: correction.tickets ?? first.tickets ?? null,
+    images: correction.images ?? first.images ?? null,
+  }
+}
+
+/** One turn of the designer: reads what was asked, writes the new page into the design record. */
 export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
   const design = await ctx.db.collection('designs').get(designId)
   if (!design || design.status !== 'working') return
@@ -360,29 +432,33 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
   const started = Date.now()
   let costCents = 0
   try {
-    let { answer, costCents: cost } = await ask(ctx, system, messages)
+    let { answer, costCents: cost } = await askWithRepair(ctx, system, messages, started)
     costCents += cost
     let doc: PageDoc | null = null
     let issues: DocIssue[] = []
-    if (hasPage(answer.page)) {
-      const cleaned = cleanDoc(answer.page)
+    let merged = mergePage(answer.page, current)
+    if (merged) {
+      const cleaned = cleanDoc(merged)
       const quality = qualityIssues(cleaned.doc)
       const empty = isEmptyDoc(cleaned.doc)
       if (quality.length || empty) {
         messages.push(
           { role: 'assistant', content: JSON.stringify(answer) },
-          { role: 'user', content: `Fix these problems and answer again with the whole page:\n- ${[...quality, ...(empty ? ['the page body is empty'] : []), ...cleaned.issues].join('\n- ')}` },
+          { role: 'user', content: `Fix these problems and answer again:\n- ${[...quality, ...(empty ? ['the page body is empty'] : []), ...cleaned.issues].join('\n- ')}` },
         )
-        ;({ answer, costCents: cost } = await ask(ctx, system, messages))
+        const first = answer
+        ;({ answer, costCents: cost } = await askWithRepair(ctx, system, messages, started))
         costCents += cost
+        merged = mergePage(answer.page, merged) ?? merged
+        answer = mergeCorrection(first, answer)
       }
-      if (hasPage(answer.page) && isEmptyDoc(cleanDoc(answer.page).doc)) throw new OpenBaseError(422, 'invalid_answer', 'The designer sent an empty page twice')
+      if (merged && isEmptyDoc(cleanDoc(merged).doc)) throw new OpenBaseError(422, 'invalid_answer', 'The designer sent an empty page twice')
     }
     const late = Date.now() - started > IMAGES_BY_MS
     const images = late ? { ids: new Map<string, string>(), notes: answer.images?.length ? ['pictures left out to finish in time; ask again to add them'] : [], costCents: 0 } : await makeImages(ctx, event, answer.images)
     costCents += images.costCents
-    if (hasPage(answer.page)) {
-      const cleaned = cleanDoc(withImages(answer.page, images.ids))
+    if (merged) {
+      const cleaned = cleanDoc(withImages(merged, images.ids))
       doc = cleaned.doc
       issues = cleaned.issues
     }
