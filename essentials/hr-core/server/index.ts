@@ -14,6 +14,7 @@ import { readerApps, saveReaderApps, savePayApps, saveHealthApps, deleteCostCent
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, followAccount, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
 import { deletePerson, dropErased, followRetention, reducePerson, retentionOverview, saveRetentionSettings } from './retention'
+import { finishSetup } from './setup'
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
 import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './reminders'
 import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
@@ -322,6 +323,7 @@ export default createWorker(app, {
     deleteJobTitle,
     retentionOverview,
     saveRetentionSettings,
+    finishSetup,
     reducePerson,
     deletePerson,
     addNote,

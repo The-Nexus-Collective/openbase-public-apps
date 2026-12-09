@@ -1,56 +1,153 @@
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Section, Stack, Switch, Text } from '@openbase/app-sdk/ui'
+import { useState } from 'react'
+import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
+import { AuditLog, Banner, Checkbox, Disclosure, notify, Section, Stack, Table, TableCell, Text, TextField, type TableColumn } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { attempt } from '../hr'
 import { useT, type Key } from '../i18n'
+import { Help } from '../help'
 
-type Readers = { granted: string[]; payGranted: string[]; healthGranted?: string[]; apps: { id: string; name: string; asks: string[] }[] }
+type ReaderApp = { id: string; name: string; asks: string[] }
+type Readers = { granted: string[]; payGranted: string[]; healthGranted?: string[]; apps: ReaderApp[] }
+type Kind = 'people' | 'pay' | 'health'
 
-/** Contracts that carry people; an app asking for one of them wants to read people. */
-const PEOPLE_CONTRACTS = ['employee@1', 'employment@1', 'team@1']
+/** The server takes at most this many apps per list (`workspaceApps` in server/org.ts). */
+export const MAX_APPS = 20
 
-/** Contracts that carry pay; an app asking for one of them wants to read pay. */
-const PAY_CONTRACTS = ['compensation@1', 'pay-component@1']
-
-type Grant = { title: Key; hint: Key; wants: Key; contracts: readonly string[]; granted: (r: Readers) => string[]; action: 'saveReaderApps' | 'savePayApps' | 'saveHealthApps' }
-
-const GRANTS: Grant[] = [
-  { title: 'readerApps', hint: 'readerAppsHint', wants: 'wantsPeople', contracts: PEOPLE_CONTRACTS, granted: (r) => r.granted, action: 'saveReaderApps' },
-  { title: 'payApps', hint: 'payAppsHint', wants: 'wantsPay', contracts: PAY_CONTRACTS, granted: (r) => r.payGranted ?? [], action: 'savePayApps' },
+const KINDS: readonly { kind: Kind; label: Key; hint: Key; field: 'apps' | 'payApps' | 'healthApps'; granted: (r: Readers) => string[] }[] = [
+  { kind: 'people', label: 'people', hint: 'accessPeopleHint', field: 'apps', granted: (r) => r.granted },
+  { kind: 'pay', label: 'accessPay', hint: 'accessPayHint', field: 'payApps', granted: (r) => r.payGranted ?? [] },
   // No contract says an app wants these facts; HR turns an app on when its guide asks for it (Leave for extra leave).
-  { title: 'healthApps', hint: 'healthAppsHint', wants: 'wantsPeople', contracts: [], granted: (r) => r.healthGranted ?? [], action: 'saveHealthApps' },
+  { kind: 'health', label: 'accessHealth', hint: 'accessHealthHint', field: 'healthApps', granted: (r) => r.healthGranted ?? [] },
 ]
 
-/** Which other apps read people, employments and teams as themselves (e.g. Approvals finding a person's manager), and which read pay (e.g. Payroll data). */
-export function ReaderApps() {
-  const { data } = useReadAction<Readers>(app, 'readerApps', {}, { collections: ['readerGrants'] })
+/** The contracts HR Core holds; an app asking for one of them wants HR data. */
+const OWN_CONTRACTS = new Set(Object.keys(app.contracts?.holds ?? {}))
+const PEOPLE_CONTRACTS = new Set(['employee@1', 'employment@1', 'team@1'])
+const PAY_CONTRACTS = new Set(['compensation@1', 'pay-component@1'])
+
+/** What an app asks of HR Core, in words, or nothing when it asks for none of HR Core's contracts. */
+export function wantsOf(asks: readonly string[]): Key[] {
+  const own = asks.filter((c) => OWN_CONTRACTS.has(c))
+  const wants: Key[] = []
+  if (own.some((c) => PEOPLE_CONTRACTS.has(c))) wants.push('wantsPeople')
+  if (own.some((c) => PAY_CONTRACTS.has(c))) wants.push('wantsPay')
+  if (own.length && !wants.length) wants.push('wantsHrData')
+  return wants
+}
+
+/**
+ * The apps that read HR data as themselves, one row per app and a column per
+ * list of `readerGrants`: those that ask for HR Core's contracts or already
+ * read something first, every other app of the workspace collapsed below.
+ */
+export function AppAccess() {
+  const { t, locale } = useT()
+  const { data, error } = useReadAction<Readers>(app, 'readerApps', {}, { collections: ['readerGrants'] })
+  const grants = useCollection(app, 'readerGrants', { limit: 1 })
+  const saves = { people: useAction(app, 'saveReaderApps'), pay: useAction(app, 'savePayApps'), health: useAction(app, 'saveHealthApps') }
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const granted = Object.fromEntries(KINDS.map((k) => [k.kind, new Set(data ? k.granted(data) : [])])) as Record<Kind, Set<string>>
+  const full = KINDS.filter((k) => granted[k.kind].size >= MAX_APPS)
+  const apps = [...(data?.apps ?? [])].sort((a, b) => a.name.localeCompare(b.name, locale))
+  const first = apps.filter((a) => wantsOf(a.asks).length || KINDS.some((k) => granted[k.kind].has(a.id)))
+  const others = apps.filter((a) => !first.includes(a))
+  const needle = query.trim().toLocaleLowerCase(locale)
+  const found = needle ? others.filter((a) => a.name.toLocaleLowerCase(locale).includes(needle)) : others
+  const names = new Map(apps.map((a) => [a.id, a.name]))
+  const record = grants.items[0]
+
+  function change(id: string, kind: Kind, on: boolean) {
+    const now = granted[kind]
+    if (on === now.has(id)) return
+    if (on && now.size >= MAX_APPS) {
+      void notify({ message: t('accessFull', { column: t(KINDS.find((k) => k.kind === kind)!.label), n: MAX_APPS }), tone: 'warning' })
+      return
+    }
+    void attempt(() => saves[kind].run({ apps: on ? [...now, id] : [...now].filter((x) => x !== id) }))
+  }
+
   return (
-    <>
-      {GRANTS.map((g) => (
-        <GrantSection key={g.action} grant={g} data={data ?? null} />
-      ))}
-    </>
+    <Section title={t('appAccess')} description={t('appAccessHint')} actions={<Help area="appAccess" />}>
+      <Stack gap="md">
+        <Stack gap="xs">
+          {KINDS.map((k) => (
+            <Text key={k.kind} size="sm" tone="muted">
+              {t('accessColumnHint', { column: t(k.label), hint: t(k.hint) })}
+            </Text>
+          ))}
+        </Stack>
+        {full.map((k) => (
+          <Banner key={k.kind} tone="warning">
+            {t('accessFull', { column: t(k.label), n: MAX_APPS })}
+          </Banner>
+        ))}
+        {error ? <Banner tone="danger">{t('loadFailed')}</Banner> : null}
+        {data && !apps.length ? <Text tone="muted">{t('noOtherApps')}</Text> : null}
+        {data && apps.length ? (
+          first.length ? (
+            <AccessTable caption={t('appsAskingHr')} apps={first} granted={granted} full={full.map((k) => k.kind)} onChange={change} />
+          ) : (
+            <Text tone="muted">{t('noAppAsks')}</Text>
+          )
+        ) : null}
+        {others.length ? (
+          <Disclosure title={t('otherApps')} count={others.length} open={open} onToggle={setOpen}>
+            {open ? (
+              <Stack gap="sm">
+                <TextField label={t('searchApps')} value={query} onChange={setQuery} />
+                {found.length ? <AccessTable apps={found} granted={granted} full={full.map((k) => k.kind)} onChange={change} /> : <Text tone="muted">{t('noAppsFound')}</Text>}
+              </Stack>
+            ) : null}
+          </Disclosure>
+        ) : null}
+        {record ? (
+          <Disclosure title={t('accessHistory')}>
+            <AuditLog
+              app={app}
+              collection="readerGrants"
+              id={record.id}
+              version={record.version}
+              appName={t('appName')}
+              labels={{ fields: Object.fromEntries(KINDS.map((k) => [k.field, t(k.label)])) }}
+              formatValue={(_field, value) => (Array.isArray(value) ? value.map((id) => names.get(String(id)) ?? String(id)).join(', ') || '–' : undefined)}
+            />
+          </Disclosure>
+        ) : null}
+      </Stack>
+    </Section>
   )
 }
 
-function GrantSection({ grant, data }: { grant: Grant; data: Readers | null }) {
+function AccessTable({ caption, apps, granted, full, onChange }: { caption?: string; apps: readonly ReaderApp[]; granted: Record<Kind, Set<string>>; full: readonly Kind[]; onChange: (id: string, kind: Kind, on: boolean) => void }) {
   const { t } = useT()
-  const save = useAction(app, grant.action)
-  const granted = new Set(data ? grant.granted(data) : [])
-  const wants = (a: Readers['apps'][number]) => a.asks.some((x) => grant.contracts.includes(x))
-  const apps = [...(data?.apps ?? [])].sort((a, b) => Number(wants(b)) - Number(wants(a)) || a.name.localeCompare(b.name))
-  const toggle = (id: string, on: boolean) => void attempt(() => save.run({ apps: on ? [...granted, id] : [...granted].filter((x) => x !== id) }))
+  const columns: TableColumn[] = [
+    { key: 'name', label: t('appColumn') },
+    { key: 'wants', label: '', type: 'subtitle' },
+    // `text`: the phone turns the booleans into ✓ before drawing, which a checkbox column would draw as –; the sheet still edits them as checkboxes.
+    ...KINDS.map((k): TableColumn => ({ key: k.kind, label: t(k.label), width: 'sm', type: 'text', editor: { type: 'checkbox' } })),
+  ]
+  const rows = apps.map((a) => ({
+    id: a.id,
+    name: a.name,
+    wants: wantsOf(a.asks)
+      .map((w) => t(w))
+      .join(' · '),
+    ...Object.fromEntries(KINDS.map((k) => [k.kind, granted[k.kind].has(a.id)])),
+  }))
   return (
-    <Section title={t(grant.title)} description={t(grant.hint)}>
-      {apps.length ? (
-        <Stack gap="sm">
-          {apps.map((a) => (
-            <Switch key={a.id} label={a.name} description={wants(a) ? t(grant.wants) : undefined} checked={granted.has(a.id)} onChange={(on) => toggle(a.id, on)} />
-          ))}
-        </Stack>
-      ) : (
-        <Text tone="muted">{t('noOtherApps')}</Text>
+    // On a phone a row opens its checkboxes as a sheet (the columns' editor); on a computer each cell holds its own checkbox.
+    <Table caption={caption} columns={columns} rows={rows} density="compact" onCellChange={({ rowId, key, value }) => onChange(rowId, key as Kind, value === true)}>
+      {apps.flatMap((a) =>
+        KINDS.map((k) => {
+          const on = granted[k.kind].has(a.id)
+          return (
+            <TableCell key={`${a.id}:${k.kind}`} row={a.id} column={k.kind}>
+              <Checkbox label={on ? t('accessOn') : t('accessOff')} checked={on} disabled={!on && full.includes(k.kind)} onChange={(v) => onChange(a.id, k.kind, v)} />
+            </TableCell>
+          )
+        }),
       )}
-    </Section>
+    </Table>
   )
 }

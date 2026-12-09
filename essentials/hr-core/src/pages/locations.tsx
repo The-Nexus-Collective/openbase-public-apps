@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Disclosure, EmptyState, Form, List, ListItem, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, Disclosure, EmptyState, Form, List, ListItem, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { companyDaysIn } from '../../shared/company-days'
 import { calendarOf, placeOf, type PublicHoliday } from '../../shared/holiday-calendar'
 import { attempt, formatDate, formatHours, useCompanyDay, useHr, type Rec } from '../hr'
 import { useT } from '../i18n'
+import { Intro, needOf } from '../help'
 
 type Places = { countries: { code: string; label: string; regions?: { code: string; name: string }[] }[] }
 
@@ -35,12 +36,14 @@ function calendarLabel(code: string | null | undefined, places: ReturnType<typeo
   return name ? `${name} (${code})` : code
 }
 
-export function LocationsPage() {
+/** The locations tab of the Organisation page; `adding` opens a new location from the page's button. */
+export function LocationsTab({ adding, onAdded }: { adding: boolean; onAdded: () => void }) {
   const { t, locale } = useT()
   const { hr } = useHr()
   const { items } = useCollection(app, 'locations', { orderBy: { field: 'name' }, limit: 500 })
   const entities = useCollection(app, 'legalEntities', { orderBy: { field: 'createdAt' }, limit: 500 })
   const [editing, setEditing] = useState<Rec<'locations'> | 'new' | null>(null)
+  const open = adding ? 'new' : editing
   const entityName = new Map(entities.items.map((e) => [e.id, e.name]))
   const showEntity = entities.items.length > 1 || items.some((l) => l.legalEntity)
   const places = usePlaces(items.flatMap((l) => (l.holidayCalendar ? [placeOf(l.holidayCalendar).country] : [])))
@@ -54,17 +57,8 @@ export function LocationsPage() {
     timeZone: l.timeZone ?? '',
   }))
   return (
-    <Page
-      title={t('locations')}
-      icon="map-pin"
-      actions={
-        hr ? (
-          <Button variant="primary" icon="add" onPress={() => setEditing('new')}>
-            {t('newLocation')}
-          </Button>
-        ) : undefined
-      }
-    >
+    <Stack gap="md">
+      <Intro text={t('locationsHint')} area="locations" />
       {rows.length ? (
         <Table
           columns={[
@@ -79,10 +73,17 @@ export function LocationsPage() {
           onRowPress={hr ? (id) => setEditing(items.find((l) => l.id === id) ?? null) : undefined}
         />
       ) : (
-        <EmptyState icon="map-pin" title={t('noLocations')} description={hr ? t('noLocationsHint') : t('noLocationsAsk')} />
+        <EmptyState icon="map-pin" title={t('noLocations')} description={hr ? `${t('noLocationsHint')} ${t(needOf('locations'))}` : t('noLocationsAsk')} />
       )}
-      <LocationDialog location={editing} entities={entities.items} onClose={() => setEditing(null)} />
-    </Page>
+      <LocationDialog
+        location={open}
+        entities={entities.items}
+        onClose={() => {
+          setEditing(null)
+          onAdded()
+        }}
+      />
+    </Stack>
   )
 }
 

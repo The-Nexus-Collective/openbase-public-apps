@@ -3,6 +3,7 @@ import { Banner, Button, Section, Select, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { attempt, usePersonZone } from '../hr'
 import { useT } from '../i18n'
+import { Help } from '../help'
 
 const DELAYS = [0, 1, 2, 3, 5, 7, 14, 21, 30]
 
@@ -14,7 +15,7 @@ export function AccessEndSettings() {
   const current = settings.items[0]?.endDelayDays ?? 0
   const choices = DELAYS.includes(current) ? DELAYS : [...DELAYS, current].sort((a, b) => a - b)
   return (
-    <Section title={t('accessEnd')} description={t('accessEndHint')}>
+    <Section title={t('accessEnd')} description={t('accessEndHint')} actions={<Help area="accessEnd" />}>
       <Select
         label={t('accessEndDelay')}
         value={String(current)}

@@ -4058,6 +4058,28 @@
         }
       }
     },
+    "setup": {
+      "label": "Setup",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When HR marked the setup done; empty while Settings shows the setup checklist."
+        }
+      }
+    },
     "importRuns": {
       "label": "Imports",
       "classification": "personal",
@@ -4819,6 +4841,10 @@
     "extraLeaveFor": {
       "effect": "read",
       "description": "Whether an employment’s person is owed extra leave for a disability on `on`, and from when: Germany a degree of 50 or more, not equal status alone (§ 208, § 151 (3) SGB IX), from its recognition; Poland a moderate or severe degree, one year after its recognition (art. 19 of the act on vocational rehabilitation); elsewhere never. Yes or no and a date, never the degree or the class. For Leave; apps acting as themselves once HR names them for facts from health data, among people HR of the person wi"
+    },
+    "finishSetup": {
+      "effect": "write",
+      "description": "HR of the workspace marks the setup of HR Core done (done: true), so the setup checklist on Settings no longer shows, or shows it again (false)."
     }
   },
   "contracts": {
@@ -5289,9 +5315,11 @@
     },
     {
       "id": "R43",
-      "text": "HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, a guest before the start, invited or joined.",
+      "text": "HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, a guest before the start, invited or joined. Until HR of the workspace marks the setup done, Settings shows HR a setup checklist in order (legal entities, locations, teams, job titles, working-time templates, company days, HR teams, own fields, people, app access), each step done or open, with when it is needed and when to skip it; HR can show it again (Till, 2026-12-09).",
       "enforcedBy": [
-        "listPeople"
+        "listPeople",
+        "finishSetup",
+        "setup.access"
       ]
     },
     {
@@ -8897,6 +8925,27 @@
       "covers": [
         "hire",
         "saveReaderApps"
+      ]
+    },
+    {
+      "id": "S292",
+      "rule": "R43",
+      "given": "A workspace whose HR has not finished setting up HR Core",
+      "when": "HR marks the setup done, and later shows the checklist again",
+      "then": "The setup records when; showing it again clears that",
+      "covers": [
+        "finishSetup"
+      ]
+    },
+    {
+      "id": "S293",
+      "rule": "R43",
+      "expect": "refused",
+      "given": "A workspace whose HR has not finished setting up HR Core",
+      "when": "A member, an employee or a manager marks the setup done",
+      "then": "It is refused: only HR of the workspace marks it, and only HR reads it",
+      "covers": [
+        "finishSetup"
       ]
     }
   ],

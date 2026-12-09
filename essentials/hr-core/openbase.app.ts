@@ -1104,6 +1104,17 @@ export const retentionSettings = defineCollection({
   },
 })
 
+/** Whether HR marked the setup of HR Core done (R43): until then Settings shows the setup checklist; one record. */
+export const setup = defineCollection({
+  label: 'Setup',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    doneAt: f.datetime({ label: 'Done at', description: 'When HR marked the setup done; empty while Settings shows the setup checklist.' }),
+  },
+})
+
 export const figureSettings = defineCollection({
   label: 'Figure settings',
   classification: 'internal',
@@ -1186,7 +1197,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, ...importCollections() },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],

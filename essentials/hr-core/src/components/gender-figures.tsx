@@ -4,6 +4,7 @@ import app from '../../openbase.app'
 import { DEFAULT_MIN_GROUP, MIN_GROUP_CEILING, MIN_GROUP_FLOOR } from '../../shared/gender-figures'
 import { attempt } from '../hr'
 import { pluralKey, useT } from '../i18n'
+import { Help } from '../help'
 
 const CHOICES = [3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 50].filter((n) => n >= MIN_GROUP_FLOOR && n <= MIN_GROUP_CEILING)
 
@@ -15,7 +16,7 @@ export function GenderFigures() {
   const current = settings.items[0]?.minGroupSize ?? DEFAULT_MIN_GROUP
   const choices = CHOICES.includes(current) ? CHOICES : [...CHOICES, current].sort((a, b) => a - b)
   return (
-    <Section title={t('genderFigures')} description={t('genderFiguresHint', { n: DEFAULT_MIN_GROUP })}>
+    <Section title={t('genderFigures')} description={t('genderFiguresHint', { n: DEFAULT_MIN_GROUP })} actions={<Help area="genderFigures" />}>
       <Select
         label={t('minGroupSize')}
         value={String(current)}

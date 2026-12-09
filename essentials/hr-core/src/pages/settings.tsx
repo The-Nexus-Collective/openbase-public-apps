@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, Form, List, ListItem, Page, PeopleField, Section, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, Heading, List, ListItem, Page, PeopleField, Section, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { cleanCheckups, POSTINGS, type Posting } from '../../shared/legal-facts'
-import { PAY_FOR_MANAGERS, type PayForManagers } from '../../shared/pay'
-import { DEFAULT_MODES, MODE_FIELDS, SELF_AREAS, SELF_MODES, type SelfArea, type SelfMode } from '../../shared/proposals'
+import { cleanCheckups } from '../../shared/legal-facts'
 import { MAX_WEEKS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, rotationOf, weekFigures, weeksOf, type WeekHours } from '../../shared/hr'
 import { attempt, formatDate, formatDayMonth, formatHours, teamPaths, useHr, type Rec } from '../hr'
 import { pluralKey, useT } from '../i18n'
-import { ReaderApps } from '../components/reader-apps'
+import { Help, needOf, type Area } from '../help'
+import { SetupChecklist } from '../components/setup-checklist'
+import { AppAccess } from '../components/reader-apps'
+import { boolOf, DialogActions, factOf, OPEN_FACTS, type OpenFact } from '../components/legal-entity-dialog'
 import { GenderFigures } from '../components/gender-figures'
 import { AccessEndSettings } from '../components/access-end'
 import { WorkspaceTeams } from '../components/workspace-teams'
@@ -17,11 +18,6 @@ import { Reminders } from '../components/reminders'
 
 const DAY_KEYS = { hoursMon: 'mon', hoursTue: 'tue', hoursWed: 'wed', hoursThu: 'thu', hoursFri: 'fri', hoursSat: 'sat', hoursSun: 'sun' } as const
 const SHARES = ['0', '0.5', '1'] as const
-/** A yes-or-no fact HR may leave open, so the apps reading it leave the decision to HR. */
-const OPEN_FACTS = ['open', 'yes', 'no'] as const
-type OpenFact = (typeof OPEN_FACTS)[number]
-const factOf = (v: boolean | null | undefined): OpenFact => (v == null ? 'open' : v ? 'yes' : 'no')
-const boolOf = (v: OpenFact) => (v === 'open' ? null : v === 'yes')
 const CHECKUP_MODES = ['open', 'none', 'these'] as const
 type CheckupMode = (typeof CHECKUP_MODES)[number]
 
@@ -34,7 +30,6 @@ export function SettingsPage() {
   const weekRows = useCollection(app, 'templateWeeks', { limit: 500 })
   const locations = useCollection(app, 'locations', { orderBy: { field: 'name' }, limit: 500 })
   const teams = useCollection(app, 'teams', { orderBy: { field: 'name' }, limit: 500 })
-  const removeEntity = useAction(app, 'deleteLegalEntity')
   const removeDay = useAction(app, 'deleteCompanyDay')
   const removeTemplate = useAction(app, 'deleteTemplate')
   const costCenters = useCollection(app, 'costCenters', { orderBy: { field: 'code' }, limit: 500 })
@@ -47,45 +42,41 @@ export function SettingsPage() {
   const [costCenter, setCostCenter] = useState<Rec<'costCenters'> | 'new' | null>(null)
   const [jobTitle, setJobTitle] = useState<Rec<'jobTitles'> | 'new' | null>(null)
   const entityName = new Map(entities.items.map((e) => [e.id, e.name]))
-  const [entity, setEntity] = useState<Rec<'legalEntities'> | 'new' | null>(null)
   const [day, setDay] = useState<Rec<'companyDays'> | 'new' | null>(null)
   const [template, setTemplate] = useState<Rec<'workingTimeTemplates'> | 'new' | null>(null)
   const locationName = new Map(locations.items.map((l) => [l.id, l.name]))
   const del = [{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' as const }]
-  const add = (label: string, onPress: () => void) =>
-    hr ? (
-      <Button icon="add" onPress={onPress}>
-        {label}
-      </Button>
-    ) : undefined
+  const setup = useCollection(app, 'setup', { limit: 1 })
+  const finish = useAction(app, 'finishSetup')
+  const setupDone = Boolean(setup.items[0]?.doneAt)
+  const actions = (area: Area, label: string, onPress: () => void) => (
+    <Stack direction="horizontal" gap="sm" align="center">
+      <Help area={area} />
+      {hr ? (
+        <Button icon="add" onPress={onPress}>
+          {label}
+        </Button>
+      ) : null}
+    </Stack>
+  )
 
   return (
-    <Page title={t('settings')} icon="settings">
+    <Page
+      title={t('settings')}
+      icon="settings"
+      actions={
+        hr && setupDone ? (
+          <Button variant="ghost" icon="list" loading={finish.loading} onPress={() => void attempt(() => finish.run({ done: false }))}>
+            {t('setupShow')}
+          </Button>
+        ) : undefined
+      }
+    >
       <Stack gap="lg">
         {hr ? null : <Text tone="muted">{t('settingsReadOnly')}</Text>}
-        <Section title={t('legalEntities')} description={t('legalEntitiesHint')} actions={add(t('newLegalEntity'), () => setEntity('new'))}>
-          {entities.items.length ? (
-            <List>
-              {entities.items.map((e) => (
-                <ListItem
-                  key={e.id}
-                  icon="building"
-                  title={e.name}
-                  subtitle={[t('perWeek', { h: formatHours(e.fullTimeHours ?? 40, locale) }), e.nextPersonnelNumber ? `${t('nextPersonnelNumber')}: ${e.nextPersonnelNumber}` : null].filter(Boolean).join(' · ')}
-                  meta={[e.country, e.currency].filter(Boolean).join(' · ') || undefined}
-                  {...(e.dissolvedOn ? { properties: [{ type: 'tag' as const, label: t('dissolvedSince', { date: formatDate(e.dissolvedOn, locale) }) }] } : {})}
-                  onPress={hr ? () => setEntity(e) : undefined}
-                  menu={hr ? del : undefined}
-                  onMenuSelect={() => void attempt(() => removeEntity.run({ legalEntity: e.id }))}
-                />
-              ))}
-            </List>
-          ) : (
-            <Text tone="muted">{t('noLegalEntities')}</Text>
-          )}
-        </Section>
-
-        <Section title={t('hrTeams')} description={t('hrTeamsHint')} actions={add(t('newHrTeam'), () => setHrTeam('new'))}>
+        {hr && !setup.loading && !setupDone ? <SetupChecklist /> : null}
+        <Heading level={2}>{t('whoMayDoWhat')}</Heading>
+        <Section title={t('hrTeams')} description={t('hrTeamsHint')} actions={actions('hrTeams', t('newHrTeam'), () => setHrTeam('new'))}>
           {hrTeams.items.length ? (
             <List>
               {hrTeams.items.map((team) => (
@@ -107,31 +98,13 @@ export function SettingsPage() {
               ))}
             </List>
           ) : (
-            <Text tone="muted">{t('noHrTeams')}</Text>
+            <EmptyState icon="users" title={t('noHrTeams')} description={t(needOf('hrTeams'))} />
           )}
         </Section>
+        {hr ? <AccessEndSettings /> : null}
 
-        <Section title={t('costCenters')} description={t('costCentersHint')} actions={add(t('newCostCenter'), () => setCostCenter('new'))}>
-          {costCenters.items.length ? (
-            <List>
-              {costCenters.items.map((c) => (
-                <ListItem
-                  key={c.id}
-                  icon="hash"
-                  title={c.name ? `${c.code} · ${c.name}` : c.code}
-                  meta={c.legalEntity ? entityName.get(c.legalEntity) : t('allEntities')}
-                  onPress={hr ? () => setCostCenter(c) : undefined}
-                  menu={hr ? del : undefined}
-                  onMenuSelect={() => void attempt(() => removeCostCenter.run({ costCenter: c.id }))}
-                />
-              ))}
-            </List>
-          ) : (
-            <Text tone="muted">{t('noCostCenters')}</Text>
-          )}
-        </Section>
-
-        <Section title={t('jobTitles')} description={t('jobTitlesHint')} actions={add(t('newJobTitle'), () => setJobTitle('new'))}>
+        <Heading level={2}>{t('groupHrLists')}</Heading>
+        <Section title={t('jobTitles')} description={t('jobTitlesHint')} actions={actions('jobTitles', t('newJobTitle'), () => setJobTitle('new'))}>
           {jobTitles.items.length ? (
             <List>
               {jobTitles.items.map((j) => (
@@ -147,39 +120,31 @@ export function SettingsPage() {
               ))}
             </List>
           ) : (
-            <Text tone="muted">{t('noJobTitles')}</Text>
+            <EmptyState icon="briefcase" title={t('noJobTitles')} description={t(needOf('jobTitles'))} />
           )}
         </Section>
 
-        {hr ? <RetentionSection /> : null}
-
-        {hr ? <Reminders employee={null} privateDates /> : null}
-        {hr ? <ReaderApps /> : null}
-        {hr ? <GenderFigures /> : null}
-        {hr ? <AccessEndSettings /> : null}
-        {hr ? <WorkspaceTeams /> : null}
-        {hr ? <WorkspaceGroups /> : null}
-        <Section title={t('companyDays')} description={t('companyDaysHint')} actions={add(t('newCompanyDay'), () => setDay('new'))}>
-          {days.items.length ? (
+        <Section title={t('costCenters')} description={t('costCentersHint')} actions={actions('costCenters', t('newCostCenter'), () => setCostCenter('new'))}>
+          {costCenters.items.length ? (
             <List>
-              {days.items.map((d) => (
+              {costCenters.items.map((c) => (
                 <ListItem
-                  key={d.id}
-                  icon={d.yearly ? 'refresh' : 'calendar'}
-                  title={d.name}
-                  subtitle={[d.yearly ? `${formatDayMonth(d.date, locale)}, ${t('everyYearFrom', { year: d.date.slice(0, 4) })}` : formatDate(d.date, locale), t(`share_${shareKey(d.workShare)}`, { p: formatHours(d.workShare * 100, locale) }), d.location ? locationName.get(d.location) : t('allLocations')].filter(Boolean).join(' · ')}
-                  onPress={hr ? () => setDay(d) : undefined}
+                  key={c.id}
+                  icon="hash"
+                  title={c.name ? `${c.code} · ${c.name}` : c.code}
+                  meta={c.legalEntity ? entityName.get(c.legalEntity) : t('allEntities')}
+                  onPress={hr ? () => setCostCenter(c) : undefined}
                   menu={hr ? del : undefined}
-                  onMenuSelect={() => void attempt(() => removeDay.run({ day: d.id }))}
+                  onMenuSelect={() => void attempt(() => removeCostCenter.run({ costCenter: c.id }))}
                 />
               ))}
             </List>
           ) : (
-            <Text tone="muted">{t('noCompanyDays')}</Text>
+            <EmptyState icon="hash" title={t('noCostCenters')} description={t(needOf('costCenters'))} />
           )}
         </Section>
 
-        <Section title={t('templates')} description={t('templatesHint')} actions={add(t('newTemplate'), () => setTemplate('new'))}>
+        <Section title={t('templates')} description={t('templatesHint')} actions={actions('templates', t('newTemplate'), () => setTemplate('new'))}>
           {templates.items.length ? (
             <List>
               {templates.items.map((w) => (
@@ -196,11 +161,41 @@ export function SettingsPage() {
               ))}
             </List>
           ) : (
-            <Text tone="muted">{t('noTemplates')}</Text>
+            <EmptyState icon="clock" title={t('noTemplates')} description={t(needOf('templates'))} />
           )}
         </Section>
+
+        <Section title={t('companyDays')} description={t('companyDaysHint')} actions={actions('companyDays', t('newCompanyDay'), () => setDay('new'))}>
+          {days.items.length ? (
+            <List>
+              {days.items.map((d) => (
+                <ListItem
+                  key={d.id}
+                  icon={d.yearly ? 'refresh' : 'calendar'}
+                  title={d.name}
+                  subtitle={[d.yearly ? `${formatDayMonth(d.date, locale)}, ${t('everyYearFrom', { year: d.date.slice(0, 4) })}` : formatDate(d.date, locale), t(`share_${shareKey(d.workShare)}`, { p: formatHours(d.workShare * 100, locale) }), d.location ? locationName.get(d.location) : t('allLocations')].filter(Boolean).join(' · ')}
+                  onPress={hr ? () => setDay(d) : undefined}
+                  menu={hr ? del : undefined}
+                  onMenuSelect={() => void attempt(() => removeDay.run({ day: d.id }))}
+                />
+              ))}
+            </List>
+          ) : (
+            <EmptyState icon="calendar" title={t('noCompanyDays')} description={t(needOf('companyDays'))} />
+          )}
+        </Section>
+
+        {hr ? <Heading level={2}>{t('groupRecords')}</Heading> : null}
+        {hr ? <Reminders employee={null} privateDates /> : null}
+        {hr ? <RetentionSection /> : null}
+        {hr ? <GenderFigures /> : null}
+
+        {hr ? <Heading level={2}>{t('groupConnections')}</Heading> : null}
+        {hr ? <WorkspaceTeams /> : null}
+        {hr ? <WorkspaceGroups /> : null}
+        {/* Connecting HR Core to other apps comes last, below all of HR Core's own settings (Till, 2026-12-09). */}
+        {hr ? <AppAccess /> : null}
       </Stack>
-      <EntityDialog entity={entity} onClose={() => setEntity(null)} />
       <HrTeamDialog team={hrTeam} entities={entities.items} locations={locations.items} teams={teams.items} onClose={() => setHrTeam(null)} />
       <DayDialog day={day} locations={locations.items} onClose={() => setDay(null)} />
       <TemplateDialog template={template} onClose={() => setTemplate(null)} />
@@ -212,105 +207,6 @@ export function SettingsPage() {
 
 function shareKey(share: number): 'closed' | 'half' | 'full' | 'part' {
   return share === 0 ? 'closed' : share === 0.5 ? 'half' : share === 1 ? 'full' : 'part'
-}
-
-function DialogActions({ onClose, ready, loading }: { onClose: () => void; ready: boolean; loading: boolean }) {
-  const { t } = useT()
-  return (
-    <>
-      <Button onPress={onClose}>{t('cancel')}</Button>
-      <Button variant="primary" type="submit" disabled={!ready} loading={loading}>
-        {t('save')}
-      </Button>
-    </>
-  )
-}
-
-function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new' | null; onClose: () => void }) {
-  const { t } = useT()
-  const save = useAction(app, 'saveLegalEntity')
-  const existing = entity && entity !== 'new' ? entity : null
-  const [name, setName] = useState('')
-  const [country, setCountry] = useState('DE')
-  const [fullTime, setFullTime] = useState('')
-  const [next, setNext] = useState('')
-  const [keep, setKeep] = useState('')
-  const [office, setOffice] = useState({ legalForm: '', registerNumber: '', street: '', postalCode: '', city: '', statementTerms: '' })
-  const [currency, setCurrency] = useState('')
-  const [dissolvedOn, setDissolvedOn] = useState('')
-  const [payForManagers, setPayForManagers] = useState<PayForManagers>('none')
-  const [modes, setModes] = useState<Record<SelfArea, SelfMode>>(DEFAULT_MODES)
-  const [approveOrg, setApproveOrg] = useState(false)
-  const [sector, setSector] = useState(false)
-  const [council, setCouncil] = useState(false)
-  const [monitoring, setMonitoring] = useState<OpenFact>('open')
-  const [monitoringTerms, setMonitoringTerms] = useState('')
-  const [postings, setPostings] = useState<Posting[]>([])
-  const [postingsUrl, setPostingsUrl] = useState('')
-  useEffect(() => {
-    setMonitoring(factOf(existing?.monitoring))
-    setMonitoringTerms(existing?.monitoringTerms ?? '')
-    setPostings(POSTINGS.filter((p) => (existing?.postings ?? []).includes(p)))
-    setPostingsUrl(existing?.postingsUrl ?? '')
-    setName(existing?.name ?? '')
-    setPayForManagers(existing?.payForManagers ?? 'none')
-    setModes({ contact: existing?.selfContact ?? DEFAULT_MODES.contact, personalDetails: existing?.selfDetails ?? DEFAULT_MODES.personalDetails, workingTime: existing?.selfWorkingTime ?? DEFAULT_MODES.workingTime })
-    setApproveOrg(Boolean(existing?.approveOrgChanges))
-    setSector(Boolean(existing?.undeclaredWorkSector))
-    setCouncil(Boolean(existing?.worksCouncil))
-    setCountry(existing?.country ?? 'DE')
-    setFullTime(existing?.fullTimeHours ? String(existing.fullTimeHours) : '')
-    setNext(existing?.nextPersonnelNumber ? String(existing.nextPersonnelNumber) : '')
-    setKeep(existing?.retentionYears ? String(existing.retentionYears) : '')
-    setCurrency(existing?.currency ?? 'EUR')
-    setDissolvedOn(existing?.dissolvedOn ?? '')
-    setOffice({ legalForm: existing?.legalForm ?? '', registerNumber: existing?.registerNumber ?? '', street: existing?.street ?? '', postalCode: existing?.postalCode ?? '', city: existing?.city ?? '', statementTerms: existing?.statementTerms ?? '' })
-    // Filled when another entity is opened, not on every live update of the open one.
-  }, [entity === null ? null : (existing?.id ?? 'new')])
-  async function submit() {
-    const number = (v: string) => (v.trim() ? Number(v.replace(',', '.')) : null)
-    const ok = await attempt(() =>
-      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country.trim().toUpperCase() || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...Object.fromEntries(SELF_AREAS.map((a) => [MODE_FIELDS[a], modes[a]])), approveOrgChanges: approveOrg, undeclaredWorkSector: sector, worksCouncil: council, monitoring: boolOf(monitoring), monitoringTerms: monitoringTerms.trim() || null, postings: postings.length ? postings : null, postingsUrl: postingsUrl.trim() || null, ...office }),
-    )
-    if (ok) onClose()
-  }
-  return (
-    <Dialog open={entity !== null} size="sm" title={existing ? existing.name : t('newLegalEntity')} onClose={onClose} actions={<DialogActions onClose={onClose} ready={Boolean(name.trim())} loading={save.loading} />}>
-      <Form onSubmit={() => void submit()}>
-        <Stack gap="md">
-          <TextField label={t('name')} value={name} onChange={setName} required autoFocus />
-          <TextField label={t('country')} value={country} description={t('countryHint')} onChange={setCountry} />
-          <TextField label={t('legalForm')} value={office.legalForm} placeholder="GmbH" onChange={(v) => setOffice((o) => ({ ...o, legalForm: v }))} />
-          <TextField label={t('registerNumber')} value={office.registerNumber} placeholder={t('registerNumberExample')} onChange={(v) => setOffice((o) => ({ ...o, registerNumber: v }))} />
-          <TextField label={t('street')} value={office.street} description={t('officeHint')} onChange={(v) => setOffice((o) => ({ ...o, street: v }))} />
-          <TextField label={t('postalCode')} value={office.postalCode} onChange={(v) => setOffice((o) => ({ ...o, postalCode: v }))} />
-          <TextField label={t('city')} value={office.city} onChange={(v) => setOffice((o) => ({ ...o, city: v }))} />
-          <TextField label={t('fullTimeHours')} type="number" min="1" max="80" step="0.5" suffix="h" value={fullTime} placeholder="40" description={t('fullTimeHint')} onChange={setFullTime} />
-          <TextField label={t('nextPersonnelNumber')} type="number" min="1" step="1" value={next} description={t('nextPersonnelNumberHint')} onChange={setNext} />
-          <TextField label={t('retentionYears')} type="number" min="1" max="50" step="1" value={keep} placeholder="3" description={t('retentionYearsHint')} onChange={setKeep} />
-          <TextField label={t('currency')} value={currency} placeholder="EUR" description={t('currencyHint')} onChange={setCurrency} />
-          <Select label={t('payForManagers')} value={payForManagers} options={PAY_FOR_MANAGERS.map((v) => ({ value: v, label: t(`payForManagers_${v}`), description: t(`payForManagers_${v}_hint`) }))} onChange={(v) => setPayForManagers(v as PayForManagers)} />
-          <Text tone="muted">{t('selfServiceHint')}</Text>
-          {SELF_AREAS.map((area) => (
-            <Select key={area} label={t(`self_${area}`)} value={modes[area]} options={SELF_MODES.map((m) => ({ value: m, label: t(`selfMode_${m}`), description: t(`selfMode_${m}_hint`) }))} onChange={(v) => setModes((all) => ({ ...all, [area]: v as SelfMode }))} />
-          ))}
-          <Switch label={t('approveOrgChanges')} description={t('approveOrgChangesHint')} checked={approveOrg} onChange={setApproveOrg} />
-          {country.trim().toUpperCase() === 'DE' ? <Switch label={t('undeclaredWorkSector')} description={t('undeclaredWorkSectorHint')} checked={sector} onChange={setSector} /> : null}
-          <Switch label={t('worksCouncil')} description={t('worksCouncilHint')} checked={council} onChange={setCouncil} />
-          <Text tone="muted">{t('monitoringHint')}</Text>
-          <Select label={t('monitoring')} value={monitoring} options={OPEN_FACTS.map((v) => ({ value: v, label: t(`fact_${v}`) }))} onChange={(v) => setMonitoring(v as OpenFact)} />
-          {monitoring === 'yes' ? <TextField label={t('monitoringTerms')} multiline value={monitoringTerms} description={t('monitoringTermsHint')} onChange={setMonitoringTerms} /> : null}
-          <Text tone="muted">{t('postingsHint')}</Text>
-          {POSTINGS.map((p) => (
-            <Switch key={p} label={t(`posting_${p}`)} checked={postings.includes(p)} onChange={(on) => setPostings((all) => POSTINGS.filter((x) => (x === p ? on : all.includes(x))))} />
-          ))}
-          <TextField label={t('postingsUrl')} type="url" value={postingsUrl} placeholder="https://" description={t('postingsUrlHint')} onChange={setPostingsUrl} />
-          <TextField label={t('statementTerms')} multiline value={office.statementTerms} description={t('statementTermsHint')} onChange={(v) => setOffice((o) => ({ ...o, statementTerms: v }))} />
-          {existing ? <TextField label={t('dissolvedOn')} type="date" value={dissolvedOn} description={t('dissolvedOnHint')} onChange={setDissolvedOn} /> : null}
-        </Stack>
-      </Form>
-    </Dialog>
-  )
 }
 
 const RIGHTS = ['exits', 'personalDetails', 'pay', 'deletion', 'notes', 'export', 'imports'] as const
@@ -705,11 +601,14 @@ function RetentionSection() {
       title={t('retention')}
       description={t('retentionHint')}
       actions={
-        reducible.length > 1 ? (
-          <Button icon="archive" onPress={() => setBulk(true)}>
-            {t('reduceAll', { n: reducible.length })}
-          </Button>
-        ) : undefined
+        <Stack direction="horizontal" gap="sm" align="center">
+          <Help area="retention" />
+          {reducible.length > 1 ? (
+            <Button icon="archive" onPress={() => setBulk(true)}>
+              {t('reduceAll', { n: reducible.length })}
+            </Button>
+          ) : null}
+        </Stack>
       }
     >
       <Switch label={t('retentionAuto')} description={t('retentionAutoHint')} checked={takeSteps} onChange={(v) => void attempt(() => saveSettings.run({ takeSteps: v }))} />

@@ -6,6 +6,7 @@ import { RELATIONSHIPS } from '../../shared/hr'
 import type { GroupKeepingStatus } from '../../shared/kept-groups'
 import { attempt, teamPaths, type Rec } from '../hr'
 import { useT, type Key } from '../i18n'
+import { Help } from '../help'
 
 type Last = { status: GroupKeepingStatus; sentAt: string; groups: number; people: number; message: string | null }
 
@@ -46,7 +47,8 @@ export function WorkspaceGroups() {
       title={t('workspaceGroups')}
       description={t('workspaceGroupsHint')}
       actions={
-        <Stack direction="horizontal" gap="sm">
+        <Stack direction="horizontal" gap="sm" align="center">
+          <Help area="workspaceGroups" />
           <Button icon="add" onPress={() => setOpen('new')}>
             {t('newGroup')}
           </Button>

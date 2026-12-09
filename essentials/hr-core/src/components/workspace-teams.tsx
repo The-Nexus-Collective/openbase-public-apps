@@ -4,6 +4,7 @@ import app from '../../openbase.app'
 import type { KeepingStatus } from '../../shared/kept-teams'
 import { attempt } from '../hr'
 import { useT, type Key } from '../i18n'
+import { Help } from '../help'
 
 type Last = { status: KeepingStatus; sentAt: string; teams: number; people: number; managers: number; message: string | null }
 type Data = { last: Last | null; missing: { id: string; name: string; members: number }[] }
@@ -30,9 +31,12 @@ export function WorkspaceTeams() {
       title={t('workspaceTeams')}
       description={t('workspaceTeamsHint')}
       actions={
-        <Button icon="send" loading={send.loading} onPress={() => void attempt(() => send.run({}))}>
-          {t('sendTeams')}
-        </Button>
+        <Stack direction="horizontal" gap="sm" align="center">
+          <Help area="workspaceTeams" />
+          <Button icon="send" loading={send.loading} onPress={() => void attempt(() => send.run({}))}>
+            {t('sendTeams')}
+          </Button>
+        </Stack>
       }
     >
       <Stack gap="sm">

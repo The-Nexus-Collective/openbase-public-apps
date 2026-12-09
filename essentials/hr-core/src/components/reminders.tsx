@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import { PRIVATE_DATES, REMINDER_DATES, YEARLY_DATES, type ReminderDate } from '../../shared/reminders'
 import { attempt, formatDate } from '../hr'
 import { pluralKey, useT, type Language, type T } from '../i18n'
+import { Help } from '../help'
 
 export type ReminderRow = {
   id: string
@@ -59,9 +60,12 @@ export function Reminders({ employee, privateDates }: { employee: string | null;
         title={employee ? t('reminders') : t('remindersForEveryone')}
         description={employee ? t('remindersHint') : t('remindersForEveryoneHint')}
         actions={
-          <Button icon="add" onPress={() => setOpen('new')}>
-            {t('newReminder')}
-          </Button>
+          <Stack direction="horizontal" gap="sm" align="center">
+            {employee ? null : <Help area="reminders" />}
+            <Button icon="add" onPress={() => setOpen('new')}>
+              {t('newReminder')}
+            </Button>
+          </Stack>
         }
       >
         {rows.length ? (

@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Form, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Form, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { TEAM_KINDS } from '../../shared/hr'
 import { CostCenterField } from '../components/fields'
 import { attempt, useChoices, useHr, type Rec } from '../hr'
 import { useT } from '../i18n'
+import { Intro, needOf } from '../help'
 
-export function TeamsPage() {
+/** The teams tab of the Organisation page; `adding` opens a new team from the page's button. */
+export function TeamsTab({ adding, onAdded }: { adding: boolean; onAdded: () => void }) {
   const { t } = useT()
   const { hr } = useHr()
   const choices = useChoices()
   const [editing, setEditing] = useState<Rec<'teams'> | 'new' | null>(null)
+  const open = adding ? 'new' : editing
   const names = new Map(choices.teams.map((x) => [x.id, x.name]))
   const people = new Map(choices.people.map((p) => [p.id, p.name]))
   const members = (id: string) => choices.people.filter((p) => p.team === id).length
@@ -24,13 +27,9 @@ export function TeamsPage() {
     costCenter: x.costCenter ?? '',
     members: members(x.id),
   }))
-  const add = hr ? (
-    <Button variant="primary" icon="add" onPress={() => setEditing('new')}>
-      {t('newTeam')}
-    </Button>
-  ) : undefined
   return (
-    <Page title={t('teams')} icon="layers" actions={add}>
+    <Stack gap="md">
+      <Intro text={t('teamsHint')} area="teams" />
       {rows.length ? (
         <Table
           columns={[
@@ -45,12 +44,16 @@ export function TeamsPage() {
           onRowPress={hr ? (id) => setEditing(choices.teams.find((x) => x.id === id) ?? null) : undefined}
         />
       ) : (
-        <Stack gap="md">
-          <EmptyState icon="layers" title={t('noTeams')} description={hr ? t('noTeamsHint') : t('noTeamsAsk')} />
-        </Stack>
+        <EmptyState icon="layers" title={t('noTeams')} description={hr ? `${t('noTeamsHint')} ${t(needOf('teams'))}` : t('noTeamsAsk')} />
       )}
-      <TeamDialog team={editing} onClose={() => setEditing(null)} />
-    </Page>
+      <TeamDialog
+        team={open}
+        onClose={() => {
+          setEditing(null)
+          onAdded()
+        }}
+      />
+    </Stack>
   )
 }
 

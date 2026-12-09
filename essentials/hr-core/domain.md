@@ -88,8 +88,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hrTeams.people, employments.teamHr, employees.teamHr, hire, updateEmployment, saveHrTeam
 - **R42** A move to another legal entity or relationship without a day in between keeps the seniority date, unless HR gives another one; after a gap seniority starts again.
   - Enforced by: hire
-- **R43** HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, a guest before the start, invited or joined.
-  - Enforced by: listPeople
+- **R43** HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it. The people list also shows where each person’s Openbase account stands: not invited, a guest before the start, invited or joined. Until HR of the workspace marks the setup done, Settings shows HR a setup checklist in order (legal entities, locations, teams, job titles, working-time templates, company days, HR teams, own fields, people, app access), each step done or open, with when it is needed and when to skip it; HR can show it again (Till, 2026-12-09).
+  - Enforced by: listPeople, finishSetup, setup.access
 - **R44** HR notes about a person are read and written only by HR of that person, never by the person or their managers, and go when the record is reduced or deleted.
   - Enforced by: addNote, removeNote, notes.access, reducePerson
 - **R45** A person is told when HR changes their name, employment, org entry, working time or personal details; not when they change something themself. The notice names the kind of change, never a value.
@@ -2063,6 +2063,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The member hires someone into that legal entity, then HR takes the app away and the member hires again
 - Then The first person and employment name the Test App as they are written, before HR Core's upkeep runs; the second name none
 - Covers: hire, saveReaderApps
+
+### S292 (R43)
+
+- Given A workspace whose HR has not finished setting up HR Core
+- When HR marks the setup done, and later shows the checklist again
+- Then The setup records when; showing it again clears that
+- Covers: finishSetup
+
+### S293 (R43)
+
+- Given A workspace whose HR has not finished setting up HR Core
+- When A member, an employee or a manager marks the setup done
+- Then It is refused: only HR of the workspace marks it, and only HR reads it
+- Covers: finishSetup
 
 ## Shared data
 
