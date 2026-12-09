@@ -45,6 +45,7 @@ import {
   type TrendResult,
 } from '../csv'
 import { Filters, filterInput } from '../filters'
+import { Help } from '../help'
 import { birthdayLabel, changeLabel, describeChange, exitLabel, genderCount, numbers, reasonLabel, relationshipLabel, valueLabel } from '../format'
 import { useT, type Key, type T } from '../i18n'
 import { useToday } from '../today'
@@ -364,7 +365,7 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
         </Section>
       ) : null}
       {groupBy && r.groups.length ? (
-        <Section title={t(groupBy)} {...(byShare ? { description: t('costShareHint') } : {})}>
+        <Section title={t(groupBy)} description={byShare ? t('costShareHint') : t('groupHint')} actions={<Help terms={pay ? ['headcount', 'fte', 'payFullTime', 'median'] : ['headcount', 'fte']} />}>
           <Chart type="bar" x={r.groups.slice(0, 40).map((g) => valueLabel(t, groupBy, g.key, g.label))} series={[{ name: t('headcount'), values: r.groups.slice(0, 40).map((g) => g.headcount) }, { name: t('fte'), values: r.groups.slice(0, 40).map((g) => g.fte) }]} label={t(groupBy)} />
           <Table
             columns={[
@@ -434,10 +435,10 @@ function TrendView({ r, t, locale }: { r: TrendResult; t: T; locale: string }) {
         <Stat label={t('voluntaryTurnover')} value={f.percent(r.voluntaryTurnover)} hint={t('voluntaryHint')} />
         <Stat label={t('period')} value={`${f.day(r.from)} – ${f.day(r.until)}`} />
       </Grid>
-      <Section title={t('headcount')}>
+      <Section title={t('headcount')} description={t('trendHeadcountHint')} actions={<Help terms={['hires', 'exits', 'averageHeadcount', 'turnover', 'voluntaryTurnover']} />}>
         <Chart type="line" x={months} series={[{ name: t('headcount'), values: r.months.map((m) => m.headcount) }, { name: t('fte'), values: r.months.map((m) => m.fte) }]} label={t('headcount')} />
       </Section>
-      <Section title={t('movesOverTime')}>
+      <Section title={t('movesOverTime')} description={t('movesOverTimeHint')}>
         <Chart type="bar" x={months} series={[{ name: t('hires'), values: r.months.map((m) => m.hires) }, { name: t('exits'), values: r.months.map((m) => m.exits) }]} label={t('movesOverTime')} />
         <Table
           columns={[
@@ -451,7 +452,7 @@ function TrendView({ r, t, locale }: { r: TrendResult; t: T; locale: string }) {
         />
       </Section>
       {types.length ? (
-        <Section title={t('exitsByType')}>
+        <Section title={t('exitsByType')} description={t('exitsByTypeHint')}>
           <Table
             columns={[
               { key: 'type', label: t('exitType') },

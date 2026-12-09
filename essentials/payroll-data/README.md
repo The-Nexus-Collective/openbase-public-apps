@@ -13,12 +13,15 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
 
 ## What is there
 
-- **Start** (`/`, payroll roles): the legal entities HR Core shares, each
-  with its country, whether country rules apply and whether a lawyer
-  reviewed them (CP1: until then a notice says so), and the payroll
-  categories of its country.
-- **My payroll data** (`/me`, everyone; the start page for people without a
-  payroll role): the person's own payroll master data per employment, what
+The navigation shows everyone **My payroll data**; the payroll roles also see
+People, Proposed changes, Month close, Exports and Settings (in the order of a
+month's work), and the tax advisor or accounting office sees Exports. Every
+section starts with a sentence on what it is for, and an "i" button explains
+its words (`src/help.tsx`, strings `term_<word>` and `termText_<word>`): what
+it is, when you need it, when not, an example.
+
+- **My payroll data** (`/`, everyone, also at `/me` for notifications; an advisor
+  without payroll data of their own lands on Exports): the person's own payroll master data per employment, what
   is still missing, and changes they propose (P10). Only the fields their
   country opens to them; the payroll roles confirm through the Approvals app
   (`approval@1`, kind `payroll-master-data`), or in HR Payroll data while none is
@@ -28,7 +31,7 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   IBAN and what is missing; each person's master data per area (category,
   tax, insurance, bank, family) with its history, edited from a day on.
 - **Proposed changes** (`/proposals`, payroll roles): changes waiting.
-- **Months** (`/months`, payroll roles): the month close per legal entity
+- **Month close** (`/months`, payroll roles): the month close per legal entity
   (P8). Thirteen months with their state; one month lists everyone on
   payroll with base pay, the pro rata hint (for checking, P7), HR Leave's
   absences (`absence-payroll@1`), HR Time's month (`time-month@1`; the month
@@ -93,9 +96,25 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   approval, is filed by the next upload for the employment or by
   `fileDocuments` (the button under the payslip). HR Payroll data keeps its
   copies.
-- **Country rules** (`/rules`): the values of the law in force on a day,
-  each with its unit, source and whether the source was checked.
-- **Settings** (`/settings`, payroll admins): per legal entity from a day on
+- **Country rules**: information, so no page of its own: a dialog opened from
+  Settings, Month close and the notice that a country's rules are not
+  reviewed. The values of the law in force on a day, each with its unit,
+  source and whether the source was checked, and the payroll categories of
+  the country (CP1: until a lawyer reviewed them a notice says so).
+- **Import** (`/import`): set-up work, reached from Settings' checklist and
+  from People, not from the navigation.
+- **Settings** (`/settings`, payroll roles read, payroll admins change): first a
+  set-up checklist while a required step is open (legal entities in HR Core,
+  payroll settings, employer numbers; optional: export format, payroll team
+  and advisor, import, connections), each step opening its place; hiding it
+  is kept on the device. Then one table of the legal entities with a column
+  per choice (country rules, payday, four eyes, variable items, pro rata,
+  employer numbers complete or not, payroll team, advisors) and a dialog
+  per group: payroll settings, employer numbers, payroll team and advisors,
+  export settings (the advisor's numbers and the parts of the readable
+  file). Connections to other apps come last: one table, one row per app,
+  one column per permission (payroll facts, the exit, handing in data).
+  Per legal entity from a day on
   (CP3), the relationships not paid through payroll, where variable items
   come from (the month before by default, P8), payday, the day of the close
   reminder and how the pro rata hint divides pay (P7), and the employer

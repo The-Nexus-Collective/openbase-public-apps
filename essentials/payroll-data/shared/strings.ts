@@ -49,3 +49,7 @@ export function dataText(value: unknown, language: string): string {
 
 /** The legal source of a law value of a country pack in the reader's language, e.g. `de.minijob.limit` from 2026-01-01 → `lawSource_de_minijob_limit_20260101`. */
 export const lawSourceKey = (key: string, validFrom: string) => `lawSource_${key.replace(/[.-]/g, '_')}_${validFrom.replace(/-/g, '')}` as Key
+
+/** An entry of a list the law names, e.g. the pay items left out of the Polish minimum wage; the German sectors read as the employer's sector choice. */
+export const listItemKey = (valueKey: string, item: string): Key =>
+  valueKey === 'de.ss.immediateSectors' ? optionKey('sector', item) : (`listValue_${item.replace(/[.-]/g, '_')}` as Key)

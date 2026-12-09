@@ -6,6 +6,7 @@ import type { Filter, overview } from '../../shared/analytics'
 import { isDate } from '../../shared/dates'
 import { Filters, filterInput } from '../filters'
 import { numbers, relationshipLabel, valueLabel } from '../format'
+import { Help } from '../help'
 import { useT } from '../i18n'
 import { useToday } from '../today'
 
@@ -21,6 +22,12 @@ export function OverviewPage() {
   const { data, loading, error, refresh } = useReadAction<Overview>(app, 'analyticsOverview', { ...(date ? { date } : {}), ...filterInput(filter) }, { collections: [] })
   const day = <TextField type="date" size="sm" label={t('asOf')} value={date ?? today} onChange={(v) => isDate(v) && setDate(v)} />
   const refreshButton = <Button variant="ghost" icon="refresh" label={t('refresh')} onPress={() => void refresh()} />
+  const actions = (
+    <>
+      <Help terms={['asOf', 'headcount', 'fte', 'hires', 'exits', 'turnover', 'tenure', 'joiningLeaving']} />
+      {refreshButton}
+    </>
+  )
 
   if (loading && !data) {
     return (
@@ -45,7 +52,7 @@ export function OverviewPage() {
   }
   const months = data.months.map((m) => f.month(m.month))
   return (
-    <Page title={t('overview')} actions={refreshButton} onRefresh={refresh}>
+    <Page title={t('overview')} subtitle={t('overviewHint')} actions={actions} onRefresh={refresh}>
       <Filters value={filter} onChange={setFilter} actions={day} />
       <Grid columns={4} phoneColumns={2}>
         <Stat label={t('headcount')} value={f.n(data.headcount)} />
@@ -58,7 +65,7 @@ export function OverviewPage() {
         <Stat label={t('leavingSoon')} value={f.n(data.leaving)} />
       </Grid>
       {data.withoutFte ? <Text tone="muted">{t('withoutFte', { n: data.withoutFte })}</Text> : null}
-      <Section title={t('overTime')}>
+      <Section title={t('overTime')} description={t('overTimeHint')}>
         <Chart
           type="line"
           x={months}
@@ -69,7 +76,7 @@ export function OverviewPage() {
           label={t('overTime')}
         />
       </Section>
-      <Section title={t('movesOverTime')}>
+      <Section title={t('movesOverTime')} description={t('movesOverTimeHint')}>
         <Chart
           type="bar"
           x={months}
@@ -81,7 +88,7 @@ export function OverviewPage() {
         />
       </Section>
       <Grid columns={2}>
-        <Section title={t('byTeam')}>
+        <Section title={t('byTeam')} description={t('byTeamHint')}>
           <Table
             columns={[
               { key: 'group', label: t('team') },
@@ -91,7 +98,7 @@ export function OverviewPage() {
             rows={data.byTeam.map((g) => ({ id: g.key || 'none', group: valueLabel(t, 'team', g.key, g.label), headcount: f.n(g.headcount), fte: f.n(g.fte) }))}
           />
         </Section>
-        <Section title={t('byRelationship')}>
+        <Section title={t('byRelationship')} description={t('byRelationshipHint')}>
           <Table
             columns={[
               { key: 'group', label: t('relationship') },

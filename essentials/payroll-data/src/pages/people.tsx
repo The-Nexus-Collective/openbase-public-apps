@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Card, Dialog, EmptyState, FileField, Heading, notify, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, FileField, notify, Page, Section, Select, Stack, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
 import { categoryKey } from '../../shared/strings'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
 import { areaKey, fieldKey } from '../fields'
+import { Help, PayrollOnly } from '../help'
 import { attempt, formatDate, useRoles, useT } from '../i18n'
 import type { Entity } from './home'
 
@@ -27,12 +28,11 @@ function Payslip({ employment, timeZone }: { employment: string; timeZone: strin
   const [month, setMonth] = useState('')
   const [releaseOn, setReleaseOn] = useState(() => localDay(timeZone))
   return (
-    <Card>
+    <Section title={t('uploadPayslip')} description={t('uploadPayslipHint')} actions={<Help terms={['payslip']} />}>
       <Stack gap="sm">
-        <Heading level={3}>{t('uploadPayslip')}</Heading>
         <Stack direction="horizontal" wrap gap="md">
           <TextField label={t('month')} description="YYYY-MM" value={month} onChange={setMonth} />
-          <TextField label={t('releaseOn')} type="date" value={releaseOn} onChange={setReleaseOn} />
+          <TextField label={t('releaseOn')} description={t('releaseOnHint')} type="date" value={releaseOn} onChange={setReleaseOn} />
         </Stack>
         <FileField
           label={t('payslips')}
@@ -58,7 +58,7 @@ function Payslip({ employment, timeZone }: { employment: string; timeZone: strin
           {t('fileDocuments')}
         </Button>
       </Stack>
-    </Card>
+    </Section>
   )
 }
 
@@ -73,9 +73,11 @@ function PersonDialog({ employment, onClose }: { employment: string; onClose: ()
         <Stack gap="md">
           {v.missing.length > 0 && <Text tone="danger">{t('missingList', { list: missingText(t, v.missing) })}</Text>}
           {v.employment.exitDate && <Text tone="muted">{t('exitOn', { day: formatDate(v.employment.exitDate, locale) })}</Text>}
-          {v.areas.map((a) => (
-            <AreaCard key={a.area} view={a} onEdit={() => setEditing(a)} editLabel={t('edit')} />
-          ))}
+          <Section title={t('masterData')} description={t('masterDataHint')} actions={<Help terms={['masterData', 'areas', 'validFrom']} />}>
+            {v.areas.map((a) => (
+              <AreaCard key={a.area} view={a} onEdit={() => setEditing(a)} editLabel={t('edit')} />
+            ))}
+          </Section>
           <Payslip employment={employment} timeZone={v.timeZone} />
         </Stack>
       )}
@@ -87,7 +89,8 @@ function PersonDialog({ employment, onClose }: { employment: string; onClose: ()
 /** The payroll roles' view: everyone on a legal entity's payroll with what is still missing. */
 export function PeoplePage() {
   const { t, locale } = useT()
-  const { payroll } = useRoles()
+  const { payroll, loading } = useRoles()
+  const navigate = useNavigate()
   const entities = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   const [chosen, setChosen] = useState<string | null>(null)
   const legalEntity = chosen ?? entities.data?.items[0]?.ref ?? null
@@ -95,10 +98,26 @@ export function PeoplePage() {
   const [open, setOpen] = useState<string | null>(null)
   const items = people.data?.items ?? []
   return (
-    <Page title={t('people')} subtitle={t('peopleHint')} icon="users">
+    <Page
+      title={t('people')}
+      subtitle={t('peopleHint')}
+      icon="users"
+      actions={
+        payroll ? (
+          <Stack direction="horizontal" gap="sm" align="center">
+            <Button variant="secondary" icon="upload" onPress={() => navigate('/import')}>
+              {t('import')}
+            </Button>
+            <Help terms={['masterData', 'notOnPayroll', 'category', 'payslip']} />
+          </Stack>
+        ) : undefined
+      }
+    >
       <Stack gap="md">
-        <Select label={t('legalEntity')} value={legalEntity ?? ''} options={(entities.data?.items ?? []).map((e) => ({ value: e.ref, label: e.name }))} onChange={setChosen} />
-        {items.length ? (
+        {(entities.data?.items ?? []).length > 1 && <Select label={t('legalEntity')} value={legalEntity ?? ''} options={(entities.data?.items ?? []).map((e) => ({ value: e.ref, label: e.name }))} onChange={setChosen} />}
+        {!loading && !payroll ? (
+          <PayrollOnly />
+        ) : items.length ? (
           <Table
             columns={[
               { key: 'name', label: t('name') },

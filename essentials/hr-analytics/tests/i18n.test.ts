@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CHANGE_KINDS, DIMENSIONS } from '../shared/analytics'
 import { PERIODS, REPORT_KINDS, TEMPLATE_KEYS } from '../shared/reports'
 import { describeChange, exitLabel, numbers, reasonLabel, relationshipLabel } from '../src/format'
+import { TERMS } from '../src/help'
 import { KEYS, languageOf, textFor, titles, type Key } from '../src/i18n'
 
 vi.mock('@openbase/app-sdk/ui', () => ({ useShellContext: () => ({ locale: 'de-DE' }) }))
@@ -40,6 +41,10 @@ describe('languages', () => {
       ...DIMENSIONS,
     ]
     expect(wanted.filter((k) => !(KEYS as string[]).includes(k))).toEqual([])
+  })
+
+  it('says how every figure the help offers is counted: a name and the counting', () => {
+    expect(TERMS.flatMap((t) => [`term_${t}`, `termText_${t}`]).filter((k) => !(KEYS as readonly string[]).includes(k))).toEqual([])
   })
 
   it('translates the values HR Core shares and shows one it adds later as it is', () => {

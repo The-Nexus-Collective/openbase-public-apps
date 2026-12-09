@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, Dialog, EmptyState, Form, Heading, Page, Select, Skeleton, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Dialog, EmptyState, Form, Heading, Page, Section, Select, Skeleton, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { monthShows, type Check, type Figures } from '../../shared/close'
 import type { FieldDef, Values } from '../../rules/fields'
 import { FieldsForm, areaKey } from '../fields'
 import { personalKey, ruleKey, type Key } from '../../shared/strings'
+import { Help, PayrollOnly } from '../help'
 import { attempt, formatDate, formatMoney, formatMonth, useRoles, useT, type T } from '../i18n'
 import type { Entity } from './home'
+import { RulesButton } from './rules'
 
 type Shown = Check & { passed?: { reason: string; by: string } }
 type Row = { employment: string; name: string; personnelNumber: string | null; checks: Shown[]; blocked: boolean; monthlyBase: { amount: number; currency: string } | null; prorated: { amount: { amount: number; currency: string } } | null; absences: number; timeState: string | null; corrections: number }
@@ -26,8 +28,11 @@ function PayTable({ t, f, locale }: { t: T; f: Figures; locale: string }) {
   if (f.prorated) rows.push({ id: 'prorated', what: t('proRataForChecking'), amount: money(f.prorated.amount) })
   f.components.forEach((c, i) => rows.push({ id: `c${i}`, what: `${t(kindKey(c.kind))}${c.name ? `: ${c.name}` : ''} (${t(`recurrence_${c.recurrence.replace(/-/g, '_')}` as Key)})`, amount: money(c.amount) }))
   if (f.balance) rows.push({ id: 'balance', what: `${t('leaveBalance')} (${formatDate(f.balance.on, locale)})`, amount: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(f.balance.available)} ${t(f.balance.unit === 'hours' ? 'unit_hours' : 'unit_days', { count: f.balance.available })}` })
-  if (!rows.length) return <Text tone="muted">{t('noPayThisMonth')}</Text>
-  return <Table columns={[{ key: 'what', label: t('payThisMonth') }, { key: 'amount', label: t('value'), width: 'sm' }]} rows={rows} />
+  return (
+    <Section title={t('payThisMonth')} description={t('payThisMonthHint')} actions={<Help terms={['payComponents', 'proRata']} />}>
+      {rows.length ? <Table columns={[{ key: 'what', label: t('payItem') }, { key: 'amount', label: t('value'), width: 'sm' }]} rows={rows} /> : <Text tone="muted">{t('noPayThisMonth')}</Text>}
+    </Section>
+  )
 }
 
 /** A check of the checklist in the person's language, numbers and days in their format. */
@@ -43,15 +48,15 @@ function ExitForm({ legalEntity, month, employment, exit }: { legalEntity: strin
   const [garnishments, setGarnishments] = useState(exit.garnishments ?? '')
   const [unpaidDues, setUnpaidDues] = useState(exit.unpaidDues ?? '')
   return (
+    <Section title={t('exitNotes')} description={t('exitNotesHint')} actions={<Help terms={['exitNotes']} />}>
     <Form onSubmit={() => void attempt(t, () => review.run({ legalEntity, month, employment, garnishments, unpaidDues }))}>
-      <Text weight="medium">{t('exitNotes')}</Text>
-      <Text tone="muted">{t('exitNotesHint')}</Text>
       <TextField label={t('exitGarnishments')} description={t('exitGarnishmentsHint')} multiline value={garnishments} onChange={setGarnishments} />
       <TextField label={t('exitUnpaidDues')} description={t('exitUnpaidDuesHint')} multiline value={unpaidDues} onChange={setUnpaidDues} />
       <Button variant="secondary" type="submit" loading={review.loading}>
         {t('save')}
       </Button>
     </Form>
+    </Section>
   )
 }
 
@@ -81,6 +86,7 @@ function PersonDialog({ legalEntity, month, row, open, onClose }: { legalEntity:
   return (
     <Dialog open title={row.name} description={row.personnelNumber ?? ''} onClose={onClose}>
       <Stack gap="md">
+        <Section title={t('checklist')} description={t('checklistHint')} actions={<Help terms={['checks', 'passWarning', 'heldBack']} />}>
         {row.checks.length === 0 && <Text tone="muted">{t('noChecks')}</Text>}
         {row.checks.map((c) => (
           <Card key={c.rule}>
@@ -110,14 +116,19 @@ function PersonDialog({ legalEntity, month, row, open, onClose }: { legalEntity:
             </Button>
           </Form>
         )}
+        </Section>
         {detail.data?.data.figures && <PayTable t={t} f={detail.data.data.figures} locale={locale} />}
-        {(detail.data?.data.questions ?? []).map((q) => (
-          <QuestionForm key={q.absence} legalEntity={legalEntity} month={month} employment={row.employment} q={q} />
-        ))}
+        {(detail.data?.data.questions ?? []).length > 0 && (
+          <Section title={t('absenceQuestions')} description={t('absenceQuestionsHint')} actions={<Help terms={['absenceQuestions']} />}>
+            {(detail.data?.data.questions ?? []).map((q) => (
+              <QuestionForm key={q.absence} legalEntity={legalEntity} month={month} employment={row.employment} q={q} />
+            ))}
+          </Section>
+        )}
         {open && detail.data?.data.exit && <ExitForm key={row.employment} legalEntity={legalEntity} month={month} employment={row.employment} exit={detail.data.data.exit} />}
         {open && (
           <Form onSubmit={() => void attempt(t, () => review.run({ legalEntity, month, employment: row.employment, note }))}>
-            <TextField label={t('noteForMonth')} multiline value={note} onChange={setNote} />
+            <TextField label={t('noteForMonth')} description={t('noteForMonthHint')} multiline value={note} onChange={setNote} />
             <Button variant="secondary" type="submit">
               {t('save')}
             </Button>
@@ -160,7 +171,7 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
       {v && (
         <Stack direction="horizontal" wrap gap="md">
           <Stat label={t('people')} value={String(v.keyFigures.people)} />
-          <Stat label={t('heldBack')} value={String(v.keyFigures.blocked)} />
+          <Stat label={t('heldBack')} value={String(v.keyFigures.blocked)} {...(v.keyFigures.blocked ? { tone: 'warning' as const } : {})} />
           <Stat label={t('starters')} value={String(v.keyFigures.starters)} />
           <Stat label={t('leavers')} value={String(v.keyFigures.leavers)} />
           {Object.entries(v.keyFigures.totals).map(([currency, amount]) => (
@@ -184,6 +195,7 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
           <Skeleton variant="list" lines={6} />
         </Stack>
       ) : v && monthShows(v, res.loading) === 'people' ? (
+        <Section title={t('peopleThisMonth')} description={t('peopleThisMonthHint')} actions={<Help terms={['checks', 'heldBack', 'proRata', 'variableItems']} />}>
         <Table
           columns={[
             { key: 'name', label: t('name') },
@@ -208,26 +220,31 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
           rowActions={[{ id: 'open', label: t('open'), icon: 'edit' }]}
           onRowAction={(d) => setPerson(v.people.find((p) => p.employment === d.rowId) ?? null)}
         />
+        </Section>
       ) : (
         <EmptyState icon="users" title={t('noPeople')} description={t('noPeopleHint')} />
       )}
-      {v?.state === 'open' && (
-        <Button variant="primary" loading={close.loading} onPress={() => void attempt(t, () => close.run({ legalEntity: entity.ref, month }))}>
-          {t('closeMonth')}
-        </Button>
-      )}
-      {v?.state === 'inApproval' && (
-        <Button variant="secondary" loading={withdraw.loading} onPress={() => void attempt(t, () => withdraw.run({ legalEntity: entity.ref, month }))}>
-          {t('withdrawClose')}
-        </Button>
-      )}
-      {v?.canReopen && (
-        <Form onSubmit={() => void attempt(t, () => reopen.run({ legalEntity: entity.ref, month, reason }))}>
-          <TextField label={t('reopenReason')} value={reason} onChange={setReason} />
-          <Button variant="secondary" type="submit" loading={reopen.loading}>
-            {t('reopen')}
-          </Button>
-        </Form>
+      {v && (v.state !== 'closed' || v.canReopen) && (
+        <Section title={t(v.state === 'closed' ? 'reopenTitle' : 'closeTitle')} description={t(v.state === 'open' ? 'closeHint' : v.state === 'inApproval' ? 'inApprovalHint' : 'reopenHint')} actions={<Help terms={v.state === 'closed' ? ['reopen', 'correction'] : ['monthClose', 'fourEyes', 'handover']} />}>
+          {v.state === 'open' && (
+            <Button variant="primary" loading={close.loading} onPress={() => void attempt(t, () => close.run({ legalEntity: entity.ref, month }))}>
+              {t('closeMonth')}
+            </Button>
+          )}
+          {v.state === 'inApproval' && (
+            <Button variant="secondary" loading={withdraw.loading} onPress={() => void attempt(t, () => withdraw.run({ legalEntity: entity.ref, month }))}>
+              {t('withdrawClose')}
+            </Button>
+          )}
+          {v.canReopen && (
+            <Form onSubmit={() => void attempt(t, () => reopen.run({ legalEntity: entity.ref, month, reason }))}>
+              <TextField label={t('reopenReason')} description={t('reopenReasonHint')} value={reason} onChange={setReason} />
+              <Button variant="secondary" type="submit" loading={reopen.loading}>
+                {t('reopen')}
+              </Button>
+            </Form>
+          )}
+        </Section>
       )}
       {person && <PersonDialog legalEntity={entity.ref} month={month} row={person} open={v?.state === 'open'} onClose={() => setPerson(null)} />}
     </Stack>
@@ -237,19 +254,35 @@ function MonthView({ entity, month, onBack }: { entity: Entity; month: string; o
 /** The month close per legal entity (P8): the months with their state, then one month's people and checklist. */
 export function MonthsPage() {
   const { t, locale } = useT()
-  const { payroll } = useRoles()
+  const { payroll, loading: rolesLoading } = useRoles()
   const entities = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   const [chosen, setChosen] = useState<string | null>(null)
   const [month, setMonth] = useState<string | null>(null)
   const entity = (entities.data?.items ?? []).find((e) => e.ref === chosen) ?? entities.data?.items[0]
+  const all = entities.data?.items ?? []
   const list = useReadAction<{ items: { month: string; state: string; people: number | null; blocked: number | null; closedAt: string | null }[] }>(app, 'closeList', payroll && entity ? { legalEntity: entity.ref } : null, { collections: ['closes'] })
   return (
-    <Page title={t('months')} subtitle={t('monthsHint')} icon="calendar">
+    <Page
+      title={t('months')}
+      subtitle={t('monthsHint')}
+      icon="calendar"
+      actions={
+        <Stack direction="horizontal" gap="sm" align="center">
+          {all.length > 0 && <RulesButton entities={all} />}
+          <Help terms={['monthClose', 'handover', 'heldBack', 'fourEyes', 'correction']} />
+        </Stack>
+      }
+    >
       <Stack gap="md">
-        <Select label={t('legalEntity')} value={entity?.ref ?? ''} options={(entities.data?.items ?? []).map((e) => ({ value: e.ref, label: e.name }))} onChange={(v) => { setChosen(v); setMonth(null) }} />
-        {entity && month ? (
+        {all.length > 1 && <Select label={t('legalEntity')} value={entity?.ref ?? ''} options={all.map((e) => ({ value: e.ref, label: e.name }))} onChange={(v) => { setChosen(v); setMonth(null) }} />}
+        {!rolesLoading && !payroll ? (
+          <PayrollOnly />
+        ) : payroll && !entities.loading && !all.length ? (
+          <EmptyState icon="building" title={t('noEntities')} description={t('noEntitiesHint')} />
+        ) : entity && month ? (
           <MonthView entity={entity} month={month} onBack={() => setMonth(null)} />
         ) : (
+          <Section title={entity ? t('monthsOf', { name: entity.name }) : t('months')} description={t('monthsListHint')}>
           <Table
             columns={[
               { key: 'month', label: t('month') },
@@ -262,6 +295,7 @@ export function MonthsPage() {
             rowActions={[{ id: 'open', label: t('open'), icon: 'edit' }]}
             onRowAction={(d) => setMonth(d.rowId)}
           />
+          </Section>
         )}
       </Stack>
     </Page>

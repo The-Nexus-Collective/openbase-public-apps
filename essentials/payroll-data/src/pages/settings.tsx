@@ -1,18 +1,24 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, PeopleField, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, notify, Page, PeopleField, Section, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
+import { MAPPING_TABLES, READABLE_PARTS, type MappingTable, type ReadablePart } from '../../shared/exports'
 import { DEFAULTS, PRORATION, RELATIONSHIPS, settingsOn, VARIABLE_ITEMS, type Proration, type Settings, type VariableItems } from '../../shared/settings'
 import type { Key } from '../../shared/strings'
-import { attempt, formatDate, RULES_TEXT, useRoles, useT } from '../i18n'
 import type { Values } from '../../rules/fields'
 import { changedOf, FieldsForm } from '../fields'
+import { Help, PayrollOnly } from '../help'
+import { attempt, formatDate, RULES_TEXT, useRoles, useT } from '../i18n'
+import { missingEmployer, SetupChecklist } from '../setup'
 import { ReviewBanner, type Entity } from './home'
+import { RulesButton } from './rules'
 
 const relKey = (r: string) => `relationship_${r.replace(/-/g, '_')}` as Key
 const variableKey = (v: VariableItems) => `variable_${v.replace(/-/g, '_')}` as Key
 const prorationKey = (p: Proration) => `proration_${p.replace(/-/g, '_')}` as Key
+const RULES_SHORT = { reviewed: 'rulesShort_reviewed', 'not-reviewed': 'rulesShort_notReviewed', 'no-rules': 'rulesShort_none', 'no-country': 'rulesShort_noCountry' } as const satisfies Record<keyof typeof RULES_TEXT, Key>
+const tableKey = (x: string) => `table_${x.replace(/-/g, '_')}` as Key
 
 function SettingsDialog({ entity, current, onClose }: { entity: Entity; current: Settings; onClose: () => void }) {
   const { t } = useT()
@@ -34,8 +40,8 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
   return (
     <Dialog
       open
-      title={entity.name}
-      description={t('settingsHint')}
+      title={t('payrollSettingsOf', { name: entity.name })}
+      description={t('payrollSettingsHint')}
       onClose={onClose}
       actions={
         <>
@@ -49,7 +55,20 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
       }
     >
       <Form onSubmit={() => void submit()}>
-        <TextField label={t('validFrom')} type="date" value={validFrom} onChange={setValidFrom} />
+        <TextField label={t('validFrom')} description={t('validFromHint')} type="date" value={validFrom} onChange={setValidFrom} />
+        <Stack direction="horizontal" wrap gap="md">
+          <TextField label={t('payDay')} description={t('payDayHint')} type="number" min="1" max="31" value={payDay} onChange={setPayDay} />
+          <TextField label={t('reminderDay')} description={t('reminderDayHint')} type="number" min="1" max="28" value={reminderDay} onChange={setReminderDay} />
+        </Stack>
+        <Checkbox label={`${t('fourEyes')} (${t('fourEyesHint')})`} checked={fourEyes} onChange={setFourEyes} />
+        <Stack gap="xs">
+          <Select label={t('variableItems')} value={variableItems} options={VARIABLE_ITEMS.map((v) => ({ value: v, label: t(variableKey(v)) }))} onChange={(v) => setVariableItems(v as VariableItems)} />
+          <Text tone="muted">{t('variableItemsHint')}</Text>
+        </Stack>
+        <Stack gap="xs">
+          <Select label={t('proration')} value={proration} options={PRORATION.map((p) => ({ value: p, label: t(prorationKey(p)) }))} onChange={(p) => setProration(p as Proration)} />
+          <Text tone="muted">{t('prorationHint')}</Text>
+        </Stack>
         <Stack gap="sm">
           <Text weight="medium">{t('notOnPayroll')}</Text>
           <Text tone="muted">{t('notOnPayrollHint')}</Text>
@@ -57,15 +76,6 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
             <Checkbox key={r} label={t(relKey(r))} checked={notOnPayroll.includes(r)} onChange={(on) => setNotOnPayroll((all) => (on ? [...all, r] : all.filter((x) => x !== r)))} />
           ))}
         </Stack>
-        <Text tone="muted">{t('variableItemsHint')}</Text>
-        <Select label={t('variableItems')} value={variableItems} options={VARIABLE_ITEMS.map((v) => ({ value: v, label: t(variableKey(v)) }))} onChange={(v) => setVariableItems(v as VariableItems)} />
-        <Stack direction="horizontal" wrap gap="md">
-          <TextField label={t('payDay')} description={t('payDayHint')} type="number" min="1" max="31" value={payDay} onChange={setPayDay} />
-          <TextField label={t('reminderDay')} description={t('reminderDayHint')} type="number" min="1" max="28" value={reminderDay} onChange={setReminderDay} />
-        </Stack>
-        <Text tone="muted">{t('prorationHint')}</Text>
-        <Select label={t('proration')} value={proration} options={PRORATION.map((p) => ({ value: p, label: t(prorationKey(p)) }))} onChange={(p) => setProration(p as Proration)} />
-        <Checkbox label={`${t('fourEyes')} (${t('fourEyesHint')})`} checked={fourEyes} onChange={setFourEyes} />
         <TextField label={t('note')} multiline value={note} onChange={setNote} />
       </Form>
     </Dialog>
@@ -84,8 +94,8 @@ function EmployerDialog({ entity, current, onClose }: { entity: Entity; current:
   return (
     <Dialog
       open
-      title={t('employerNumbers')}
-      description={entity.name}
+      title={t('employerNumbersOf', { name: entity.name })}
+      description={t(entity.country === 'DE' ? 'employerNumbersHintDE' : entity.country === 'PL' ? 'employerNumbersHintPL' : 'employerNumbersHint')}
       onClose={onClose}
       actions={
         <>
@@ -99,7 +109,7 @@ function EmployerDialog({ entity, current, onClose }: { entity: Entity; current:
       }
     >
       <Form onSubmit={() => void submit()}>
-        <TextField label={t('validFrom')} type="date" value={validFrom} onChange={setValidFrom} />
+        <TextField label={t('validFrom')} description={t('validFromHint')} type="date" value={validFrom} onChange={setValidFrom} />
         <FieldsForm t={t} defs={entity.employerFields} values={values} onChange={setValues} locations={entity.locations} />
         <TextField label={t('note')} multiline value={note} onChange={setNote} />
       </Form>
@@ -118,8 +128,9 @@ function TeamDialog({ entity, onClose }: { entity: Entity; onClose: () => void }
   const [email, setEmail] = useState('')
   const current = (kind: string) => [...(items.find((x) => x.kind === kind)?.people ?? [])]
   return (
-    <Dialog open title={t('teams')} description={entity.name} onClose={onClose}>
+    <Dialog open title={t('teamsOf', { name: entity.name })} description={t('teamsHint')} onClose={onClose}>
       <Stack gap="md">
+        <Help terms={['payrollTeam', 'advisor']} />
         <PeopleField label={t('payrollTeam')} description={t('payrollTeamHint')} value={payroll ?? current('payroll')} onChange={setPayroll} />
         <Button variant="secondary" onPress={() => void attempt(t, () => save.run({ legalEntity: entity.ref, kind: 'payroll', people: payroll ?? current('payroll') }))}>
           {t('save')}
@@ -139,91 +150,198 @@ function TeamDialog({ entity, onClose }: { entity: Entity; onClose: () => void }
   )
 }
 
-type ReaderApp = { id: string; name: string; asks: boolean; allowed: boolean }
-
-/**
- * The apps a payroll admin names for one HR-only contract, each its own list: reading what payroll holds about an exit
- * (payroll-exit@1, e.g. HR Offboarding) or handing in payroll data a person entered there (payroll-proposal@1, e.g. HR Onboarding).
- */
-function NamedApps({ allowAction, listAction, title, hint }: { allowAction: 'allowExitReader' | 'allowProposer'; listAction: 'exitReaderApps' | 'proposerApps'; title: Key; hint: Key }) {
+/** What a legal entity's files carry: the parts of the readable file (payroll admins) and the advisor's numbers (payroll roles). */
+function ExportDialog({ entity, current, admin, onClose }: { entity: Entity; current: Settings; admin: boolean; onClose: () => void }) {
   const { t } = useT()
-  const allow = useAction(app, allowAction)
-  const named = useReadAction<{ items: ReaderApp[] }>(app, listAction, {}, { collections: ['connections'] })
-  const offered = named.data?.items ?? []
-  if (!offered.length) return null
+  const saveMapping = useAction(app, 'saveMapping')
+  const saveParts = useAction(app, 'exportColumns')
+  const { items } = useCollection(app, 'mappings', { where: { legalEntity: entity.ref }, limit: 500 })
+  const [parts, setParts] = useState<ReadablePart[]>(current.exportColumns.length ? [...current.exportColumns] : [...READABLE_PARTS])
+  const [table, setTable] = useState<MappingTable>('wage-type')
+  const [source, setSource] = useState('')
+  const [target, setTarget] = useState('')
   return (
-    <Stack gap="sm">
-      <Text weight="medium">{t(title)}</Text>
-      <Text tone="muted">{t(hint)}</Text>
-      {offered.map((a) => (
-        <Checkbox key={a.id} label={a.name} checked={a.allowed} onChange={(on) => void attempt(t, () => allow.run({ app: a.id, allowed: on }))} />
-      ))}
-    </Stack>
+    <Dialog open size="lg" title={t('exportSettingsOf', { name: entity.name })} description={t('exportSettingsHint')} onClose={onClose}>
+      <Stack gap="lg">
+        <Section title={t('mappings')} description={t('mappingsHint')} actions={<Help terms={['mapping', 'datevLodas']} />}>
+          <Stack gap="md">
+            {items.length > 0 ? (
+              <Table
+                columns={[
+                  { key: 'table', label: t('mappingTable') },
+                  { key: 'source', label: t('mappingSource') },
+                  { key: 'target', label: t('mappingTarget'), width: 'sm' },
+                ]}
+                rows={items.map((m) => ({ id: m.id, table: t(tableKey(m.table)), source: m.source, target: m.target }))}
+                rowActions={[{ id: 'remove', label: t('remove'), icon: 'trash' }]}
+                onRowAction={(d) => {
+                  const m = items.find((x) => x.id === d.rowId)
+                  if (m) void attempt(t, () => saveMapping.run({ legalEntity: entity.ref, table: m.table, source: m.source, target: '' }))
+                }}
+              />
+            ) : (
+              <EmptyState icon="list" title={t('noMappings')} description={t('noMappingsHint')} />
+            )}
+            <Form onSubmit={() => void attempt(t, () => saveMapping.run({ legalEntity: entity.ref, table, source, target })).then((ok) => ok && (setSource(''), setTarget('')))}>
+              <Stack direction="horizontal" wrap gap="md">
+                <Select label={t('mappingTable')} value={table} options={MAPPING_TABLES.map((x) => ({ value: x, label: t(tableKey(x)) }))} onChange={(v) => setTable(v as MappingTable)} />
+                <TextField label={t('mappingSource')} description={t('mappingSourceHint')} value={source} onChange={setSource} />
+                <TextField label={t('mappingTarget')} description={t('mappingTargetHint')} value={target} onChange={setTarget} />
+              </Stack>
+              <Button variant="secondary" type="submit" loading={saveMapping.loading}>
+                {t('addMapping')}
+              </Button>
+            </Form>
+          </Stack>
+        </Section>
+        {admin && (
+          <Section title={t('readableParts')} description={t('readablePartsHint')} actions={<Help terms={['readableParts', 'readable']} />}>
+            <Form onSubmit={() => void attempt(t, () => saveParts.run({ legalEntity: entity.ref, validFrom: localDay(entity.timeZone), parts }))}>
+              {READABLE_PARTS.map((p) => (
+                <Checkbox key={p} label={t(`part_${p}` as Key)} checked={parts.includes(p)} onChange={(on) => setParts((all) => (on ? [...all, p] : all.filter((x) => x !== p)))} />
+              ))}
+              <Button variant="secondary" type="submit" loading={saveParts.loading}>
+                {t('save')}
+              </Button>
+            </Form>
+          </Section>
+        )}
+      </Stack>
+    </Dialog>
   )
 }
 
+type NamedApp = { id: string; name: string; asks: boolean; allowed: boolean }
+const CONNECTIONS = [
+  { key: 'facts', allow: 'allowApp', label: 'factsReaders' },
+  { key: 'exit', allow: 'allowExitReader', label: 'exitReaders' },
+  { key: 'proposal', allow: 'allowProposer', label: 'proposers' },
+] as const
+
+/**
+ * The other apps a payroll admin lets in, one row per app and one column per contract it may use: payroll facts
+ * (payroll-facts@1, e.g. HR Time), the exit (payroll-exit@1, e.g. HR Offboarding) and handing in data
+ * (payroll-proposal@1, e.g. HR Onboarding). Each is a list of its own; no app is in one unless ticked here.
+ */
+function Connections() {
+  const { t } = useT()
+  const facts = useReadAction<{ allowed: string[]; asking: { id: string; name: string }[] }>(app, 'askingApps', {}, { collections: ['connections'] })
+  const exit = useReadAction<{ items: NamedApp[] }>(app, 'exitReaderApps', {}, { collections: ['connections'] })
+  const proposal = useReadAction<{ items: NamedApp[] }>(app, 'proposerApps', {}, { collections: ['connections'] })
+  const allow = { facts: useAction(app, 'allowApp'), exit: useAction(app, 'allowExitReader'), proposal: useAction(app, 'allowProposer') }
+  const offered: Record<(typeof CONNECTIONS)[number]['key'], NamedApp[]> = {
+    facts: [...(facts.data?.asking ?? []).map((a) => ({ ...a, asks: true, allowed: (facts.data?.allowed ?? []).includes(a.id) })), ...(facts.data?.allowed ?? []).filter((id) => !(facts.data?.asking ?? []).some((a) => a.id === id)).map((id) => ({ id, name: id, asks: false, allowed: true }))],
+    exit: exit.data?.items ?? [],
+    proposal: proposal.data?.items ?? [],
+  }
+  const names = new Map<string, string>()
+  for (const list of Object.values(offered)) for (const a of list) if (!names.has(a.id) || names.get(a.id) === a.id) names.set(a.id, a.name)
+  const apps = [...names].sort((a, b) => a[1].localeCompare(b[1]))
+  return (
+    <Section title={t('connections')} description={t('connectionsHint')} actions={<Help terms={['factsReaders', 'exitReaders', 'proposers', 'proposalFromApps']} />}>
+      {apps.length ? (
+        <Table
+          columns={[{ key: 'name', label: t('app') }, ...CONNECTIONS.map((c) => ({ key: c.key, label: t(c.label), type: 'checkbox' as const, editor: { type: 'checkbox' as const }, width: 'md' as const }))]}
+          rows={apps.map(([id, name]) => ({ id, name, ...Object.fromEntries(CONNECTIONS.map((c) => [c.key, offered[c.key].some((a) => a.id === id && a.allowed)])) }))}
+          onCellChange={({ rowId, key, value }) => {
+            const c = CONNECTIONS.find((x) => x.key === key)
+            if (!c) return
+            if (value === true && !offered[c.key].some((a) => a.id === rowId)) {
+              void notify({ message: t('appDoesNotAsk', { app: names.get(rowId) ?? rowId }), tone: 'warning' })
+              return
+            }
+            void attempt(t, () => allow[c.key].run({ app: rowId, allowed: value === true }))
+          }}
+        />
+      ) : (
+        <EmptyState icon="grid" title={t('noConnections')} description={t('noConnectionsHint')} />
+      )}
+    </Section>
+  )
+}
+
+type Dialogs = { kind: 'settings' | 'employer' | 'team' | 'export'; entity: string } | null
+
 export function SettingsPage() {
   const { t, locale } = useT()
-  const { admin, payroll } = useRoles()
-  const [editing, setEditing] = useState<string | null>(null)
-  const [employer, setEmployer] = useState<string | null>(null)
-  const [teamFor, setTeamFor] = useState<string | null>(null)
+  const { admin, payroll, loading } = useRoles()
+  const [open, setOpen] = useState<Dialogs>(null)
   const { items: employers } = useCollection(app, 'employers', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
+  const { items: teams } = useCollection(app, 'teams', { limit: 500 })
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', payroll ? {} : null, { collections: ['settings'] })
   const { items: rows } = useCollection(app, 'settings', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
   const entities = listed.data?.items ?? []
-  const dayOf = (ref: string) => localDay(entities.find((e) => e.ref === ref)?.timeZone)
-  const open = entities.find((e) => e.ref === editing)
+  const employerOf = (e: Entity): Values => (employers.filter((r) => r.legalEntity === e.ref && r.validFrom <= localDay(e.timeZone)).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]?.values ?? {}) as Values
+  const teamOf = (e: Entity, kind: string) => [...(teams.find((x) => x.legalEntity === e.ref && x.kind === kind)?.people ?? [])]
+  const chosen = entities.find((e) => e.ref === open?.entity)
+  if (!loading && !payroll)
+    return (
+      <Page title={t('settings')} icon="settings">
+        <PayrollOnly />
+      </Page>
+    )
   return (
-    <Page title={t('settings')} subtitle={t('settingsHint')} icon="settings">
-      <Stack gap="md">
-        <ReviewBanner entities={entities} />
-        {entities.length ? (
-          <Table
-            columns={[
-              { key: 'name', label: t('legalEntity') },
-              { key: 'rules', label: t('rules') },
-              { key: 'variable', label: t('variableItems') },
-              { key: 'payDay', label: t('payDay'), width: 'sm' },
-              { key: 'proration', label: t('proration') },
-              { key: 'validFrom', label: t('validFrom'), width: 'sm' },
-            ]}
-            rows={entities.map((e) => {
-              const day = localDay(e.timeZone)
-              const s = settingsOn(rows, e.ref, day)
-              const since = rows.filter((r) => r.legalEntity === e.ref && r.validFrom <= day).map((r) => r.validFrom).sort().pop()
-              return {
-                id: e.ref,
-                name: e.name,
-                rules: t(RULES_TEXT[e.rules]),
-                variable: t(variableKey(s.variableItems)),
-                payDay: s.payDay ? String(s.payDay) : '—',
-                proration: t(prorationKey(s.proration)),
-                validFrom: since ? formatDate(since, locale) : t('defaults'),
-              }
-            })}
-            rowActions={admin ? [{ id: 'edit', label: t('edit'), icon: 'edit' }, { id: 'employer', label: t('employerNumbers'), icon: 'building' }, { id: 'team', label: t('teams'), icon: 'users' }] : []}
-            onRowAction={(detail) => {
-              if (detail.actionId === 'edit') setEditing(detail.rowId)
-              if (detail.actionId === 'employer') setEmployer(detail.rowId)
-              if (detail.actionId === 'team') setTeamFor(detail.rowId)
-            }}
+    <Page title={t('settings')} subtitle={t('settingsHint')} icon="settings" width="wide" actions={entities.length > 0 ? <RulesButton entities={entities} /> : undefined}>
+      <Stack gap="lg">
+        {admin && (
+          <SetupChecklist
+            entities={entities}
+            settingsRows={rows}
+            employerOf={employerOf}
+            hasTeams={teams.length > 0}
+            onOpen={(kind, entity) => setOpen({ kind, entity })}
           />
-        ) : (
-          <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
         )}
-        {admin && <NamedApps allowAction="allowExitReader" listAction="exitReaderApps" title="exitReaders" hint="exitReadersHint" />}
-        {admin && <NamedApps allowAction="allowProposer" listAction="proposerApps" title="proposers" hint="proposersHint" />}
+        <ReviewBanner entities={entities} />
+        <Section title={t('legalEntities')} description={t('legalEntitiesHint')} actions={<Help terms={['countryRules', 'payDay', 'fourEyes', 'variableItems', 'proRata', 'employerNumbers', 'advisorClient']} />}>
+          {entities.length ? (
+            <Table
+              columns={[
+                { key: 'name', label: t('legalEntity') },
+                { key: 'rules', label: t('rules') },
+                { key: 'payDay', label: t('payDay'), width: 'sm' },
+                { key: 'fourEyes', label: t('colFourEyes'), type: 'checkbox', width: 'sm' },
+                { key: 'variable', label: t('colVariable') },
+                { key: 'proration', label: t('colProration') },
+                { key: 'employer', label: t('employerNumbers'), type: 'badge', tones: { [t('complete')]: 'success', [t('incomplete')]: 'warning' } },
+                { key: 'team', label: t('colTeam'), type: 'people' },
+                { key: 'advisors', label: t('colAdvisors'), type: 'people' },
+                { key: 'validFrom', label: t('validFrom'), width: 'sm' },
+              ]}
+              rows={entities.map((e) => {
+                const day = localDay(e.timeZone)
+                const s = settingsOn(rows, e.ref, day)
+                const since = rows.filter((r) => r.legalEntity === e.ref && r.validFrom <= day).map((r) => r.validFrom).sort().pop()
+                return {
+                  id: e.ref,
+                  name: e.name,
+                  rules: `${e.country ?? t('noCountry')} · ${t(RULES_SHORT[e.rules])}`,
+                  payDay: s.payDay ? String(s.payDay) : '—',
+                  fourEyes: s.fourEyes,
+                  variable: t(variableKey(s.variableItems)),
+                  proration: t(prorationKey(s.proration)),
+                  employer: missingEmployer(e, employerOf(e)).length ? t('incomplete') : t('complete'),
+                  team: teamOf(e, 'payroll'),
+                  advisors: teamOf(e, 'advisor'),
+                  validFrom: since ? formatDate(since, locale) : t('defaults'),
+                }
+              })}
+              rowMenu={[
+                ...(admin ? [{ id: 'settings', label: t('editSettings'), icon: 'edit' }, { id: 'employer', label: t('employerNumbers'), icon: 'building' }, { id: 'team', label: t('teams'), icon: 'users' }] : []),
+                { id: 'export', label: t('exportSettings'), icon: 'download' },
+              ]}
+              onRowAction={(d) => setOpen({ kind: d.actionId as NonNullable<Dialogs>['kind'], entity: d.rowId })}
+            />
+          ) : (
+            <EmptyState icon="building" title={t('noEntities')} description={t('noEntitiesHint')} />
+          )}
+        </Section>
+        {admin && <Connections />}
       </Stack>
-      {employer && entities.find((e) => e.ref === employer) && (
-        <EmployerDialog
-          entity={entities.find((e) => e.ref === employer)!}
-          current={(employers.filter((r) => r.legalEntity === employer && r.validFrom <= dayOf(employer)).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]?.values ?? {}) as Values}
-          onClose={() => setEmployer(null)}
-        />
-      )}
-      {teamFor && entities.find((e) => e.ref === teamFor) && <TeamDialog entity={entities.find((e) => e.ref === teamFor)!} onClose={() => setTeamFor(null)} />}
-      {open && <SettingsDialog entity={open} current={settingsOn(rows, open.ref, localDay(open.timeZone)) ?? DEFAULTS} onClose={() => setEditing(null)} />}
+      {chosen && open?.kind === 'settings' && <SettingsDialog entity={chosen} current={settingsOn(rows, chosen.ref, localDay(chosen.timeZone)) ?? DEFAULTS} onClose={() => setOpen(null)} />}
+      {chosen && open?.kind === 'employer' && <EmployerDialog entity={chosen} current={employerOf(chosen)} onClose={() => setOpen(null)} />}
+      {chosen && open?.kind === 'team' && <TeamDialog entity={chosen} onClose={() => setOpen(null)} />}
+      {chosen && open?.kind === 'export' && <ExportDialog entity={chosen} current={settingsOn(rows, chosen.ref, localDay(chosen.timeZone))} admin={admin} onClose={() => setOpen(null)} />}
     </Page>
   )
 }

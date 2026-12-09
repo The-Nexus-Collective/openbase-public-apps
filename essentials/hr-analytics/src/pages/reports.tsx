@@ -13,8 +13,8 @@ export function ReportsPage() {
   const { items, loading } = useCollection(app, 'reports', { limit: 200 })
   const saved = [...items].sort((a, b) => a.name.localeCompare(b.name, locale))
   return (
-    <Page title={t('reports')}>
-      <Section title={t('saved')}>
+    <Page title={t('reports')} subtitle={t('reportsHint')}>
+      <Section title={t('saved')} description={t('savedHint')}>
         {!loading && saved.length === 0 ? (
           <EmptyState icon="chart" title={t('noSaved')} description={t('noSavedHint')} />
         ) : (

@@ -64,6 +64,9 @@ reason; the first entry of an employment is not a change.
   without pay the reader may read says so instead of showing an empty table.
 - **API**: the read actions are callable with an API key, as the key's
   person (`runReport` runs a saved report or a template).
+- **In-app help**: each page and section starts with a sentence on what it
+  shows, and an "i" button says how its figures are counted (`src/help.tsx`,
+  strings `term_<figure>` and `termText_<figure>`).
 - **In HR Core**: its pages show as the section "Analytics" in HR Core's
   navigation (ADR 0040).
 

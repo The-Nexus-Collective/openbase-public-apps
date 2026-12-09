@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Stack, Text } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Section, Stack, Text } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
 import { areaKey } from '../fields'
+import { Help } from '../help'
 import { attempt, formatDate, formatMonth, useT } from '../i18n'
 import { missingText } from './people'
 
@@ -17,15 +18,14 @@ export function MePage() {
   const items = res.data?.items ?? []
   const { items: slips } = useCollection(app, 'payslips', { orderBy: { field: 'month', direction: 'desc' }, limit: 60 })
   return (
-    <Page title={t('myData')} subtitle={t('myDataHint')} icon="user">
+    <Page title={t('myData')} subtitle={t('myDataHint')} icon="user" actions={<Help terms={['masterData', 'proposal', 'payslip']} />}>
       <Stack gap="lg">
         {slips.length > 0 && (
-          <Card>
+          <Section title={t('payslips')} description={t('payslipsHint')}>
             <Stack gap="xs">
-              <Heading level={2}>{t('payslips')}</Heading>
               {slips.map((p) => p.file && <FileLink key={p.id} file={p.file as FileRef} label={t('payslipOf', { month: formatMonth(p.month, locale) })} />)}
             </Stack>
-          </Card>
+          </Section>
         )}
         {!items.length && <EmptyState icon="user" title={t('noEmployment')} description={t('noEmploymentHint')} />}
         {items.map((v) => (

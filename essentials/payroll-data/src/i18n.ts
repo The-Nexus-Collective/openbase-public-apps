@@ -3,7 +3,7 @@ import { notify, useStrings } from '@openbase/app-sdk/ui'
 import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { moneyOf, type Value } from '../rules/core'
-import { monthText, strings, type Key } from '../shared/strings'
+import { listItemKey, monthText, strings, type Key } from '../shared/strings'
 
 export function useT() {
   const { t, locale } = useStrings(strings)
@@ -62,12 +62,12 @@ export function formatMoney(amount: number, currency: string, locale: string): s
 const UNITLESS = new Set(['count', 'ratio', 'flag', 'list'])
 
 /** A value of the country rules in the person's language: money with its currency, lists joined, flags as yes or no. */
-export function formatValue(t: T, value: Value, unit: string, locale: string): string {
+export function formatValue(t: T, value: Value, unit: string, locale: string, key = ''): string {
   const money = moneyOf(value)
   if (money) return unit === 'money-per-hour' ? t('perHour', { amount: formatMoney(money.amount, money.currency, locale) }) : formatMoney(money.amount, money.currency, locale)
   if (typeof value === 'boolean') return value ? t('yes') : t('no')
   if (typeof value === 'number') return UNITLESS.has(unit) ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value) : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} ${t(`unit_${unit.replace(/-/g, '_')}` as Key, { count: value })}`
-  if (Array.isArray(value)) return value.map(String).join(', ')
+  if (Array.isArray(value)) return value.map((v) => t(listItemKey(key, String(v)))).join(', ')
   return String(value)
 }
 
