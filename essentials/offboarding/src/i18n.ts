@@ -11,9 +11,11 @@ export function useT() {
   const tx = (texts: unknown) => textFor((texts ?? {}) as Texts, locale)
   /** A language's name in the reader's language, e.g. `pl` → "Polish". */
   const language = (code: string) => new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? code
+  /** A country's name in the reader's language, e.g. `PL` → "Poland". */
+  const country = (code: string) => new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code
   /** A day `YYYY-MM-DD` as the reader's language writes it. */
   const date = (day: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
-  return { t, tx, language, date, locale }
+  return { t, tx, language, country, date, locale }
 }
 
 export type T = ReturnType<typeof useT>['t']

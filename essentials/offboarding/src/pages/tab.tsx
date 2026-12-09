@@ -33,7 +33,7 @@ export function PersonTab({ object }: { object: SurfaceObject }) {
   const res = useReadAction<{ items: RunDetail[]; startable: { ref: string; exitDate: string | null }[] }>(app, 'runsOf', object.ref ? { employee: object.ref } : null, { collections: ['runs', 'steps'] })
   const items = res.data?.items ?? []
   const startable = res.data?.startable ?? []
-  if (!res.loading && !items.length && !startable.length) return <EmptyState icon="briefcase" title={t('noOffboarding')} />
+  if (!res.loading && !items.length && !startable.length) return <EmptyState icon="briefcase" title={t('noOffboarding')} description={t('noOffboardingHint')} />
   return (
     <Stack gap="md">
       {startable.map((e) => <Start key={e.ref} employment={e.ref} exitDate={e.exitDate} />)}

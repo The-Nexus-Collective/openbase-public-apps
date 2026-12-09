@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page, PersonSelect, Properties, Property, Section, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Checkbox, Dialog, EmptyState, FileField, FileLink, Page, PersonSelect, Properties, Property, Section, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { CATEGORIES, DELIVERY, GRADES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category } from '../../shared/references'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 import { STATE_TONE, type ReferenceView } from '../views'
 
@@ -15,16 +16,26 @@ function Assessment({ r }: { r: ReferenceView }) {
   const [grades, setGrades] = useState<Partial<Record<Category, number | null>>>(r.assessment?.grades ?? {})
   const [notes, setNotes] = useState<Partial<Record<Category, string>>>(r.assessment?.notes ?? {})
   const shown = CATEGORIES.filter((c) => c !== 'leadership' || r.leads)
+  const below = (c: Category) => (grades[c] ?? 0) > SATISFACTORY && !notes[c]?.trim()
   return (
-    <Section title={t('assessment')} description={t('assessmentHint')}>
+    <Section title={t('assessment')} description={t('assessmentHint')} actions={<Help terms={['grades']} />}>
       <Stack gap="sm">
-        {shown.map((c) => (
-          <Stack key={c} direction="horizontal" gap="sm" align="end" wrap>
-            <Select label={t(`category_${c}` as Key)} value={grades[c] ? String(grades[c]) : ''} options={[{ value: '', label: t('noGrade') }, ...GRADES.map((g) => ({ value: String(g), label: t(`grade_${g}` as Key) }))]} onChange={(v) => setGrades({ ...grades, [c]: v ? Number(v) : null })} />
-            <TextField label={(grades[c] ?? 0) > SATISFACTORY ? `${t('note')} *` : t('note')} value={notes[c] ?? ''} onChange={(v) => setNotes({ ...notes, [c]: v })} />
-          </Stack>
-        ))}
-        <Button variant="secondary" onPress={() => void attempt(t, () => save.run({ id: r.id, grades, notes }))}>{t('save')}</Button>
+        <Table
+          columns={[
+            { key: 'category', label: t('category') },
+            { key: 'grade', label: t('grade'), width: 'md', editor: { type: 'select', options: [{ value: '', label: t('noGrade') }, ...GRADES.map((g) => ({ value: String(g), label: t(`grade_${g}` as Key) }))] } },
+            { key: 'note', label: t('note'), editor: { type: 'text' } },
+          ]}
+          rows={shown.map((c) => ({ id: c, category: below(c) ? `${t(`category_${c}` as Key)} · ${t('reasonNeeded')}` : t(`category_${c}` as Key), grade: grades[c] ? String(grades[c]) : '', note: notes[c] ?? '' }))}
+          onCellChange={({ rowId, key, value }) => {
+            const c = rowId as Category
+            if (key === 'grade') setGrades({ ...grades, [c]: typeof value === 'string' && value ? Number(value) : null })
+            if (key === 'note') setNotes({ ...notes, [c]: typeof value === 'string' ? value : '' })
+          }}
+        />
+        <Stack direction="horizontal" gap="sm">
+          <Button variant="secondary" onPress={() => void attempt(t, () => save.run({ id: r.id, grades, notes }))}>{t('save')}</Button>
+        </Stack>
       </Stack>
     </Section>
   )
@@ -38,7 +49,7 @@ function Setup({ r }: { r: ReferenceView }) {
   const run = (data: Record<string, unknown>) => void attempt(t, () => update.run({ id: r.id, ...data }))
   const choices = (line.data?.items ?? []).filter((c) => c.person !== r.signer)
   return (
-    <Section title={t('setupReference')}>
+    <Section title={t('setupReference')} description={t('setupReferenceHint')} actions={<Help terms={['type', 'template', 'signer']} />}>
       <Stack gap="sm">
         <Stack direction="horizontal" gap="sm" wrap>
           <Select label={t('type')} value={r.type} options={REFERENCE_TYPES.map((x) => ({ value: x, label: t(`type_${x}` as Key) }))} onChange={(type) => run({ type })} />
@@ -87,11 +98,11 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
   const [issuing, setIssuing] = useState<{ scan: FileRef | null; issuedOn: string; deliveredOn: string; delivery: string } | null>(null)
   const [cancelling, setCancelling] = useState('')
   useEffect(() => setText(r?.draft ?? ''), [r?.draft])
-  if (!r) return <Page title={t('reference')} icon="file-text">{!res.loading && <EmptyState icon="lock" title={t('notFound')} />}</Page>
+  if (!r) return <Page title={t('reference')} icon="document">{!res.loading && <EmptyState icon="lock" title={t('notFound')} />}</Page>
   const drafting = r.state === 'requested' || r.state === 'drafting'
   const drafter = r.draft !== null || r.assessment !== null || drafting
   return (
-    <Page title={r.name} subtitle={t(`kind_${r.kind}` as Key)} icon="file-text">
+    <Page title={r.name} subtitle={t(`kind_${r.kind}` as Key)} icon="document">
       <Stack gap="md">
         <Stack direction="horizontal" gap="sm" align="center">
           <Badge tone={STATE_TONE[r.state]}>{t(`state_${r.state}` as Key)}</Badge>
@@ -110,7 +121,7 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
         {hr && drafting && <Setup r={r} />}
         {drafting && drafter && r.type === 'qualified' && <Assessment r={r} />}
         {drafting && drafter && (
-          <Section title={t('draft')} description={t('draftHint')}>
+          <Section title={t('draft')} description={t('draftHint')} actions={<Help terms={['tone']} />}>
             <Stack gap="sm">
               {hints && hints.missing.length > 0 && <Banner tone="warning">{t('missingGrades', { n: hints.missing.map((c) => t(`category_${c}` as Key)).join(', ') })}</Banner>}
               {hints && hints.changes.length > 0 && <Banner tone="info">{t('changedSinceInterim', { n: hints.changes.map((c) => t(`category_${c}` as Key)).join(', ') })}</Banner>}
@@ -131,7 +142,10 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
         )}
         {hr && r.state === 'final' && (
           <Stack gap="sm">
-            <Text tone="muted">{t('paperOnly')}</Text>
+            <Stack direction="horizontal" gap="xs" align="center">
+              <Text tone="muted">{t('paperOnly')}</Text>
+              <Help terms={['paper']} />
+            </Stack>
             <Stack direction="horizontal" gap="sm" wrap>
               <Button variant="secondary" onPress={() => void attempt(t, () => print.run({ id: r.id }))}>{t('print')}</Button>
               {r.pdf && <FileLink file={r.pdf} collection="references" record={r.id} field="pdf" />}
@@ -144,7 +158,10 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
           <Stack gap="sm">
             {hr && <Text>{r.filed ? t('filed') : t('notFiled')}</Text>}
             {r.scan && hr && <FileLink file={r.scan} collection="references" record={r.id} field="scan" />}
-            <Button variant="ghost" onPress={() => void attempt(t, () => correct.run({ id: r.id }))}>{t('askCorrection')}</Button>
+            <Stack direction="horizontal" gap="xs" align="center">
+              <Button variant="ghost" onPress={() => void attempt(t, () => correct.run({ id: r.id }))}>{t('askCorrection')}</Button>
+              <Help terms={['correction']} />
+            </Stack>
           </Stack>
         )}
         {hr && drafting && (

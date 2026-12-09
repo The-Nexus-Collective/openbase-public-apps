@@ -5,6 +5,7 @@ import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import type { RunDetail, RunView, StepView } from '../views'
 import { STATUS_TONE } from '../views'
@@ -21,7 +22,7 @@ export function RunsPage() {
   const client = useClient(app)
   const runs = res.data?.items ?? []
   return (
-    <Page title={t('onboardings')} icon="clipboard-check">
+    <Page title={t('onboardings')} subtitle={t('runsHint')} icon="briefcase" actions={<Help terms={['onboarding']} />}>
       <Stack gap="md">
         {res.data?.hr && <OverviewTiles />}
         <Stack direction="horizontal" gap="md" align="center" wrap>
@@ -54,7 +55,7 @@ export function RunsPage() {
             onRowPress={(id) => navigate(`/runs/${id}`)}
           />
         ) : (
-          <EmptyState icon="clipboard-check" title={t('noRuns')} description={res.data?.hr ? t('noRunsHint') : undefined} />
+          <EmptyState icon="briefcase" title={t('noRuns')} description={res.data?.hr ? t('noRunsHint') : t('noRunsMemberHint')} />
         )}
       </Stack>
     </Page>
@@ -94,7 +95,10 @@ export function GuestInvite({ run }: { run: Pick<RunView, 'id' | 'state' | 'pers
     <Banner tone="neutral" title={t('inviteGuest')}>
       <Stack gap="sm">
         <Text>{t('inviteGuestHint')}</Text>
-        <Button variant="secondary" icon="send" onPress={press}>{t('inviteGuest')}</Button>
+        <Stack direction="horizontal" gap="xs" align="center">
+          <Button variant="secondary" icon="send" onPress={press}>{t('inviteGuest')}</Button>
+          <Help terms={['guest']} />
+        </Stack>
       </Stack>
     </Banner>
   )
@@ -109,17 +113,17 @@ export function RunPage({ params }: { params: Record<string, string> }) {
   const [closing, setClosing] = useState(false)
   const [reason, setReason] = useState('')
   const d = res.data
-  if (!d) return <Page title={t('onboarding')} icon="clipboard-check">{!res.loading && <EmptyState icon="lock" title={t('runNotFound')} />}</Page>
+  if (!d) return <Page title={t('onboarding')} icon="briefcase">{!res.loading && <EmptyState icon="lock" title={t('runNotFound')} />}</Page>
   const { run } = d
   const mayName = hr || false
   return (
-    <Page title={run.repeat ? `${run.name} · ${t('repeatTag')}` : run.name} subtitle={run.start ? t('startsOn', { date: date(run.start) }) : undefined} icon="clipboard-check">
+    <Page title={run.repeat ? `${run.name} · ${t('repeatTag')}` : run.name} subtitle={run.start ? t('startsOn', { date: date(run.start) }) : undefined} icon="briefcase" actions={run.state === 'open' && !run.repeat ? <Help terms={['readyToStart']} /> : undefined}>
       <Stack gap="md">
         {run.state === 'open' && !run.repeat && (d.readyToStart ? <Banner tone="success" title={t('readyToStart')} /> : <Banner tone="warning" title={t('notReadyToStart')}>{t('notReadyHint', { n: d.blocking.length })}</Banner>)}
         {run.state !== 'open' && <Banner tone="info" title={t(`run_${run.state}` as Key)}>{run.reason === 'employment-ended' ? t('endedReason') : (run.reason ?? '')}</Banner>}
         <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />
         {hr && <GuestInvite run={run} />}
-        <Section title={t('people')}>
+        <Section title={t('people')} description={t('peopleHint')} actions={<Help terms={['buddy']} />}>
           <Stack gap="sm">
             {(mayName || run.supervisor) && (
               <>
@@ -129,7 +133,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
             )}
           </Stack>
         </Section>
-        <Section title={t('steps', { count: d.steps.length })}>
+        <Section title={t('steps', { count: d.steps.length })} description={t('runStepsHint')}>
           <StepsTable steps={d.steps} />
         </Section>
         {hr && run.state === 'open' && <PreviousEmployer run={run.id} />}
@@ -161,7 +165,7 @@ function PreviousEmployer({ run }: { run: string }) {
   const [v, setV] = useState({ leaveGranted: '', onDemandUsed: '', childcare188Used: '' })
   const num = (x: string) => (x.trim() ? Number(x.replace(',', '.')) : undefined)
   return (
-    <Section title={t('sendToLeave')}>
+    <Section title={t('sendToLeave')} description={t('sendToLeaveHint')} actions={<Help terms={['previousLeave']} />}>
       <Stack direction="horizontal" gap="sm" align="end" wrap>
         <TextField label={t('previousLeave')} type="number" value={v.leaveGranted} onChange={(leaveGranted) => setV({ ...v, leaveGranted })} />
         <TextField label={t('onDemandUsed')} type="number" value={v.onDemandUsed} onChange={(onDemandUsed) => setV({ ...v, onDemandUsed })} />
@@ -180,7 +184,7 @@ export function TasksPage() {
   const steps = res.data?.steps ?? []
   const own = res.data?.own ?? []
   return (
-    <Page title={t('myTasks')} icon="check-circle">
+    <Page title={t('myTasks')} subtitle={t('tasksHint')} icon="check">
       <Stack gap="md">
         {own.map((r) => (
           <Section key={r.id} title={t('yourOnboarding')}>
@@ -188,7 +192,7 @@ export function TasksPage() {
             <Button variant="secondary" onPress={() => navigate(`/runs/${r.id}`)}>{t('open')}</Button>
           </Section>
         ))}
-        {steps.length ? <StepsTable steps={steps} /> : <EmptyState icon="check-circle" title={t('noTasks')} />}
+        {steps.length ? <StepsTable steps={steps} /> : <EmptyState icon="check" title={t('noTasks')} description={t('noTasksHint')} />}
       </Stack>
     </Page>
   )

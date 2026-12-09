@@ -4,6 +4,7 @@ import { Banner, Button, Checkbox, Dialog, EmptyState, Page, Progress, Section, 
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import type { RunDetail, RunView, StepView } from '../views'
 import { STATUS_TONE } from '../views'
@@ -20,7 +21,7 @@ export function RunsPage() {
   const client = useClient(app)
   const runs = res.data?.items ?? []
   return (
-    <Page title={t('offboardings')} icon="briefcase">
+    <Page title={t('offboardings')} subtitle={t('runsHint')} icon="briefcase" actions={<Help terms={['offboarding']} />}>
       <Stack gap="md">
         <Stack direction="horizontal" gap="md" align="center" wrap>
           <SegmentedControl value={state} onChange={(v) => setState(v as typeof state)} options={(['open', 'closed', 'cancelled'] as const).map((s) => ({ value: s, label: t(`run_${s}` as Key) }))} />
@@ -53,7 +54,7 @@ export function RunsPage() {
             onRowPress={(id) => navigate(`/runs/${id}`)}
           />
         ) : (
-          <EmptyState icon="briefcase" title={t('noRuns')} description={res.data?.hr ? t('noRunsHint') : undefined} />
+          <EmptyState icon="briefcase" title={t('noRuns')} description={res.data?.hr ? t('noRunsHint') : t('noRunsMemberHint')} />
         )}
       </Stack>
     </Page>
@@ -100,8 +101,9 @@ export function RunPage({ params }: { params: Record<string, string> }) {
         {open && hr && !run.released && (
           <Stack gap="sm">
             <Banner tone="info" title={t('notReleased')}>{t('releaseHint')}</Banner>
-            <Stack direction="horizontal" gap="sm">
+            <Stack direction="horizontal" gap="xs" align="center">
               <Button variant="primary" onPress={() => void attempt(t, () => release.run({ run: run.id }))}>{t('release')}</Button>
+              <Help terms={['release']} />
             </Stack>
           </Stack>
         )}
@@ -109,7 +111,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
         {!open && <Banner tone="info" title={t(`run_${run.state}` as Key)}>{run.reason ?? ''}</Banner>}
         <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />
         {hr && (
-          <Section title={t('dates')}>
+          <Section title={t('dates')} description={t('datesHint')} actions={<Help terms={['noticeOn']} />}>
             <Stack direction="horizontal" gap="sm" align="end" wrap>
               {run.lastWorkingDay && <Text>{`${t('lastWorkingDay')}: ${date(run.lastWorkingDay)}`}</Text>}
               <TextField label={t('noticeOn')} type="date" value={run.noticeOn ?? ''} disabled={!open} onChange={(v) => void attempt(t, () => notice.run({ run: run.id, on: v || null }))} />
@@ -117,7 +119,7 @@ export function RunPage({ params }: { params: Record<string, string> }) {
           </Section>
         )}
         {hr && (open || run.dismissal) && <DismissalSection run={run} />}
-        <Section title={t('steps', { count: d.steps.length })}>
+        <Section title={t('steps', { count: d.steps.length })} description={t('runStepsHint')}>
           <StepsTable steps={d.steps} />
         </Section>
         {hr && open && (
@@ -163,7 +165,7 @@ export function TasksPage() {
   const steps = res.data?.steps ?? []
   const own = res.data?.own ?? []
   return (
-    <Page title={t('myTasks')} icon="check-circle">
+    <Page title={t('myTasks')} subtitle={t('tasksHint')} icon="check">
       <Stack gap="md">
         {own.map((r) => (
           <Section key={r.id} title={t('yourOffboarding')}>
@@ -171,7 +173,7 @@ export function TasksPage() {
             <Button variant="secondary" onPress={() => navigate(`/runs/${r.id}`)}>{t('open')}</Button>
           </Section>
         ))}
-        {steps.length ? <StepsTable steps={steps} /> : <EmptyState icon="check-circle" title={t('noTasks')} />}
+        {steps.length ? <StepsTable steps={steps} /> : <EmptyState icon="check" title={t('noTasks')} description={t('noTasksHint')} />}
       </Stack>
     </Page>
   )

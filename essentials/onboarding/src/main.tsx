@@ -25,7 +25,7 @@ mountApp({
     '/tasks': { title: 'My tasks', titles: strings.byLanguage('myTasks'), icon: 'check', component: TasksPage },
     '/start': { title: 'Start onboardings', titles: strings.byLanguage('startOnboardings'), icon: 'play', component: StartPage, nav: false },
     '/reports': { title: 'Reports', titles: strings.byLanguage('reports'), icon: 'chart', component: ReportsPage, nav: false },
-    '/setup': { title: 'Setup', titles: strings.byLanguage('setup'), icon: 'settings', component: SetupPage, nav: false },
+    '/setup': { title: 'Settings', titles: strings.byLanguage('setup'), icon: 'settings', component: SetupPage, nav: false },
   },
   surfaces: { 'record:employee@1': PersonTab },
   navigation: useNavigation,

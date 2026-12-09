@@ -7,7 +7,6 @@ import { attempt, useAccess, useT } from '../i18n'
 import type { RunDetail } from '../views'
 import { GuestInvite, StepsTable } from './runs'
 
-/** The Onboarding tab on HR Core's person page (ADR 0010): the person's runs the reader may see. */
 /** HR starts an onboarding for an employment without one, with a template or the one its rules pick (§7.2). */
 function Start({ employment, startDate }: { employment: string; startDate: string | null }) {
   const { t, tx, date } = useT()
@@ -35,7 +34,7 @@ export function PersonTab({ object }: { object: SurfaceObject }) {
   const res = useReadAction<{ items: RunDetail[]; startable: { ref: string; startDate: string | null }[] }>(app, 'runsOf', object.ref ? { employee: object.ref } : null, { collections: ['runs', 'steps'] })
   const items = res.data?.items ?? []
   const startable = res.data?.startable ?? []
-  if (!res.loading && !items.length && !startable.length) return <EmptyState icon="clipboard-check" title={t('noOnboarding')} />
+  if (!res.loading && !items.length && !startable.length) return <EmptyState icon="briefcase" title={t('noOnboarding')} description={t('noOnboardingHint')} />
   return (
     <Stack gap="md">
       {startable.map((e) => <Start key={e.ref} employment={e.ref} startDate={e.startDate} />)}

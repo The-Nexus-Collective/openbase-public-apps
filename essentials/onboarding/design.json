@@ -1096,6 +1096,28 @@
           "description": "HR Payroll data’s refusal, in its words."
         }
       }
+    },
+    "setup": {
+      "label": "Setup",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When HR marked the setup done; empty while the checklist shows."
+        }
+      }
     }
   },
   "roles": {
@@ -1313,6 +1335,10 @@
     "refreshPayrollForm": {
       "effect": "write",
       "description": "Asks HR Payroll data again, as the app, for a step's payroll data form. HR (onboarding) only."
+    },
+    "finishSetup": {
+      "effect": "write",
+      "description": "HR (onboarding) marks the setup done, so the setup checklist on Settings no longer shows, or shows it again."
     }
   },
   "contracts": {
@@ -1757,7 +1783,7 @@
     },
     {
       "id": "R49",
-      "text": "HR's pages (starting onboardings, the reports and the setup) are in the navigation only for HR (onboarding), and the run list only for members: a guest before the start sees their own onboarding and their tasks (OPEN-245). The pages stay protected by the actions behind them.",
+      "text": "HR's pages (starting onboardings, the reports and the settings) are in the navigation only for HR (onboarding), whose start page is the run list; the run list has its own entry only for the other members (managers, buddies, mentors): a guest before the start sees their own onboarding and their tasks (OPEN-245). The pages stay protected by the actions behind them.",
       "enforcedBy": [
         "myAccess"
       ]
@@ -1777,6 +1803,13 @@
       "enforcedBy": [
         "payrollEntries.access",
         "payrollEntries.pending"
+      ]
+    },
+    {
+      "id": "R52",
+      "text": "Settings shows HR a setup checklist in order (templates, the legal steps of the countries, groups, HR per legal entity and a clean setup check), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only HR (onboarding) marks it (Till, 2026-12-09).",
+      "enforcedBy": [
+        "finishSetup"
       ]
     }
   ],
@@ -2814,7 +2847,7 @@
       "expect": "allowed",
       "given": "a guest before the start, a member and HR (onboarding)",
       "when": "each opens HR Onboarding",
-      "then": "the guest's navigation shows no HR page and no run list; the member's the run list; HR's also starting onboardings, the reports and the setup"
+      "then": "the guest's navigation shows no HR page and no run list; the member's the run list; HR's starting onboardings, the reports and the settings, and no second entry for the run list it starts on"
     },
     {
       "id": "S90",
@@ -2896,6 +2929,28 @@
       "given": "one person with an open step due this week, and the next week another",
       "when": "the Monday digest runs each week and HR then skips both steps",
       "then": "the person has one unread digest each week, listing both steps the second week; once the steps are finished, no unread digest is left"
+    },
+    {
+      "id": "S97",
+      "rule": "R52",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR has not finished setting up HR Onboarding",
+      "when": "HR marks the setup done, and later shows the checklist again",
+      "then": "the setup records when; showing it again clears that"
+    },
+    {
+      "id": "S98",
+      "rule": "R52",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "refused",
+      "given": "a workspace whose HR has not finished setting up HR Onboarding",
+      "when": "an employee or a manager marks the setup done",
+      "then": "it is refused: only HR (onboarding) marks it"
     }
   ],
   "answers": {},

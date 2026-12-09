@@ -109,6 +109,20 @@ const hrScopes = defineCollection({
   },
 })
 
+/**
+ * Whether HR finished setting the app up: while `doneAt` is empty, Settings shows HR the setup checklist (Till,
+ * 2026-12-09). One record for the workspace.
+ */
+const setup = defineCollection({
+  label: 'Setup',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    doneAt: f.datetime({ label: 'Done at', description: 'When HR marked the setup done; empty while the checklist shows.' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Offboarding',
   description:
@@ -121,7 +135,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR (offboarding)', description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', default: 'admin' },
   },
-  collections: { ...engine, documents, exports, starts, hrScopes },
+  collections: { ...engine, documents, exports, starts, hrScopes, setup },
   contracts: {
     asks: ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1', 'compensation@1', 'pay-component@1', 'absence-payroll@1', 'payroll-exit@1', 'reference@1', 'signature-request@1'],
   },

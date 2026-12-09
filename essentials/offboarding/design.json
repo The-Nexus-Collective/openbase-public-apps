@@ -935,6 +935,28 @@
           "description": "The legal-entity@1 refs they are HR (offboarding) for; empty: every legal entity."
         }
       }
+    },
+    "setup": {
+      "label": "Setup",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When HR marked the setup done; empty while the checklist shows."
+        }
+      }
     }
   },
   "roles": {
@@ -1144,6 +1166,10 @@
     "listHrScopes": {
       "effect": "read",
       "description": "Every holder of HR (offboarding) with the legal entities HR limited them to, and the legal entities HR Core shares. HR (offboarding) only."
+    },
+    "finishSetup": {
+      "effect": "write",
+      "description": "HR (offboarding) marks the setup done, so the setup checklist on Settings no longer shows, or shows it again."
     }
   },
   "contracts": {
@@ -1524,6 +1550,20 @@
       "enforcedBy": [
         "documentsOf",
         "draftDocument"
+      ]
+    },
+    {
+      "id": "R39",
+      "text": "The settings are in the navigation only for HR (offboarding). HR's start page is the run list and everyone else's their tasks with their own offboarding once released, so the run list has no entry of its own. The pages stay protected by the actions behind them.",
+      "enforcedBy": [
+        "myAccess"
+      ]
+    },
+    {
+      "id": "R40",
+      "text": "Settings shows HR a setup checklist in order (templates, the legal steps of the countries, groups, HR per legal entity and a clean setup check), each step with when it is needed and when to skip it, until HR marks the setup done; HR can show it again. Only HR (offboarding) marks it (Till, 2026-12-09).",
+      "enforcedBy": [
+        "finishSetup"
       ]
     }
   ],
@@ -2335,6 +2375,39 @@
       "given": "one person with an open step due this week, and the next week another",
       "when": "the Monday digest runs each week and HR then skips both steps",
       "then": "the person has one unread digest each week, listing both steps the second week; once the steps are finished, no unread digest is left"
+    },
+    {
+      "id": "S68",
+      "rule": "R39",
+      "covers": [
+        "myAccess"
+      ],
+      "expect": "allowed",
+      "given": "HR (offboarding) and a member without the role",
+      "when": "each opens HR Offboarding",
+      "then": "HR's navigation shows the settings; the member's shows none, and neither shows a second entry for the run list"
+    },
+    {
+      "id": "S69",
+      "rule": "R40",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR has not finished setting up HR Offboarding",
+      "when": "HR marks the setup done, and later shows the checklist again",
+      "then": "the setup records when; showing it again clears that"
+    },
+    {
+      "id": "S70",
+      "rule": "R40",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "refused",
+      "given": "a workspace whose HR has not finished setting up HR Offboarding",
+      "when": "an employee or a manager marks the setup done",
+      "then": "it is refused: only HR (offboarding) marks it"
     }
   ],
   "answers": {},

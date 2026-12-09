@@ -687,6 +687,13 @@
         "signerChoices",
         "updateReference"
       ]
+    },
+    {
+      "id": "R13",
+      "text": "The text modules are the app's settings and are in the navigation only for HR (references); the page stays protected by the actions behind it.",
+      "enforcedBy": [
+        "myAccess"
+      ]
     }
   ],
   "scenarios": [
@@ -869,6 +876,17 @@
       "given": "an employment whose end HR Core records, and HR's own final ask from the exit",
       "when": "the leaver lists References and asks for their final reference there; and for another such employment without HR's ask",
       "then": "the leaver sees their employment with its end, a colleague does not; the leaver's ask joins HR's, so one final reference stays open; alone, it opens one and HR is told"
+    },
+    {
+      "id": "S15",
+      "rule": "R13",
+      "covers": [
+        "myAccess"
+      ],
+      "expect": "allowed",
+      "given": "HR (references) and a member without the role",
+      "when": "each opens HR References",
+      "then": "HR's navigation shows the text modules; the member's does not"
     }
   ],
   "answers": {},

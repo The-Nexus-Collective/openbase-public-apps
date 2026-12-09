@@ -13,7 +13,7 @@ export function PersonTab({ object }: { object: SurfaceObject }) {
   const ask = useAction<{ id: string }>(app, 'requestReference')
   const items = res.data?.items ?? []
   const employments = res.data?.employments ?? []
-  if (!res.loading && !items.length && !employments.length) return <EmptyState icon="file-text" title={t('noReferences')} />
+  if (!res.loading && !items.length && !employments.length) return <EmptyState icon="document" title={t('noReferences')} description={t('noReferencesTabHint')} />
   return (
     <Stack gap="md">
       {employments.map((e) => (

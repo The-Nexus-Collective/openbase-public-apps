@@ -4,6 +4,7 @@ import { Banner, Button, Dialog, EmptyState, Page, Section, Select, Stack, Table
 import app from '../../openbase.app'
 import { CATEGORIES, GRADES, TEXT_LANGUAGES, type Category } from '../../shared/references'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 
 type Module = { category: Category; grade: number; language: 'de' | 'en'; text: string; key?: string; id?: string; legalEntity?: string | null; archived?: boolean }
@@ -24,11 +25,11 @@ export function ModulesPage() {
     return { id: `${m.category}-${m.grade}`, category: t(`category_${m.category}` as Key), grade: t(`grade_${m.grade}` as Key), text: mine?.text ?? m.text, from: mine ? t('ownModule') : t('packModule'), m, mine }
   })
   return (
-    <Page title={t('modules')} subtitle={t('modulesHint')} icon="settings">
+    <Page title={t('modules')} subtitle={t('modulesHint')} icon="settings" actions={<Help terms={['modules', 'tone']} />}>
       <Stack gap="md">
         {res.data && !res.data.reviewed && <Banner tone="warning">{t('notReviewedByLawyer', { version: res.data.version })}</Banner>}
         <Select label={t('textLanguage')} value={lang} options={TEXT_LANGUAGES.map((l) => ({ value: l, label: language(l) }))} onChange={(v) => setLang(v as 'de' | 'en')} />
-        <Section title={t('modules')}>
+        <Section title={t('modules')} description={t('modulesTableHint')}>
           <Table
             columns={[{ key: 'category', label: t('category'), width: 'sm' }, { key: 'grade', label: t('grade'), width: 'sm' }, { key: 'text', label: t('text') }, { key: 'from', label: '', width: 'sm' }]}
             rows={rows.map(({ m: _m, mine: _x, ...r }) => r)}

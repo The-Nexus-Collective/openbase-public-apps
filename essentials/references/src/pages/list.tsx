@@ -3,6 +3,7 @@ import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, EmptyState, notify, Page, Section, SegmentedControl, Stack, Table, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 import { STATE_TONE, type ReferenceView } from '../views'
 
@@ -16,11 +17,11 @@ export function ReferencesPage() {
   const own = res.data?.own ?? []
   const items = (res.data?.items ?? []).filter((r) => (state === 'open' ? !['issued', 'cancelled', 'expired'].includes(r.state) : r.state === state))
   return (
-    <Page title={t('appName')} icon="file-text">
+    <Page title={t('appName')} subtitle={t('listHint')} icon="document" actions={<Help terms={['kind']} />}>
       <Stack gap="md">
         {own.length > 0 && (
           // The person's own way in, also once they left and no longer open HR Core (§ 109 GewO, OPEN-235).
-          <Section title={t('yourReference')}>
+          <Section title={t('yourReference')} description={t('yourReferenceHint')}>
             <Stack gap="sm">
               {own.map((e) => (
                 <Stack key={e.ref} direction="horizontal" gap="sm" align="center" wrap>
@@ -45,7 +46,7 @@ export function ReferencesPage() {
             onRowPress={(id) => navigate(`/references/${id}`)}
           />
         ) : (
-          <EmptyState icon="file-text" title={t('noReferences')} description={res.data?.hr ? t('noReferencesHint') : undefined} />
+          <EmptyState icon="document" title={t('noReferences')} description={res.data?.hr ? t('noReferencesHint') : t('noReferencesOwnHint')} />
         )}
       </Stack>
     </Page>

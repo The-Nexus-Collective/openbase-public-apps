@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, EmptyState, Grid, Page, Section, Select, Stack, Stat, Table, Text, useNavigate } from '@openbase/app-sdk/ui'
+import { Button, EmptyState, Grid, Page, Section, Select, Stack, Stat, Table, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Texts } from '../../engine'
+import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 
 type Overview = { open: number; late: number; onTrack: number; beforeStart: number; firstWeeks: number; startingSoon: number; closedRecently: number }
 
-/** HR's start page at a glance (§8): the counts, each opening the list or page behind it. */
+/** HR's start page at a glance (§8): the counts. Starting onboardings, the reports and the settings are in the navigation. */
 export function OverviewTiles() {
   const { t } = useT()
-  const navigate = useNavigate()
   const res = useReadAction<Overview>(app, 'overview', {}, { collections: ['runs'] })
   const o = res.data
   if (!o) return null
@@ -22,11 +22,6 @@ export function OverviewTiles() {
         <Stat label={t('statBeforeStart')} value={String(o.beforeStart)} hint={t('statStartingSoon', { n: o.startingSoon })} />
         <Stat label={t('statFirstWeeks')} value={String(o.firstWeeks)} hint={t('statClosedRecently', { n: o.closedRecently })} />
       </Grid>
-      <Stack direction="horizontal" gap="sm" wrap>
-        <Button variant="secondary" icon="play" onPress={() => navigate('/start')}>{t('startOnboardings')}</Button>
-        <Button variant="secondary" icon="bar-chart" onPress={() => navigate('/reports')}>{t('reports')}</Button>
-        <Button variant="ghost" icon="settings" onPress={() => navigate('/setup')}>{t('setup')}</Button>
-      </Stack>
     </Stack>
   )
 }
@@ -44,7 +39,7 @@ export function StartPage() {
   const [result, setResult] = useState<{ started: number; skipped: number } | null>(null)
   const hires = res.data?.items ?? []
   return (
-    <Page title={t('startOnboardings')} icon="play">
+    <Page title={t('startOnboardings')} subtitle={t('startHint')} icon="play">
       <Stack gap="md">
         {result && <Text>{t('startedResult', { started: result.started, skipped: result.skipped })}</Text>}
         {hires.length ? (
@@ -79,7 +74,7 @@ export function StartPage() {
             />
           </>
         ) : (
-          !res.loading && <EmptyState icon="users" title={t('noHiresWithoutRun')} />
+          !res.loading && <EmptyState icon="users" title={t('noHiresWithoutRun')} description={t('noHiresWithoutRunHint')} />
         )}
       </Stack>
     </Page>
@@ -101,10 +96,10 @@ export function ReportsPage() {
   const r = res.data
   const num = (n: number | null) => (n === null ? '—' : String(n))
   return (
-    <Page title={t('reports')} icon="bar-chart">
+    <Page title={t('reports')} subtitle={t('reportsHint')} icon="chart" actions={<Help terms={['reports']} />}>
       <Stack gap="md">
         <Select label={t('template')} value={template} options={[{ value: '', label: t('allTemplates') }, ...templates.items.map((x) => ({ value: x.id, label: tx(x.name) }))]} onChange={setTemplate} />
-        <Section title={t('reportSteps')}>
+        <Section title={t('reportSteps')} description={t('reportStepsHint')}>
           {r?.steps.length ? (
             <Table
               columns={[
@@ -119,13 +114,13 @@ export function ReportsPage() {
               rows={r.steps.map((s) => ({ id: `${s.template ?? ''}:${s.key}`, step: tx(s.name), template: s.template ? (names.get(s.template) ?? '') : t('noTemplate'), total: String(s.total), done: `${s.done} / ${s.skipped}`, late: String(s.late), doneLate: String(s.doneLate), avgDays: num(s.avgDays) }))}
             />
           ) : (
-            <EmptyState icon="bar-chart" title={t('reportEmpty')} />
+            <EmptyState icon="chart" title={t('reportEmpty')} description={t('reportEmptyHint')} />
           )}
         </Section>
-        <Section title={t('reportLateByGroup')}>
+        <Section title={t('reportLateByGroup')} description={t('reportLateByGroupHint')}>
           {r?.groups.length ? <Table columns={[{ key: 'group', label: t('group') }, { key: 'late', label: t('reportLate'), width: 'sm' }]} rows={r.groups.map((g) => ({ id: g.group, group: groupNames.get(g.group) ?? '', late: String(g.late) }))} /> : <Text tone="muted">{t('reportNoneLate')}</Text>}
         </Section>
-        <Section title={t('reportLateByPerson')}>
+        <Section title={t('reportLateByPerson')} description={t('reportLateByPersonHint')}>
           {r?.people.length ? <Table columns={[{ key: 'person', label: t('person'), type: 'people' }, { key: 'late', label: t('reportLate'), width: 'sm' }]} rows={r.people.map((p) => ({ id: p.person, person: [p.person], late: String(p.late) }))} /> : <Text tone="muted">{t('reportNoneLate')}</Text>}
         </Section>
       </Stack>

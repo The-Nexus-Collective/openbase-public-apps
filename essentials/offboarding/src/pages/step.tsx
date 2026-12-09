@@ -58,12 +58,12 @@ export function StepPage({ params }: { params: Record<string, string> }) {
   const { hr } = useAccess()
   const [draft, setDraft] = useState<Record<string, string | boolean | null>>({})
   const step = res.data?.step
-  if (!step) return <Page title={t('step')} icon="check-circle">{!res.loading && <EmptyState icon="lock" title={t('stepNotFound')} />}</Page>
+  if (!step) return <Page title={t('step')} icon="check">{!res.loading && <EmptyState icon="lock" title={t('stepNotFound')} />}</Page>
   const locked = step.state !== 'open'
   const answers = { ...step.answers, ...draft }
   const values = step.values ?? {}
   return (
-    <Page title={tx(step.name)} subtitle={values.name ?? ''} icon="check-circle">
+    <Page title={tx(step.name)} subtitle={values.name ?? ''} icon="check">
       <Stack gap="md">
         <Properties>
           <Property label={t('status')} type="badge" value={t(`status_${step.status}` as Key)} tones={{ [t(`status_${step.status}` as Key)]: STATUS_TONE[step.status] }} />

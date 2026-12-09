@@ -4,6 +4,7 @@ import { Badge, Banner, Button, Checkbox, Property, Properties, Section, Select,
 import app from '../../openbase.app'
 import { DELIVERY, HEARING_ANSWERS, HEARING_KINDS } from '../../shared/offboarding'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 import type { RunView, StopCheckView } from '../views'
 
@@ -34,7 +35,7 @@ export function DismissalSection({ run }: { run: RunView }) {
   const hears = checks.some((c) => c.code.endsWith('.worksCouncil') || c.code.endsWith('.union'))
   const forms = res.data?.forms ?? ['paper']
   return (
-    <Section title={t('dismissal')} description={t(`dismissalIntro_${body}` as Key)}>
+    <Section title={t('dismissal')} description={t(`dismissalIntro_${body}` as Key)} actions={<Help terms={['dismissal']} />}>
       <Stack gap="md">
         {(res.data?.blocking.length ?? 0) > 0 && <Banner tone="warning" title={t('dismissalNotReady')}>{t('dismissalHint', { n: res.data?.blocking.length ?? 0 })}</Banner>}
         {checks.length === 0 && !res.loading && <Text tone="muted">{t('noStopChecks')}</Text>}

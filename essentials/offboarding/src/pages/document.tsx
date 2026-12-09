@@ -5,6 +5,7 @@ import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { DOCUMENT_DELIVERY, LOCALES } from '../../shared/offboarding'
 import type { Key } from '../../shared/strings'
+import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 
 type Field = { key: string; type: 'text' | 'number' | 'date'; source: string; required: boolean; multiline: boolean; health: boolean; onRequest: boolean; value: string | number | null; auto: string | number | null; edited: boolean }
@@ -26,10 +27,16 @@ export function DocumentPanel({ step }: { step: string }) {
   const [handed, setHanded] = useState({ on: '', how: 'handedOver' })
   useEffect(() => setEdits({}), [doc?.id])
   const label = (k: string) => t(`docField_${k}` as Key)
-  if (!doc) return <Button variant="primary" onPress={() => void attempt(t, () => draft.run({ step }))}>{t('draftDocument')}</Button>
+  if (!doc)
+    return (
+      <Stack direction="horizontal" gap="xs" align="center">
+        <Button variant="primary" onPress={() => void attempt(t, () => draft.run({ step }))}>{t('draftDocument')}</Button>
+        <Help terms={['exitDocument']} />
+      </Stack>
+    )
   const locked = doc.state === 'issued' || doc.state === 'rendering'
   return (
-    <Section title={t('exitDocument')} actions={<Badge tone={TONE[doc.state]}>{t(`docState_${doc.state}` as Key)}</Badge>}>
+    <Section title={t('exitDocument')} description={t('exitDocumentHint')} actions={<Stack direction="horizontal" gap="xs" align="center"><Badge tone={TONE[doc.state]}>{t(`docState_${doc.state}` as Key)}</Badge><Help terms={['exitDocument']} /></Stack>}>
       <Stack gap="sm">
         {doc.error && <Banner tone="danger">{doc.error}</Banner>}
         {!locked && doc.unanswered.map((u) => <Banner key={u} tone="warning">{t(`docUnanswered_${u}`)}</Banner>)}
