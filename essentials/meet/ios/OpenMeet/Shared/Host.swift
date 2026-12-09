@@ -23,7 +23,7 @@ enum Host {
     static var pushSandbox: Bool { setting("OpenbasePushSandbox")?.uppercased() == "YES" }
     #endif
 
-    static var appBundle: String { Bundle.main.bundleIdentifier ?? "one.openbase.openmeet" }
+    static var appBundle: String { Bundle.main.bundleIdentifier ?? "one.openbase.meet" }
 
     static var defaults: UserDefaults { .standard }
 

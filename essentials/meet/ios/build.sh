@@ -5,5 +5,5 @@
 #   ios/build.sh <ios|ios-simulator> <out-dir>
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-ENGINE_FEATURES=media APP=OpenMeet STEM=openmeet BUNDLE="${OPENBASE_IOS_BUNDLE:-one.openbase.openmeet}" \
+ENGINE_FEATURES=media APP=OpenMeet STEM=openmeet BUNDLE="${OPENBASE_IOS_BUNDLE:-one.openbase.meet}" \
   exec "$here/../../../scripts/ios/build.sh" "$here" "$@"
