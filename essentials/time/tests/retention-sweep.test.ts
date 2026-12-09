@@ -61,6 +61,6 @@ describe('the nightly retention reaches every expired record (OPEN-236)', () => 
     // The entry itself stays until the collection's own floor of two years from its creation has passed; its workday goes now.
     expect(await daysOf(people.member.id, LEAVER_DAY)).toEqual([])
     expect(await daysOf(people.colleague.id, kept[0]!)).toHaveLength(1)
-    expect((await hr.triggers.runs({ trigger: 'retentionMore', limit: 20 })).some((r) => r.status === 'done')).toBe(true)
+    expect((await hr.triggers.runs({ trigger: 'continueRun', limit: 20 })).some((r) => r.status === 'done')).toBe(true)
   }, 180_000)
 })

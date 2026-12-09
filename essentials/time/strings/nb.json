@@ -100,6 +100,7 @@
   "rule_pl_PL39_no_overtime": "Overtid for en forelder til et barn under 8 år: bare med samtykke (art. 178 § 2 KP).",
   "rule_pl_PL39_no_night": "Nattarbeid for en forelder til et barn under 8 år: bare med samtykke (art. 178 § 2 KP).",
   "remindMissing": "Ingen tid registrert for {day}: legg den inn, eller si fra hvis du var borte.",
+  "remindMissingWeek": "Ingen tid registrert for {day}: legg den inn, eller si fra hvis du var borte. Time markerer hver dag uten tid; denne påminnelsen kommer høyst én gang i uken.",
   "remindClock": "Klokken din har gått i mer enn {hours} timer. Glemt å stemple ut?",
   "rule_time_missing": "Ingen tid registrert på en planlagt arbeidsdag.",
   "warningsTitle": "Varsler fra arbeidstidsreglene",

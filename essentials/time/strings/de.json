@@ -100,6 +100,7 @@
   "rule_pl_PL39_no_overtime": "Überstunden für Eltern eines Kindes unter 8 Jahren: nur mit ihrer Zustimmung (Art. 178 § 2 KP).",
   "rule_pl_PL39_no_night": "Nachtarbeit für Eltern eines Kindes unter 8 Jahren: nur mit ihrer Zustimmung (Art. 178 § 2 KP).",
   "remindMissing": "Für {day} ist keine Zeit erfasst: bitte trag sie nach oder sag Bescheid, wenn du abwesend warst.",
+  "remindMissingWeek": "Für {day} ist keine Zeit erfasst: bitte trag sie nach oder sag Bescheid, wenn du abwesend warst. Time markiert jeden Tag ohne Zeit; diese Erinnerung kommt höchstens einmal pro Woche.",
   "remindClock": "Deine Uhr läuft seit mehr als {hours} Stunden. Ausstempeln vergessen?",
   "rule_time_missing": "An einem geplanten Arbeitstag ist keine Zeit erfasst.",
   "warningsTitle": "Hinweise der Arbeitszeitregeln",

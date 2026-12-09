@@ -3,7 +3,7 @@ import { timePackFor } from '../rules/registry'
 import type { TimePack } from '../rules/time'
 import { ageFlags, type AgeBand } from '../shared/age'
 import { today } from '../shared/day'
-import { quietly, text, type ContractReader } from '../shared/hr'
+import { quietly, text, type ContractItem, type ContractReader } from '../shared/hr'
 import type { Ctx, Rec } from './model'
 import { zonesOf } from './zones'
 
@@ -46,7 +46,8 @@ export type Context = { facts: Facts; pack: TimePack; country: string | null; zo
  * and the legal entity's settings. Without HR Core the neutral pack applies.
  */
 export async function contextOf(ctx: Ctx, reader: ContractReader, person: string, employment: string | null, legalEntity: string | null): Promise<Context> {
-  const item = employment ? await quietly(() => reader.get(employment), null) : null
+  // An employment HR Core deleted with the person: what Time kept of it, so its retention still applies (OPEN-263).
+  const item = employment ? ((await quietly(() => reader.get(employment), null)) ?? (await savedEmployment(ctx, employment))) : null
   const entityRef = text(item?.legalEntity) ?? legalEntity
   const entity = entityRef ? await quietly(() => reader.get(entityRef), null) : null
   const country = text(entity?.country)?.toUpperCase() ?? null
@@ -86,9 +87,22 @@ export async function polishRetentionOf(ctx: Ctx, employment: string | null): Pr
   if (!employment) return null
   const formats = ctx.formats as unknown as { call(format: string, action: string, input: unknown): Promise<{ status: string; result?: unknown }> }
   const res = await quietly(() => formats.call('employment@1', 'polishRetention', { employment }), { status: 'none' })
-  if (res.status !== 'ok') return null
+  if (res.status !== 'ok') return savedPolishRetention(ctx, employment)
   const r = (res.result ?? {}) as { years?: unknown; deleteFrom?: unknown }
   return { years: typeof r.years === 'number' ? r.years : null, deleteFrom: typeof r.deleteFrom === 'string' ? r.deleteFrom : null }
+}
+
+/** The employment as HR Core gave it before deleting it, in the shape Time reads employment@1 in. */
+async function savedEmployment(ctx: Ctx, employment: string): Promise<ContractItem | null> {
+  const [row] = await ctx.db.collection('leavers').list({ where: { employment }, limit: 1 })
+  if (!row) return null
+  return { ref: employment, format: 'employment@1', state: 'left', employee: row.employee, legalEntity: row.legalEntity, location: row.location, startDate: row.startDate, exitDate: row.exitDate }
+}
+
+/** HR Core's Polish retention answer as it was before HR Core deleted the employment. */
+async function savedPolishRetention(ctx: Ctx, employment: string): Promise<{ years: number | null; deleteFrom: string | null } | null> {
+  const [row] = await ctx.db.collection('leavers').list({ where: { employment }, limit: 1 })
+  return row && (row.polishYears !== null || row.deleteFrom !== null) ? { years: row.polishYears ?? null, deleteFrom: row.deleteFrom ?? null } : null
 }
 
 /**

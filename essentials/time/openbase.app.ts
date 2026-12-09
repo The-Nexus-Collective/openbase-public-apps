@@ -446,6 +446,53 @@ const hrScopes = defineCollection({
   },
 })
 
+/**
+ * What Time keeps of an employment that ended, so its own retention still
+ * applies after HR Core deleted the employment and erased the person
+ * (OPEN-263): whose it was, its legal entity and dates, and HR Core's answer
+ * on Polish retention. Written by Time's nightly run for every employment
+ * with an exit; gone once Time holds nothing more of the person.
+ */
+const leavers = defineCollection({
+  label: 'Ended employments',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: ['app'] },
+  unique: [['employment']],
+  fields: {
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment', description: 'The employment@1 ref.' }),
+    employee: f.string({ required: true, maxLength: 200, label: 'Person in HR Core', description: 'The employee@1 ref.' }),
+    person: f.person({ label: 'Person' }),
+    legalEntity: f.string({ maxLength: 200, label: 'Legal entity' }),
+    location: f.string({ maxLength: 200, label: 'Location' }),
+    startDate: f.date({ label: 'Start' }),
+    exitDate: f.date({ label: 'Exit' }),
+    polishYears: f.number({ min: 0, max: 100, integer: true, label: 'Years kept in Poland', description: 'HR Core’s answer: 10 or 50 (PL32).' }),
+    deleteFrom: f.date({ label: 'Deleted from', description: 'HR Core’s first day of destruction in Poland (OP34).' }),
+  },
+})
+
+/**
+ * Each time HR Core reduced or erased a person, what Time deleted and what it
+ * keeps under the retention of working-time records, per collection, with the
+ * last day kept (OPEN-263). Names no one: only HR Core's reference.
+ */
+const erasures = defineCollection({
+  label: 'Erasures',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: ['app'] },
+  fields: {
+    employee: f.string({ required: true, maxLength: 200, label: 'Person in HR Core', description: 'The employee@1 ref HR Core reduced or erased.' }),
+    event: f.enum(['reduced', 'erased'] as const, { required: true, label: 'Event' }),
+    on: f.date({ required: true, label: 'Day' }),
+    removed: f.json({ label: 'Deleted', description: 'Records deleted, per collection.' }),
+    kept: f.json({ label: 'Kept', description: 'Records kept, per collection: working-time records still under their retention, active holds, or a record its collection keeps two years from creation.' }),
+    keptUntil: f.date({ label: 'Kept until', description: 'The last day a kept working-time record is for; the nightly retention deletes it once its period has passed.' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Time',
   description: 'Working time for every employment: clock in and out or a timesheet with start and end, breaks and limits per country, approvals of exceptions, the overtime account against HR Core’s target hours and the month export for payroll.',
@@ -458,7 +505,7 @@ export default defineApp({
     timeSetup: { label: 'HR Time setup', description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
     timePayroll: { label: 'HR Time payroll', description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
   },
-  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, payrollMonths, exports, holds, policies, assignments, hrScopes },
+  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1', 'payroll-facts@1'],

@@ -12,6 +12,7 @@ import { settingsFor, settingsRows } from './entries'
 import { absentOf, contextOf, planOf, polishRetentionOf, retentionWith } from './facts'
 import { conflict, hrTeamFor, invalid, lostRace, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { trustBased } from './weeks'
+import { keepLeavers } from './erase'
 import { zonesOf } from './zones'
 
 type Month = Rec<'months'>
@@ -296,10 +297,10 @@ export const exportMonth = defineAction(
 /** Records one retention run looks at per collection; the rest follow in further runs right after it. */
 const SWEEP = 200
 
-type Sweep = { collection: 'entries' | 'months'; cutoff: string; after?: string }
+export type Sweep = { collection: 'entries' | 'months'; cutoff: string; after?: string }
 
 /** Whether a person's record of a day is past the country's retention, while HR holds none of their records. */
-function dueCheck(ctx: Ctx, holds: readonly Rec<'holds'>[]) {
+export function dueCheck(ctx: Ctx, holds: readonly Rec<'holds'>[]) {
   const contexts = new Map<string, { keep: (record: string, date: string) => string | null; now: string }>()
   return async (person: string, employment: string | null, legalEntity: string | null, record: string, date: string): Promise<boolean> => {
     const key = `${person}:${employment ?? '-'}`
@@ -321,7 +322,7 @@ function dueCheck(ctx: Ctx, holds: readonly Rec<'holds'>[]) {
  * hold back the expired ones after them, e.g. a leaver's (OPEN-236). While
  * there is more, the next page runs right after as a run of its own.
  */
-async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
+export async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
   const due = dueCheck(ctx, await ctx.db.collection('holds').list({ limit: 500 }))
   const page = job.collection === 'entries'
     ? await ctx.db.collection('entries').window({ where: { workday: { lt: job.cutoff } }, orderBy: { field: 'workday', direction: 'asc' }, limit: SWEEP, ...(job.after ? { after: job.after } : {}) })
@@ -354,7 +355,7 @@ async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
       await ctx.db.collection('months').purge(m.id)
     }
   }
-  if (page.hasAfter && page.after) await ctx.timers.set({ trigger: 'retentionMore', key: `retention:${job.collection}`, at: new Date(), data: { ...job, after: page.after } })
+  if (page.hasAfter && page.after) await ctx.timers.set({ trigger: 'continueRun', key: `retention:${job.collection}`, at: new Date(), data: { run: 'sweep', ...job, after: page.after } })
 }
 
 /**
@@ -369,15 +370,10 @@ async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
  */
 export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries, workdays and closed months past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
   const cutoff = addDays(today((await zonesOf(ctx)).company), -365 * 2)
+  // First, so an employment HR Core deletes later still has what its retention needs (OPEN-263).
+  await keepLeavers(ctx)
   await sweep(ctx, { collection: 'entries', cutoff })
   await sweep(ctx, { collection: 'months', cutoff })
-})
-
-export const retentionMore = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Goes on with the night’s retention from where the last page stopped, until every old record was looked at (T17, PQ8).' }, async (event, ctx) => {
-  if (event.kind !== 'timer') return
-  const data = (event.data ?? {}) as Partial<Sweep>
-  if ((data.collection !== 'entries' && data.collection !== 'months') || typeof data.cutoff !== 'string' || typeof data.after !== 'string') return
-  await sweep(ctx, { collection: data.collection, cutoff: data.cutoff, after: data.after })
 })
 
 export const holdRecords = defineAction(

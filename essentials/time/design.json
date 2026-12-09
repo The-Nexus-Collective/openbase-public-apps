@@ -1518,6 +1518,131 @@
           "person"
         ]
       ]
+    },
+    "leavers": {
+      "label": "Ended employments",
+      "access": {
+        "read": [
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Person in HR Core",
+          "description": "The employee@1 ref."
+        },
+        "person": {
+          "type": "person",
+          "label": "Person"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Location"
+        },
+        "startDate": {
+          "type": "date",
+          "label": "Start"
+        },
+        "exitDate": {
+          "type": "date",
+          "label": "Exit"
+        },
+        "polishYears": {
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "integer": true,
+          "label": "Years kept in Poland",
+          "description": "HR Core’s answer: 10 or 50 (PL32)."
+        },
+        "deleteFrom": {
+          "type": "date",
+          "label": "Deleted from",
+          "description": "HR Core’s first day of destruction in Poland (OP34)."
+        }
+      },
+      "unique": [
+        [
+          "employment"
+        ]
+      ]
+    },
+    "erasures": {
+      "label": "Erasures",
+      "access": {
+        "read": [
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Person in HR Core",
+          "description": "The employee@1 ref HR Core reduced or erased."
+        },
+        "event": {
+          "type": "enum",
+          "values": [
+            "reduced",
+            "erased"
+          ],
+          "required": true,
+          "label": "Event"
+        },
+        "on": {
+          "type": "date",
+          "required": true,
+          "label": "Day"
+        },
+        "removed": {
+          "type": "json",
+          "label": "Deleted",
+          "description": "Records deleted, per collection."
+        },
+        "kept": {
+          "type": "json",
+          "label": "Kept",
+          "description": "Records kept, per collection: working-time records still under their retention, active holds, or a record its collection keeps two years from creation."
+        },
+        "keptUntil": {
+          "type": "date",
+          "label": "Kept until",
+          "description": "The last day a kept working-time record is for; the nightly retention deletes it once its period has passed."
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
     }
   },
   "roles": {
@@ -2167,6 +2292,21 @@
       "enforcedBy": [
         "legalEntityValues",
         "allowSettingsReader"
+      ]
+    },
+    {
+      "id": "R52",
+      "text": "When HR Core reduces or erases a person (employee@1 reduced, erased), Time keeps nothing more of them than the law asks: flags, clocks, policies, ended holds and their own timesheets go at once; working-time records (entries, workdays, weeks, account bookings, months) go once their own retention has passed (T17, PQ8), unless HR holds them, and the nightly retention deletes the rest then. For that Time keeps what an ended employment's retention needs (legal entity, dates, HR Core's Polish answer) in the nightly run, for every employment with an exit, and each erasure leaves a record of what went and what stays, naming no one (OPEN-263).",
+      "enforcedBy": [
+        "leavers.access",
+        "erasures.access"
+      ]
+    },
+    {
+      "id": "R53",
+      "text": "A person whose planned workday has no time and no absence is reminded at most once a week (Monday to Sunday), however many days stay missing; every missing day stays marked in Time, and a day with a duty of its own (PL22, MiLoG § 17) is still told on its day. HR and the manager are never told per missing day (T5, OPEN-237).",
+      "enforcedBy": [
+        "days.findings"
       ]
     }
   ],
@@ -3691,6 +3831,27 @@
       "given": "more than 200 entries of March 2023 of an employee of the Polish company still employed, and an entry of June 2023 of someone who left the German GmbH at the end of 2023",
       "when": "the nightly retention runs",
       "then": "it pages past the entries still kept and deletes the leaver's expired workday; the Polish employee's stay"
+    },
+    {
+      "id": "S140",
+      "rule": "R52",
+      "covers": [
+        "saveEntry",
+        "setFlag"
+      ],
+      "expect": "allowed",
+      "given": "someone who left the German GmbH in June 2025, with a workday of 2023 past its retention, one of 2025 still under it and a flag, whose employment HR Core has since deleted",
+      "when": "HR Core erases the person",
+      "then": "the 2023 workday and the flag are deleted, the 2025 workday stays, and the erasure is recorded with what went and what stays until when"
+    },
+    {
+      "id": "S141",
+      "rule": "R53",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a person without time on 30 days in a row",
+      "when": "the morning reminder runs on each of them",
+      "then": "they are told at most once per week, five times in those 30 days, never twice in one week"
     }
   ],
   "answers": {},

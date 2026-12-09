@@ -104,6 +104,7 @@
   "rule_pl_PL39_no_overtime": "Nadgodziny rodzica dziecka do lat 8: tylko za jego zgodą (art. 178 § 2 KP).",
   "rule_pl_PL39_no_night": "Praca w nocy rodzica dziecka do lat 8: tylko za jego zgodą (art. 178 § 2 KP).",
   "remindMissing": "Brak zarejestrowanego czasu za {day}: uzupełnij go albo zgłoś nieobecność.",
+  "remindMissingWeek": "Brak zarejestrowanego czasu za {day}: uzupełnij go albo zgłoś nieobecność. Time oznacza każdy dzień bez czasu; to przypomnienie przychodzi najwyżej raz w tygodniu.",
   "remindClock": "Twój czas pracy biegnie od ponad {hours} godzin. Zapomniałeś zakończyć?",
   "rule_time_missing": "Brak zarejestrowanego czasu w zaplanowanym dniu pracy.",
   "warningsTitle": "Ostrzeżenia przepisów o czasie pracy",

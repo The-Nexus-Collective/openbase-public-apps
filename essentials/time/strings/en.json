@@ -100,6 +100,7 @@
   "rule_pl_PL39_no_overtime": "Overtime for a parent of a child under 8: only with their consent (art. 178 § 2 KP).",
   "rule_pl_PL39_no_night": "Night work for a parent of a child under 8: only with their consent (art. 178 § 2 KP).",
   "remindMissing": "No time recorded for {day}: please add it, or tell us if you were away.",
+  "remindMissingWeek": "No time recorded for {day}: please add it, or tell us if you were away. Time marks every day still without time; this reminder comes at most once a week.",
   "remindClock": "Your clock has been running for more than {hours} hours. Forgot to clock out?",
   "rule_time_missing": "No time recorded on a planned workday.",
   "warningsTitle": "Warnings of the working-time rules",

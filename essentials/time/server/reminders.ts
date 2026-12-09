@@ -1,6 +1,6 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { addDays } from '../rules/core'
+import { addDays, weekday } from '../rules/core'
 import { quietly, text } from '../shared/hr'
 import { ruleKey } from '../shared/findings'
 import { notice } from '../shared/notice'
@@ -27,10 +27,19 @@ async function absent(ctx: Ctx, employment: string, date: string): Promise<boole
 }
 
 /**
+ * The key of a plain missing-time reminder: one per person and week (Monday to Sunday), so a person who records no
+ * time is told once a week, not every morning (OPEN-237). Time keeps marking every missing day; the reminder only
+ * points to them.
+ */
+export const missingKey = (person: string, day: string): string => `missing:${person}:${addDays(day, 1 - weekday(day))}`
+
+/**
  * T5, every morning: a person whose planned workday yesterday has no entry,
- * no running clock and no absence is reminded once, in their language. The
- * manager sees the same days in Team; nobody is told per case. Yesterday is
- * the person's, in their employment's zone.
+ * no running clock and no absence is reminded, in their language, at most
+ * once a week. A day the law sets a duty for (PL22) or a MiLoG deadline is
+ * still told on its day. The manager sees the same days in Team; HR and the
+ * manager are never told per case. Yesterday is the person's, in their
+ * employment's zone.
  */
 export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '07:30' }, as: 'app', description: 'Reminds people whose planned workday yesterday has no time recorded and no absence (T5).' }, async (_event, ctx) => {
   const r = reader(ctx)
@@ -63,7 +72,8 @@ export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '
       const key = dayKey(person, job.ref, yesterday)
       const [had] = await ctx.db.collection('days').list({ where: { key }, limit: 1 })
       const day = had ?? (await ctx.db.collection('days').insert({ key, person, employment: job.ref, legalEntity: text(job.legalEntity), date: yesterday, workedMinutes: 0, breakMinutes: 0, deductedMinutes: 0, plannedHours: plan.find((p) => p.date === yesterday)?.hours ?? null, missing: true, warnings: 1, findings: [{ rule: named ?? 'time.missing', severity: named ? 'warning' : 'info', data: { day: yesterday } }], hrFindings: [], windows: {}, hrTeam: await hrTeamFor(ctx, text(job.legalEntity)) }))
-      await tell(ctx, person, named ? ruleKey(named) : 'remindMissing', { day: yesterday }, `missing:${person}:${yesterday}`, { collection: 'days', id: day.id })
+      if (named) await tell(ctx, person, ruleKey(named), { day: yesterday }, `missing:${person}:${yesterday}`, { collection: 'days', id: day.id })
+      else await tell(ctx, person, 'remindMissingWeek', { day: yesterday }, missingKey(person, yesterday), { collection: 'days', id: day.id })
     }
     // MiLoG § 17 (G9): for the flagged, a planned workday six days ago still without time is due by the end of tomorrow.
     if (offered) continue
