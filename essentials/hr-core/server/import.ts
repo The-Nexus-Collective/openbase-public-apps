@@ -280,9 +280,11 @@ export const people: Target = {
     }
     if (m.employment) requireImportOf(scope, placeOfRow(m.employment))
     else if (!scope.all) throw forbidden('Only HR of the whole company changes someone without a running employment')
-    if (row.existing === 'skip') return { status: 'skipped' }
+    // A matched row names its person too, so "Invite these people" after the run finds them; undo removes only created rows.
+    const matched = { collection: 'employees', id: m.person.id, version: m.person.version }
+    if (row.existing === 'skip') return { status: 'skipped', records: [matched] }
     const { person, employment, org, before } = changesOf(row, m)
-    if (!Object.keys(person).length && !Object.keys(employment).length && !Object.keys(org).length) return { status: 'skipped' }
+    if (!Object.keys(person).length && !Object.keys(employment).length && !Object.keys(org).length) return { status: 'skipped', records: [matched] }
     if (Object.keys(person).length) await updatePerson({ employee: m.person.id, ...person } as Parameters<typeof updatePerson>[0], ctx)
     if (m.employment && Object.keys(employment).length) await updateEmployment({ employment: m.employment.id, ...employment } as Parameters<typeof updateEmployment>[0], ctx)
     let message: string | undefined
@@ -292,7 +294,7 @@ export const people: Target = {
       const result = (await assign({ employment: m.employment.id, validFrom: current?.validFrom ?? m.employment.startDate, ...org } as Parameters<typeof assign>[0], ctx)) as { proposal?: unknown }
       if (result && 'proposal' in result && result.proposal) message = 'The org change waits for approval, as the legal entity asks'
     }
-    return { status: 'updated', before, ...(message ? { message } : {}) }
+    return { status: 'updated', records: [matched], before, ...(message ? { message } : {}) }
   },
   reverse: (records, ctx) => removeImportedPerson(records, ctx as Ctx),
 }

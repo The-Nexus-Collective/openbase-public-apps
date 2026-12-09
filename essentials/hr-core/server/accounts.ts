@@ -108,6 +108,109 @@ export const inviteAccounts = defineAction(
   },
 )
 
+/** People an import invites per call: one call of the OS's invite (ADR 0063). */
+export const IMPORT_INVITE_STEP = CHUNK
+
+/** What became of one person of an import: as `invitePeople` says, or `pending` when an earlier invitation is still open. */
+export type ImportInvite = (AccountInvite | { employee: string; status: 'pending' | 'later' }) & { name: string }
+
+export type ImportInviteOutcome = {
+  results: ImportInvite[]
+  /** The people the run created or matched. */
+  total: number
+  /** Where the next call goes on; null when every person was asked. */
+  next: number | null
+  notChosen: boolean
+  /** The workspace used its invitations of the day; the people from `next` on are asked another day. */
+  limited: boolean
+}
+
+function dailyCap(err: unknown): boolean {
+  return err instanceof OpenBaseError && (err.status === 429 || err.code === 'rate_limited')
+}
+
+/** The people a run of the people import created or matched, once each, in the order the rows ran. */
+async function peopleOfRun(ctx: Ctx, run: string): Promise<string[]> {
+  const ids: string[] = []
+  const seen = new Set<string>()
+  for (let offset = 0; ; offset += 500) {
+    const page = await ctx.db.collection('importChunks').list({ where: { run, phase: 'run' }, orderBy: { field: 'seq', direction: 'asc' }, limit: 500, offset })
+    for (const chunk of page)
+      for (const row of chunk.rows ?? []) {
+        if (row.status !== 'created' && row.status !== 'updated' && row.status !== 'skipped') continue
+        const person = row.records?.find((r) => r.collection === 'employees')
+        if (person && !seen.has(person.id)) {
+          seen.add(person.id)
+          ids.push(person.id)
+        }
+      }
+    if (page.length < 500) return ids
+  }
+}
+
+type Person = Pick<Rec<'employees'>, 'id' | 'firstName' | 'lastName' | 'displayName' | 'account' | 'accountInvite' | 'state'>
+
+/**
+ * One call of "Invite these people": people with an open invitation are not
+ * asked again; the rest go to `send`. When the workspace used its
+ * invitations of the day, nobody of the call is invited and the next call
+ * starts at the same place.
+ */
+export async function importInviteStep<P extends Person>(people: readonly P[], at: { from: number; asked: number; total: number }, send: (ask: P[]) => Promise<InviteOutcome>): Promise<ImportInviteOutcome> {
+  const nameOf = new Map(people.map((p) => [p.id, p.displayName || `${p.firstName} ${p.lastName}`]))
+  const named = (r: AccountInvite | { employee: string; status: 'pending' | 'later' }): ImportInvite => ({ ...r, name: nameOf.get(r.employee) ?? '' })
+  const pending = people.filter((p) => !p.account && p.accountInvite && !isGone(p.state))
+  const ask = people.filter((p) => !pending.includes(p))
+  const opened = pending.map((p) => named({ employee: p.id, status: 'pending' }))
+  let outcome: InviteOutcome
+  try {
+    outcome = await send(ask)
+  } catch (err) {
+    if (!dailyCap(err)) throw err
+    return { results: [...opened, ...ask.map((p) => named({ employee: p.id, status: 'later' }))], total: at.total, next: at.from, notChosen: false, limited: true }
+  }
+  const next = at.from + at.asked < at.total ? at.from + at.asked : null
+  return { results: [...opened, ...outcome.results.map(named)], total: at.total, next: outcome.notChosen ? at.from : next, notChosen: outcome.notChosen, limited: false }
+}
+
+/**
+ * "Invite these people" under a finished import of people (ADR 0014, ADR
+ * 0063): the import itself invites nobody. One call asks up to 50 of the
+ * run's people from `from` on; the screen calls again with `next`. People
+ * whose invitation is still open are not asked again, so pressing it the
+ * next day goes on where the daily cap stopped it. An undone run invites
+ * nobody, and only the person who ran the import sees the run.
+ */
+export const inviteImported = defineAction(
+  app,
+  {
+    title: 'Invite the people of an import',
+    description:
+      'Invites the Openbase accounts of the people a finished import of people created or matched, by their work email, in `language`, with the role member: up to 50 per call from `from` on; call again with `next` until it is null. Answers per person: invited, pending (an earlier invitation is still open), has_account, member, no_email (create their account on their page, with a code sheet), left, not_hr, failed, or later when the workspace used its 500 invitations of the day (`limited`). An undone or unfinished run invites nobody.',
+    effect: 'write',
+    input: {
+      run: f.ref('importRuns', { required: true, label: 'Import' }),
+      language: f.enum(INVITE_LANGUAGES, { required: true, label: 'Language', description: 'The language of the invitation mail and of the person’s account.' }),
+      from: f.number({ integer: true, min: 0, label: 'From', description: 'Where to go on in the run’s people: the `next` of the call before; 0 at first.' }),
+    },
+  },
+  async (input, ctx): Promise<ImportInviteOutcome> => {
+    await requireAnyHr(ctx)
+    const run = await ctx.db.collection('importRuns').get(input.run)
+    if (!run) throw notFound('Import')
+    if (run.target !== 'people') throw invalid('Only an import of people invites', ['run: an import into people'])
+    if (run.state === 'undone' || run.state === 'undoing' || run.phase === 'undo') throw conflict('This import was undone; it invites nobody')
+    if (run.state !== 'done') throw conflict('The import has not finished yet')
+    const ids = await peopleOfRun(ctx, run.id)
+    const from = Math.min(input.from ?? 0, ids.length)
+    const slice = ids.slice(from, from + IMPORT_INVITE_STEP)
+    const found = slice.length ? await listAll(ctx, 'employees', { id: { in: slice } }) : []
+    const byId = new Map(found.map((p) => [p.id, p]))
+    const people = slice.flatMap((id) => byId.get(id) ?? [])
+    return importInviteStep(people, { from, asked: slice.length, total: ids.length }, (ask) => invitePeople(ctx, ask, input.language))
+  },
+)
+
 /** How the code for the first sign-in reaches the person: shown once to HR, or mailed to the private email. */
 export const CODE_DELIVERY = ['return', 'mail'] as const
 
