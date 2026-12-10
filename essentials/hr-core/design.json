@@ -4845,6 +4845,38 @@
     "finishSetup": {
       "effect": "write",
       "description": "HR of the workspace marks the setup of HR Core done (done: true), so the setup checklist on Settings no longer shows, or shows it again (false)."
+    },
+    "employmentNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of employment@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of employment@1, which apps call as themselves."
+    },
+    "teamNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of team@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of team@1, which apps call as themselves."
+    },
+    "workingTimeNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of working-time@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of working-time@1, which apps call as themselves."
+    },
+    "orgAssignmentNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of org-assignment@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of org-assignment@1, which apps call as themselves."
+    },
+    "compensationNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of compensation@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of compensation@1, which apps call as themselves."
+    },
+    "payComponentNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of pay-component@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of pay-component@1, which apps call as themselves."
+    },
+    "personalDetailsNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of personal-details@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of personal-details@1, which apps call as themselves."
+    },
+    "genderFiguresNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of gender-figures@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of gender-figures@1, which apps call as themselves."
     }
   },
   "contracts": {
@@ -8947,6 +8979,22 @@
       "covers": [
         "finishSetup"
       ]
+    },
+    {
+      "id": "S294",
+      "covers": [
+        "employmentNames",
+        "teamNames",
+        "workingTimeNames",
+        "orgAssignmentNames",
+        "compensationNames",
+        "payComponentNames",
+        "personalDetailsNames",
+        "genderFiguresNames"
+      ],
+      "given": "HR Core holds employments, teams, working times, org entries, pay and personal details, and HR Analytics shows them in Polish",
+      "when": "HR Analytics asks employment@1 and the other contracts for the names of their values",
+      "then": "every value of every enum field comes back with HR Core’s own name in English, German, Polish and Norwegian, the same HR Core shows on its pages (an intern is “Praktykant” in Polish), for a person and for an app as itself alike"
     }
   ],
   "answers": {},

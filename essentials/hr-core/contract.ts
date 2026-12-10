@@ -18,6 +18,32 @@ import { PL_DISABILITY_CLASSES } from './shared/disability'
 const date = { type: 'string', format: 'date' } as const
 const text = (maxLength: number) => ({ type: 'string', maxLength }) as const
 
+// Added within @1 (OPEN-267 #32): optional for holders, for every contract whose fields take a fixed list of values.
+const names: ContractDefinition['actions'][string] = {
+  description:
+    'The holder’s names for the values of the contract’s enum fields, in every language it speaks, so an app reading these records shows the same word the holder shows instead of translating the values itself. `fields` maps each enum field to its values and each value to its names by language tag, e.g. `{ "fields": { "relationship": { "intern": { "en": "Intern", "de": "Praktikant" } } } }`. Show `names[language] ?? names.en`; a value the holder does not name (one added later) keeps the reader’s own word. Answers the same to every caller and changes only with a new release of the holder, so a reader may keep it for the day.',
+  input: { type: 'object', properties: {} },
+  output: {
+    type: 'object',
+    properties: {
+      fields: {
+        type: 'object',
+        properties: {},
+        maxProperties: 20,
+        additionalProperties: {
+          type: 'object',
+          properties: {},
+          maxProperties: 100,
+          additionalProperties: { type: 'object', properties: {}, maxProperties: 20, additionalProperties: { type: 'string', minLength: 1, maxLength: 200 } },
+        },
+      },
+    },
+    required: ['fields'],
+  },
+  optional: true,
+  apps: true,
+}
+
 export const employeeContract: ContractDefinition = {
   label: { en: 'employees', de: 'Mitarbeitende', nb: 'ansatte', pl: 'pracownicy' },
   fields: {
@@ -157,6 +183,7 @@ export const employmentContract: ContractDefinition = {
     collectiveAgreement: { type: 'string' },
   },
   actions: {
+    names,
     hire: {
       description:
         'Hires someone: a new employment from `startDate`, for a person already known (`employee`, e.g. a rehire or a move to another legal entity of the group) or a new person (`firstName` and `lastName`). Without `legalEntity` the employment belongs to the legal entity of its `location`, or else to the workspace’s default legal entity. Answers the new employment.',
@@ -417,7 +444,7 @@ export const teamContract: ContractDefinition = {
     code: { type: 'string' },
     costCenter: { type: 'string' },
   },
-  actions: {},
+  actions: { names },
 }
 
 export const locationContract: ContractDefinition = {
@@ -463,6 +490,7 @@ export const workingTimeContract: ContractDefinition = {
     leaveEntitlement: { type: 'number' },
   },
   actions: {
+    names,
     plannedHours: {
       description:
         'The target hours of one employment on one day: the working time valid that day, with the public holidays of the employment’s location and the company’s own days (such as 24 December as a half day) applied. `reason` says why: working, day-off, holiday, company-day, released (after the last working day, before the end), not-employed or no-working-time. Apps acting as themselves call personDays instead (one day: from = to).',
@@ -551,7 +579,7 @@ export const orgAssignmentContract: ContractDefinition = {
     dottedLineManager: { type: 'ref', ref: 'employee@1' },
     costShares: { type: 'list' },
   },
-  actions: {},
+  actions: { names },
 }
 
 /**
@@ -574,7 +602,7 @@ export const compensationContract: ContractDefinition = {
     paymentsPerYear: { type: 'number' },
     reason: { type: 'enum', values: [...PAY_REASONS] },
   },
-  actions: {},
+  actions: { names },
 }
 
 /**
@@ -603,7 +631,7 @@ export const payComponentContract: ContractDefinition = {
     validFrom: { type: 'date', required: true },
     validTo: { type: 'date' },
   },
-  actions: {},
+  actions: { names },
 }
 
 /**
@@ -644,7 +672,7 @@ export const personalDetailsContract: ContractDefinition = {
     disabilitySince: { type: 'date' },
     disabilityClassPl: { type: 'enum', values: [...PL_DISABILITY_CLASSES] },
   },
-  actions: {},
+  actions: { names },
 }
 
 /**
@@ -698,7 +726,7 @@ export const genderFiguresContract: ContractDefinition = {
     meanGap: { type: 'number' },
     medianGap: { type: 'number' },
   },
-  actions: {},
+  actions: { names },
 }
 
 export const CONTRACTS = {

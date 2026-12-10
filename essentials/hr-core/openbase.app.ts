@@ -1239,13 +1239,13 @@ export default defineApp({
           jobDescription: 'jobDescription',
           collectiveAgreement: 'collectiveAgreement',
         },
-        actions: { hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor', jobFacts: 'jobFactsFor', polishRetention: 'polishRetentionFor', extraLeave: 'extraLeaveFor' },
+        actions: { names: 'employmentNames', hire: 'hire', ageBands: 'ageBands', missingPersonalDetails: 'missingPersonalDetails', reachesAge: 'reachesAge', workPermit: 'workPermitOn', severeDisability: 'severeDisabilityOn', fixedTerms: 'fixedTermsFor', jobFacts: 'jobFactsFor', polishRetention: 'polishRetentionFor', extraLeave: 'extraLeaveFor' },
         // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
       },
       'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn', undeclaredWorkSector: 'undeclaredWorkSector', worksCouncil: 'worksCouncil', monitoring: 'monitoring', monitoringTerms: 'monitoringTerms', postings: 'postings', postingsUrl: 'postingsUrl', timeZone: 'timeZone', isDefault: 'isDefault' }, actions: {} },
-      'team@1': { collection: 'teams', fields: { name: 'name', kind: 'kind', parent: 'parent', lead: 'lead', coLead: 'coLead', deputyLead: 'deputyLead', code: 'code', costCenter: 'costCenter' }, actions: {} },
+      'team@1': { collection: 'teams', fields: { name: 'name', kind: 'kind', parent: 'parent', lead: 'lead', coLead: 'coLead', deputyLead: 'deputyLead', code: 'code', costCenter: 'costCenter' }, actions: { names: 'teamNames' } },
       'location@1': {
         collection: 'locations',
         fields: { name: 'name', street: 'street', postalCode: 'postalCode', city: 'city', country: 'country', legalEntity: 'legalEntity', holidayCalendar: 'holidayCalendar', timeZone: 'timeZone', fullTimeHours: 'fullTimeHours', currency: 'currency', latitude: 'latitude', longitude: 'longitude' },
@@ -1266,7 +1266,7 @@ export default defineApp({
           dottedLineManager: 'dottedLineManager',
           costShares: 'costShares',
         },
-        actions: {},
+        actions: { names: 'orgAssignmentNames' },
       },
       'working-time@1': {
         collection: 'workingTimes',
@@ -1290,19 +1290,19 @@ export default defineApp({
           statutoryLeave: 'statutoryLeave',
           leaveEntitlement: 'leaveEntitlement',
         },
-        actions: { plannedHours: 'plannedHours', personDays: 'personDays' },
+        actions: { names: 'workingTimeNames', plannedHours: 'plannedHours', personDays: 'personDays' },
         // An app acting as itself (Leave's and Time's schedules) calls personDays once HR lets it read people.
         callers: 'readerGrants.apps',
       },
       'compensation@1': {
         collection: 'payEntries',
         fields: { employment: 'employment', validFrom: 'validFrom', validTo: 'validTo', amount: 'amount', interval: 'interval', paymentsPerYear: 'paymentsPerYear', reason: 'reason' },
-        actions: {},
+        actions: { names: 'compensationNames' },
       },
       'pay-component@1': {
         collection: 'payComponents',
         fields: { employment: 'employment', kind: 'kind', name: 'name', amount: 'amount', percent: 'percent', recurrence: 'recurrence', validFrom: 'validFrom', validTo: 'validTo' },
-        actions: {},
+        actions: { names: 'payComponentNames' },
       },
       'personal-details@1': {
         collection: 'personalDetails',
@@ -1328,7 +1328,7 @@ export default defineApp({
           disabilitySince: 'disabilitySince',
           disabilityClassPl: 'disabilityClassPl',
         },
-        actions: {},
+        actions: { names: 'personalDetailsNames' },
       },
       'birthday@1': { collection: 'birthdays', fields: { person: 'person', monthDay: 'monthDay' }, actions: {} },
       'gender-figures@1': {
@@ -1358,7 +1358,7 @@ export default defineApp({
           meanGap: 'meanGap',
           medianGap: 'medianGap',
         },
-        actions: {},
+        actions: { names: 'genderFiguresNames' },
       },
     },
   },

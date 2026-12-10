@@ -28,6 +28,16 @@ actions, rules and scenarios.
 Fields naming another contract are `{ type: 'ref', ref: '<key>' }`, held as
 `f.ref()` to the collection holding that contract (ADR 0016).
 
+Every contract whose fields take a fixed list of values (relationship, exit
+type and mode, kind of contract, work mode, kinds of working time, teams and
+pay components, pay interval and reason, recurrence, gender, PESEL, the
+Polish degree of disability) has the action `names` (OPEN-267 #32): HR
+Core's own names for each value in en, de, pl and nb, `{ fields: { [field]:
+{ [value]: { en, de, pl, nb } } } }`, the same for every caller and apps as
+themselves too. They live in `shared/value-names.ts`, which HR Core's own
+screens read as well, so a reader shows HR Core's word instead of translating
+the value again; it keeps its own word only for a value HR Core does not name.
+
 ## Inside HR Core only
 
 - `orgAssignments` (shared as `org-assignment@1`): dated team, manager, location, job title and cost centre.

@@ -29,6 +29,7 @@ import { approvalApproved, approvalRejected, personProposals, proposalChanged, p
 import { essentialTerms } from './statement'
 import { refreshGenderFigures, saveFigureSettings } from './gender'
 import { ageBands } from './age'
+import { compensationNames, employmentNames, genderFiguresNames, orgAssignmentNames, payComponentNames, personalDetailsNames, teamNames, workingTimeNames } from './value-names'
 import { fixedTermsFor, extraLeaveFor, jobFactsFor, missingPersonalDetails, polishRetentionFor, reachesAge, severeDisabilityOn, workPermitOn } from './payroll-details'
 import { sendSaturdayHolidays } from './saturday-holidays'
 import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
@@ -307,6 +308,14 @@ export default createWorker(app, {
     deleteView,
     personDays,
     ageBands,
+    employmentNames,
+    teamNames,
+    workingTimeNames,
+    orgAssignmentNames,
+    compensationNames,
+    payComponentNames,
+    personalDetailsNames,
+    genderFiguresNames,
     missingPersonalDetails,
     reachesAge,
     workPermitOn,
