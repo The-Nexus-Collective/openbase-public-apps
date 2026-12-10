@@ -112,7 +112,7 @@ default channels, and nothing of theirs would come over. The admin can pick anot
 account who wrote messages needs a decision first: the screen lists them with their counts, copies
 their addresses for an invitation, matches again after it (`rematchImportPeople`), or keeps or
 leaves out their messages (`decideImportPerson`); `runSlackImport` refuses until each has one.
-`runSlackImport` then brings over up to 2,000 messages or 20 seconds' worth per call, stopping
+`runSlackImport` then brings over up to 1,000 messages or 20 seconds' worth per call, stopping
 inside a large channel and going on there next call (`step`, `stepMessages`), until it is done, through the OS import (`collection.import`): channels, private channels, direct
 messages, threads, reactions, mentions and edits keep their Slack authors and times, and the
 history of each record says it was imported and by whom. Messages of people kept under their

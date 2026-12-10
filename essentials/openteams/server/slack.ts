@@ -101,9 +101,10 @@ type PersonInput = Omit<PersonRow, 'id'>
 
 /**
  * What one call brings over: it stops between batches of messages, also inside a large conversation, and the screen calls again
- * until the import is done. A call stays well short of the time a request may take.
+ * until the import is done. A call stays well short of the time a request may take, and brings over at least one batch, so an
+ * import moves on however slow reading the export is.
  */
-const MESSAGES_PER_CALL = 2000
+const MESSAGES_PER_CALL = 1000
 const TIME_PER_CALL_MS = 20_000
 const BATCH = 500
 const MAX_TEXT = 10000
@@ -785,7 +786,7 @@ const runSlackImport = defineAction(
     let offset = row.stepMessages ?? 0
     let moved = 0
     const started = Date.now()
-    const full = () => moved >= MESSAGES_PER_CALL || Date.now() - started > TIME_PER_CALL_MS
+    const full = () => moved >= MESSAGES_PER_CALL || (moved > 0 && Date.now() - started > TIME_PER_CALL_MS)
     while (step < conversations.length && !full()) {
       const c = conversations[step]!
       const built = await build(ctx, ex, c, names, row.id)

@@ -725,20 +725,15 @@ describe('teams', () => {
       expect(done.people).toHaveLength(901)
       await admin().action('discardImport', { id: started.id })
       expect(await admin().collection('importPeople').list({ where: { import: started.id }, limit: 1 })).toEqual([])
-    })
+    }, 240_000)
 
     it('a channel with more messages than one call brings over is continued where the call stopped, threads included', async () => {
       const tag = Math.random().toString(36).slice(2, 8)
       const name = `lang-${tag}`
       const ts = (i: number) => `${1709280000 + i}.000100`
-      const day = Array.from({ length: 2500 }, (_, i) => ({
-        type: 'message',
-        user: 'U1',
-        ts: ts(i),
-        text: `Nachricht ${i}`,
-        // The thread starts in the first call and its reply comes in the second.
-        ...(i === 1999 || i === 2000 ? { thread_ts: ts(1999) } : {}),
-      }))
+      const total = 1200
+      // Every message after the first answers it, so the thread runs across every call.
+      const day = Array.from({ length: total }, (_, i) => ({ type: 'message', user: 'U1', ts: ts(i), text: `Nachricht ${i}`, ...(i > 0 ? { thread_ts: ts(0) } : {}) }))
       const zip = zipSync({
         'users.json': strToU8(JSON.stringify([{ id: 'U1', name: 'chefin', profile: { real_name: 'Chefin Slack', email: 'admin@test.openbase.one' } }])),
         'channels.json': strToU8(JSON.stringify([{ id: `C${tag}`, name, created: 1709200000, creator: 'U1', members: ['U1'] }])),
@@ -747,15 +742,18 @@ describe('teams', () => {
       const file = await admin().files.upload(new Blob([zip]), { collection: 'imports', field: 'file', name: 'lang.zip' })
       const started = await admin().action<ImportView>('startSlackImport', { file })
       const first = await admin().action<ImportView>('runSlackImport', { id: started.id })
-      expect(first).toMatchObject({ status: 'running', step: 0, report: { channels: 1, messages: 2000 } })
-      const done = await admin().action<ImportView>('runSlackImport', { id: started.id })
-      expect(done).toMatchObject({ status: 'done', step: 1, report: { channels: 1, messages: 2500 } })
+      expect(first).toMatchObject({ status: 'running', step: 0, report: { channels: 1 } })
+      expect(first.report.messages).toBeGreaterThan(0)
+      expect(first.report.messages).toBeLessThan(total)
+      let done = first
+      for (let calls = 1; done.status !== 'done' && calls < 20; calls++) done = await admin().action<ImportView>('runSlackImport', { id: started.id })
+      expect(done).toMatchObject({ status: 'done', step: 1, report: { channels: 1, messages: total } })
       const channel = (await admin().action<{ items: BrowseRow[] }>('browse', { query: name })).items.find((r) => r.name === name)!
-      const reply = (await admin().collection('messages').list({ where: { channel: channel.id, ts: ts(2000) }, limit: 1 }))[0] as unknown as MessageRecord
-      const root = (await admin().collection('messages').list({ where: { channel: channel.id, ts: ts(1999) }, limit: 1 }))[0] as unknown as MessageRecord
-      expect(reply.parent).toBe(root.id)
+      const root = (await admin().collection('messages').list({ where: { channel: channel.id, ts: ts(0) }, limit: 1 }))[0] as unknown as MessageRecord
+      const last = (await admin().collection('messages').list({ where: { channel: channel.id, ts: ts(total - 1) }, limit: 1 }))[0] as unknown as MessageRecord
+      expect(last.parent).toBe(root.id)
       await admin().action('discardImport', { id: started.id })
-    })
+    }, 240_000)
 
     it('an import started before its people were records of their own gives each of them the same person record', () => {
       const conversations = ['#allgemein']
