@@ -1712,6 +1712,28 @@
       "trash": {
         "purgeAfterDays": 30
       }
+    },
+    "setup": {
+      "label": "Setup",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When a payroll admin marked the setup done; empty while the checklist shows."
+        }
+      }
     }
   },
   "roles": {
@@ -1925,6 +1947,10 @@
     "proposerApps": {
       "effect": "read",
       "description": "The apps of the workspace, those asking for payroll-proposal@1 first, with whether a payroll admin lets them hand in payroll data as themselves. Payroll roles only."
+    },
+    "finishSetup": {
+      "effect": "write",
+      "description": "A payroll admin marks the setup of HR Payroll data done (done: true), so the setup checklist on Settings no longer shows, or shows it again (false). Payroll admins only."
     }
   },
   "contracts": {
@@ -2263,6 +2289,13 @@
         "proposalFields",
         "allowProposer",
         "decideProposal"
+      ]
+    },
+    {
+      "id": "R33",
+      "text": "Settings shows payroll admins a setup checklist in order (legal entities in HR Core, payroll settings, employer numbers, export settings, payroll team and advisors, import, connections), each step with when it is needed and when to skip it, until a payroll admin marks the setup done for everyone; they can show it again (Till, 2026-12-09).",
+      "enforcedBy": [
+        "finishSetup"
       ]
     }
   ],
@@ -3233,6 +3266,17 @@
       "given": "a German and a Polish new hire and an app a payroll admin named",
       "when": "the app asks which fields the person may hand in",
       "then": "the person's fields by area with their checks, conditions, labels and options in every language, without the HR-only fields and never a value; refused before the app is named"
+    },
+    {
+      "id": "S86",
+      "rule": "R33",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "allowed",
+      "given": "a payroll admin and someone with the role Payroll",
+      "when": "the payroll admin marks the setup done and shows it again",
+      "then": "the setup is done for everyone and open again; the role Payroll may not mark it"
     }
   ],
   "answers": {},

@@ -21,6 +21,16 @@ export type ReportLine = { personnelNumber: string; name: string; level: 'error'
 
 export const REPORT_CODES = ['export.held-back', 'export.no-number', 'export.duplicate-number', 'export.no-entry', 'export.too-long', 'export.unmapped', 'export.change-in-month', 'export.correction', 'export.sent', 'export.no-house-number'] as const
 
+/**
+ * A file's name as the reader sees it, in their language: the legal entity, the month by its name, what the file is and
+ * whether it is a draft, e.g. "Lindenhof Demo GmbH, November 2026, Personen (Entwurf).csv". Characters a file system
+ * refuses become a dash.
+ */
+export function exportFileName(parts: { name: string; month: string; what: string; draft?: string | null }, ext: string): string {
+  const base = `${[parts.name, parts.month, parts.what].filter(Boolean).join(', ')}${parts.draft ? ` (${parts.draft})` : ''}`
+  return `${base.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 180)}.${ext}`
+}
+
 const BOM = '﻿'
 
 /** A CSV cell for `;`-separated files: quoted when it holds a separator, a quote or a line break. */
@@ -39,41 +49,64 @@ const numberOrBlank = (v: unknown) => (typeof v === 'number' ? v : v ?? '')
 export const READABLE_PARTS = ['job', 'master', 'personal', 'pay', 'absences', 'time', 'exit', 'corrections', 'checks'] as const
 export type ReadablePart = (typeof READABLE_PARTS)[number]
 
+/** Where a value of a readable file comes from, named by the app that holds it (`exportSource_<key>`). */
+export type ExportSource = 'job' | 'master' | 'personal' | 'pay' | 'prorated' | 'component' | 'leave' | 'answers' | 'balance' | 'time' | 'holidays' | 'hoursSet' | 'exit' | 'corrections' | 'checks'
+
+/** How the files people read name things in the reader's language (`exportWords` in shared/export-words.ts). */
+export type ExportWords = {
+  part: (part: ReadablePart) => string
+  /** A field of a group: `job`, `personal`, `time`, `balance` or a master data area. */
+  field: (group: string, key: string) => string
+  value: (key: string, v: unknown) => string
+  day: (iso: string) => string
+  month: (month: string) => string
+  base: (interval: string) => string
+  prorated: (method: string) => string
+  component: (kind: string, name: string) => string
+  absence: (type: string, from: string, to: string) => string
+  quantity: (n: number, unit: string) => string
+  source: (key: ExportSource, detail?: string) => string
+  check: (c: Check) => string
+  level: (level: Check['level']) => string
+  correction: (c: Correction) => string
+}
+
 /**
  * One row per value: personnel number, name, part, field, value, currency,
- * the month it belongs to and its source (the contract or record it came
- * from), in the order of `parts` (a legal entity's saved column set).
- * `header` are the column names in the reader's language.
+ * the month it belongs to and its source (the app it came from), in the order
+ * of `parts` (a legal entity's saved column set), every name in the reader's
+ * language (`words`), never a key or a contract name. `header` are the
+ * column names in the reader's language.
  */
-export function readableCsv(people: readonly ExportPerson[], month: Month, header: readonly string[], parts: readonly ReadablePart[] = READABLE_PARTS): string {
+export function readableCsv(people: readonly ExportPerson[], month: Month, header: readonly string[], words: ExportWords, parts: readonly ReadablePart[] = READABLE_PARTS): string {
   const rows: unknown[][] = [[...header]]
   for (const p of people) {
     const f = p.figures
-    const add = (part: ReadablePart, field: string, value: unknown, currency: string | null, forMonth: Month, source: string) => rows.push([p.personnelNumber ?? '', p.name, part, field, value, currency ?? '', forMonth, source])
+    const add = (part: ReadablePart, field: string, value: unknown, currency: string | null, forMonth: Month, source: string) => rows.push([p.personnelNumber ?? '', p.name, words.part(part), field, value, currency ?? '', words.month(forMonth), source])
     for (const part of parts) {
-      if (part === 'job') for (const [k, v] of Object.entries(f.job ?? {})) if (v !== null) add('job', k, v, null, month, 'HR Core employment@1')
-      if (part === 'master') for (const [area, values] of Object.entries(f.master)) for (const [k, v] of Object.entries(values ?? {})) add('master', `${area}.${k}`, v, null, month, `HR Payroll data, ${area}`)
-      if (part === 'personal') for (const [k, v] of Object.entries(f.personal ?? {})) add('personal', k, v, null, month, 'HR Core personal-details@1')
+      if (part === 'job') for (const [k, v] of Object.entries(f.job ?? {})) if (v !== null) add('job', words.field('job', k), words.value(k, v), null, month, words.source('job'))
+      if (part === 'master') for (const [area, values] of Object.entries(f.master)) for (const [k, v] of Object.entries(values ?? {})) add('master', words.field(area, k), words.value(k, v), null, month, words.source('master'))
+      if (part === 'personal') for (const [k, v] of Object.entries(f.personal ?? {})) add('personal', words.field('personal', k), words.value(k, v), null, month, words.source('personal'))
       if (part === 'pay') {
-        if (f.base) add('pay', `base.${f.base.interval}`, f.base.amount.amount, f.base.amount.currency, month, `HR Core compensation@1, from ${f.base.validFrom}`)
-        if (f.prorated) add('pay', `prorated.${f.prorated.method}`, f.prorated.amount.amount, f.prorated.amount.currency, month, 'HR Payroll data, pro rata hint for checking')
-        for (const c of f.components) add('pay', `component.${c.kind}.${c.name}`, c.amount.amount, c.amount.currency, month, `HR Core pay components, ${c.recurrence}`)
+        if (f.base) add('pay', words.base(f.base.interval), f.base.amount.amount, f.base.amount.currency, month, words.source('pay', words.day(f.base.validFrom)))
+        if (f.prorated) add('pay', words.prorated(f.prorated.method), f.prorated.amount.amount, f.prorated.amount.currency, month, words.source('prorated'))
+        for (const c of f.components) add('pay', words.component(c.kind, c.name), c.amount.amount, c.amount.currency, month, words.source('component', words.value('recurrence', c.recurrence)))
       }
       if (part === 'absences') {
         for (const a of f.absences) {
-          add('absences', `${a.type} ${a.from}..${a.to}`, `${a.days} d / ${a.hours} h`, null, month, `HR Leave absence-payroll@1, ${a.category}`)
-          for (const [k, v] of Object.entries(f.answers?.[a.absence] ?? {})) add('absences', `${a.type} ${a.from} ${k}`, v, null, month, 'HR Payroll data, answered by HR')
+          add('absences', words.absence(a.type, a.from, a.to), `${words.quantity(a.days, 'days')}, ${words.quantity(a.hours, 'hours')}`, null, month, words.source('leave', a.category))
+          for (const [k, v] of Object.entries(f.answers?.[a.absence] ?? {})) add('absences', `${words.absence(a.type, a.from, a.to)}: ${words.field('', k).replace(/^: /, '')}`, words.value(k, v), null, month, words.source('answers'))
         }
-        if (f.balance) for (const k of ['available', 'taken', 'left'] as const) add('absences', `balance.${k}.${f.balance.unit}`, f.balance[k], null, month, `HR Leave absence-payroll@1 balance, ${f.balance.on}`)
+        if (f.balance) for (const k of ['available', 'taken', 'left'] as const) add('absences', words.field('balance', k), words.quantity(f.balance[k], f.balance.unit), null, month, words.source('balance', words.day(f.balance.on)))
       }
       if (part === 'time') {
-        for (const [k, v] of Object.entries(f.time ?? {})) if (k !== 'month' && k !== 'state' && v !== null) add('time', k, v, null, f.timeMonth, `HR Time time-month@1, ${f.time?.state ?? ''}`)
-        if (f.holidayHours) add('time', 'holidayHours', f.holidayHours, null, month, 'HR Core working-time@1 personDays')
-        if (f.hoursOverride) add('time', 'hoursSet', f.hoursOverride.hours, null, f.timeMonth, `HR Payroll data, set by HR: ${f.hoursOverride.reason}`)
+        for (const [k, v] of Object.entries(f.time ?? {})) if (k !== 'month' && k !== 'state' && v !== null) add('time', words.field('time', k), words.value(k, v), null, f.timeMonth, words.source('time'))
+        if (f.holidayHours) add('time', words.field('time', 'holidayHours'), words.value('holidayHours', f.holidayHours), null, month, words.source('holidays'))
+        if (f.hoursOverride) add('time', words.field('time', 'hoursSet'), words.value('hoursSet', f.hoursOverride.hours), null, f.timeMonth, words.source('hoursSet', f.hoursOverride.reason))
       }
-      if (part === 'exit' && f.exit) add('exit', `inLieu.${f.exit.unit}`, f.exit.inLieu, null, month, 'HR Leave absence-payroll@1 exit')
-      if (part === 'corrections') for (const c of p.corrections) add('corrections', `${c.part}.${c.field}`, `${c.before ?? ''} -> ${c.after ?? ''}`, null, c.month, 'HR Payroll data, change after the close')
-      if (part === 'checks') for (const c of p.checks) if (c.level !== 'info') add('checks', c.rule, c.level, null, month, 'HR Payroll data, checklist')
+      if (part === 'exit' && f.exit) add('exit', words.field('balance', 'inLieu'), words.quantity(f.exit.inLieu, f.exit.unit), null, month, words.source('exit'))
+      if (part === 'corrections') for (const c of p.corrections) add('corrections', words.correction(c), `${words.value('', c.before)} → ${words.value('', c.after)}`, null, c.month, words.source('corrections'))
+      if (part === 'checks') for (const c of p.checks) if (c.level !== 'info') add('checks', words.check(c), words.level(c.level), null, month, words.source('checks'))
     }
   }
   return csv(rows)
@@ -157,9 +190,8 @@ export type MonthFileText = {
   title: string
   status: string
   labels: Record<'person' | 'number' | 'master' | 'pay' | 'absences' | 'hours' | 'corrections' | 'heldBack' | 'notes' | 'leaveBalance', string>
-  checkText: (c: Check) => string
   money: (amount: number, currency: string) => string
-  value: (field: string, v: unknown) => string
+  words: ExportWords
 }
 
 /** A self-contained HTML page the accounting office or tax advisor reads and prints: per person master data, pay, absences, hours, corrections and notes. */
@@ -167,24 +199,25 @@ export function monthHtml(people: readonly ExportPerson[], month: Month, x: Mont
   const table = (rows: [string, string][]) => (rows.length ? `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : '')
   const sections = people.map((p) => {
     const f = p.figures
+    const w = x.words
     const master: [string, string][] = [
-      ...Object.entries(f.personal ?? {}).map(([k, val]) => [`personal.${k}`, x.value(k, val)] as [string, string]),
-      ...Object.entries(f.master).flatMap(([area, v]) => Object.entries(v ?? {}).map(([k, val]) => [`${area}.${k}`, x.value(k, val)] as [string, string])),
+      ...Object.entries(f.personal ?? {}).map(([k, val]) => [w.field('personal', k), w.value(k, val)] as [string, string]),
+      ...Object.entries(f.master).flatMap(([area, v]) => Object.entries(v ?? {}).map(([k, val]) => [w.field(area, k), w.value(k, val)] as [string, string])),
     ]
     const pay: [string, string][] = [
-      ...(f.base ? [[`base (${f.base.interval})`, x.money(f.base.amount.amount, f.base.amount.currency)] as [string, string]] : []),
-      ...(f.prorated ? [[`pro rata (${f.prorated.method})`, x.money(f.prorated.amount.amount, f.prorated.amount.currency)] as [string, string]] : []),
-      ...f.components.map((c) => [`${c.kind}: ${c.name}`, x.money(c.amount.amount, c.amount.currency)] as [string, string]),
+      ...(f.base ? [[w.base(f.base.interval), x.money(f.base.amount.amount, f.base.amount.currency)] as [string, string]] : []),
+      ...(f.prorated ? [[w.prorated(f.prorated.method), x.money(f.prorated.amount.amount, f.prorated.amount.currency)] as [string, string]] : []),
+      ...f.components.map((c) => [w.component(c.kind, c.name), x.money(c.amount.amount, c.amount.currency)] as [string, string]),
     ]
-    const absences: [string, string][] = f.absences.map((a) => [`${a.type} ${a.from} – ${a.to}`, `${a.days} d, ${a.hours} h`])
-    if (f.balance) absences.push([`${x.labels.leaveBalance} (${f.balance.on})`, `${f.balance.available} ${f.balance.unit === 'hours' ? 'h' : 'd'}`])
-    const hours: [string, string][] = Object.entries(f.time ?? {}).filter(([k, v]) => k !== 'month' && k !== 'state' && typeof v === 'number').map(([k, v]) => [`${k} (${f.timeMonth})`, String(v)])
-    const corrections: [string, string][] = p.corrections.map((c) => [`${c.month} ${c.part}.${c.field}`, `${c.before ?? ''} → ${c.after ?? ''}`])
-    const notes = p.checks.filter((c) => c.level !== 'info').map((c) => `<li>${esc(x.checkText(c))}</li>`).join('')
+    const absences: [string, string][] = f.absences.map((a) => [w.absence(a.type, a.from, a.to), `${w.quantity(a.days, 'days')}, ${w.quantity(a.hours, 'hours')}`])
+    if (f.balance) absences.push([`${x.labels.leaveBalance} (${w.day(f.balance.on)})`, w.quantity(f.balance.available, f.balance.unit)])
+    const hours: [string, string][] = Object.entries(f.time ?? {}).filter(([k, v]) => k !== 'month' && k !== 'state' && typeof v === 'number').map(([k, v]) => [`${w.field('time', k)} (${w.month(f.timeMonth)})`, w.value(k, v)])
+    const corrections: [string, string][] = p.corrections.map((c) => [`${w.month(c.month)}: ${w.correction(c)}`, `${w.value('', c.before)} → ${w.value('', c.after)}`])
+    const notes = p.checks.filter((c) => c.level !== 'info').map((c) => `<li>${esc(w.check(c))}</li>`).join('')
     return `<section><h2>${esc(p.name)} <small>${esc(x.labels.number)} ${esc(p.personnelNumber ?? '')}</small>${p.blocked ? ` <mark>${esc(x.labels.heldBack)}</mark>` : ''}</h2>
 <h3>${esc(x.labels.master)}</h3>${table(master)}<h3>${esc(x.labels.pay)}</h3>${table(pay)}<h3>${esc(x.labels.absences)}</h3>${table(absences)}<h3>${esc(x.labels.hours)}</h3>${table(hours)}${corrections.length ? `<h3>${esc(x.labels.corrections)}</h3>${table(corrections)}` : ''}${notes ? `<h3>${esc(x.labels.notes)}</h3><ul>${notes}</ul>` : ''}</section>`
   })
-  return `<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(x.title)}</title><style>body{font-family:system-ui,sans-serif;margin:2rem;color:#111}h1{font-size:1.4rem}h2{font-size:1.1rem;border-top:1px solid #ccc;padding-top:1rem}h3{font-size:.95rem;margin:.8rem 0 .3rem}table{border-collapse:collapse}th,td{text-align:left;padding:.15rem .8rem .15rem 0;font-size:.9rem;vertical-align:top}th{font-weight:500;color:#444}mark{background:#fde68a}@media print{section{break-inside:avoid}}</style></head><body><h1>${esc(x.title)}</h1><p>${esc(x.status)} · ${esc(month)}</p>${sections.join('\n')}</body></html>`
+  return `<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(x.title)}</title><style>body{font-family:system-ui,sans-serif;margin:2rem;color:#111}h1{font-size:1.4rem}h2{font-size:1.1rem;border-top:1px solid #ccc;padding-top:1rem}h3{font-size:.95rem;margin:.8rem 0 .3rem}table{border-collapse:collapse}th,td{text-align:left;padding:.15rem .8rem .15rem 0;font-size:.9rem;vertical-align:top}th{font-weight:500;color:#444}mark{background:#fde68a}@media print{section{break-inside:avoid}}</style></head><body><h1>${esc(x.title)}</h1><p>${esc(x.status)} · ${esc(x.words.month(month))}</p>${sections.join('\n')}</body></html>`
 }
 
 // ---------------------------------------------------------------------------

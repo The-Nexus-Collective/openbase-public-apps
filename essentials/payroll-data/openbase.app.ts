@@ -402,6 +402,20 @@ const connections = defineCollection({
   },
 })
 
+/**
+ * Whether a payroll admin finished setting HR Payroll data up: while `doneAt` is empty, Settings shows payroll admins
+ * the setup checklist, as HR Time does (Till, 2026-12-09). One record for the workspace.
+ */
+const setup = defineCollection({
+  label: 'Setup',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: [...SETUP] },
+  fields: {
+    doneAt: f.datetime({ label: 'Done at', description: 'When a payroll admin marked the setup done; empty while the checklist shows.' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Payroll data',
   description:
@@ -414,7 +428,7 @@ export default defineApp({
     payrollAdmin: { label: 'Payroll admin', description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
     payroll: { label: 'Payroll', description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.' },
   },
-  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, ...importCollections() },
+  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, setup, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'pay-component@1', 'personal-details@1', 'absence-payroll@1', 'time-month@1'],

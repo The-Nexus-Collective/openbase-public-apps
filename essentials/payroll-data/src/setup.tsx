@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
-import { useCollection } from '@openbase/app-sdk/react'
-import { Badge, Button, Card, deviceStore, Heading, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
+import { useAction, useCollection } from '@openbase/app-sdk/react'
+import { Badge, Button, Card, Heading, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { isShown, type FieldDef, type Values } from '../rules/fields'
 import type { Key } from '../shared/strings'
-import { useT } from './i18n'
+import { attempt, useT } from './i18n'
 import type { Entity } from './pages/home'
 
 /** The employer fields a legal entity still lacks: the required ones of its country, as far as they apply. */
@@ -12,10 +11,11 @@ export function missingEmployer(entity: Entity, values: Values): FieldDef[] {
   return entity.employerFields.filter((d) => d.required && isShown(entity.employerFields, values, d) && (values[d.key] === undefined || values[d.key] === null || values[d.key] === ''))
 }
 
-type Opens = 'settings' | 'employer' | 'team' | 'export'
-type Step = { id: string; done: boolean; optional: boolean; open?: () => void }
+export type Opens = 'settings' | 'employer' | 'team' | 'export'
+export const SETUP_STEPS = ['entities', 'settings', 'employer', 'export', 'team', 'import', 'connections'] as const
+export type SetupStep = (typeof SETUP_STEPS)[number]
 
-/** The steps of setting up payroll, in their order: what is done, what is open, what may be skipped. */
+/** The steps of setting up payroll, in their order, each done or still to do, with the legal entity its place opens for. */
 export function setupSteps({
   entities,
   settingsRows,
@@ -34,29 +34,27 @@ export function setupSteps({
   hasParts: boolean
   imported: boolean
   connected: boolean
-}): { id: string; done: boolean; optional: boolean; entity: string | undefined }[] {
+}): { id: SetupStep; done: boolean; entity: string | undefined }[] {
   const withoutSettings = entities.find((e) => !settingsRows.some((r) => r.legalEntity === e.ref))
   const withoutNumbers = entities.find((e) => missingEmployer(e, employerOf(e)).length > 0)
   const first = entities[0]?.ref
   const any = entities.length > 0
   return [
-    { id: 'entities', done: any && entities.every((e) => e.country), optional: false, entity: undefined },
-    { id: 'settings', done: any && !withoutSettings, optional: false, entity: withoutSettings?.ref ?? first },
-    { id: 'employer', done: any && !withoutNumbers, optional: false, entity: withoutNumbers?.ref ?? first },
-    { id: 'export', done: hasMappings || hasParts, optional: true, entity: first },
-    { id: 'team', done: hasTeams, optional: true, entity: first },
-    { id: 'import', done: imported, optional: true, entity: undefined },
-    { id: 'connections', done: connected, optional: true, entity: undefined },
+    { id: 'entities', done: any && entities.every((e) => e.country), entity: undefined },
+    { id: 'settings', done: any && !withoutSettings, entity: withoutSettings?.ref ?? first },
+    { id: 'employer', done: any && !withoutNumbers, entity: withoutNumbers?.ref ?? first },
+    { id: 'export', done: hasMappings || hasParts, entity: first },
+    { id: 'team', done: hasTeams, entity: first },
+    { id: 'import', done: imported, entity: undefined },
+    { id: 'connections', done: connected, entity: undefined },
   ]
 }
 
-const HIDDEN_KEY = 'payroll-data.setupChecklist'
-
-const OPENS: Record<string, Opens> = { settings: 'settings', employer: 'employer', export: 'export', team: 'team' }
+const DIALOG: Partial<Record<SetupStep, Opens>> = { settings: 'settings', employer: 'employer', export: 'export', team: 'team' }
 
 /**
- * What a payroll admin sets up, in order, with what may be skipped. Shown at the top of Settings while a required step
- * is open; each step opens its place. Hiding it is kept on this device, as the other HR apps keep it.
+ * What a payroll admin sets up, in order, with when each step is needed and when to skip it (Till, 2026-12-09), as in
+ * HR Time. Shown on Settings until a payroll admin marks the setup done; `finishSetup` keeps that for everyone.
  */
 export function SetupChecklist({
   entities,
@@ -73,10 +71,7 @@ export function SetupChecklist({
 }) {
   const { t } = useT()
   const navigate = useNavigate()
-  const [hidden, setHidden] = useState(true)
-  useEffect(() => {
-    void deviceStore.get(HIDDEN_KEY).then((v) => setHidden(v === 'hidden'))
-  }, [])
+  const finish = useAction(app, 'finishSetup')
   const { items: mappings } = useCollection(app, 'mappings', { limit: 1 })
   const { items: runs } = useCollection(app, 'importRuns', { where: { target: 'masterData', state: 'done' }, limit: 1 })
   const { items: connections } = useCollection(app, 'connections', { limit: 1 })
@@ -91,64 +86,40 @@ export function SetupChecklist({
     imported: runs.length > 0,
     connected: Boolean(c && [c.apps, c.exitReaders, c.proposers].some((x) => Array.isArray(x) && x.length > 0)),
   })
-  const required = steps.filter((s) => !s.optional)
-  if (required.every((s) => s.done)) return null
-  if (hidden)
-    return (
-      <Stack direction="horizontal" justify="end">
-        <Button
-          variant="ghost"
-          icon="list"
-          onPress={() => {
-            setHidden(false)
-            void deviceStore.set(HIDDEN_KEY, null)
-          }}
-        >
-          {t('setupShow')}
-        </Button>
-      </Stack>
-    )
-  const shown: Step[] = steps.map((s) => ({
-    ...s,
-    ...(OPENS[s.id] && s.entity ? { open: () => onOpen(OPENS[s.id]!, s.entity!) } : {}),
-    ...(s.id === 'import' ? { open: () => navigate('/import') } : {}),
-  }))
+  const open = (s: (typeof steps)[number]) => {
+    const dialog = DIALOG[s.id]
+    if (dialog && s.entity) return onOpen(dialog, s.entity)
+    navigate(s.id === 'import' ? '/import' : s.id === 'connections' ? '/settings/connections' : '/settings/entities')
+  }
+  const count = steps.filter((s) => s.done).length
   return (
-    <Card>
+    <Card padding="lg">
       <Stack gap="md">
-        <Stack direction="horizontal" justify="between" align="center" wrap>
-          <Stack gap="xs">
-            <Heading level={2}>{t('setupTitle')}</Heading>
-            <Text tone="muted">{t('setupHint', { done: required.filter((s) => s.done).length, all: required.length })}</Text>
-          </Stack>
-          <Button
-            variant="ghost"
-            onPress={() => {
-              setHidden(true)
-              void deviceStore.set(HIDDEN_KEY, 'hidden')
-            }}
-          >
-            {t('setupHide')}
-          </Button>
+        <Stack direction="horizontal" align="center" justify="between" wrap>
+          <Heading level={3}>{t('setupTitle')}</Heading>
+          <Text tone="muted">{t('setupCount', { done: count, total: steps.length })}</Text>
         </Stack>
-        {shown.map((s, i) => (
+        <Text>{t('setupIntro')}</Text>
+        {steps.map((s, i) => (
           <Stack key={s.id} direction="horizontal" align="start" justify="between" gap="md" wrap>
             <Stack gap="xs" grow>
               <Stack direction="horizontal" gap="sm" align="center" wrap>
-                <Badge tone={s.done ? 'success' : s.optional ? 'neutral' : 'warning'}>{t(s.done ? 'stepDone' : s.optional ? 'stepOptional' : 'stepOpen')}</Badge>
+                <Badge tone={s.done ? 'success' : 'neutral'}>{t(s.done ? 'stepDone' : 'stepToDo')}</Badge>
                 <Text weight="medium">{`${i + 1}. ${t(`setup_${s.id}` as Key)}`}</Text>
               </Stack>
-              <Text tone="muted" size="sm">{t(`setupText_${s.id}` as Key)}</Text>
+              <Text tone="muted" size="sm">{t(`setup_${s.id}_need` as Key)}</Text>
+              <Text tone="muted" size="sm">{t(`setup_${s.id}_skip` as Key)}</Text>
             </Stack>
-            {s.open ? (
-              <Button variant="secondary" size="sm" onPress={s.open}>
-                {t('openStep')}
-              </Button>
-            ) : (
-              <Text tone="muted" size="sm">{t(s.id === 'entities' ? 'setupInHrCore' : 'setupBelow')}</Text>
-            )}
+            <Button variant="secondary" size="sm" onPress={() => open(s)}>
+              {t('openStep')}
+            </Button>
           </Stack>
         ))}
+        <Stack direction="horizontal" justify="end">
+          <Button variant="primary" icon="check" loading={finish.loading} onPress={() => void attempt(t, () => finish.run({ done: true }))}>
+            {t('setupFinish')}
+          </Button>
+        </Stack>
       </Stack>
     </Card>
   )

@@ -6,6 +6,7 @@ import type { FieldDef, Values } from '../rules/fields'
 import { localDay } from '../shared/day'
 import { changedOf, FieldsForm, areaKey, fieldKey, formatField } from './fields'
 import { attempt, formatDate, useT } from './i18n'
+import type { Key } from '../shared/strings'
 
 export type AreaView = { area: string; fields: FieldDef[]; validFrom: string | null; source: string | null; values: Values; suggested: Values; planned: { validFrom: string; values: Values }[]; history: { id: string; validFrom: string; source: string; values: Values; note: string | null; at: string }[] }
 export type EmploymentView = {
@@ -102,7 +103,7 @@ export function AreaCard({ view, onEdit, editLabel }: { view: AreaView; onEdit?:
             <Text weight="medium">{t('history')}</Text>
             {view.history.map((h) => (
               <Text key={h.id} tone="muted">
-                {formatDate(h.validFrom, locale)} · {t(`source_${h.source}` as never)}
+                {formatDate(h.validFrom, locale)} · {t(`source_${h.source}` as Key)}
                 {h.note ? ` · ${h.note}` : ''}
               </Text>
             ))}

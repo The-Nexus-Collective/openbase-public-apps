@@ -113,3 +113,22 @@ export const lawValues = defineAction(
     return { items, reviewed: pack.reviewed !== null, unverified: unverified(pack).length, on }
   },
 )
+
+export const finishSetup = defineAction(
+  app,
+  {
+    title: 'Mark the setup done',
+    description: 'A payroll admin marks the setup of HR Payroll data done (done: true), so the setup checklist on Settings no longer shows, or shows it again (false). Payroll admins only.',
+    effect: 'write',
+    input: { done: f.boolean({ required: true, label: 'Done' }) },
+    output: { done: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireAdmin(ctx)
+    const rows = ctx.db.collection('setup')
+    const [row] = await rows.list({ limit: 1 })
+    const values = input.done ? { doneAt: new Date().toISOString() } : { doneAt: null }
+    const saved = row ? await rows.update(row.id, values) : await rows.insert(values)
+    return { done: Boolean(saved.doneAt) }
+  },
+)

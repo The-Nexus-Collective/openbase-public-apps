@@ -13,8 +13,9 @@ import { ProposalsPage } from './pages/proposals'
 import { SettingsPage } from './pages/settings'
 
 /**
- * Everyone sees their own payroll data. Payroll's pages are in the navigation only for the payroll roles, in the order
- * of a month (people, their changes, the close, the files), then Settings; the tax advisor or accounting office sees the files.
+ * Everyone sees their own payroll data. Payroll's pages are together under "Payroll", as HR Leave and HR Time group
+ * HR's pages, in the order of a month (people, their changes, the close, the files), then Settings; the tax advisor or
+ * accounting office sees the files there.
  */
 function useNavigation(): AppNavigation {
   const { t } = useT()
@@ -23,7 +24,7 @@ function useNavigation(): AppNavigation {
   const items: NavItem[] = payroll
     ? [
         { title: t('people'), path: '/people', icon: 'users' },
-        { title: t('proposals'), path: '/proposals', icon: 'inbox', ...(waiting ? { badge: waiting } : {}) },
+        { title: t('navProposals'), path: '/proposals', icon: 'inbox', ...(waiting ? { badge: waiting } : {}) },
         { title: t('months'), path: '/months', icon: 'calendar' },
         { title: t('exports'), path: '/exports', icon: 'download' },
         { title: t('settings'), path: '/settings', icon: 'settings' },
@@ -31,7 +32,7 @@ function useNavigation(): AppNavigation {
     : advisorOf.length
       ? [{ title: t('exports'), path: '/exports', icon: 'download' }]
       : []
-  return { items }
+  return { items: [], sections: items.length ? [{ id: 'payroll', title: t('forPayroll'), items }] : [] }
 }
 
 // The country rules are information and open as a dialog where they are read; the import is set-up work, reached from Settings and People.
@@ -43,6 +44,7 @@ mountApp({
     '/months': { title: 'Month close', titles: strings.byLanguage('months'), icon: 'calendar', component: MonthsPage, nav: false },
     '/exports': { title: 'Exports', titles: strings.byLanguage('exports'), icon: 'download', component: ExportsPage, nav: false },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage, nav: false },
+    '/settings/:area': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage, nav: false },
     // Notifications about a payslip or a decided change link here.
     '/me': { title: 'My payroll data', titles: strings.byLanguage('myData'), icon: 'user', component: MePage, nav: false },
     '/import': { title: 'Import', titles: strings.byLanguage('import'), icon: 'upload', component: ImportPage, nav: false },

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Section, Stack, Text } from '@openbase/app-sdk/ui'
+import { Banner, EmptyState, FileLink, Heading, Page, Section, Stack, Table, TableCell } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { AreaCard, AreaDialog, type AreaView, type EmploymentView } from '../area'
@@ -22,9 +22,17 @@ export function MePage() {
       <Stack gap="lg">
         {slips.length > 0 && (
           <Section title={t('payslips')} description={t('payslipsHint')}>
-            <Stack gap="xs">
-              {slips.map((p) => p.file && <FileLink key={p.id} file={p.file as FileRef} label={t('payslipOf', { month: formatMonth(p.month, locale) })} />)}
-            </Stack>
+            <Table columns={[{ key: 'month', label: t('month') }, { key: 'file', label: t('file') }]} rows={slips.map((p) => ({ id: p.id, month: formatMonth(p.month, locale), file: p.file ? t('download') : '' }))}>
+              {slips.flatMap((p) =>
+                p.file
+                  ? [
+                      <TableCell key={p.id} row={p.id} column="file">
+                        <FileLink file={p.file as FileRef} label={t('payslipOf', { month: formatMonth(p.month, locale) })} />
+                      </TableCell>,
+                    ]
+                  : [],
+              )}
+            </Table>
           </Section>
         )}
         {!items.length && <EmptyState icon="user" title={t('noEmployment')} description={t('noEmploymentHint')} />}
@@ -36,16 +44,19 @@ export function MePage() {
                 {missingText(t, v.missing)}
               </Banner>
             )}
-            {v.proposals.map((p) => (
-              <Card key={p.id}>
-                <Stack direction="horizontal" justify="between" align="center">
-                  <Text>{t('proposalOpen', { area: t(areaKey(p.area)), day: formatDate(p.validFrom, locale) })}</Text>
-                  <Button variant="secondary" onPress={() => void attempt(t, () => withdraw.run({ proposal: p.id }))}>
-                    {t('withdraw')}
-                  </Button>
-                </Stack>
-              </Card>
-            ))}
+            {v.proposals.length > 0 && (
+              <Section title={t('myProposals')} description={t('myProposalsHint')}>
+                <Table
+                  columns={[
+                    { key: 'area', label: t('area') },
+                    { key: 'from', label: t('validFrom') },
+                  ]}
+                  rows={v.proposals.map((p) => ({ id: p.id, area: t(areaKey(p.area)), from: formatDate(p.validFrom, locale) }))}
+                  rowActions={[{ id: 'withdraw', label: t('withdraw'), icon: 'undo' }]}
+                  onRowAction={(d) => void attempt(t, () => withdraw.run({ proposal: d.rowId }))}
+                />
+              </Section>
+            )}
             {v.areas
               .filter((a) => a.fields.some((f) => f.self) || Object.keys(a.values).length)
               .map((a) => (

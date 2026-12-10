@@ -93,4 +93,17 @@ describe('legal entities and country rules', () => {
     const out = await hr.action<{ items: unknown[] }>('lawValues', { country: 'NL', on: '2026-06-01' })
     expect(out.items).toEqual([])
   })
+
+  it('[S86] a payroll admin marks the setup done for everyone and shows it again; the role Payroll may not', async () => {
+    await hr.assignRole('payroll', people.colleague.id)
+    try {
+      expect(await hr.action('finishSetup', { done: true })).toEqual({ done: true })
+      expect((await as('employee').collection('setup').list({ limit: 1 }))[0]).toMatchObject({ doneAt: expect.any(String) })
+      await expect(as('colleague').action('finishSetup', { done: false })).rejects.toMatchObject({ status: 403 })
+      expect(await hr.action('finishSetup', { done: false })).toEqual({ done: false })
+      expect((await hr.collection('setup').list({ limit: 1 }))[0]?.doneAt ?? null).toBeNull()
+    } finally {
+      await hr.revokeRole('payroll', people.colleague.id)
+    }
+  })
 })

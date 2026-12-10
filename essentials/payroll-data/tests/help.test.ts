@@ -29,8 +29,8 @@ describe('in-app help', () => {
     for (const term of TERMS) expect([`term_${term}`, `termText_${term}`].filter((k) => !(k in en)), term).toEqual([])
   })
 
-  it('every set-up step has a name and a sentence on what it is and when to skip it', () => {
-    for (const s of steps()) expect([`setup_${s.id}`, `setupText_${s.id}`].filter((k) => !(k in en)), s.id).toEqual([])
+  it('every set-up step has a name, when you need it and when to skip it, in every language', () => {
+    for (const s of steps()) expect([`setup_${s.id}`, `setup_${s.id}_need`, `setup_${s.id}_skip`].filter((k) => !(k in en)), s.id).toEqual([])
   })
 
   it('a field hint belongs to a field a country pack keeps, so none outlives its field', () => {
@@ -48,10 +48,10 @@ describe('country rules in the reader’s language', () => {
 })
 
 describe('set-up checklist', () => {
-  it('lists the steps in their order, the required ones first, and says which may be skipped', () => {
+  it('lists the steps in their order, each still to do on a new workspace', () => {
     const list = steps()
     expect(list.map((s) => s.id)).toEqual(['entities', 'settings', 'employer', 'export', 'team', 'import', 'connections'])
-    expect(list.filter((s) => !s.optional).map((s) => s.id)).toEqual(['entities', 'settings', 'employer'])
+    expect(list.filter((s) => s.id !== 'entities').every((s) => !s.done)).toBe(true)
   })
 
   it('opens the first legal entity that still lacks its settings or employer numbers', () => {
@@ -64,12 +64,12 @@ describe('set-up checklist', () => {
   it('is done once every legal entity has a country, settings and its required employer numbers', () => {
     const numbers = { [de.ref]: { companyNumber: '12345678', taxNumber: '2181508150' }, [pl.ref]: { nip: '5260250274', regon: '012100784', payerKind: 'legal-person' } }
     const list = steps({ settingsRows: [{ legalEntity: de.ref }, { legalEntity: pl.ref }], employerOf: (e) => numbers[e.ref] ?? {} })
-    expect(list.filter((s) => !s.optional).every((s) => s.done)).toBe(true)
+    expect(['entities', 'settings', 'employer'].map((id) => step(list, id).done)).toEqual([true, true, true])
   })
 
   it('a legal entity without a country, or none at all, leaves the first step open', () => {
     expect(step(steps({ entities: [entity('le:x', null)] }), 'entities').done).toBe(false)
-    expect(steps({ entities: [] }).filter((s) => !s.optional).every((s) => !s.done)).toBe(true)
+    expect(steps({ entities: [] }).every((s) => !s.done)).toBe(true)
   })
 
   it('marks the optional steps done from what was set up', () => {

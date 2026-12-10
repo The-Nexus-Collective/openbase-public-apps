@@ -14,11 +14,16 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
 ## What is there
 
 The navigation shows everyone **My payroll data**; the payroll roles also see
-People, Proposed changes, Month close, Exports and Settings (in the order of a
-month's work), and the tax advisor or accounting office sees Exports. Every
-section starts with a sentence on what it is for, and an "i" button explains
-its words (`src/help.tsx`, strings `term_<word>` and `termText_<word>`): what
-it is, when you need it, when not, an example.
+People, Proposed changes, Month close, Exports and Settings together under
+"Payroll" (in the order of a month's work, as HR Leave and HR Time group HR's
+pages), and the tax advisor or accounting office sees Exports there. Every
+section starts with a sentence on what it is for, and a "What do these words
+mean?" button explains its words (`src/help.tsx`, strings `term_<word>` and
+`termText_<word>`): what it is, when you need it, when not, an example. Pages
+with a legal entity picker start on the legal entity of the person's payroll
+team. Steps that close, reopen, take back, pass a warning or decide a change
+open a dialog that says what happens (`src/confirm.tsx`); a row action that
+does not fit its row says why instead of failing (OPEN-267 #19).
 
 - **My payroll data** (`/`, everyone, also at `/me` for notifications; an advisor
   without payroll data of their own lands on Exports): the person's own payroll master data per employment, what
@@ -30,7 +35,10 @@ it is, when you need it, when not, an example.
   payroll (leavers three months after their exit), with category, masked
   IBAN and what is missing; each person's master data per area (category,
   tax, insurance, bank, family) with its history, edited from a day on.
-- **Proposed changes** (`/proposals`, payroll roles): changes waiting.
+- **Proposed changes** (`/proposals`, payroll roles): changes waiting, one
+  table with the person, legal entity, area, day and fields; confirm or
+  decline in a dialog with a note. A change waiting in the Approvals app, or
+  the person's own, says where it is decided.
 - **Month close** (`/months`, payroll roles): the month close per legal entity
   (P8). Thirteen months with their state; one month lists everyone on
   payroll with base pay, the pro rata hint (for checking, P7), HR Leave's
@@ -63,9 +71,12 @@ it is, when you need it, when not, an example.
 - **Exports** (`/exports`, payroll roles): the files of a legal entity's
   month (P9). A draft before the close, final from the frozen figures after
   it, updated when made again; corrections carry the month they belong to;
-  every file is kept with the month (`exports`). Kinds:
-  - `readable`: one row per value with its source (the contract or record
-    it came from); the parts and their order per legal entity
+  every file is kept with the month (`exports`), listed in one table. A file
+  is named in the reader's language, e.g. "Lindenhof Demo GmbH, November
+  2026, Personen (Entwurf).csv". Kinds:
+  - `readable`: one row per value with its source (the app it came from),
+    every part, field and source named in the reader's language
+    (`shared/export-words.ts`), never a key or a contract name; the parts and their order per legal entity
     (`exportColumns`). The absences part ends with HR Leave's balance at the
     month's last day (`absence-payroll@1` `balance`: available, taken, left).
   - `month-file`: one HTML page per legal entity and month, per person
@@ -103,16 +114,19 @@ it is, when you need it, when not, an example.
   the country (CP1: until a lawyer reviewed them a notice says so).
 - **Import** (`/import`): set-up work, reached from Settings' checklist and
   from People, not from the navigation.
-- **Settings** (`/settings`, payroll roles read, payroll admins change): first a
-  set-up checklist while a required step is open (legal entities in HR Core,
-  payroll settings, employer numbers; optional: export format, payroll team
-  and advisor, import, connections), each step opening its place; hiding it
-  is kept on the device. Then one table of the legal entities with a column
+- **Settings** (`/settings/entities` and `/settings/connections`, payroll
+  roles read, payroll admins change): first a set-up checklist as in HR Time
+  (legal entities in HR Core, payroll settings, employer numbers, export
+  settings, payroll team and advisors, import, connections), each step done
+  or to do, with when you need it and when to skip it, and an "Open" button to
+  its place; it shows until a payroll admin presses "Setup is done"
+  (`finishSetup`, collection `setup`), for everyone, and can be shown again.
+  Then one table of the legal entities with a column
   per choice (country rules, payday, four eyes, variable items, pro rata,
   employer numbers complete or not, payroll team, advisors) and a dialog
   per group: payroll settings, employer numbers, payroll team and advisors,
   export settings (the advisor's numbers and the parts of the readable
-  file). Connections to other apps come last: one table, one row per app,
+  file). Connections to other apps come last, in their own area: one table, one row per app,
   one column per permission (payroll facts, the exit, handing in data).
   Per legal entity from a day on
   (CP3), the relationships not paid through payroll, where variable items

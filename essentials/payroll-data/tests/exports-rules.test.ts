@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { areaCsv, lodasFile, monthHtml, readableCsv, splitStreet, type ExportPerson, type Mapping } from '../shared/exports'
+import { areaCsv, exportFileName, lodasFile, monthHtml, readableCsv, splitStreet, type ExportPerson, type Mapping } from '../shared/exports'
+import { exportWords } from '../shared/export-words'
+import { strings } from '../shared/strings'
 import type { Figures } from '../shared/close'
 
 const figures = (over: Partial<Figures> = {}): Figures => ({
@@ -23,19 +25,25 @@ const figures = (over: Partial<Figures> = {}): Figures => ({
 const person = (over: Partial<ExportPerson> = {}): ExportPerson => ({ employment: 'e1', name: 'Emil Employee', personnelNumber: '1001', figures: figures(), checks: [], blocked: false, corrections: [], ...over })
 
 const HEADER = ['no', 'name', 'part', 'field', 'value', 'currency', 'month', 'source']
+const en = exportWords(strings.for('en'))
+const de = exportWords(strings.for('de'))
 
 describe('the export files (P9, section 10)', () => {
-  it('[S51] the readable file names every value’s source, in the parts and order the legal entity chose', () => {
-    const csv = readableCsv([person()], '2026-10', HEADER)
-    expect(csv.startsWith('﻿no;name;part;field;value;currency;month;source')).toBe(true)
-    expect(csv).toContain('1001;Emil Employee;pay;base.month;3100;EUR;2026-10;HR Core compensation@1, from 2026-01-01')
-    expect(csv).toContain('1001;Emil Employee;time;overtimeHours;4;;2026-09;HR Time time-month@1, closed')
-    expect(csv).toContain('1001;Emil Employee;absences;sick 2026-10-05 thirdParty;true;;2026-10;HR Payroll data, answered by HR')
-    const withBalance = readableCsv([person({ figures: figures({ balance: { unit: 'days', on: '2026-10-31', available: 12, taken: 18, left: 12 } }) })], '2026-10', HEADER)
-    expect(withBalance).toContain('1001;Emil Employee;absences;balance.left.days;12;;2026-10;HR Leave absence-payroll@1 balance, 2026-10-31')
-    const onlyPay = readableCsv([person()], '2026-10', HEADER, ['pay'])
-    expect(onlyPay).not.toContain(';master;')
-    expect(onlyPay).toContain(';pay;component.allowance.Travel;50;EUR;')
+  it('[S51] the readable file names every value’s source, in the parts and order the legal entity chose, in the reader’s words', () => {
+    const csv = readableCsv([person()], '2026-10', HEADER, en)
+    expect(csv.startsWith('\ufeffno;name;part;field;value;currency;month;source')).toBe(true)
+    expect(csv).toContain('1001;Emil Employee;Pay;Base pay (monthly);3100;EUR;October 2026;HR Core, pay from Jan 1, 2026')
+    expect(csv).toContain('1001;Emil Employee;Hours;Overtime hours;4;;September 2026;HR Time')
+    expect(csv).toContain('1001;Emil Employee;Absences;sick, Oct 5, 2026 – Oct 7, 2026: ')
+    const withBalance = readableCsv([person({ figures: figures({ balance: { unit: 'days', on: '2026-10-31', available: 12, taken: 18, left: 12 } }) })], '2026-10', HEADER, en)
+    expect(withBalance).toContain(';Absences;Leave left;12 days;;October 2026;HR Leave, balance on Oct 31, 2026')
+    const onlyPay = readableCsv([person()], '2026-10', HEADER, en, ['pay'])
+    expect(onlyPay).not.toContain(';Master data;')
+    expect(onlyPay).toContain(';Pay;Allowance: Travel;50;EUR;')
+    // No key and no contract name reaches the reader, in any language.
+    const german = readableCsv([person()], '2026-10', HEADER, de)
+    expect(german).toContain(';Steuer: Steuer-ID;')
+    for (const file of [csv, german]) expect(file).not.toMatch(/@1|base\.month|tax\.taxId|overtimeHours|2026-10;/)
   })
 
   it('[S52] the documented CSV per area: people with every field as a column, absences, hours and pay with corrections marked by month', () => {
@@ -101,14 +109,17 @@ describe('the export files (P9, section 10)', () => {
       title: 'Acme: payroll for 2026-10',
       status: 'Final',
       labels: { person: 'Name', number: 'No.', master: 'Master data', pay: 'Pay', absences: 'Absences', hours: 'Hours', corrections: 'Corrections', heldBack: 'Held back', notes: 'Checklist', leaveBalance: 'Leave left' },
-      checkText: (c) => c.rule,
       money: (a, c) => `${a} ${c}`,
-      value: (_k, v) => String(v),
+      words: en,
     }, 'en')
     expect(html).toContain('<h1>Acme: payroll for 2026-10</h1>')
     expect(html).toContain('Emil &lt;b&gt;Employee&lt;/b&gt;')
-    expect(html).toContain('<th>base (month)</th><td>3100 EUR</td>')
+    expect(html).toContain('<th>Base pay (monthly)</th><td>3100 EUR</td>')
+    expect(html).toContain('<th>Tax: Tax ID</th>')
+    expect(html).not.toMatch(/personal\.|tax\.taxId|base \(month\)/)
     expect(html).toContain('<h3>Corrections</h3>')
+    expect(exportFileName({ name: 'Lindenhof Demo GmbH', month: 'November 2026', what: 'Personen', draft: 'Entwurf' }, 'csv')).toBe('Lindenhof Demo GmbH, November 2026, Personen (Entwurf).csv')
+    expect(exportFileName({ name: 'A/B: C', month: 'listopad 2026', what: 'Raport' }, 'csv')).toBe('A-B- C, listopad 2026, Raport.csv')
     expect(splitStreet('Hauptstraße 12a')).toEqual({ street: 'Hauptstraße', houseNumber: '12a' })
     expect(splitStreet('ul. Marszałkowska 10/12')).toEqual({ street: 'ul. Marszałkowska', houseNumber: '10/12' })
   })
