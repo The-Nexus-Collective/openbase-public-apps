@@ -65,7 +65,7 @@ export function groupsCsv(r: SnapshotResult, dimension: Dimension, t: T, locale:
   const costOf = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.yearly(g.cost.total) : t('payMixed'))
   return csv([
     [t(dimension), t('headcount'), t('fte'), ...(pay ? [t('payMedian'), t('payCount')] : []), ...(cost ? [t('payCost')] : [])],
-    ...r.groups.map((g) => [valueLabel(t, dimension, g.key, g.label), f.n(g.headcount), f.n(g.fte), ...(pay ? [median(g), g.pay?.count ?? 0] : []), ...(cost ? [costOf(g)] : [])]),
+    ...r.groups.map((g) => [valueLabel(t, dimension, g.key, g.label), f.n(g.headcount), f.n(g.fte), ...(pay ? [median(g), g.pay ? f.n(g.pay.count) : ''] : []), ...(cost ? [costOf(g)] : [])]),
   ])
 }
 

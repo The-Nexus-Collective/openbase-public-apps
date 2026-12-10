@@ -7,6 +7,9 @@ import type { Money } from '@openbase/app-sdk'
  * worked out from others, and pay per currency only for those who may read
  * every pay counted. HR Analytics groups and names them; it counts nothing.
  */
+/** HR Core's default minimum group size (`DEFAULT_MIN_GROUP`), used when the reader gets none of its counts: never laxer than any minimum HR can set. */
+export const DEFAULT_MINIMUM = 5
+
 export const GENDER_GROUPINGS = ['team', 'location', 'legalEntity', 'relationship'] as const
 export type GenderGrouping = (typeof GENDER_GROUPINGS)[number]
 

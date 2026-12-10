@@ -2,7 +2,7 @@ import { Popover, Stack, Text } from '@openbase/app-sdk/ui'
 import { useT, type Key } from './i18n'
 
 /** The figures the in-app help explains, each with a name (`term_<figure>`) and how it is counted (`termText_<figure>`). */
-export const TERMS = ['asOf', 'headcount', 'fte', 'hires', 'exits', 'turnover', 'voluntaryTurnover', 'averageHeadcount', 'tenure', 'joiningLeaving', 'withoutFte', 'payFullTime', 'median', 'change', 'payDifference', 'minimumGroup', 'payGap'] as const
+export const TERMS = ['asOf', 'headcount', 'fte', 'hires', 'exits', 'turnover', 'voluntaryTurnover', 'averageHeadcount', 'tenure', 'joiningLeaving', 'withoutFte', 'payFullTime', 'median', 'change', 'payDifference', 'minimumGroup', 'payGap', 'payMinimum'] as const
 export type Term = (typeof TERMS)[number]
 
 /** A labelled button, as in HR Time (#1900), that says how the figures of a section are counted, each in a few sentences. */

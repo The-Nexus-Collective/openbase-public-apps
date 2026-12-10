@@ -363,6 +363,9 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
   const groupPay = (g: SnapshotResult['groups'][number]) => (!g.pay ? '' : g.pay.median ? f.yearly(g.pay.median) : t('payMixed'))
   const byShare = groupBy === 'costShare'
   const groupCost = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.yearly(g.cost.total) : t('payMixed'))
+  // Cells of a group with too few people besides the reader stay empty; one sentence says why (Till, 2026-12-10).
+  const tooFew = r.payMinimum ? <Text tone="muted">{t('payTooFew', { n: f.n(r.payMinimum) })}</Text> : null
+  const groupsHidden = r.groups.some((g) => g.payHidden)
   return (
     <>
       <Grid columns={2}>
@@ -370,8 +373,9 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
         <Stat label={t('fte')} value={f.n(r.fte)} />
       </Grid>
       {r.withoutFte ? <Text tone="muted">{t('withoutFte', { n: r.withoutFte })}</Text> : null}
-      {r.pay.length ? (
-        <Section title={t('paySummary')} description={t('paySummaryHint')}>
+      {r.pay.length || r.payHidden ? (
+        <Section title={t('paySummary')} description={t('paySummaryHint')} actions={<Help terms={['payFullTime', 'median', 'payMinimum']} />}>
+          {r.payHidden ? tooFew : null}
           <Grid columns={3} phoneColumns={2}>
             {r.pay.map((s) => (
               <Fragment key={s.currency}>
@@ -384,7 +388,7 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
         </Section>
       ) : null}
       {groupBy && r.groups.length ? (
-        <Section title={t(groupBy)} description={byShare ? t('costShareHint') : t('groupHint')} actions={<Help terms={pay ? ['headcount', 'fte', 'payFullTime', 'median'] : ['headcount', 'fte']} />}>
+        <Section title={t(groupBy)} description={byShare ? t('costShareHint') : t('groupHint')} actions={<Help terms={pay ? ['headcount', 'fte', 'payFullTime', 'median', 'payMinimum'] : ['headcount', 'fte']} />}>
           <Chart type="bar" x={r.groups.slice(0, 40).map((g) => valueLabel(t, groupBy, g.key, g.label))} series={[{ name: t('headcount'), values: r.groups.slice(0, 40).map((g) => g.headcount) }, { name: t('fte'), values: r.groups.slice(0, 40).map((g) => g.fte) }]} label={t(groupBy)} xLabel={t(groupBy)} yLabel={t('axisPeopleFte')} />
           <Table
             columns={[
@@ -401,6 +405,7 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
             ]}
             rows={r.groups.map((g) => ({ id: g.key || 'none', group: valueLabel(t, groupBy, g.key, g.label), headcount: f.n(g.headcount), fte: f.n(g.fte), payMedian: groupPay(g), payCount: g.pay ? f.n(g.pay.count) : '', payCost: groupCost(g) }))}
           />
+          {groupsHidden ? tooFew : null}
         </Section>
       ) : null}
       <Section title={t('people')} description={t('peopleHint')} actions={<Help terms={pay ? ['headcount', 'fte', 'withoutFte', 'payFullTime'] : ['headcount', 'fte', 'withoutFte']} />}>

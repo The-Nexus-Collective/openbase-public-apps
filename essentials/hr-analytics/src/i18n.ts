@@ -279,6 +279,9 @@ const en = {
   payGapHidden: 'No group here reaches the minimum group size of {n} for both women and men with pay, so HR Core shows no gap.',
   showPay: 'Show base pay',
   showPayHint: 'Yearly base pay per person and per group, as far as HR Core lets you read it. Saved with the report, so a headcount you share shows no pay unless you tick this.',
+  payTooFew: 'Empty pay cells: too few people to show pay without revealing someone’s. A group’s pay figures show from {n} people whose pay you may read, not counting you.',
+  term_payMinimum: 'Pay of a group',
+  termText_payMinimum: 'A group’s median, the pay summary and a cost centre’s pay show only when the group has at least as many people whose pay you may read, not counting you, as HR Core’s minimum group size. With fewer, your own pay and the figure would give away someone else’s. Each person’s own row is not affected.',
 }
 
 type Key = keyof typeof en
@@ -562,6 +565,9 @@ const de: Record<Key, string> = {
   payGapHidden: 'Keine Gruppe hier erreicht bei Frauen und bei Männern mit Vergütung die Mindestgröße von {n}, darum zeigt HR Core keine Lücke.',
   showPay: 'Grundvergütung zeigen',
   showPayHint: 'Jährliche Grundvergütung pro Person und pro Gruppe, so weit HR Core sie dich sehen lässt. Wird mit dem Bericht gespeichert: Ein Bericht über Personen, den du teilst, zeigt keine Vergütung, solange du das nicht ankreuzt.',
+  payTooFew: 'Leere Vergütungsfelder: zu wenige Personen, um Vergütung zu zeigen, ohne die von jemandem zu verraten. Die Vergütung einer Gruppe erscheint ab {n} Personen, deren Vergütung du sehen darfst, dich nicht mitgezählt.',
+  term_payMinimum: 'Vergütung einer Gruppe',
+  termText_payMinimum: 'Der Median einer Gruppe, die Übersicht der Grundvergütung und die Vergütung einer Kostenstelle erscheinen nur, wenn die Gruppe mindestens so viele Personen hat, deren Vergütung du sehen darfst, dich nicht mitgezählt, wie die Mindestgröße einer Gruppe in HR Core. Mit weniger würden deine eigene Vergütung und die Zahl die von jemand anderem verraten. Die eigene Zeile jeder Person bleibt, wie sie ist.',
 }
 
 const pl: Record<Key, string> = {
@@ -843,6 +849,9 @@ const pl: Record<Key, string> = {
   payGapHidden: 'Żadna grupa tutaj nie osiąga minimalnej liczebności ({n}) zarówno wśród kobiet, jak i mężczyzn z wynagrodzeniem, więc HR Core nie pokazuje luki.',
   showPay: 'Pokaż wynagrodzenie zasadnicze',
   showPayHint: 'Roczne wynagrodzenie zasadnicze każdej osoby i grupy, na ile HR Core pozwala ci je odczytać. Zapisywane z raportem: udostępniony raport o liczbie osób nie pokazuje wynagrodzeń, dopóki tego nie zaznaczysz.',
+  payTooFew: 'Puste pola wynagrodzenia: za mało osób, by pokazać wynagrodzenie, nie zdradzając czyjegoś. Wynagrodzenie grupy jest widoczne, gdy w grupie jest co najmniej tyle osób, ile wynosi minimalna liczebność ({n}), których wynagrodzenie możesz odczytać, nie licząc ciebie.',
+  term_payMinimum: 'Wynagrodzenie grupy',
+  termText_payMinimum: 'Mediana grupy, podsumowanie wynagrodzeń i wynagrodzenie centrum kosztów są widoczne tylko wtedy, gdy w grupie jest co najmniej tyle osób, których wynagrodzenie możesz odczytać, nie licząc ciebie, ile wynosi minimalna liczebność grupy w HR Core. Przy mniejszej liczbie twoje własne wynagrodzenie i ta wartość zdradziłyby czyjeś. Własny wiersz każdej osoby się nie zmienia.',
 }
 
 const nb: Record<Key, string> = {
@@ -1124,6 +1133,9 @@ const nb: Record<Key, string> = {
   payGapHidden: 'Ingen gruppe her når minste gruppestørrelse på {n} for både kvinner og menn med lønn, så HR Core viser ingen forskjell.',
   showPay: 'Vis grunnlønn',
   showPayHint: 'Årlig grunnlønn per person og per gruppe, så langt HR Core lar deg lese den. Lagres med rapporten, så en rapport om antall personer som du deler, viser ingen lønn med mindre du krysser av her.',
+  payTooFew: 'Tomme lønnsfelt: for få personer til å vise lønn uten å avsløre noens. En gruppes lønnstall vises fra {n} personer med lønn du kan lese, deg selv ikke medregnet.',
+  term_payMinimum: 'Lønn for en gruppe',
+  termText_payMinimum: 'En gruppes median, lønnsoversikten og et kostnadssteds lønn vises bare når gruppen har minst like mange personer med lønn du kan lese, deg selv ikke medregnet, som minste gruppestørrelse i HR Core. Med færre ville din egen lønn og tallet avsløre noen andres. Hver persons egen rad endres ikke.',
 }
 
 export const KEYS = Object.keys(en) as Key[]

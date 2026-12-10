@@ -122,6 +122,8 @@ export async function company() {
       { ...pay(eGil, '2021-01-01', null, '9000.00', 'EUR', 'month'), readable: false },
     ],
   })
+  // HR Core's minimum group size, which also guards a group's pay figures: 3, the lowest HR can set.
+  await fakeHolder('gender-figures@1', { records: [{ day: '2026-12-01', minimum: 3, measure: 'headcount', dimension: 'company', group: 'all', headcount: 6, female: 3, male: 3 }] })
   return { gmbh, ltd, engineering, platform, sales, berlin, london, ada, bo, cy, dee, eli, fay, gil }
 }
 

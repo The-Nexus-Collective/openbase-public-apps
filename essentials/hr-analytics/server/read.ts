@@ -2,7 +2,7 @@ import type { ActionContext } from '@openbase/app-sdk/server'
 import type app from '../openbase.app'
 import { employmentOf, sharesOf, type Dataset, type OrgEntry, type PayEntry, type Person, type Unit, type WorkEntry } from '../shared/analytics'
 import type { Birthday } from '../shared/birthdays'
-import type { FigureRecord } from '../shared/gender'
+import { DEFAULT_MINIMUM, type FigureRecord } from '../shared/gender'
 import type { OpenbaseContracts } from '../openbase.contracts'
 
 export type Ctx = ActionContext<(typeof app)['collections']>
@@ -79,6 +79,13 @@ export async function readDataset(ctx: Ctx): Promise<Dataset> {
 /** The birthdays HR Core shares: day and month of the people who agreed, every one the reader may read there. */
 export async function readBirthdays(ctx: Ctx): Promise<Birthday[]> {
   return (await readAll(ctx, 'birthday@1')).map((b) => ({ person: b.person, monthDay: b.monthDay }))
+}
+
+/** The minimum group size HR Core counts by gender with (`gender-figures@1`), which also guards a group's pay figures; HR Core's default when the reader gets none of its counts. */
+export async function readPayMinimum(ctx: Ctx): Promise<number> {
+  const counts = await readAll(ctx, 'gender-figures@1')
+  const named = counts.map((r) => r.minimum).filter((n): n is number => typeof n === 'number' && n > 0)
+  return named.length ? Math.max(...named) : DEFAULT_MINIMUM
 }
 
 /** HR Core's counts by gender the reader may read, with the names of the teams, locations and legal entities they are about. */

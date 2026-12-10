@@ -6,7 +6,7 @@ import { isDate, monthsBetween } from '../shared/dates'
 import { AHEAD, DEFAULT_AHEAD, upcomingBirthdays, type Ahead } from '../shared/birthdays'
 import { GENDER_GROUPINGS, genderReport } from '../shared/gender'
 import { cleanSettings, genderGroupingOf, PERIODS, periodOf, REPORT_KINDS, TEMPLATES, type ReportKind, type ReportSettings, type TemplateKey } from '../shared/reports'
-import { readBirthdays, readDataset, readGenderFigures, type Ctx } from './read'
+import { readBirthdays, readDataset, readGenderFigures, readPayMinimum, type Ctx } from './read'
 import { companyToday } from './zones'
 
 const invalid = (message: string, issues?: string[]) => new OpenBaseError(400, 'invalid', message, issues)
@@ -65,8 +65,11 @@ async function run(ctx: Ctx, kind: ReportKind, settings: ReportSettings, day?: s
   const book = bookOf(await readDataset(ctx))
   const filter = settings.filter ?? {}
   if (kind === 'snapshot') {
-    const day = snapshot(book, settings.date ?? today, filter, settings.groupBy ?? null)
-    return settings.showPay ? { ...day, payReadable: day.pay.length > 0 || day.people.some((p) => p.pay !== null) } : withoutPay(day)
+    if (!settings.showPay) return withoutPay(snapshot(book, settings.date ?? today, filter, settings.groupBy ?? null))
+    // The reader's own HR Core persons do not count towards a group's minimum: they know their own pay.
+    const self = new Set(book.data.people.filter((p) => p.account === ctx.user.id).map((p) => p.ref))
+    const day = snapshot(book, settings.date ?? today, filter, settings.groupBy ?? null, { minimum: await readPayMinimum(ctx), self })
+    return { ...day, payReadable: day.pay.length > 0 || day.payHidden || day.people.some((p) => p.pay !== null) }
   }
   const { from, until } = timeframeOf(settings, today)
   if (kind === 'trend') return trend(book, from, until, filter)
@@ -120,7 +123,7 @@ export const headcountOn = defineAction(
   app,
   {
     title: 'Headcount on a day',
-    description: `Who worked here on one day (default today) in the team, location and job of that day, from HR Core's dated entries: headcount (people), FTE, and with groupBy (${DIMENSIONS.join(', ')}) the figures per group, plus one row per employment with its cost centre split. costCenter groups by the largest share; costShare splits each person across their cost centres by share (headcount and FTE as parts, adding up to the headcount). With showPay and where the caller may read base pay (compensation@1), each row has the yearly pay and that pay for full time, each group the full-time median, a costShare group the yearly base pay it bears (cost), and pay the median, average and count per currency; otherwise no pay. payReadable says whether the caller may read any base pay of that day.`,
+    description: `Who worked here on one day (default today), with team, location and job of that day: headcount, FTE, with groupBy (${DIMENSIONS.join(', ')}) the figures per group, and one row per employment with its cost centre split. costCenter groups by the largest share; costShare splits each person by share. With showPay, where the caller may read base pay: each row's yearly and full-time pay, each group's full-time median, a costShare group's yearly pay (cost), and per currency the median, average and count; a group's figures only from HR Core's minimum group size of people with readable pay, the caller not counted, else empty with payHidden. payReadable says whether the caller may read any pay that day.`,
     effect: 'read',
     api: true,
     input: { date: f.date({ label: 'Day' }), groupBy: f.enum(DIMENSIONS, { label: 'Group by' }), showPay: f.boolean({ label: 'Show base pay', description: 'Base pay per person, group and currency where the caller may read it; without it, no pay.' }), ...filterInput },

@@ -126,7 +126,7 @@ export type Unit = { ref: string; name: string; parent?: string | null }
  */
 export function withoutPay<S extends ReturnType<typeof snapshot>>(s: S): S & { payReadable: boolean } {
   const payReadable = s.pay.length > 0 || s.people.some((p) => p.pay !== null)
-  return { ...s, people: s.people.map((p) => ({ ...p, pay: null, payFullTime: null })), groups: s.groups.map((g) => ({ ...g, pay: null, ...(g.cost === undefined ? {} : { cost: null }) })), pay: [], payReadable }
+  return { ...s, people: s.people.map((p) => ({ ...p, pay: null, payFullTime: null })), groups: s.groups.map(({ payHidden: _hidden, ...g }) => ({ ...g, pay: null, ...(g.cost === undefined ? {} : { cost: null }) })), pay: [], payHidden: false, payReadable }
 }
 
 /**
@@ -298,6 +298,24 @@ export type PaySummary = { currency: string; median: string; average: string; co
 /** A group's full-time pay: the median when everyone with a figure is paid in one currency, else marked mixed without one. */
 export type GroupPay = { median: Money | null; count: number; mixedCurrencies: boolean }
 
+/**
+ * Who may see a group's pay figures (Till, 2026-12-10): only a group with at
+ * least `minimum` people whose pay the reader may read, not counting the
+ * reader (`self`, their own HR Core persons). With one other person the reader
+ * subtracts their own pay; the median of an odd group is one real person's
+ * pay; a sum minus their own pay comes close to individuals in a small group.
+ * The minimum is the one HR Core uses for its counts by gender.
+ */
+export type PayGuard = { minimum: number; self: ReadonlySet<string> }
+
+/** People with a pay figure in `rows`, the reader not counted, reach the guard's minimum; without a guard every group does. */
+function enoughOthers(people: Iterable<string>, guard: PayGuard | null): boolean {
+  if (!guard) return true
+  let n = 0
+  for (const p of new Set(people)) if (!guard.self.has(p)) n++
+  return n >= guard.minimum
+}
+
 function summarise(rows: readonly { employee: string; payFullTime: Money | null }[]): PaySummary[] {
   const by = new Map<string, { values: number[]; people: Set<string> }>()
   for (const r of rows) {
@@ -356,8 +374,8 @@ export function tenureStart(book: Book, e: Employment): string {
 
 /** Yearly base pay a group bears: by cost centre share, each person's pay times their share. `count`: people with a pay figure in it; no total across currencies. */
 export type GroupCost = { total: Money | null; count: number; mixedCurrencies: boolean }
-/** `cost` only when grouped by `costShare`, and only from pay the reader may read. */
-export type GroupRow = { key: string; label: string | null; headcount: number; fte: number; pay: GroupPay | null; cost?: GroupCost | null }
+/** `cost` only when grouped by `costShare`, and only from pay the reader may read. `payHidden`: the group has pay, but too few people besides the reader for its figures (`PayGuard`). */
+export type GroupRow = { key: string; label: string | null; headcount: number; fte: number; pay: GroupPay | null; cost?: GroupCost | null; payHidden?: boolean }
 export type PersonRow = { employee: string; name: string; employment: string; startDate: string; tenureYears: number; fte: number | null; pay: Money | null; payFullTime: Money | null; costShares: CostShare[] } & Values & { teamName: string | null; locationName: string | null; legalEntityName: string | null; managerName: string | null }
 
 function label(book: Book, dimension: Dimension, key: string): string | null {
@@ -368,7 +386,7 @@ function label(book: Book, dimension: Dimension, key: string): string | null {
 const round = (n: number, digits = 2) => Math.round(n * 10 ** digits) / 10 ** digits
 
 /** Who worked here on one day, with their values of that day: headcount (people), FTE (sum over employments) and the groups of one dimension. */
-export function snapshot(book: Book, date: string, filter: Filter = {}, groupBy: Dimension | null = null) {
+export function snapshot(book: Book, date: string, filter: Filter = {}, groupBy: Dimension | null = null, guard: PayGuard | null = null) {
   const teams = filter.team ? teamAndBelow(book, filter.team) : null
   const rows: PersonRow[] = []
   for (const e of book.data.employments) {
@@ -395,7 +413,7 @@ export function snapshot(book: Book, date: string, filter: Filter = {}, groupBy:
   const headcount = new Set(rows.map((r) => r.employee)).size
   const fte = round(rows.reduce((s, r) => s + (r.fte ?? 0), 0))
   const withoutFte = rows.filter((r) => r.fte === null).length
-  const groups: GroupRow[] = groupBy === 'costShare' ? byCostShare(book, rows) : []
+  const groups: GroupRow[] = groupBy === 'costShare' ? byCostShare(book, rows, guard) : []
   if (groupBy && groupBy !== 'costShare') {
     const by = new Map<string, { people: Set<string>; fte: number; rows: PersonRow[] }>()
     for (const r of rows) {
@@ -406,10 +424,17 @@ export function snapshot(book: Book, date: string, filter: Filter = {}, groupBy:
       g.rows.push(r)
       by.set(key, g)
     }
-    for (const [key, g] of by) groups.push({ key, label: label(book, groupBy, key), headcount: g.people.size, fte: round(g.fte), pay: groupPay(g.rows) })
+    for (const [key, g] of by) {
+      const pay = groupPay(g.rows)
+      const shown = !pay || enoughOthers(g.rows.filter((r) => r.payFullTime).map((r) => r.employee), guard)
+      groups.push({ key, label: label(book, groupBy, key), headcount: g.people.size, fte: round(g.fte), pay: shown ? pay : null, ...(shown ? {} : { payHidden: true }) })
+    }
     groups.sort((a, b) => b.headcount - a.headcount || (a.label ?? a.key).localeCompare(b.label ?? b.key))
   }
-  return { date, headcount, fte, withoutFte, groups, people: rows, pay: summarise(rows) }
+  // The summary is a group too, one per currency.
+  const summary = summarise(rows)
+  const pay = summary.filter((c) => enoughOthers(rows.filter((r) => r.payFullTime?.currency === c.currency).map((r) => r.employee), guard))
+  return { date, headcount, fte, withoutFte, groups, people: rows, pay, payHidden: pay.length < summary.length, payMinimum: guard?.minimum ?? null }
 }
 
 /**
@@ -419,7 +444,7 @@ export function snapshot(book: Book, date: string, filter: Filter = {}, groupBy:
  * headcount. FTE and yearly base pay go the same way; the full-time median
  * is of the people with a share in the group.
  */
-function byCostShare(book: Book, rows: readonly PersonRow[]): GroupRow[] {
+function byCostShare(book: Book, rows: readonly PersonRow[], guard: PayGuard | null): GroupRow[] {
   const employments = new Map<string, number>()
   for (const r of rows) employments.set(r.employee, (employments.get(r.employee) ?? 0) + 1)
   const by = new Map<string, { headcount: number; fte: number; rows: PersonRow[]; cost: Map<string, number>; paid: Set<string> }>()
@@ -442,7 +467,9 @@ function byCostShare(book: Book, rows: readonly PersonRow[]): GroupRow[] {
   for (const [key, g] of by) {
     const [only, ...others] = [...g.cost]
     const cost: GroupCost | null = only ? { total: others.length ? null : { amount: asAmount(only[1]), currency: only[0] }, count: g.paid.size, mixedCurrencies: others.length > 0 } : null
-    groups.push({ key, label: label(book, 'costShare', key), headcount: round(g.headcount), fte: round(g.fte), pay: groupPay(g.rows), cost })
+    const pay = groupPay(g.rows)
+    const shown = (!cost && !pay) || enoughOthers(g.paid, guard)
+    groups.push({ key, label: label(book, 'costShare', key), headcount: round(g.headcount), fte: round(g.fte), pay: shown ? pay : null, cost: shown ? cost : null, ...(shown ? {} : { payHidden: true }) })
   }
   return groups.sort((a, b) => b.headcount - a.headcount || (a.label ?? a.key).localeCompare(b.label ?? b.key))
 }

@@ -3,7 +3,7 @@ import { bookOf, sharesOf, snapshot, type Dataset, type Employment } from '../sh
 import { company, hr } from './helpers'
 
 type Money = { amount: string; currency: string }
-type Group = { key: string; label: string | null; headcount: number; fte: number; pay: { median: Money | null; count: number } | null; cost?: { total: Money | null; count: number; mixedCurrencies: boolean } | null }
+type Group = { key: string; label: string | null; headcount: number; fte: number; pay: { median: Money | null; count: number } | null; cost?: { total: Money | null; count: number; mixedCurrencies: boolean } | null; payHidden?: boolean }
 type Snapshot = { headcount: number; groups: Group[]; people: { name: string; costCenter: string | null; costShares: { code: string; share: number }[] }[] }
 
 beforeAll(async () => {
@@ -14,10 +14,11 @@ describe('by cost centre share', () => {
   it('[S29] counts headcount, FTE and yearly base pay per cost centre in proportion to each person’s shares; the groups add up to the headcount', async () => {
     const r = await hr.action<Snapshot>('headcountOn', { date: '2026-03-15', groupBy: 'costShare', showPay: true })
     // Ada 60 % 4100 and 40 % 4200 at 0.8 FTE and 63,000 EUR; Bo 4100; Eli (0.5 FTE) and Fay 4200; Dee on none.
-    expect(r.groups.map((g) => [g.key, g.headcount, g.fte, g.cost?.total ?? null, g.cost?.count ?? null])).toEqual([
-      ['4200', 2.4, 1.82, { amount: '88800.00', currency: 'EUR' }, 3],
-      ['4100', 1.6, 1.48, { amount: '157800.00', currency: 'EUR' }, 2],
-      ['', 1, 1, { amount: '70000.00', currency: 'GBP' }, 1],
+    // Only 4200 has the minimum of 3 people with readable pay (Ada, Eli, Fay); 4100 (Ada, Bo) and none (Dee) keep their pay figures back.
+    expect(r.groups.map((g) => [g.key, g.headcount, g.fte, g.cost?.total ?? null, g.cost?.count ?? null, g.payHidden ?? false])).toEqual([
+      ['4200', 2.4, 1.82, { amount: '88800.00', currency: 'EUR' }, 3, false],
+      ['4100', 1.6, 1.48, null, null, true],
+      ['', 1, 1, null, null, true],
     ])
     expect(r.groups.reduce((n, g) => n + g.headcount, 0)).toBeCloseTo(r.headcount)
     expect(r.people.find((p) => p.name === 'Ada Lovelace')).toMatchObject({ costCenter: '4100', costShares: [{ code: '4100', share: 60 }, { code: '4200', share: 40 }] })

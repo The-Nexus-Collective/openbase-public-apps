@@ -74,7 +74,7 @@
     },
     "headcountOn": {
       "effect": "read",
-      "description": "Who worked here on one day in the team, location and job of that day: headcount, FTE, the figures per group of one dimension and one row per employment; with showPay and pay the caller may read, the yearly and full-time pay, group medians and a summary per currency. payReadable says whether there is pay the caller may read. Also callable with an API key."
+      "description": "Who worked here on one day in the team, location and job of that day: headcount, FTE, the figures per group of one dimension and one row per employment; with showPay and pay the caller may read, the yearly and full-time pay, group medians and a summary per currency. payReadable says whether there is pay the caller may read. Also callable with an API key. A group's pay figures show only from HR Core's minimum group size of people with readable pay, the caller not counted."
     },
     "turnoverOver": {
       "effect": "read",
@@ -252,9 +252,10 @@
     },
     {
       "id": "R15",
-      "text": "Pay figures are not hidden for small groups: whoever gets a pay figure may read every pay entry under it at HR Core anyway, so a median of one person tells them nothing new.",
+      "text": "A group's pay figures (its median and count, a cost centre's pay, and the pay summary per currency) show only when the group has at least HR Core's minimum group size (that of gender-figures@1, else HR Core's default of 5) of people whose pay the reader may read, not counting the reader's own HR Core persons; otherwise they are empty and marked (payHidden). With one other person the reader subtracts their own pay, the median of an odd group is one real person's pay, and a sum minus their own pay comes close to individuals in a small group. Each person's own row keeps their pay. Every read and export of group pay goes through it (Till, 2026-12-10).",
       "enforcedBy": [
-        "headcountOn"
+        "headcountOn",
+        "runReport"
       ]
     },
     {
@@ -502,19 +503,17 @@
     {
       "id": "S18",
       "rule": "R14",
-      "given": "on 1 October 2025 Sales has Dee paid in GBP and Eli paid in EUR, and HR Core does not let the reader read Gil in Engineering",
-      "when": "HR groups the people by team and by legal entity",
-      "then": "Sales is marked mixed with two people and no median, Engineering’s median is Bo’s 120,000 EUR, the summary has a median of 75,000 EUR, an average of 75,400 EUR over three people and 70,000 GBP for one, and each legal entity has its median in its own currency",
-      "covers": [
-        "headcountOn"
-      ]
+      "given": "a team with one person paid in GBP and one in EUR, and a team with two people in EUR",
+      "when": "HR Analytics works out the groups by team without the minimum (its arithmetic)",
+      "then": "the first team is marked mixed with two people and no median, the second has the median of both, and the summary has a median and average per currency",
+      "covers": []
     },
     {
       "id": "S19",
       "rule": "R15",
       "given": "Ada is the only person in Platform",
       "when": "HR runs the pay by team template as of 1 October 2025",
-      "then": "Platform shows Ada’s full-time pay of 75,000 EUR as its median, for one person",
+      "then": "Platform shows no pay figures and is marked as too few; Ada's own row keeps her full-time pay of 75,000 EUR",
       "covers": [
         "runReport"
       ]
@@ -602,7 +601,7 @@
       "rule": "R19",
       "given": "Ada split 60 % 4100 and 40 % 4200 at 0.8 FTE, Bo on 4100, Eli and Fay on 4200, Dee on none",
       "when": "HR asks for the headcount by cost centre share on 15 March 2026, and by cost centre",
-      "then": "4200 2.4 people, 1.82 FTE and 88,800 EUR base pay a year; 4100 1.6, 1.48 and 157,800 EUR; none 1; together the headcount. By cost centre, whole people on the largest share",
+      "then": "4200 2.4 people, 1.82 FTE and 88,800 EUR base pay a year from three people; 4100 1.6 people and 1.48 FTE with its pay held back (two people with pay), none 1 likewise; together the headcount. By cost centre, whole people on the largest share",
       "covers": [
         "headcountOn",
         "runReport"
@@ -657,6 +656,24 @@
       "given": "HR with the pay right, on 1 October 2025",
       "when": "HR asks for the headcount by team and by cost centre share, runs the Headcount and Pay by team templates and the counts and pay gap by gender, and saves a report with and without showPay",
       "then": "no pay and payReadable true without showPay, pay with it; Headcount runs without pay, Pay by team and Gender pay gap with it; a saved report keeps showPay only when it is true"
+    },
+    {
+      "id": "S35",
+      "rule": "R15",
+      "covers": [],
+      "given": "a manager (D03) in a team of six who may read only their own pay, with HR Core's minimum of 3",
+      "when": "they look at the team's pay figures, and again once they may read the pay of two and of three others",
+      "then": "no median or summary with only their own or two others' pay, each marked as too few, their own row keeps their pay; with three others the median shows"
+    },
+    {
+      "id": "S36",
+      "rule": "R15",
+      "covers": [
+        "headcountOn"
+      ],
+      "given": "HR with the pay right, HR Core's minimum of 3, on 1 October 2025: Ada in Platform, Bo in Engineering, Eli and Dee (GBP) in Sales, all at the GmbH but Dee at the Ltd",
+      "when": "HR asks for pay by team and by legal entity and exports the groups",
+      "then": "every team's pay is held back; the summary shows EUR from three people and holds back GBP; the GmbH shows its median of 75,000 EUR, the Ltd none; Dee's own row keeps her pay; the export leaves the held-back cells empty"
     }
   ],
   "answers": {},

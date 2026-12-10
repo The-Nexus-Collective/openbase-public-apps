@@ -39,8 +39,12 @@ weekly hours of that day times 52. Pay for full time divides it by the FTE of
 that day, so part-timers compare with full-timers. A group gets the median of
 its full-time figures when everyone in it is paid in one currency and is
 marked as mixed otherwise; the summary has median, average and count per
-currency, never converted. Small groups are not hidden: whoever gets a pay
-figure may read every entry under it at HR Core anyway. A pay change is a
+currency, never converted. A group's pay figures (median, the summary per currency, a cost centre's
+pay) show only when the group has at least HR Core's minimum group size of
+people whose pay the reader may read, not counting the reader; otherwise
+they stay empty with a note why. With one other person you could subtract
+your own pay, and the median of an odd group is one real person's pay. Each
+person's own row keeps their pay. A pay change is a
 later entry whose amount, interval, currency or salaries a year differ from
 the one before, with the percent (same interval and currency only) and the
 reason; the first entry of an employment is not a change.

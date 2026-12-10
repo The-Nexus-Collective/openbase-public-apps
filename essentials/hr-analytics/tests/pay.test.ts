@@ -1,11 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { bookOf, changes, snapshot, type Dataset, type Employment } from '../shared/analytics'
+import { groupsCsv, type SnapshotResult } from '../src/csv'
+import { textFor } from '../src/i18n'
 import { company, hr, type Company } from './helpers'
 
 type Money = { amount: string; currency: string }
 type GroupPay = { median: Money | null; count: number; mixedCurrencies: boolean } | null
 type Snapshot = {
-  groups: { key: string; label: string | null; headcount: number; pay: GroupPay }[]
+  groups: { key: string; label: string | null; headcount: number; pay: GroupPay; payHidden?: boolean }[]
+  payHidden?: boolean
+  payMinimum?: number | null
   people: { name: string; fte: number | null; pay: Money | null; payFullTime: Money | null }[]
   pay: { currency: string; median: string; average: string; count: number }[]
 }
@@ -59,28 +63,82 @@ describe('pay on one day', () => {
     expect(snapshot(bookOf(data(0.5, null, 'hour')), '2025-01-01').pay).toEqual([])
   })
 
-  it('[S18] gives a group its full-time median when everyone is paid in one currency, marks it mixed otherwise, and sums up per currency', async () => {
-    const byTeam = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', groupBy: 'team', showPay: true })
-    const group = (label: string) => byTeam.groups.find((g) => g.label === label)?.pay
-    // Dee in GBP, Eli in EUR.
-    expect(group('Sales')).toEqual({ median: null, count: 2, mixedCurrencies: true })
-    // Gil is not readable, so Engineering's median is Bo's alone.
-    expect(group('Engineering')).toEqual({ median: eur('120000.00'), count: 1, mixedCurrencies: false })
-    expect(byTeam.pay).toEqual([
-      { currency: 'EUR', median: '75000.00', average: '75400.00', count: 3 },
+  it('[S18] gives a group its full-time median when everyone is paid in one currency, marks it mixed otherwise, and sums up per currency', () => {
+    const job = (ref: string, employee: string, team: string): Employment => ({ ref, employee, legalEntity: null, relationship: null, startDate: '2024-01-01', seniorityDate: null, exitDate: null, exitType: null, exitTypeHidden: false, team, manager: null, location: null, jobTitle: null, costCenter: null, workMode: null })
+    const paid = (employment: string, amount: string, currency: string, interval: string) => ({ employment, validFrom: '2024-01-01', validTo: null, amount: { amount, currency }, interval, paymentsPerYear: null, reason: 'hire' })
+    const data: Dataset = {
+      people: ['a', 'b', 'c', 'd'].map((ref) => ({ ref, name: ref.toUpperCase() })),
+      employments: [job('ea', 'a', 'sales'), job('eb', 'b', 'sales'), job('ec', 'c', 'eng'), job('ed', 'd', 'eng')],
+      org: [],
+      work: ['ea', 'eb', 'ec', 'ed'].map((employment) => ({ employment, validFrom: '2024-01-01', validTo: null, fte: 1, weeklyHours: 40 })),
+      pay: [paid('ea', '60000.00', 'EUR', 'year'), paid('eb', '70000.00', 'GBP', 'year'), paid('ec', '50000.00', 'EUR', 'year'), paid('ed', '90000.00', 'EUR', 'year')],
+      teams: [],
+      locations: [],
+      legalEntities: [],
+    }
+    // Without a guard (HR Analytics' own arithmetic): the server always passes one, see S36.
+    const day = snapshot(bookOf(data), '2025-10-01', {}, 'team')
+    expect(day.groups.find((g) => g.key === 'sales')?.pay).toEqual({ median: null, count: 2, mixedCurrencies: true })
+    expect(day.groups.find((g) => g.key === 'eng')?.pay).toEqual({ median: eur('70000.00'), count: 2, mixedCurrencies: false })
+    expect(day.pay).toEqual([
+      { currency: 'EUR', median: '60000.00', average: '66666.67', count: 3 },
       { currency: 'GBP', median: '70000.00', average: '70000.00', count: 1 },
-    ])
-    const byEntity = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', groupBy: 'legalEntity', showPay: true })
-    expect(byEntity.groups.map((g) => [g.label, g.pay?.median])).toEqual([
-      ['Acme GmbH', eur('75000.00')],
-      ['Acme Ltd', { amount: '70000.00', currency: 'GBP' }],
     ])
   })
 
-  it('[S19] shows the pay of a group of one, since whoever sees it may read that person’s pay anyway', async () => {
+  it('[S36] HR sees a group’s pay figures only from the minimum group size of people with readable pay; the export leaves the others empty', async () => {
+    // HR Core's minimum is 3. On 1 October 2025: Ada (Platform), Bo (Engineering), Eli and Dee (Sales); Gil is not readable.
+    const byTeam = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', groupBy: 'team', showPay: true })
+    expect(byTeam.payMinimum).toBe(3)
+    expect(byTeam.groups.map((g) => [g.label, g.pay, g.payHidden ?? false])).toEqual([
+      ['Sales', null, true],
+      ['Engineering', null, true],
+      ['Platform', null, true],
+    ])
+    // The summary per currency is a group too: EUR from Ada, Bo and Eli; Dee alone in GBP is held back.
+    expect(byTeam.pay).toEqual([{ currency: 'EUR', median: '75000.00', average: '75400.00', count: 3 }])
+    expect(byTeam.payHidden).toBe(true)
+    // Each person's own row keeps their pay.
+    expect(personOf(byTeam, 'Dee Dunn')?.pay).toEqual({ amount: '70000.00', currency: 'GBP' })
+    const byEntity = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', groupBy: 'legalEntity', showPay: true })
+    expect(byEntity.groups.map((g) => [g.label, g.pay?.median ?? null, g.payHidden ?? false])).toEqual([
+      ['Acme GmbH', eur('75000.00'), false],
+      ['Acme Ltd', null, true],
+    ])
+    const csv = groupsCsv(byEntity as unknown as SnapshotResult, 'legalEntity', textFor('en'), 'en-GB').replace(/^\uFEFF/, '').trimEnd().split('\r\n')
+    expect(csv).toEqual(['Legal entity;Headcount;FTE;Median full-time pay;People with pay', 'Acme GmbH;3;2.3;€75,000;3', 'Acme Ltd;1;1;;'])
+  })
+
+  it('[S19] shows no pay figures for a group of one, though each person’s row keeps their pay', async () => {
     const ran = await hr.action<{ kind: string; result: Snapshot }>('runReport', { template: 'payByTeam', date: '2025-10-01' })
     expect(ran.kind).toBe('snapshot')
-    expect(ran.result.groups.find((g) => g.label === 'Platform')?.pay).toEqual({ median: eur('75000.00'), count: 1, mixedCurrencies: false })
+    expect(ran.result.groups.find((g) => g.label === 'Platform')).toMatchObject({ pay: null, payHidden: true })
+    expect(personOf(ran.result, 'Ada Lovelace')?.payFullTime).toEqual(eur('75000.00'))
+  })
+
+  it('[S35] a manager who may read only their own pay sees no team median: they do not count towards the minimum', () => {
+    const job = (ref: string, employee: string): Employment => ({ ref, employee, legalEntity: null, relationship: null, startDate: '2024-01-01', seniorityDate: null, exitDate: null, exitType: null, exitTypeHidden: false, team: 'eng', manager: null, location: null, jobTitle: null, costCenter: null, workMode: null })
+    const people = ['m', 'a', 'b', 'c', 'd', 'e']
+    const data = (paidOthers: number): Dataset => ({
+      people: people.map((ref) => ({ ref, name: ref.toUpperCase(), account: ref === 'm' ? 'acc-m' : null })),
+      employments: people.map((p) => job(`e${p}`, p)),
+      org: [],
+      work: people.map((p) => ({ employment: `e${p}`, validFrom: '2024-01-01', validTo: null, fte: 1, weeklyHours: 40 })),
+      // The manager's own pay, and as many others' as the reader may read.
+      pay: ['m', ...people.slice(1, 1 + paidOthers)].map((p) => ({ employment: `e${p}`, validFrom: '2024-01-01', validTo: null, amount: eur('60000.00'), interval: 'year', paymentsPerYear: null, reason: 'hire' })),
+      teams: [],
+      locations: [],
+      legalEntities: [],
+    })
+    const guard = { minimum: 3, self: new Set(['m']) }
+    const own = snapshot(bookOf(data(0)), '2025-10-01', {}, 'team', guard)
+    expect(own.groups[0]).toMatchObject({ pay: null, payHidden: true })
+    expect(own.pay).toEqual([])
+    expect(own.payHidden).toBe(true)
+    expect(own.people.find((p) => p.employee === 'm')?.pay).toEqual(eur('60000.00'))
+    // Two others plus their own is three, still too few: with one other they would subtract their own.
+    expect(snapshot(bookOf(data(2)), '2025-10-01', {}, 'team', guard).groups[0]).toMatchObject({ pay: null, payHidden: true })
+    expect(snapshot(bookOf(data(3)), '2025-10-01', {}, 'team', guard).groups[0]?.pay).toEqual({ median: eur('60000.00'), count: 4, mixedCurrencies: false })
   })
 })
 
