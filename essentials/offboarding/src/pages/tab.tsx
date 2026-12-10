@@ -38,7 +38,7 @@ export function PersonTab({ object }: { object: SurfaceObject }) {
     <Stack gap="md">
       {startable.map((e) => <Start key={e.ref} employment={e.ref} exitDate={e.exitDate} />)}
       {items.map(({ run, steps, dismissalReady }) => (
-        <Section key={run.id} title={run.exit ? t('leavesOn', { date: date(run.exit) }) : t('offboarding')} actions={<Button variant="ghost" onPress={() => navigate(`/runs/${run.id}`)}>{t('open')}</Button>}>
+        <Section key={run.id} title={run.exit ? t('leavesOn', { date: date(run.exit) }) : t('offboarding')} description={t('tabRunHint')} actions={<Button variant="ghost" onPress={() => navigate(`/runs/${run.id}`)}>{t('open')}</Button>}>
           <Stack gap="sm">
             {run.state === 'open' ? (!dismissalReady && <Banner tone="warning" title={t('dismissalNotReady')} />) : <Banner tone="info" title={t(`run_${run.state}` as Key)} />}
             <Progress value={run.total ? Math.round((run.finished * 100) / run.total) : 100} label={`${run.finished}/${run.total}`} />

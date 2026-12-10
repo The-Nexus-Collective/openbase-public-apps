@@ -9,6 +9,7 @@ import { problemKey, type Key } from '../../shared/strings'
 import { setupChecklist, type ChecklistStep } from '../checklist'
 import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
+import { legalBasis, legalCountry } from '../legal'
 
 type Lang = (typeof LOCALES)[number]
 
@@ -316,11 +317,6 @@ function CountryTemplates({ data, names, created, onCreated, onOpen }: { data: P
     </Section>
   )
 }
-
-/** A legal step's country, from its code (`de.OD29.property` → `DE`); the code itself is never shown. */
-const legalCountry = (code: string) => code.slice(0, 2).toUpperCase()
-/** The legal basis of a legal step in words, e.g. "§ 4 KSchG". */
-const legalBasis = (code: string) => `basis_${code.replace(/[.-]/g, '_')}` as Key
 
 type LegalView = { name: Texts; legal: string; items: Item[] }
 

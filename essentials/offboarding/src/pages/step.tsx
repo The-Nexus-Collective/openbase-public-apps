@@ -6,6 +6,7 @@ import app from '../../openbase.app'
 import type { Item } from '../../engine'
 import type { Key } from '../../shared/strings'
 import { attempt, useAccess, useT } from '../i18n'
+import { legalBasis, legalCountry } from '../legal'
 import { DocumentPanel } from './document'
 import { STATUS_TONE, type StepView } from '../views'
 
@@ -73,7 +74,7 @@ export function StepPage({ params }: { params: Record<string, string> }) {
           {values.jobTitle && <Property label={t('jobTitle')} value={values.jobTitle} />}
           {values.location && <Property label={t('location')} value={values.location} />}
           {values.workEmail && <Property label={t('workEmail')} value={values.workEmail} />}
-          {step.legal && <Property label={t('legalStep')} value={step.legal} />}
+          {step.legal && <Property label={t('legalBasisHeading')} type="badge" value={`${t('legalBadge', { country: legalCountry(step.legal) })} · ${t(legalBasis(step.legal))}`} tones={{ [`${t('legalBadge', { country: legalCountry(step.legal) })} · ${t(legalBasis(step.legal))}`]: 'info' }} />}
         </Properties>
         {step.reason && <Banner tone="info" title={t('skippedBecause')}>{step.reason.startsWith('does-not-apply:') ? t('doesNotApply', { fact: t(`fact_${step.reason.slice('does-not-apply:'.length)}` as Key) }) : step.reason}</Banner>}
         {step.waitingFor.length > 0 && <Banner tone="info">{t('waitsFor')}</Banner>}

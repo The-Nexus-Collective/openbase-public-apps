@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEGAL_STEPS } from '../rules/registry'
+import { LEGAL_STEPS, PACKS } from '../rules/registry'
 import { setupChecklist } from '../src/checklist'
 import { TERMS, termKeys } from '../src/terms'
 import { strings } from '../shared/strings'
@@ -41,6 +41,22 @@ describe('in-app help', () => {
         const key = `basis_${step.code.replace(/[.-]/g, '_')}`
         expect(t(key), `${locale} ${key}`).not.toBe(key)
         expect(t(key)).not.toContain(step.obligation)
+      }
+    }
+  })
+
+  it('every stop check before a dismissal names its legal basis in words in every language, never its code', () => {
+    // Facts nobody knows yield every check a country has.
+    const facts = { byEmployer: true, contractKind: null, worksCouncil: null, severeDisability: null, maternity: null, parentalLeave: null }
+    const checks = Object.values(PACKS).flatMap((pack) => pack.stopChecks({ facts, hearing: null, consents: {}, on: '2026-12-10' }))
+    expect(checks.map((c) => c.code)).toEqual(expect.arrayContaining(['de.OD19.worksCouncil', 'de.OD20.severeDisability', 'pl.OP19.union', 'pl.OP19.parentalLeave']))
+    for (const locale of ['en', 'de', 'pl', 'nb'] as const) {
+      const t = strings.for(locale) as (key: string) => string
+      for (const check of checks) {
+        const basis = `basis_${check.code.replace(/[.-]/g, '_')}`
+        expect(t(basis), `${locale} ${basis}`).not.toBe(basis)
+        expect(t(basis)).not.toContain(check.obligation)
+        expect(t(`check_${check.code.replace(/[.-]/g, '_')}`)).not.toContain(check.obligation)
       }
     }
   })

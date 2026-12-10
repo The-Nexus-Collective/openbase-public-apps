@@ -6,6 +6,7 @@ import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
+import { legalBasis } from '../legal'
 import type { RunDetail, RunView, StepView } from '../views'
 import { STATUS_TONE } from '../views'
 import { DismissalSection } from './dismissal'
@@ -61,7 +62,7 @@ export function RunsPage() {
   )
 }
 
-/** The steps of one run in order, each opening its page. */
+/** The steps of one run in order, each opening its page. A legal step shows its legal basis in words, never its code. */
 export function StepsTable({ steps }: { steps: StepView[] }) {
   const { t, tx, date } = useT()
   const navigate = useNavigate()
@@ -73,7 +74,18 @@ export function StepsTable({ steps }: { steps: StepView[] }) {
         { key: 'status', label: t('status'), width: 'sm', type: 'badge', tones: Object.fromEntries(Object.entries(STATUS_TONE).map(([k, v]) => [t(`status_${k}` as Key), v])) },
         { key: 'people', label: t('responsible'), type: 'people' },
       ]}
-      rows={steps.map((s) => ({ id: s.id, name: `${tx(s.name)}${s.legal ? ` · ${s.legal}` : ''}${s.blocks ? ` · ${t('blocksDismissal')}` : ''}`, due: s.due ? date(s.due) : '', status: t(`status_${s.status}` as Key), people: s.people }))}
+      rows={steps.map((s) => {
+        const name = tx(s.name)
+        // Some step names already carry their basis, e.g. "Told to register as job-seeking (§ 2 SGB III)".
+        const basis = s.legal ? t(legalBasis(s.legal)) : null
+        return {
+          id: s.id,
+          name: [name, basis && !name.includes(basis) ? basis : null, s.blocks ? t('blocksDismissal') : null].filter(Boolean).join(' · '),
+          due: s.due ? date(s.due) : '',
+          status: t(`status_${s.status}` as Key),
+          people: s.people,
+        }
+      })}
       rowPath="/steps/{id}"
       onRowPress={(id) => navigate(`/steps/${id}`)}
     />
@@ -168,7 +180,7 @@ export function TasksPage() {
     <Page title={t('myTasks')} subtitle={t('tasksHint')} icon="check">
       <Stack gap="md">
         {own.map((r) => (
-          <Section key={r.id} title={t('yourOffboarding')}>
+          <Section key={r.id} title={t('yourOffboarding')} description={t('yourOffboardingHint')}>
             <Progress value={r.total ? Math.round((r.finished * 100) / r.total) : 100} label={`${r.finished}/${r.total}`} />
             <Button variant="secondary" onPress={() => navigate(`/runs/${r.id}`)}>{t('open')}</Button>
           </Section>

@@ -6,6 +6,7 @@ import { DELIVERY, HEARING_ANSWERS, HEARING_KINDS } from '../../shared/offboardi
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
+import { legalBasis } from '../legal'
 import type { RunView, StopCheckView } from '../views'
 
 const TONE = { ok: 'success', open: 'warning', unknown: 'danger' } as const
@@ -42,9 +43,10 @@ export function DismissalSection({ run }: { run: RunView }) {
         {res.data?.noticePeriod && <Text>{t(`noticePeriod_${res.data.noticePeriod.unit}` as Key, { count: res.data.noticePeriod.n, date: date(res.data.noticePeriod.end) })}</Text>}
         {checks.map((c) => (
           <Stack key={c.code} gap="xs">
-            <Stack direction="horizontal" gap="sm" align="center">
+            <Stack direction="horizontal" gap="sm" align="center" wrap>
               <Badge tone={TONE[c.state]}>{t(`check_${c.state}` as Key)}</Badge>
-              <Text weight="medium">{`${t(`check_${c.code.replace(/[.-]/g, '_')}` as Key)} · ${c.obligation}`}</Text>
+              <Text weight="medium">{t(`check_${c.code.replace(/[.-]/g, '_')}` as Key)}</Text>
+              <Text tone="muted">{t(legalBasis(c.code))}</Text>
             </Stack>
             {c.needs && <Text tone="muted">{t(`needs_${c.needs}` as Key, { date: c.until ? date(c.until) : '' })}</Text>}
             {c.consent && c.state !== 'unknown' && !sent && (
