@@ -1,6 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { strings } from './shared/strings'
 import { CONTRACTS } from './contract'
+import { CHANNELS, REQUEST_KINDS, REQUEST_STATES } from './shared/requests'
 import { CATEGORY_BASES } from './shared/categories'
 import { BUDGET_BASES, CHANGE_STATES, CYCLE_STATES, INELIGIBLE, ROW_STATES } from './shared/cycles'
 
@@ -309,6 +310,56 @@ const ownBands = defineCollection({
   },
 })
 
+/**
+ * A request for pay information (C14, Art. 7 Directive 2023/970, § 10 EntgTranspG): who asks, when it is due by the
+ * country's pack and, once HR sends it, the answer with the person's own pay level and the comparison figures by sex for
+ * their group. Only results are kept, never anyone else's pay or gender (C4). The person who asked and HR read it.
+ */
+const requests = defineCollection({
+  label: 'Pay information requests',
+  classification: 'personal',
+  writes: 'actions',
+  // The person asking writes only through askPayInfo and withdrawRequest; the answer is HR's (writes: 'actions').
+  access: { read: [...HR, 'field:requester'], write: [...HR, 'field:requester'] },
+  fields: {
+    requester: f.person({ required: true, label: 'Asked by', description: 'The person the request is about; they read it and the answer.' }),
+    employee: f.string({ required: true, maxLength: 300, label: 'Person', description: 'The employee@1 ref.' }),
+    employeeName: f.string({ maxLength: 200, search: true, label: 'Person (name)' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref of the running employment.' }),
+    kind: f.enum(REQUEST_KINDS, { required: true, label: 'Under', description: 'directive: Art. 7 of the Directive; entgtranspg: § 10 EntgTranspG.' }),
+    channel: f.enum(CHANNELS, { required: true, label: 'Through', description: 'self, or a representative, the equality body or the works council with the person’s consent.' }),
+    comparisonJob: f.string({ maxLength: 300, label: 'Comparison job', description: 'The job@1 ref the person named; empty: their own.' }),
+    question: f.text({ maxLength: 2000, label: 'Question' }),
+    receivedOn: f.date({ required: true, label: 'Received on' }),
+    dueOn: f.date({ required: true, label: 'Due on' }),
+    lockLiftedBecause: f.text({ maxLength: 1000, label: 'Why it is answered within two years', description: 'EntgTranspG § 10(2): conditions changed substantially.' }),
+    state: f.enum(REQUEST_STATES, { required: true, label: 'State' }),
+    answer: f.json<Record<string, unknown>>({ label: 'Answer', description: 'Own pay level, the group and the comparison figures by sex, in cents; groups too small are empty.' }),
+    answerText: f.text({ maxLength: 20000, label: 'Answer text', description: 'What HR sends, in the person’s language.' }),
+    draftedBy: f.person({ label: 'Drafted by' }),
+    answeredOn: f.date({ label: 'Answered on' }),
+    answeredBy: f.person({ label: 'Answered by' }),
+  },
+  guarantees: { revision: true },
+})
+
+/** The yearly notice of the right to pay information (Art. 7(3)), per legal entity and year, as proof it was sent. */
+const notices = defineCollection({
+  label: 'Yearly notices',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'members'], write: [...HR] },
+  unique: [['legalEntity', 'year']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+    year: f.number({ required: true, integer: true, min: 2000, max: 2100, label: 'Year' }),
+    sentOn: f.date({ required: true, label: 'Sent on' }),
+    sentBy: f.person({ label: 'Sent by' }),
+    people: f.number({ integer: true, min: 0, label: 'People told' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -324,13 +375,13 @@ export default defineApp({
       default: 'admin',
     },
   },
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, ownBands },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands },
   contracts: {
     defines: CONTRACTS,
     holds: {
       'pay-range@1': { collection: 'bands', fields: { job: 'job', legalEntity: 'legalEntity', location: 'location', min: 'min', max: 'max', validFrom: 'validFrom' }, actions: {} },
     },
-    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'approval@1'],
+    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'approval@1', 'personal-details@1'],
   },
   surfaces: { 'record:employee@1': { title: 'Salary band', titles: strings.byLanguage('surfaceTitle') } },
 })

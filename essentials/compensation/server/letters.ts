@@ -15,12 +15,17 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<':
 
 /** The language a letter is written in: the person's own, else the one of their legal entity's country, else English. */
 async function languageOf(ctx: Ctx, r: Rec<'participants'>): Promise<string> {
-  const person = r.employee ? await quietly(() => formats(ctx).get(r.employee!), null) : null
+  return personLanguage(ctx, r.employee ?? null, r.legalEntity ?? null)
+}
+
+/** A person's language for what Compensation writes to them: their own, else their legal entity's country's, else English. */
+export async function personLanguage(ctx: Ctx, employee: string | null, legalEntity: string | null): Promise<string> {
+  const person = employee ? await quietly(() => formats(ctx).get(employee), null) : null
   const account = text(person?.account)
   const own = account ? await quietly(() => ctx.people.get(account), null) : null
   const chosen = own?.language ?? own?.locale
   if (chosen && strings.languages.includes(chosen)) return chosen
-  const entity = r.legalEntity ? await quietly(() => formats(ctx).get(r.legalEntity!), null) : null
+  const entity = legalEntity ? await quietly(() => formats(ctx).get(legalEntity), null) : null
   const byCountry: Record<string, string> = { DE: 'de', AT: 'de', PL: 'pl', NO: 'nb' }
   return byCountry[text(entity?.country) ?? ''] ?? strings.source
 }

@@ -129,6 +129,34 @@
       "checked": "primary",
       "url": "https://eur-lex.europa.eu/eli/dir/2023/970/oj",
       "note": "Directive, not national law"
+    },
+    {
+      "key": "eu.pay.request.statistic",
+      "value": [
+        "mean"
+      ],
+      "unit": "list",
+      "validFrom": "2026-06-07",
+      "validUntil": null,
+      "source": "Art. 7(1) Directive 2023/970: the average pay levels, broken down by sex, for the category of workers",
+      "country": "EU",
+      "basis": "directive",
+      "checked": "primary",
+      "url": "https://eur-lex.europa.eu/eli/dir/2023/970/oj",
+      "note": "Directive, not national law"
+    },
+    {
+      "key": "eu.pay.request.minGroup",
+      "value": 5,
+      "unit": "count",
+      "validFrom": "2026-06-07",
+      "validUntil": null,
+      "source": "Our default: HR Core's small-group rule; Art. 12(3) Directive 2023/970 lets member states limit access where one worker's pay could be read",
+      "country": "EU",
+      "basis": "default",
+      "checked": "not-verified",
+      "url": "https://eur-lex.europa.eu/eli/dir/2023/970/oj",
+      "note": "Not law: our default until a member state sets its own"
     }
   ]
 }

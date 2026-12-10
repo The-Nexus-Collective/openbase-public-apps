@@ -18,7 +18,10 @@ beforeEach(async () => {
 describe('country packs and duties', () => {
   it('[S21] each legal entity gets the duties of its country packs and headcount, with the source and whether it is law or only the Directive', async () => {
     for (const pack of Object.values(PACKS)) expect(problemsOf(pack)).toEqual([])
-    for (const row of PACKS.EU!.values) expect(row).toMatchObject({ basis: 'directive', note: expect.stringContaining('Directive, not national law') })
+    for (const row of PACKS.EU!.values) {
+      if (row.basis === 'default') expect(row.note).toContain('Not law')
+      else expect(row).toMatchObject({ basis: 'directive', note: expect.stringContaining('Directive, not national law') })
+    }
 
     const de = duties('DE', 240, '2026-12-10')
     expect(de.requestDe).toMatchObject({ applies: 'yes', basis: 'law', params: { threshold: 200, months: 3, minOtherSex: 6 }, source: expect.stringContaining('EntgTranspG') })

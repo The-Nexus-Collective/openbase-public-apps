@@ -1,0 +1,60 @@
+/**
+ * Pay information requests (C14): when the answer is due, and the comparison figures by sex for a group of
+ * comparable people, computed in memory from pay HR reads; only the results are kept (C4). Not legal advice.
+ */
+
+export const REQUEST_KINDS = ['directive', 'entgtranspg'] as const
+export type RequestKind = (typeof REQUEST_KINDS)[number]
+
+export const REQUEST_STATES = ['open', 'drafted', 'answered', 'withdrawn'] as const
+export type RequestState = (typeof REQUEST_STATES)[number]
+
+export const CHANNELS = ['self', 'representative', 'equalityBody', 'worksCouncil'] as const
+
+export type Sex = 'female' | 'male' | 'diverse' | 'not-stated'
+
+/** The day `months` calendar months after `day`; the end of a shorter month when the day does not exist there. */
+export function addMonths(day: string, months: number): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number]
+  const total = y * 12 + (m - 1) + months
+  const year = Math.floor(total / 12)
+  const month = (total % 12) + 1
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return `${year}-${String(month).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`
+}
+
+/** Whether an earlier answered request under the EntgTranspG still locks a new one (§ 10(2): two years). */
+export function lockedUntil(lastAnswered: string | null, years: number): string | null {
+  return lastAnswered ? addMonths(lastAnswered, years * 12) : null
+}
+
+export type Member = { sex: Sex | null; yearly: number; hourly: number | null }
+export type Figure = { count: number; yearly: number | null; hourly: number | null } | null
+
+const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
+const median = (xs: number[]) => {
+  if (!xs.length) return null
+  const s = [...xs].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid]! : Math.round((s[mid - 1]! + s[mid]!) / 2)
+}
+
+/**
+ * The figure of one sex in a group: the mean (Directive, Art. 7(1)) or the median (EntgTranspG § 11(3)) of yearly pay
+ * at full time and of hourly pay, in cents; null when fewer than `min` people of that sex are in the group, so no one's
+ * pay can be read from it.
+ */
+export function figureOf(members: readonly Member[], sex: 'female' | 'male', statistic: 'mean' | 'median', min: number): Figure {
+  const of = members.filter((m) => m.sex === sex)
+  if (of.length < Math.max(1, min)) return null
+  const f = statistic === 'median' ? median : mean
+  const hourly = of.flatMap((m) => (m.hourly === null ? [] : [m.hourly]))
+  return { count: of.length, yearly: f(of.map((m) => m.yearly)), hourly: hourly.length === of.length ? f(hourly) : null }
+}
+
+/** Which sexes an answer compares with: under the EntgTranspG the other sex of the person asking, else both. */
+export function comparedSexes(kind: RequestKind, asking: Sex | null): ('female' | 'male')[] {
+  if (kind === 'entgtranspg' && asking === 'female') return ['male']
+  if (kind === 'entgtranspg' && asking === 'male') return ['female']
+  return ['female', 'male']
+}

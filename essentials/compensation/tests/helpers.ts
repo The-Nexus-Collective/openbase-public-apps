@@ -30,7 +30,7 @@ export async function hrCore(staff: Person[] = []) {
   })
   const entities = await fakeHolder('legal-entity@1', {
     records: [
-      { name: 'Acme GmbH', country: 'DE', currency: 'EUR', timeZone: 'Europe/Berlin', isDefault: true },
+      { name: 'Acme GmbH', country: 'DE', currency: 'EUR', timeZone: 'Europe/Berlin', isDefault: true, fullTimeHours: 40 },
       { name: 'Acme Sp. z o.o.', country: 'PL', currency: 'PLN', timeZone: 'Europe/Warsaw', isDefault: false },
     ],
   })

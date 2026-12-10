@@ -1007,6 +1007,192 @@
         "revision": true
       }
     },
+    "requests": {
+      "label": "Pay information requests",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:requester"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:requester"
+        ]
+      },
+      "fields": {
+        "requester": {
+          "type": "person",
+          "required": true,
+          "label": "Asked by",
+          "description": "The person the request is about; they read it and the answer."
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Person",
+          "description": "The employee@1 ref."
+        },
+        "employeeName": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Person (name)"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref of the running employment."
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "directive",
+            "entgtranspg"
+          ],
+          "required": true,
+          "label": "Under",
+          "description": "directive: Art. 7 of the Directive; entgtranspg: § 10 EntgTranspG."
+        },
+        "channel": {
+          "type": "enum",
+          "values": [
+            "self",
+            "representative",
+            "equalityBody",
+            "worksCouncil"
+          ],
+          "required": true,
+          "label": "Through",
+          "description": "self, or a representative, the equality body or the works council with the person’s consent."
+        },
+        "comparisonJob": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Comparison job",
+          "description": "The job@1 ref the person named; empty: their own."
+        },
+        "question": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Question"
+        },
+        "receivedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Received on"
+        },
+        "dueOn": {
+          "type": "date",
+          "required": true,
+          "label": "Due on"
+        },
+        "lockLiftedBecause": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Why it is answered within two years",
+          "description": "EntgTranspG § 10(2): conditions changed substantially."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "drafted",
+            "answered",
+            "withdrawn"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "answer": {
+          "type": "json",
+          "label": "Answer",
+          "description": "Own pay level, the group and the comparison figures by sex, in cents; groups too small are empty."
+        },
+        "answerText": {
+          "type": "text",
+          "maxLength": 20000,
+          "label": "Answer text",
+          "description": "What HR sends, in the person’s language."
+        },
+        "draftedBy": {
+          "type": "person",
+          "label": "Drafted by"
+        },
+        "answeredOn": {
+          "type": "date",
+          "label": "Answered on"
+        },
+        "answeredBy": {
+          "type": "person",
+          "label": "Answered by"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "notices": {
+      "label": "Yearly notices",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "members"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "legalEntity",
+          "year"
+        ]
+      ],
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "year": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 2000,
+          "max": 2100,
+          "label": "Year"
+        },
+        "sentOn": {
+          "type": "date",
+          "required": true,
+          "label": "Sent on"
+        },
+        "sentBy": {
+          "type": "person",
+          "label": "Sent by"
+        },
+        "people": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "People told"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
     "ownBands": {
       "label": "Own salary bands",
       "classification": "personal",
@@ -1241,6 +1427,30 @@
     "saveRangeApps": {
       "effect": "write",
       "description": "The apps of the workspace that read pay-range@1 as themselves, at most 20; every band carries them. HR (compensation)."
+    },
+    "askPayInfo": {
+      "effect": "write",
+      "description": "A request for pay information by the person, or recorded by HR for a representative, the equality body or the works council with the person's consent; due by the shortest period of the country pack; in Germany locked for two years after an answered one unless HR gives a reason."
+    },
+    "requestList": {
+      "effect": "read",
+      "description": "The caller's own requests with answers; for HR every request with its due day, whether it is late, and the yearly notices."
+    },
+    "draftAnswer": {
+      "effect": "write",
+      "description": "Drafts the answer as the HR person: own pay level, the group compared and the figures by sex, reading gender from HR Core and keeping only figures. HR (compensation)."
+    },
+    "sendAnswer": {
+      "effect": "write",
+      "description": "Sends the checked answer to the person, who is told; the day is kept. HR (compensation)."
+    },
+    "withdrawRequest": {
+      "effect": "write",
+      "description": "The person who asked withdraws an unanswered request."
+    },
+    "sendNotice": {
+      "effect": "write",
+      "description": "Tells everyone of a legal entity once a year of their right to pay information and keeps the day and how many. HR (compensation)."
     }
   },
   "contracts": {
@@ -1280,6 +1490,9 @@
       },
       "approval@1": {
         "for": "the sign-off of a cycle where it needs one (C6) and every pay change outside a cycle (C8); approved completes or approves, rejected closes again or rejects"
+      },
+      "personal-details@1": {
+        "for": "gender, read as the HR person drafting an answer to a pay information request, for the figures by sex; never stored (C4)"
       }
     },
     "holds": {
@@ -1493,6 +1706,35 @@
         "transparencyData",
         "bands.shown",
         "bands.access"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Everyone with a running employment and an account asks for pay information about themselves (C14); HR records a request a representative, the equality body or the works council passes on with the person's consent. The due day is the receipt plus the shortest answer period of the country packs that may apply (the Directive's two months, Germany's three). Under the EntgTranspG a new request within two years of an answered one needs a reason HR gives. The person reads only their own requests and withdraws an unanswered one; HR reads all and sees which are late.",
+      "enforcedBy": [
+        "askPayInfo",
+        "requestList",
+        "withdrawRequest",
+        "requests.access"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "HR drafts the answer as themselves (C4): the person's pay a year at full time and per hour, the group compared (the job's confirmed pay category, else its grade, else the job; a job the person named instead of their own), and for each sex compared the mean (Directive) or, under the EntgTranspG with more than 200 people, the median of the other sex, from people of the same legal entity and currency. Gender is read from HR Core's personal details and kept nowhere; a sex with fewer people than the pack's minimum (Germany 6, else our default 5) gets no figure. The text is in the person's language with the published criteria and the use restriction (Art. 7(6)). HR checks and sends it; the person is told; the day is kept.",
+      "enforcedBy": [
+        "draftAnswer",
+        "sendAnswer",
+        "requests.answer",
+        "requests.answerText"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "Once a year HR tells everyone with a running employment in a legal entity of their right to pay information and how to use it (Art. 7(3)); the day, the year and how many were told are kept per legal entity as proof; sending again in the same year updates that record.",
+      "enforcedBy": [
+        "sendNotice",
+        "notices.sentOn",
+        "notices.people"
       ]
     },
     {
@@ -1802,6 +2044,63 @@
       "given": "Erik at Acme GmbH, bands in Germany and Poland",
       "when": "HR turns all ranges on for Acme GmbH, adds a band, turns it off",
       "then": "Erik reads the German bands, also the new one, not the Polish; off again none"
+    },
+    {
+      "id": "S25",
+      "rule": "R23",
+      "covers": [
+        "draftAnswer"
+      ],
+      "given": "a group of three women, two men, one diverse and one without gender",
+      "when": "the figures and due days are counted",
+      "then": "two months after 10 December 2026 is 10 February 2027, three after 30 November is 28 February; the mean of women is 300, their median 200, the men's median 400 and none at a minimum of six; under the EntgTranspG a woman compares with men, a diverse person with both"
+    },
+    {
+      "id": "S26",
+      "rule": "R22",
+      "covers": [
+        "askPayInfo",
+        "requestList",
+        "withdrawRequest"
+      ],
+      "expect": "refused",
+      "given": "Erik at Acme GmbH (DE)",
+      "when": "Erik asks, asks for someone else and with an unknown job; a member without a person in HR Core asks; Erik and a member list and withdraw",
+      "then": "Erik's request is under the EntgTranspG and due in two months; the others are refused; only Erik and HR see it; the member cannot withdraw it, Erik can, once"
+    },
+    {
+      "id": "S27",
+      "rule": "R23",
+      "covers": [
+        "draftAnswer",
+        "sendAnswer"
+      ],
+      "expect": "allowed",
+      "given": "Erik, five women and three men in the same job at Acme GmbH, nine people",
+      "when": "HR sends before drafting, a member drafts, HR drafts and sends the checked text",
+      "then": "Directive with the mean: Erik 60,000 EUR, women 60,000 EUR from five, men left out under five; no name kept; the Polish text says so; Erik reads the answer; drafting again is refused"
+    },
+    {
+      "id": "S28",
+      "rule": "R24",
+      "covers": [
+        "sendNotice"
+      ],
+      "expect": "allowed",
+      "given": "Erik with an account and Ola without at Acme GmbH",
+      "when": "HR sends the notice twice, a member sends it, HR names an unknown legal entity",
+      "then": "one person told, the same record the second time; the member and the unknown legal entity are refused"
+    },
+    {
+      "id": "S29",
+      "rule": "R22",
+      "covers": [
+        "requestList"
+      ],
+      "expect": "allowed",
+      "given": "Erik's answered request",
+      "when": "Erik lists his requests",
+      "then": "he reads his request with HR's answer as sent"
     },
     {
       "id": "S30",

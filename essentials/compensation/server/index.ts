@@ -7,6 +7,7 @@ import { askChangeApproval, changeCandidates, changeList, requestChange, withdra
 import { fileLetters, letterMade, makeLetters } from './letters'
 import { personPositions, positions } from './positions'
 import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOnBandSaved, ownBandsOnEmployment, ownBandsOnEnd, ownBandsOnErased, ownBandsOnLeft, ownBandsOnNewSetting, ownBandsOnReduced, ownBandsOnSetting, ownBandsOnStart } from './ownbands'
+import { askPayInfo, draftAnswer, requestList, sendAnswer, sendNotice, withdrawRequest } from './requests'
 import { savePolicy, saveRangeApps, transparencyData } from './transparency'
 import { finishSetup, myAccess, setupState } from './setup'
 
@@ -45,6 +46,12 @@ export default createWorker(app, {
     transparencyData,
     savePolicy,
     saveRangeApps,
+    askPayInfo,
+    requestList,
+    draftAnswer,
+    sendAnswer,
+    withdrawRequest,
+    sendNotice,
     fileLetters,
     closeCycle,
     completeCycle,

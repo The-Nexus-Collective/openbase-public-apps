@@ -1,0 +1,222 @@
+import { useEffect, useState } from 'react'
+import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Dialog, EmptyState, Form, Section, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import type { Key } from '../../shared/strings'
+import { Help } from '../help'
+import { attempt, useT } from '../i18n'
+
+type Request = {
+  id: string
+  employeeName: string | null
+  kind: 'directive' | 'entgtranspg'
+  channel: string
+  question: string | null
+  receivedOn: string
+  dueOn: string
+  state: 'open' | 'drafted' | 'answered' | 'withdrawn'
+  answerText: string | null
+  answeredOn: string | null
+  late: boolean
+  requester: string
+}
+type Notice = { id: string; legalEntity: string; year: number; sentOn: string; people: number }
+type Requests = { hr: boolean; today: string; requests: Request[]; notices: Notice[]; entities: { ref: string; name: string; country: string | null }[] }
+
+const STATE_TONES = { open: 'info', drafted: 'warning', answered: 'success', withdrawn: 'neutral', late: 'danger' } as const
+
+/**
+ * Pay information requests (C14) on the Pay transparency page: everyone asks and reads their answers; HR sees every
+ * request with its due day, drafts the answer, checks and sends it, and sends the yearly notice (Art. 7(3)).
+ */
+export function RequestSections() {
+  const { t } = useT()
+  const me = useMe(app).user?.id ?? null
+  const data = useReadAction<Requests>(app, 'requestList', {}, { collections: ['requests', 'notices'] })
+  const [asking, setAsking] = useState(false)
+  const [open, setOpen] = useState<Request | null>(null)
+  const [notice, setNotice] = useState<{ ref: string; name: string } | null>(null)
+  const d = data.data
+  if (!d) return null
+  const stateOf = (r: Request) => t(r.late ? 'requestLate' : (`requestState_${r.state}` as Key))
+  const tones = Object.fromEntries(Object.entries(STATE_TONES).map(([k, tone]) => [t(k === 'late' ? 'requestLate' : (`requestState_${k}` as Key)), tone]))
+  const mine = d.requests.filter((r) => r.requester === me)
+  const year = Number(d.today.slice(0, 4))
+  return (
+    <>
+      <Section
+        title={t('myRequestsTitle')}
+        description={t('myRequestsHint')}
+        actions={
+          <Stack direction="horizontal" gap="sm" align="center">
+            <Help terms={['payInfo']} />
+            <Button icon="add" onPress={() => setAsking(true)}>{t('askPayInfo')}</Button>
+          </Stack>
+        }
+      >
+        {mine.length ? (
+          <Table
+            columns={[
+              { key: 'received', label: t('receivedOn'), type: 'date' },
+              { key: 'due', label: t('dueOn'), type: 'date' },
+              { key: 'state', label: t('state'), type: 'badge', tones },
+            ]}
+            rows={mine.map((r) => ({ id: r.id, received: r.receivedOn, due: r.dueOn, state: stateOf(r) }))}
+            onRowPress={(id) => setOpen(mine.find((r) => r.id === id) ?? null)}
+          />
+        ) : (
+          <EmptyState icon="message-circle" title={t('noMyRequestsTitle')} description={t('noMyRequestsHint')} />
+        )}
+      </Section>
+      {d.hr ? (
+        <Section title={t('requestsTitle')} description={t('requestsHint')}>
+          {d.requests.some((r) => r.late) ? <Banner tone="danger" title={t('lateTitle', { n: d.requests.filter((r) => r.late).length })}>{t('lateHint')}</Banner> : null}
+          {d.requests.length ? (
+            <Table
+              columns={[
+                { key: 'person', label: t('person') },
+                { key: 'under', label: t('requestUnder'), type: 'subtitle' },
+                { key: 'received', label: t('receivedOn'), type: 'date' },
+                { key: 'due', label: t('dueOn'), type: 'date' },
+                { key: 'state', label: t('state'), type: 'badge', tones },
+              ]}
+              rows={d.requests.map((r) => ({ id: r.id, person: r.employeeName ?? '', under: t(`requestKind_${r.kind}` as Key), received: r.receivedOn, due: r.dueOn, state: stateOf(r) }))}
+              onRowPress={(id) => setOpen(d.requests.find((r) => r.id === id) ?? null)}
+            />
+          ) : (
+            <EmptyState icon="inbox" title={t('noRequestsTitle')} description={t('noRequestsHint')} />
+          )}
+        </Section>
+      ) : null}
+      {d.hr ? (
+        <Section title={t('noticeTitle')} description={t('noticeHint')}>
+          <Table
+            columns={[
+              { key: 'entity', label: t('legalEntity') },
+              { key: 'sent', label: t('noticeSentThisYear', { year }), type: 'date' },
+              { key: 'people', label: t('noticePeople'), type: 'number', width: 'sm' },
+            ]}
+            rows={d.entities.map((e) => {
+              const n = d.notices.find((x) => x.legalEntity === e.ref && x.year === year)
+              return { id: e.ref, entity: e.name, sent: n?.sentOn ?? '', people: n ? String(n.people) : '' }
+            })}
+            onRowPress={(id) => setNotice(d.entities.find((e) => e.ref === id) ?? null)}
+          />
+        </Section>
+      ) : null}
+      <AskDialog open={asking} onClose={() => setAsking(false)} />
+      <RequestDialog request={open} hr={d.hr && open?.requester !== me} onClose={() => setOpen(null)} />
+      <NoticeDialog entity={notice} onClose={() => setNotice(null)} />
+    </>
+  )
+}
+
+function AskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useT()
+  const ask = useAction(app, 'askPayInfo')
+  const [question, setQuestion] = useState('')
+  async function submit() {
+    if (await attempt(t, () => ask.run({ question: question.trim() || null }))) {
+      setQuestion('')
+      onClose()
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      size="md"
+      title={t('askPayInfo')}
+      description={t('askHint')}
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm" justify="end">
+          <Button variant="secondary" onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" loading={ask.loading} onPress={() => void submit()}>{t('sendRequest')}</Button>
+        </Stack>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <TextField label={t('questionOptional')} multiline value={question} onChange={setQuestion} placeholder={t('questionExample')} />
+      </Form>
+    </Dialog>
+  )
+}
+
+function RequestDialog({ request, hr, onClose }: { request: Request | null; hr: boolean; onClose: () => void }) {
+  const { t, date } = useT()
+  const draft = useAction(app, 'draftAnswer')
+  const send = useAction(app, 'sendAnswer')
+  const withdraw = useAction(app, 'withdrawRequest')
+  const [text, setText] = useState('')
+  const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    setText(request?.answerText ?? '')
+    setEditing(false)
+    // Filled when another request is opened or its draft arrives.
+  }, [request?.id ?? null, request?.answerText ?? null])
+  if (!request) return null
+  const r = request
+  const closed = r.state === 'answered' || r.state === 'withdrawn'
+  const actions = hr ? (
+    <Stack direction="horizontal" gap="sm" justify="end">
+      <Button variant="secondary" onPress={onClose}>{t('close')}</Button>
+      {closed ? null : <Button variant="secondary" loading={draft.loading} onPress={() => void attempt(t, () => draft.run({ request: r.id })).then((ok) => ok && onClose())}>{t(r.state === 'drafted' ? 'draftAgain' : 'draftAnswer')}</Button>}
+      {r.state === 'drafted' ? <Button variant="primary" loading={send.loading} disabled={!text.trim()} onPress={() => void attempt(t, () => send.run({ request: r.id, answerText: text })).then((ok) => ok && onClose())}>{t('sendAnswer')}</Button> : null}
+    </Stack>
+  ) : (
+    <Stack direction="horizontal" gap="sm" justify="end">
+      {closed ? null : <Button variant="danger" loading={withdraw.loading} onPress={() => void attempt(t, () => withdraw.run({ request: r.id })).then((ok) => ok && onClose())}>{t('withdraw')}</Button>}
+      <Button variant="primary" onPress={onClose}>{t('close')}</Button>
+    </Stack>
+  )
+  return (
+    <Dialog open size="lg" title={hr ? t('requestOf', { name: r.employeeName ?? '' }) : t('myRequest')} description={t('requestDates', { received: date(r.receivedOn), due: date(r.dueOn) })} onClose={onClose} actions={actions}>
+      <Stack gap="md">
+        <Text tone="muted">{t(`requestKind_${r.kind}` as Key)} · {t(`channel_${r.channel}` as Key)}</Text>
+        {r.question ? <Text>{r.question}</Text> : null}
+        {hr && r.state === 'drafted' && editing ? (
+          <TextField label={t('answer')} description={t('answerCheckHint')} multiline value={text} onChange={setText} />
+        ) : (hr && r.state === 'drafted') || (r.answerText && (r.state === 'answered' || hr)) ? (
+          <Stack gap="sm">
+            {r.answeredOn ? <Text tone="muted" size="sm">{t('answeredOn', { date: date(r.answeredOn) })}</Text> : null}
+            {hr && r.state === 'drafted' ? <Text tone="muted" size="sm">{t('answerCheckHint')}</Text> : null}
+            {/* The text field shows a few lines only, so the answer is read as paragraphs and edited on demand. */}
+            {(hr && r.state === 'drafted' ? text : (r.answerText ?? '')).split(/\n\n+/).map((para, i) => (
+              <Text key={i}>{para}</Text>
+            ))}
+            {hr && r.state === 'drafted' ? (
+              <Stack direction="horizontal">
+                <Button variant="secondary" icon="edit" onPress={() => setEditing(true)}>{t('editAnswer')}</Button>
+              </Stack>
+            ) : null}
+          </Stack>
+        ) : (
+          <Text tone="muted">{t(hr ? 'notDraftedYet' : 'waitingForAnswer')}</Text>
+        )}
+      </Stack>
+    </Dialog>
+  )
+}
+
+function NoticeDialog({ entity, onClose }: { entity: { ref: string; name: string } | null; onClose: () => void }) {
+  const { t } = useT()
+  const send = useAction(app, 'sendNotice')
+  if (!entity) return null
+  return (
+    <Dialog
+      open
+      size="sm"
+      title={t('noticeSendTitle', { name: entity.name })}
+      description={t('noticeSendHint')}
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm" justify="end">
+          <Button variant="secondary" onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" loading={send.loading} onPress={() => void attempt(t, () => send.run({ legalEntity: entity.ref })).then((ok) => ok && onClose())}>{t('noticeSend')}</Button>
+        </Stack>
+      }
+    >
+      <Text>{t('notifyNotice')}</Text>
+    </Dialog>
+  )
+}

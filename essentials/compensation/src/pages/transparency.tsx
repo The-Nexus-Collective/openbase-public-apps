@@ -8,6 +8,7 @@ import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 import { STANDING_TONES } from '../views'
+import { RequestSections } from './requests'
 import { standingKey } from './positions'
 
 type Policy = { id: string; legalEntity: string; legalEntityName: string | null; criteria: string; published: boolean; publishedOn: string | null; showOwnBand: boolean; showRanges: boolean }
@@ -71,6 +72,7 @@ export function TransparencyPage() {
             />
           </Section>
         ))}
+        <RequestSections />
         {d.hr ? (
           <Section title={t('criteriaManageTitle')} description={t('criteriaManageHint')}>
             <Table
