@@ -341,4 +341,17 @@ describe('meet', () => {
     await a.triggers.settle()
     await a.action('saveCaptureSettings', { soundDays: 30 })
   })
+
+  it('transitions a room between live and idle when a call starts and ends', async () => {
+    const a = admin()
+    const r = await newRoom('Lifecycle')
+    expect((await a.collection('rooms').get(r.id))?.phase).toBe('new')
+    const session = crypto.randomUUID()
+    expect(await a.meetings.raise('rooms', r.id, 'started', { session })).toEqual({ queued: 1 })
+    await a.triggers.settle()
+    expect((await a.collection('rooms').get(r.id))?.phase).toBe('live')
+    expect(await a.meetings.raise('rooms', r.id, 'ended', { session })).toEqual({ queued: 1 })
+    await a.triggers.settle()
+    expect((await a.collection('rooms').get(r.id))?.phase).toBe('idle')
+  })
 })
