@@ -34,6 +34,8 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
     private var askedNewer = false
     private var unseen = 0
     private var visible = false
+    private var scrollingToBottom = false
+    private var growing: NSKeyValueObservation?
     private var benchmark: (link: CADisplayLink, meter: HitchMeter, start: CFTimeInterval, done: (String) -> Void)?
 
     init(model: AppModel, thread: Bool) {
@@ -65,6 +67,12 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         // they are measured, and UIKit ends the app when that keeps the list resizing.
         collection.selfSizingInvalidation = .enabled
         view.addSubview(collection)
+        // A row is measured only once it comes into view, so the scroll to a message just added
+        // below lands on its estimated height and its last lines stayed under the composer.
+        growing = collection.observe(\.contentSize, options: [.old, .new]) { [weak self] _, change in
+            guard change.oldValue?.height != change.newValue?.height else { return }
+            MainActor.assumeIsolated { self?.followNewest() }
+        }
 
         composer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(composer)
@@ -142,8 +150,8 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
             positioned = true
             scrollToBottom(animated: false)
             applyScrollTarget()
-        } else if stick && !collection.isTracking && !collection.isDecelerating && benchmark == nil {
-            scrollToBottom(animated: false)
+        } else {
+            followNewest()
         }
     }
 
@@ -261,7 +269,16 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         guard count > 0 else { return }
         collection.layoutIfNeeded()
         let y = max(-collection.contentInset.top, collection.contentSize.height + collection.contentInset.bottom - collection.bounds.height)
+        guard collection.contentOffset.y != y else { return }
+        scrollingToBottom = animated
         collection.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
+    }
+
+    /// Back onto the newest message after the list or the space for it changed size, unless the
+    /// person is moving it. A scroll already on its way keeps going, to the new end.
+    private func followNewest() {
+        guard positioned, stick, !collection.isTracking, !collection.isDecelerating, benchmark == nil else { return }
+        scrollToBottom(animated: scrollingToBottom)
     }
 
     private func visibleAnchor() -> (Item, CGFloat)? {
@@ -339,6 +356,10 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
     }
 
     // MARK: UIScrollViewDelegate
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        scrollingToBottom = false
+    }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard let conv, positioned else { return }
