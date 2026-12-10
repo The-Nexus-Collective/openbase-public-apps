@@ -1001,6 +1001,11 @@
       "label": "Pay criteria",
       "classification": "internal",
       "writes": "actions",
+      "removed": [
+        "tariff",
+        "worksCouncil",
+        "councilMembers"
+      ],
       "access": {
         "read": [
           "role:hr",
@@ -1051,26 +1056,6 @@
           "type": "boolean",
           "label": "People see all ranges",
           "description": "Off by default (C12): on, every member reads the bands of this legal entity."
-        },
-        "tariff": {
-          "type": "enum",
-          "values": [
-            "none",
-            "bound",
-            "applying"
-          ],
-          "label": "Collective agreement",
-          "description": "none; bound by one; or applying one without being bound (§ 5(4) EntgTranspG): decides who answers pay information requests in Germany."
-        },
-        "worksCouncil": {
-          "type": "boolean",
-          "label": "Works council",
-          "description": "The legal entity has a works council."
-        },
-        "councilMembers": {
-          "type": "people",
-          "label": "Works council members",
-          "description": "Who receives requests routed through the works council and the pay list (§§ 13, 14 EntgTranspG)."
         },
         "publishedOn": {
           "type": "date",
@@ -1779,49 +1764,6 @@
           "label": "Made on"
         }
       }
-    },
-    "establishments": {
-      "label": "Establishments",
-      "classification": "internal",
-      "writes": "actions",
-      "access": {
-        "read": [
-          "role:hr",
-          "app"
-        ],
-        "write": [
-          "role:hr",
-          "app"
-        ]
-      },
-      "unique": [
-        [
-          "legalEntity",
-          "name"
-        ]
-      ],
-      "fields": {
-        "legalEntity": {
-          "type": "string",
-          "required": true,
-          "maxLength": 300,
-          "label": "Legal entity"
-        },
-        "name": {
-          "type": "string",
-          "required": true,
-          "maxLength": 120,
-          "label": "Name"
-        },
-        "locations": {
-          "type": "json",
-          "label": "Locations",
-          "description": "location@1 refs of the legal entity."
-        }
-      },
-      "guarantees": {
-        "revision": true
-      }
     }
   },
   "roles": {
@@ -2055,14 +1997,6 @@
     "deleteContribution": {
       "effect": "write",
       "description": "Removes one employer contribution. HR (compensation)."
-    },
-    "saveEstablishment": {
-      "effect": "write",
-      "description": "An establishment of a legal entity: a name and HR Core locations, each in one establishment only. HR (compensation)."
-    },
-    "deleteEstablishment": {
-      "effect": "write",
-      "description": "Removes an establishment; its locations count with the rest again. HR (compensation)."
     }
   },
   "contracts": {
@@ -2408,13 +2342,10 @@
     },
     {
       "id": "R30",
-      "text": "HR groups a legal entity's HR Core locations into establishments (§ 12(1) EntgTranspG), each location in one only; locations in none and people without a location count as one more, and a legal entity without groups is one. The German information right applies where the largest establishment has more than 200 people. HR records per legal entity whether it is bound by or applies a collective agreement and has a works council, with its members in the workspace: bound or applying with a works council, requests go through the works council (§ 14), and with a works council its committee may inspect the pay list (§ 13). Not legal advice.",
+      "text": "For the German information right people count per establishment (§ 12(1) EntgTranspG): Compensation reads the establishments, the collective agreement binding and whether a works council is in office from HR Core (establishment@1, location@1.establishment, legal-entity@1), where HR keeps them once for every app; locations in no establishment and people without a location count as one more, and a legal entity without establishments is one. The right applies where the largest establishment has more than 200 people; bound by or applying a collective agreement with a works council, requests go through the works council (§ 14), and with a works council its committee may inspect the pay list (§ 13). Not legal advice.",
       "enforcedBy": [
-        "saveEstablishment",
-        "deleteEstablishment",
-        "savePolicy",
         "transparencyData",
-        "policies.tariff"
+        "draftAnswer"
       ]
     }
   ],
@@ -3045,14 +2976,11 @@
       "id": "S54",
       "rule": "R30",
       "covers": [
-        "saveEstablishment",
-        "deleteEstablishment",
-        "savePolicy"
+        "transparencyData"
       ],
-      "expect": "refused",
-      "given": "Ada in Berlin, Ben without a location at Acme GmbH",
-      "when": "HR makes the establishment Werk Berlin, puts Berlin in a second one, a Polish one with Berlin, one without a name; a member makes or deletes one; HR sets bound with a works council and deletes it",
-      "then": "Werk Berlin has one person, the rest one; the four others are refused; deleted, the legal entity counts two as one"
+      "given": "in HR Core, Acme GmbH bound by a collective agreement with a works council, and the establishment Werk Berlin with the Berlin location; Ada in Berlin, Ben without a location",
+      "when": "HR opens pay transparency",
+      "then": "Acme shows bound and a works council; Werk Berlin has one person and the rest one"
     }
   ],
   "answers": {},

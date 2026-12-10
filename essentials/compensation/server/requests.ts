@@ -143,7 +143,7 @@ export const draftAnswer = defineAction(
       // § 12(1): the right exists only in establishments of more than 200 people.
       const threshold = packValue<number>(country, 'de.pay.request.threshold', day) ?? 200
       const employment = (await everyOf(ctx, 'employment@1', { employee: r.employee })).find((e) => e.ref === own.employment)
-      const around = employment ? await headcountAround(ctx, employment, day) : positions.length
+      const around = employment ? await headcountAround(ctx, places, employment, day) : positions.length
       if (around <= threshold) kind = 'directive'
     }
     const statistic: 'mean' | 'median' = kind === 'entgtranspg' ? 'median' : 'mean'

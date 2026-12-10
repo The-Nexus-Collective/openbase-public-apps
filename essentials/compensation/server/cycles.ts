@@ -240,7 +240,7 @@ export const launchCycle = defineAction(
       listAll(ctx, 'bands'),
       listAll(ctx, 'guidelines', { cycle: c.id }),
     ])
-    const day = companyDay(entities.map((e) => ({ ref: e.ref, name: '', legalEntity: null, timeZone: text(e.timeZone), isDefault: e.isDefault === true, country: null, fullTimeHours: null, currency: null })))
+    const day = companyDay(entities.map((e) => ({ ref: e.ref, name: '', legalEntity: null, timeZone: text(e.timeZone), isDefault: e.isDefault === true, country: null, fullTimeHours: null, currency: null, establishment: null, collectiveBinding: 'none', worksCouncil: false })))
     const scope = new Set(c.legalEntities ?? [])
     const running = employments.filter((e) => runsOn(e, day))
     const byEmployee = new Map(running.map((e) => [text(e.employee) ?? '', e]))

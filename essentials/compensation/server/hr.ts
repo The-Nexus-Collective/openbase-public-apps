@@ -54,7 +54,9 @@ export async function jobsOf(ctx: Ctx): Promise<Job[]> {
   return jobs.sort((a, b) => (a.family ?? '').localeCompare(b.family ?? '') || (a.track ?? '').localeCompare(b.track ?? '') || (a.levelRank ?? 0) - (b.levelRank ?? 0) || a.name.localeCompare(b.name))
 }
 
-export type Place = { ref: string; name: string; legalEntity: string | null; timeZone: string | null; isDefault: boolean; country: string | null; fullTimeHours: number | null; currency: string | null }
+export type Binding = 'none' | 'bound' | 'applying'
+/** A legal entity or location of HR Core; `establishment` for a location, the binding and works council for a legal entity. */
+export type Place = { ref: string; name: string; legalEntity: string | null; timeZone: string | null; isDefault: boolean; country: string | null; fullTimeHours: number | null; currency: string | null; establishment: string | null; collectiveBinding: Binding; worksCouncil: boolean }
 
 const placeOf = (i: Item): Place => ({
   ref: i.ref,
@@ -65,6 +67,9 @@ const placeOf = (i: Item): Place => ({
   country: text(i.country),
   fullTimeHours: num(i.fullTimeHours),
   currency: text(i.currency),
+  establishment: text(i.establishment),
+  collectiveBinding: (['bound', 'applying'] as const).find((b) => b === i.collectiveBinding) ?? 'none',
+  worksCouncil: i.worksCouncil === true,
 })
 
 /** Legal entities and locations as HR Core names them. */

@@ -13,7 +13,10 @@ type Person = { first: string; last: string; job?: number | null; entity?: numbe
  * HR Core as fake holders: a job catalog of three jobs, two legal entities (German, Polish), a location of the first,
  * and people with an employment, base pay and working time each. Returns the refs the tests use.
  */
-export async function hrCore(staff: Person[] = []) {
+/** What HR Core keeps about the German legal entity's organisation: its establishments (the first takes the Berlin location), binding and works council. */
+export type Org = { establishments?: string[]; collectiveBinding?: 'none' | 'bound' | 'applying'; worksCouncil?: boolean }
+
+export async function hrCore(staff: Person[] = [], org: Org = {}) {
   const families = await fakeHolder('job-family@1', { records: [{ name: 'Engineering' }, { name: 'Finance' }] })
   const levels = await fakeHolder('job-level@1', {
     records: [
@@ -30,11 +33,12 @@ export async function hrCore(staff: Person[] = []) {
   })
   const entities = await fakeHolder('legal-entity@1', {
     records: [
-      { name: 'Acme GmbH', country: 'DE', currency: 'EUR', timeZone: 'Europe/Berlin', isDefault: true, fullTimeHours: 40 },
+      { name: 'Acme GmbH', country: 'DE', currency: 'EUR', timeZone: 'Europe/Berlin', isDefault: true, fullTimeHours: 40, collectiveBinding: org.collectiveBinding ?? 'none', worksCouncil: org.worksCouncil ?? false },
       { name: 'Acme Sp. z o.o.', country: 'PL', currency: 'PLN', timeZone: 'Europe/Warsaw', isDefault: false },
     ],
   })
-  const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', legalEntity: entities.refs[0], currency: 'EUR', timeZone: 'Europe/Berlin' }] })
+  const establishments = org.establishments?.length ? await fakeHolder('establishment@1', { records: org.establishments.map((name) => ({ name, legalEntity: entities.refs[0], validFrom: '2024-01-01' })) }) : null
+  const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', legalEntity: entities.refs[0], currency: 'EUR', timeZone: 'Europe/Berlin', ...(establishments ? { establishment: establishments.refs[0] } : {}) }] })
   const employees = await fakeHolder('employee@1', { records: staff.map((p) => ({ id: crypto.randomUUID(), firstName: p.first, lastName: p.last, account: p.account ?? null })) })
   const employments = await fakeHolder('employment@1', {
     records: staff.map((p, i) => ({
@@ -55,7 +59,7 @@ export async function hrCore(staff: Person[] = []) {
   const time = await fakeHolder('working-time@1', {
     records: staff.flatMap((p, i) => (p.hours ? [{ employment: employments.refs[i], validFrom: '2024-01-01', validTo: null, ...p.hours }] : [])),
   })
-  return { jobs: jobs.refs as string[], entities: entities.refs as string[], locations: locations.refs as string[], employees: employees.refs as string[], employments: employments.refs as string[], pay, time }
+  return { jobs: jobs.refs as string[], entities: entities.refs as string[], locations: locations.refs as string[], establishments: (establishments?.refs ?? []) as string[], employees: employees.refs as string[], employments: employments.refs as string[], pay, time }
 }
 
 /** Removes the bands, evaluations and categories earlier tests left in the shared environment. */

@@ -193,9 +193,7 @@ For each legal entity, HR sees which duties apply on the company's day, worked o
 - the joint assessment at a 5 % gap;
 - in Poland, the pay regulation and pay information for applicants.
 
-**Establishments and collective agreements** (Germany). For the information right, people count per establishment (§ 12(1) EntgTranspG), not per company. HR groups a legal entity's locations into establishments. Locations in no group, and people without a location, count as one more establishment; a legal entity without groups counts as one.
-
-HR also records, per legal entity, whether it is bound by or applies a collective agreement, and whether it has a works council, with the council's members in the workspace. Bound or applying with a works council, requests go through the works council (§ 14). With a works council, its committee may inspect the pay list (§ 13). The duties table says which applies.
+**Establishments and collective agreements** (Germany). For the information right, people count per establishment (§ 12(1) EntgTranspG), not per company. HR keeps the establishments, each legal entity's collective agreement binding and its works council once in HR Core (Settings → Establishments and works councils; `establishment@1`, `works-council@1`, `legal-entity@1`). Compensation reads them: the duties table says whether requests go through the works council (§ 14) and whether its committee may inspect the pay list (§ 13). Locations in no establishment, and people without a location, count as one more establishment; a legal entity without establishments counts as one.
 
 HR writes the **pay criteria** once per legal entity (Art. 6 of the Directive, or Poland's regulamin wynagradzania). A draft only HR reads. Once published, every member of the workspace reads it on the same page.
 
