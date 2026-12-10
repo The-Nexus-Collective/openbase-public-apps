@@ -105,7 +105,9 @@ type PersonInput = Omit<PersonRow, 'id'>
  * import moves on however slow reading the export is.
  */
 const MESSAGES_PER_CALL = 1000
-const TIME_PER_CALL_MS = 20_000
+const TIME_PER_CALL_MS = 10_000
+/** Messages written at once while a call watches its time: small, so a call ends soon after its time is up. */
+const MESSAGE_BATCH = 100
 const BATCH = 500
 const MAX_TEXT = 10000
 /** Lines about the conversation itself (joins, topic changes) stay behind; messages, bot posts, files and broadcasts come over. */
@@ -802,7 +804,7 @@ const runSlackImport = defineAction(
       }
       // Messages come in time order, so a thread's start is brought over before its replies.
       while (offset < built.messages.length && !full()) {
-        const batch = built.messages.slice(offset, offset + BATCH)
+        const batch = built.messages.slice(offset, offset + MESSAGE_BATCH)
         report.messages += await importAll(ctx, 'messages', batch)
         offset += batch.length
         moved += batch.length
