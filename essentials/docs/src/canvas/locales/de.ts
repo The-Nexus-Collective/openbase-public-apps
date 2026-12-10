@@ -21,19 +21,25 @@ export default {
     "change": "Ändern",
     "clear": "Löschen",
     "px": "px",
-    "closeDialog": "Dialogfeld schließen"
+    "closeDialog": "Dialogfeld schließen",
+    "units": {
+      "inch": "Zoll",
+      "cm": "cm",
+      "pt": "pt",
+      "px": "px",
+      "inchMark": "\""
+    }
   },
   "toolbar": {
     "ariaLabel": "Formatierungssymbolleiste",
     "file": "Datei",
     "format": "Format",
+    "layout": "Layout",
     "insert": "Einfügen",
     "open": "Öffnen",
     "openShortcut": "Strg+O",
     "save": "Speichern",
-    "saveShortcut": "Strg+S",
     "print": "Drucken",
-    "printShortcut": "Strg+P",
     "pageSetup": "Seite einrichten",
     "leftToRight": "Text von links nach rechts",
     "rightToLeft": "Text von rechts nach links",
@@ -44,13 +50,22 @@ export default {
     "sectionBreakNextPage": "Abschnittsumbruch (nächste Seite)",
     "sectionBreakContinuous": "Abschnittsumbruch (fortlaufend)",
     "tableOfContents": "Inhaltsverzeichnis",
-    "symbol": "Symbol",
     "watermark": "Wasserzeichen",
     "help": "Hilfe",
     "reportIssue": "Problem melden",
     "imageWrap": {
       "current": "Aktuell"
     }
+  },
+  "layout": {
+    "margins": "Seitenränder",
+    "normal": "Normal",
+    "narrow": "Schmal",
+    "moderate": "Mittel",
+    "wide": "Breit",
+    "customMargins": "Benutzerdefinierte Seitenränder...",
+    "morePaperSizes": "Weitere Papierformate...",
+    "indent": "Einzug"
   },
   "formattingBar": {
     "groups": {
@@ -66,31 +81,21 @@ export default {
       "table": "Tabelle"
     },
     "undo": "Rückgängig",
-    "undoShortcut": "Rückgängig (Strg+Z)",
     "redo": "Wiederholen",
-    "redoShortcut": "Wiederholen (Strg+Y)",
     "bold": "Fett",
-    "boldShortcut": "Fett (Strg+B)",
     "italic": "Kursiv",
-    "italicShortcut": "Kursiv (Strg+I)",
     "underline": "Unterstrichen",
-    "underlineShortcut": "Unterstrichen (Strg+U)",
     "strikethrough": "Durchgestrichen",
     "fontColor": "Schriftfarbe",
     "highlightColor": "Texthervorhebungsfarbe",
     "insertLink": "Link einfügen",
-    "insertLinkShortcut": "Link einfügen (Strg+K)",
     "superscript": "Hochgestellt",
-    "superscriptShortcut": "Hochgestellt (Strg+Umschalt+=)",
     "subscript": "Tiefgestellt",
-    "subscriptShortcut": "Tiefgestellt (Strg+=)",
     "imageProperties": "Bildeigenschaften",
-    "imagePropertiesShortcut": "Bildeigenschaften (Alternativtext, Rahmen)...",
-    "clearFormatting": "Formatierung löschen",
-    "commentsAndChanges": "Kommentare & Änderungen",
-    "moreItems": "{count, plural, one {# weiteres Element} other {# weitere Elemente}}"
+    "clearFormatting": "Formatierung löschen"
   },
   "alignment": {
+    "left": "Links",
     "alignLeft": "Linksbündig",
     "alignLeftShortcut": "Strg+L",
     "center": "Zentriert",
@@ -102,8 +107,6 @@ export default {
   },
   "lists": {
     "ariaLabel": "Listenformatierung",
-    "typeAriaLabel": "Listentyp",
-    "indentationAriaLabel": "Listeneinzug",
     "bulletList": "Aufzählungszeichen",
     "numberedList": "Nummerierung",
     "decreaseIndent": "Einzug verkleinern",
@@ -114,7 +117,12 @@ export default {
     "single": "Einfach",
     "double": "Doppelt",
     "lineSpacingTitle": "Zeilenabstand: {label}",
-    "paragraphSpacing": "Absatzabstand"
+    "paragraphSpacing": "Absatzabstand",
+    "addBefore": "Abstand vor Absatz hinzufügen",
+    "removeBefore": "Abstand vor Absatz entfernen",
+    "addAfter": "Abstand nach Absatz hinzufügen",
+    "removeAfter": "Abstand nach Absatz entfernen",
+    "options": "Zeilenabstandsoptionen..."
   },
   "styles": {
     "selectAriaLabel": "Absatzformatvorlage auswählen",
@@ -148,56 +156,24 @@ export default {
   },
   "colorPicker": {
     "ariaLabel": "Farbauswahl — {type}",
-    "highlightColors": "Hervorhebungsfarben",
+    "pickerLabel": "{title}-Auswahl",
+    "customHexColor": "Benutzerdefinierte Hex-Farbe",
     "customColor": "Benutzerdefinierte Farbe",
     "noColor": "Keine Farbe",
     "automatic": "Automatisch",
     "themeColors": "Designfarben",
     "standardColors": "Standardfarben",
     "colors": {
-      "black": "Schwarz",
       "darkRed": "Dunkelrot",
       "red": "Rot",
       "orange": "Orange",
       "yellow": "Gelb",
-      "darkYellow": "Dunkelgelb",
       "green": "Grün",
-      "darkGreen": "Dunkelgrün",
-      "teal": "Blaugrün",
-      "darkTeal": "Dunkelblaugrün",
       "blue": "Blau",
       "darkBlue": "Dunkelblau",
       "purple": "Lila",
-      "darkPurple": "Dunkellila",
-      "brown": "Braun",
-      "grey50": "Grau 50%",
-      "grey25": "Grau 25%",
-      "grey10": "Grau 10%",
-      "white": "Weiß",
-      "lightRed": "Hellrot",
-      "lightOrange": "Hellorange",
-      "lightYellow": "Hellgelb",
       "lightGreen": "Hellgrün",
-      "lightBlue": "Hellblau",
-      "lightPurple": "Helllila",
-      "pink": "Rosa",
-      "rose": "Rosé",
-      "gold": "Gold",
-      "aqua": "Aquamarin",
-      "lavender": "Lavendel",
-      "silver": "Silber",
-      "darkOrange": "Dunkelorange",
-      "darkGray": "Dunkelgrau",
-      "gray": "Grau",
-      "cyan": "Cyan",
-      "magenta": "Magenta",
-      "paleGreen": "Blassgrün",
-      "lightCyan": "Hellcyan",
-      "skyBlue": "Himmelblau",
-      "lightBlue2": "Hellblau 2",
-      "lightMagenta": "Hell-Magenta",
-      "brightGreen": "Hellgrün",
-      "violet": "Violett"
+      "lightBlue": "Hellblau"
     }
   },
   "dialogs": {
@@ -222,7 +198,6 @@ export default {
       "replaceAllTitle": "Alle Treffer ersetzen",
       "matchCase": "Groß-/Kleinschreibung beachten",
       "wholeWords": "Nur ganzes Wort suchen",
-      "matchesFound": "{total} Treffer",
       "toggleReplace": "+ Ersetzen"
     },
     "hyperlink": {
@@ -246,18 +221,12 @@ export default {
     },
     "insertTable": {
       "title": "Tabelle einfügen",
-      "hoverToSelect": "Zeigen, um Größe auszuwählen",
       "tableSize": "Tabelle {cols} x {rows}",
-      "orSpecifySize": "oder Größe angeben",
       "rowsLabel": "Zeilen:",
       "columnsLabel": "Spalten:",
-      "insertButton": "Tabelle einfügen",
       "sizeSelector": "Tabellengröße auswählen",
-      "columnWidthLabel": "Spaltenbreite",
-      "fixedWidth": "Fest",
-      "autofit": "An Inhalt anpassen",
-      "tableStyleLabel": "Tabellenformat",
-      "validationHint": "Zeilen: {minRows}-{maxRows}, Spalten: {minCols}-{maxCols}"
+      "selectSize": "Größe auswählen",
+      "cellSize": "{cols} Spalten, {rows} Zeilen"
     },
     "watermark": {
       "title": "Wasserzeichen",
@@ -289,42 +258,9 @@ export default {
       "minValue": "Verwenden Sie mindestens {rows} Zeile(n) und {cols} Spalte(n).",
       "notOneByOne": "Wählen Sie mindestens zwei resultierende Zellen."
     },
-    "insertImage": {
-      "title": "Grafik einfügen",
-      "uploadAriaLabel": "Klicken oder ziehen, um ein Bild hochzuladen",
-      "uploadText": "Klicken Sie, um ein Bild auszuwählen, oder ziehen Sie es hierher",
-      "uploadSubtext": "PNG, JPG, GIF bis zu 10 MB",
-      "dimensions": "Abmessungen",
-      "widthLabel": "Breite:",
-      "heightLabel": "Höhe:",
-      "aspectRatioLocked": "Seitenverhältnis gesperrt",
-      "aspectRatioUnlocked": "Seitenverhältnis entsperrt",
-      "altTextLabel": "Alternativtext (optional)",
-      "altTextPlaceholder": "Beschreiben Sie das Bild für Barrierefreiheit",
-      "insertButton": "Grafik einfügen",
-      "invalidFile": "Bitte eine gültige Bilddatei auswählen",
-      "fileTooLarge": "Bilddatei ist zu groß (max. 10 MB)",
-      "readFailed": "Bilddatei konnte nicht gelesen werden",
-      "loadFailed": "Bild konnte nicht geladen werden",
-      "preview": "Vorschau"
-    },
     "insertSymbol": {
-      "title": "Symbol einfügen",
-      "searchPlaceholder": "Symbole suchen (Zeichen oder Unicode)...",
-      "noResultsEmpty": "Keine Symbole gefunden",
-      "noResults": "Keine Symbole für \"{query}\" gefunden",
-      "decimal": "Dezimal: {value}",
-      "recent": "Zuletzt verwendet:",
       "categories": {
-        "common": "Häufig verwendet",
-        "arrows": "Pfeile",
-        "math": "Mathematisch",
-        "greek": "Griechisch",
-        "shapes": "Formen",
-        "punctuation": "Satzzeichen",
-        "currency": "Währungen",
-        "music": "Musik",
-        "emoji": "Emoji"
+        "common": "Häufig verwendet"
       }
     },
     "imageProperties": {
@@ -336,19 +272,10 @@ export default {
       "style": "Stil",
       "color": "Farbe",
       "preview": "Vorschau",
-      "textWrapping": "Textumbruch",
       "dimensions": "Abmessungen",
       "widthLabel": "Breite:",
       "heightLabel": "Höhe:",
       "lockAspectRatio": "Seitenverhältnis sperren",
-      "wrapOptions": {
-        "inline": "Mit Text in Zeile",
-        "wrapRight": "Textumbruch, links ausgerichtet",
-        "wrapLeft": "Textumbruch, rechts ausgerichtet",
-        "topAndBottom": "Oben und unten",
-        "behind": "Hinter den Text",
-        "inFront": "Vor den Text"
-      },
       "borderStyles": {
         "solid": "Durchgezogen",
         "dashed": "Gestrichelt",
@@ -368,6 +295,7 @@ export default {
       "alignment": "Ausrichtung",
       "offset": "Versatz",
       "offsetPx": "Versatz (px)",
+      "distanceFromText": "Abstand vom Text ({unit})",
       "align": "Ausrichten",
       "relativeTo": "Relativ zu",
       "alignOptions": {
@@ -428,19 +356,6 @@ export default {
         "center": "Zentriert",
         "right": "Rechts"
       }
-    },
-    "pasteSpecial": {
-      "title": "Inhalte einfügen",
-      "keepFormatting": "Ursprüngliche Formatierung beibehalten",
-      "keepFormattingDescription": "Mit Originalformatierung einfügen",
-      "keepFormattingShortcut": "Strg+V",
-      "plainText": "Als unformatierten Text einfügen",
-      "plainTextDescription": "Ohne Formatierung einfügen",
-      "plainTextShortcut": "Strg+Umschalt+V",
-      "readingClipboard": "Zwischenablage wird gelesen...",
-      "preview": "Vorschau:",
-      "noContent": "Kein Inhalt zum Einfügen verfügbar",
-      "clipboardError": "Zwischenablage konnte nicht gelesen werden. Verwenden Sie Strg+V zum Einfügen."
     },
     "footnoteProperties": {
       "title": "Fuß- und Endnoteneinstellungen",
@@ -520,6 +435,8 @@ export default {
         "strikethroughDescription": "Durchstreichung umschalten",
         "subscript": "Tiefgestellt",
         "subscriptDescription": "Tiefstellung umschalten",
+        "clearFormatting": "Formatierung löschen",
+        "clearFormattingDescription": "Textformatierung löschen",
         "superscript": "Hochgestellt",
         "superscriptDescription": "Hochstellung umschalten",
         "alignLeft": "Linksbündig",
@@ -559,11 +476,7 @@ export default {
         "pageDown": "Seite nach unten",
         "pageDownDescription": "Eine Seite nach unten scrollen",
         "zoomIn": "Vergrößern",
-        "zoomInDescription": "Zoomstufe erhöhen",
         "zoomOut": "Verkleinern",
-        "zoomOutDescription": "Zoomstufe verringern",
-        "resetZoom": "Zoom zurücksetzen",
-        "resetZoomDescription": "Zoom auf 100 % zurücksetzen",
         "keyboardShortcuts": "Tastenkombinationen",
         "keyboardShortcutsDescription": "Dieses Hilfedialogfeld anzeigen",
         "insertLink": "Link einfügen",
@@ -571,13 +484,27 @@ export default {
       },
       "noResults": "Keine Tastenkombinationen für \"{query}\" gefunden",
       "pressEscToClose": "{key} drücken, um zu schließen",
-      "or": "oder"
+      "or": "oder",
+      "keys": {
+        "escape": "Esc",
+        "pageUp": "Bild auf",
+        "pageDown": "Bild ab",
+        "ctrl": "Strg",
+        "del": "Entf",
+        "shift": "Umschalt",
+        "alt": "Alt"
+      }
     },
     "objectGeometry": {
       "left": "Links (px)",
       "top": "Oben (px)",
       "width": "Breite (px)",
       "height": "Höhe (px)"
+    },
+    "paragraphSpacing": {
+      "before": "Abstand vor",
+      "after": "Abstand nach",
+      "multiple": "Mehrfach"
     }
   },
   "comments": {
@@ -592,10 +519,7 @@ export default {
   },
   "trackedChanges": {
     "unknown": "Unbekannt",
-    "replaced": "Ersetzt",
-    "with": "durch",
     "added": "Hinzugefügt",
-    "deleted": "Gelöscht",
     "agent": "Agent",
     "previousChange": "Vorherige Änderung",
     "nextChange": "Nächste Änderung",
@@ -608,6 +532,7 @@ export default {
     "paragraphMarkInserted": "Absatzmarke eingefügt",
     "paragraphMarkDeleted": "Absatzmarke gelöscht",
     "paragraphPropertiesChanged": "Absatzeigenschaften geändert",
+    "runPropertiesChanged": "Zeichenformatierung geändert",
     "rowInserted": "Zeile eingefügt",
     "rowDeleted": "Zeile gelöscht",
     "rowPropertiesChanged": "Zeileneigenschaften geändert",
@@ -619,10 +544,15 @@ export default {
     "tableInserted": "Tabelle eingefügt",
     "tableDeleted": "Tabelle gelöscht"
   },
+  "pasteOptions": {
+    "button": "Einfügeoptionen (Strg)",
+    "keepSource": "Ursprüngliche Formatierung beibehalten",
+    "merge": "Formatierung zusammenführen",
+    "textOnly": "Nur Text übernehmen"
+  },
   "contextMenu": {
     "ariaLabel": "KI-Aktionsmenü",
     "textMenuAriaLabel": "Textbearbeitungsmenü",
-    "customPromptPlaceholder": "Eigene Eingabeaufforderung eingeben...",
     "cut": "Ausschneiden",
     "cutShortcut": "Strg+X",
     "copy": "Kopieren",
@@ -636,18 +566,6 @@ export default {
     "selectAll": "Alles markieren",
     "selectAllShortcut": "Strg+A",
     "selected": "Markiert:",
-    "aiActions": {
-      "askAi": "KI fragen",
-      "rewrite": "Umschreiben",
-      "expand": "Erweitern",
-      "summarize": "Zusammenfassen",
-      "translate": "Übersetzen",
-      "explain": "Erklären",
-      "fixGrammar": "Grammatik korrigieren",
-      "makeFormal": "Formeller formulieren",
-      "makeCasual": "Lockerer formulieren",
-      "custom": "Benutzerdefiniert"
-    },
     "addComment": "Kommentieren",
     "resizeImage": "Bildgröße ändern",
     "moveImage": "Bild verschieben",
@@ -677,6 +595,9 @@ export default {
     "noDocumentLoaded": "Kein Dokument geladen",
     "failedToLoad": "Dokument konnte nicht geladen werden",
     "failedToLoadDescription": "Die Datei ist möglicherweise beschädigt oder verwendet etwas, das dieser Editor noch nicht lesen kann.",
+    "recoveryFailedDescription": "Der Editor wurde beendet und konnte Ihre letzten Änderungen nicht wiederherstellen. Die Datei selbst ist unbeschädigt.",
+    "failedToLoadDamaged": "Die Datei ist beschädigt oder kein vollständiges Word-Dokument.",
+    "failedToLoadUnsupported": "Dieses Dokument enthält etwas, das dieser Editor noch nicht lesen kann.",
     "editorUnavailable": "Der Editor konnte nicht geladen werden",
     "editorUnavailableDescription": "Überprüfen Sie Ihre Verbindung und laden Sie die Seite neu.",
     "reloadPage": "Seite neu laden",
@@ -688,13 +609,25 @@ export default {
     "tryAgain": "Erneut versuchen",
     "showDetails": "Details anzeigen",
     "hideDetails": "Details ausblenden",
-    "unsavedChanges": "Sie haben nicht gespeicherte Änderungen. Möchten Sie die Seite wirklich verlassen?"
+    "canvasRendererFailed": "Die Seite konnte nicht dargestellt werden.",
+    "userFriendly": {
+      "network": "Netzwerkfehler. Überprüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      "parse": "Das Dokument konnte nicht analysiert werden. Es ist möglicherweise beschädigt oder hat ein nicht unterstütztes Format.",
+      "permission": "Zugriff verweigert. Sie haben möglicherweise keine Berechtigung, auf diese Datei zuzugreifen.",
+      "notFound": "Die angeforderte Datei wurde nicht gefunden.",
+      "timeout": "Zeitüberschreitung bei der Operation. Bitte versuchen Sie es erneut.",
+      "unexpected": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
+    }
+  },
+  "contentControls": {
+    "noOptions": "Keine Optionen"
   },
   "table": {
     "insertRowAbove": "Zeile oberhalb einfügen",
     "insertRowBelow": "Zeile unterhalb einfügen",
     "insertColumnLeft": "Spalte links einfügen",
     "insertColumnRight": "Spalte rechts einfügen",
+    "insertColumnToTheRight": "Spalte rechts einfügen",
     "deleteRow": "Zeile löschen",
     "deleteColumn": "Spalte löschen",
     "deleteTable": "Tabelle löschen",
@@ -746,21 +679,7 @@ export default {
     "top": "Oben",
     "middle": "Mitte",
     "bottom": "Unten",
-    "cellMargins": "Zellenränder",
-    "textDirection": "Textrichtung",
-    "textDirections": {
-      "horizontal": "Horizontal (LR)",
-      "verticalRL": "Vertikal (oben nach unten, RL)",
-      "verticalLR": "Vertikal (unten nach oben, LR)"
-    },
     "toggleNoWrap": "Textumbruch umschalten",
-    "rowHeight": "Zeilenhöhe",
-    "heightRules": {
-      "auto": "Automatisch",
-      "atLeast": "Mindestens",
-      "exact": "Genau"
-    },
-    "rule": "Regel",
     "height": "Höhe",
     "toggleHeaderRow": "Überschriftenzeile umschalten",
     "distributeColumns": "Spalten gleichmäßig verteilen",
@@ -769,9 +688,7 @@ export default {
     "tableAlignment": "Tabellenausrichtung",
     "alignTableLeft": "Tabelle links ausrichten",
     "alignTableCenter": "Tabelle zentrieren",
-    "alignTableRight": "Tabelle rechts ausrichten",
-    "tableOptionsMenu": "Tabellenoptionsmenü",
-    "tableOptions": "Tabellenoptionen"
+    "alignTableRight": "Tabelle rechts ausrichten"
   },
   "imageTransform": {
     "tooltip": "Transformieren",
@@ -805,16 +722,6 @@ export default {
       "inFrontOfText": "Bild liegt über dem Text"
     }
   },
-  "responsePreview": {
-    "loading": "{action}...",
-    "result": "Ergebnis — {action}",
-    "closeEsc": "Schließen (Esc)",
-    "editPrompt": "Ergebnis vor dem Übernehmen bearbeiten:",
-    "changes": "Änderungen:",
-    "original": "Original:",
-    "new": "Neu:",
-    "cancelEdit": "Bearbeitung abbrechen"
-  },
   "commentMarkers": {
     "resolvedComment": "Aufgelöster Kommentar",
     "comment": "Kommentar"
@@ -831,6 +738,8 @@ export default {
     "failedToParse": "Dokument konnte nicht verarbeitet werden",
     "linkRemoved": "Link entfernt",
     "linkCopied": "Link in Zwischenablage kopiert",
+    "pasteFailed": "Das Einfügen konnte nicht abgeschlossen werden. Es wurde nichts geändert.",
+    "cutRefused": "Die Auswahl enthält Objekte, die nicht ausgeschnitten werden können. Es wurde nichts geändert.",
     "failedToSave": "Dokument konnte nicht gespeichert werden",
     "documentInput": "Dokumenteingabe",
     "documentPreview": "Dokumentvorschau",
@@ -864,24 +773,30 @@ export default {
     "closeEditing": "{label}-Bearbeitung schließen"
   },
   "image": {
-    "placeholder": "Bildplatzhalter",
-    "placeholderText": "[Grafik]",
-    "editableAriaLabel": "Bearbeitbares Bild"
-  },
-  "imageOverlay": {
-    "rotate": "Drehen",
-    "imageProperties": "Bildeigenschaften",
-    "deleteImage": "Bild löschen",
-    "replaceImage": "Bild ersetzen…"
+    "placeholder": "Bildplatzhalter"
   },
   "ruler": {
+    "tabStop": "{alignment}-Tabulator bei {position}",
+    "tabAlignments": {
+      "left": "Links",
+      "center": "Zentriert",
+      "right": "Rechts",
+      "decimal": "Dezimal",
+      "bar": "Vertikalstrich",
+      "clear": "Gelöscht",
+      "num": "Liste"
+    },
     "horizontal": "Horizontales Lineal",
     "vertical": "Vertikales Lineal",
     "firstLineIndent": "Erstzeileneinzug",
     "leftIndent": "Linker Einzug",
     "rightIndent": "Rechter Einzug",
     "topMargin": "Oberer Seitenrand",
-    "bottomMargin": "Unterer Seitenrand"
+    "bottomMargin": "Unterer Seitenrand",
+    "leftMargin": "Linker Seitenrand",
+    "rightMargin": "Rechter Seitenrand",
+    "hangingIndent": "Hängender Einzug",
+    "markerValue": "{name}: {value}"
   },
   "print": {
     "label": "Drucken",
@@ -889,35 +804,18 @@ export default {
     "singlePage": "Seite {start}",
     "pageRange": "Seiten {start}–{end}"
   },
-  "unsaved": {
-    "unsaved": "Nicht gespeichert",
-    "saved": "Gespeichert",
-    "unsavedTitle": "Dokument hat nicht gespeicherte Änderungen",
-    "savedTitle": "Alle Änderungen gespeichert",
-    "unsavedAriaLabel": "Nicht gespeicherte Änderungen",
-    "savedAriaLabel": "Alle Änderungen gespeichert"
-  },
   "loading": {
     "label": "Wird geladen"
   },
-  "agentPanel": {
-    "defaultTitle": "Assistent",
-    "toggle": "Assistent öffnen",
-    "close": "Bereich schließen",
-    "resizeHandle": "Assistentenbereich skalieren",
-    "thinking": "Assistent denkt nach",
-    "composerPlaceholder": "Den Assistenten fragen…",
-    "send": "Senden",
-    "timeline": {
-      "working": "Arbeite… {count, plural, one {# Schritt} other {# Schritte}}",
-      "summary": "{count, plural, one {# Schritt} other {# Schritte}}",
-      "earlier": "+ {count, plural, one {# vorheriger Schritt} other {# vorherige Schritte}}"
-    }
-  },
   "a11y": {
     "pageLabel": "Seite {number}",
+    "unbuiltPagesNotMirrored": "Die Seiten {from} bis {to} sind noch nicht in der Leseansicht.",
+    "goToPage": "Zu Seite {number} gehen",
     "headerLabel": "Kopfzeile",
     "footerLabel": "Fußzeile",
+    "chartNoData": "Keine Daten",
+    "pictureName": "Bild",
+    "bulletMarker": "Aufzählungszeichen",
     "selected": "Ausgewählt",
     "selectionCleared": "Auswahl aufgehoben",
     "commentedText": "Kommentierter Text",
@@ -976,7 +874,7 @@ export default {
       "targetChanged": "Der Inhalt, für den diese Aktion geöffnet wurde, hat sich geändert, bevor sie angewendet werden konnte.",
       "commandFailed": "Der Befehl konnte nicht abgeschlossen werden.",
       "permissionDenied": "Die Host-Anwendung hat diesem Plugin die Verwendung dieses Befehls nicht gestattet.",
-      "unsupportedPolicy": "Plugins können diesen Befehl noch nicht ausführen. Verwenden Sie stattdessen einen Bearbeitungsstapel.",
+      "unsupportedPolicy": "Dieser Befehl braucht eine Aktion der Person in der eigenen Oberfläche des Plugins.",
       "pluginUnavailable": "Das Plugin ist nicht mehr aktiv.",
       "aborted": "Die Pluginaktion wurde abgebrochen, bevor der Befehl ausgeführt wurde."
     }
@@ -985,6 +883,7 @@ export default {
     "toolbarGroup": "Plugins",
     "panelTabs": "Plugin-Bereiche",
     "collapsePanel": "{title} einklappen",
-    "expandPanel": "{title} ausklappen"
+    "expandPanel": "{title} ausklappen",
+    "miniToolbar": "Formatierung der Auswahl"
   }
 } satisfies Translations

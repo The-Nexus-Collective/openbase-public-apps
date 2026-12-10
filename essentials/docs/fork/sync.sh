@@ -35,13 +35,26 @@ echo "BetterOffice $tag ($rev) in $dir"
 out="$app_dir/src/canvas/agent/betteroffice"
 rm -rf "$out"
 mkdir -p "$out"
-files=(types.ts prototype.ts tool-input.ts document.ts docx-edits.ts docx-schema.ts comment-output.ts)
+files=(types.ts prototype.ts edit-limits.ts cleanup.ts tool-input.ts document.ts docx-edits.ts docx-schema.ts docx-structure.ts comment-output.ts)
 for f in "${files[@]}"; do cp "$dir/packages/agents/src/$f" "$out/$f"; done
 
 # zod's v4 API under the path both zod 3.25 (OpenBase.one's repository) and zod 4 (the app) serve.
 rename "s/from 'zod';/from 'zod\/v4';/" "$out/tool-input.ts" "$out/docx-schema.ts"
-# In the browser: no Node file reads.
-edit "$out/prototype.ts" 1 "s/\n  if \(!wasm && typeof process !== 'undefined' && process\.versions\?\.node\) \{\n.*?\n  \}//s"
+# In the browser: the wasm engine alone, in place of upstream's loader of native and wasm engines.
+rename "s/from '#agents-engines';/from '.\/engines';/" "$out/prototype.ts" "$out/document.ts" "$out/docx-edits.ts"
+cat >"$out/engines.ts" <<'TS'
+// Written by fork/sync.sh in place of BetterOffice's #agents-engines; edit the script, not this file.
+import * as yrs from '@betteroffice/docx/yrs';
+
+// The browser's docx engine alone: upstream's loader also imports XLSX and PPTX.
+const engine = { module: { yrs }, native: false };
+export const engines = {
+  load: async (_format: 'docx') => engine,
+  get: (_format: 'docx') => engine,
+  getIfLoaded: (_format: 'docx') => engine,
+};
+export async function wasmBytes(_format: 'xlsx' | 'pptx'): Promise<undefined> { return undefined; }
+TS
 # The editor's tools are docx_outline and docx_grep.
 rename "s/office_outline/docx_outline/" "$out/document.ts" "$out/docx-edits.ts" "$out/docx-schema.ts"
 rename "s/office_grep/docx_grep/" "$out/document.ts" "$out/docx-schema.ts"

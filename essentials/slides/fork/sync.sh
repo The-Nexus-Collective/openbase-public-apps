@@ -34,18 +34,41 @@ echo "BetterOffice $tag ($rev) in $dir"
 out="$app_dir/src/canvas/agent/betteroffice"
 rm -rf "$out"
 mkdir -p "$out"
-files=(types.ts prototype.ts tool-input.ts pptx.ts pptx-schema.ts pptx-tools.ts)
+files=(types.ts prototype.ts edit-limits.ts tool-input.ts pptx.ts pptx-schema.ts pptx-tools.ts)
 for f in "${files[@]}"; do cp "$dir/packages/agents/src/$f" "$out/$f"; done
 
 # zod's v4 API under the path both zod 3.25 (OpenBase.one's repository) and zod 4 (the app) serve.
 rename "s/from 'zod';/from 'zod\/v4';/" "$out/tool-input.ts" "$out/pptx-schema.ts" "$out/pptx-tools.ts"
 # In the browser: no DOCX types, no Node file reads, no MCP SDK, no Buffer, no native canvas;
 # ../browser.ts stands in for them.
-edit "$out/types.ts" 1 "s/import type \{ YrsSession \} from '\@betteroffice\/docx\/yrs';/type YrsSession = unknown;/"
-edit "$out/prototype.ts" 1 "s/\n  if \(!wasm && typeof process !== 'undefined' && process\.versions\?\.node\) \{\n.*?\n  \}//s"
+edit "$out/types.ts" 1 "s/import type \{ DocxProposalRecord, DocxProposalRequest, DocxProposalResult, DocxProposalStateRequest, DocxProposalWithdrawRequest, YrsRevisionInfo, YrsSession \} from '\@betteroffice\/docx\/yrs';/type YrsSession = unknown;\ntype DocxProposalRecord = { id: string; state: string };\ntype DocxProposalRequest = unknown;\ntype DocxProposalResult = unknown;\ntype DocxProposalStateRequest = unknown;\ntype DocxProposalWithdrawRequest = unknown;\ntype YrsRevisionInfo = { revisionId: string; author: string; kind: string; range: unknown };/"
+# The wasm engine alone, in place of upstream's loader of native and wasm engines.
+rename "s/from '#agents-engines';/from '.\/engines';/" "$out/prototype.ts" "$out/pptx.ts"
+cat >"$out/engines.ts" <<'TS'
+// Written by fork/sync.sh in place of BetterOffice's #agents-engines; edit the script, not this file.
+import * as pptx from '@betteroffice/pptx';
+
+// The browser's pptx engine alone: upstream's loader also imports DOCX and XLSX.
+const engine = { module: pptx, native: false };
+export const engines = {
+  load: async (_format: 'pptx') => engine,
+  get: (_format: 'pptx') => engine,
+  getIfLoaded: (_format: 'pptx') => engine,
+};
+export async function wasmBytes(_format: 'xlsx' | 'pptx'): Promise<undefined> { return undefined; }
+TS
+cat >"$out/pptx-render.ts" <<'TS'
+// Written by fork/sync.sh in place of BetterOffice's pptx-render; edit the script, not this file.
+// The app attaches the editor's open deck and never opens one itself, so the theme fonts and the
+// faces a saved deck embeds, which upstream reads with JSZip and @betteroffice/fonts, stay empty.
+export { renderPptxSlide } from '../browser';
+export type PptxThemeFonts = { major: string[]; minor: string[] };
+export async function pptxThemeFonts(_bytes: Uint8Array): Promise<PptxThemeFonts> { return { major: [], minor: [] }; }
+export function pptxFontFaces(..._args: unknown[]): never[] { return []; }
+export async function loadPptxFonts(..._args: unknown[]): Promise<{ fonts: never[]; fallbackFonts: never[] }> { return { fonts: [], fallbackFonts: [] }; }
+TS
 pptx="$out/pptx.ts"
 edit "$pptx" 1 "s/import \{ imageSize \} from 'image-size';/import { fromBase64, imageSize, toBase64 } from '..\/browser';/"
-edit "$pptx" 1 "s/import \{ renderPptxSlide \} from '\.\/pptx-render';/import { renderPptxSlide } from '..\/browser';/"
 edit "$pptx" 1 "s/mediaBase64: Buffer\.from\(bytes\)\.toString\('base64'\)/mediaBase64: toBase64(bytes)/"
 edit "$pptx" 1 "s/const bytes = Buffer\.from\(base64, 'base64'\);/const bytes = fromBase64(base64);/"
 edit "$pptx" 1 "s/bytes\.toString\('base64'\) !== base64/toBase64(bytes) !== base64/"

@@ -21,19 +21,25 @@ export default {
     "change": "Endre",
     "clear": "Tøm",
     "px": "px",
-    "closeDialog": "Lukk dialogboksen"
+    "closeDialog": "Lukk dialogboksen",
+    "units": {
+      "inch": "tommer",
+      "cm": "cm",
+      "pt": "pt",
+      "px": "px",
+      "inchMark": "\""
+    }
   },
   "toolbar": {
     "ariaLabel": "Verktøylinje for formatering",
     "file": "Fil",
     "format": "Format",
+    "layout": "Oppsett",
     "insert": "Sett inn",
     "open": "Åpne",
     "openShortcut": "Ctrl+O",
     "save": "Lagre",
-    "saveShortcut": "Ctrl+S",
     "print": "Skriv ut",
-    "printShortcut": "Ctrl+P",
     "pageSetup": "Sideoppsett",
     "leftToRight": "Tekst fra venstre mot høyre",
     "rightToLeft": "Tekst fra høyre mot venstre",
@@ -44,13 +50,22 @@ export default {
     "sectionBreakNextPage": "Inndelingsskift (neste side)",
     "sectionBreakContinuous": "Inndelingsskift (sammenhengende)",
     "tableOfContents": "Innholdsfortegnelse",
-    "symbol": "Symbol",
     "watermark": "Vannmerke",
     "help": "Hjelp",
     "reportIssue": "Rapporter et problem",
     "imageWrap": {
       "current": "Gjeldende"
     }
+  },
+  "layout": {
+    "margins": "Marger",
+    "normal": "Normal",
+    "narrow": "Smal",
+    "moderate": "Moderat",
+    "wide": "Bred",
+    "customMargins": "Egendefinerte marger …",
+    "morePaperSizes": "Flere papirstørrelser …",
+    "indent": "Innrykk"
   },
   "formattingBar": {
     "groups": {
@@ -66,31 +81,21 @@ export default {
       "table": "Tabell"
     },
     "undo": "Angre",
-    "undoShortcut": "Angre (Ctrl+Z)",
     "redo": "Gjør om",
-    "redoShortcut": "Gjør om (Ctrl+Y)",
     "bold": "Fet",
-    "boldShortcut": "Fet (Ctrl+B)",
     "italic": "Kursiv",
-    "italicShortcut": "Kursiv (Ctrl+I)",
     "underline": "Understreking",
-    "underlineShortcut": "Understreking (Ctrl+U)",
     "strikethrough": "Gjennomstreking",
     "fontColor": "Skriftfarge",
     "highlightColor": "Uthevingsfarge",
     "insertLink": "Sett inn lenke",
-    "insertLinkShortcut": "Sett inn lenke (Ctrl+K)",
     "superscript": "Hevet skrift",
-    "superscriptShortcut": "Hevet skrift (Ctrl+Shift+=)",
     "subscript": "Senket skrift",
-    "subscriptShortcut": "Senket skrift (Ctrl+=)",
     "imageProperties": "Bildeegenskaper",
-    "imagePropertiesShortcut": "Bildeegenskaper (alternativ tekst, kantlinje) …",
-    "clearFormatting": "Fjern formatering",
-    "commentsAndChanges": "Kommentarer og endringer",
-    "moreItems": "{count, plural, one {# element til} other {# elementer til}}"
+    "clearFormatting": "Fjern formatering"
   },
   "alignment": {
+    "left": "Venstre",
     "alignLeft": "Venstrejuster",
     "alignLeftShortcut": "Ctrl+L",
     "center": "Midtstill",
@@ -102,8 +107,6 @@ export default {
   },
   "lists": {
     "ariaLabel": "Listeformatering",
-    "typeAriaLabel": "Listetype",
-    "indentationAriaLabel": "Listeinnrykk",
     "bulletList": "Punktliste",
     "numberedList": "Nummerert liste",
     "decreaseIndent": "Reduser innrykk",
@@ -114,7 +117,12 @@ export default {
     "single": "Enkel",
     "double": "Dobbel",
     "lineSpacingTitle": "Linjeavstand: {label}",
-    "paragraphSpacing": "Avsnittsavstand"
+    "paragraphSpacing": "Avsnittsavstand",
+    "addBefore": "Legg til avstand før avsnitt",
+    "removeBefore": "Fjern avstand før avsnitt",
+    "addAfter": "Legg til avstand etter avsnitt",
+    "removeAfter": "Fjern avstand etter avsnitt",
+    "options": "Alternativer for linjeavstand …"
   },
   "styles": {
     "selectAriaLabel": "Velg avsnittsstil",
@@ -148,56 +156,24 @@ export default {
   },
   "colorPicker": {
     "ariaLabel": "Fargevelger for {type}",
-    "highlightColors": "Uthevingsfarger",
+    "pickerLabel": "Velger for {title}",
+    "customHexColor": "Egendefinert heksfarge",
     "customColor": "Egendefinert farge",
     "noColor": "Ingen farge",
     "automatic": "Automatisk",
     "themeColors": "Temafarger",
     "standardColors": "Standardfarger",
     "colors": {
-      "black": "Svart",
       "darkRed": "Mørk rød",
       "red": "Rød",
       "orange": "Oransje",
       "yellow": "Gul",
-      "darkYellow": "Mørk gul",
       "green": "Grønn",
-      "darkGreen": "Mørk grønn",
-      "teal": "Blågrønn",
-      "darkTeal": "Mørk blågrønn",
       "blue": "Blå",
       "darkBlue": "Mørk blå",
       "purple": "Lilla",
-      "darkPurple": "Mørk lilla",
-      "brown": "Brun",
-      "grey50": "Grå 50 %",
-      "grey25": "Grå 25 %",
-      "grey10": "Grå 10 %",
-      "white": "Hvit",
-      "lightRed": "Lys rød",
-      "lightOrange": "Lys oransje",
-      "lightYellow": "Lys gul",
       "lightGreen": "Lys grønn",
-      "lightBlue": "Lys blå",
-      "lightPurple": "Lys lilla",
-      "pink": "Rosa",
-      "rose": "Rosé",
-      "gold": "Gull",
-      "aqua": "Akva",
-      "lavender": "Lavendel",
-      "silver": "Sølv",
-      "darkOrange": "Mørk oransje",
-      "darkGray": "Mørk grå",
-      "gray": "Grå",
-      "cyan": "Cyan",
-      "magenta": "Magenta",
-      "paleGreen": "Blek grønn",
-      "lightCyan": "Lys cyan",
-      "skyBlue": "Himmelblå",
-      "lightBlue2": "Lys blå 2",
-      "lightMagenta": "Lys magenta",
-      "brightGreen": "Knallgrønn",
-      "violet": "Fiolett"
+      "lightBlue": "Lys blå"
     }
   },
   "dialogs": {
@@ -222,7 +198,6 @@ export default {
       "replaceAllTitle": "Erstatt alle treff",
       "matchCase": "Skill mellom store og små bokstaver",
       "wholeWords": "Hele ord",
-      "matchesFound": "{total} treff",
       "toggleReplace": "+ Erstatt"
     },
     "hyperlink": {
@@ -246,18 +221,12 @@ export default {
     },
     "insertTable": {
       "title": "Sett inn tabell",
-      "hoverToSelect": "Hold pekeren over for å velge størrelse",
       "tableSize": "Tabell {cols} × {rows}",
-      "orSpecifySize": "eller angi størrelse",
       "rowsLabel": "Rader:",
       "columnsLabel": "Kolonner:",
-      "insertButton": "Sett inn tabell",
       "sizeSelector": "Velg tabellstørrelse",
-      "columnWidthLabel": "Kolonnebredde",
-      "fixedWidth": "Fast",
-      "autofit": "Tilpass automatisk til innholdet",
-      "tableStyleLabel": "Tabellstil",
-      "validationHint": "Rader: {minRows}–{maxRows}, kolonner: {minCols}–{maxCols}"
+      "selectSize": "Velg størrelse",
+      "cellSize": "{cols} kolonner, {rows} rader"
     },
     "watermark": {
       "title": "Vannmerke",
@@ -289,42 +258,9 @@ export default {
       "minValue": "Bruk minst {rows} rad(er) og {cols} kolonne(r).",
       "notOneByOne": "Velg minst to resulterende celler."
     },
-    "insertImage": {
-      "title": "Sett inn bilde",
-      "uploadAriaLabel": "Klikk eller dra for å laste opp et bilde",
-      "uploadText": "Klikk for å velge, eller dra og slipp et bilde",
-      "uploadSubtext": "PNG, JPG, GIF opptil 10 MB",
-      "dimensions": "Mål",
-      "widthLabel": "Bredde:",
-      "heightLabel": "Høyde:",
-      "aspectRatioLocked": "Sideforhold låst",
-      "aspectRatioUnlocked": "Sideforhold ulåst",
-      "altTextLabel": "Alternativ tekst (valgfritt)",
-      "altTextPlaceholder": "Beskriv bildet for tilgjengelighet",
-      "insertButton": "Sett inn bilde",
-      "invalidFile": "Velg en gyldig bildefil",
-      "fileTooLarge": "Bildefilen er for stor (maks. 10 MB)",
-      "readFailed": "Kunne ikke lese bildefilen",
-      "loadFailed": "Kunne ikke laste inn bildet",
-      "preview": "Forhåndsvisning"
-    },
     "insertSymbol": {
-      "title": "Sett inn symbol",
-      "searchPlaceholder": "Søk etter symboler (tegn eller Unicode) …",
-      "noResultsEmpty": "Fant ingen symboler",
-      "noResults": "Fant ingen symboler for «{query}»",
-      "decimal": "Desimal: {value}",
-      "recent": "Nylig brukt:",
       "categories": {
-        "common": "Vanlige",
-        "arrows": "Piler",
-        "math": "Matematikk",
-        "greek": "Gresk",
-        "shapes": "Figurer",
-        "punctuation": "Tegnsetting",
-        "currency": "Valuta",
-        "music": "Musikk",
-        "emoji": "Emoji"
+        "common": "Vanlige"
       }
     },
     "imageProperties": {
@@ -336,19 +272,10 @@ export default {
       "style": "Stil",
       "color": "Farge",
       "preview": "Forhåndsvisning",
-      "textWrapping": "Tekstbryting",
       "dimensions": "Mål",
       "widthLabel": "Bredde:",
       "heightLabel": "Høyde:",
       "lockAspectRatio": "Lås sideforhold",
-      "wrapOptions": {
-        "inline": "På linje med teksten",
-        "wrapRight": "Bryt tekst, flyt til venstre",
-        "wrapLeft": "Bryt tekst, flyt til høyre",
-        "topAndBottom": "Over og under",
-        "behind": "Bak teksten",
-        "inFront": "Foran teksten"
-      },
       "borderStyles": {
         "solid": "Heltrukket",
         "dashed": "Stiplet",
@@ -368,6 +295,7 @@ export default {
       "alignment": "Justering",
       "offset": "Forskyvning",
       "offsetPx": "Forskyvning (px)",
+      "distanceFromText": "Avstand fra tekst ({unit})",
       "align": "Juster",
       "relativeTo": "I forhold til",
       "alignOptions": {
@@ -428,19 +356,6 @@ export default {
         "center": "Midtstilt",
         "right": "Høyre"
       }
-    },
-    "pasteSpecial": {
-      "title": "Lim inn utvalg",
-      "keepFormatting": "Behold kildeformatering",
-      "keepFormattingDescription": "Lim inn med opprinnelig formatering",
-      "keepFormattingShortcut": "Ctrl+V",
-      "plainText": "Lim inn som ren tekst",
-      "plainTextDescription": "Lim inn uten formatering",
-      "plainTextShortcut": "Ctrl+Shift+V",
-      "readingClipboard": "Leser utklippstavlen …",
-      "preview": "Forhåndsvisning:",
-      "noContent": "Ikke noe innhold å lime inn",
-      "clipboardError": "Kan ikke lese utklippstavlen. Bruk Ctrl+V for å lime inn."
     },
     "footnoteProperties": {
       "title": "Egenskaper for fotnoter og sluttnoter",
@@ -520,6 +435,8 @@ export default {
         "strikethroughDescription": "Slå gjennomstreking av/på",
         "subscript": "Senket skrift",
         "subscriptDescription": "Slå senket skrift av/på",
+        "clearFormatting": "Fjern formatering",
+        "clearFormattingDescription": "Fjern tekstformatering",
         "superscript": "Hevet skrift",
         "superscriptDescription": "Slå hevet skrift av/på",
         "alignLeft": "Venstrejuster",
@@ -559,11 +476,7 @@ export default {
         "pageDown": "Side ned",
         "pageDownDescription": "Rull én side ned",
         "zoomIn": "Zoom inn",
-        "zoomInDescription": "Øk zoomnivået",
         "zoomOut": "Zoom ut",
-        "zoomOutDescription": "Reduser zoomnivået",
-        "resetZoom": "Tilbakestill zoom",
-        "resetZoomDescription": "Tilbakestill zoom til 100 %",
         "keyboardShortcuts": "Hurtigtaster",
         "keyboardShortcutsDescription": "Vis denne hjelpedialogen",
         "insertLink": "Sett inn lenke",
@@ -571,13 +484,27 @@ export default {
       },
       "noResults": "Fant ingen hurtigtaster som samsvarer med «{query}»",
       "pressEscToClose": "Trykk {key} for å lukke",
-      "or": "eller"
+      "or": "eller",
+      "keys": {
+        "escape": "Esc",
+        "pageUp": "Page Up",
+        "pageDown": "Page Down",
+        "ctrl": "Ctrl",
+        "del": "Del",
+        "shift": "Shift",
+        "alt": "Alt"
+      }
     },
     "objectGeometry": {
       "left": "Venstre (px)",
       "top": "Topp (px)",
       "width": "Bredde (px)",
       "height": "Høyde (px)"
+    },
+    "paragraphSpacing": {
+      "before": "Avstand før",
+      "after": "Avstand etter",
+      "multiple": "Flere"
     }
   },
   "comments": {
@@ -592,10 +519,7 @@ export default {
   },
   "trackedChanges": {
     "unknown": "Ukjent",
-    "replaced": "Erstattet",
-    "with": "med",
     "added": "Lagt til",
-    "deleted": "Slettet",
     "agent": "agent",
     "previousChange": "Forrige endring",
     "nextChange": "Neste endring",
@@ -608,6 +532,7 @@ export default {
     "paragraphMarkInserted": "Avsnittsskift satt inn",
     "paragraphMarkDeleted": "Avsnittsskift slettet",
     "paragraphPropertiesChanged": "Avsnittsegenskaper endret",
+    "runPropertiesChanged": "Endret tekstformatering",
     "rowInserted": "Rad satt inn",
     "rowDeleted": "Rad slettet",
     "rowPropertiesChanged": "Radegenskaper endret",
@@ -619,10 +544,15 @@ export default {
     "tableInserted": "Tabell satt inn",
     "tableDeleted": "Tabell slettet"
   },
+  "pasteOptions": {
+    "button": "Innlimingsalternativer (Ctrl)",
+    "keepSource": "Behold kildeformatering",
+    "merge": "Slå sammen formatering",
+    "textOnly": "Behold bare tekst"
+  },
   "contextMenu": {
     "ariaLabel": "Meny for AI-handlinger",
     "textMenuAriaLabel": "Meny for tekstredigering",
-    "customPromptPlaceholder": "Skriv inn egen instruksjon …",
     "cut": "Klipp ut",
     "cutShortcut": "Ctrl+X",
     "copy": "Kopier",
@@ -636,18 +566,6 @@ export default {
     "selectAll": "Merk alt",
     "selectAllShortcut": "Ctrl+A",
     "selected": "Merket:",
-    "aiActions": {
-      "askAi": "Spør AI",
-      "rewrite": "Skriv om",
-      "expand": "Utdyp",
-      "summarize": "Oppsummer",
-      "translate": "Oversett",
-      "explain": "Forklar",
-      "fixGrammar": "Rett grammatikk",
-      "makeFormal": "Gjør formell",
-      "makeCasual": "Gjør uformell",
-      "custom": "Egendefinert"
-    },
     "addComment": "Kommenter",
     "resizeImage": "Endre bildestørrelse",
     "moveImage": "Flytt bilde",
@@ -677,6 +595,9 @@ export default {
     "noDocumentLoaded": "Ingen dokument er lastet inn",
     "failedToLoad": "Kunne ikke åpne dette dokumentet",
     "failedToLoadDescription": "Filen kan være skadet, eller den bruker noe dette redigeringsprogrammet ikke kan lese ennå.",
+    "recoveryFailedDescription": "Redigeringsprogrammet stoppet og kunne ikke gjenopprette de siste endringene dine. Selve filen er ikke skadet.",
+    "failedToLoadDamaged": "Filen er skadet eller er ikke et fullstendig Word-dokument.",
+    "failedToLoadUnsupported": "Dette dokumentet bruker noe dette redigeringsprogrammet ikke kan lese ennå.",
     "editorUnavailable": "Redigeringsprogrammet kunne ikke lastes inn",
     "editorUnavailableDescription": "Sjekk tilkoblingen, og last deretter inn siden på nytt.",
     "reloadPage": "Last inn siden på nytt",
@@ -688,13 +609,25 @@ export default {
     "tryAgain": "Prøv igjen",
     "showDetails": "Vis detaljer",
     "hideDetails": "Skjul detaljer",
-    "unsavedChanges": "Du har endringer som ikke er lagret. Er du sikker på at du vil forlate siden?"
+    "canvasRendererFailed": "Siden kunne ikke vises.",
+    "userFriendly": {
+      "network": "Nettverksfeil. Sjekk internettilkoblingen og prøv igjen.",
+      "parse": "Dokumentet kunne ikke leses. Det kan være skadet eller ha et format som ikke støttes.",
+      "permission": "Ingen tilgang. Du har kanskje ikke tillatelse til å åpne denne filen.",
+      "notFound": "Fant ikke filen.",
+      "timeout": "Tidsavbrudd. Prøv igjen.",
+      "unexpected": "Det oppstod en uventet feil. Prøv igjen."
+    }
+  },
+  "contentControls": {
+    "noOptions": "Ingen alternativer"
   },
   "table": {
     "insertRowAbove": "Sett inn rad over",
     "insertRowBelow": "Sett inn rad under",
     "insertColumnLeft": "Sett inn kolonne til venstre",
     "insertColumnRight": "Sett inn kolonne til høyre",
+    "insertColumnToTheRight": "Sett inn kolonne til høyre",
     "deleteRow": "Slett rad",
     "deleteColumn": "Slett kolonne",
     "deleteTable": "Slett tabell",
@@ -746,21 +679,7 @@ export default {
     "top": "Topp",
     "middle": "Midten",
     "bottom": "Bunn",
-    "cellMargins": "Cellemarger",
-    "textDirection": "Tekstretning",
-    "textDirections": {
-      "horizontal": "Vannrett (VH)",
-      "verticalRL": "Loddrett (topp–bunn, HV)",
-      "verticalLR": "Loddrett (bunn–topp, VH)"
-    },
     "toggleNoWrap": "Slå tekstbryting av/på",
-    "rowHeight": "Radhøyde",
-    "heightRules": {
-      "auto": "Automatisk",
-      "atLeast": "Minst",
-      "exact": "Nøyaktig"
-    },
-    "rule": "Regel",
     "height": "Høyde",
     "toggleHeaderRow": "Slå overskriftsrad av/på",
     "distributeColumns": "Fordel kolonnene jevnt",
@@ -769,9 +688,7 @@ export default {
     "tableAlignment": "Tabelljustering",
     "alignTableLeft": "Venstrejuster tabellen",
     "alignTableCenter": "Midtstill tabellen",
-    "alignTableRight": "Høyrejuster tabellen",
-    "tableOptionsMenu": "Meny for tabellalternativer",
-    "tableOptions": "Tabellalternativer"
+    "alignTableRight": "Høyrejuster tabellen"
   },
   "imageTransform": {
     "tooltip": "Transformer",
@@ -805,16 +722,6 @@ export default {
       "inFrontOfText": "Bildet tegnes over brødteksten"
     }
   },
-  "responsePreview": {
-    "loading": "{action} …",
-    "result": "Resultat: {action}",
-    "closeEsc": "Lukk (Esc)",
-    "editPrompt": "Rediger resultatet før du godtar det:",
-    "changes": "Endringer:",
-    "original": "Opprinnelig:",
-    "new": "Ny:",
-    "cancelEdit": "Avbryt redigering"
-  },
   "commentMarkers": {
     "resolvedComment": "Løst kommentar",
     "comment": "Kommentar"
@@ -831,6 +738,8 @@ export default {
     "failedToParse": "Kunne ikke tolke dokumentet",
     "linkRemoved": "Lenken er fjernet",
     "linkCopied": "Lenken er kopiert til utklippstavlen",
+    "pasteFailed": "Innlimingen kunne ikke fullføres. Ingenting ble endret.",
+    "cutRefused": "Utvalget inneholder objekter som ikke kan klippes ut. Ingenting ble endret.",
     "failedToSave": "Kunne ikke lagre dokumentet",
     "documentInput": "Dokumentinndata",
     "documentPreview": "Forhåndsvisning av dokumentet",
@@ -864,24 +773,30 @@ export default {
     "closeEditing": "Lukk redigering av {label}"
   },
   "image": {
-    "placeholder": "Bildeplassholder",
-    "placeholderText": "[Bilde]",
-    "editableAriaLabel": "Redigerbart bilde"
-  },
-  "imageOverlay": {
-    "rotate": "Roter",
-    "imageProperties": "Bildeegenskaper",
-    "deleteImage": "Slett bilde",
-    "replaceImage": "Erstatt bilde …"
+    "placeholder": "Bildeplassholder"
   },
   "ruler": {
+    "tabStop": "{alignment}-tabulator ved {position}",
+    "tabAlignments": {
+      "left": "Venstre",
+      "center": "Midtstilt",
+      "right": "Høyre",
+      "decimal": "Desimal",
+      "bar": "Loddrett strek",
+      "clear": "Fjernet",
+      "num": "Liste"
+    },
     "horizontal": "Vannrett linjal",
     "vertical": "Loddrett linjal",
     "firstLineIndent": "Innrykk første linje",
     "leftIndent": "Venstre innrykk",
     "rightIndent": "Høyre innrykk",
     "topMargin": "Toppmarg",
-    "bottomMargin": "Bunnmarg"
+    "bottomMargin": "Bunnmarg",
+    "leftMargin": "Venstre marg",
+    "rightMargin": "Høyre marg",
+    "hangingIndent": "Hengende innrykk",
+    "markerValue": "{name}: {value}"
   },
   "print": {
     "label": "Skriv ut",
@@ -889,35 +804,18 @@ export default {
     "singlePage": "Side {start}",
     "pageRange": "Side {start}–{end}"
   },
-  "unsaved": {
-    "unsaved": "Ikke lagret",
-    "saved": "Lagret",
-    "unsavedTitle": "Dokumentet har endringer som ikke er lagret",
-    "savedTitle": "Alle endringer er lagret",
-    "unsavedAriaLabel": "Endringer som ikke er lagret",
-    "savedAriaLabel": "Alle endringer er lagret"
-  },
   "loading": {
     "label": "Laster inn"
   },
-  "agentPanel": {
-    "defaultTitle": "Assistent",
-    "toggle": "Åpne assistenten",
-    "close": "Lukk panelet",
-    "resizeHandle": "Endre størrelse på assistentpanelet",
-    "thinking": "Assistenten tenker",
-    "composerPlaceholder": "Spør assistenten …",
-    "send": "Send",
-    "timeline": {
-      "working": "Arbeider … {count, plural, one {# trinn} other {# trinn}}",
-      "summary": "{count, plural, one {# trinn} other {# trinn}}",
-      "earlier": "+ {count, plural, one {# tidligere trinn} other {# tidligere trinn}}"
-    }
-  },
   "a11y": {
     "pageLabel": "Side {number}",
+    "unbuiltPagesNotMirrored": "Side {from} til {to} er ikke i lesevisningen ennå.",
+    "goToPage": "Gå til side {number}",
     "headerLabel": "Topptekst",
     "footerLabel": "Bunntekst",
+    "chartNoData": "Ingen data",
+    "pictureName": "Bilde",
+    "bulletMarker": "punkttegn",
     "selected": "Merket",
     "selectionCleared": "Merkingen er fjernet",
     "commentedText": "Kommentert tekst",
@@ -976,7 +874,7 @@ export default {
       "targetChanged": "Innholdet denne handlingen gjaldt, ble endret før den kunne brukes.",
       "commandFailed": "Kommandoen kunne ikke fullføres.",
       "permissionDenied": "Vertsprogrammet har ikke gitt dette tillegget lov til å bruke denne kommandoen.",
-      "unsupportedPolicy": "Tillegg kan ikke kjøre denne kommandoen ennå. Bruk en redigeringsbunt i stedet.",
+      "unsupportedPolicy": "Denne kommandoen krever en handling fra brukeren i tilleggets eget grensesnitt.",
       "pluginUnavailable": "Tillegget er ikke lenger aktivt.",
       "aborted": "Tilleggshandlingen ble avbrutt før kommandoen ble kjørt."
     }
@@ -985,6 +883,7 @@ export default {
     "toolbarGroup": "Tillegg",
     "panelTabs": "Tilleggspaneler",
     "collapsePanel": "Skjul {title}",
-    "expandPanel": "Vis {title}"
+    "expandPanel": "Vis {title}",
+    "miniToolbar": "Formatering av utvalget"
   }
 } satisfies Translations

@@ -1,4 +1,4 @@
-import { slideToPng, type CanvasImageResolver, type PresentationHandle } from '@betteroffice/pptx'
+import type { PresentationHandle } from '@betteroffice/pptx'
 import { DocumentToolError, type RenderedPage } from './betteroffice/types'
 
 /**
@@ -63,7 +63,7 @@ export async function readPptxImage(_root: string, _path: string): Promise<{ bas
 }
 
 /** A slide as PNG, laid out with the fonts its presentation was opened with and painted as the editor paints it. */
-export async function renderPptxSlide(handle: PresentationHandle, page: number, scale = 1): Promise<RenderedPage> {
+export async function renderPptxSlide(handle: PresentationHandle, page: number, scale = 1, ..._fonts: unknown[]): Promise<RenderedPage> {
   const snapshot = handle.snapshot()
   if (!snapshot.slides[page - 1]) throw new DocumentToolError('SLIDE_OUT_OF_RANGE', `Choose a slide index from 1 to ${snapshot.slides.length}.`)
   if (!Number.isFinite(scale) || scale < 0.25 || scale > 3) throw new DocumentToolError('INVALID_ARGUMENT', 'scale must be from 0.25 to 3.')
@@ -73,21 +73,7 @@ export async function renderPptxSlide(handle: PresentationHandle, page: number, 
   if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || width * height > 16_000_000) {
     throw new DocumentToolError('PAGE_TOO_LARGE', 'Slide exceeds the 16 megapixel preview limit. Lower scale.')
   }
-  const warnings = new Set<string>()
-  const images = new Map<string, CanvasImageSource | null>()
-  const resolveImage: CanvasImageResolver = async (asset) => {
-    if (images.has(asset)) return images.get(asset)!
-    let image: CanvasImageSource | null = null
-    try {
-      const bytes = handle.mediaBytes(asset)
-      if (bytes.length > 8 * 1024 * 1024) throw new Error('Image exceeds the 8 MiB preview limit.')
-      image = await createImageBitmap(new Blob([bytes.slice()]))
-    } catch (error) {
-      warnings.add(error instanceof Error ? error.message : 'Image could not be decoded.')
-    }
-    images.set(asset, image)
-    return image
-  }
-  const png = new Uint8Array(await (await slideToPng(list, { scale, resolveImage })).arrayBuffer())
-  return { png, page, pageCount: snapshot.slides.length, width, height, warnings: [...warnings] }
+  const png = await handle.renderPng({ slide: page - 1 }, { scale })
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength)
+  return { png, page, pageCount: snapshot.slides.length, width: view.getUint32(16), height: view.getUint32(20), warnings: [] }
 }

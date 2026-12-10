@@ -21,19 +21,25 @@ export default {
     "change": "Zmień",
     "clear": "Wyczyść",
     "px": "px",
-    "closeDialog": "Zamknij okno dialogowe"
+    "closeDialog": "Zamknij okno dialogowe",
+    "units": {
+      "inch": "cal",
+      "cm": "cm",
+      "pt": "pt",
+      "px": "px",
+      "inchMark": "\""
+    }
   },
   "toolbar": {
     "ariaLabel": "Pasek narzędzi formatowania",
     "file": "Plik",
     "format": "Formatowanie",
+    "layout": "Układ",
     "insert": "Wstawianie",
     "open": "Otwórz",
     "openShortcut": "Ctrl+O",
     "save": "Zapisz",
-    "saveShortcut": "Ctrl+S",
     "print": "Drukuj",
-    "printShortcut": "Ctrl+P",
     "pageSetup": "Ustawienia strony",
     "leftToRight": "Tekst od lewej do prawej",
     "rightToLeft": "Tekst od prawej do lewej",
@@ -44,13 +50,22 @@ export default {
     "sectionBreakNextPage": "Podział sekcji (następna strona)",
     "sectionBreakContinuous": "Podział sekcji (ciągły)",
     "tableOfContents": "Spis treści",
-    "symbol": "Symbol",
     "watermark": "Znak wodny",
     "help": "Pomoc",
     "reportIssue": "Zgłoś problem",
     "imageWrap": {
       "current": "Bieżący"
     }
+  },
+  "layout": {
+    "margins": "Marginesy",
+    "normal": "Normalne",
+    "narrow": "Wąskie",
+    "moderate": "Umiarkowane",
+    "wide": "Szerokie",
+    "customMargins": "Marginesy niestandardowe...",
+    "morePaperSizes": "Więcej rozmiarów papieru...",
+    "indent": "Wcięcie"
   },
   "formattingBar": {
     "groups": {
@@ -66,31 +81,21 @@ export default {
       "table": "Tabela"
     },
     "undo": "Cofnij",
-    "undoShortcut": "Cofnij (Ctrl+Z)",
     "redo": "Ponów",
-    "redoShortcut": "Ponów (Ctrl+Y)",
     "bold": "Pogrubienie",
-    "boldShortcut": "Pogrubienie (Ctrl+B)",
     "italic": "Kursywa",
-    "italicShortcut": "Kursywa (Ctrl+I)",
     "underline": "Podkreślenie",
-    "underlineShortcut": "Podkreślenie (Ctrl+U)",
     "strikethrough": "Przekreślenie",
     "fontColor": "Kolor czcionki",
     "highlightColor": "Kolor wyróżnienia tekstu",
     "insertLink": "Wstaw link",
-    "insertLinkShortcut": "Wstaw link (Ctrl+K)",
     "superscript": "Indeks górny",
-    "superscriptShortcut": "Indeks górny (Ctrl+Shift+=)",
     "subscript": "Indeks dolny",
-    "subscriptShortcut": "Indeks dolny (Ctrl+=)",
     "imageProperties": "Właściwości obrazu",
-    "imagePropertiesShortcut": "Właściwości obrazu (tekst alternatywny, obramowanie)...",
-    "clearFormatting": "Wyczyść formatowanie",
-    "commentsAndChanges": "Komentarze i zmiany",
-    "moreItems": "{count, plural, one {# element więcej} few {# elementy więcej} many {# elementów więcej} other {# elementu więcej}}"
+    "clearFormatting": "Wyczyść formatowanie"
   },
   "alignment": {
+    "left": "Do lewej",
     "alignLeft": "Wyrównaj do lewej",
     "alignLeftShortcut": "Ctrl+L",
     "center": "Wyśrodkuj",
@@ -102,8 +107,6 @@ export default {
   },
   "lists": {
     "ariaLabel": "Formatowanie listy",
-    "typeAriaLabel": "Typ listy",
-    "indentationAriaLabel": "Wcięcie listy",
     "bulletList": "Lista punktowana",
     "numberedList": "Lista numerowana",
     "decreaseIndent": "Zmniejsz wcięcie",
@@ -114,7 +117,12 @@ export default {
     "single": "Pojedyncza",
     "double": "Podwójna",
     "lineSpacingTitle": "Interlinia: {label}",
-    "paragraphSpacing": "Odstępy między akapitami"
+    "paragraphSpacing": "Odstępy między akapitami",
+    "addBefore": "Dodaj odstęp przed akapitem",
+    "removeBefore": "Usuń odstęp przed akapitem",
+    "addAfter": "Dodaj odstęp po akapicie",
+    "removeAfter": "Usuń odstęp po akapicie",
+    "options": "Opcje interlinii..."
   },
   "styles": {
     "selectAriaLabel": "Wybierz styl akapitu",
@@ -148,56 +156,24 @@ export default {
   },
   "colorPicker": {
     "ariaLabel": "Próbnik kolorów — {type}",
-    "highlightColors": "Kolory wyróżnienia",
+    "pickerLabel": "Selektor {title}",
+    "customHexColor": "Niestandardowy kolor szesnastkowy",
     "customColor": "Kolor niestandardowy",
     "noColor": "Brak koloru",
     "automatic": "Automatyczny",
     "themeColors": "Kolory motywu",
     "standardColors": "Kolory standardowe",
     "colors": {
-      "black": "Czarny",
       "darkRed": "Ciemnoczerwony",
       "red": "Czerwony",
       "orange": "Pomarańczowy",
       "yellow": "Żółty",
-      "darkYellow": "Ciemnożółty",
       "green": "Zielony",
-      "darkGreen": "Ciemnozielony",
-      "teal": "Morski",
-      "darkTeal": "Ciemnomorski",
       "blue": "Niebieski",
       "darkBlue": "Ciemnoniebieski",
       "purple": "Purpurowy",
-      "darkPurple": "Ciemnopurpurowy",
-      "brown": "Brązowy",
-      "grey50": "Szary 50%",
-      "grey25": "Szary 25%",
-      "grey10": "Szary 10%",
-      "white": "Biały",
-      "lightRed": "Jasnoczerwony",
-      "lightOrange": "Jasnopomarańczowy",
-      "lightYellow": "Jasnożółty",
       "lightGreen": "Jasnozielony",
-      "lightBlue": "Jasnoniebieski",
-      "lightPurple": "Jasnopurpurowy",
-      "pink": "Różowy",
-      "rose": "Różany",
-      "gold": "Złoty",
-      "aqua": "Akwamaryna",
-      "lavender": "Lawendowy",
-      "silver": "Srebrny",
-      "darkOrange": "Ciemnopomarańczowy",
-      "darkGray": "Ciemnoszary",
-      "gray": "Szary",
-      "cyan": "Cyjan",
-      "magenta": "Magenta",
-      "paleGreen": "Bladozielony",
-      "lightCyan": "Jasny cyjan",
-      "skyBlue": "Błękitny",
-      "lightBlue2": "Jasnoniebieski 2",
-      "lightMagenta": "Jasna magenta",
-      "brightGreen": "Jasnozielony",
-      "violet": "Fioletowy"
+      "lightBlue": "Jasnoniebieski"
     }
   },
   "dialogs": {
@@ -222,7 +198,6 @@ export default {
       "replaceAllTitle": "Zamień wszystkie dopasowania",
       "matchCase": "Uwzględnij wielkość liter",
       "wholeWords": "Całe wyrazy",
-      "matchesFound": "{total} wyników",
       "toggleReplace": "+ Zamień"
     },
     "hyperlink": {
@@ -246,18 +221,12 @@ export default {
     },
     "insertTable": {
       "title": "Wstaw tabelę",
-      "hoverToSelect": "Najedź, aby wybrać rozmiar",
       "tableSize": "Tabela {cols} x {rows}",
-      "orSpecifySize": "lub podaj rozmiar",
       "rowsLabel": "Wiersze:",
       "columnsLabel": "Kolumny:",
-      "insertButton": "Wstaw tabelę",
       "sizeSelector": "Wybór rozmiaru tabeli",
-      "columnWidthLabel": "Szerokość kolumny",
-      "fixedWidth": "Stała",
-      "autofit": "Autodopasowanie do zawartości",
-      "tableStyleLabel": "Styl tabeli",
-      "validationHint": "Wiersze: {minRows}-{maxRows}, Kolumny: {minCols}-{maxCols}"
+      "selectSize": "Wybierz rozmiar",
+      "cellSize": "{cols} kolumn, {rows} wierszy"
     },
     "watermark": {
       "title": "Znak wodny",
@@ -289,42 +258,9 @@ export default {
       "minValue": "Użyj co najmniej {rows} wiersz(y) i {cols} kolumna(y).",
       "notOneByOne": "Wybierz co najmniej dwie wynikowe komórki."
     },
-    "insertImage": {
-      "title": "Wstaw obraz",
-      "uploadAriaLabel": "Kliknij lub przeciągnij, aby przesłać obraz",
-      "uploadText": "Kliknij, aby wybrać, lub przeciągnij i upuść obraz",
-      "uploadSubtext": "PNG, JPG, GIF do 10 MB",
-      "dimensions": "Wymiary",
-      "widthLabel": "Szerokość:",
-      "heightLabel": "Wysokość:",
-      "aspectRatioLocked": "Proporcje zablokowane",
-      "aspectRatioUnlocked": "Proporcje odblokowane",
-      "altTextLabel": "Tekst alternatywny (opcjonalnie)",
-      "altTextPlaceholder": "Opisz obraz na potrzeby dostępności",
-      "insertButton": "Wstaw obraz",
-      "invalidFile": "Wybierz prawidłowy plik obrazu",
-      "fileTooLarge": "Plik obrazu jest zbyt duży (maks. 10 MB)",
-      "readFailed": "Nie udało się odczytać pliku obrazu",
-      "loadFailed": "Nie udało się załadować obrazu",
-      "preview": "Podgląd"
-    },
     "insertSymbol": {
-      "title": "Wstaw symbol",
-      "searchPlaceholder": "Szukaj symboli (znak lub Unicode)...",
-      "noResultsEmpty": "Nie znaleziono symboli",
-      "noResults": "Nie znaleziono symboli dla \"{query}\"",
-      "decimal": "Dziesiętny: {value}",
-      "recent": "Ostatnio używane:",
       "categories": {
-        "common": "Popularne",
-        "arrows": "Strzałki",
-        "math": "Matematyczne",
-        "greek": "Greckie",
-        "shapes": "Kształty",
-        "punctuation": "Interpunkcja",
-        "currency": "Waluty",
-        "music": "Muzyczne",
-        "emoji": "Emoji"
+        "common": "Popularne"
       }
     },
     "imageProperties": {
@@ -336,19 +272,10 @@ export default {
       "style": "Styl",
       "color": "Kolor",
       "preview": "Podgląd",
-      "textWrapping": "Zawijanie tekstu",
       "dimensions": "Wymiary",
       "widthLabel": "Szerokość:",
       "heightLabel": "Wysokość:",
       "lockAspectRatio": "Zablokuj proporcje",
-      "wrapOptions": {
-        "inline": "Równo z tekstem",
-        "wrapRight": "Zawijanie tekstu, pływające z lewej",
-        "wrapLeft": "Zawijanie tekstu, pływające z prawej",
-        "topAndBottom": "Góra i dół",
-        "behind": "Za tekstem",
-        "inFront": "Przed tekstem"
-      },
       "borderStyles": {
         "solid": "Ciągłe",
         "dashed": "Kreskowane",
@@ -368,6 +295,7 @@ export default {
       "alignment": "Wyrównanie",
       "offset": "Przesunięcie",
       "offsetPx": "Przesunięcie (px)",
+      "distanceFromText": "Odległość od tekstu ({unit})",
       "align": "Wyrównaj",
       "relativeTo": "Względem",
       "alignOptions": {
@@ -428,19 +356,6 @@ export default {
         "center": "Do środka",
         "right": "Do prawej"
       }
-    },
-    "pasteSpecial": {
-      "title": "Wklej specjalnie",
-      "keepFormatting": "Zachowaj formatowanie źródłowe",
-      "keepFormattingDescription": "Wklej z oryginalnym formatowaniem",
-      "keepFormattingShortcut": "Ctrl+V",
-      "plainText": "Wklej jako zwykły tekst",
-      "plainTextDescription": "Wklej bez formatowania",
-      "plainTextShortcut": "Ctrl+Shift+V",
-      "readingClipboard": "Odczytywanie schowka...",
-      "preview": "Podgląd:",
-      "noContent": "Brak zawartości do wklejenia",
-      "clipboardError": "Nie można odczytać schowka. Użyj Ctrl+V, aby wkleić."
     },
     "footnoteProperties": {
       "title": "Właściwości przypisów dolnych i końcowych",
@@ -520,6 +435,8 @@ export default {
         "strikethroughDescription": "Przełącz przekreślenie",
         "subscript": "Indeks dolny",
         "subscriptDescription": "Przełącz indeks dolny",
+        "clearFormatting": "Wyczyść formatowanie",
+        "clearFormattingDescription": "Wyczyść formatowanie tekstu",
         "superscript": "Indeks górny",
         "superscriptDescription": "Przełącz indeks górny",
         "alignLeft": "Wyrównaj do lewej",
@@ -559,11 +476,7 @@ export default {
         "pageDown": "Strona w dół",
         "pageDownDescription": "Przewiń o stronę w dół",
         "zoomIn": "Powiększ",
-        "zoomInDescription": "Zwiększ powiększenie",
         "zoomOut": "Pomniejsz",
-        "zoomOutDescription": "Zmniejsz powiększenie",
-        "resetZoom": "Resetuj powiększenie",
-        "resetZoomDescription": "Przywróć powiększenie do 100%",
         "keyboardShortcuts": "Skróty klawiaturowe",
         "keyboardShortcutsDescription": "Pokaż to okno pomocy",
         "insertLink": "Wstaw link",
@@ -571,13 +484,27 @@ export default {
       },
       "noResults": "Nie znaleziono skrótów pasujących do \"{query}\"",
       "pressEscToClose": "Naciśnij {key}, aby zamknąć",
-      "or": "lub"
+      "or": "lub",
+      "keys": {
+        "escape": "Esc",
+        "pageUp": "Page Up",
+        "pageDown": "Page Down",
+        "ctrl": "Ctrl",
+        "del": "Del",
+        "shift": "Shift",
+        "alt": "Alt"
+      }
     },
     "objectGeometry": {
       "left": "Od lewej (px)",
       "top": "Od góry (px)",
       "width": "Szerokość (px)",
       "height": "Wysokość (px)"
+    },
+    "paragraphSpacing": {
+      "before": "Odstęp przed",
+      "after": "Odstęp po",
+      "multiple": "Wielokrotna"
     }
   },
   "comments": {
@@ -592,10 +519,7 @@ export default {
   },
   "trackedChanges": {
     "unknown": "Nieznany",
-    "replaced": "Zamieniono",
-    "with": "na",
     "added": "Dodano",
-    "deleted": "Usunięto",
     "agent": "agent",
     "previousChange": "Poprzednia zmiana",
     "nextChange": "Następna zmiana",
@@ -608,6 +532,7 @@ export default {
     "paragraphMarkInserted": "Wstawiono podział akapitu",
     "paragraphMarkDeleted": "Usunięto podział akapitu",
     "paragraphPropertiesChanged": "Zmieniono właściwości akapitu",
+    "runPropertiesChanged": "Zmieniono formatowanie tekstu",
     "rowInserted": "Wstawiono wiersz",
     "rowDeleted": "Usunięto wiersz",
     "rowPropertiesChanged": "Zmieniono właściwości wiersza",
@@ -619,10 +544,15 @@ export default {
     "tableInserted": "Wstawiono tabelę",
     "tableDeleted": "Usunięto tabelę"
   },
+  "pasteOptions": {
+    "button": "Opcje wklejania (Ctrl)",
+    "keepSource": "Zachowaj formatowanie źródłowe",
+    "merge": "Scal formatowanie",
+    "textOnly": "Zachowaj tylko tekst"
+  },
   "contextMenu": {
     "ariaLabel": "Menu akcji AI",
     "textMenuAriaLabel": "Menu edycji tekstu",
-    "customPromptPlaceholder": "Wprowadź własne polecenie...",
     "cut": "Wytnij",
     "cutShortcut": "Ctrl+X",
     "copy": "Kopiuj",
@@ -636,18 +566,6 @@ export default {
     "selectAll": "Zaznacz wszystko",
     "selectAllShortcut": "Ctrl+A",
     "selected": "Zaznaczono:",
-    "aiActions": {
-      "askAi": "Zapytaj AI",
-      "rewrite": "Przepisz",
-      "expand": "Rozwiń",
-      "summarize": "Podsumuj",
-      "translate": "Przetłumacz",
-      "explain": "Wyjaśnij",
-      "fixGrammar": "Popraw gramatykę",
-      "makeFormal": "Zmień na formalny",
-      "makeCasual": "Zmień na potoczny",
-      "custom": "Własne"
-    },
     "addComment": "Dodaj komentarz",
     "resizeImage": "Zmień rozmiar obrazu",
     "moveImage": "Przenieś obraz",
@@ -677,6 +595,9 @@ export default {
     "noDocumentLoaded": "Nie załadowano dokumentu",
     "failedToLoad": "Nie udało się załadować dokumentu",
     "failedToLoadDescription": "Plik może być uszkodzony albo zawiera elementy, których ten edytor jeszcze nie potrafi odczytać.",
+    "recoveryFailedDescription": "Edytor przestał działać i nie udało się przywrócić ostatnich zmian. Sam plik nie jest uszkodzony.",
+    "failedToLoadDamaged": "Plik jest uszkodzony lub nie jest kompletnym dokumentem Word.",
+    "failedToLoadUnsupported": "Ten dokument zawiera element, którego ten edytor nie potrafi jeszcze odczytać.",
     "editorUnavailable": "Nie udało się załadować edytora",
     "editorUnavailableDescription": "Sprawdź połączenie, a następnie odśwież stronę.",
     "reloadPage": "Odśwież stronę",
@@ -688,13 +609,25 @@ export default {
     "tryAgain": "Spróbuj ponownie",
     "showDetails": "Pokaż szczegóły",
     "hideDetails": "Ukryj szczegóły",
-    "unsavedChanges": "Masz niezapisane zmiany. Czy na pewno chcesz opuścić stronę?"
+    "canvasRendererFailed": "Nie udało się wyświetlić strony.",
+    "userFriendly": {
+      "network": "Błąd sieci. Sprawdź połączenie internetowe i spróbuj ponownie.",
+      "parse": "Nie można przeanalizować dokumentu. Może być uszkodzony lub w nieobsługiwanym formacie.",
+      "permission": "Odmowa dostępu. Możesz nie mieć uprawnień dostępu do tego pliku.",
+      "notFound": "Nie znaleziono żądanego pliku.",
+      "timeout": "Upłynął limit czasu operacji. Spróbuj ponownie.",
+      "unexpected": "Wystąpił nieoczekiwany błąd. Spróbuj ponownie."
+    }
+  },
+  "contentControls": {
+    "noOptions": "Brak opcji"
   },
   "table": {
     "insertRowAbove": "Wstaw wiersz powyżej",
     "insertRowBelow": "Wstaw wiersz poniżej",
     "insertColumnLeft": "Wstaw kolumnę z lewej",
     "insertColumnRight": "Wstaw kolumnę z prawej",
+    "insertColumnToTheRight": "Wstaw kolumnę z prawej",
     "deleteRow": "Usuń wiersz",
     "deleteColumn": "Usuń kolumnę",
     "deleteTable": "Usuń tabelę",
@@ -746,21 +679,7 @@ export default {
     "top": "Do góry",
     "middle": "Do środka",
     "bottom": "Do dołu",
-    "cellMargins": "Marginesy komórki",
-    "textDirection": "Kierunek tekstu",
-    "textDirections": {
-      "horizontal": "Poziomo (LR)",
-      "verticalRL": "Pionowo (z góry na dół, RL)",
-      "verticalLR": "Pionowo (z dołu do góry, LR)"
-    },
     "toggleNoWrap": "Przełącz zawijanie tekstu",
-    "rowHeight": "Wysokość wiersza",
-    "heightRules": {
-      "auto": "Automatyczna",
-      "atLeast": "Co najmniej",
-      "exact": "Dokładnie"
-    },
-    "rule": "Reguła",
     "height": "Wysokość",
     "toggleHeaderRow": "Przełącz wiersz nagłówka",
     "distributeColumns": "Rozłóż kolumny równomiernie",
@@ -769,9 +688,7 @@ export default {
     "tableAlignment": "Wyrównanie tabeli",
     "alignTableLeft": "Wyrównaj tabelę do lewej",
     "alignTableCenter": "Wyśrodkuj tabelę",
-    "alignTableRight": "Wyrównaj tabelę do prawej",
-    "tableOptionsMenu": "Menu opcji tabeli",
-    "tableOptions": "Opcje tabeli"
+    "alignTableRight": "Wyrównaj tabelę do prawej"
   },
   "imageTransform": {
     "tooltip": "Przekształcanie",
@@ -805,16 +722,6 @@ export default {
       "inFrontOfText": "Obraz przed tekstem"
     }
   },
-  "responsePreview": {
-    "loading": "{action}...",
-    "result": "Wynik — {action}",
-    "closeEsc": "Zamknij (Esc)",
-    "editPrompt": "Edytuj wynik przed zaakceptowaniem:",
-    "changes": "Zmiany:",
-    "original": "Oryginał:",
-    "new": "Nowy:",
-    "cancelEdit": "Anuluj edycję"
-  },
   "commentMarkers": {
     "resolvedComment": "Rozwiązany komentarz",
     "comment": "Komentarz"
@@ -831,6 +738,8 @@ export default {
     "failedToParse": "Nie udało się przetworzyć dokumentu",
     "linkRemoved": "Usunięto link",
     "linkCopied": "Skopiowano link do schowka",
+    "pasteFailed": "Nie udało się ukończyć wklejania. Nic nie zostało zmienione.",
+    "cutRefused": "Zaznaczenie zawiera obiekty, których nie można wyciąć. Nic nie zostało zmienione.",
     "failedToSave": "Nie udało się zapisać dokumentu",
     "documentInput": "Dane wejściowe dokumentu",
     "documentPreview": "Podgląd dokumentu",
@@ -864,24 +773,30 @@ export default {
     "closeEditing": "Zamknij edycję — {label}"
   },
   "image": {
-    "placeholder": "Symbol zastępczy obrazu",
-    "placeholderText": "[Obraz]",
-    "editableAriaLabel": "Edytowalny obraz"
-  },
-  "imageOverlay": {
-    "rotate": "Obróć",
-    "imageProperties": "Właściwości obrazu",
-    "deleteImage": "Usuń obraz",
-    "replaceImage": "Zastąp obraz…"
+    "placeholder": "Symbol zastępczy obrazu"
   },
   "ruler": {
+    "tabStop": "Tabulator {alignment} w pozycji {position}",
+    "tabAlignments": {
+      "left": "Do lewej",
+      "center": "Do środka",
+      "right": "Do prawej",
+      "decimal": "Dziesiętne",
+      "bar": "Pionowy",
+      "clear": "Usunięty",
+      "num": "Listy"
+    },
     "horizontal": "Linijka pozioma",
     "vertical": "Linijka pionowa",
     "firstLineIndent": "Wcięcie pierwszego wiersza",
     "leftIndent": "Wcięcie z lewej",
     "rightIndent": "Wcięcie z prawej",
     "topMargin": "Margines górny",
-    "bottomMargin": "Margines dolny"
+    "bottomMargin": "Margines dolny",
+    "leftMargin": "Lewy margines",
+    "rightMargin": "Prawy margines",
+    "hangingIndent": "Wcięcie wysunięte",
+    "markerValue": "{name}: {value}"
   },
   "print": {
     "label": "Drukuj",
@@ -889,35 +804,18 @@ export default {
     "singlePage": "Strona {start}",
     "pageRange": "Strony {start}–{end}"
   },
-  "unsaved": {
-    "unsaved": "Niezapisane",
-    "saved": "Zapisane",
-    "unsavedTitle": "Dokument ma niezapisane zmiany",
-    "savedTitle": "Wszystkie zmiany zapisane",
-    "unsavedAriaLabel": "Niezapisane zmiany",
-    "savedAriaLabel": "Wszystkie zmiany zapisane"
-  },
   "loading": {
     "label": "Ładowanie"
   },
-  "agentPanel": {
-    "defaultTitle": "Asystent",
-    "toggle": "Otwórz asystenta",
-    "close": "Zamknij panel",
-    "resizeHandle": "Zmień rozmiar panelu asystenta",
-    "thinking": "Asystent myśli",
-    "composerPlaceholder": "Zapytaj asystenta…",
-    "send": "Wyślij",
-    "timeline": {
-      "working": "Pracuję… {count, plural, one {# krok} few {# kroki} many {# kroków} other {# kroków}}",
-      "summary": "{count, plural, one {# krok} few {# kroki} many {# kroków} other {# kroków}}",
-      "earlier": "+ {count, plural, one {# wcześniejszy krok} few {# wcześniejsze kroki} many {# wcześniejszych kroków} other {# wcześniejszych kroków}}"
-    }
-  },
   "a11y": {
     "pageLabel": "Strona {number}",
+    "unbuiltPagesNotMirrored": "Strony od {from} do {to} nie są jeszcze dostępne w widoku do czytania.",
+    "goToPage": "Przejdź do strony {number}",
     "headerLabel": "Nagłówek strony",
     "footerLabel": "Stopka strony",
+    "chartNoData": "Brak danych",
+    "pictureName": "Obraz",
+    "bulletMarker": "punktor",
     "selected": "Zaznaczono",
     "selectionCleared": "Wyczyszczono zaznaczenie",
     "commentedText": "Tekst z komentarzem",
@@ -976,7 +874,7 @@ export default {
       "targetChanged": "Zawartość, dla której otwarto tę czynność, uległa zmianie przed jej zastosowaniem.",
       "commandFailed": "Nie można było wykonać polecenia.",
       "permissionDenied": "Aplikacja hosta nie zezwoliła tej wtyczce na użycie tego polecenia.",
-      "unsupportedPolicy": "Wtyczki nie mogą jeszcze uruchamiać tego polecenia. Użyj zamiast tego pakietu edycji.",
+      "unsupportedPolicy": "To polecenie wymaga działania użytkownika we własnym interfejsie wtyczki.",
       "pluginUnavailable": "Wtyczka nie jest już aktywna.",
       "aborted": "Działanie wtyczki zostało anulowane przed wykonaniem polecenia."
     }
@@ -985,6 +883,7 @@ export default {
     "toolbarGroup": "Wtyczki",
     "panelTabs": "Panele wtyczek",
     "collapsePanel": "Zwiń {title}",
-    "expandPanel": "Rozwiń {title}"
+    "expandPanel": "Rozwiń {title}",
+    "miniToolbar": "Formatowanie zaznaczenia"
   }
 } satisfies Translations

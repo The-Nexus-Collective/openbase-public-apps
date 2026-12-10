@@ -10,10 +10,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@betteroffice/fonts": "0.4.2",
-    "@betteroffice/pptx": "0.5.1",
-    "@betteroffice/pptx-i18n": "0.5.1",
-    "@betteroffice/pptx-react": "0.5.1",
+    "@betteroffice/fonts": "0.5.0",
+    "@betteroffice/pptx": "0.6.1",
+    "@betteroffice/pptx-i18n": "0.6.1",
+    "@betteroffice/pptx-react": "0.6.1",
     "@openbase/app-sdk": "file:../../packages/app-sdk",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

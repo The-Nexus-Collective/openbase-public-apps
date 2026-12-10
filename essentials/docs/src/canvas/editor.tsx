@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CanvasComponentProps, CanvasContext, CanvasDocument } from '@openbase/app-sdk/canvas'
 import { configureDefaultFonts, DocxEditor, EditorToolbar, ToolbarCommand, ToolbarSeparator, type DocxEditorRef } from '@betteroffice/docx-react'
+import { setRemoteFontProvider } from '@betteroffice/docx'
 import { CollaborationProvider, type CollaborationReplica } from '@betteroffice/docx/collaboration'
 import './preflight.css'
 import '@betteroffice/docx-react/styles.css'
@@ -16,6 +17,7 @@ import { editorHistory as ownHistory, HistoryChrome, useHistoryKeys } from './un
 import { PhoneFrame, usePhone } from './phone'
 
 configureDefaultFonts({ load: () => import('@betteroffice/fonts') })
+setRemoteFontProvider('off')
 
 const FULL: CSSProperties = { height: '100%', width: '100%' }
 /** Donna's changes are stored as a version once she paused this long, so none is lost and each can be gone back to. */
