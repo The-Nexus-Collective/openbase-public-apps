@@ -41,10 +41,10 @@ function checkEmail(value: string | null | undefined): void {
 }
 
 /** A work email in lower case, refused when it already names another person. */
-export async function workEmailOf(ctx: Ctx, value: string | null | undefined, except?: string): Promise<string | null> {
+export async function workEmailOf(ctx: Ctx, value: string | null | undefined, except?: string, free = false): Promise<string | null> {
   const email = trimmed(value)?.toLowerCase() ?? null
   checkEmail(email)
-  if (!email) return null
+  if (!email || free) return email
   const [other] = await ctx.db.collection('employees').list({ where: { workEmail: email }, limit: 1 })
   if (other && other.id !== except) throw conflict(`This work email already belongs to ${other.firstName} ${other.lastName}`)
   return email
@@ -127,7 +127,7 @@ const hireInputs = {
 export type HireInput = InputOfFields<typeof hireInputs>
 
 /** What a hire writes, worked out with every rule checked and nothing written: the import's dry run runs this part alone. */
-export async function planHire(ctx: Ctx, input: HireInput) {
+export async function planHire(ctx: Ctx, input: HireInput, checked: { emailFree?: boolean } = {}) {
   const scope = await requireAnyHr(ctx)
   if (Boolean(input.employee) === Boolean(trimmed(input.lastName))) {
     throw invalid('Name the person: either employee (someone HR Core knows) or firstName and lastName (someone new)', ['give exactly one of employee, lastName'])
@@ -142,7 +142,7 @@ export async function planHire(ctx: Ctx, input: HireInput) {
     if (!person) throw notFound('Person')
   } else {
     if (!trimmed(input.firstName)) throw invalid('A new person needs a first name', ['firstName: required with lastName'])
-    await workEmailOf(ctx, input.workEmail)
+    await workEmailOf(ctx, input.workEmail, undefined, checked.emailFree)
     checkPhone('workPhone', input.workPhone)
     await checkAccountFree(ctx, input.account)
   }
@@ -233,13 +233,13 @@ function withFollowedUp<T extends Record<string, unknown>>(data: T): T & { synce
  * the new grant when HR changed it in between (at most three times); any
  * other refusal is thrown.
  */
-async function withGrant(ctx: Ctx, legalEntity: string, build: (grant: ReaderGrant) => Parameters<Ctx['db']['atomic']>[0]): Promise<unknown[]> {
+async function withGrant(ctx: Ctx, legalEntity: Rec<'legalEntities'>, build: (grant: ReaderGrant) => Parameters<Ctx['db']['atomic']>[0]): Promise<unknown[]> {
   for (let attempt = 0; ; attempt++) {
-    const grant = await readerGrant(ctx, legalEntity)
+    const grant = await readerGrant(ctx, legalEntity.id, attempt ? undefined : legalEntity)
     try {
       return (await ctx.db.atomic(build(grant))).results
     } catch (err) {
-      if (attempt >= 2 || (await readerGrant(ctx, legalEntity)).check?.expectedVersion === grant.check?.expectedVersion) throw err
+      if (attempt >= 2 || (await readerGrant(ctx, legalEntity.id)).check?.expectedVersion === grant.check?.expectedVersion) throw err
     }
   }
 }
@@ -251,7 +251,7 @@ export async function writeHire(ctx: Ctx, input: HireInput, plan: HirePlan): Pro
   const who = person ? person.id : { result: 'person' }
   // The new records name the apps HR lets read people from the start, checked against the grant in the same call: an
   // app asked about the hire (employment@1 hired) is let in at once, not only after HR Core's upkeep caught up.
-  const results = await withGrant(ctx, legalEntity.id, (grant) => ({
+  const results = await withGrant(ctx, legalEntity, (grant) => ({
     checks: grant.check ? [grant.check] : [],
     operations: [
       ...(person
@@ -318,7 +318,7 @@ export async function writeHire(ctx: Ctx, input: HireInput, plan: HirePlan): Pro
   const personId = person ? person.id : (results[0] as { id: string }).id
   const warnings = await warningsOf(ctx, { id: made.id, employee: personId, legalEntity: legalEntity.id, startDate: input.startDate, contractEndDate: employment.contractEndDate, fixedTermWithReason: employment.fixedTermWithReason, contractExtensions: 0 })
   // A rehire keeps the person's access; a fixed-term contract ends it after its last day.
-  await syncAccessEnd(ctx, personId)
+  await syncAccessEnd(ctx, personId, { person: person ?? (results[0] as Rec<'employees'>) })
   return { id: made.id, employee: personId, warnings }
 }
 

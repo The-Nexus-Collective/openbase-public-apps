@@ -22,11 +22,27 @@ async function membersOf(ctx: Ctx, accounts: readonly string[]): Promise<Set<str
   return out
 }
 
+export type OrgSnapshot = { teams: readonly Rec<'teams'>[]; employments: readonly Rec<'employments'>[]; people: readonly Rec<'employees'>[]; members?: Promise<Set<string>> }
+
+export async function orgSnapshot(ctx: Ctx, known: Partial<Pick<OrgSnapshot, 'teams' | 'employments' | 'people'>> = {}): Promise<OrgSnapshot> {
+  const [teams, employments, people] = await Promise.all([known.teams ?? listAll(ctx, 'teams'), known.employments ?? listAll(ctx, 'employments'), known.people ?? listAll(ctx, 'employees')])
+  return { teams, employments, people }
+}
+
+export async function snapshotMembers(ctx: Ctx, snapshot: OrgSnapshot, without: ReadonlySet<string>): Promise<Set<string>> {
+  if (without.size) return membersOf(ctx, accountsOf(snapshot.people).filter((a) => !without.has(a)))
+  if (!snapshot.members) {
+    const members = membersOf(ctx, accountsOf(snapshot.people))
+    snapshot.members = members
+    members.catch(() => (snapshot.members = undefined))
+  }
+  return snapshot.members
+}
+
 /** The set HR Core would send now. */
-export async function workspaceSet(ctx: Ctx, without: ReadonlySet<string> = new Set()): Promise<KeptSet> {
-  const [teams, employments, people] = await Promise.all([listAll(ctx, 'teams'), listAll(ctx, 'employments'), listAll(ctx, 'employees')])
-  const members = await membersOf(ctx, accountsOf(people).filter((a) => !without.has(a)))
-  return keptTeams(teams, employments, people, members)
+export async function workspaceSet(ctx: Ctx, without: ReadonlySet<string> = new Set(), known?: OrgSnapshot): Promise<KeptSet> {
+  const snapshot = known ?? (await orgSnapshot(ctx))
+  return keptTeams(snapshot.teams, snapshot.employments, snapshot.people, await snapshotMembers(ctx, snapshot, without))
 }
 
 /** Accounts the OS named as no members of the workspace, e.g. removed since HR Core last looked. */
@@ -35,9 +51,9 @@ function refusedAccounts(err: unknown): string[] {
   return (err.issues ?? []).map((i) => /^([0-9a-f-]{36}): no member/.exec(i)?.[1]).filter((id): id is string => Boolean(id))
 }
 
-async function record(ctx: Ctx, values: { status: KeepingStatus; fingerprint: string | null; teams: number; people: number; managers: number; message: string | null }): Promise<Rec<'teamKeeping'>> {
+async function record(ctx: Ctx, values: { status: KeepingStatus; fingerprint: string | null; teams: number; people: number; managers: number; message: string | null }, known?: Rec<'teamKeeping'>): Promise<Rec<'teamKeeping'>> {
   const next = { ...values, sentAt: new Date().toISOString() }
-  const [have] = await ctx.db.collection('teamKeeping').list({ limit: 1 })
+  const [have] = known ? [known] : await ctx.db.collection('teamKeeping').list({ limit: 1 })
   if (have) return ctx.db.collection('teamKeeping').update(have.id, next)
   try {
     return await ctx.db.collection('teamKeeping').insert(next)
@@ -54,29 +70,31 @@ async function record(ctx: Ctx, values: { status: KeepingStatus; fingerprint: st
  * time (`force` sends anyway). Never throws: the change that led here stands
  * whatever the workspace answers.
  */
-export async function sendWorkspaceTeams(ctx: Ctx, options: { force?: boolean; idempotencyKey?: string } = {}): Promise<Rec<'teamKeeping'> | null> {
+export async function sendWorkspaceTeams(ctx: Ctx, options: { force?: boolean; idempotencyKey?: string } = {}, known?: OrgSnapshot): Promise<Rec<'teamKeeping'> | null> {
   try {
     const without = new Set<string>()
     for (let attempt = 0; ; attempt++) {
-      const set = await workspaceSet(ctx, without)
+      const set = await workspaceSet(ctx, without, known)
       const fingerprint = fingerprintOf(set)
       const counts = countsOf(set)
+      let read: Rec<'teamKeeping'> | undefined
       if (!options.force && !without.size) {
         const [last] = await ctx.db.collection('teamKeeping').list({ limit: 1 })
         if (last && last.fingerprint === fingerprint && last.status === 'applied') return last
+        read = last
       }
       try {
         const key = options.idempotencyKey ? `${options.idempotencyKey}:teams:${fingerprint}`.slice(0, 200) : undefined
         const answer = await ctx.teams.keep(set, key ? { idempotencyKey: key } : {})
-        return await record(ctx, { status: answer.status, fingerprint, ...counts, message: null })
+        return await record(ctx, { status: answer.status, fingerprint, ...counts, message: null }, read)
       } catch (err) {
         const refused = refusedAccounts(err)
         if (refused.length && attempt < 3) {
           for (const a of refused) without.add(a)
           continue
         }
-        if (err instanceof OpenBaseError && err.code === 'forbidden') return await record(ctx, { status: 'notChosen', fingerprint, ...counts, message: null })
-        return await record(ctx, { status: 'failed', fingerprint, ...counts, message: err instanceof Error ? err.message.slice(0, 500) : 'The workspace refused the teams' })
+        if (err instanceof OpenBaseError && err.code === 'forbidden') return await record(ctx, { status: 'notChosen', fingerprint, ...counts, message: null }, read)
+        return await record(ctx, { status: 'failed', fingerprint, ...counts, message: err instanceof Error ? err.message.slice(0, 500) : 'The workspace refused the teams' }, read)
       }
     }
   } catch {

@@ -121,7 +121,7 @@ export const removeHire = defineAction(
     if (employments.some((e) => e.state !== 'hired' || e.startDate <= days.of(e))) {
       throw conflict('This person has worked here: their record stays until the retention period allows deleting it')
     }
-    await removeEverything(ctx, person.id)
+    await removeEverything(ctx, person.id, employments)
     return { removed: person.id }
   },
 )

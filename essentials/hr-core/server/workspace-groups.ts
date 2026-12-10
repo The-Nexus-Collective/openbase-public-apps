@@ -3,8 +3,9 @@ import { defineAction } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { RELATIONSHIPS } from '../shared/hr'
 import { GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupCountsOf, keptGroups, type GroupKeepingStatus, type KeptGroupSet } from '../shared/kept-groups'
-import { accountsOf, fingerprintOf } from '../shared/kept-teams'
+import { fingerprintOf } from '../shared/kept-teams'
 import { invalid, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
+import { orgSnapshot, sendWorkspaceTeams, snapshotMembers, type OrgSnapshot } from './workspace-teams'
 
 /**
  * HR Core keeps groups in the workspace (ADR 0062, decision 7): the groups
@@ -16,19 +17,10 @@ import { invalid, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } fr
  * write. Admins decide which app roles the groups hold.
  */
 
-async function membersOf(ctx: Ctx, accounts: readonly string[]): Promise<Set<string>> {
-  const out = new Set<string>()
-  for (let i = 0; i < accounts.length; i += 200) {
-    for (const p of await ctx.people.list({ ids: accounts.slice(i, i + 200), limit: 200 })) if (p.role !== 'guest') out.add(p.id)
-  }
-  return out
-}
-
 /** The groups HR Core would send now. */
-export async function groupSet(ctx: Ctx, without: ReadonlySet<string> = new Set()): Promise<KeptGroupSet> {
-  const [rules, teams, employments, people] = await Promise.all([listAll(ctx, 'workspaceGroups'), listAll(ctx, 'teams'), listAll(ctx, 'employments'), listAll(ctx, 'employees')])
-  const members = await membersOf(ctx, accountsOf(people).filter((a) => !without.has(a)))
-  return keptGroups(rules, teams, employments, people, members)
+export async function groupSet(ctx: Ctx, without: ReadonlySet<string> = new Set(), rules?: readonly Rec<'workspaceGroups'>[], known?: OrgSnapshot): Promise<KeptGroupSet> {
+  const [defined, snapshot] = await Promise.all([rules ?? listAll(ctx, 'workspaceGroups'), known ?? orgSnapshot(ctx)])
+  return keptGroups(defined, snapshot.teams, snapshot.employments, snapshot.people, await snapshotMembers(ctx, snapshot, without))
 }
 
 /** Accounts the OS named as no members of the workspace, e.g. removed since HR Core last looked. */
@@ -37,9 +29,9 @@ function refusedAccounts(err: unknown): string[] {
   return (err.issues ?? []).map((i) => /^([0-9a-f-]{36}): no member/.exec(i)?.[1]).filter((id): id is string => Boolean(id))
 }
 
-async function record(ctx: Ctx, values: { status: GroupKeepingStatus; fingerprint: string | null; groups: number; people: number; message: string | null }): Promise<Rec<'groupKeeping'>> {
+async function record(ctx: Ctx, values: { status: GroupKeepingStatus; fingerprint: string | null; groups: number; people: number; message: string | null }, known?: Rec<'groupKeeping'>): Promise<Rec<'groupKeeping'>> {
   const next = { ...values, sentAt: new Date().toISOString() }
-  const [have] = await ctx.db.collection('groupKeeping').list({ limit: 1 })
+  const [have] = known ? [known] : await ctx.db.collection('groupKeeping').list({ limit: 1 })
   if (have) return ctx.db.collection('groupKeeping').update(have.id, next)
   try {
     return await ctx.db.collection('groupKeeping').insert(next)
@@ -56,30 +48,30 @@ async function record(ctx: Ctx, values: { status: GroupKeepingStatus; fingerprin
  * time (`force` sends anyway). Never throws: the change that led here stands
  * whatever the workspace answers.
  */
-export async function sendWorkspaceGroups(ctx: Ctx, options: { force?: boolean } = {}): Promise<Rec<'groupKeeping'> | null> {
+export async function sendWorkspaceGroups(ctx: Ctx, options: { force?: boolean } = {}, known?: OrgSnapshot): Promise<Rec<'groupKeeping'> | null> {
   try {
     const without = new Set<string>()
+    const rules = await listAll(ctx, 'workspaceGroups')
+    const [last] = options.force ? [] : await ctx.db.collection('groupKeeping').list({ limit: 1 })
+    // Nothing defined and never sent: nothing to tell the workspace.
+    if (!options.force && !last && !rules.length) return null
     for (let attempt = 0; ; attempt++) {
-      const set = await groupSet(ctx, without)
+      const set = await groupSet(ctx, without, rules, known)
       const fingerprint = fingerprintOf(set)
       const counts = groupCountsOf(set)
-      if (!options.force && !without.size) {
-        const [last] = await ctx.db.collection('groupKeeping').list({ limit: 1 })
-        if (last && last.fingerprint === fingerprint && last.status === 'applied') return last
-        // Nothing defined and never sent: nothing to tell the workspace.
-        if (!last && !set.groups.length) return null
-      }
+      if (!options.force && !without.size && last && last.fingerprint === fingerprint && last.status === 'applied') return last
+      const read = !options.force && !without.size ? last : undefined
       try {
         await ctx.groups.keep(set)
-        return await record(ctx, { status: 'applied', fingerprint, ...counts, message: null })
+        return await record(ctx, { status: 'applied', fingerprint, ...counts, message: null }, read)
       } catch (err) {
         const refused = refusedAccounts(err)
         if (refused.length && attempt < 3) {
           for (const a of refused) without.add(a)
           continue
         }
-        if (err instanceof OpenBaseError && err.code === 'forbidden') return await record(ctx, { status: 'notChosen', fingerprint, ...counts, message: null })
-        return await record(ctx, { status: 'failed', fingerprint, ...counts, message: err instanceof Error ? err.message.slice(0, 500) : 'The workspace refused the groups' })
+        if (err instanceof OpenBaseError && err.code === 'forbidden') return await record(ctx, { status: 'notChosen', fingerprint, ...counts, message: null }, read)
+        return await record(ctx, { status: 'failed', fingerprint, ...counts, message: err instanceof Error ? err.message.slice(0, 500) : 'The workspace refused the groups' }, read)
       }
     }
   } catch {
@@ -185,3 +177,9 @@ export const deleteWorkspaceGroup = defineAction(
     return { removed: g.id }
   },
 )
+
+export async function sendWorkspaceOrg(ctx: Ctx, options: { force?: boolean } = {}, known: Partial<Pick<OrgSnapshot, 'teams' | 'employments' | 'people'>> = {}): Promise<void> {
+  const snapshot = await orgSnapshot(ctx, known).catch(() => undefined)
+  await sendWorkspaceTeams(ctx, options, snapshot)
+  await sendWorkspaceGroups(ctx, options, snapshot)
+}

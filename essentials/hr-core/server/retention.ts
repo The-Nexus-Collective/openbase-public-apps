@@ -2,12 +2,13 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f, type CustomField } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { isGone } from '../shared/hr'
+import { countingEmployment } from '../shared/zones'
 import { DEFAULT_RETENTION_YEARS, dueStep, holdEnd, plannedOn, polishFileYears, remindsToday, retentionAction, retentionOf, type RetentionStep } from '../shared/retention'
 import { reduceDocuments, removeAllDocuments } from './documents'
 import { conflict, forbidden, hasRight, hrOfPerson, listAll, notFound, requireAnyHr, requireHr, requireHrOfPerson, type Ctx, type Rec } from './model'
 import { companyHr, type Lang } from './reminders'
 import type { PersonDay } from './zones'
-import { personDay } from './zones'
+import { daysOf, personDay } from './zones'
 
 const EXIT_DETAILS = ['exitType', 'noticeReceivedOn', 'exitReason', 'regretted'] as const
 
@@ -148,11 +149,12 @@ export const deletePerson = defineAction(
 )
 
 /** Deletes a person and everything HR Core keeps about them. */
-export async function removeEverything(ctx: Ctx, employee: string): Promise<void> {
-  const erasedOn = await personDay(ctx, employee)
+export async function removeEverything(ctx: Ctx, employee: string, read?: readonly Rec<'employments'>[]): Promise<void> {
+  const [days, employments] = await Promise.all([daysOf(ctx), read ?? listAll(ctx, 'employments', { employee })])
+  const counting = countingEmployment(employments)
+  const erasedOn = counting ? days.of(counting) : days.company
   // First, so a document HR marked to keep stops the deletion before anything is gone.
   await removeAllDocuments(ctx, employee)
-  const employments = await listAll(ctx, 'employments', { employee })
   for (const e of employments) {
     for (const a of await listAll(ctx, 'orgAssignments', { employment: e.id })) {
       for (const c of await listAll(ctx, 'costShares', { assignment: a.id })) await ctx.db.collection('costShares').delete(c.id)

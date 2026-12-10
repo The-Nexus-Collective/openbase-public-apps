@@ -7,7 +7,7 @@ import { fileHoldList, saveFileHold, sendFileReminders } from './file-holds'
 import { copyRequestList, saveCopyRequest, sendCopyRequestReminders } from './copy-requests'
 import { dokExport } from './dok-export'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
-import { defaultLegalEntity, type Ctx } from './model'
+import { defaultLegalEntity, listAll, type Ctx, type Rec } from './model'
 import { daysOf, personDaysOf, refreshZones, zoneTurnedDay } from './zones'
 import { hrImport } from './import'
 import { readerApps, saveReaderApps, savePayApps, saveHealthApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteJobFamily, deleteJobLevel, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveJobFamily, saveJobLevel, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
@@ -22,8 +22,8 @@ import { accountJoined, inviteAccounts, inviteFromApp, inviteImported, privateEm
 import { accountEnded, accountRestored, confirmAccessEnds, saveAccessSettings } from './access'
 import { addMailAddress, createAccountWithoutMail, issueActivationCode, signOutPhones } from './phone-access'
 import { acknowledgeDocument, addDocument, fileFromApp, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
-import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
-import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceGroups, workspaceGroupKeeping } from './workspace-groups'
+import { importWorkspaceTeams, sendTeamsToWorkspace, workspaceTeams } from './workspace-teams'
+import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceOrg, workspaceGroupKeeping } from './workspace-groups'
 import { addPayComponent, adjustPay, dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay, refreshPercentPay } from './pay'
 import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, proposalHistory, withdrawProposal } from './proposal-flow'
 import { essentialTerms } from './statement'
@@ -41,15 +41,16 @@ import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, 
  * A change someone else made while `follow` ran is not noted: its own run
  * follows it.
  */
-async function followUp(ctx: Ctx, collection: 'employments' | 'employees', id: string, follow: () => Promise<void>): Promise<void> {
-  const before = await ctx.db.collection(collection).get(id)
+async function followUp<K extends 'employments' | 'employees'>(ctx: Ctx, collection: K, id: string, follow: (before: Rec<K>) => Promise<void>): Promise<void> {
+  const before = (await ctx.db.collection(collection).get(id)) as Rec<K> | null
   if (!before) return
   if (before.syncedOf === fingerprintOf(collection, before as unknown as Record<string, unknown>)) return
-  await follow()
-  const after = await ctx.db.collection(collection).get(id)
+  await follow(before)
+  const named: 'employments' | 'employees' = collection
+  const after = await ctx.db.collection(named).get(id)
   if (!after) return
   const now = followedFingerprint(collection, before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>)
-  if (now && after.syncedOf !== now) await ctx.db.collection(collection).update(id, { syncedOf: now })
+  if (now && after.syncedOf !== now) await ctx.db.collection(named).update(id, { syncedOf: now })
 }
 
 const employmentCreated = defineTrigger(
@@ -57,9 +58,9 @@ const employmentCreated = defineTrigger(
   { on: { collection: 'employments', event: 'created' }, as: 'app', description: 'Moves a new employment and its person to the states their dates call for' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await followUp(ctx, 'employments', event.recordId, () => afterEmploymentChange(ctx, event.recordId))
     // The personnel file's categories exist before HR files the first document.
-    await ensureCategories(ctx)
+    const categories = await ensureCategories(ctx)
+    await followUp(ctx, 'employments', event.recordId, (before) => afterEmploymentChange(ctx, event.recordId, before, { categories }))
   },
 )
 
@@ -67,7 +68,7 @@ const employmentUpdated = defineTrigger(
   app,
   { on: { collection: 'employments', event: 'updated' }, as: 'app', description: 'Follows changed dates, managers and org values with the states and the reporting lines' },
   async (event, ctx) => {
-    if (event.kind === 'record') await followUp(ctx, 'employments', event.recordId, () => afterEmploymentChange(ctx, event.recordId))
+    if (event.kind === 'record') await followUp(ctx, 'employments', event.recordId, (before) => afterEmploymentChange(ctx, event.recordId, before))
   },
 )
 
@@ -76,13 +77,15 @@ const personChanged = defineTrigger(
   { on: { collection: 'employees', event: 'updated' }, as: 'app', description: 'Keeps the company directory, who reads the person’s employments and documents, and the workspace’s departments in step with names and accounts' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await followUp(ctx, 'employees', event.recordId, async () => {
-      await refreshDirectory(ctx)
+    await followUp(ctx, 'employees', event.recordId, async (before) => {
+      const [people, employments] = await Promise.all([listAll(ctx, 'employees'), listAll(ctx, 'employments')])
+      await refreshDirectory(ctx, people, employments)
       // An erased person keeps only the name until the daily run deletes the record; their previews go at once.
-      if ((await ctx.db.collection('employees').get(event.recordId))?.erasedOn) await dropPersonPreviews(ctx, event.recordId)
-      await followAccount(ctx, event.recordId)
+      if (before.erasedOn) await dropPersonPreviews(ctx, event.recordId)
+      const own = employments.filter((e) => e.employee === event.recordId)
+      await followAccount(ctx, event.recordId, before, own)
       await refreshDocumentAccess(ctx, { employee: event.recordId })
-      await followPerson(ctx, event.recordId)
+      await followPerson(ctx, event.recordId, before, own)
     })
   },
 )
@@ -121,9 +124,9 @@ const personDeleted = defineTrigger(
   async (event, ctx) => {
     if (event.kind !== 'record') return
     await dropPersonPreviews(ctx, event.recordId)
-    await refreshDirectory(ctx)
-    await sendWorkspaceTeams(ctx)
-    await sendWorkspaceGroups(ctx)
+    const [people, employments] = await Promise.all([listAll(ctx, 'employees'), listAll(ctx, 'employments')])
+    await refreshDirectory(ctx, people, employments)
+    await sendWorkspaceOrg(ctx, {}, { people, employments })
   },
 )
 
@@ -132,8 +135,7 @@ const workspaceTeamCreated = defineTrigger(
   { on: { collection: 'teams', event: 'created' }, as: 'app', description: 'Sends a new team to the workspace’s departments, and the groups that follow teams' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await sendWorkspaceTeams(ctx)
-    await sendWorkspaceGroups(ctx)
+    await sendWorkspaceOrg(ctx)
   },
 )
 
@@ -142,8 +144,7 @@ const workspaceTeamChanged = defineTrigger(
   { on: { collection: 'teams', event: 'updated' }, as: 'app', description: 'Sends a renamed or moved team, or new leads, to the workspace’s departments, and the groups that follow teams' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await sendWorkspaceTeams(ctx)
-    await sendWorkspaceGroups(ctx)
+    await sendWorkspaceOrg(ctx)
   },
 )
 
@@ -152,8 +153,7 @@ const workspaceTeamDeleted = defineTrigger(
   { on: { collection: 'teams', event: 'deleted' }, as: 'app', description: 'Takes a deleted team out of the workspace’s departments and its groups' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await sendWorkspaceTeams(ctx)
-    await sendWorkspaceGroups(ctx)
+    await sendWorkspaceOrg(ctx)
   },
 )
 
@@ -208,8 +208,7 @@ const daily = defineTrigger(
     await applyTeamChanges(ctx, days.company)
     await runDaily(ctx, days)
     // Once a day even when nothing changed, so a write an admin rejected or a handover just chosen gets the current teams.
-    await sendWorkspaceTeams(ctx, { force: true })
-    await sendWorkspaceGroups(ctx, { force: true })
+    await sendWorkspaceOrg(ctx, { force: true })
     await sendReminders(ctx, days)
     await sendPermitReminders(ctx, days)
     await sendSaturdayHolidays(ctx, days)

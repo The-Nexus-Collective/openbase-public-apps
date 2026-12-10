@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
 import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, dueDayOf, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, monthlyBaseOf, PAY_INTERVALS, PAY_REASONS, percentOf, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
-import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
+import { conflict, covers, forbidden, grantOf, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
 import { noteTermChange } from './term-changes'
 import { dayOf, daysOf } from './zones'
 
@@ -73,12 +73,12 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
  */
 export async function payGrant(ctx: Ctx): Promise<{ apps: string[]; check: Check | null }> {
   const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
-  return { apps: [...(grant?.payApps ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null }
+  return grantOf(grant, 'payApps')
 }
 
 /** Writes the readers, and the apps HR lets read pay, onto every pay record of these employments where they changed. */
-export async function refreshPayReaders(ctx: Ctx, readers: ReadonlyMap<string, PayReaders>): Promise<void> {
-  const grant = await payGrant(ctx)
+export async function refreshPayReaders(ctx: Ctx, readers: ReadonlyMap<string, PayReaders>, read?: { apps: string[]; check: Check | null }): Promise<void> {
+  const grant = read ?? (await payGrant(ctx))
   const patches: Patch[] = []
   for (const name of ['payEntries', 'payComponents'] as const) {
     for (const r of await listAll(ctx, name)) {
@@ -101,10 +101,10 @@ export async function refreshPayReaders(ctx: Ctx, readers: ReadonlyMap<string, P
  * reduced person's employments, and entries whose employment was deleted.
  * Otherwise a new or changed account of the person is written onto their pay.
  */
-export async function followPerson(ctx: Ctx, employee: string): Promise<void> {
-  const person = await ctx.db.collection('employees').get(employee)
+export async function followPerson(ctx: Ctx, employee: string, read?: Rec<'employees'>, employments?: readonly Rec<'employments'>[]): Promise<void> {
+  const person = read ?? (await ctx.db.collection('employees').get(employee))
   if (!person) return
-  const ids = (await listAll(ctx, 'employments', { employee })).map((e) => e.id)
+  const ids = (employments ?? (await listAll(ctx, 'employments', { employee }))).map((e) => e.id)
   if (!ids.length) return
   for (const name of ['payEntries', 'payComponents'] as const) {
     for (const r of await listAll(ctx, name, { employment: { in: ids.slice(0, 50) } })) {

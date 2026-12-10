@@ -1,24 +1,40 @@
 import { countingEmployment, localDay, turnedElsewhere, zonesFrom, type Zones } from '../shared/zones'
 import { listAll, type Ctx, type Rec } from './model'
 
-async function read(ctx: Ctx): Promise<Zones> {
+type Read = { zones: Zones; entities: readonly Rec<'legalEntities'>[]; locations: readonly Rec<'locations'>[] }
+
+async function read(ctx: Ctx): Promise<Read> {
   const [entities, locations] = await Promise.all([listAll(ctx, 'legalEntities'), listAll(ctx, 'locations')])
+  return { zones: zonesOfLists(entities, locations), entities, locations }
+}
+
+function zonesOfLists(entities: readonly Rec<'legalEntities'>[], locations: readonly Rec<'locations'>[]): Zones {
   return zonesFrom(
     entities.map((e) => ({ id: e.id, createdAt: String(e.createdAt ?? '') })),
     locations.map((l) => ({ id: l.id, legalEntity: l.legalEntity ?? null, timeZone: l.timeZone ?? null, createdAt: String(l.createdAt ?? '') })),
   )
 }
 
-const cache = new WeakMap<object, Promise<Zones>>()
+const cache = new WeakMap<object, Promise<Read>>()
 
-/** The time zones of the workspace, read once per action or trigger run; a change of locations or legal entities reads them again. */
-export function zonesOf(ctx: Ctx): Promise<Zones> {
+function readOnce(ctx: Ctx): Promise<Read> {
   let zones = cache.get(ctx)
   if (!zones) {
     zones = read(ctx)
     cache.set(ctx, zones)
   }
   return zones
+}
+
+/** The time zones of the workspace, read once per action or trigger run; a change of locations or legal entities reads them again. */
+export async function zonesOf(ctx: Ctx): Promise<Zones> {
+  return (await readOnce(ctx)).zones
+}
+
+/** The legal entities and locations the time zones were read from in this run. */
+export async function zoneRecords(ctx: Ctx): Promise<Pick<Read, 'entities' | 'locations'>> {
+  const { entities, locations } = await readOnce(ctx)
+  return { entities, locations }
 }
 
 export type Days = {
@@ -91,16 +107,17 @@ export async function personDaysOf(ctx: Ctx, days?: Days): Promise<PersonDay> {
  * `isDefault`) where they changed, after locations or legal entities
  * changed and in the daily run.
  */
-export async function refreshZones(ctx: Ctx): Promise<number> {
+export async function refreshZones(ctx: Ctx): Promise<Rec<'legalEntities'>[]> {
   cache.delete(ctx)
-  const zones = await zonesOf(ctx)
-  let changed = 0
-  for (const e of await listAll(ctx, 'legalEntities')) {
+  const [entities, locations] = await Promise.all([listAll(ctx, 'legalEntities'), listAll(ctx, 'locations')])
+  const zones = zonesOfLists(entities, locations)
+  cache.set(ctx, Promise.resolve({ zones, entities, locations }))
+  const out: Rec<'legalEntities'>[] = []
+  for (const e of entities) {
     const timeZone = zones.named(e.id)
     const isDefault = e.id === zones.defaultLegalEntity
-    if ((e.timeZone ?? null) === timeZone && (e.isDefault ?? false) === isDefault) continue
-    await ctx.db.collection('legalEntities').update(e.id, { timeZone, isDefault })
-    changed++
+    out.push((e.timeZone ?? null) === timeZone && (e.isDefault ?? false) === isDefault ? e : await ctx.db.collection('legalEntities').update(e.id, { timeZone, isDefault }))
   }
-  return changed
+  cache.set(ctx, Promise.resolve({ zones, entities: out, locations }))
+  return out
 }

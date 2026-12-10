@@ -7,7 +7,7 @@ import { COMPONENT_KINDS, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, 
 import { FILE_PARTS, SYSTEM_CATEGORIES } from '../shared/documents'
 import { customFieldOptions, type CustomField } from '@openbase/app-sdk'
 import { IMPORT_LABELS as L } from '../shared/import-labels'
-import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, notFound, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
+import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, meOf, notFound, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
 import { assign, planHire, updateEmployment, updatePerson, writeHire, type HireInput } from './people'
 import { deleteLocation, deleteTeam, saveCostCenter, saveJobTitle, saveLocation, saveTeam } from './org'
 import { removeEverything } from './retention'
@@ -109,10 +109,16 @@ const personFields = {
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
 
 /** The legal entity a row names, else the only one there is; null when the workspace has several and the row names none. */
-async function entityOf(ctx: Ctx, row: ImportRow): Promise<string | null> {
-  if (row.refs.legalEntity) return row.refs.legalEntity
-  const all = await ctx.db.collection('legalEntities').list({ limit: 2 })
-  return all.length === 1 ? all[0]!.id : null
+const entities = new WeakMap<ImportRow, Promise<string | null>>()
+
+function entityOf(ctx: Ctx, row: ImportRow): Promise<string | null> {
+  if (row.refs.legalEntity) return Promise.resolve(row.refs.legalEntity)
+  let entity = entities.get(row)
+  if (!entity) {
+    entity = ctx.db.collection('legalEntities').list({ limit: 2 }).then((all) => (all.length === 1 ? all[0]!.id : null))
+    entities.set(row, entity)
+  }
+  return entity
 }
 
 type Match = { person: Rec<'employees'>; employment: Rec<'employments'> | null }
@@ -226,7 +232,7 @@ async function removeImportedPerson(records: readonly WrittenRecord[], ctx: Ctx)
   const scope = await hrScope(ctx)
   const employments = await listAll(ctx, 'employments', { employee: person.id })
   if (!scope.all && !employments.every((e) => hrOf(scope, e, 'deletion'))) throw forbidden('Only HR with the deletion right undoes an import of people')
-  await removeEverything(ctx, person.id)
+  await removeEverything(ctx, person.id, employments)
 }
 
 export const people: Target = {
@@ -255,7 +261,7 @@ export const people: Target = {
     needsForNew(row)
     const input = await hireInputOf(ctx, row)
     if (!input.legalEntity && !row.refs.legalEntity && row.values.personnelNumber && (await ctx.db.collection('legalEntities').count()) > 1) throw invalid('Name the legal entity: the personnel number counts within one', ['legalEntity: required with a personnel number when there are several'])
-    const plan = await planHire(ctx, input)
+    const plan = await planHire(ctx, input, { emailFree: true })
     requireImportOf(scope, { legalEntity: plan.legalEntity.id, location: plan.location?.id ?? null, team: plan.team?.id ?? null, relationship: plan.employment.relationship })
     if (await numberTaken(ctx, plan.legalEntity.id, input.personnelNumber)) throw conflict(`The personnel number ${input.personnelNumber} is taken in ${plan.legalEntity.name}`)
     if (row.planned.some((k) => k === 'team' || k === 'location') && !scope.all) throw forbidden('Only HR of the whole company creates teams and locations; create them first, or leave the column out')
@@ -269,11 +275,11 @@ export const people: Target = {
       needsForNew(row)
       const input = await hireInputOf(ctx, row)
       // People who already sign in with their work email are linked; only workspace admins may match addresses, and nobody is invited (decided 7).
-      if (input.workEmail && (await ctx.access.me()).isAdmin) {
+      if (input.workEmail && (await meOf(ctx)).isAdmin) {
         const [hit] = await ctx.people.byEmail([lower(input.workEmail)]).catch(() => [])
         if (hit && !(await ctx.db.collection('employees').count({ account: hit.person.id }))) input.account = hit.person.id
       }
-      const plan = await planHire(ctx, input)
+      const plan = await planHire(ctx, input, { emailFree: true })
       requireImportOf(scope, { legalEntity: plan.legalEntity.id, location: plan.location?.id ?? null, team: plan.team?.id ?? null, relationship: plan.employment.relationship })
       const made = await writeHire(ctx, input, plan)
       return { status: 'created', records: [await record(ctx, 'employees', made.employee), await record(ctx, 'employments', made.id)] }

@@ -62,8 +62,8 @@ function notChosen(err: unknown): boolean {
  * members, or the OS refuses (e.g. the person is HR themself), the person
  * simply keeps no end and HR sees none.
  */
-export async function syncAccessEnd(ctx: Ctx, employee: string, options: { handoverTo?: string | null; delay?: number } = {}): Promise<Rec<'employees'> | null> {
-  const person = await ctx.db.collection('employees').get(employee)
+export async function syncAccessEnd(ctx: Ctx, employee: string, options: { handoverTo?: string | null; delay?: number; person?: Rec<'employees'> } = {}): Promise<Rec<'employees'> | null> {
+  const person = options.person ?? (await ctx.db.collection('employees').get(employee))
   if (!person?.account) return person
   const at = await accessEndOf(ctx, employee, options.delay)
   try {

@@ -127,8 +127,19 @@ async function writeChecked(ctx: Ctx, p: Patch, stillLive: () => Promise<Source 
   throw conflict('A record kept changing while HR Core wrote which apps may read it; the next round of upkeep writes it')
 }
 
+const mine = new WeakMap<object, ReturnType<Ctx['access']['me']>>()
+
+export function meOf(ctx: Ctx): ReturnType<Ctx['access']['me']> {
+  let me = mine.get(ctx)
+  if (!me) {
+    me = ctx.access.me()
+    mine.set(ctx, me)
+  }
+  return me
+}
+
 export async function isHr(ctx: Ctx): Promise<boolean> {
-  const me = await ctx.access.me()
+  const me = await meOf(ctx)
   return me.isAdmin || me.roles.includes('hr')
 }
 
@@ -312,10 +323,12 @@ export type ReaderGrant = { apps: string[]; check: Check | null }
  * upkeep refreshes the legal entity whenever HR changes the grant, so the
  * check on its version holds back a list read before HR took an app away.
  */
-export async function readerGrant(ctx: Ctx, legalEntity?: string | null): Promise<ReaderGrant> {
+export const grantOf = (grant: Rec<'readerGrants'> | undefined, field: 'apps' | 'payApps'): ReaderGrant => ({ apps: [...(grant?.[field] ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null })
+
+export async function readerGrant(ctx: Ctx, legalEntity?: string | null, read?: Rec<'legalEntities'>): Promise<ReaderGrant> {
   const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
-  if (grant || !legalEntity) return { apps: [...(grant?.apps ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null }
-  const entity = await ctx.db.collection('legalEntities').get(legalEntity)
+  if (grant || !legalEntity) return grantOf(grant, 'apps')
+  const entity = read?.id === legalEntity ? read : await ctx.db.collection('legalEntities').get(legalEntity)
   return { apps: [...(entity?.readerApps ?? [])].sort(), check: entity ? { collection: 'legalEntities', id: entity.id, expectedVersion: entity.version } : null }
 }
 

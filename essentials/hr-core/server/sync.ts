@@ -5,10 +5,9 @@ import { addDays, dateIn } from '../shared/dates'
 import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
 import { hrOfDocument, readersOf, writeAccess } from './documents'
 import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
-import { conflict, covers, listAll, nextPersonnelNumber, patchAll, placeOf, readerGrant, type Check, type Ctx, type Patch, type Rec } from './model'
-import { sendWorkspaceTeams } from './workspace-teams'
-import { sendWorkspaceGroups } from './workspace-groups'
-import { dayOf, personDaysOf, type Days } from './zones'
+import { conflict, covers, grantOf, listAll, nextPersonnelNumber, patchAll, placeOf, readerGrant, type Check, type Ctx, type Patch, type Rec } from './model'
+import { sendWorkspaceOrg } from './workspace-groups'
+import { dayOf, personDaysOf, zoneRecords, type Days } from './zones'
 
 /**
  * What HR Core derives instead of letting anyone set it: the states of
@@ -68,12 +67,12 @@ export async function syncEmployment(ctx: Ctx, employment: Rec<'employments'>, t
 }
 
 /** Moves a person to the state their employments call for, going on from the new state when another run moved it meanwhile, as `syncEmployment` does. */
-export async function syncEmployee(ctx: Ctx, person: Rec<'employees'>, employments: readonly Rec<'employments'>[]): Promise<void> {
+export async function syncEmployee(ctx: Ctx, person: Rec<'employees'>, employments: readonly Rec<'employments'>[]): Promise<Rec<'employees'>> {
   let p = person
   const states = employments.map((e) => e.state as EmploymentState)
   for (let n = 0; n < MAX_STEPS; n++) {
     const [step] = employeeSteps(p.state as EmployeeState, employeeTarget(p.state as EmployeeState, states))
-    if (!step) return
+    if (!step) return p
     try {
       p = await ctx.db.collection('employees').transition(p.id, step)
     } catch (err) {
@@ -82,6 +81,7 @@ export async function syncEmployee(ctx: Ctx, person: Rec<'employees'>, employmen
       p = now
     }
   }
+  return p
 }
 
 /** Copies the org assignment valid on each person's day onto each running employment where it differs. */
@@ -115,17 +115,26 @@ export async function applyAssignments(ctx: Ctx, employments: readonly Rec<'empl
  * only the app writes the directory and the HR person who changed the account
  * may not.
  */
-export async function followAccount(ctx: Ctx, employee: string): Promise<void> {
-  const person = await ctx.db.collection('employees').get(employee)
+export async function followAccount(ctx: Ctx, employee: string, read?: Rec<'employees'>, employments?: readonly Rec<'employments'>[]): Promise<void> {
+  const person = read ?? (await ctx.db.collection('employees').get(employee))
   if (!person) return
   const expected = [...new Set([...(person.account ? [person.account] : []), ...(person.managers ?? [])])].sort().slice(0, 200)
-  const running = (await listAll(ctx, 'employments', { employee })).filter((e) => e.state !== 'left')
+  const running = (employments ?? (await listAll(ctx, 'employments', { employee }))).filter((e) => e.state !== 'left')
   if (running.some((e) => !same(expected, [...(e.viewers ?? [])].sort()))) await refreshManagers(ctx)
 }
 
-export async function refreshManagers(ctx: Ctx): Promise<number> {
-  const people = await listAll(ctx, 'employees')
-  const all = await listAll(ctx, 'employments')
+export type Known = {
+  people?: readonly Rec<'employees'>[]
+  employments?: readonly Rec<'employments'>[]
+  categories?: readonly Rec<'documentCategories'>[]
+  entities?: readonly Rec<'legalEntities'>[]
+  locations?: readonly Rec<'locations'>[]
+}
+
+export async function refreshManagers(ctx: Ctx, known: Known = {}): Promise<number> {
+  const people = known.people ?? (await listAll(ctx, 'employees'))
+  const all = known.employments ?? (await listAll(ctx, 'employments'))
+  const teams = await listAll(ctx, 'teams')
   const chains = managerChains(
     people,
     all.filter((e) => e.state !== 'left'),
@@ -151,10 +160,9 @@ export async function refreshManagers(ctx: Ctx): Promise<number> {
     if (same(next, [...(e.viewers ?? [])].sort())) continue
     await ctx.db.collection('employments').update(e.id, { viewers: next })
   }
-  await refreshTeamHr(ctx, fresh, all)
+  await refreshTeamHr(ctx, { ...known, people: fresh, employments: all, teams })
   await refreshDirectory(ctx, fresh, all)
-  await sendWorkspaceTeams(ctx)
-  await sendWorkspaceGroups(ctx)
+  await sendWorkspaceOrg(ctx, {}, { teams, employments: all, people: fresh })
   return changed
 }
 
@@ -171,21 +179,22 @@ export async function refreshManagers(ctx: Ctx): Promise<number> {
  * from their category: health data like personal details, the rest like the
  * person, and as readers the person and managers the category allows.
  */
-export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>[], employments?: readonly Rec<'employments'>[]): Promise<void> {
+export async function refreshTeamHr(ctx: Ctx, known: Known & { teams?: readonly Rec<'teams'>[] } = {}): Promise<void> {
   const [persons, all, teams, details, changes, notes, reminders, documents, categories, proposals, signings] = await Promise.all([
-    people ?? listAll(ctx, 'employees'),
-    employments ?? listAll(ctx, 'employments'),
+    known.people ?? listAll(ctx, 'employees'),
+    known.employments ?? listAll(ctx, 'employments'),
     listAll(ctx, 'hrTeams'),
     listAll(ctx, 'personalDetails'),
     listAll(ctx, 'personalChanges'),
     listAll(ctx, 'notes'),
     listAll(ctx, 'reminders'),
     listAll(ctx, 'personnelDocuments'),
-    listAll(ctx, 'documentCategories'),
+    known.categories ?? listAll(ctx, 'documentCategories'),
     listAll(ctx, 'proposals', { state: 'inApproval' }),
     listAll(ctx, 'signings'),
   ])
-  const grant = await readerGrant(ctx)
+  const [grantRecord] = await ctx.db.collection('readerGrants').list({ limit: 1 })
+  const grant = grantOf(grantRecord, 'apps')
   const readers = grant.apps
   // Members of teams that cover their own place: each one's own running employment.
   const byAccount = new Map(persons.filter((p) => p.account).map((p) => [p.account!, p.id]))
@@ -200,7 +209,7 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
   const accounts = new Map(persons.map((p) => [p.id, p.account ?? null]))
   const ofPerson = new Map<string, { team: string[]; private: string[]; notes: string[] }>()
   const payReaders = new Map<string, PayReaders>()
-  const entities = new Map((await listAll(ctx, 'legalEntities')).map((l) => [l.id, l]))
+  const entities = new Map((known.entities ?? (await listAll(ctx, 'legalEntities'))).map((l) => [l.id, l]))
   const managersOf = new Map<string, string[]>()
   for (const x of all) if (x.state !== 'left' && x.manager) managersOf.set(x.employee, [...(managersOf.get(x.employee) ?? []), x.manager])
   const chain = { account: async (employee: string) => byId.get(employee)?.account ?? null, managersOf: async (employee: string) => managersOf.get(employee) ?? [] }
@@ -219,7 +228,7 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
     if (Object.keys(patch).length) patches.push({ collection: 'employments', id: e.id, version: e.version, patch })
     payReaders.set(e.id, { account, payHr: list(members(e, 'pay')), payManagers: await payManagersOf(e, entities.get(e.legalEntity)?.payForManagers, chain) })
   }
-  await refreshPayReaders(ctx, payReaders)
+  await refreshPayReaders(ctx, payReaders, grantOf(grantRecord, 'payApps'))
   const teamOf = (employee: string) => list(ofPerson.get(employee)?.team ?? [])
   const privateOf = (employee: string) => list(ofPerson.get(employee)?.private ?? [])
   const notesOf = (employee: string) => list(ofPerson.get(employee)?.notes ?? [])
@@ -228,14 +237,14 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
     const patch = { ...(same(next, [...(p.teamHr ?? [])].sort()) ? {} : { teamHr: next }), ...(same(readers, [...(p.readerApps ?? [])].sort()) ? {} : { readerApps: readers }) }
     if (Object.keys(patch).length) patches.push({ collection: 'employees', id: p.id, version: p.version, patch })
   }
-  for (const t of await listAll(ctx, 'teams')) {
+  for (const t of known.teams ?? (await listAll(ctx, 'teams'))) {
     if (!same(readers, [...(t.readerApps ?? [])].sort())) patches.push({ collection: 'teams', id: t.id, version: t.version, patch: { readerApps: readers } })
   }
   // Apps reading an employment as themselves follow its legal entity and location (legal-entity@1, location@1) for the country and the day.
   for (const l of entities.values()) {
     if (!same(readers, [...(l.readerApps ?? [])].sort())) patches.push({ collection: 'legalEntities', id: l.id, version: l.version, patch: { readerApps: readers } })
   }
-  for (const l of await listAll(ctx, 'locations')) {
+  for (const l of known.locations ?? (await listAll(ctx, 'locations'))) {
     if (!same(readers, [...(l.readerApps ?? [])].sort())) patches.push({ collection: 'locations', id: l.id, version: l.version, patch: { readerApps: readers } })
   }
   await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['readerApps'] } : undefined)
@@ -331,15 +340,19 @@ export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employee
 }
 
 /** After one employment changed: its state, its person's state and the reporting lines. */
-export async function afterEmploymentChange(ctx: Ctx, id: string): Promise<void> {
-  const found = await ctx.db.collection('employments').get(id)
+export async function afterEmploymentChange(ctx: Ctx, id: string, read?: Rec<'employments'>, known: Pick<Known, 'categories'> = {}): Promise<void> {
+  const found = read ?? (await ctx.db.collection('employments').get(id))
   if (!found) return
   const today = await dayOf(ctx, found)
-  const e = await settleDates(ctx, await numberEmployment(ctx, found), today)
+  const zoned = await zoneRecords(ctx)
+  const numbered = await numberEmployment(ctx, found, zoned.entities.find((l) => l.id === found.legalEntity))
+  const entities = numbered.entity ? zoned.entities.map((l) => (l.id === numbered.entity!.id ? numbered.entity! : l)) : zoned.entities
+  const e = await settleDates(ctx, numbered.employment, today)
   await syncEmployment(ctx, e, today)
-  const person = await ctx.db.collection('employees').get(e.employee)
-  if (person) await syncEmployee(ctx, person, await listAll(ctx, 'employments', { employee: person.id }))
-  await refreshManagers(ctx)
+  const [people, employments] = await Promise.all([listAll(ctx, 'employees'), listAll(ctx, 'employments')])
+  const person = people.find((p) => p.id === e.employee)
+  const moved = person ? await syncEmployee(ctx, person, employments.filter((x) => x.employee === person.id)) : null
+  await refreshManagers(ctx, { ...known, entities, locations: zoned.locations, people: moved ? people.map((p) => (p.id === moved.id ? moved : p)) : people, employments })
 }
 
 /**
@@ -348,12 +361,13 @@ export async function afterEmploymentChange(ctx: Ctx, id: string): Promise<void>
  * numbered in the same write; the HR of one legal entity may not change the
  * legal entity, so their hires are numbered here, as the app.
  */
-export async function numberEmployment(ctx: Ctx, e: Rec<'employments'>): Promise<Rec<'employments'>> {
-  if (e.personnelNumber || e.state === 'left') return e
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+export async function numberEmployment(ctx: Ctx, e: Rec<'employments'>, read?: Rec<'legalEntities'>): Promise<{ employment: Rec<'employments'>; entity?: Rec<'legalEntities'> }> {
+  if (e.personnelNumber || e.state === 'left') return { employment: e }
+  const tries = read ? 4 : 3
+  for (let attempt = 0; attempt < tries; attempt++) {
+    const entity = attempt === 0 && read ? read : await ctx.db.collection('legalEntities').get(e.legalEntity)
     const numbering = entity ? await nextPersonnelNumber(ctx, entity) : null
-    if (!entity || !numbering) return e
+    if (!entity || !numbering) return { employment: e }
     try {
       const { results } = await ctx.db.atomic({
         operations: [
@@ -361,16 +375,16 @@ export async function numberEmployment(ctx: Ctx, e: Rec<'employments'>): Promise
           { op: 'update', collection: 'employments', id: e.id, patch: { personnelNumber: numbering.number }, expectedVersion: e.version },
         ],
       })
-      return results[1] as unknown as Rec<'employments'>
+      return { employment: results[1] as unknown as Rec<'employments'>, entity: results[0] as unknown as Rec<'legalEntities'> }
     } catch (err) {
       // Another hire took the number meanwhile: read again and take the next one.
       const fresh = await ctx.db.collection('employments').get(e.id)
-      if (!fresh || fresh.personnelNumber) return fresh ?? e
+      if (!fresh || fresh.personnelNumber) return { employment: fresh ?? e }
       e = fresh
-      if (attempt === 2) throw err
+      if (attempt === tries - 1) throw err
     }
   }
-  return e
+  return { employment: e }
 }
 
 export type DailyResult = { assignments: number; employments: number; people: number; managers: number }

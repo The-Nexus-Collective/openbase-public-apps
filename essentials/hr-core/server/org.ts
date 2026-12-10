@@ -304,8 +304,7 @@ export const saveLegalEntity = defineAction(
     const name = trimmed(input.name)
     if (!name) throw invalid('A legal entity needs a name', ['name: required'])
     const made = await insertGranted(ctx, 'legalEntities', { name, country: country ?? null, ...numbers })
-    await refreshZones(ctx)
-    return (await ctx.db.collection('legalEntities').get(made.id)) ?? made
+    return (await refreshZones(ctx)).find((e) => e.id === made.id) ?? made
   },
 )
 
