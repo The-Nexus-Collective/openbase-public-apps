@@ -3,7 +3,7 @@ import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { percentOf } from '../shared/cycles'
 import { strings } from '../shared/strings'
-import { formats, quietly, text } from './hr'
+import { companyDay, formats, placesOf, quietly, text } from './hr'
 import { conflict, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
 
 const money = (v: unknown): Money | null => {
@@ -33,7 +33,8 @@ export async function personLanguage(ctx: Ctx, employee: string | null, legalEnt
 /** A reward letter as a page: what changes from which day, in the reader's language and number format; nothing else about the person. */
 export type LetterRow = { name?: string | null; base?: Money | null; interval?: string | null; newBase?: Money | null; newJobName?: string | null; newTargetBonus?: Money | null; oneTime?: Money | null; effectiveDate?: string | null }
 
-export function letterHtml(r: LetterRow, cycle: string, employer: string, language: string): string {
+/** `made` is the company's day the letter is made, written under the employer's name. */
+export function letterHtml(r: LetterRow, cycle: string, employer: string, language: string, made: string): string {
   const t = strings.for(language)
   const amount = (m: Money) => new Intl.NumberFormat(language, { style: 'currency', currency: m.currency }).format(Number(m.amount))
   const day = (d: string) => new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
@@ -50,7 +51,7 @@ export function letterHtml(r: LetterRow, cycle: string, employer: string, langua
   return `<!doctype html><html lang="${escape(language)}"><head><meta charset="utf-8"><style>
 body{font-family:Helvetica,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111}h1{font-size:15pt;margin:0 0 18pt}ul{padding-left:16pt}p{margin:0 0 10pt}.from{color:#555;margin-bottom:28pt}
 </style></head><body>
-<p class="from">${escape(employer)}</p>
+<p class="from">${escape(employer)}<br>${escape(day(made))}</p>
 <h1>${escape(t('letterHeading', { date: from }))}</h1>
 <p>${escape(t('letterHello', { name: r.name ?? '' }))}</p>
 <p>${escape(t('letterIntro', { cycle, date: from }))}</p>
@@ -78,12 +79,13 @@ export const makeLetters = defineAction(
     if (!c) throw notFound('Cycle')
     if (c.state !== 'completed') throw conflict('Reward letters are made once the cycle is completed')
     let made = 0
+    const today = companyDay((await placesOf(ctx)).entities)
     for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
       if (!changed(r)) continue
       const entity = r.legalEntity ? await quietly(() => formats(ctx).get(r.legalEntity!), null) : null
       const language = await languageOf(ctx, r)
       await ctx.files.renderPdf({
-        html: letterHtml(r, c.name, text(entity?.name) ?? '', language),
+        html: letterHtml(r, c.name, text(entity?.name) ?? '', language, today),
         page: { size: 'A4', margin: '25mm' },
         name: `${c.name} – ${r.name ?? ''}`.slice(0, 150),
         into: { collection: 'participants', field: 'letter' },

@@ -133,7 +133,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
             )}
           </Section>
         ) : null}
-        <Section title={t('worksheetTitle')} description={t(s.manages ? 'worksheetHint' : s.views ? 'worksheetHintViewer' : 'worksheetHintSupervisor')} actions={<Help terms={['suggestion', 'fullTime']} />}>
+        <Section title={t('worksheetTitle')} description={t(s.manages ? 'worksheetHint' : s.views ? 'worksheetHintViewer' : 'worksheetHintSupervisor')} actions={<Help terms={c.state === 'completed' ? ['suggestion', 'fullTime', 'letter'] : ['suggestion', 'fullTime']} />}>
           {c.state === 'draft' ? (
             <EmptyState icon="users" title={t('worksheetDraftTitle')} description={t('worksheetDraftHint')} />
           ) : s.rows.length ? (

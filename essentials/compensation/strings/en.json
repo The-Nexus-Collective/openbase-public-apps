@@ -512,5 +512,8 @@
   "term_payInfo": "Pay information",
   "help_payInfo": "Everyone may ask what they earn and what women and men in comparable jobs earn on average. HR answers within the deadline of your country. You need it when you want to check that you are paid fairly.",
   "help_payInfo_example": "Ada asks in March; HR answers by May with her pay, the average of women and of men in her pay category, and the criteria.",
-  "editAnswer": "Edit text"
+  "editAnswer": "Edit text",
+  "term_letter": "Reward letter",
+  "help_letter": "A letter to each person whose pay changes in a completed cycle: what changes from which day, in their language, filed into HR Core's personnel file. It does not replace the statement of changed terms the law asks for (NachwG, Kodeks pracy); HR Core reminds HR of that statement when the change is written.",
+  "help_letter_example": "Erik gets a letter in German dated 15 March: his pay rises to 5,300 EUR a month from 1 April."
 }

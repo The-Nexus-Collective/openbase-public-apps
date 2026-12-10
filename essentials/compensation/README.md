@@ -143,7 +143,9 @@ Once a cycle is completed, HR makes a reward letter for everyone whose change it
 - a target bonus;
 - a one-time payment.
 
-It also says that everything else stays as it is. The letter is written in the person's own language; failing that, in their legal entity's language; failing that, in English. It is a PDF on the person's row. HR then files the letters into HR Core's personnel files (`employee@1 file`, category correspondence), and each person is told. A letter made again replaces the one on the row and is filed again.
+It also says that everything else stays as it is. The letter carries the day it was made under the company name.
+
+The letter does not replace the statement of changed terms that the law requires (§ 3 NachwG, art. 29 § 3 Kodeks pracy). The cycle writes to HR Core through its keyed actions `changeJob`, `adjust` and `add`. Like a change made in HR Core, these record the change of terms, and HR Core reminds HR of the statement that is owed. The letter is written in the person's own language; failing that, in their legal entity's language; failing that, in English. It is a PDF on the person's row. HR then files the letters into HR Core's personnel files (`employee@1 file`, category correspondence), and each person is told. A letter made again replaces the one on the row and is filed again.
 
 ## Pay transparency
 

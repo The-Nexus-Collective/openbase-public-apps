@@ -512,5 +512,8 @@
   "term_payInfo": "Auskunft zur Vergütung",
   "help_payInfo": "Alle dürfen fragen, was sie verdienen und was Frauen und Männer in vergleichbaren Stellen im Durchschnitt verdienen. HR antwortet innerhalb der Frist deines Landes. Du brauchst es, wenn du prüfen willst, ob du fair bezahlt wirst.",
   "help_payInfo_example": "Ada fragt im März; HR antwortet bis Mai mit ihrer Vergütung, dem Durchschnitt der Frauen und der Männer in ihrer Entgeltgruppe und den Kriterien.",
-  "editAnswer": "Text bearbeiten"
+  "editAnswer": "Text bearbeiten",
+  "term_letter": "Mitteilung zur Vergütung",
+  "help_letter": "Ein Schreiben an jede Person, deren Vergütung sich in einer abgeschlossenen Runde ändert: was sich ab welchem Tag ändert, in ihrer Sprache, abgelegt in der Personalakte in HR Core. Es ersetzt nicht den Nachweis der geänderten Arbeitsbedingungen, den das Gesetz verlangt (NachwG, Kodeks pracy); HR Core erinnert HR daran, sobald die Änderung geschrieben ist.",
+  "help_letter_example": "Erik bekommt ein Schreiben auf Deutsch vom 15. März: Seine Vergütung steigt ab 1. April auf 5.300 € im Monat."
 }

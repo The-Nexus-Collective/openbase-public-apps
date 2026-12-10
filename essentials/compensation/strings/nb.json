@@ -512,5 +512,8 @@
   "term_payInfo": "Lønnsinformasjon",
   "help_payInfo": "Alle kan spørre hva de tjener og hva kvinner og menn i sammenlignbare stillinger tjener i snitt. HR svarer innen fristen i landet ditt. Du trenger det når du vil sjekke at du får rettferdig lønn.",
   "help_payInfo_example": "Ada spør i mars; HR svarer innen mai med lønnen hennes, snittet for kvinner og menn i lønnskategorien og kriteriene.",
-  "editAnswer": "Rediger tekst"
+  "editAnswer": "Rediger tekst",
+  "term_letter": "Lønnsbrev",
+  "help_letter": "Et brev til hver person med endret lønn i en fullført runde: hva som endres fra hvilken dag, på deres språk, arkivert i personalmappen i HR Core. Det erstatter ikke den skriftlige bekreftelsen av endrede arbeidsvilkår loven krever (NachwG, Kodeks pracy); HR Core minner HR om den når endringen er skrevet.",
+  "help_letter_example": "Erik får et brev på tysk datert 15. mars: lønnen hans øker til 5 300 € i måneden fra 1. april."
 }

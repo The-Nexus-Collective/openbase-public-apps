@@ -335,12 +335,14 @@ describe('reward letters', () => {
 
   it('[S20] a letter says what changes from which day in the reader’s words and numbers, and nothing else', () => {
     const row = { name: 'Erik Example', base: eur('5000'), interval: 'month', newBase: eur('5300'), newJobName: 'Senior Software Engineer', newTargetBonus: null, oneTime: eur('1000'), effectiveDate: '2027-04-01' }
-    const de = letterHtml(row, 'Gehaltsrunde 2027', 'Acme GmbH', 'de')
+    const de = letterHtml(row, 'Gehaltsrunde 2027', 'Acme GmbH', 'de', '2027-03-15')
     expect(de).toContain('Ihre Vergütung ab 1. April 2027')
+    expect(de).toContain('Acme GmbH<br>15. März 2027')
+    expect(letterHtml(row, 'Review 2027', 'Acme Sp. z o.o.', 'pl', '2027-03-15')).toContain('15 marca 2027')
     expect(de).toContain('5.300,00')
     expect(de).toContain('6 %')
     expect(de).toContain('Senior Software Engineer')
-    expect(letterHtml({ ...row, name: '<b>x</b>' }, 'R', 'A', 'en')).toContain('&lt;b&gt;x&lt;/b&gt;')
+    expect(letterHtml({ ...row, name: '<b>x</b>' }, 'R', 'A', 'en', '2027-03-15')).toContain('&lt;b&gt;x&lt;/b&gt;')
   })
 })
 

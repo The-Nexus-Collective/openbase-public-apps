@@ -512,5 +512,8 @@
   "term_payInfo": "Informacja o wynagrodzeniu",
   "help_payInfo": "Każdy może zapytać, ile zarabia i ile średnio zarabiają kobiety i mężczyźni na porównywalnych stanowiskach. HR odpowiada w terminie obowiązującym w twoim kraju. Przydaje się, gdy chcesz sprawdzić, czy twoje wynagrodzenie jest sprawiedliwe.",
   "help_payInfo_example": "Ada pyta w marcu; HR odpowiada do maja, podając jej wynagrodzenie, średnią kobiet i mężczyzn w jej kategorii oraz kryteria.",
-  "editAnswer": "Edytuj tekst"
+  "editAnswer": "Edytuj tekst",
+  "term_letter": "Pismo o wynagrodzeniu",
+  "help_letter": "Pismo do każdej osoby, której wynagrodzenie zmienia się w zamkniętej rundzie: co zmienia się od którego dnia, w jej języku, złożone w aktach osobowych w HR Core. Nie zastępuje informacji o zmianie warunków zatrudnienia wymaganej przez prawo (Kodeks pracy, NachwG); HR Core przypomina o niej HR po zapisaniu zmiany.",
+  "help_letter_example": "Erik dostaje pismo po niemiecku z 15 marca: od 1 kwietnia jego wynagrodzenie rośnie do 5300 € miesięcznie."
 }

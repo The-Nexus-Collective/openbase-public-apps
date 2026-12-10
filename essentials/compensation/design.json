@@ -1662,7 +1662,7 @@
     },
     {
       "id": "R17",
-      "text": "Once a cycle is completed HR makes a reward letter for everyone whose change it approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment) and that all else stays, in the person's own language, else their legal entity's, else English, with amounts and days in it; nothing else about them. HR files the letters into HR Core's personnel file as correspondence, telling the person; a letter made again is filed again.",
+      "text": "Once a cycle is completed HR makes a reward letter for everyone whose change it approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment) and that all else stays, in the person's own language, else their legal entity's, else English, with amounts and days in it, dated with the day it is made; nothing else about them. HR files the letters into HR Core's personnel file as correspondence, telling the person; a letter made again is filed again.",
       "enforcedBy": [
         "makeLetters",
         "fileLetters",
