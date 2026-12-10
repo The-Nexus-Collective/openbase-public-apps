@@ -64,6 +64,9 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     line = ''
     prefix = ''
   }
+  const apart = () => {
+    if (out.length && out.at(-1) !== '') out.push('')
+  }
   const write = (text: string) => {
     if (titleText !== null) titleText += text
     else if (cell !== null) cell += text
@@ -149,6 +152,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     }
     if (name === 'ul' || name === 'ol') {
       flush()
+      if (!close && !lists.length && !quotes) apart()
       if (close) lists.pop()
       else if (lists.length < LIST_DEPTH) lists.push({ ordered: name === 'ol', n: 0 })
       continue
@@ -200,6 +204,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       continue
     }
     if (BLOCKS.has(name)) {
+      if (prefix && !line.trim()) continue
       flush()
       continue
     }
@@ -216,6 +221,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     }
     if (name === 'img') {
       const src = safeHref(attrOf(tag.attrs, 'src') ?? '')
+      if (src && !line.trim() && !prefix && cell === null && !quotes) apart()
       if (src) write(`![${(attrOf(tag.attrs, 'alt') ?? '').replace(/[[\]]/g, '')}](${src})`)
       continue
     }
@@ -230,7 +236,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     else if (name === 's' || name === 'del' || name === 'strike') write('~~')
   }
   flush()
-  const markdown = out.join('\n').replace(/\*\*\s*\*\*/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  const markdown = out.join('\n').replace(/\*\*[ \t]*\*\*/g, '').replace(/\n{3,}/g, '\n\n').trim()
   return { title: title ?? heading, markdown }
 }
 
@@ -242,6 +248,13 @@ export const confluenceTitle = (title: string) => {
 const BRUSHES: Record<string, string> = { js: 'javascript', py: 'python', text: '', none: '' }
 const PANEL_EMOJI: Record<string, string> = { information: 'ℹ️', info: 'ℹ️', note: '📝', warning: '⚠️', tip: '💡' }
 const DIV_TAG = /<(\/?)div\b[^>]*>/gi
+const ATLASSIAN_EMOJI: Record<string, string> = { plus: '➕', minus: '➖', warning: '⚠️', info: 'ℹ️', tick: '✅', cross: '❌', question_mark: '❓', light_on: '💡', light_off: '💡', star_yellow: '⭐', thumbs_up: '👍', thumbs_down: '👎', smile: '🙂', sad: '🙁', wink: '😉', laugh: '😆' }
+
+function emojiOf(fallback: string): string {
+  const named = /^:([a-z_]+):$/.exec(fallback)?.[1]
+  if (named) return ATLASSIAN_EMOJI[named] ?? ''
+  return fallback.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+}
 
 function codeLanguage(attrs: string): string {
   const brush = /brush:\s*([\w+#-]{1,30})/.exec(attrOf(attrs, 'data-syntaxhighlighter-params') ?? '')?.[1]?.toLowerCase()
@@ -309,7 +322,7 @@ function confluenceInline(html: string): string {
     .replace(/<li\b([^>]*\bdata-inline-task-id\b[^>]*)>/gi, (_, attrs: string) => `<li${attrs}>${hasClass(attrOf(attrs, 'class') ?? '', 'checked') ? '[x]' : '[ ]'} `)
     .replace(/<img\b([^>]*)>/gi, (img, attrs: string) => {
       const classes = attrOf(attrs, 'class') ?? ''
-      if (hasClass(classes, 'emoticon')) return attrOf(attrs, 'data-emoji-fallback') ?? ''
+      if (hasClass(classes, 'emoticon')) return emojiOf(attrOf(attrs, 'data-emoji-fallback') ?? '')
       return hasClass(classes, 'icon') ? '' : img
     })
 }
@@ -322,6 +335,8 @@ function confluenceAttachments(html: string): string {
   if (!links.length) return ''
   return `<h2>${heading[1]!.replace(/<[^>]*>/g, '').trim().replace(/:$/, '')}</h2><ul>${links.map((a) => `<li>${a}</li>`).join('')}</ul>`
 }
+
+export const confluenceSpaceIndex = (html: string) => /<div\b[^>]*\bid\s*=\s*["']main-content["'][^>]*\bclass\s*=\s*["']pageSection["']/i.test(html)
 
 export function confluencePage(html: string): string | null {
   const main = divInner(html, /<div\b[^>]*\bid\s*=\s*["']main-content["'][^>]*>/i)

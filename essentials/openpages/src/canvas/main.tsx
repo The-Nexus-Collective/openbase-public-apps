@@ -1,5 +1,6 @@
 import { mountCanvas } from '@openbase/app-sdk/canvas'
 import { Component, lazy, Suspense, type ComponentType, type ReactElement, type ReactNode } from 'react'
+import { keepStorageUsable } from './storage'
 
 const ENTRIES = {
   editor: () => import('./editor').then((m) => ({ default: m.Editor })),
@@ -46,6 +47,8 @@ function later<P extends { context: { locale: string } }>(load: () => Promise<{ 
     </Failed>
   )
 }
+
+keepStorageUsable(window)
 
 const asked = new URLSearchParams(window.location.hash.slice(1)).get('entry')
 if (asked && Object.hasOwn(ENTRIES, asked)) void ENTRIES[asked as keyof typeof ENTRIES]().catch(() => {})

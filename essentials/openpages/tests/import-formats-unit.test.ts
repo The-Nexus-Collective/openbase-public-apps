@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
-import { confluenceParent, confluenceTitle, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, odsSheets, opmlMarkdown, tsvToCsv, xlsxSheets } from '../server/convert-import'
+import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, odsSheets, opmlMarkdown, tsvToCsv, xlsxSheets } from '../server/convert-import'
 import { markdownOfFile, planArchive } from '../server/notion'
 
 const workbook = (sheets: Record<string, string>, shared: string[]) =>
@@ -137,5 +137,31 @@ describe('bringing in other formats', () => {
   it('reads HTML that is not a Confluence page as before', () => {
     const html = '<html><head><title>Plain</title></head><body><div id="nav"><p>Menu</p></div><p>Body <span class="aui-lozenge">x</span></p></body></html>'
     expect(markdownOfFile('plain.html', strToU8(html), { bytes: 0, input: 0 })).toBe('# Plain\n\nMenu\n\nBody x')
+  })
+  it('keeps list items, bold paragraphs, emoji and pictures of a real Confluence Cloud export apart', () => {
+    const { markdown } = htmlToMarkdown(
+      confluencePage(
+        `<html><head><title>Workflow : Guide</title></head><body><div id="main-content" class="wiki-content group">` +
+          `<p>Here's how it works:</p><ol><li><p>Create a page.</p></li><li><p>Select <strong>Insert</strong></p></li></ol><p><strong>To edit the element:</strong></p>` +
+          `<ul><li><p>Add a QA task</p></li></ul>` +
+          `<h2><img class="emoticon emoticon-blue-star" data-emoji-shortname=":books:" data-emoji-fallback="\\uD83D\\uDCDA" src="https://example.atlassian.net/1f4da.png" alt="(blue star)" /> Relevant data</h2>` +
+          `<p><img class="emoticon" data-emoji-shortname=":plus:" data-emoji-fallback=":plus:" src="https://example.atlassian.net/plus.png" alt="(plus)" /><img class="emoticon" data-emoji-shortname=":minus:" data-emoji-fallback=":minus:" src="https://example.atlassian.net/minus.png" alt="(minus)" /></p>` +
+          `<p>The homepage gives a snapshot.</p><span class="confluence-embedded-file-wrapper image-center-wrapper"><img class="confluence-embedded-image image-center" src="attachments/7/8.svg"></span>` +
+          `</div></body></html>`,
+      )!,
+    )
+    expect(markdown).toContain("Here's how it works:\n\n1. Create a page.\n2. Select **Insert**")
+    expect(markdown).toContain('\n\n**To edit the element:**')
+    expect(markdown).toContain('- Add a QA task')
+    expect(markdown).toContain('## 📚 Relevant data')
+    expect(markdown).toContain('➕➖')
+    expect(markdown).toContain('The homepage gives a snapshot.\n\n![](attachments/7/8.svg)')
+  })
+
+  it('knows the space overview of a Confluence export, which is no page of its own', () => {
+    const index = '<html><body><div id="main-content" class="pageSection"><table class="confluenceTable"><tr><th class="confluenceTh">Key</th><td class="confluenceTd">WF</td></tr></table></div><div class="pageSection"><div class="pageSectionHeader"><h2 class="pageSectionTitle">Available Pages:</h2></div><ul><li><a href="Home_1.html">Home</a></li></ul></div></body></html>'
+    expect(confluenceSpaceIndex(index)).toBe(true)
+    expect(confluenceSpaceIndex('<html><body><div id="main-content" class="wiki-content group"><p>x</p></div></body></html>')).toBe(false)
+    expect(confluenceSpaceIndex('<html><body><p>plain</p></body></html>')).toBe(false)
   })
 })

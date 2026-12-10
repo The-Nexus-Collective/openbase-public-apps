@@ -41,6 +41,7 @@ describe('bringing in other formats', () => {
       imported('Other formats: Confluence', {
         'Space/Home_1.html': strToU8('<html><head><title>Team : Home</title></head><body><p>See <a href="Guide_2.html">the guide</a>.</p></body></html>'),
         'Space/Guide_2.html': strToU8('<html><head><title>Team : Guide</title></head><body><h2>Steps</h2><p>Do it.</p></body></html>'),
+      'Space/index.html': strToU8('<html><head><title>Team</title></head><body><div id="main-content" class="pageSection"><table><tr><th>Key</th><td>TEAM</td></tr></table></div><ul><li><a href="Home_1.html">Home</a></li></ul></body></html>'),
       }),
       imported('Other formats: Evernote', { 'notes.enex': strToU8(ENEX) }),
       imported('Other formats: Excel', {

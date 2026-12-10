@@ -1172,7 +1172,7 @@ Slack notifications people set up, to origins a workspace admin allowed
   Excel, ODS, Evernote, EPUB or OPML, up to 25 MB. An Excel or ODS sheet becomes a
   database, an EPUB book one page with its chapters in reading order, an
   OPML outline (such as WorkFlowy's) one page with a nested list, and the
-  pages of a Confluence export sit under the page their breadcrumbs name. Of a Confluence page only its content, its "Created by" line and its attachments come in (not its breadcrumbs, title bar or footer); its panels become quotes, task lists checklists, expand sections toggles, status labels bold text, Jira issues links and code blocks keep their language; an archive holding one part `.zip` is read as that
+  pages of a Confluence export sit under the page their breadcrumbs name. Of a Confluence page only its content, its "Created by" line and its attachments come in (not its breadcrumbs, title bar or footer); its panels become quotes, task lists checklists, expand sections toggles, status labels bold text, Jira issues links and code blocks keep their language, and the space overview (`index.html`) is left out; an archive holding one part `.zip` is read as that
   part, one holding several is refused (bring in each part). The client
   uploads it into `imports.archive`; `startImport` records the import as
   `planning`. The first `runImport` step reads the archive's own index,

@@ -1,6 +1,6 @@
 import type { FileRef } from '@openbase/app-sdk'
 import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
-import { confluencePage, confluenceParent, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
+import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
@@ -18,7 +18,7 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 const LONG_DATE = /^([A-Za-z]+) (\d{1,2}), (\d{4})/
 const URL = /^https?:\/\/[^\s]+$/i
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf' }
+const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp', pdf: 'application/pdf' }
 
 export type PlannedKind = 'page' | 'database' | 'row'
 export type Planned = { key: string; kind: PlannedKind; title: string; parent: string | null; md: string | null; dir: string; columns?: string[]; values?: Record<string, string> }
@@ -218,8 +218,10 @@ export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: 
     const keep = isText(entry.path)
     const bytes = inflate(open.bytes, entry, budget, ARCHIVE_LIMITS, keep)
     if (!keep) continue
+    const html = /\.html?$/i.test(entry.path) ? textOf(bytes) : null
+    if (html !== null && confluenceSpaceIndex(html)) continue
     for (const [path, text] of textsOfFile(entry.path, bytes, budget)) texts.set(path, text)
-    const above = /\.html?$/i.test(entry.path) ? confluenceParent(textOf(bytes)) : null
+    const above = html !== null ? confluenceParent(html) : null
     const target = above ? resolve(entry.path, above) : null
     if (target && target !== entry.path) parents.set(entry.path, target)
   }
