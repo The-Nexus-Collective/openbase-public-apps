@@ -11,6 +11,7 @@ import { absentOf, contextOf, planOf } from './facts'
 import { employmentsOfPerson } from '../shared/hr'
 import { forbidden, invalid, isPayroll, isTimeAdmin, notFound, reader, scopesOf, type Ctx } from './model'
 import { totalsNow } from './recalc'
+import { zoneOfEmployment } from './zones'
 
 /** Whether the caller may read a person's time: themselves, their manager, or HR. */
 async function mayRead(ctx: Ctx, person: string): Promise<boolean> {
@@ -86,7 +87,7 @@ export const exportTimesheet = defineAction(
     const lines = [head.map(cell).join(',')]
     for (const e of rows) {
       lines.push(
-        [them.name, e.workday, localTime(e.start, e.timeZone), localTime(e.end, e.timeZone), e.breakMinutes ?? 0, Math.round((workedMinutes(e) / 60) * 100) / 100, t(`state_${e.state}` as Key), e.note ?? '', e.reason ?? '']
+        [them.name, e.workday, clockTime(e.workday, localTime(e.start, e.timeZone)), clockTime(e.workday, localTime(e.end, e.timeZone)), e.breakMinutes ?? 0, Math.round((workedMinutes(e) / 60) * 100) / 100, t(`state_${e.state}` as Key), e.note ?? '', e.reason ?? '']
           .map(cell)
           .join(','),
       )
@@ -148,6 +149,9 @@ export const workingTimeRules = defineAction(
     }
   },
 )
+
+/** A local time as people read it: "08:00" on the workday, the day and time ("2026-12-08 02:00") when it falls on another. */
+const clockTime = (workday: string, local: string) => (local.slice(0, 10) === workday ? local.slice(11) : local.replace('T', ' '))
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -224,7 +228,7 @@ export const monthHistory = defineAction(
   app,
   {
     description:
-      'A person’s last twelve months with time recorded, newest first: target, worked and the overtime change per month, and whether the month is closed (§11). Closed months show what was kept at closing, open months what counts now. For the person, their manager and HR.',
+      'A person’s last twelve months with time recorded, newest first: target, worked and the overtime change per month, and whether the month is closed (§11). Closed months show what was kept at closing, open months what counts now; the running month counts its target and overtime up to today. For the person, their manager and HR.',
     effect: 'read',
     input: { person: f.person({ label: 'Person', description: 'The caller when empty.' }) },
     output: { items: f.json({ required: true }) },
@@ -236,7 +240,7 @@ export const monthHistory = defineAction(
     const items = []
     for (const m of rows.slice(0, 12)) {
       const kept = m.state === 'closed' ? (m.totals as { target?: number | null; worked?: number; overtime?: number; timeOff?: number } | null) : null
-      const now = kept ? null : await totalsNow(ctx, m)
+      const now = kept ? null : await totalsNow(ctx, m, today(await zoneOfEmployment(ctx, m.employment ?? null, m.legalEntity ?? null)))
       items.push({ id: m.id, month: m.month, employment: m.employment ?? null, state: m.state, target: kept ? kept.target ?? null : now!.target, worked: kept ? kept.worked ?? 0 : now!.worked, overtime: kept ? kept.overtime ?? 0 : now!.overtime })
     }
     return { items }

@@ -46,12 +46,24 @@ export const absenceChanged = defineTrigger(app, { on: { contract: 'absence@1', 
   if (event.kind === 'contract') await onAbsence(ctx, event.ref)
 })
 
-/** What a closed month would total now: target, worked and overtime, without booking anything. */
-export async function totalsNow(ctx: Ctx, m: Rec<'months'>): Promise<{ target: number | null; worked: number; overtime: number }> {
+/** The last day a month counts so far: its last day, or `until` while the month runs (Till, OPEN-274). */
+export function countedUntil(month: string, until?: string | null): string {
+  const last = lastOfMonth(`${month}-01`)
+  return until && until < last ? until : last
+}
+
+/**
+ * What a month totals now: target, worked and overtime, without booking
+ * anything. With `until` (today) a running month counts its target and
+ * overtime only up to that day, so its first week is not set against the
+ * whole month's target; a past month counts whole.
+ */
+export async function totalsNow(ctx: Ctx, m: Rec<'months'>, until?: string | null): Promise<{ target: number | null; worked: number; overtime: number }> {
   const from = `${m.month}-01`
-  const to = lastOfMonth(from)
+  const to = countedUntil(m.month, until)
+  if (to < from) return { target: null, worked: 0, overtime: 0 }
   const employment = m.employment ?? null
-  const plan = await planOf(ctx, employment, from, to)
+  const plan = (await planOf(ctx, employment, from, to))?.filter((p) => p.date >= from && p.date <= to) ?? null
   const absent = employment ? await absentOf(ctx, employment, from, to) : []
   const absentOn = new Map(absent.map((a) => [a.date, a.hours]))
   const days = (await ctx.db.collection('days').list({ where: { person: m.person, date: { gte: from, lte: to } }, limit: 50 })).filter((d) => (d.employment ?? null) === employment)

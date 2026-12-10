@@ -24,6 +24,9 @@ describe('the overtime account', () => {
     await hr.action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'opening', hours: 12, date: daysAgo(200), note: 'Balance from Personio at go-live' })
     expect(await balance('employee', people.employee.id)).toBe(12)
     expect(await balance('manager', people.employee.id)).toBe(12)
+    // HR books on the employment by its legal entity's name, not a number, when a person has several.
+    const read = await hr.action<{ items: (Balance & { legalEntityName: string })[] }>('myBalances', { people: [people.employee.id] })
+    expect(read.items.find((b) => b.employment === job.employeeJob)?.legalEntityName).toBe('Acme GmbH')
     expect((await as('colleague').action<{ items: Balance[] }>('myBalances', { people: [people.employee.id] })).items).toEqual([])
     expect(await as('colleague').collection('account').list({ where: { person: people.employee.id }, limit: 5 })).toEqual([])
   })

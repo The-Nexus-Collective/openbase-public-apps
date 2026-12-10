@@ -24,6 +24,9 @@ describe('the API and exports', () => {
     const row = (await as('employee').collection('exports').get(made.id)) as unknown as { file: { id: string } }
     const csv = await (await as('employee').files.download(row.file.id)).text()
     expect(csv).toContain('Workshop')
+    // Start and end as people read them on the workday, not as an instant.
+    expect(csv).toContain(',08:00,12:00,')
+    expect(csv).not.toContain('T08:00')
     expect(await as('colleague').collection('exports').get(made.id)).toBeNull()
     await expect(as('colleague').action('exportTimesheet', { person: people.employee.id, from: day, to: day })).rejects.toMatchObject({ status: 403 })
     expect((await hr.action<{ entries: number }>('exportTimesheet', { person: people.employee.id, from: day, to: day })).entries).toBe(1)

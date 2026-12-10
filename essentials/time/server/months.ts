@@ -223,6 +223,9 @@ export const reopenMonth = defineAction(
   },
 )
 
+/** The month export's column of a premium window, by its name in the reader's language: "Hours in window Night 0–4". */
+export const windowColumn = (t: ReturnType<typeof strings.for>, kind: string): string => `${t('csv_window' as Key)} ${t(`window_${kind.replace(/-/g, '_')}` as Key)}`
+
 const csvCell = (v: string | number | null | undefined) => {
   const s = v === null || v === undefined ? '' : String(v)
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
@@ -256,7 +259,7 @@ export const exportMonth = defineAction(
     const kinds = [...new Set(rows.flatMap((m) => Object.keys(((m.totals as Totals | null)?.windows) ?? {})))].sort()
     const rates = [...new Set(rows.flatMap((m) => Object.keys(((m.totals as Totals | null)?.supplements) ?? {})))].filter((r) => Number(r) > 0).sort((a, b) => Number(a) - Number(b))
     const header = ['personnelNumber', 'person', 'costCenter', 'month', 'monthState', 'target', 'worked', 'absent', 'overtime', 'balance', 'paidOut', 'payoutFactor', 'timeOff', 'warnings', 'owedOpen'].map((k) => t(`csv_${k}` as Key))
-    const lines = [[...header, ...rates.map((r) => t('csv_overtimeAt' as Key, { percent: r })), ...kinds.map((k) => `${t('csv_window' as Key)} ${k}`)].map(csvCell).join(',')]
+    const lines = [[...header, ...rates.map((r) => t('csv_overtimeAt' as Key, { percent: r })), ...kinds.map((k) => windowColumn(t, k))].map(csvCell).join(',')]
     for (const m of rows) {
       const job = m.employment ? await quietly(() => reader(ctx).get(m.employment!), null) : null
       const person = await ctx.people.get(m.person)
@@ -286,7 +289,7 @@ export const exportMonth = defineAction(
       )
     }
     const csv = lines.join('\n') + '\n'
-    const name = `${entity.name || 'export'} ${input.month}.csv`
+    const name = `${entity.name || t('appName' as Key)} ${input.month}.csv`
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name, contentType: 'text/csv' }, csv)
     const open = rows.filter((m) => m.state !== 'closed').length
     const made = await ctx.db.collection('exports').insert({ kind: 'month', legalEntity: entity.ref, name: entity.name, month: input.month, people: rows.length, open, file })

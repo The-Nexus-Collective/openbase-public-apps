@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Stack, Stat, Text } from '@openbase/app-sdk/ui'
+import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Section, Stack, Stat, Text, notify } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { addDays, workedMinutes } from '../../shared/time'
@@ -12,14 +12,25 @@ import { Balances } from './account'
 import { WeekDays } from './week-days'
 import { Table } from '../table'
 import { AboutButton } from './about'
+import { Confirm } from '../confirm'
 
 
-export function ClockCard({ me }: { me: string }) {
+/** The clock (T2); without one in the person's policy it says how they record instead of offering a button that is refused (Till, OPEN-274). */
+export function ClockCard({ me, clock }: { me: string; clock: boolean }) {
   const { t, locale } = useT()
   const clockIn = useAction(app, 'clockIn')
   const clockOut = useAction(app, 'clockOut')
   const { items } = useCollection(app, 'clocks', { where: { person: me }, limit: 1 })
   const running = items[0]
+  if (!clock && !running)
+    return (
+      <Card padding="lg">
+        <Stack gap="xs">
+          <Heading level={3}>{t('noClock')}</Heading>
+          <Text tone="muted">{t('noClockHint')}</Text>
+        </Stack>
+      </Card>
+    )
   return (
     <Card padding="lg">
       <Stack direction="horizontal" align="center" justify="between" wrap>
@@ -49,9 +60,14 @@ export function HomePage({ about = false }: { about?: boolean; params?: Record<s
   const [picked, setWeek] = useState<string | null>(null)
   const week = picked ?? weekStart(day)
   const [editing, setEditing] = useState<Editable | 'new' | null>(null)
+  const [withdrawing, setWithdrawing] = useState<string | null>(null)
   const withdraw = useAction(app, 'withdrawEntry')
   const exportSheet = useAction(app, 'exportTimesheet')
   const collect = useAction(app, 'collectPdf')
+  const employed = useReadAction<{ items: { clock?: boolean }[] }>(app, 'myEmployments', me ? {} : null, { collections: ['settings', 'policies', 'assignments'] })
+  const jobs = employed.data?.items ?? []
+  // The clock shows unless every running employment's policy has none.
+  const clock = !jobs.length || jobs.some((j) => j.clock !== false)
   const { items: sheets } = useCollection(app, 'exports', { ...(me ? { where: { person: me } } : {}), orderBy: { field: 'createdAt', direction: 'desc' }, limit: 3 })
   const { items } = useCollection(app, 'entries', {
     ...(me ? { where: { person: me, workday: { gte: week, lte: addDays(week, 6) } } } : {}),
@@ -89,7 +105,12 @@ export function HomePage({ about = false }: { about?: boolean; params?: Record<s
       }
     >
       <Stack gap="lg">
-        <ClockCard me={me} />
+        {employed.data && employed.data.items.length === 0 && (
+          <Banner tone="info" title={t('noEmployment')}>
+            {t('noEmploymentHint')}
+          </Banner>
+        )}
+        <ClockCard me={me} clock={clock} />
         <Stack direction="horizontal" align="center" justify="between" wrap>
           <Stack direction="horizontal" gap="sm" align="center">
             <Button variant="secondary" icon="chevron-left" label={t('previousWeek')} onPress={() => setWeek(addDays(week, -7))} />
@@ -116,34 +137,50 @@ export function HomePage({ about = false }: { about?: boolean; params?: Record<s
         ))}
         <WeekDays from={week} />
         {pending > 0 && <Banner tone="info" title={t('pendingTitle', { count: pending })}>{t('pendingHint')}</Banner>}
-        {rows.length ? (
-          <Table
-            columns={[
-              { key: 'workday', label: t('day'), width: 'sm' },
-              { key: 'start', label: t('start'), width: 'sm' },
-              { key: 'end', label: t('end'), width: 'sm' },
-              { key: 'breakMinutes', label: t('breakMinutes'), type: 'number', width: 'sm' },
-              { key: 'worked', label: t('worked'), type: 'number', width: 'sm' },
-              { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: { [t('state_pending')]: 'warning', [t('state_withdrawn')]: 'neutral', [t('state_rejected')]: 'danger' } },
-              { key: 'note', label: t('note') },
-            ]}
-            rows={rows}
-            rowActions={[
-              { id: 'edit', label: t('edit'), icon: 'edit' },
-              { id: 'withdraw', label: t('withdraw'), icon: 'x', tone: 'danger' },
-            ]}
-            onRowAction={(detail) => {
-              const e = items.find((x) => x.id === detail.rowId)
-              if (!e) return
-              if (detail.actionId === 'edit') setEditing({ id: e.id, start: e.start, end: e.end, breakMinutes: e.breakMinutes ?? 0, note: e.note ?? null })
-              if (detail.actionId === 'withdraw') void attempt(t, () => withdraw.run({ id: e.id }))
-            }}
-          />
-        ) : (
-          <EmptyState icon="clock" title={t('noEntries')} description={t('noEntriesHint')} />
-        )}
+        <Section title={t('entriesTitle')} description={t('entriesHint')}>
+          {rows.length ? (
+            <Table
+              columns={[
+                { key: 'workday', label: t('day') },
+                { key: 'start', label: t('start'), width: 'sm' },
+                { key: 'end', label: t('end'), width: 'sm' },
+                { key: 'breakMinutes', label: t('breakMinutes'), type: 'number', width: 'sm' },
+                { key: 'worked', label: t('worked'), type: 'number', width: 'sm' },
+                { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: { [t('state_pending')]: 'warning', [t('state_withdrawn')]: 'neutral', [t('state_rejected')]: 'danger' } },
+                { key: 'note', label: t('note') },
+              ]}
+              rows={rows}
+              rowActions={[
+                { id: 'edit', label: t('edit'), icon: 'edit' },
+                { id: 'withdraw', label: t('withdraw'), icon: 'x', tone: 'danger' },
+              ]}
+              onRowAction={(detail) => {
+                const e = items.find((x) => x.id === detail.rowId)
+                if (!e) return
+                // One action list for every row (OPEN-267 #19): a withdrawn or rejected entry says what to do instead.
+                if (e.state !== 'confirmed' && e.state !== 'pending') return void notify({ message: t('entryGone'), tone: 'neutral' })
+                if (detail.actionId === 'edit') setEditing({ id: e.id, start: e.start, end: e.end, breakMinutes: e.breakMinutes ?? 0, note: e.note ?? null })
+                if (detail.actionId === 'withdraw') setWithdrawing(e.id)
+              }}
+            />
+          ) : (
+            <EmptyState icon="clock" title={t('noEntries')} description={t('noEntriesHint')} />
+          )}
+        </Section>
       </Stack>
       {editing && <EntryDialog entry={editing === 'new' ? null : editing} day={day} onClose={() => setEditing(null)} />}
+      {withdrawing && (
+        <Confirm
+          title={t('withdrawTitle')}
+          text={t('withdrawText')}
+          action={t('withdraw')}
+          tone="danger"
+          note={{ label: 'reason', hint: 'withdrawReasonHint' }}
+          loading={withdraw.loading}
+          onConfirm={(reason) => attempt(t, () => withdraw.run({ id: withdrawing, ...(reason ? { reason } : {}) }))}
+          onClose={() => setWithdrawing(null)}
+        />
+      )}
     </Page>
   )
 }

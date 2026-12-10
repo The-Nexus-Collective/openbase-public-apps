@@ -1,6 +1,7 @@
 import { checkSource, checkTranslation } from '@openbase/app-sdk'
 import { describe, expect, it } from 'vitest'
 import { strings } from '../shared/strings'
+import { windowColumn } from '../server/months'
 
 const PLATFORM_LANGUAGES = ['en', 'de', 'pl', 'nb']
 
@@ -21,6 +22,18 @@ describe('languages', () => {
     [null, 'en'],
   ])('a person reading %s sees the app in %s', (language, shown) => {
     expect(strings.for(language).language).toBe(shown)
+  })
+
+  it('every step of the setup checklist says when it is needed and when to skip it', () => {
+    const en = strings.table('en')!
+    for (const step of ['entities', 'balances', 'policies', 'flags', 'scopes', 'connections']) for (const part of ['', '_need', '_skip']) expect(en[`setup_${step}${part}`], `setup_${step}${part}`).toBeTruthy()
+    expect(en['setupOpen']).toBe('Open')
+    expect(en['setupToDo']).toBe('To do')
+  })
+
+  it('the month export names premium windows in the reader’s language, never by their key', () => {
+    expect(windowColumn(strings.for('en'), 'night-high')).toBe('Hours in window Night 0–4')
+    expect(windowColumn(strings.for('de'), 'night')).not.toContain('night')
   })
 
   it('page titles carry the other languages', () => {

@@ -4,7 +4,7 @@ import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, useT } from '../i18n'
 
-type Step = { id: string; title: Key; need: Key; skip: Key; done: boolean; open: Key; onOpen?: () => void }
+type Step = { id: string; title: Key; need: Key; skip: Key; done: boolean; onOpen: () => void }
 
 /**
  * What HR sets up in HR Time, in order, with when each step is needed and when to skip it (Till, 2026-12-09). Shown on
@@ -21,20 +21,15 @@ export function SetupChecklist({ entities, configured, onEntity }: { entities: {
   const connections = useCollection(app, 'connections', { limit: 1 })
   const linked = connections.items[0]
   const unset = entities.find((e) => !configured.has(e.ref))
+  const step = (id: string, done: boolean, onOpen: () => void): Step => ({ id, title: `setup_${id}` as Key, need: `setup_${id}_need` as Key, skip: `setup_${id}_skip` as Key, done, onOpen })
   const steps: Step[] = [
-    { id: 'entities', title: 'setup_entities', need: 'setup_entities_need', skip: 'setup_entities_skip', done: entities.length > 0 && !unset, open: unset ? 'setupOpenEntity' : 'setupBelow', ...(unset ? { onOpen: () => onEntity(unset.ref) } : {}) },
-    { id: 'balances', title: 'setup_balances', need: 'setup_balances_need', skip: 'setup_balances_skip', done: opening.items.length > 0, open: 'setupOpen', onOpen: () => navigate('/account') },
-    { id: 'policies', title: 'setup_policies', need: 'setup_policies_need', skip: 'setup_policies_skip', done: policies.items.length > 0, open: 'setupOpen', onOpen: () => navigate('/policies') },
-    { id: 'flags', title: 'setup_flags', need: 'setup_flags_need', skip: 'setup_flags_skip', done: flags.items.length > 0, open: 'setupOpen', onOpen: () => navigate('/flags') },
-    { id: 'scopes', title: 'setup_scopes', need: 'setup_scopes_need', skip: 'setup_scopes_skip', done: scopes.items.some((s) => Array.isArray(s.legalEntities) && s.legalEntities.length > 0), open: 'setupBelow' },
-    {
-      id: 'connections',
-      title: 'setup_connections',
-      need: 'setup_connections_need',
-      skip: 'setup_connections_skip',
-      done: Boolean(linked && [linked.apps, linked.monthReaders, linked.settingsReaders].some((a) => Array.isArray(a) && a.length > 0)),
-      open: 'setupBelow',
-    },
+    step('entities', entities.length > 0 && !unset, () => (unset ? onEntity(unset.ref) : navigate('/settings/entities'))),
+    step('balances', opening.items.length > 0, () => navigate('/account')),
+    step('policies', policies.items.length > 0, () => navigate('/policies')),
+    step('flags', flags.items.length > 0, () => navigate('/flags')),
+    // HR for some legal entities only exists with several (HR Leave does the same).
+    ...(entities.length > 1 ? [step('scopes', scopes.items.some((s) => Array.isArray(s.legalEntities) && s.legalEntities.length > 0), () => navigate('/settings/hr'))] : []),
+    step('connections', Boolean(linked && [linked.apps, linked.monthReaders, linked.settingsReaders].some((a) => Array.isArray(a) && a.length > 0)), () => navigate('/settings/connections')),
   ]
   const count = steps.filter((s) => s.done).length
   return (
@@ -49,19 +44,15 @@ export function SetupChecklist({ entities, configured, onEntity }: { entities: {
           <Stack key={s.id} direction="horizontal" align="start" justify="between" gap="md" wrap>
             <Stack gap="xs" grow>
               <Stack direction="horizontal" gap="sm" align="center" wrap>
-                <Badge tone={s.done ? 'success' : 'neutral'}>{t(s.done ? 'setupDone' : 'setupOpenState')}</Badge>
+                <Badge tone={s.done ? 'success' : 'neutral'}>{t(s.done ? 'setupDone' : 'setupToDo')}</Badge>
                 <Text weight="medium">{`${i + 1}. ${t(s.title)}`}</Text>
               </Stack>
               <Text tone="muted" size="sm">{t(s.need)}</Text>
               <Text tone="muted" size="sm">{t(s.skip)}</Text>
             </Stack>
-            {s.onOpen ? (
-              <Button variant="secondary" size="sm" onPress={s.onOpen}>
-                {t(s.open)}
-              </Button>
-            ) : (
-              <Text tone="muted" size="sm">{t(s.open)}</Text>
-            )}
+            <Button variant="secondary" size="sm" onPress={s.onOpen}>
+              {t('setupOpen')}
+            </Button>
           </Stack>
         ))}
         <Stack direction="horizontal" justify="end">

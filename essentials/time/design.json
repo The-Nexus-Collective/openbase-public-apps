@@ -1781,7 +1781,7 @@
     },
     "monthHistory": {
       "effect": "read",
-      "description": "A person’s last twelve months with time recorded, newest first: target, worked and the overtime change per month, and whether the month is closed (§11). Closed months show what was kept at closing, open months what counts now. For the person, their manager and HR."
+      "description": "A person’s last twelve months with time recorded, newest first: target, worked and the overtime change per month, and whether the month is closed (§11). Closed months show what was kept at closing, open months what counts now; the running month counts its target and overtime up to today. For the person, their manager and HR."
     },
     "monthReaderApps": {
       "effect": "read",
@@ -1793,7 +1793,7 @@
     },
     "myEmployments": {
       "effect": "read",
-      "description": "The calling person’s employments running today, each with its legal entity’s name, so the clock asks which one only when there are several."
+      "description": "The calling person’s employments running today, each with its legal entity’s name and whether their policy has a clock, so the clock asks which one only when there are several and shows only where it may run."
     },
     "releaseTimeOff": {
       "effect": "write",
@@ -1980,7 +1980,7 @@
     },
     {
       "id": "R12",
-      "text": "A person sees their running employments in HR Core with the legal entity, so the clock asks which one only when there are several.",
+      "text": "A person sees their running employments in HR Core with the legal entity, so the clock asks which one only when there are several, and whether their policy has a clock: without one the clock is not offered, only adding time.",
       "enforcedBy": [
         "myEmployments"
       ]
@@ -2082,7 +2082,7 @@
     },
     {
       "id": "R24",
-      "text": "The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once and is shown apart as time off ahead; without target hours nothing is invented. The account page shows the person's last twelve months with target, worked and overtime (§11).",
+      "text": "The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once and is shown apart as time off ahead; without target hours nothing is invented. The account page shows the person's last twelve months with target, worked and overtime; the running month counts its target and overtime up to today, while lists of many people show an open month only once it is closed (§11).",
       "enforcedBy": [
         "myBalances",
         "accountBalance",
@@ -2234,12 +2234,13 @@
     },
     {
       "id": "R42",
-      "text": "A policy decides how its people record (§3, §7): without the clock they cannot clock in; with a read-only timesheet they change none of their time; where it lets managers correct, the person's manager adds and changes their time with a reason, like HR; nobody else does.",
+      "text": "A policy decides how its people record (§3, §7): without the clock they cannot clock in and are not offered it; with a read-only timesheet they change none of their time; where it lets managers correct, the person's manager adds and changes their time with a reason, like HR; nobody else does.",
       "enforcedBy": [
         "clockIn",
         "saveEntry",
         "withdrawEntry",
-        "entries.access"
+        "entries.access",
+        "myEmployments"
       ]
     },
     {
@@ -2846,7 +2847,7 @@
       "expect": "allowed",
       "given": "an employee at go-live",
       "when": "HR books an opening balance of 12 hours",
-      "then": "the employee and their manager read 12 hours"
+      "then": "the employee and their manager read 12 hours, and HR reads the account under its legal entity's name"
     },
     {
       "id": "S47",
@@ -3041,7 +3042,7 @@
       "expect": "allowed",
       "given": "an employee's entry",
       "when": "the employee exports their timesheet for that day, and HR does too",
-      "then": "the file holds the entry and the employee reads it"
+      "then": "the file holds the entry with its start and end as times of the day, and the employee reads it"
     },
     {
       "id": "S65",
@@ -3190,12 +3191,13 @@
         "assignPolicy",
         "endAssignment",
         "saveEntry",
-        "clockIn"
+        "clockIn",
+        "myEmployments"
       ],
       "expect": "allowed",
       "given": "a member under a policy without the clock, with a read-only timesheet and managers who correct",
-      "when": "the member clocks in and adds time, the manager adds time without and with a reason, and a colleague adds time",
-      "then": "the member and the colleague are refused, the manager's time without a reason is refused, with one it counts and names the manager"
+      "when": "the member opens the clock, clocks in and adds time, the manager adds time without and with a reason, and a colleague adds time",
+      "then": "the member's clock is not offered and their clocking in is refused, as is the colleague; the manager's time without a reason is refused, with one it counts and names the manager"
     },
     {
       "id": "S79",
@@ -3938,6 +3940,17 @@
       "given": "someone who left the German GmbH in September 2023 with an account booked in 2023, and who worked again until December 2025 with an account booked in 2023 and 2025",
       "when": "HR Core erases the person",
       "then": "the 2023 employment's account is gone as a whole; the 2025 employment's account stays as a whole, since one booking is still under Time's retention, and what Time kept of that employment names no one"
+    },
+    {
+      "id": "S147",
+      "rule": "R24",
+      "covers": [
+        "monthHistory"
+      ],
+      "expect": "allowed",
+      "given": "eight planned hours on every day of the running month and an hour worked in it",
+      "when": "HR opens the person's month by month",
+      "then": "the running month's target is the planned hours up to today, not the whole month's, and its overtime counts no day after today"
     }
   ],
   "answers": {},

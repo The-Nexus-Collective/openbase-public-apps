@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
-import { Button, Dialog, Form, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Section, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { EXCEPTION_KINDS, type Exception } from '../../shared/states'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, useT } from '../i18n'
+import { Confirm } from '../confirm'
 import { Table } from '../table'
 
 const NOBODY = '00000000-0000-4000-8000-000000000000'
@@ -14,8 +15,7 @@ const kindText = (k: string) => `exception_${k.replace(/-/g, '_')}` as Key
 export function WeeksToDecide({ people }: { people: string[] | null }) {
   const { t, locale } = useT()
   const decide = useAction(app, 'decideWeek')
-  const [rejecting, setRejecting] = useState<string | null>(null)
-  const [note, setNote] = useState('')
+  const [deciding, setDeciding] = useState<{ id: string; approve: boolean } | null>(null)
   const { items } = useCollection(app, 'weeks', {
     where: { ...(people === null ? {} : { person: { in: people.length ? people.slice(0, 50) : [NOBODY] } }), state: 'asked' },
     orderBy: { field: 'week', direction: 'asc' },
@@ -32,20 +32,12 @@ export function WeeksToDecide({ people }: { people: string[] | null }) {
       where: w.approval ? t('inApprovals') : t('week_asked'),
     }
   })
-  async function reject() {
-    if (rejecting && (await attempt(t, () => decide.run({ week: rejecting, approve: false, note })))) {
-      setRejecting(null)
-      setNote('')
-    }
-  }
   return (
-    <Stack gap="sm">
-      <Text weight="medium">{t('weeksToDecide')}</Text>
-      <Text tone="muted">{t('weeksHint')}</Text>
+    <Section title={t('weeksToDecide')} description={t('weeksHint')}>
       <Table
         columns={[
           { key: 'person', label: t('person'), type: 'person' },
-          { key: 'week', label: t('weekOf', { day: '' }).trim(), width: 'sm' },
+          { key: 'week', label: t('week') },
           { key: 'exceptions', label: t('exceptions') },
           { key: 'where', label: t('state'), width: 'sm' },
         ]}
@@ -56,32 +48,25 @@ export function WeeksToDecide({ people }: { people: string[] | null }) {
         ]}
         onRowAction={(detail) => {
           const w = items.find((x) => x.id === detail.rowId)
-          if (!w || w.approval) return
-          if (detail.actionId === 'approve') void attempt(t, () => decide.run({ week: w.id, approve: true }))
-          if (detail.actionId === 'reject') setRejecting(w.id)
+          if (!w) return
+          // Approvals decides a week it was asked about; deciding it here too would decide it twice.
+          if (w.approval) return void notify({ message: t('weekInApprovals'), tone: 'neutral' })
+          if (detail.actionId === 'approve' || detail.actionId === 'reject') setDeciding({ id: w.id, approve: detail.actionId === 'approve' })
         }}
       />
-      {rejecting && (
-        <Dialog
-          open
-          title={t('reject')}
-          onClose={() => setRejecting(null)}
-          actions={
-            <>
-              <Button variant="secondary" onPress={() => setRejecting(null)}>
-                {t('cancel')}
-              </Button>
-              <Button variant="danger" type="submit" loading={decide.loading} disabled={!note.trim()}>
-                {t('reject')}
-              </Button>
-            </>
-          }
-        >
-          <Form onSubmit={() => void reject()}>
-            <TextField label={t('rejectReason')} multiline value={note} onChange={setNote} />
-          </Form>
-        </Dialog>
+      {deciding && (
+        <Confirm
+          title={deciding.approve ? t('approveWeekTitle') : t('rejectWeekTitle')}
+          text={deciding.approve ? t('approveWeekText') : t('rejectWeekText')}
+          action={deciding.approve ? t('approve') : t('reject')}
+          tone={deciding.approve ? 'primary' : 'danger'}
+          note={{ label: deciding.approve ? 'note' : 'rejectReason', hint: 'decisionNoteHint' }}
+          noteRequired={!deciding.approve}
+          loading={decide.loading}
+          onConfirm={(note) => attempt(t, () => decide.run({ week: deciding.id, approve: deciding.approve, ...(note ? { note } : {}) }))}
+          onClose={() => setDeciding(null)}
+        />
       )}
-    </Stack>
+    </Section>
   )
 }

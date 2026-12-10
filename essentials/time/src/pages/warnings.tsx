@@ -1,5 +1,5 @@
 import { useCollection } from '@openbase/app-sdk/react'
-import { Stack, Text } from '@openbase/app-sdk/ui'
+import { Section } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { findingsOf, findingText, formatDate, formatHours, useT } from '../i18n'
 import { Table } from '../table'
@@ -19,27 +19,23 @@ export function WeekWarnings({ people, from, to, showPerson }: { people: string[
       warning: findingText(t, f, locale),
     })),
   )
-  const deducted = items.filter((d) => (d.deductedMinutes ?? 0) > 0)
-  if (!rows.length && !deducted.length) return null
+  // A break the system added is one more line of the same table, not a list of its own.
+  for (const d of items.filter((x) => (x.deductedMinutes ?? 0) > 0))
+    rows.push({ id: `${d.id}:break`, person: d.person, date: formatDate(d.date, locale), hours: formatHours(d.workedMinutes ?? 0, locale), warning: t('breakAdded', { minutes: String(d.deductedMinutes ?? 0) }) })
+  if (!rows.length) return null
+  const order = new Map(items.map((d, i) => [d.id, i]))
+  rows.sort((a, b) => (order.get(a.id.split(':')[0]!) ?? 0) - (order.get(b.id.split(':')[0]!) ?? 0))
   return (
-    <Stack gap="sm">
-      <Text weight="medium">{t('warningsTitle')}</Text>
-      {rows.length > 0 && (
+    <Section title={t('warningsTitle')} description={t('warningsHint')}>
         <Table
           columns={[
             ...(showPerson ? [{ key: 'person', label: t('person'), type: 'person' as const }] : []),
-            { key: 'date', label: t('day'), width: 'sm' },
+            { key: 'date', label: t('day') },
             { key: 'hours', label: t('worked'), type: 'number', width: 'sm' },
             { key: 'warning', label: t('warning') },
           ]}
           rows={rows}
         />
-      )}
-      {deducted.map((d) => (
-        <Text key={d.id} tone="muted">
-          {t('breakDeducted', { day: formatDate(d.date, locale), minutes: String(d.deductedMinutes ?? 0) })}
-        </Text>
-      ))}
-    </Stack>
+    </Section>
   )
 }

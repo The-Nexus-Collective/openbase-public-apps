@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, Section, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, Section, Select, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { today } from '../../shared/day'
 import { SETTING_BASES, type SettingBasis } from '../../rules/core'
@@ -8,7 +8,7 @@ import type { Settable } from '../../rules/time'
 import type { LegalEntity } from '../../shared/hr'
 import type { Key } from '../../shared/strings'
 import { DEFAULTS, settingsOn, type Settings } from '../../shared/settings'
-import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { attempt, countryName, formatDate, useAccess, useT } from '../i18n'
 import { Help } from '../help'
 import { AboutButton } from './about'
 import { HrScopes } from './scopes'
@@ -94,7 +94,10 @@ function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; cur
           <TextField label={t('editDays')} description={t('editDaysHint')} type="number" min="0" max="62" value={editDays} onChange={setEditDays} />
         </Stack>
         <TextField label={t('splitHours')} description={t('splitHoursHint')} type="number" min="2" max="14" value={splitHours} onChange={setSplitHours} />
-        <Checkbox label={`${t('livePresence')} (${t('livePresenceHint')})`} checked={livePresence} onChange={setLivePresence} />
+        <Stack gap="xs">
+          <Checkbox label={t('livePresence')} checked={livePresence} onChange={setLivePresence} />
+          <Text tone="muted" size="sm">{t('livePresenceHint')}</Text>
+        </Stack>
         {livePresence && <TextField label={t('liveAnnouncedOn')} type="date" value={liveAnnouncedOn} onChange={setLiveAnnouncedOn} />}
         <Checkbox label={t('set_weekly')} checked={weekly} onChange={setWeekly} />
         <TextField label={t('approvalExpiryDays')} description={t('approvalExpiryHint')} type="number" min="0" max="365" value={expiry} onChange={setExpiry} />
@@ -127,9 +130,19 @@ function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; cur
   )
 }
 
-export function SettingsPage() {
+const AREAS = ['entities', 'hr', 'connections'] as const
+type Area = (typeof AREAS)[number]
+const isArea = (v: string | undefined): v is Area => (AREAS as readonly string[]).includes(v ?? '')
+
+/**
+ * HR's settings in three areas, as in HR Leave and HR Core: the rules per legal entity first, then HR for some legal
+ * entities (only with several), the connections to other apps last. Each has its own address, so every step of the
+ * setup checklist opens its place.
+ */
+export function SettingsPage({ params }: { params?: Record<string, string> }) {
   const { t, locale } = useT()
-  const { admin } = useTimeAdmin()
+  const navigate = useNavigate()
+  const { admin, setup: mayEdit, loading } = useAccess()
   const [editing, setEditing] = useState<string | null>(null)
   const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', {}, { collections: ['settings'] })
   const { items: rows } = useCollection(app, 'settings', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
@@ -137,6 +150,14 @@ export function SettingsPage() {
   const finish = useAction(app, 'finishSetup')
   const setupDone = Boolean(setup[0]?.doneAt)
   const entities = listed.data?.items ?? []
+  if (!loading && !mayEdit)
+    return (
+      <Page title={t('settings')} icon="settings">
+        <EmptyState icon="lock" title={t('hrOnly')} description={t('hrOnlyHint')} />
+      </Page>
+    )
+  const areas = AREAS.filter((a) => a === 'entities' || (admin && (a !== 'hr' || entities.length > 1)))
+  const area: Area = isArea(params?.area) && areas.includes(params.area) ? params.area : 'entities'
   const table = entities.map((e) => {
     const day = today(e.timeZone)
     const s = settingsOn(rows, e.ref, day)
@@ -144,7 +165,7 @@ export function SettingsPage() {
     return {
       id: e.ref,
       name: e.name,
-      country: e.country ?? t('noCountry'),
+      country: e.country ? countryName(e.country, locale) : t('noCountry'),
       rules: t(RULES_TEXT[e.rules]),
       closeDay: String(s.closeDay),
       editDays: String(s.editDays),
@@ -159,6 +180,9 @@ export function SettingsPage() {
       title={t('settings')}
       subtitle={t('settingsIntro')}
       icon="settings"
+      views={areas.length > 1 ? areas.map((a) => ({ value: a, label: t(`area_${a}`) })) : undefined}
+      view={area}
+      onViewChange={(v) => navigate(`/settings/${v}`)}
       actions={
         <Stack direction="horizontal" wrap gap="sm">
           {admin && setupDone && (
@@ -172,31 +196,33 @@ export function SettingsPage() {
     >
       <Stack gap="xl">
         {admin && !setupLoading && !setupDone && <SetupChecklist entities={entities} configured={new Set(rows.map((r) => r.legalEntity))} onEntity={setEditing} />}
-        <Section title={t('settingsEntities')} description={t('settingsHint')} actions={<Help label="helpTerms" texts={['term_rules', 'term_closeDay', 'term_editDays', 'term_splitHours', 'term_livePresence']} />}>
-          {table.length ? (
-            <Table
-              columns={[
-                { key: 'name', label: t('legalEntity') },
-                { key: 'country', label: t('country'), width: 'sm' },
-                { key: 'rules', label: t('rules') },
-                { key: 'closeDay', label: t('closeDay'), width: 'sm' },
-                { key: 'editDays', label: t('editDays'), width: 'sm' },
-                { key: 'splitHours', label: t('splitHours'), width: 'sm' },
-                { key: 'livePresence', label: t('livePresence'), width: 'sm' },
-                { key: 'validFrom', label: t('validFrom'), width: 'sm' },
-              ]}
-              rows={table}
-              rowActions={admin ? [{ id: 'edit', label: t('edit'), icon: 'edit' }] : []}
-              onRowAction={(detail) => {
-                if (detail.actionId === 'edit') setEditing(detail.rowId)
-              }}
-            />
-          ) : (
-            <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
-          )}
-        </Section>
-        {admin && entities.length > 0 && <HrScopes entities={entities} />}
-        {admin && <Connections />}
+        {area === 'entities' && (
+          <Section title={t('settingsEntities')} description={t('settingsHint')} actions={<Help label="helpTerms" texts={['term_rules', 'term_closeDay', 'term_editDays', 'term_splitHours', 'term_livePresence']} />}>
+            {table.length ? (
+              <Table
+                columns={[
+                  { key: 'name', label: t('legalEntity') },
+                  { key: 'country', label: t('country'), width: 'sm' },
+                  { key: 'rules', label: t('rules') },
+                  { key: 'closeDay', label: t('closeDay'), width: 'sm' },
+                  { key: 'editDays', label: t('editDays'), width: 'sm' },
+                  { key: 'splitHours', label: t('splitHours'), width: 'sm' },
+                  { key: 'livePresence', label: t('livePresence'), width: 'sm' },
+                  { key: 'validFrom', label: t('validFrom') },
+                ]}
+                rows={table}
+                rowActions={mayEdit ? [{ id: 'edit', label: t('edit'), icon: 'edit' }] : []}
+                onRowAction={(detail) => {
+                  if (detail.actionId === 'edit') setEditing(detail.rowId)
+                }}
+              />
+            ) : (
+              <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
+            )}
+          </Section>
+        )}
+        {area === 'hr' && <HrScopes entities={entities} />}
+        {area === 'connections' && <Connections />}
       </Stack>
       {open && (
         <SettingsDialog

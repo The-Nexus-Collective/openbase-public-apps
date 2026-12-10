@@ -1,4 +1,5 @@
 import { useReadAction } from '@openbase/app-sdk/react'
+import { Section } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays } from '../../shared/time'
 import { formatDate, useT } from '../i18n'
@@ -14,9 +15,10 @@ export function WeekDays({ from, person }: { from: string; person?: string }) {
   const days = read.data?.days ?? []
   if (!days.length) return null
   return (
+    <Section title={t('dayByDay')} description={t('dayByDayHint')}>
     <Table
       columns={[
-        { key: 'date', label: t('day'), width: 'sm' },
+        { key: 'date', label: t('day') },
         { key: 'target', label: t('csv_target'), type: 'number', width: 'sm' },
         { key: 'worked', label: t('worked'), type: 'number', width: 'sm' },
         { key: 'absent', label: t('csv_absent'), type: 'number', width: 'sm' },
@@ -33,5 +35,6 @@ export function WeekDays({ from, person }: { from: string; person?: string }) {
           .join(' · '),
       }))}
     />
+    </Section>
   )
 }

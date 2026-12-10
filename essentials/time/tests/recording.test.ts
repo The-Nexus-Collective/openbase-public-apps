@@ -115,7 +115,7 @@ describe('who reads time', () => {
 
   it('[S21] a person sees their running employments with the legal entity', async () => {
     const { items } = await employee().action<{ items: unknown[] }>('myEmployments', {})
-    expect(items).toEqual([{ ref: job.employeeJob, legalEntity: job.de, name: 'Acme GmbH' }])
+    expect(items).toEqual([{ ref: job.employeeJob, legalEntity: job.de, name: 'Acme GmbH', clock: true }])
     expect((await as('member').action<{ items: unknown[] }>('myEmployments', {})).items).toEqual([])
   })
 })

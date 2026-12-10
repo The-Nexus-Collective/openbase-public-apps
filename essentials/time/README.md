@@ -10,7 +10,8 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
 
 ## What is there
 
-- **My time** (`/`): clock in and out (one clock per person), the week's
+- **My time** (`/`): clock in and out (one clock per person; a person whose
+  policy has no clock is not offered one and adds time instead), the week's
   entries with hours, and adding, changing or withdrawing time with start,
   end and a break (T2). Within the edit window a change counts at once;
   older days need a reason and wait for an approval (T3). An entry counts for
@@ -25,6 +26,13 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   that a manager reads only through `visibleTo`, which HR Time fills at clock
   in while the setting is on. Reports are the workspace's (its teams and
   managers); a manager the workspace names nobody for sees a note saying so.
+- **Navigation**: My time and Overtime account for everyone; Team for managers
+  and HR; HR's pages together under "HR", each for the roles that work on it:
+  Months (HR Time admin or payroll, HR for some legal entities), Policies and
+  Settings (admin or setup), Flags (admin). A page opened without the role
+  says it is for HR. A step that changes or ends something (withdraw an
+  entry, decide a week, close or reopen a month, reverse a booking, end a
+  policy, a flag or an HR scope) opens a dialog that says what happens first.
 - **Settings** (`/settings`, HR Time admins): per legal entity from a day on,
   the day a month closes by itself (T3, default the 10th), how many days
   back people change their own entries (T3, default 14), the break after
@@ -32,7 +40,9 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   managers see who is clocked in (T18, off). A value the law sets is never
   a setting: it comes from the country pack. The page puts HR Time's own
   settings first (rules per legal entity, HR for some legal entities) and
-  its connections to other apps last: the apps that read closed months,
+  its connections to other apps last, each area at its own address
+  (`/settings/entities`, `/settings/hr` with several legal entities,
+  `/settings/connections`): the apps that read closed months,
   draw time off in lieu or ask the working-time values, and what Approvals
   can check. Every page and term explains itself in place: a section's
   description, a "When do I need this?" or "What the terms mean" popover,
@@ -40,7 +50,7 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   "Setup is done" (`finishSetup`, kept in `setup`), Settings opens with a
   setup checklist: rules per legal entity, opening balances, policies,
   flags, HR for some legal entities and connections, each with "you need
-  this if" and "skip if", done or open, and a way to its place.
+  this if" and "skip if", "Done" or "To do", and "Open" to its place.
 
 - **Country rules** (`rules/`): a pack per country picked by the legal
   entity's country (`legal-entity@1.country`): Germany and Poland, the
@@ -84,7 +94,9 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   against `personDays` and HR Leave's absent hours, so every change counts at
   once (T14); per legal entity, deficits count or not and the salary may
   cover some hours a month. The person sees the balance on My time, the
-  manager on Team.
+  manager on Team. Month by month shows one person's last twelve months; the
+  running month counts its target and overtime up to today, not against the
+  whole month.
 - **`overtime-account@1`** (T13, L27): HR Time defines and holds it on
   `account`. A leave app that HR allows on the account page (`callers`)
   calls as itself `balance` (with `hours` and `by` it also answers `cost`,
@@ -100,7 +112,9 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   legal entity's month as CSV for payroll (personnel number, cost centre,
   target, worked, absent, overtime change and balance, paid out with factor,
   time off in lieu, warnings, hours per premium window). Managers see last
-  month's totals of their reports on Team.
+  month's totals of their reports on Team. These lists show an open month as
+  "–" until it closes (they read no one's days); one person's month so far is
+  on their overtime account.
 - **Retention** (T17, PQ8): every night entries, workdays (those without
   an entry too) and weeks past the pack's retention are deleted for good, and a closed month's totals with
   its record for payroll once its last day is past it (Germany: two years after their

@@ -333,7 +333,7 @@ export const withdrawEntry = defineAction(
 export const myEmployments = defineAction(
   app,
   {
-    description: 'The calling person’s employments running today, each with its legal entity’s name, so the clock asks which one only when there are several.',
+    description: 'The calling person’s employments running today, each with its legal entity’s name and whether their policy has a clock, so the clock asks which one only when there are several and shows only where it may run.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true }) },
@@ -342,6 +342,8 @@ export const myEmployments = defineAction(
     if (ctx.user.app) return { items: [] }
     const [running, entities] = await Promise.all([runningAt(ctx, ctx.user.id, new Date()), legalEntities(reader(ctx))])
     const name = new Map(entities.map((e) => [e.ref, e.name]))
-    return { items: running.map(({ employment: e }) => ({ ref: e.ref, legalEntity: e.legalEntity, name: (e.legalEntity && name.get(e.legalEntity)) || '' })) }
+    const items = []
+    for (const { employment: e, day } of running) items.push({ ref: e.ref, legalEntity: e.legalEntity, name: (e.legalEntity && name.get(e.legalEntity)) || '', clock: (await settingsFor(ctx, ctx.user.id, e.legalEntity ?? null, day)).clock })
+    return { items }
   },
 )

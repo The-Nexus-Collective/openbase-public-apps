@@ -37,6 +37,8 @@ describe('policies', () => {
   it('[S78] a person without the clock and with a read-only timesheet records nothing; their manager corrects with a reason', async () => {
     const day = daysAgo(2)
     await underPolicy({ clock: false, timesheet: false, managersCorrect: true }, async () => {
+      // The clock is not offered where the policy has none (Till, OPEN-274).
+      expect((await member().action<{ items: { clock: boolean }[] }>('myEmployments', {})).items).toEqual([expect.objectContaining({ ref: job, clock: false })])
       await expect(member().action('clockIn', {})).rejects.toMatchObject({ status: 403 })
       await expect(member().action('saveEntry', { start: berlin(day, '08:00'), end: berlin(day, '09:00') })).rejects.toMatchObject({ status: 403 })
       await expect(as('manager').action('saveEntry', { person: people.member.id, start: berlin(day, '08:00'), end: berlin(day, '09:00') })).rejects.toMatchObject({ status: 400 })
@@ -49,6 +51,7 @@ describe('policies', () => {
 
   it('[S83][S84] the manager reads a member’s policy assignments, a colleague does not', async () => {
     await underPolicy({}, async () => {
+      expect((await member().action<{ items: { clock: boolean }[] }>('myEmployments', {})).items).toEqual([expect.objectContaining({ ref: job, clock: true })])
       expect((await as('manager').collection('assignments').list({ where: { person: people.member.id }, limit: 50 })).length).toBeGreaterThan(0)
       expect(await as('colleague').collection('assignments').list({ where: { person: people.member.id }, limit: 50 })).toEqual([])
     })

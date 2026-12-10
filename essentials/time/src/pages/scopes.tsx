@@ -4,6 +4,7 @@ import { Button, Checkbox, Dialog, Form, PersonSelect, Section } from '@openbase
 import app from '../../openbase.app'
 import type { LegalEntity } from '../../shared/hr'
 import { attempt, useT } from '../i18n'
+import { Confirm } from '../confirm'
 import { Table } from '../table'
 
 /** Who is HR for some legal entities only (§17), on the Settings page for Time admins. */
@@ -14,6 +15,7 @@ export function HrScopes({ entities }: { entities: LegalEntity[] }) {
   const [open, setOpen] = useState(false)
   const [person, setPerson] = useState('')
   const [chosen, setChosen] = useState<string[]>([])
+  const [ending, setEnding] = useState<string | null>(null)
   const name = new Map(entities.map((e) => [e.ref, e.name]))
   const rows = items
     .filter((s) => Array.isArray(s.legalEntities) && s.legalEntities.length)
@@ -38,11 +40,22 @@ export function HrScopes({ entities }: { entities: LegalEntity[] }) {
             { key: 'entities', label: t('legalEntity') },
           ]}
           rows={rows}
-          rowActions={[{ id: 'end', label: t('endFlag'), icon: 'x' }]}
+          rowActions={[{ id: 'end', label: t('endHrScope'), icon: 'x' }]}
           onRowAction={(d) => {
             const s = items.find((x) => x.id === d.rowId)
-            if (s && d.actionId === 'end') void attempt(t, () => save.run({ person: s.person, legalEntities: [] }))
+            if (s && d.actionId === 'end') setEnding(s.person)
           }}
+        />
+      )}
+      {ending && (
+        <Confirm
+          title={t('endHrScopeTitle')}
+          text={t('endHrScopeText')}
+          action={t('endHrScope')}
+          tone="danger"
+          loading={save.loading}
+          onConfirm={() => attempt(t, () => save.run({ person: ending, legalEntities: [] }))}
+          onClose={() => setEnding(null)}
         />
       )}
       {open && (

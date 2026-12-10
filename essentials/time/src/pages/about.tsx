@@ -31,7 +31,7 @@ function AboutContent() {
               { key: 'name', label: t('legalEntity') },
               { key: 'rules', label: t('rules') },
               { key: 'live', label: t('livePresence'), width: 'sm' },
-              { key: 'breaks', label: t('set_de_time_autoBreaks'), width: 'sm' },
+              ...(entities.some((e) => e.country === 'DE') ? [{ key: 'breaks', label: t('set_de_time_autoBreaks'), width: 'sm' as const }] : []),
               { key: 'agreement', label: t('agreement') },
             ]}
             rows={entities.map((e) => {
@@ -43,7 +43,8 @@ function AboutContent() {
                 name: e.name,
                 rules: t(RULES_TEXT[e.rules]),
                 live: settingsOn(rows, e.ref, day).livePresence ? t('yes') : t('no'),
-                breaks: values['de.time.autoBreaks'] === true ? t('yes') : t('no'),
+                // A German setting: a legal entity in another country has no such choice.
+                breaks: e.country !== 'DE' ? '–' : values['de.time.autoBreaks'] === true ? t('yes') : t('no'),
                 agreement: mine?.reference ?? '',
               }
             })}
@@ -67,7 +68,7 @@ export function AboutButton({ initiallyOpen = false }: { initiallyOpen?: boolean
         {t('aboutLink')}
       </Button>
       {open && (
-        <Dialog open title={t('about')} size="lg" onClose={() => setOpen(false)}>
+        <Dialog open title={t('about')} description={t('aboutHint')} size="lg" onClose={() => setOpen(false)}>
           <AboutContent />
         </Dialog>
       )}

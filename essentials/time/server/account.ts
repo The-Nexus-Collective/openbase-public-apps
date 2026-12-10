@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, addMonths, firstOfMonth, type Finding, type PlannedDay } from '../rules/core'
 import type { Entry, OvertimeLine } from '../rules/time'
-import { quietly, text } from '../shared/hr'
+import { legalEntities, quietly, text } from '../shared/hr'
 import { creditedHours, perWeek } from '../shared/account'
 import type { Settings } from '../shared/settings'
 import { today } from '../shared/day'
@@ -356,7 +356,9 @@ export const myBalances = defineAction(
     const wanted = (input.people?.length ? input.people : [ctx.user.id]).slice(0, 50)
     const me = await ctx.access.me()
     const hr = (await isTimeAdmin(ctx)) || (await isPayroll(ctx)) || (await scopesOf(ctx)).size > 0
-    const items: (Balance & { person: string; employment: string })[] = []
+    const items: (Balance & { person: string; employment: string; legalEntityName: string })[] = []
+    // The legal entity's name tells HR which employment a booking goes to when a person has several.
+    const entityNames = new Map((await quietly(() => legalEntities(reader(ctx)), [])).map((e) => [e.ref, e.name]))
     for (const person of wanted) {
       if (person !== ctx.user.id && !me.reports.includes(person) && !hr) continue
       const rows = await ctx.db.collection('entries').list({ where: { person, workday: { gte: addDays(today(await zoneOfPerson(ctx, person)), -62) } }, limit: 200 })
@@ -367,7 +369,8 @@ export const myBalances = defineAction(
         if (!b.account) continue
         // Findings for HR (a flag's consequences, a legal cap) reach the person and HR, never the manager.
         const findings = person === ctx.user.id || hr ? b.findings : b.findings.filter((f) => f.to !== 'hr')
-        items.push({ person, employment, ...b, findings })
+        const job = await quietly(() => reader(ctx).get(employment), null)
+        items.push({ person, employment, legalEntityName: entityNames.get(text(job?.legalEntity) ?? '') ?? '', ...b, findings })
       }
     }
     return { items }
