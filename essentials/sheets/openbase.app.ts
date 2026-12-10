@@ -11,6 +11,6 @@ export default defineApp({
   category: 'productivity',
   collections: {},
   opens: { formats: ['xlsx'], path: '/open/:file', create: '/new/:folder' },
-  upstream: { repo: 'https://github.com/openooxml/betteroffice', tag: '@betteroffice/xlsx@0.5.1', license: 'Apache-2.0' },
+  upstream: { repo: 'https://github.com/openooxml/betteroffice', tag: '@betteroffice/xlsx@0.6.1', license: 'Apache-2.0' },
   desktop: { name: 'OpenSheets' },
 })

@@ -34,14 +34,29 @@ echo "BetterOffice $tag ($rev) in $dir"
 out="$app_dir/src/canvas/agent/betteroffice"
 rm -rf "$out"
 mkdir -p "$out"
-files=(types.ts prototype.ts tool-input.ts xlsx.ts xlsx-operations.ts xlsx-charts.ts xlsx-mcp.ts)
+files=(types.ts prototype.ts edit-limits.ts tool-input.ts xlsx.ts xlsx-operations.ts xlsx-render.ts xlsx-charts.ts xlsx-mcp.ts)
 for f in "${files[@]}"; do cp "$dir/packages/agents/src/$f" "$out/$f"; done
 
 # zod's v4 API under the path both zod 3.25 (OpenBase.one's repository) and zod 4 (the app) serve.
 rename "s/from 'zod';/from 'zod\/v4';/" "$out/tool-input.ts" "$out/xlsx-mcp.ts"
-# In the browser: no DOCX types, no Node file reads, no MCP SDK and no Buffer.
-edit "$out/types.ts" 1 "s/import type \{ YrsSession \} from '\@betteroffice\/docx\/yrs';/type YrsSession = unknown;/"
-edit "$out/prototype.ts" 1 "s/\n  if \(!wasm && typeof process !== 'undefined' && process\.versions\?\.node\) \{\n.*?\n  \}//s"
+# In the browser: no DOCX types, no native engines, no MCP SDK and no Buffer.
+edit "$out/types.ts" 1 "s/import type \{ DocxProposalRecord, DocxProposalRequest, DocxProposalResult, DocxProposalStateRequest, DocxProposalWithdrawRequest, YrsRevisionInfo, YrsSession \} from '\@betteroffice\/docx\/yrs';/type YrsSession = unknown;\ntype DocxProposalRecord = { id: string; state: string };\ntype DocxProposalRequest = unknown;\ntype DocxProposalResult = unknown;\ntype DocxProposalStateRequest = unknown;\ntype DocxProposalWithdrawRequest = unknown;\ntype YrsRevisionInfo = { revisionId: string; author: string; kind: string; range: unknown };/"
+rename "s/from '#agents-engines';/from '.\/engines';/" "$out/prototype.ts" "$out/xlsx.ts"
+# Previews: the engine's renderPng paints on the browser's canvas; the Node canvas fallback goes.
+edit "$out/xlsx-render.ts" 1 "s/\\A.*?\n(?=\/\*\* The size the engine gives a range)/import { DocumentToolError } from '.\/types';\n\nexport async function renderXlsxRange(..._args: unknown[]): Promise<Uint8Array> {\n  throw new DocumentToolError('RENDER_UNAVAILABLE', 'Previews need a browser canvas.');\n}\n\n/s"
+cat >"$out/engines.ts" <<'TS'
+// Written by fork/sync.sh in place of BetterOffice's #agents-engines; edit the script, not this file.
+import * as xlsx from '@betteroffice/xlsx';
+
+// The browser's xlsx engine alone: upstream's loader also imports DOCX and PPTX.
+const engine = { module: xlsx, native: false };
+export const engines = {
+  load: async (_format: 'xlsx') => engine,
+  get: (_format: 'xlsx') => engine,
+  getIfLoaded: (_format: 'xlsx') => engine,
+};
+export async function wasmBytes(_format: 'xlsx' | 'pptx'): Promise<undefined> { return undefined; }
+TS
 edit "$out/xlsx-mcp.ts" 1 "s/import type \{ CallToolResult \} from '\@modelcontextprotocol\/sdk\/types\.js';/export type CallToolResult = { content: Array<{ type: 'text'; text: string } | { type: 'image'; mimeType: string; data: string }>; structuredContent?: Record<string, unknown> };/"
 edit "$out/xlsx-mcp.ts" 1 "s/^type Register = /export type Register = /m"
 edit "$out/xlsx-mcp.ts" 1 "s/Buffer\.from\(png\)\.toString\('base64'\)/base64(png)/"

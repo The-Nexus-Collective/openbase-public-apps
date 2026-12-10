@@ -151,6 +151,8 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
         file={file}
         fileName={document.name}
         readOnly={readOnly}
+        showSheetHeaders
+        remoteFonts="off"
         {...(readOnly ? {} : { toolbar: <HistoryToolbar history={history} /> })}
         downloadOnSave={false}
         plugins={plugins}

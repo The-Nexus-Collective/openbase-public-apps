@@ -84,7 +84,8 @@ versions.
 The tool layer is BetterOffice's `packages/agents` at the `upstream` release,
 vendored into `src/canvas/agent/betteroffice/` by `fork/sync.sh`. The script
 checks out the tag from the manifest, copies the files and applies this
-fork's edits (font size and color in `xlsx_format`, no node APIs). Each edit
+fork's edits (font size and color in `xlsx_format`, no node APIs, the browser's
+xlsx engine alone in `engines.ts`). Each edit
 must match, so a new release that moved the code fails loudly. To take over a
 new BetterOffice release, raise `upstream.tag` and run
 `OPENBASE_DESKTOP_SDK=<openbase>/desktop fork/sync.sh`.

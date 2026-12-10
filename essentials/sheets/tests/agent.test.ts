@@ -17,6 +17,30 @@ beforeAll(async () => {
     .map((at) => new URL(`${at}@betteroffice/xlsx/dist/generated/xlsx_wasm_bg.wasm`, import.meta.url))
     .find((url) => existsSync(url))
   await initWasm(await readFile(wasm!))
+  // The browser's OffscreenCanvas and FontFace, which Donna's previews paint with, from a Node canvas.
+  const { createCanvas, GlobalFonts } = await import('@napi-rs/canvas')
+  class NodeOffscreenCanvas {
+    private readonly canvas
+    constructor(width: number, height: number) {
+      this.canvas = createCanvas(width, height)
+    }
+    getContext(kind: '2d') {
+      return this.canvas.getContext(kind)
+    }
+    async convertToBlob() {
+      return new Blob([new Uint8Array(await this.canvas.encode('png'))], { type: 'image/png' })
+    }
+  }
+  class NodeFontFace {
+    constructor(readonly family: string, private readonly data: ArrayBuffer) {}
+    async load() {
+      GlobalFonts.register(Buffer.from(this.data), this.family)
+      return this
+    }
+  }
+  vi.stubGlobal('OffscreenCanvas', NodeOffscreenCanvas)
+  vi.stubGlobal('FontFace', NodeFontFace)
+  vi.stubGlobal('fonts', new Set())
   bytes = (await writeCells(emptyWorkbook({ sheet: 'Plan' }), { rows: [['Monat', 'Betrag'], ['Januar', '1200']], boldFirstRow: true })).bytes
 })
 

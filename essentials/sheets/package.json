@@ -10,15 +10,16 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@betteroffice/xlsx": "0.5.1",
-    "@betteroffice/xlsx-i18n": "0.5.1",
-    "@betteroffice/xlsx-react": "0.5.1",
+    "@betteroffice/xlsx": "0.6.1",
+    "@betteroffice/xlsx-i18n": "0.6.1",
+    "@betteroffice/xlsx-react": "0.6.1",
     "@openbase/app-sdk": "file:../../packages/app-sdk",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "zod": "3.25.76"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "0.1.80",
     "@openbase/cli": "file:../../packages/cli",
     "@types/node": "^22.10.0",
     "@types/react": "^19.1.0",
