@@ -1,0 +1,67 @@
+{
+  "values": [
+    {
+      "key": "de.pay.request.threshold",
+      "value": 200,
+      "unit": "count",
+      "validFrom": "2017-07-06",
+      "validUntil": null,
+      "source": "§ 12(1) EntgTranspG: in establishments with as a rule more than 200 employees of the same employer",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgtranspg/",
+      "note": "in force since 6 July 2017"
+    },
+    {
+      "key": "de.pay.request.minOtherSex",
+      "value": 6,
+      "unit": "count",
+      "validFrom": "2017-07-06",
+      "validUntil": null,
+      "source": "§ 12(3) EntgTranspG: no comparison pay when fewer than six employees of the other sex do the comparable job",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgtranspg/"
+    },
+    {
+      "key": "de.pay.request.answerMonths",
+      "value": 3,
+      "unit": "months",
+      "validFrom": "2017-07-06",
+      "validUntil": null,
+      "source": "§ 15(3) EntgTranspG: answer within three months in text form",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgtranspg/"
+    },
+    {
+      "key": "de.pay.request.everyYears",
+      "value": 2,
+      "unit": "years",
+      "validFrom": "2017-07-06",
+      "validUntil": null,
+      "source": "§ 10(2) EntgTranspG: a new request only after two years, unless the conditions changed substantially",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgtranspg/"
+    },
+    {
+      "key": "de.pay.request.statistic",
+      "value": [
+        "median"
+      ],
+      "unit": "list",
+      "validFrom": "2017-07-06",
+      "validUntil": null,
+      "source": "§ 11(3) EntgTranspG: the median of the comparison group",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgtranspg/"
+    }
+  ]
+}

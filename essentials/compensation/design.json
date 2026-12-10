@@ -1,5 +1,5 @@
 {
-  "summary": "HR Compensation (M4, OPEN-281; decisions C1–C18 of docs/designs/hr-bundle/compensation/checklist.md, Till 2026-12-10) keeps salary bands per job of HR Core's job catalog (job@1) and shows where each person's pay sits in the band, and evaluates jobs on the four gender-neutral criteria of Art. 4(4) Directive 2023/970 into pay categories of equal value. It never stores pay: it reads base pay and working time from HR Core as the HR person using it, so it shows exactly the pay HR Core lets them read (C7). Pay is compared as a year at full time (C17); a band in another currency is not converted (C9). Review cycles (OPEN-282) collect proposals up HR Core's manager chain within a budget, are signed off in the Approvals app where wanted and written back to HR Core through its keyed write actions (C5, C6, C18). Statements and the pay transparency duties follow (OPEN-283).",
+  "summary": "HR Compensation (M4, OPEN-281; decisions C1–C18 of docs/designs/hr-bundle/compensation/checklist.md, Till 2026-12-10) keeps salary bands per job of HR Core's job catalog (job@1) and shows where each person's pay sits in the band, and evaluates jobs on the four gender-neutral criteria of Art. 4(4) Directive 2023/970 into pay categories of equal value. It never stores pay: it reads base pay and working time from HR Core as the HR person using it, so it shows exactly the pay HR Core lets them read (C7). Pay is compared as a year at full time (C17); a band in another currency is not converted (C9). Review cycles (OPEN-282) collect proposals up HR Core's manager chain within a budget, are signed off in the Approvals app where wanted and written back to HR Core through its keyed write actions (C5, C6, C18). Statements and the pay transparency duties follow (OPEN-283). Pay transparency (OPEN-283): country packs for the EU (Directive 2023/970, marked as Directive only until transposed), Germany (EntgTranspG) and Poland (Kodeks pracy) with dated values and sources show which duties each legal entity has (C16); HR publishes the pay criteria per legal entity to every member and may let its employees see the bands and their own position (C12); the bands are held as pay-range@1 for apps HR names (C13). Not reviewed by a lawyer.",
   "collections": {
     "bands": {
       "label": "Salary bands",
@@ -8,7 +8,9 @@
       "access": {
         "read": [
           "role:hr",
-          "app"
+          "app",
+          "field:readerApps",
+          "members:shown"
         ],
         "write": [
           "role:hr",
@@ -75,6 +77,16 @@
           "type": "text",
           "maxLength": 1000,
           "label": "Note"
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps HR lets read pay ranges as themselves (pay-range@1), e.g. Recruiting; kept from Settings."
+        },
+        "shown": {
+          "type": "boolean",
+          "label": "Shown to employees",
+          "description": "Its legal entity shows all ranges to members (C12); kept from the pay criteria. A band for everywhere is shown once any legal entity shows them."
         }
       },
       "guarantees": {
@@ -242,6 +254,11 @@
           "max": 50,
           "integer": true,
           "label": "Points per suggested group"
+        },
+        "rangeApps": {
+          "type": "apps",
+          "label": "Apps that read pay ranges",
+          "description": "Apps HR lets read pay-range@1 as themselves, e.g. Recruiting for job postings."
         }
       }
     },
@@ -921,6 +938,152 @@
       "guarantees": {
         "revision": true
       }
+    },
+    "policies": {
+      "label": "Pay criteria",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "members:published"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "legalEntity"
+        ]
+      ],
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref."
+        },
+        "legalEntityName": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity (name)",
+          "description": "The name when the criteria were saved, for readers without HR Core."
+        },
+        "criteria": {
+          "type": "text",
+          "maxLength": 20000,
+          "label": "Pay criteria",
+          "description": "How pay, pay levels and progression are set: the criteria, the bands, how raises are decided; or the pay regulation."
+        },
+        "published": {
+          "type": "boolean",
+          "label": "Published",
+          "description": "Every member reads it."
+        },
+        "showOwnBand": {
+          "type": "boolean",
+          "label": "People see their own band",
+          "description": "Off by default (C12): on, each person of this legal entity sees the band of their own job and where their pay sits in it; no one else’s."
+        },
+        "showRanges": {
+          "type": "boolean",
+          "label": "People see all ranges",
+          "description": "Off by default (C12): on, every member reads the bands of this legal entity."
+        },
+        "publishedOn": {
+          "type": "date",
+          "label": "Published on"
+        },
+        "publishedBy": {
+          "type": "person",
+          "label": "Published by"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "ownBands": {
+      "label": "Own salary bands",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "field:person",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "employment"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person",
+          "description": "The only reader."
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employee",
+          "description": "The employee@1 ref."
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "band": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Band",
+          "description": "The id of the band in force."
+        },
+        "jobName": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Job"
+        },
+        "min": {
+          "type": "money",
+          "required": true,
+          "label": "Minimum"
+        },
+        "mid": {
+          "type": "money",
+          "required": true,
+          "label": "Midpoint"
+        },
+        "max": {
+          "type": "money",
+          "required": true,
+          "label": "Maximum"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "Valid from"
+        }
+      }
     }
   },
   "roles": {
@@ -1066,6 +1229,18 @@
     "fileLetters": {
       "effect": "write",
       "description": "Files the letters not filed yet into HR Core's personnel files (employee@1 file, correspondence), telling the person. HR (compensation)."
+    },
+    "transparencyData": {
+      "effect": "read",
+      "description": "The published pay criteria and, where the caller's legal entity shows bands, their own band and position with the ranges of that legal entity, for every member; for HR also each legal entity with its country, headcount and the duties of its country packs today, with source and basis, the drafts and the apps that read pay ranges."
+    },
+    "savePolicy": {
+      "effect": "write",
+      "description": "The pay criteria of a legal entity, a draft or published to every member, and whether its employees see the salary bands (off by default). HR (compensation)."
+    },
+    "saveRangeApps": {
+      "effect": "write",
+      "description": "The apps of the workspace that read pay-range@1 as themselves, at most 20; every band carries them. HR (compensation)."
     }
   },
   "contracts": {
@@ -1105,6 +1280,12 @@
       },
       "approval@1": {
         "for": "the sign-off of a cycle where it needs one (C6) and every pay change outside a cycle (C8); approved completes or approves, rejected closes again or rejects"
+      }
+    },
+    "holds": {
+      "pay-range@1": {
+        "collection": "bands",
+        "consumer": "Recruiting apps and careers pages that show the pay range of a job on a posting, read as themselves once HR names them; defined here in contract.ts (C13), no person's data"
       }
     }
   },
@@ -1274,6 +1455,55 @@
         "fileLetters",
         "participants.letter",
         "participants.letterFiled"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Compensation keeps its own country packs (C16): an EU base with the values of Directive 2023/970, each marked as Directive, not national law, until a member state transposes it, and the German (EntgTranspG) and Polish (Kodeks pracy) packs with today's national law, each value dated with its source. For each legal entity HR sees the duties of its country's pack and the EU base on the company's day, by the headcount of running employments: criteria, progression (a country may lift it below 50), the yearly notice, information requests (Germany: over 200, three months, the median of at least six of the other sex), the report (yearly from 250, every three years from 150, from 100 later), the joint assessment at 5 %, Poland's pay regulation and applicant pay information. Not reviewed by a lawyer; the page says so.",
+      "enforcedBy": [
+        "transparencyData"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "HR writes the pay criteria of each legal entity once (C12): how pay, pay levels and progression are set, or the pay regulation. A draft only HR reads; published, every member of the workspace reads it with its day; publishing needs the text.",
+      "enforcedBy": [
+        "savePolicy",
+        "transparencyData",
+        "policies.access",
+        "policies.published"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "Compensation defines and holds pay-range@1 from its bands (C13): the job, legal entity or location, minimum, maximum and from-day, never anyone's pay. HR names in Settings the apps of the workspace that read it as themselves, at most 20; every band, also one added later, carries them, and removing an app takes the reading away.",
+      "enforcedBy": [
+        "saveRangeApps",
+        "saveBand",
+        "bands.readerApps",
+        "bands.access"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "Two settings of each legal entity, both off by default (C12): people see all ranges, and people see their own band. With all ranges on, every member reads the bands of that legal entity (a location's by its legal entity, a band for everywhere once any legal entity shows them), also bands added later; off again, they read none. The pay criteria are always visible once published.",
+      "enforcedBy": [
+        "savePolicy",
+        "saveBand",
+        "transparencyData",
+        "bands.shown",
+        "bands.access"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "With own band on, Compensation keeps, as itself, one copy per running employment of that legal entity whose person has an account: the band of their job and place on the company's day (job, minimum, midpoint, maximum, currency, from-day). Only that person reads it, never HR or colleagues; they see it with where their own pay sits, read with their own rights. It follows HR Core (start, job, legal entity or location changes, leaving, reduction, erasure), every band change and the setting; turned off, no copies remain. Each night every copy is rebuilt, so a missed event cannot leave a wrong band (Till, 2026-12-10).",
+      "enforcedBy": [
+        "savePolicy",
+        "saveBand",
+        "transparencyData",
+        "ownBands.access",
+        "ownBands.band"
       ]
     }
   ],
@@ -1527,6 +1757,53 @@
       "then": "too early and Mara are refused; one letter for Erik, none for Ada; it is filed as correspondence; in German it says 'Ihre Vergütung ab 1. April 2027' with 5.300,00 € and 6 %"
     },
     {
+      "id": "S21",
+      "rule": "R18",
+      "covers": [
+        "transparencyData"
+      ],
+      "given": "the packs and Acme GmbH (DE) with two running people, Acme Sp. z o.o. (PL) with one",
+      "when": "HR opens pay transparency; the duties are worked out for 240, 200, 300 and 120 people in Germany, 40 and 60 in Poland, before 24 December 2025 and in France",
+      "then": "every EU row is marked Directive; Germany over 200 owes answers in three months with six of the other sex, every three years a report due 7 June 2027; at 120 the first report is for 2030; Poland under 50 may be exempt from progression, owes a pay regulation on a union's request and from 50, applicant pay information from 24 December 2025; a member sees no duties"
+    },
+    {
+      "id": "S22",
+      "rule": "R19",
+      "covers": [
+        "savePolicy",
+        "transparencyData"
+      ],
+      "expect": "allowed",
+      "given": "Acme GmbH without criteria",
+      "when": "HR saves a draft, then publishes it; HR publishes empty criteria, names a job as the legal entity; a member saves",
+      "then": "the draft is invisible to the member, the published criteria are read with their day; empty, wrong entity and the member are refused"
+    },
+    {
+      "id": "S23",
+      "rule": "R20",
+      "covers": [
+        "saveRangeApps",
+        "saveBand"
+      ],
+      "expect": "allowed",
+      "given": "a band",
+      "when": "HR lets a workspace app read pay ranges, adds a band, names an unknown app; a member changes the apps; HR removes the app",
+      "then": "both bands carry the app; the unknown app and the member are refused; removed, no band carries it"
+    },
+    {
+      "id": "S24",
+      "rule": "R21",
+      "covers": [
+        "savePolicy",
+        "saveBand",
+        "transparencyData"
+      ],
+      "expect": "allowed",
+      "given": "Erik at Acme GmbH, bands in Germany and Poland",
+      "when": "HR turns all ranges on for Acme GmbH, adds a band, turns it off",
+      "then": "Erik reads the German bands, also the new one, not the Polish; off again none"
+    },
+    {
       "id": "S30",
       "rule": "R16",
       "covers": [
@@ -1562,6 +1839,69 @@
       "given": "a closed cycle in which HR made every proposal, without a sign-off",
       "when": "that HR person completes it, then a second HR person does",
       "then": "the first is refused and told a second person completes it; the second completes it"
+    },
+    {
+      "id": "S33",
+      "rule": "R25",
+      "covers": [
+        "savePolicy",
+        "transparencyData"
+      ],
+      "expect": "allowed",
+      "given": "Erik and Cara at Acme GmbH with bands for their jobs",
+      "when": "HR turns own band on and Erik, Cara and HR read the copies",
+      "then": "Erik reads his copy of 52,000 to 68,000 EUR from 1 January 2026 and sees it on the page; Cara reads only hers; HR reads none"
+    },
+    {
+      "id": "S34",
+      "rule": "R25",
+      "covers": [
+        "savePolicy"
+      ],
+      "expect": "refused",
+      "given": "own band on at Acme GmbH",
+      "when": "HR turns it off",
+      "then": "no copy remains, so nobody reads one"
+    },
+    {
+      "id": "S35",
+      "rule": "R25",
+      "covers": [
+        "saveBand"
+      ],
+      "given": "own band on and Erik in Software Engineer",
+      "when": "HR Core moves Erik to Senior Software Engineer and reports it",
+      "then": "his copy shows the Senior band"
+    },
+    {
+      "id": "S36",
+      "rule": "R25",
+      "covers": [
+        "saveBand"
+      ],
+      "given": "Erik and Cara in the Senior job",
+      "when": "HR edits the Senior band to 72,000 to 92,000 EUR",
+      "then": "both copies show 72,000 EUR"
+    },
+    {
+      "id": "S37",
+      "rule": "R25",
+      "covers": [
+        "saveBand"
+      ],
+      "given": "Erik's copy",
+      "when": "HR Core erases Erik",
+      "then": "his copy is gone, Cara's stays"
+    },
+    {
+      "id": "S38",
+      "rule": "R25",
+      "covers": [
+        "saveBand"
+      ],
+      "given": "Erik's job changed in HR Core without an event",
+      "when": "the nightly reconcile runs",
+      "then": "his copy shows the new band"
     }
   ],
   "answers": {},

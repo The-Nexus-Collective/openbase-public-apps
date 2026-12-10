@@ -1,5 +1,6 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { strings } from './shared/strings'
+import { CONTRACTS } from './contract'
 import { CATEGORY_BASES } from './shared/categories'
 import { BUDGET_BASES, CHANGE_STATES, CYCLE_STATES, INELIGIBLE, ROW_STATES } from './shared/cycles'
 
@@ -15,7 +16,7 @@ const bands = defineCollection({
   label: 'Salary bands',
   classification: 'internal',
   writes: 'actions',
-  access: { read: [...HR], write: [...HR] },
+  access: { read: [...HR, 'field:readerApps', 'members:shown'], write: [...HR] },
   unique: [['job', 'legalEntity', 'location', 'validFrom']],
   fields: {
     job: f.string({ required: true, maxLength: 300, label: 'Job', description: 'The job@1 ref.' }),
@@ -27,6 +28,8 @@ const bands = defineCollection({
     max: f.money({ required: true, label: 'Maximum' }),
     validFrom: f.date({ required: true, label: 'From' }),
     note: f.text({ maxLength: 1000, label: 'Note' }),
+    readerApps: f.apps({ label: 'Apps that read', description: 'Apps HR lets read pay ranges as themselves (pay-range@1), e.g. Recruiting; kept from Settings.' }),
+    shown: f.boolean({ label: 'Shown to employees', description: 'Its legal entity shows all ranges to members (C12); kept from the pay criteria. A band for everywhere is shown once any legal entity shows them.' }),
   },
   guarantees: { revision: true },
 })
@@ -85,6 +88,7 @@ const settings = defineCollection({
   fields: {
     weights: f.json<Record<string, number>>({ label: 'Weights', description: '{ skills, effort, responsibility, conditions } in percent, adding up to 100.' }),
     categoryWidth: f.number({ min: 2, max: 50, integer: true, label: 'Points per suggested group' }),
+    rangeApps: f.apps({ label: 'Apps that read pay ranges', description: 'Apps HR lets read pay-range@1 as themselves, e.g. Recruiting for job postings.' }),
   },
 })
 
@@ -255,6 +259,56 @@ const changes = defineCollection({
   guarantees: { revision: true },
 })
 
+/**
+ * The pay criteria of a legal entity (Art. 6 Directive 2023/970, Poland's pay regulation): how pay, pay levels and
+ * progression are set, as HR writes them. Once published every member of the workspace reads them (C12).
+ */
+const policies = defineCollection({
+  label: 'Pay criteria',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'members:published'], write: [...HR] },
+  unique: [['legalEntity']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref.' }),
+    legalEntityName: f.string({ maxLength: 300, label: 'Legal entity (name)', description: 'The name when the criteria were saved, for readers without HR Core.' }),
+    criteria: f.text({ maxLength: 20000, label: 'Pay criteria', description: 'How pay, pay levels and progression are set: the criteria, the bands, how raises are decided; or the pay regulation.' }),
+    published: f.boolean({ label: 'Published', description: 'Every member reads it.' }),
+    showOwnBand: f.boolean({ label: 'People see their own band', description: 'Off by default (C12): on, each person of this legal entity sees the band of their own job and where their pay sits in it; no one else’s.' }),
+    showRanges: f.boolean({ label: 'People see all ranges', description: 'Off by default (C12): on, every member reads the bands of this legal entity.' }),
+    publishedOn: f.date({ label: 'Published on' }),
+    publishedBy: f.person({ label: 'Published by' }),
+  },
+  guarantees: { revision: true },
+})
+
+/**
+ * Each person's own salary band (C12, Till 2026-12-10: a per-person copy): one record per running employment in a
+ * legal entity that lets people see their own band, read by that person only, never by HR or colleagues. It holds the
+ * band of their job and place on the company's day, nothing else. Compensation keeps it as itself from HR Core's events,
+ * band and setting changes, and rebuilds every copy each night so a missed event cannot leave a wrong band showing.
+ */
+const ownBands = defineCollection({
+  label: 'Own salary bands',
+  classification: 'personal',
+  writes: 'actions',
+  // The app keeps the copies as itself; among people only the person reads theirs.
+  access: { read: ['field:person', 'app'], write: ['app'] },
+  unique: [['employment']],
+  fields: {
+    person: f.person({ required: true, label: 'Person', description: 'The only reader.' }),
+    employee: f.string({ required: true, maxLength: 300, label: 'Employee', description: 'The employee@1 ref.' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref.' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }),
+    band: f.string({ required: true, maxLength: 100, label: 'Band', description: 'The id of the band in force.' }),
+    jobName: f.string({ maxLength: 200, label: 'Job' }),
+    min: f.money({ required: true, label: 'Minimum' }),
+    mid: f.money({ required: true, label: 'Midpoint' }),
+    max: f.money({ required: true, label: 'Maximum' }),
+    validFrom: f.date({ required: true, label: 'Valid from' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -270,8 +324,12 @@ export default defineApp({
       default: 'admin',
     },
   },
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, ownBands },
   contracts: {
+    defines: CONTRACTS,
+    holds: {
+      'pay-range@1': { collection: 'bands', fields: { job: 'job', legalEntity: 'legalEntity', location: 'location', min: 'min', max: 'max', validFrom: 'validFrom' }, actions: {} },
+    },
     asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'approval@1'],
   },
   surfaces: { 'record:employee@1': { title: 'Salary band', titles: strings.byLanguage('surfaceTitle') } },

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Banner, EmptyState, Page, Section, Select, Skeleton, Stack, Table } from '@openbase/app-sdk/ui'
+import { Banner, EmptyState, Page, Section, Select, Skeleton, Stack, Table, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
@@ -13,7 +13,12 @@ const ALL = 'all'
 export function PositionsPage() {
   const { t, money, percent } = useT()
   const access = useAccess()
+  const navigate = useNavigate()
   const [entity, setEntity] = useState(ALL)
+  // The start page: everyone without HR lands on what is theirs, the published criteria and their own band.
+  useEffect(() => {
+    if (!access.loading && !access.hr) navigate('/transparency')
+  }, [access.loading, access.hr])
   const data = useReadAction<Positions>(app, 'positions', access.hr ? (entity === ALL ? {} : { legalEntity: entity }) : null, { collections: ['bands'] })
   const places = useReadAction<BandData>(app, 'bandData', access.hr ? {} : null, { collections: ['bands'] })
   if (access.loading) return <Page title={t('positions')}><Skeleton lines={6} /></Page>

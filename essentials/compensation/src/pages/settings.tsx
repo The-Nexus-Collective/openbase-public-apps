@@ -7,6 +7,7 @@ import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import type { EvaluationData } from '../views'
+import { RangeApps } from './transparency'
 
 type SetupState = { catalog: boolean; payVisible: boolean; bands: boolean; evaluated: boolean; weights: boolean; categories: boolean; done: boolean }
 type Step = { id: string; title: Key; need: Key; skip: Key; done: boolean; path: string | null; where?: Key }
@@ -34,6 +35,7 @@ export function SettingsPage() {
             <Text tone="muted">{t(s?.payVisible ? 'payReadYesHint' : 'payReadNoHint')}</Text>
           </Stack>
         </Section>
+        <RangeApps />
       </Stack>
     </Page>
   )

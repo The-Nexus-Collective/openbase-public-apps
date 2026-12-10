@@ -145,6 +145,43 @@ Once a cycle is completed, HR makes a reward letter for everyone whose change it
 
 It also says that everything else stays as it is. The letter is written in the person's own language; failing that, in their legal entity's language; failing that, in English. It is a PDF on the person's row. HR then files the letters into HR Core's personnel files (`employee@1 file`, category correspondence), and each person is told. A letter made again replaces the one on the row and is filed again.
 
+## Pay transparency
+
+**Not legal advice; not reviewed by a lawyer.** The page Pay transparency is our reading of the law as of 10 December 2026.
+
+Compensation keeps its own country packs in `rules/`, built like HR Time's (`docs/designs/hr-bundle/country-rule-packs.md`). Its `rules/core` is the shared copy, checked by `scripts/essentials/rules-core.mjs`. There are three packs:
+
+- `eu`: the values of Directive 2023/970. Each row has the basis `directive` and the note "Directive, not national law", because the Directive binds employers only once their country transposes it.
+- `de`: today's EntgTranspG (§ 10–15).
+- `pl`: today's Kodeks pracy, Art. 18³ᶜᵃ and Art. 77².
+
+Polish UC127 values come in once they are law. A law change is a new row with its day, not a release.
+
+For each legal entity, HR sees which duties apply on the company's day, worked out from its country and the headcount of running employments. Each duty shows its source and whether it is law or only the Directive:
+
+- the pay criteria;
+- the progression criteria (a country may exempt employers under 50 from them);
+- the yearly notice of the right to information;
+- answering requests for pay information (Germany: more than 200, three months, the median of at least six of the other sex);
+- the gap report (yearly from 250; every three years from 150, and later from 100);
+- the joint assessment at a 5 % gap;
+- in Poland, the pay regulation and pay information for applicants.
+
+HR writes the **pay criteria** once per legal entity (Art. 6 of the Directive, or Poland's regulamin wynagradzania). A draft only HR reads. Once published, every member of the workspace reads it on the same page.
+
+Each legal entity has **two band settings**, both off by default (C12). The pay criteria are always visible once published.
+
+- **People see all ranges.** Every member reads the bands of that legal entity.
+- **People see their own band.** Each person sees the band of their own job and where their pay sits in it, and nobody else's. Compensation keeps this as a copy per person, decided by Till on 2026-12-10:
+  - The copy is written by the app itself and read by that person only. HR and colleagues never read it.
+  - It holds only the band of the person's job and place on that day: job, minimum, midpoint, maximum and the day it applies from.
+  - It is updated when HR Core reports a start, a change of job, legal entity or location, leaving, reduction or erasure. It is also updated on every band change and when the setting is switched.
+  - Each night every copy is rebuilt, so a missed event cannot leave a wrong band showing.
+  - It needs HR Core to let HR Compensation read people.
+  - The person's position in their band uses their own pay, read with their own rights.
+
+Compensation defines and holds **`pay-range@1`** (`contract.ts`, C13): the job, the legal entity or location, the minimum, the maximum and the first day of each band, with no person's data. HR names, in Settings, the apps that may read it as themselves, for example Recruiting for job postings.
+
 ## Setup
 
 Settings shows HR a setup checklist until HR marks it done:
@@ -160,7 +197,7 @@ Each step says when you need it and when you can skip it. The connection to HR C
 
 ## Roles
 
-HR (compensation), which defaults to workspace admins, does everything. Nobody else uses the app in this step.
+HR (compensation), which defaults to workspace admins, does everything else. Every member reads the published pay criteria, and, where a legal entity shows them, the bands and their own position.
 
 ## Tests
 

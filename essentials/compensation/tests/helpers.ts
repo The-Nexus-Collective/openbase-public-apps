@@ -7,7 +7,7 @@ export const people = TEST_PEOPLE
 
 export const eur = (amount: string) => ({ amount, currency: 'EUR' })
 
-type Person = { first: string; last: string; job?: number | null; entity?: number; location?: number | null; pay?: Record<string, unknown> | null; hours?: { weeklyHours: number; fullTimeHours: number } | null; exitDate?: string | null }
+type Person = { first: string; last: string; job?: number | null; entity?: number; location?: number | null; pay?: Record<string, unknown> | null; hours?: { weeklyHours: number; fullTimeHours: number } | null; exitDate?: string | null; account?: string }
 
 /**
  * HR Core as fake holders: a job catalog of three jobs, two legal entities (German, Polish), a location of the first,
@@ -35,7 +35,7 @@ export async function hrCore(staff: Person[] = []) {
     ],
   })
   const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', legalEntity: entities.refs[0], currency: 'EUR', timeZone: 'Europe/Berlin' }] })
-  const employees = await fakeHolder('employee@1', { records: staff.map((p) => ({ id: crypto.randomUUID(), firstName: p.first, lastName: p.last })) })
+  const employees = await fakeHolder('employee@1', { records: staff.map((p) => ({ id: crypto.randomUUID(), firstName: p.first, lastName: p.last, account: p.account ?? null })) })
   const employments = await fakeHolder('employment@1', {
     records: staff.map((p, i) => ({
       id: crypto.randomUUID(),

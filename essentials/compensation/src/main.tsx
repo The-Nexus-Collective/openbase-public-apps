@@ -7,6 +7,7 @@ import { CyclesPage } from './pages/cycles'
 import { EvaluationPage } from './pages/evaluation'
 import { PositionsPage } from './pages/positions'
 import { SettingsPage } from './pages/settings'
+import { TransparencyPage } from './pages/transparency'
 import { PersonTab } from './pages/tab'
 
 mountApp({
@@ -17,6 +18,7 @@ mountApp({
     '/cycles/:id': { title: 'Review cycle', titles: strings.byLanguage('cycle'), icon: 'calendar', component: CyclePage, nav: false },
     '/changes': { title: 'Pay changes', titles: strings.byLanguage('changes'), icon: 'edit', component: ChangesPage },
     '/evaluation': { title: 'Job evaluation', titles: strings.byLanguage('evaluation'), icon: 'clipboard-check', component: EvaluationPage },
+    '/transparency': { title: 'Pay transparency', titles: strings.byLanguage('transparency'), icon: 'eye', component: TransparencyPage },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage },
   },
   surfaces: { 'record:employee@1': PersonTab },

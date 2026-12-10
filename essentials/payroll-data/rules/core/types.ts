@@ -56,7 +56,7 @@ export type DatedValue = {
   url?: string
   country: Country
   /** `default`: our default where the law leaves room, the decision as source. */
-  basis: 'law' | 'case-law' | 'default'
+  basis: 'law' | 'case-law' | 'directive' | 'default'
   checked: 'primary' | 'secondary' | 'not-verified'
   note?: string
 }

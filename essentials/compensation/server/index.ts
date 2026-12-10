@@ -6,6 +6,8 @@ import { askSignOff, closeCycle, completeCycle, cycleApproved, cycleList, cycleR
 import { askChangeApproval, changeCandidates, changeList, requestChange, withdrawChange, writeChange } from './changes'
 import { fileLetters, letterMade, makeLetters } from './letters'
 import { personPositions, positions } from './positions'
+import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOnBandSaved, ownBandsOnEmployment, ownBandsOnEnd, ownBandsOnErased, ownBandsOnLeft, ownBandsOnNewSetting, ownBandsOnReduced, ownBandsOnSetting, ownBandsOnStart } from './ownbands'
+import { savePolicy, saveRangeApps, transparencyData } from './transparency'
 import { finishSetup, myAccess, setupState } from './setup'
 
 export default createWorker(app, {
@@ -40,10 +42,31 @@ export default createWorker(app, {
     withdrawChange,
     writeChange,
     makeLetters,
+    transparencyData,
+    savePolicy,
+    saveRangeApps,
     fileLetters,
     closeCycle,
     completeCycle,
     writeBack,
   },
-  triggers: { askSignOff, askChangeApproval, cycleApproved, cycleRejected, letterMade },
+  triggers: {
+    askSignOff,
+    askChangeApproval,
+    cycleApproved,
+    cycleRejected,
+    letterMade,
+    ownBandsOnSetting,
+    ownBandsOnNewSetting,
+    ownBandsOnBandSaved,
+    ownBandsOnBandAdded,
+    ownBandsOnBandDeleted,
+    ownBandsOnEmployment,
+    ownBandsOnStart,
+    ownBandsOnEnd,
+    ownBandsOnErased,
+    ownBandsOnReduced,
+    ownBandsOnLeft,
+    ownBandsNightly,
+  },
 })

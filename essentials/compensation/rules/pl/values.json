@@ -1,0 +1,56 @@
+{
+  "values": [
+    {
+      "key": "pl.pay.applicantInfo",
+      "value": false,
+      "unit": "flag",
+      "validFrom": "2017-01-01",
+      "validUntil": "2025-12-23",
+      "source": "Art. 18³ᶜᵃ § 1 Kodeks pracy: applicants receive the pay, its starting amount or range before the employment",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141",
+      "note": "before the amendment of Dz.U. 2025 poz. 807"
+    },
+    {
+      "key": "pl.pay.applicantInfo",
+      "value": true,
+      "unit": "flag",
+      "validFrom": "2025-12-24",
+      "validUntil": null,
+      "source": "Art. 18³ᶜᵃ § 1 Kodeks pracy: applicants receive the pay, its starting amount or range before the employment",
+      "country": "PL",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141",
+      "note": "in force since 24 December 2025 (Dz.U. 2025 poz. 807)"
+    },
+    {
+      "key": "pl.pay.regulation.from",
+      "value": 50,
+      "unit": "count",
+      "validFrom": "2017-01-01",
+      "validUntil": null,
+      "source": "Art. 77² § 1 Kodeks pracy: a pay regulation from 50 employees without a collective agreement",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141",
+      "note": "start of this threshold not checked"
+    },
+    {
+      "key": "pl.pay.regulation.onUnionRequest",
+      "value": 20,
+      "unit": "count",
+      "validFrom": "2017-01-01",
+      "validUntil": null,
+      "source": "Art. 77² § 1¹ Kodeks pracy: from 20 employees on a trade union's request",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19740240141",
+      "note": "start of this threshold not checked"
+    }
+  ]
+}

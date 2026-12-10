@@ -1,0 +1,56 @@
+/**
+ * Which pay transparency duties a legal entity has on a day, from its country's packs (C16) and its headcount. A
+ * reading of the law to show HR what applies and why, never legal advice: not reviewed by a lawyer.
+ */
+import type { DatedValue, Values } from '../rules/core'
+
+export const DUTIES = ['criteria', 'progression', 'yearlyNotice', 'requestDirective', 'requestDe', 'report', 'jointAssessment', 'payRegulationPl', 'applicantInfoPl'] as const
+export type DutyKey = (typeof DUTIES)[number]
+
+/** yes: applies; no: does not; option: the country may lift it; voluntary: may be done; onRequest: when a union asks. */
+export type Applies = 'yes' | 'no' | 'option' | 'voluntary' | 'onRequest'
+
+export type Duty = { key: DutyKey; applies: Applies; params: Record<string, string | number>; basis: DatedValue['basis']; source: string; url: string | null; note: string | null }
+
+const rowOf = (rows: readonly DatedValue[], key: string, day: string): DatedValue | null =>
+  rows.find((r) => r.key === key && r.validFrom <= day && (r.validUntil === null || day <= r.validUntil)) ?? null
+
+/** The duties of a legal entity of `country` with `headcount` people on `day`. */
+export function dutiesFor(country: string | null, headcount: number, day: string, values: Values, rows: readonly DatedValue[]): Duty[] {
+  const out: Duty[] = []
+  const add = (key: DutyKey, applies: Applies, valueKey: string, params: Record<string, string | number> = {}) => {
+    const r = rowOf(rows, valueKey, day)
+    if (!r) return
+    out.push({ key, applies, params, basis: r.basis, source: r.source, url: r.url ?? null, note: r.note ?? null })
+  }
+  const has = (key: string) => Boolean(rowOf(rows, key, day))
+  const get = <T extends number | boolean | string[]>(key: string): T => values.get<T>(key, day)
+  if (!has('eu.pay.answer.months')) return out
+
+  add('criteria', 'yes', 'eu.pay.progression.exemptBelow')
+  const exemptBelow = get<number>('eu.pay.progression.exemptBelow')
+  add('progression', headcount < exemptBelow ? 'option' : 'yes', 'eu.pay.progression.exemptBelow', { below: exemptBelow })
+  add('yearlyNotice', 'yes', 'eu.pay.notice.yearly')
+  add('requestDirective', 'yes', 'eu.pay.answer.months', { months: get<number>('eu.pay.answer.months') })
+  if (country === 'DE' && has('de.pay.request.threshold')) {
+    const threshold = get<number>('de.pay.request.threshold')
+    add('requestDe', headcount > threshold ? 'yes' : 'no', 'de.pay.request.threshold', { threshold, months: get<number>('de.pay.request.answerMonths'), minOtherSex: get<number>('de.pay.request.minOtherSex') })
+  }
+  const yearly = get<number>('eu.pay.report.yearlyFrom')
+  const threeYearly = get<number>('eu.pay.report.threeYearlyFrom')
+  const small = get<number>('eu.pay.report.threeYearlySmallFrom')
+  const firstYear = get<number>('eu.pay.report.firstYear')
+  const smallFirstYear = get<number>('eu.pay.report.smallFirstYear')
+  if (headcount >= yearly) add('report', 'yes', 'eu.pay.report.yearlyFrom', { every: 1, due: `${firstYear + 1}-06-07`, year: firstYear })
+  else if (headcount >= threeYearly) add('report', 'yes', 'eu.pay.report.threeYearlyFrom', { every: 3, due: `${firstYear + 1}-06-07`, year: firstYear })
+  else if (headcount >= small) add('report', 'yes', 'eu.pay.report.smallFirstYear', { every: 3, due: `${smallFirstYear + 1}-06-07`, year: smallFirstYear })
+  else add('report', 'voluntary', 'eu.pay.report.threeYearlySmallFrom', { below: small })
+  if (headcount >= small) add('jointAssessment', 'yes', 'eu.pay.assessment.gapPercent', { percent: get<number>('eu.pay.assessment.gapPercent'), months: get<number>('eu.pay.assessment.remedyMonths') })
+  if (country === 'PL' && has('pl.pay.regulation.from')) {
+    const from = get<number>('pl.pay.regulation.from')
+    const onRequest = get<number>('pl.pay.regulation.onUnionRequest')
+    add('payRegulationPl', headcount >= from ? 'yes' : headcount >= onRequest ? 'onRequest' : 'no', headcount >= from ? 'pl.pay.regulation.from' : 'pl.pay.regulation.onUnionRequest', { from, onRequest })
+    add('applicantInfoPl', get<boolean>('pl.pay.applicantInfo') ? 'yes' : 'no', 'pl.pay.applicantInfo')
+  }
+  return out
+}

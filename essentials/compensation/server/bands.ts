@@ -5,6 +5,18 @@ import { bandIssues, cents, fromCents, midOf } from '../shared/pay'
 import { companyDay, formats, jobsOf, placesOf, quietly, text } from './hr'
 import { conflict, invalid, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 
+/** Whether a band is shown to employees (C12): by its legal entity, a location's by the location's legal entity, a band for everywhere once any legal entity shows bands. */
+export function isShown(band: { legalEntity?: string | null; location?: string | null }, showing: ReadonlySet<string>, entityOf: ReadonlyMap<string, string | null>): boolean {
+  const entity = band.legalEntity ?? (band.location ? (entityOf.get(band.location) ?? null) : null)
+  return entity ? showing.has(entity) : band.location ? false : showing.size > 0
+}
+
+/** The legal entities showing bands, and the legal entity of each location. */
+export async function showingOf(ctx: Ctx): Promise<{ showing: Set<string>; entityOf: Map<string, string | null> }> {
+  const [policies, places] = await Promise.all([listAll(ctx, 'policies'), placesOf(ctx)])
+  return { showing: new Set(policies.filter((p) => p.showRanges).map((p) => p.legalEntity)), entityOf: new Map(places.locations.map((l) => [l.ref, l.legalEntity])) }
+}
+
 /** A band as the pages show it: the stored values with the midpoint filled in. */
 export function shownBand(b: Rec<'bands'>) {
   return {
@@ -90,7 +102,10 @@ export const saveBand = defineAction(
       max: two(band.max),
       validFrom: input.validFrom,
       note: trimmed(input.note),
+      readerApps: [...((await ctx.db.collection('settings').list({ limit: 1 }))[0]?.rangeApps ?? [])],
     }
+    const { showing, entityOf } = await showingOf(ctx)
+    Object.assign(values, { shown: isShown(values, showing, entityOf) })
     const [same] = await ctx.db.collection('bands').list({ where: { job: values.job, legalEntity: values.legalEntity, location: values.location, validFrom: values.validFrom }, limit: 1 })
     if (input.band) {
       const have = await ctx.db.collection('bands').get(input.band)
