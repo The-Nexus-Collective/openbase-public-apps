@@ -180,7 +180,7 @@ export function ReferencePage({ params }: { params: Record<string, string> }) {
           </Stack>
         )}
         {r.finalText && (
-          <Section title={t('finalText')}>
+          <Section title={t('finalText')} description={t('finalTextHint')}>
             <Text>{r.finalText}</Text>
           </Section>
         )}

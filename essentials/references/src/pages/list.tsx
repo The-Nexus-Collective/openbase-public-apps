@@ -5,6 +5,8 @@ import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
+import type { ReferenceType } from '../../shared/references'
+import { TypeChoice } from '../type-choice'
 import { STATE_TONE, type ReferenceView } from '../views'
 
 type Candidate = { employment: string; name: string; jobTitle: string | null; legalEntity: string | null; end: string | null }
@@ -17,6 +19,7 @@ function NewReference({ open, onClose }: { open: boolean; onClose: () => void })
   const ask = useAction<{ id: string }>(app, 'requestReference')
   const [employment, setEmployment] = useState('')
   const [kind, setKind] = useState<'interim' | 'final'>('interim')
+  const [type, setType] = useState<ReferenceType>('simple')
   const [why, setWhy] = useState('')
   const [due, setDue] = useState('')
   const items = res.data?.items ?? []
@@ -28,7 +31,7 @@ function NewReference({ open, onClose }: { open: boolean; onClose: () => void })
   }
   const start = () =>
     void attempt(t, async () => {
-      const made = await ask.run({ employment, kind, ...(due ? { due } : {}), ...(kind === 'interim' && why.trim() ? { why: why.trim() } : {}) })
+      const made = await ask.run({ employment, kind, type, ...(due ? { due } : {}), ...(kind === 'interim' && why.trim() ? { why: why.trim() } : {}) })
       if (made) {
         onClose()
         navigate(`/references/${made.id}`)
@@ -68,6 +71,7 @@ function NewReference({ open, onClose }: { open: boolean; onClose: () => void })
           <SegmentedControl value={kind} onChange={(v) => setKind(v as typeof kind)} options={(['interim', 'final'] as const).map((k) => ({ value: k, label: t(`kind_${k}` as Key) }))} />
           {picked && kind === 'final' && !picked.end && <Text tone="warning" size="sm">{t('newReferenceNoEnd')}</Text>}
         </Stack>
+        <TypeChoice value={type} onChange={setType} />
         {kind === 'interim' && <TextField label={t('why')} description={t('whyHint')} value={why} onChange={setWhy} />}
         <TextField label={t('due')} type="date" value={due} onChange={setDue} />
       </Stack>
@@ -81,6 +85,7 @@ export function ReferencesPage() {
   const navigate = useNavigate()
   const [state, setState] = useState<'open' | 'issued' | 'cancelled'>('open')
   const [creating, setCreating] = useState(false)
+  const [ownType, setOwnType] = useState<ReferenceType>('simple')
   const res = useReadAction<{ items: ReferenceView[]; hr: boolean; own: { ref: string; jobTitle: string | null; end: string | null }[] }>(app, 'listReferences', {}, { collections: ['references'] })
   const ask = useAction<{ id: string }>(app, 'requestReference')
   const hr = Boolean(res.data?.hr)
@@ -113,10 +118,11 @@ export function ReferencesPage() {
           // The person's own way in, also once they left and no longer open HR Core (§ 109 GewO, OPEN-235).
           <Section title={t('yourReference')} description={t('yourReferenceHint')}>
             <Stack gap="sm">
+              <TypeChoice value={ownType} onChange={setOwnType} />
               {own.map((e) => (
                 <Stack key={e.ref} direction="horizontal" gap="sm" align="center" wrap>
                   {e.jobTitle && <Text>{e.end ? t('ownEmploymentUntil', { job: e.jobTitle, date: date(e.end) }) : e.jobTitle}</Text>}
-                  <Button variant="secondary" onPress={() => void attempt(t, async () => { const r = await ask.run({ employment: e.ref, kind: e.end ? 'final' : 'interim' }); if (r && hr) navigate(`/references/${r.id}`); else void notify({ message: t('askedHrTold'), tone: 'success' }) })}>{t(e.end ? 'askFinal' : 'askInterim')}</Button>
+                  <Button variant="secondary" onPress={() => void attempt(t, async () => { const r = await ask.run({ employment: e.ref, kind: e.end ? 'final' : 'interim', type: ownType }); if (r && hr) navigate(`/references/${r.id}`); else void notify({ message: t('askedHrTold'), tone: 'success' }) })}>{t(e.end ? 'askFinal' : 'askInterim')}</Button>
                 </Stack>
               ))}
             </Stack>

@@ -5,7 +5,7 @@ import { PACKS, phraseOf, type ModulePack } from '../rules/pack'
 import { CATEGORIES, CHOICE_SECTIONS, DELIVERY, GRADES, isBuiltIn, MAX_PICKS, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SATISFACTORY, TEMPLATES, TEXT_LANGUAGES, type Category, type TextLanguage } from '../shared/references'
 import { strings } from '../shared/strings'
 import { assessmentOf, choicesOf, plan, type Assessment, type Choices, type OwnModule, type OwnSection, type Values } from './compose'
-import { formats, ownEmployments, quietly, reportingLine, text, titleOf, workOf, type Work } from './hr'
+import { countryOf, formats, ownEmployments, quietly, reportingLine, text, titleOf, workOf, writesFor, type Work } from './hr'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
 import { todayOfEmployment } from './zones'
 
@@ -73,11 +73,12 @@ async function lastInterim(ctx: Ctx, employment: string, not?: string): Promise<
 }
 
 /** Opens a reference for an employment, or answers the open one of the same kind. */
-export async function openReference(ctx: Ctx, input: { employment: string; kind: (typeof REFERENCE_KINDS)[number]; due?: string | null; reference?: string | null; why?: string | null }): Promise<RefRec> {
+export async function openReference(ctx: Ctx, input: { employment: string; kind: (typeof REFERENCE_KINDS)[number]; type?: (typeof REFERENCE_TYPES)[number] | null; due?: string | null; reference?: string | null; why?: string | null }): Promise<RefRec> {
   const [open] = (await listAll(ctx, 'references', { employment: input.employment, kind: input.kind })).filter((r) => r.state !== 'issued' && r.state !== 'cancelled')
   if (open) return open
   const work = await workOf(ctx, input.employment)
   if (!work) throw invalid('employment: HR Core does not share this employment with you')
+  if (!writesFor(work.country)) throw invalid('employment: HR References writes German job references (§ 109 GewO); a Polish legal entity has no statutory reference, HR Offboarding takes an optional opinia (OP31)')
   const hr = await isHr(ctx)
   // The person asks for their own interim reference while they work, and for their final one once HR Core records the
   // end (§ 109 GewO, OPEN-235): a leaver may no longer open HR Core, so they ask in References itself.
@@ -91,7 +92,8 @@ export async function openReference(ctx: Ctx, input: { employment: string; kind:
     name: work.name.slice(0, 300),
     legalEntity: work.legalEntity,
     kind: input.kind,
-    type: 'qualified',
+    // OD23 (§ 109 (1) GewO): simple unless the person asks for performance and conduct too.
+    type: input.type ?? 'simple',
     template: templateOf(work.relationship),
     language: 'de',
     due: input.due ?? null,
@@ -113,12 +115,13 @@ export const requestReference = defineAction(
   {
     title: 'Ask for a job reference',
     description:
-      'Asks for a job reference for an employment HR Core holds: final at its end, interim while it runs (O26), by a due day; `reference` is the caller’s own id. An employment with an open reference of the same kind gets that one. A final reference starts from the last interim one (Z5). HR is told. HR (references); the person for their own interim reference, and for their own final one once HR Core records the end of the employment; also `reference@1` `request`, as HR Offboarding’s reference step calls it (O27).',
+      'Asks for a job reference for an employment HR Core holds: final at its end, interim while it runs (O26), by a due day; `reference` is the caller’s own id. Simple unless `type` asks for a qualified one (OD23, § 109 (1) GewO); HR changes it later. German legal entities only: a Polish one has no statutory reference (OP31) and is refused. An employment with an open reference of the same kind gets that one. A final reference starts from the last interim one (Z5). HR is told. HR (references); the person for their own interim reference, and for their own final one once HR Core records the end of the employment; also `reference@1` `request`, as HR Offboarding’s reference step calls it (O27).',
     effect: 'write',
     api: true,
     input: {
       employment: f.string({ required: true, maxLength: 300, description: 'The employment@1 ref.' }),
       kind: f.enum(REFERENCE_KINDS, { required: true }),
+      type: f.enum(REFERENCE_TYPES, { description: 'simple (the default, OD23) or qualified: also performance and conduct, as the person asks.' }),
       due: f.date(),
       reference: f.string({ maxLength: 200 }),
       why: f.text({ maxLength: 500, description: 'For an interim reference: why it is asked for.' }),
@@ -133,7 +136,7 @@ export const updateReference = defineAction(
   {
     title: 'Set up a reference',
     description:
-      'Sets what a reference is before it is final: simple or qualified (qualified unless the person asks for a simple one), the template (employee, trainee, intern), the language of the text (German or English, O23), the manager who assesses and drafts it, who signs it and their position (senior to the person, Z4; a new signer brings the job title HR Core holds for them unless a position is given), the due day, the reason for an interim reference, whether the person leads others, the tasks (for a trainee also the aim and skills, Z6), the special achievements, whether the person wishes the reason for leaving stated, and the modules HR picks per section (`choices`: { section: ["pack:<id>" | "own:<id>"] }, null to take the default again). HR (references) only.',
+      'Sets what a reference is before it is final: simple or qualified (simple unless the person asks for a qualified one, OD23), the template (employee, trainee, intern), the language of the text (German or English, O23), the manager who assesses and drafts it, who signs it and their position (senior to the person, Z4; a new signer brings the job title HR Core holds for them unless a position is given), the due day, the reason for an interim reference, whether the person leads others, the tasks (for a trainee also the aim and skills, Z6), the special achievements, whether the person wishes the reason for leaving stated, and the modules HR picks per section (`choices`: { section: ["pack:<id>" | "own:<id>"] }, null to take the default again). HR (references) only.',
     effect: 'write',
     input: {
       id: f.string({ required: true, maxLength: 80 }),
@@ -607,7 +610,8 @@ export const referencesOf = defineAction(
     const page = await quietly(() => formats(ctx).list('employment@1', { where: { employee: input.employee }, limit: 20 }), { items: [], next: null })
     const hr = await isHr(ctx)
     const own = isPerson(ctx) && (await workOf(ctx, page.items[0]?.ref ?? ''))?.account === ctx.user.id
-    const employments = hr || own ? page.items.map((e) => ({ ref: e.ref, jobTitle: typeof e.jobTitle === 'string' ? e.jobTitle : null, exitDate: typeof e.exitDate === 'string' ? e.exitDate : null })) : []
+    const german = hr || own ? await Promise.all(page.items.map(async (e) => writesFor(await countryOf(ctx, text(e.legalEntity))))) : []
+    const employments = hr || own ? page.items.filter((_e, i) => german[i]).map((e) => ({ ref: e.ref, jobTitle: typeof e.jobTitle === 'string' ? e.jobTitle : null, exitDate: typeof e.exitDate === 'string' ? e.exitDate : null })) : []
     return { items, employments }
   },
 )
@@ -617,7 +621,7 @@ export const referenceCandidates = defineAction(
   {
     title: 'Whom HR may write a reference for',
     description:
-      'The employments HR Core shares with HR, to start a reference from the app (OPEN-268): the person’s name, the job title, the legal entity and the end HR Core records, sorted by name. HR (references) only.',
+      'The employments HR Core shares with HR, to start a reference from the app (OPEN-268): the person’s name, the job title, the legal entity and the end HR Core records, sorted by name. Only German legal entities (and those naming no country): a Polish employment has no statutory reference (OP31). HR (references) only.',
     effect: 'read',
     input: {},
     output: { items: f.json({ required: true, description: '[{ employment, name, jobTitle, legalEntity, end }]' }) },
@@ -627,8 +631,9 @@ export const referenceCandidates = defineAction(
     const [jobs, people, entities] = await Promise.all([everyOf(ctx, 'employment@1'), everyOf(ctx, 'employee@1'), everyOf(ctx, 'legal-entity@1')])
     const names = new Map(people.map((p) => [p.ref, text(p.displayName) ?? `${text(p.firstName) ?? ''} ${text(p.lastName) ?? ''}`.trim()]))
     const entityNames = new Map(entities.map((e) => [e.ref, text(e.name)]))
+    const entityCountries = new Map(entities.map((e) => [e.ref, text(e.country)]))
     const items = jobs
-      .filter((j) => names.has(text(j.employee) ?? ''))
+      .filter((j) => names.has(text(j.employee) ?? '') && writesFor(entityCountries.get(text(j.legalEntity) ?? '') ?? null))
       .map((j) => ({ employment: j.ref, name: names.get(text(j.employee) ?? '') ?? '', jobTitle: text(j.jobTitle), legalEntity: entityNames.get(text(j.legalEntity) ?? '') ?? null, end: text(j.exitDate) ?? text(j.contractEndDate) }))
     return { items: items.sort((a, b) => a.name.localeCompare(b.name) || (b.end ?? '9').localeCompare(a.end ?? '9')) }
   },

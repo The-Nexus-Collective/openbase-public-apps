@@ -9,6 +9,7 @@ export type TextLanguage = (typeof TEXT_LANGUAGES)[number]
 export const REFERENCE_KINDS = ['final', 'interim'] as const
 /** Simple: type and length of the work; qualified: also performance and conduct (§ 109 (1) GewO). */
 export const REFERENCE_TYPES = ['simple', 'qualified'] as const
+export type ReferenceType = (typeof REFERENCE_TYPES)[number]
 /** Whose reference it is: an employee, a trainee (§ 16 BBiG, Z6), an intern. */
 export const TEMPLATES = ['employee', 'trainee', 'internship'] as const
 

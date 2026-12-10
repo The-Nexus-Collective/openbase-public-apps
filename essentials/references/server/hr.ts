@@ -14,6 +14,20 @@ type Loose = {
 }
 export const formats = (ctx: Ctx) => ctx.formats as unknown as Loose
 
+/**
+ * HR References writes German job references (§ 109 GewO, OD23); Polish law has none (OP31), and an Arbeitszeugnis
+ * is not the Polish work certificate, which stays HR Offboarding's (OP24). An employment of a legal entity in another
+ * country gets no reference here; one whose legal entity names no country is taken as German.
+ */
+export const writesFor = (country: string | null): boolean => !country || country.toUpperCase() === 'DE'
+
+/** The country of a legal entity HR Core shares, upper case; null when it names none or is not shared. */
+export async function countryOf(ctx: Ctx, legalEntity: string | null): Promise<string | null> {
+  if (!legalEntity) return null
+  const entity = await quietly(() => formats(ctx).get(legalEntity), null)
+  return text((entity as Record<string, unknown> | null)?.country)?.toUpperCase() ?? null
+}
+
 /** A holder that refuses a read gives nothing; References never fails a person's call because HR Core said no. */
 export async function quietly<T>(work: () => Promise<T>, empty: T): Promise<T> {
   try {
@@ -33,6 +47,8 @@ export type Work = {
   lastName: string
   legalEntity: string | null
   legalEntityName: string | null
+  /** The legal entity's country, upper case (DE, PL); null when it names none. */
+  country: string | null
   /** The work location (location@1), whose time zone the person's days count in. */
   location: string | null
   manager: string | null
@@ -68,6 +84,7 @@ export async function workOf(ctx: Ctx, employment: string): Promise<Work | null>
     lastName,
     legalEntity: text(r.legalEntity),
     legalEntityName: text((entity as Record<string, unknown> | null)?.name),
+    country: text((entity as Record<string, unknown> | null)?.country)?.toUpperCase() ?? null,
     location: text(r.location),
     manager: text((manager as Record<string, unknown> | null)?.account),
     managerRef,
@@ -89,7 +106,10 @@ export async function ownEmployments(ctx: Ctx): Promise<{ ref: string; jobTitle:
   const out: { ref: string; jobTitle: string | null; end: string | null; start: string }[] = []
   for (const person of me.items) {
     const page = await quietly(() => formats(ctx).list('employment@1', { where: { employee: person.ref }, limit: 20 }), { items: [], next: null })
-    for (const e of page.items) out.push({ ref: e.ref, jobTitle: text(e.jobTitle), end: text(e.exitDate) ?? text(e.contractEndDate), start: text(e.startDate) ?? '' })
+    for (const e of page.items) {
+      if (!writesFor(await countryOf(ctx, text(e.legalEntity)))) continue
+      out.push({ ref: e.ref, jobTitle: text(e.jobTitle), end: text(e.exitDate) ?? text(e.contractEndDate), start: text(e.startDate) ?? '' })
+    }
   }
   return out.sort((a, b) => b.start.localeCompare(a.start)).map(({ start: _start, ...e }) => e)
 }

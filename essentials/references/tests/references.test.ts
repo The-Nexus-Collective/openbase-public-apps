@@ -5,7 +5,8 @@ const GOOD = { expertise: 2, wayOfWorking: 2, results: 2, conduct: 1 }
 
 async function drafted(exit: string | null = '2027-03-31') {
   const core = await hrCore([{ exit }])
-  const { id } = await hr.action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: exit ? 'final' : 'interim', due: '2027-04-07' })
+  // The person asked for performance and conduct too (§ 109 (1) GewO); without that a reference is simple (OD23).
+  const { id } = await hr.action<{ id: string }>('requestReference', { employment: core.refs[0]!, kind: exit ? 'final' : 'interim', type: 'qualified', due: '2027-04-07' })
   return { core, id }
 }
 

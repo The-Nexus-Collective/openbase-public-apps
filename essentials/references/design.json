@@ -1,5 +1,5 @@
 {
-  "summary": "References drafts German job references (O12, §18 of docs/designs/hr-bundle/onboarding/checklist.md): final at an exit and interim without one, simple or qualified, for employees, trainees and interns. HR, the person for their own interim one, or Offboarding through reference@1 asks for one; a new manager makes the app suggest an interim one. HR also starts one from the app. A reference is built from sections in order: opening, tasks, the graded assessment, special achievements, the reason for leaving only as the person wishes, the closing formula (no claim, Z3). Only the assessment goes by grade (1–5, a reason below satisfactory, Z2); elsewhere HR picks dated modules of the German pack in German or English, or its own per legal entity, also in own sections. The manager gives grades, notes, tasks, achievements and a comment; HR takes them over. A final reference names what changed since the last interim one (Z5). Settings, with the modules and a setup checklist, is HR's only. HR checks every wording, makes it final with a signer senior to the person (Z4), prints it for a handwritten signature (never e-signing), and records it issued with the scan, which is filed in HR Core's personnel file; the person then reads the text, and the draft and assessment are deleted (O20). A correction keeps the original date (Z7). Assessment and draft are HR's and the manager's only; nobody else sees a reference before it is issued. When HR Core reduces or erases a person their references go.",
+  "summary": "References drafts German job references (O12, §18 of docs/designs/hr-bundle/onboarding/checklist.md): final at an exit and interim without one, simple unless the person asks for a qualified one (OD23), for German legal entities only (a Polish one has no statutory reference, OP31), for employees, trainees and interns. HR, the person for their own interim one, or Offboarding through reference@1 asks for one; a new manager makes the app suggest an interim one. HR also starts one from the app. A reference is built from sections in order: opening, tasks, the graded assessment, special achievements, the reason for leaving only as the person wishes, the closing formula (no claim, Z3). Only the assessment goes by grade (1–5, a reason below satisfactory, Z2); elsewhere HR picks dated modules of the German pack in German or English, or its own per legal entity, also in own sections. The manager gives grades, notes, tasks, achievements and a comment; HR takes them over. A final reference names what changed since the last interim one (Z5). Settings, with the modules and a setup checklist, is HR's only. HR checks every wording, makes it final with a signer senior to the person (Z4), prints it for a handwritten signature (the electronic form of § 109 (3) GewO waits for qualified signatures), and records it issued with the scan, which is filed in HR Core's personnel file; the person then reads the text, and the draft and assessment are deleted (O20). A correction keeps the original date (Z7). Assessment and draft are HR's and the manager's only; nobody else sees a reference before it is issued. When HR Core reduces or erases a person their references go.",
   "collections": {
     "modules": {
       "label": "Text modules",
@@ -747,7 +747,7 @@
     },
     {
       "id": "R6",
-      "text": "A reference is printed for a handwritten signature and never sent for e-signing (O25); it is issued only with the signed scan, filed in the personnel file under reference; the person then reads the text; the draft and the assessment are deleted (O20). Before that only HR and the manager drafting it see the reference.",
+      "text": "A reference is printed for a handwritten signature (O25); the app sends none for e-signing. The electronic form, lawful since 2025 with the person's consent and a qualified electronic signature (§ 109 (3) GewO), waits for qualified signatures, and HR's help says so. It is issued only with the signed scan, filed in the personnel file under reference; the person then reads the text; the draft and the assessment are deleted (O20). Before that only HR and the manager drafting it see the reference.",
       "enforcedBy": [
         "printReference",
         "issueReference",
@@ -860,6 +860,24 @@
       "text": "What was written before the sections keeps working: an own module with a category is in that section, and an assessment that graded the closing drafts the closing it used to until HR picks one.",
       "enforcedBy": [
         "draftReference"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "A reference is simple unless the person asks for one that also assesses performance and conduct (OD23, § 109 (1) GewO): asking takes simple or qualified, from the person or HR, and HR changes it before it is final.",
+      "enforcedBy": [
+        "requestReference",
+        "updateReference"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "HR References writes German job references only (§ 109 GewO, OD23): an employment of a legal entity in another country, such as Poland, where the law has no reference (OP31) and the work certificate is HR Offboarding's (OP24), is no candidate, cannot be asked for by anyone or through reference@1, and gets no suggested interim reference. A legal entity naming no country counts as German.",
+      "enforcedBy": [
+        "requestReference",
+        "referenceCandidates",
+        "listReferences",
+        "referencesOf"
       ]
     }
   ],
@@ -1133,6 +1151,43 @@
       "given": "an assessment that graded the closing 2, as before the sections",
       "when": "HR drafts, then picks a closing and drafts again",
       "then": "the first draft has the old closing for grade 2; after the pick only the picked closing"
+    },
+    {
+      "id": "S22",
+      "rule": "R19",
+      "covers": [
+        "requestReference",
+        "updateReference"
+      ],
+      "expect": "allowed",
+      "given": "an employment of a German legal entity that ends",
+      "when": "HR asks for the final reference without saying which kind, the person asks for a qualified interim one, and HR then makes the final one qualified",
+      "then": "the final one starts simple, with no graded assessment (OD23); the person's is qualified; HR's change makes the final one qualified"
+    },
+    {
+      "id": "S23",
+      "rule": "R20",
+      "covers": [
+        "requestReference",
+        "referenceCandidates",
+        "listReferences",
+        "referencesOf"
+      ],
+      "expect": "refused",
+      "given": "employments of a Polish legal entity, one ending and one whose manager changes",
+      "when": "HR and the person ask for a reference, HR lists whom it may start one for, the person and the tab list what can be asked for, and HR Core names a new manager",
+      "then": "every ask is refused (OP31), no list offers the employment, and no interim reference is suggested"
+    },
+    {
+      "id": "S24",
+      "rule": "R6",
+      "covers": [
+        "printReference"
+      ],
+      "expect": "allowed",
+      "given": "HR reading the help on signing a reference in English, German, Polish and Norwegian",
+      "when": "they open \"Signed on paper\"",
+      "then": "it says the electronic form is lawful since 2025 with the person's consent and a qualified electronic signature (§ 109 (3) GewO), that a simple e-signature or an email is never enough, and that the app prints for a handwritten signature until it offers the electronic form"
     }
   ],
   "answers": {},

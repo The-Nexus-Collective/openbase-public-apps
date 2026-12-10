@@ -1,6 +1,6 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { workOf } from './hr'
+import { workOf, writesFor } from './hr'
 import { listAll, type Ctx } from './model'
 import { openReference, SUGGESTED } from './references'
 import { todayOfEmployment } from './zones'
@@ -12,7 +12,8 @@ import { todayOfEmployment } from './zones'
 export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employment@1', event: 'changed' }, as: 'app', description: 'Suggests an interim reference when the manager changes' }, async (event, ctx) => {
   if (event.kind !== 'contract' || !event.ref) return
   const work = await workOf(ctx, event.ref)
-  if (!work || (work.end && work.end < (await todayOfEmployment(ctx, work)))) return
+  // Only German legal entities get a reference here (OD23, OP31).
+  if (!work || !writesFor(work.country) || (work.end && work.end < (await todayOfEmployment(ctx, work)))) return
   const rows = ctx.db.collection('managers')
   const [seen] = await rows.list({ where: { employment: work.employment }, limit: 1 })
   if (!seen) {

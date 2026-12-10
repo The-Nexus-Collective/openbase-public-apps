@@ -16,9 +16,9 @@ type Job = { exit?: string | null; relationship?: string; manager?: 'manager' | 
  * HR Core as fake holders: a German legal entity, the person (the employee persona), two possible managers and the
  * employments. With `line`, the manager works as Head of Engineering under the colleague, Managing Director (Z4).
  */
-export async function hrCore(jobs: Job[], answers: Record<string, unknown> = {}, line = false) {
+export async function hrCore(jobs: Job[], answers: Record<string, unknown> = {}, line = false, country: string | null = 'DE') {
   const { fakeHolder } = await import('@openbase/app-sdk/testing')
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE' }] })
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: country === 'PL' ? 'Acme sp. z o.o.' : 'Acme GmbH', country }] })
   const employees = await fakeHolder('employee@1', {
     records: [
       { id: crypto.randomUUID(), firstName: 'Mara', lastName: 'Manager', account: people.manager.id },

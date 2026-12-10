@@ -21,7 +21,8 @@ O23–O27, case law Z1–Z8).
    no longer opens HR Core), or by HR Offboarding at an exit. A new
    manager makes HR References suggest an interim one (O26). One open reference
    of each kind per employment; a final one starts from the last interim one
-   (Z5). HR is told.
+   (Z5). HR is told. A reference is simple unless whoever asks says the person
+   wants a qualified one (OD23, § 109 (1) GewO).
 2. **Set up** (`updateReference`, HR): simple or qualified, the template
    (chosen by the relationship: an apprentice a trainee's), the text's
    language (German or English, O23), the manager who assesses, who signs and
@@ -48,12 +49,25 @@ O23–O27, case law Z1–Z8).
    waits for HR's check (Z1).
 5. **Final** (`finalizeReference`, HR, with a signer), **printed**
    (`printReference`: the legal entity's name as letterhead, the date of
-   issue, the signer), signed by hand on paper (O25: never e-signing).
+   issue, the signer), signed by hand on paper (O25). Since 2025 § 109 (3)
+   GewO also allows the electronic form with the person's consent and a
+   qualified electronic signature; the app does not offer it until qualified
+   signatures come, and HR's help says so.
 6. **Issued** (`issueReference`): with the scan, its date and delivery; the
    scan is filed in the personnel file under "reference" (OD31); the person
    reads the text; the draft and the assessment are deleted (O20).
 7. **Corrected** (`correctReference`, the person or HR): a new reference from
    the issued text that keeps its date (Z7).
+
+## Germany only
+
+References are a German duty (§ 109 GewO). Polish law has none (OP31), and a
+German Arbeitszeugnis is not the Polish work certificate, which HR Offboarding
+draws (OP24). So an employment of a legal entity in another country is never a
+candidate, cannot be asked for (also not through `reference@1`; HR Offboarding's
+reference step takes an optional Polish *opinia* as text instead) and gets no
+suggested interim reference. A legal entity that names no country counts as
+German.
 
 ## Settings (HR only)
 
