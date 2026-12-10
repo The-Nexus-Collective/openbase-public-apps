@@ -90,7 +90,7 @@ describe('personal-details@1', () => {
       expect(await caller.action('missingPersonalDetails', { employment: made.id, fields })).toEqual({ employment: made.id, missing: ['street', 'nationality'] })
       const answer = await caller.action<Record<string, unknown>>('reachesAge', june)
       expect(answer).toMatchObject({ reached: false, reaches: true })
-      expect(JSON.stringify(answer)).not.toContain('2000')
+      expect(JSON.stringify({ ...answer, employment: null })).not.toContain('2000')
     } finally {
       await hr.action('saveReaderApps', { apps: [] })
       await settle()

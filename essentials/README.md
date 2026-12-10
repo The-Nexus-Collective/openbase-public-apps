@@ -86,13 +86,25 @@ request with the test and its time. `scripts/essentials/slow-tests.json` lists
 the tests that were already slow, each with the slowest time CI saw. A test
 not on that list fails the run once it takes 1.5 s or more, and a listed test
 fails once it takes more than twice its listed time. A listed test that ran
-under a second is reported as fast now; take it off the list. The list only
+under half a second is reported as fast now; take it off the list (CI times
+vary up to threefold, so one run under a second is not enough). The list only
 shrinks: a new or slower test is made fast, never added. With
 `ESSENTIALS_LATENCY_MS` set nothing fails on time. The platform's
 test run is about five times slower, so a test of 10 s here is over the
 platform's 60 s there and stops the publish. The rules for tests are in
 `packages/reference/guide/sdk.md` ("Fast and easy to keep"): a flagged test is
 made fast or deleted, never given more time.
+
+It also counts the platform calls of every action call and trigger run, and
+flags the ones over the budget of 40 calls in one run, locally as in CI. One
+call is one round trip in a transaction of its own, so an action over the
+budget is slow on the platform as in tests. `scripts/essentials/call-budgets.json`
+lists the actions and triggers that were already over it, each with the most
+calls a run made. One not on that list fails the run once it makes more than
+60, and a listed one once it makes more than twice its listed calls (at least
+60): trigger runs vary a little with timing. One that is back within 40 is
+reported; take it off the list. This list only shrinks too: an action over the
+budget is fixed (`packages/reference/guide/performance.md`), never added.
 
 An app that uses calendars, contacts or meetings is skipped here: those OS
 services exist only on the platform, so its tests run in the platform's test

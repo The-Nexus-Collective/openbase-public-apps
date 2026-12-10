@@ -90,9 +90,11 @@ describe('bringing in other formats', () => {
     expect(parts.length).toBe(3)
     const upload = (bytes: Uint8Array, collection: 'imports' | 'importItems', name: string) =>
       employee.files.upload(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection, field: 'archive', name })
-    const { id: parent } = await employee.action<{ id: string }>('createPage', { parent: own, title: 'Import in parts' })
-    const archive = await upload(parts[0]!, 'imports', 'export.zip')
-    const more = await Promise.all(parts.slice(1).map((p, i) => upload(p, 'importItems', `export.part${i + 2}.zip`)))
+    const [{ id: parent }, archive, ...more] = await Promise.all([
+      employee.action<{ id: string }>('createPage', { parent: own, title: 'Import in parts' }),
+      upload(parts[0]!, 'imports', 'export.zip'),
+      ...parts.slice(1).map((p, i) => upload(p, 'importItems', `export.part${i + 2}.zip`)),
+    ])
     let state = await employee.action<ImportState>('startImport', { parent, archive: archive.id, parts: more.map((m) => m.id), left: ['Space/attachments/2/video.mp4'] })
     for (let i = 0; i < 30 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await employee.action<ImportState>('runImport', { import: state.id })
     expect(state).toMatchObject({ phase: 'done', error: null, skipped: ['Space/attachments/2/video.mp4'] })
