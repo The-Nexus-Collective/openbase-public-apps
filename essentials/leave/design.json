@@ -2758,6 +2758,13 @@
         "account",
         "requestAbsence"
       ]
+    },
+    {
+      "id": "R55",
+      "text": "Each night Leave deletes what is past the country pack's retention date unless HR keeps it (L24, PQ8): absences, sick notes (one whose absence is gone counts from the last day it names), births (from the end of the protection period, else the birth), the notices it sent of every rule (LD6 too) and the reductions of a leave year (both from the end of that year, like its bookings). A leave year past its retention gets no new notice or reduction, so nothing deleted is made again. The account's journal stays until HR Core erases the person (R52).",
+      "enforcedBy": [
+        "recalculate"
+      ]
     }
   ],
   "scenarios": [
@@ -4164,6 +4171,28 @@
       "given": "a sick absence of Jürgen Wiśniewski from 5 to 7 October 2026, his balance, and a planned vacation of someone whose name starts with \"@\"",
       "when": "HR exports the month for payroll in German, the balances in English and the leave plan in Polish",
       "then": "each opens as a table in the reader’s language: separator, days (05.10.2026, 03/31/2027) and numbers as the reader’s spreadsheet reads them, headers and values in their words, and the name stays text"
+    },
+    {
+      "id": "S121",
+      "rule": "R55",
+      "covers": [
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "German records on 10 December 2026: notices and reductions of the leave years 2021 and 2022, a birth recorded only with its expected day in June 2021, and sick notes whose absence is gone from February 2024 and February 2025",
+      "when": "the nightly run checks their retention (L24: three years after the year the days could last be claimed; sick records one year after the year's end)",
+      "then": "2021's notices and reductions, the birth and the 2024 sick note are past retention and go, and 2021 gets no new notice; 2022's and the 2025 sick note stay"
+    },
+    {
+      "id": "S122",
+      "rule": "R55",
+      "covers": [
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employment still running, one that ended in June 2015 and one that ended in June 2016",
+      "when": "the nightly run asks whether the leave year 2014 is still kept (PL32: ten years after the end of the year the employment ended)",
+      "then": "it is kept while the employment runs and for the one that ended in 2016; for the one that ended in 2015 it is past, and that year gets no new notice or reduction"
     }
   ],
   "confirmed": true

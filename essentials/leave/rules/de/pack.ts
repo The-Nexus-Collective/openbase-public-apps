@@ -321,9 +321,13 @@ function maternity({ birth }: { facts: Facts; birth: { expected: Day; actual: Da
 /** L24: leave records three years after the end of the year the days could last be claimed; sick records one year after the year's end. */
 function retention({ record, date }: { record: string; facts: Facts; date: Day }): Day | null {
   const y = yearOf(date)
-  if (record === 'sickness' || record === 'certificate') return `${y + values.get<number>('de.records.sickYears', date)}-12-31`
-  return `${y + 1 + values.get<number>('de.records.leaveYears', date)}-12-31`
+  // A record from before the pack's first day (an import) keeps to the first periods the pack knows.
+  const on = date < FIRST_DAY ? FIRST_DAY : date
+  if (record === 'sickness' || record === 'certificate') return `${y + values.get<number>('de.records.sickYears', on)}-12-31`
+  return `${y + 1 + values.get<number>('de.records.leaveYears', on)}-12-31`
 }
+
+const FIRST_DAY = '2023-01-01'
 
 const type = (key: string, t: Omit<StatutoryType, 'key'>): StatutoryType => ({ key, ...t })
 
@@ -344,7 +348,7 @@ const TYPES: StatutoryType[] = [
 
 export const dePack: LeavePack = {
   country: 'DE',
-  firstDay: '2023-01-01',
+  firstDay: FIRST_DAY,
   values: VALUES,
   rooms: ROOMS,
   // § 45 (2) SGB V: a single parent has twice the days for a sick child.

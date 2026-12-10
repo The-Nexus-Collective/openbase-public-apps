@@ -266,7 +266,9 @@ statutory reductions HR declares or dismisses, counts absences from today on
 again from HR Core's `personDays` (holidays, company days and working time HR
 Core records later; past days stay as booked) and books the difference with
 the reason, telling HR, runs open-ended absences a week ahead, and deletes
-absences and sick notes past the pack's retention date unless HR keeps them. In Germany the
+absences, sick notes, births, the notices it sent (LD6 and the others) and the
+reductions of a leave year past the pack's retention date unless HR keeps them
+(L24, PQ8); a leave year past it gets no new notice or reduction. In Germany the
 continued-pay counter (LD13) runs on across a follow-up illness HR links to an
 earlier sick period (`followsIllness`), and starts again after six months free
 of it or twelve months from the first. HR's desk (`/hr`) shows what

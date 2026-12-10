@@ -4,6 +4,7 @@ import { leaveYearOf } from '../shared/account'
 import { ANNUAL, typeOfAbsence } from '../shared/catalog'
 import { noticesDue, ruleKey, type GivenBack } from '../shared/duties'
 import { formatDate, formatNumber } from '../shared/format'
+import { birthKey, certificateKey, pastRetention, yearEnd, yearKept, type UntilOf } from '../shared/retention'
 import { inNumber, strings, type Key } from '../shared/strings'
 import { askApproval, countedFrom, OPEN_AHEAD_DAYS, periodVars, recounted, tell } from './absences'
 import { sameDays, totalOf, type CountedDay } from '../shared/counting'
@@ -172,11 +173,11 @@ function awaySpans(state: AccountState): Span[] {
  * whether the authority must be told by the deadline: Leave cannot know whether vacation or sickness counts as
  * stopping work in the law's sense, and a needless notice to the authority could hurt the person.
  */
-async function permitBreaksFor(ctx: Ctx, state: AccountState, person: string, sent: readonly Rec<'notices'>[]): Promise<void> {
+async function permitBreaksFor(ctx: Ctx, state: AccountState, person: string, sent: readonly Rec<'notices'>[], untilOf: UntilOf): Promise<void> {
   if (!state.pack.permitBreaks) return
   const exit = state.employment.exit
   const due = state.pack.permitBreaks({ facts: state.facts, spans: awaySpans(state), on: state.today })
-    .filter((f) => f.on && (!exit || f.on <= exit) && !sent.some((n) => n.rule === f.rule && n.due === f.on))
+    .filter((f) => f.on && (!exit || f.on <= exit) && yearKept(untilOf, yearOf(f.on), state.today) && !sent.some((n) => n.rule === f.rule && n.due === f.on))
   let hr: string[] | null = null
   for (const f of due) {
     const on = f.on!
@@ -312,11 +313,11 @@ async function recountFuture(ctx: Ctx, state: AccountState, person: string): Pro
 }
 
 /** Statutory reductions the pack finds (L17, PQ7), kept open for HR to declare or dismiss. */
-async function reductionsFor(ctx: Ctx, state: AccountState, person: string): Promise<void> {
+async function reductionsFor(ctx: Ctx, state: AccountState, person: string, untilOf: UntilOf): Promise<void> {
   const absences = longAbsences(state)
   if (!absences.length) return
   const known = new Set((await listAll(ctx, 'reductions', { employment: state.employment.ref })).map((r) => `${r.year}:${r.rule}:${r.from}`))
-  for (const year of yearsOf(state)) {
+  for (const year of yearsOf(state).filter((y) => yearKept(untilOf, y, state.today))) {
     for (const r of state.pack.reductions({ facts: state.facts, year, absences })) {
       if (r.amount <= 0 || known.has(`${year}:${r.rule}:${r.because.from}`)) continue
       await ctx.db.collection('reductions').insert({ person, employment: state.employment.ref, year, amount: round(r.amount, 4), from: r.because.from, to: r.because.to, rule: r.rule, mode: r.mode, state: 'open' })
@@ -324,13 +325,12 @@ async function reductionsFor(ctx: Ctx, state: AccountState, person: string): Pro
   }
 }
 
-/** Records past the date the pack keeps them to, unless HR keeps them, are deleted for good (L24, PQ8). */
 /**
  * The pack's retention, with HR Core's answer for a Polish employment that ended (PL32, OP34): 50 years there count
  * as HR's flag `records-50-years`, which still forces 50 where HR set it; and nothing goes before the first day
  * HR Core lets the documentation go (after the month the person may collect it).
  */
-async function retentionOf(ctx: Ctx, state: AccountState): Promise<(record: string, date: Day) => Day | null> {
+async function retentionOf(ctx: Ctx, state: AccountState): Promise<UntilOf> {
   const answer = state.facts.exit ? await polishRetention(ctx, state.employment.ref) : null
   const facts: Facts = answer?.years === 50 ? { ...state.facts, flags: [...state.facts.flags, { kind: 'records-50-years', from: state.facts.start, to: null }] } : state.facts
   const notBefore = answer?.deleteFrom ? addDays(answer.deleteFrom, -1) : null
@@ -340,34 +340,37 @@ async function retentionOf(ctx: Ctx, state: AccountState): Promise<(record: stri
   }
 }
 
-async function retentionFor(ctx: Ctx, state: AccountState): Promise<number> {
+/**
+ * Records past the date the pack keeps them to, unless HR keeps them, are deleted for good (L24, PQ8): absences,
+ * sick notes, births, the notices sent (LD6 and every other) and the reductions of a leave year. The account's
+ * journal stays until HR Core erases the person (ADR 0093).
+ */
+async function retentionFor(ctx: Ctx, state: AccountState, untilOf: UntilOf): Promise<number> {
   const today = state.today
-  const untilOf = await retentionOf(ctx, state)
   let purged = 0
-  const absences = ctx.db.collection('absences')
+  const gone = async (name: 'absences' | 'certificates' | 'births' | 'notices' | 'reductions', id: string) => {
+    const col = ctx.db.collection(name)
+    await col.delete(id)
+    purged += await col.purge(id)
+  }
   for (const a of state.absences) {
     if (a.kept) continue
-    const record = ownSickness(state.types, a) ? 'sickness' : 'absence'
-    const until = untilOf(record, a.endDate)
-    if (!until || until >= today) continue
-    await absences.delete(a.id)
-    purged += await absences.purge(a.id)
+    if (pastRetention(untilOf, { record: ownSickness(state.types, a) ? 'sickness' : 'absence', date: a.endDate }, today)) await gone('absences', a.id)
   }
-  const certificates = ctx.db.collection('certificates')
   for (const c of await listAll(ctx, 'certificates', { employment: state.employment.ref })) {
     if (c.kept) continue
-    const a = state.absences.find((x) => x.id === c.absence)
-    const until = untilOf('certificate', a?.endDate ?? c.receivedOn ?? today)
-    if (!until || until >= today) continue
-    await certificates.delete(c.id)
-    purged += await certificates.purge(c.id)
+    const end = state.absences.find((x) => x.id === c.absence)?.endDate ?? null
+    if (pastRetention(untilOf, certificateKey(c, end, today), today)) await gone('certificates', c.id)
   }
-  const births = ctx.db.collection('births')
   for (const b of await listAll(ctx, 'births', { employment: state.employment.ref })) {
-    const until = untilOf('absence', b.periodTo ?? today)
-    if (!until || until >= today) continue
-    await births.delete(b.id)
-    purged += await births.purge(b.id)
+    if (pastRetention(untilOf, birthKey(b), today)) await gone('births', b.id)
+  }
+  for (const n of await listAll(ctx, 'notices', { employment: state.employment.ref })) {
+    if (n.kept) continue
+    if (pastRetention(untilOf, { record: 'absence', date: yearEnd(n.year) }, today)) await gone('notices', n.id)
+  }
+  for (const r of await listAll(ctx, 'reductions', { employment: state.employment.ref })) {
+    if (pastRetention(untilOf, { record: 'absence', date: yearEnd(r.year) }, today)) await gone('reductions', r.id)
   }
   return purged
 }
@@ -386,10 +389,11 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
   await recountFuture(ctx, before, person)
   await syncAccount(ctx, employment, person)
   let state = await stateOf(ctx, employment)
+  const untilOf = await retentionOf(ctx, state)
   await certificatesFor(ctx, state, person)
   if (await giveBackCertified(ctx, state)) state = await stateOf(ctx, employment)
   await remindCertificates(ctx, state, person)
-  await reductionsFor(ctx, state, person)
+  await reductionsFor(ctx, state, person, untilOf)
   await disabilityLeaveFor(ctx, state, person)
 
   state = await stateOf(ctx, employment)
@@ -397,7 +401,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
   const { lines } = accountLines(state)
   const unit = state.unit.unit
   const left = (year: number) => round(lines.filter((l) => l.year === year && l.part === 'statutory').reduce((s, l) => s + l.left, 0), 4)
-  const years = [...new Set([yearOf(state.today) - 1, ...yearsOf(state)])].filter((y) => y <= yearOf(state.today))
+  const years = [...new Set([yearOf(state.today) - 1, ...yearsOf(state)])].filter((y) => y <= yearOf(state.today) && yearKept(untilOf, y, state.today))
   const due = noticesDue({ pack: state.pack, facts: state.facts, years, left, sent: sent.map((n) => ({ year: n.year, on: n.due, rule: n.rule, to: n.to })), sick: state.sick, today: state.today })
   let hr: string[] | null = null
   for (const n of due) {
@@ -417,7 +421,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
     await send(ctx, { state, person, to: await healthPeople(ctx, state.employment.legalEntity), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
   }
 
-  await permitBreaksFor(ctx, state, person, sent)
+  await permitBreaksFor(ctx, state, person, sent, untilOf)
 
   // HR hears once a leave year when the balance goes further below zero than the policy allows (L20).
   const { available, negativeAllowed } = accountLines(state)
@@ -427,6 +431,6 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
     await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx, state.employment.legalEntity)), year, rule: BELOW_ALLOWED, recipient: 'hr', due: state.today, vars, content: { available, negativeAllowed, unit } })
   }
 
-  const purged = await retentionFor(ctx, state)
+  const purged = await retentionFor(ctx, state, untilOf)
   return { notices: due.length, purged }
 }

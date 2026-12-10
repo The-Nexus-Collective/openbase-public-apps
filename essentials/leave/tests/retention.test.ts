@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { scenarioFacts } from '../rules/core'
+import { PACKS } from '../rules/registry'
+import { birthKey, certificateKey, pastRetention, yearEnd, yearKept, type UntilOf } from '../shared/retention'
 import { company, hr, people, settle, type Made } from './helpers'
 
 // Polish employments that ended in 2015: Leave's own ten years ran out at the end of 2025.
@@ -38,5 +41,37 @@ describe('how long Polish leave records are kept (PL32, OP34)', () => {
     await settle()
     expect(await stays(flagged.id)).toBe(true)
     expect(await stays(plain.id)).toBe(false)
+  })
+})
+
+describe('what the nightly run deletes past retention (L24, PQ8)', () => {
+  const de = PACKS.DE!
+  const pl = PACKS.PL!
+  const deFacts = scenarioFacts({ id: 'l24', obligations: [], title: '', fn: '', facts: {}, input: {}, expect: null }, 'DE')
+  const deUntil: UntilOf = (record, date) => de.retention({ record, facts: deFacts, date })
+  const TODAY = '2026-12-10'
+
+  it('[S121] German notices (LD6) and reductions go three years after the year their days could last be claimed; births and orphaned sick notes go too', () => {
+    // 2021's days could last be claimed in 2022: kept to the end of 2025, gone in December 2026. 2022's stay to the end of 2026.
+    expect(pastRetention(deUntil, { record: 'absence', date: yearEnd(2021) }, TODAY)).toBe(true)
+    expect(pastRetention(deUntil, { record: 'absence', date: yearEnd(2022) }, TODAY)).toBe(false)
+    expect(yearKept(deUntil, 2021, TODAY)).toBe(false)
+    expect(yearKept(deUntil, 2022, TODAY)).toBe(true)
+    // A birth counts from the end of its protection period, else from the birth, never from today.
+    expect(birthKey({ periodTo: '2021-08-10', actualBirth: '2021-06-01', expectedBirth: '2021-06-05' }).date).toBe('2021-08-10')
+    expect(birthKey({ periodTo: null, actualBirth: null, expectedBirth: '2021-06-05' })).toEqual({ record: 'absence', date: '2021-06-05' })
+    expect(pastRetention(deUntil, birthKey({ expectedBirth: '2021-06-05' }), TODAY)).toBe(true)
+    // A sick note whose absence is gone counts from the last day it names: one year after that year (L24).
+    expect(certificateKey({ receivedOn: null, issuedOn: '2024-03-01', dueFrom: '2024-02-27' }, null, TODAY)).toEqual({ record: 'certificate', date: '2024-03-01' })
+    expect(pastRetention(deUntil, certificateKey({ dueFrom: '2024-02-27' }, null, TODAY), TODAY)).toBe(true)
+    expect(pastRetention(deUntil, certificateKey({ dueFrom: '2025-02-27' }, null, TODAY), TODAY)).toBe(false)
+  })
+
+  it('[S122] a Polish leave year stays while the employment runs and for ten years after its end (PL32)', () => {
+    const running = scenarioFacts({ id: 'pq8', obligations: [], title: '', fn: '', facts: {}, input: {}, expect: null }, 'PL')
+    const untilOf = (facts: typeof running): UntilOf => (record, date) => pl.retention({ record, facts, date })
+    expect(yearKept(untilOf(running), 2010, TODAY)).toBe(true)
+    expect(yearKept(untilOf({ ...running, exit: '2015-06-30' }), 2014, TODAY)).toBe(false)
+    expect(yearKept(untilOf({ ...running, exit: '2016-06-30' }), 2014, TODAY)).toBe(true)
   })
 })
