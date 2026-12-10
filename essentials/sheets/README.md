@@ -48,8 +48,9 @@ document a record holds (`document`).
 
 - `/` lists the spreadsheets, creates a new one and opens one from the drive.
 - `/edit/:file` edits a drive file full screen in the shell's document session:
-  the person's role on the file, the edit lock or live co-editing, the Save in
-  the editor's toolbar (Ctrl+S), versions, and renaming in the header. A save on
+  the person's role on the file, the edit lock or live co-editing, versions and
+  renaming in the header. The editor stores a version once the person or the
+  assistant paused for three seconds, and on its Save (Ctrl+S). A save on
   a version someone else replaced meanwhile is refused and the person keeps
   their copy.
 - `/open/:file` is where the Files view and other apps open spreadsheets with

@@ -20,8 +20,8 @@ configureDefaultFonts({ load: () => import('@betteroffice/fonts') })
 setRemoteFontProvider('off')
 
 const FULL: CSSProperties = { height: '100%', width: '100%' }
-/** Donna's changes are stored as a version once she paused this long, so none is lost and each can be gone back to. */
-const AGENT_SAVE_MS = 3_000
+/** Changes are stored as a version once the person or Donna paused this long, so none is lost and each can be gone back to. */
+const SAVE_MS = 3_000
 
 /** The shell's header names the file, so the editor keeps only its menus, in one row with the formatting rail. */
 const CHROME = (
@@ -87,8 +87,22 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const dirty = useRef(false)
-  const agentSave = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Counts changes, so a change made while a save runs stays unsaved. */
+  const revision = useRef(0)
+  const pendingSave = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const saves = useRef<Promise<unknown>>(Promise.resolve())
   const storeRef = useRef<() => Promise<boolean>>(async () => false)
+  const changed = useRef(() => {
+    dirty.current = true
+    revision.current += 1
+  }).current
+  const saveSoon = useRef(() => {
+    if (pendingSave.current) clearTimeout(pendingSave.current)
+    pendingSave.current = setTimeout(() => {
+      pendingSave.current = null
+      if (dirty.current) void storeRef.current()
+    }, SAVE_MS)
+  }).current
   // The shell sends the document again when its room changes; a new buffer would reopen the editor and drop the work on screen.
   const [bytes] = useState(document.bytes)
   const assistant = context.assistant ?? 'Assistant'
@@ -100,13 +114,9 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
       author: () => assistant,
       shared: () => shared.current,
       changed: () => {
-        dirty.current = true
+        changed()
         document.changed()
-        if (agentSave.current) clearTimeout(agentSave.current)
-        agentSave.current = setTimeout(() => {
-          agentSave.current = null
-          void storeRef.current()
-        }, AGENT_SAVE_MS)
+        saveSoon()
       },
       undoable: (session) => history?.agentChanged(session),
     })
@@ -142,7 +152,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   useEffect(
     () => () => {
       agent.dispose()
-      if (agentSave.current) clearTimeout(agentSave.current)
+      if (pendingSave.current) clearTimeout(pendingSave.current)
     },
     [agent],
   )
@@ -162,12 +172,18 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     return () => window.removeEventListener('resize', fit)
   }, [phone])
 
-  const store = async () => {
-    await shared.current?.settled()
-    const bytes = await ref.current?.save()
-    if (!bytes || !(await document.save(new Uint8Array(bytes)))) return false
-    dirty.current = false
-    return true
+  // One save at a time: a second one started from the same version would be refused as a conflict.
+  const store = () => {
+    const run = saves.current.then(async () => {
+      await shared.current?.settled()
+      const at = revision.current
+      const bytes = await ref.current?.save()
+      if (!bytes || !(await document.save(new Uint8Array(bytes)))) return false
+      if (revision.current === at) dirty.current = false
+      return true
+    })
+    saves.current = run.catch(() => undefined)
+    return run
   }
   useEffect(() => {
     storeRef.current = store
@@ -192,7 +208,10 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
         provider.current?.destroy()
         provider.current = null
         shared.current?.destroy()
-        shared.current = replica && new SharedReplica(asyncOf(replica), () => history.personChanged())
+        shared.current = replica && new SharedReplica(asyncOf(replica), () => {
+          history.personChanged()
+          saveSoon()
+        })
         const seed = shared.current?.replica.async
         collab?.attach(seed ? { encodeStateAsUpdate: (sv?: Uint8Array) => seed.encodeStateAsUpdate(sv) } : null)
         if (!collab || !shared.current) return
@@ -225,7 +244,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
         return false
       }}
       onDocumentChange={() => {
-        dirty.current = true
+        changed()
         document.changed()
       }}
       collaboration={collaboration}
