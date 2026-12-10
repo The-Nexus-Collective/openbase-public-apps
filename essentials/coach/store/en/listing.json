@@ -1,0 +1,6 @@
+{
+  "name": "Coach",
+  "subtitle": "Private AI sales coach for your calls",
+  "description": "Coach plugs into OpenMeet calls with a private side panel only you can see. While you speak, it listens to your call captions, watches your team brief, playbook facts and must-ask questions, and suggests concise, evidence-bound questions to ask next. After the call, it writes a private coaching report from the meeting transcript or captions so you can review key moments and send agreed next steps to your deal or account.",
+  "releaseNotes": "Coach as an experimental app: private live sales coaching inside OpenMeet calls, team briefs, private notes, evidence-bound post-call reports and one-click CRM pushes."
+}

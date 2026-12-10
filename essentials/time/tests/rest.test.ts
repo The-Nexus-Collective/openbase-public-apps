@@ -8,16 +8,19 @@ import { WEEK_ATTRIBUTES, weekAttributes } from '../shared/conditions'
 import { as, berlin, daysAgo, hr, hrCore, people, settle, warsaw, type EntryRow } from './helpers'
 
 let job: Awaited<ReturnType<typeof hrCore>>
+const askedDay = daysAgo(51)
+let made: { id: string; state: string }
 beforeAll(async () => {
   job = await hrCore()
+  // Also starts the app and its triggers, which would count on the first test's time.
+  made = await as('employee').action('saveEntry', { start: berlin(askedDay, '18:00'), end: berlin(askedDay, '19:00'), breakMinutes: 0, reason: 'Late customer call' })
+  await settle()
 })
 
 describe('the remaining rows', () => {
   it('[S93][S100] a week asked about and not decided within its days expires: the request is withdrawn and its change counts for nothing', async () => {
-    const day = daysAgo(51)
-    const made = await as('employee').action<{ id: string; state: string }>('saveEntry', { start: berlin(day, '18:00'), end: berlin(day, '19:00'), breakMinutes: 0, reason: 'Late customer call' })
+    const day = askedDay
     expect(made.state).toBe('pending')
-    await settle()
     const [week] = (await hr.collection('weeks').list({ where: { person: people.employee.id, state: 'open' }, limit: 50 })).filter((w) => w.week <= day && day < addDays(w.week, 7))
     expect(week).toBeTruthy()
     const request = '00000000-0000-4000-9000-000000009301'

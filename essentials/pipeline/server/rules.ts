@@ -1,6 +1,12 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { DEFAULT_VETO_MINUTES, MAX_VETO_MINUTES, MIN_VETO_MINUTES } from '../openbase.app'
-import { DOSSIER_FACT_KINDS, type DossierFact, type DossierFactKind } from '../shared/contracts'
+import {
+  DOSSIER_FACT_KINDS,
+  type DealLogSource,
+  type DealNextStep,
+  type DossierFact,
+  type DossierFactKind,
+} from '../shared/contracts'
 
 export const DAY_MS = 86_400_000
 export const DOMAIN_CONTACT_CAP_DAYS = 90
@@ -328,4 +334,165 @@ export function normalizeBlocklistValue(entryKind: 'domain' | 'place_type', raw:
 export function isWithinContactCapWindow(occurredAtMs: number, nowMs: number, capDays = DOMAIN_CONTACT_CAP_DAYS): boolean {
   if (!Number.isFinite(occurredAtMs)) return false
   return nowMs - occurredAtMs <= capDays * DAY_MS
+}
+
+const STRICT_ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+export function isStrictIsoDate(value: string): boolean {
+  const m = STRICT_ISO_DATE_RE.exec(value)
+  if (!m) return false
+  const year = Number(m[1])
+  const month = Number(m[2])
+  const day = Number(m[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const calendar = new Date(Date.UTC(year, month - 1, day))
+  return (
+    calendar.getUTCFullYear() === year &&
+    calendar.getUTCMonth() === month - 1 &&
+    calendar.getUTCDate() === day
+  )
+}
+
+export type ValidatedDealLogInput = {
+  deal: string
+  note?: string
+  nextSteps: DealNextStep[]
+  source?: DealLogSource
+}
+
+export function validateDealLogInput(raw: {
+  deal: unknown
+  note?: unknown
+  nextSteps?: unknown
+  source?: unknown
+}): ValidatedDealLogInput {
+  const deal = typeof raw.deal === 'string' ? raw.deal.trim() : ''
+  if (!deal || deal.length > 300) {
+    throw new OpenBaseError(400, 'invalid', 'deal must be a non-empty deal ID or deal@1 ref.')
+  }
+  const tailIdx = deal.lastIndexOf(':')
+  if (tailIdx >= 0 && !deal.slice(tailIdx + 1).trim()) {
+    throw new OpenBaseError(400, 'invalid', 'deal must be a non-empty deal ID or deal@1 ref.')
+  }
+
+  let note: string | undefined
+  if (raw.note !== undefined && raw.note !== null) {
+    if (typeof raw.note !== 'string') {
+      throw new OpenBaseError(400, 'invalid', 'note must be a string.')
+    }
+    const trimmed = raw.note.trim()
+    if (!trimmed || trimmed.length > 4_000) {
+      throw new OpenBaseError(400, 'invalid', 'note must be 1 to 4000 characters.')
+    }
+    note = trimmed
+  }
+
+  const nextSteps: DealNextStep[] = []
+  if (raw.nextSteps !== undefined && raw.nextSteps !== null) {
+    if (!Array.isArray(raw.nextSteps)) {
+      throw new OpenBaseError(400, 'invalid', 'nextSteps must be an array.')
+    }
+    if (raw.nextSteps.length > 10) {
+      throw new OpenBaseError(400, 'invalid', 'At most 10 nextSteps may be submitted per call.')
+    }
+    for (let i = 0; i < raw.nextSteps.length; i++) {
+      const item = raw.nextSteps[i]
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new OpenBaseError(400, 'invalid', `nextSteps[${i}] must be an object.`)
+      }
+      const rec = item as Record<string, unknown>
+      for (const key of Object.keys(rec)) {
+        if (key !== 'text' && key !== 'due') {
+          throw new OpenBaseError(400, 'invalid', `nextSteps[${i}].${key} is not allowed.`)
+        }
+      }
+      const text = typeof rec.text === 'string' ? rec.text.trim() : ''
+      if (!text || text.length > 300) {
+        throw new OpenBaseError(400, 'invalid', `nextSteps[${i}].text must be 1 to 300 characters.`)
+      }
+      let due: string | undefined
+      if (rec.due !== undefined && rec.due !== null) {
+        if (typeof rec.due !== 'string' || !isStrictIsoDate(rec.due.trim())) {
+          throw new OpenBaseError(400, 'invalid', `nextSteps[${i}].due must be a valid YYYY-MM-DD date.`)
+        }
+        due = rec.due.trim()
+      }
+      nextSteps.push(due ? { text, due } : { text })
+    }
+  }
+
+  let source: DealLogSource | undefined
+  if (raw.source !== undefined && raw.source !== null) {
+    if (typeof raw.source !== 'object' || Array.isArray(raw.source)) {
+      throw new OpenBaseError(400, 'invalid', 'source must be an object.')
+    }
+    const rec = raw.source as Record<string, unknown>
+    for (const key of Object.keys(rec)) {
+      if (key !== 'kind' && key !== 'ref') {
+        throw new OpenBaseError(400, 'invalid', `source.${key} is not allowed.`)
+      }
+    }
+    const kind = typeof rec.kind === 'string' ? rec.kind.trim() : ''
+    if (!kind || kind.length > 40) {
+      throw new OpenBaseError(400, 'invalid', 'source.kind must be 1 to 40 characters.')
+    }
+    let ref: string | undefined
+    if (rec.ref !== undefined && rec.ref !== null) {
+      if (typeof rec.ref !== 'string') {
+        throw new OpenBaseError(400, 'invalid', 'source.ref must be a string.')
+      }
+      const trimmedRef = rec.ref.trim()
+      if (trimmedRef.length > 300) {
+        throw new OpenBaseError(400, 'invalid', 'source.ref must be at most 300 characters.')
+      }
+      if (trimmedRef.length > 0) ref = trimmedRef
+    }
+    source = ref ? { kind, ref } : { kind }
+  }
+
+  if (!note && nextSteps.length === 0) {
+    throw new OpenBaseError(400, 'invalid', 'Provide a note or at least one next step.')
+  }
+
+  return {
+    deal,
+    ...(note ? { note } : {}),
+    nextSteps,
+    ...(source ? { source } : {}),
+  }
+}
+
+export function pickPrimaryNextStep(
+  steps: readonly DealNextStep[],
+): { primary: DealNextStep | null; extra: DealNextStep[] } {
+  if (steps.length === 0) return { primary: null, extra: [] }
+  let bestIdx = 0
+  for (let i = 1; i < steps.length; i++) {
+    const cur = steps[i]!
+    const best = steps[bestIdx]!
+    if (cur.due && (!best.due || cur.due < best.due)) {
+      bestIdx = i
+    }
+  }
+  return {
+    primary: steps[bestIdx]!,
+    extra: steps.filter((_, idx) => idx !== bestIdx),
+  }
+}
+
+function formatNextStepLine(step: DealNextStep): string {
+  return step.due ? `- ${step.text} (${step.due})` : `- ${step.text}`
+}
+
+export function formatDealActivityNote(
+  note: string | undefined,
+  primary: DealNextStep | null,
+  extra: readonly DealNextStep[],
+): string {
+  if (note) {
+    if (extra.length === 0) return note
+    return `${note}\n\n${extra.map(formatNextStepLine).join('\n')}`
+  }
+  const all = primary ? [primary, ...extra] : [...extra]
+  return all.map(formatNextStepLine).join('\n')
 }

@@ -10,7 +10,7 @@ Pipeline holds three OpenGTM contracts (configured under **Guardrails → App Pe
 |---|---|---|
 | `account@1` | `accounts` | `upsert`, `signal`, `addFacts` |
 | `lead@1` | `leads` | `ingest`, `touch`, `propose`, `suppress`, `checkSuppression`, `proposalStatus`, `dossier`, `checkDomain`, `policyStats` |
-| `deal@1` | `deals` | `open` |
+| `deal@1` | `deals` | `open`, `log` |
 
 Pipeline asks for `market@1`, `message@1` (Playbooks) and `knowledge@1` (Brain). Companion apps need explicit admin grants: background read (`readers`), contract write/query calls (`callers`), and a separate explicit grant (`dossierReaders`) before reading personal dossier facts via `lead@1.dossier`.
 

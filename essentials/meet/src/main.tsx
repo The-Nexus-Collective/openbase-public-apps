@@ -14,6 +14,8 @@ function useNavigation(): AppNavigation {
       { title: t('recordings'), path: '/recordings', icon: 'play' },
       { title: t('settings'), path: '/settings', icon: 'settings' },
     ],
+    // Apps that ask for meeting@1 (a coach, notes) add their pages here; Meet never names them.
+    extensions: true,
   }
 }
 

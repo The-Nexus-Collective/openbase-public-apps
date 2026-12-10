@@ -1,0 +1,6 @@
+{
+  "name": "Coach",
+  "subtitle": "Privater KI-Vertriebscoach für deine Gespräche",
+  "description": "Coach klinkt sich mit einem privaten Seitenbereich, den nur du siehst, in OpenMeet-Gespräche ein. Während du sprichst, liest er deine Untertitel mit, achtet auf Team-Briefing, Playbook-Fakten und Pflichtfragen und schlägt kurze, belegte Fragen für den nächsten Schritt vor. Nach dem Gespräch erstellt er aus dem Transkript oder den Untertiteln einen privaten Coaching-Bericht, aus dem du vereinbarte nächste Schritte mit einem Klick an Deal oder Account senden kannst.",
+  "releaseNotes": "Coach als experimentelle App: privates Live-Vertriebscoaching in OpenMeet-Gesprächen, Team-Briefings, private Notizen, belegte Gesprächsberichte und Ein-Klick-Übernahme ins CRM."
+}

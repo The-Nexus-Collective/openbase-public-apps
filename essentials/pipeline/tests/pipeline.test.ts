@@ -2378,4 +2378,145 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     })) as { id: string; created: boolean }
     expect(reIngested.created).toBe(true)
   })
+
+  it('[S29] logs deal notes and next steps via deal@1.log (logDeal), setting earliest nextStep and recording dealActivities', async () => {
+    const adm = admin()
+    const ae = manager()
+
+    const acc = (await ae.action('upsertAccount', {
+      name: 'Helios Bio',
+      domain: 'helios-bio.example',
+    })) as { id: string }
+
+    const deal = (await ae.action('openDeal', {
+      account: acc.id,
+      title: 'Helios Bio Platform Rollout',
+      amount: 85_000,
+      currency: 'EUR',
+    })) as { id: string }
+
+    // Log note + multiple nextSteps using a deal@1 ref; earliest due date becomes the deal's nextStep.
+    const res1 = (await ae.action('logDeal', {
+      deal: `deal@1:pipeline-test:${deal.id}`,
+      note: 'CFO confirmed Q1 budget; security questionnaire requested.',
+      nextSteps: [
+        { text: 'Send mutual rollout plan', due: '2026-12-22' },
+        { text: 'Complete SOC2 questionnaire', due: '2026-12-15' },
+        { text: 'Introduce solutions architect' },
+      ],
+      source: { kind: 'meet_coach', ref: 'coach-session-01' },
+    })) as { logged: boolean }
+    expect(res1).toEqual({ logged: true })
+
+    const updatedDeal = await ae.collection('deals').get(deal.id)
+    expect(updatedDeal?.nextStep).toBe('Complete SOC2 questionnaire')
+    expect(updatedDeal?.nextStepDue).toBe('2026-12-15')
+
+    const activitiesAfter1 = await ae.collection('dealActivities').list({ where: { deal: deal.id } })
+    expect(activitiesAfter1).toHaveLength(1)
+    expect(activitiesAfter1[0]?.account).toBe(acc.id)
+    expect(activitiesAfter1[0]?.actor).toBe(TEST_PEOPLE.manager.id)
+    expect(activitiesAfter1[0]?.sourceKind).toBe('meet_coach')
+    expect(activitiesAfter1[0]?.sourceRef).toBe('coach-session-01')
+    expect(activitiesAfter1[0]?.nextStep).toBe('Complete SOC2 questionnaire')
+    expect(activitiesAfter1[0]?.nextStepDue).toBe('2026-12-15')
+    expect(activitiesAfter1[0]?.note).toContain('CFO confirmed Q1 budget; security questionnaire requested.')
+    expect(activitiesAfter1[0]?.note).toContain('- Send mutual rollout plan (2026-12-22)')
+    expect(activitiesAfter1[0]?.note).toContain('- Introduce solutions architect')
+
+    // Note-only log appends an activity and preserves the existing nextStep on the deal.
+    const res2 = (await ae.action('logDeal', {
+      deal: deal.id,
+      note: 'Security questionnaire delivered by email.',
+    })) as { logged: boolean }
+    expect(res2).toEqual({ logged: true })
+
+    const afterNoteOnly = await ae.collection('deals').get(deal.id)
+    expect(afterNoteOnly?.nextStep).toBe('Complete SOC2 questionnaire')
+    expect(afterNoteOnly?.nextStepDue).toBe('2026-12-15')
+
+    // NextSteps-only log by workspace admin updates nextStep (clearing due when omitted) and records an activity.
+    const res3 = (await adm.action('logDeal', {
+      deal: deal.id,
+      nextSteps: [{ text: 'Final redlines review with legal' }],
+      source: { kind: 'meet' },
+    })) as { logged: boolean }
+    expect(res3).toEqual({ logged: true })
+
+    const afterStepsOnly = await adm.collection('deals').get(deal.id)
+    expect(afterStepsOnly?.nextStep).toBe('Final redlines review with legal')
+    expect(afterStepsOnly?.nextStepDue ?? null).toBeNull()
+
+    const allActivities = await ae.collection('dealActivities').list({ where: { deal: deal.id } })
+    expect(allActivities).toHaveLength(3)
+    expect(allActivities.some((a) => a.note === '- Final redlines review with legal' && a.sourceKind === 'meet')).toBe(true)
+  })
+
+  it('[S30] refuses unauthorized callers, app callers and invalid inputs on logDeal and hides dealActivities from non-reps', async () => {
+    const adm = admin()
+    const ae = manager()
+    const emp = employee()
+    const caller = callerApp()
+
+    // Ensure caller app is in callers so we prove deal@1.log still refuses app-as-itself callers.
+    await adm.action('grantApps', {
+      callers: [TEST_APPS.caller.id],
+      readers: [TEST_APPS.caller.id],
+      dossierReaders: [],
+    })
+
+    const acc = (await ae.action('upsertAccount', {
+      name: 'Kestrel Guard',
+      domain: 'kestrel-guard.example',
+    })) as { id: string }
+
+    const deal = (await ae.action('openDeal', {
+      account: acc.id,
+      title: 'Kestrel Guard Expansion',
+      amount: 42_000,
+      currency: 'EUR',
+    })) as { id: string }
+
+    // Employee without rep role cannot log on the deal.
+    await expect(
+      emp.action('logDeal', {
+        deal: deal.id,
+        note: 'Unauthorized note',
+      }),
+    ).rejects.toThrow()
+
+    // App acting as itself cannot call logDeal (deal@1.log has no apps: true).
+    await expect(
+      caller.action('logDeal', {
+        deal: deal.id,
+        note: 'App-identity note should be refused',
+      }),
+    ).rejects.toThrow()
+
+    // Invalid inputs are refused cleanly.
+    await expect(ae.action('logDeal', { deal: deal.id })).rejects.toThrow()
+    await expect(ae.action('logDeal', { deal: deal.id, nextSteps: [] })).rejects.toThrow()
+    await expect(ae.action('logDeal', { deal: deal.id, note: '   ' })).rejects.toThrow()
+    await expect(
+      ae.action('logDeal', { deal: deal.id, nextSteps: [{ text: 'Bad date', due: '2026-02-31' }] }),
+    ).rejects.toThrow()
+    await expect(
+      ae.action('logDeal', {
+        deal: deal.id,
+        nextSteps: Array.from({ length: 11 }, (_, i) => ({ text: `Extra ${i + 1}` })),
+      }),
+    ).rejects.toThrow()
+    await expect(
+      ae.action('logDeal', { deal: '00000000-0000-0000-0000-000000000000', note: 'Missing deal' }),
+    ).rejects.toThrow()
+
+    // Nothing was written to dealActivities by any refused call.
+    const none = await ae.collection('dealActivities').list({ where: { deal: deal.id } })
+    expect(none).toHaveLength(0)
+
+    // After a valid log, an employee without rep role still sees zero dealActivities.
+    await ae.action('logDeal', { deal: deal.id, note: 'Rep-only activity' })
+    const empSeen = await emp.collection('dealActivities').list({ where: { deal: deal.id } })
+    expect(empSeen).toHaveLength(0)
+  })
 })

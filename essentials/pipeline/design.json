@@ -1454,6 +1454,15 @@
           "type": "date",
           "label": "Expected close"
         },
+        "nextStep": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Next step"
+        },
+        "nextStepDue": {
+          "type": "date",
+          "label": "Next step due"
+        },
         "lostReason": {
           "type": "string",
           "maxLength": 300,
@@ -1489,6 +1498,68 @@
         "readers": {
           "type": "apps",
           "label": "Background readers"
+        }
+      }
+    },
+    "dealActivities": {
+      "label": "Deal activities",
+      "kind": "journal",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "fields": {
+        "deal": {
+          "type": "ref",
+          "collection": "deals",
+          "required": true,
+          "label": "Deal"
+        },
+        "account": {
+          "type": "ref",
+          "collection": "accounts",
+          "required": true,
+          "label": "Account"
+        },
+        "actor": {
+          "type": "person",
+          "label": "Logged by"
+        },
+        "note": {
+          "type": "text",
+          "required": true,
+          "maxLength": 8000,
+          "search": true,
+          "label": "Activity note"
+        },
+        "nextStep": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Next step"
+        },
+        "nextStepDue": {
+          "type": "date",
+          "label": "Next step due"
+        },
+        "sourceKind": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Source kind"
+        },
+        "sourceRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Source ref"
         }
       }
     },
@@ -1830,6 +1901,10 @@
       "effect": "write",
       "description": "Mints a 30-day customer portal session token for a Deal Room stakeholder."
     },
+    "logDeal": {
+      "effect": "write",
+      "description": "Appends a note and optional next steps to a deal as the calling person (sets the earliest/first next step on the deal and records an entry in dealActivities)."
+    },
     "logTouch": {
       "effect": "write",
       "description": "Appends an outbound or inbound interaction to the touches journal and derives score and lead stage."
@@ -1899,7 +1974,7 @@
       },
       "deal@1": {
         "collection": "deals",
-        "consumer": "Playbooks, Outreach, Ads and Creators attribute pipeline and closed-won revenue back to markets, angles and channels."
+        "consumer": "Playbooks, Outreach, Ads, Creators and Meet attribute pipeline and closed-won revenue and log post-call notes and next steps onto deals."
       }
     },
     "asks": {
@@ -2080,6 +2155,16 @@
         "eraseDossier",
         "decideProposal",
         "dossierFacts.access"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "Logging deal notes and next steps through deal@1.log runs only as a person who can write the deal (Account Executive or admin, never an app acting as itself), appends to the dealActivities journal, sets the earliest or first next step on the deal and places any extra steps in the activity note.",
+      "enforcedBy": [
+        "logDeal",
+        "dealActivities.journal",
+        "dealActivities.access",
+        "deals.access"
       ]
     }
   ],
@@ -2452,6 +2537,28 @@
       "given": "a workspace with a Playbooks market before and after companion app permissions and a per-market trust policy are configured",
       "when": "an admin calls setupStatus before and after running grantApps and setPolicy",
       "then": "setupStatus reports ordered done and missing checklists plus nextStep pointing to appAccessChoices/grantApps and setPolicy, while keeping the blocklist optional"
+    },
+    {
+      "id": "S29",
+      "rule": "R16",
+      "covers": [
+        "logDeal"
+      ],
+      "expect": "allowed",
+      "given": "an Account Executive logging a post-call note and next steps on an existing deal",
+      "when": "they call logDeal with a deal ID or deal@1 ref, note, multiple nextSteps and source",
+      "then": "the activity is appended to dealActivities with provenance and any extra steps, the deal's nextStep and nextStepDue take the earliest due step, and logDeal returns { logged: true }"
+    },
+    {
+      "id": "S30",
+      "rule": "R16",
+      "covers": [
+        "logDeal"
+      ],
+      "expect": "refused",
+      "given": "an employee without the rep role, an app acting as itself, or a rep submitting invalid input to logDeal",
+      "when": "they call logDeal or the employee tries to read dealActivities",
+      "then": "unauthorized callers are refused with forbidden, invalid inputs are refused with 400 invalid, and the employee reads no dealActivities"
     }
   ],
   "answers": {},

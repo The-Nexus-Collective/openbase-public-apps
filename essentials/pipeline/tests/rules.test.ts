@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { dealContract } from '../shared/contracts'
 import {
   clampVetoMinutes,
   consentFallbackChannel,
@@ -7,11 +8,15 @@ import {
   evaluateColdEmailMarketBasis,
   evaluateRehabEntry,
   evaluateRehabRecovery,
+  formatDealActivityNote,
   isColdEmailBlockedByMarket,
+  isStrictIsoDate,
   isStrictIsoDateTime,
   isWithinContactCapWindow,
   normalizeBlocklistValue,
+  pickPrimaryNextStep,
   shouldApproveOnVetoTimer,
+  validateDealLogInput,
   validateDossierFactList,
 } from '../server/rules'
 
@@ -221,5 +226,73 @@ describe('W4 pure pipeline rules', () => {
     expect(isWithinContactCapWindow(now - 91 * DAY_MS, now)).toBe(false)
     expect(normalizeBlocklistValue('domain', 'https://www.Rival.DE/pricing')).toBe('rival.de')
     expect(normalizeBlocklistValue('place_type', ' Government Office ')).toBe('government_office')
+  })
+
+  it('declares optional person-only deal@1.log contract and validates/formats deal log inputs', () => {
+    const logAction = dealContract.actions.log
+    expect(logAction.optional).toBe(true)
+    expect('apps' in logAction).toBe(false)
+    expect(logAction.target).toBe('deal')
+    expect(logAction.rules).toEqual([{ rule: 'atLeastOne', fields: ['note', 'nextSteps'] }])
+
+    expect(isStrictIsoDate('2026-12-15')).toBe(true)
+    expect(isStrictIsoDate('2024-02-29')).toBe(true)
+    expect(isStrictIsoDate('2026-02-29')).toBe(false)
+    expect(isStrictIsoDate('2026-02-31')).toBe(false)
+    expect(isStrictIsoDate('2026-13-01')).toBe(false)
+    expect(isStrictIsoDate('2026-12-15T10:00:00Z')).toBe(false)
+
+    const valid = validateDealLogInput({
+      deal: 'deal@1:app1:deal-123',
+      note: '  Strong buying intent from VP Ops.  ',
+      nextSteps: [
+        { text: 'Send security whitepaper', due: '2026-12-20' },
+        { text: 'Confirm procurement call', due: '2026-12-14' },
+        { text: 'Share pricing tiers' },
+      ],
+      source: { kind: 'meet_coach', ref: 'session-42' },
+    })
+    expect(valid.note).toBe('Strong buying intent from VP Ops.')
+    expect(valid.source).toEqual({ kind: 'meet_coach', ref: 'session-42' })
+
+    const picked = pickPrimaryNextStep(valid.nextSteps)
+    expect(picked.primary).toEqual({ text: 'Confirm procurement call', due: '2026-12-14' })
+    expect(picked.extra).toEqual([
+      { text: 'Send security whitepaper', due: '2026-12-20' },
+      { text: 'Share pricing tiers' },
+    ])
+
+    const formatted = formatDealActivityNote(valid.note, picked.primary, picked.extra)
+    expect(formatted).toContain('Strong buying intent from VP Ops.')
+    expect(formatted).toContain('- Send security whitepaper (2026-12-20)')
+    expect(formatted).toContain('- Share pricing tiers')
+
+    const stepsOnly = pickPrimaryNextStep([{ text: 'First undated' }, { text: 'Second undated' }])
+    expect(stepsOnly.primary).toEqual({ text: 'First undated' })
+    expect(formatDealActivityNote(undefined, stepsOnly.primary, stepsOnly.extra)).toBe(
+      '- First undated\n- Second undated',
+    )
+
+    expect(() => validateDealLogInput({ deal: 'deal-1' })).toThrow(/note or at least one next step/i)
+    expect(() => validateDealLogInput({ deal: 'deal-1', note: '   ' })).toThrow(/1 to 4000/i)
+    expect(() => validateDealLogInput({ deal: 'deal-1', nextSteps: [] })).toThrow(/note or at least one next step/i)
+    expect(() =>
+      validateDealLogInput({ deal: 'deal-1', nextSteps: [{ text: 'Follow up', due: '2026-02-31' }] }),
+    ).toThrow(/YYYY-MM-DD/)
+    expect(() =>
+      validateDealLogInput({
+        deal: 'deal-1',
+        nextSteps: Array.from({ length: 11 }, (_, i) => ({ text: `Step ${i + 1}` })),
+      }),
+    ).toThrow(/At most 10/i)
+    expect(() =>
+      validateDealLogInput({ deal: 'deal-1', note: 'x'.repeat(4_001) }),
+    ).toThrow(/1 to 4000/i)
+    expect(() =>
+      validateDealLogInput({ deal: 'deal-1', note: 'ok', source: { kind: '' } }),
+    ).toThrow(/source\.kind/i)
+    expect(() =>
+      validateDealLogInput({ deal: 'deal-1', note: 'ok', source: { kind: 'meet', ref: 'r'.repeat(301) } }),
+    ).toThrow(/source\.ref/i)
   })
 })

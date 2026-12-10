@@ -393,11 +393,31 @@ export const deals = defineCollection({
     currency: f.string({ maxLength: 8, label: 'Currency' }),
     stageType: f.enum(STAGE_TYPES, { required: true, label: 'Stage type' }),
     closeDate: f.date({ label: 'Expected close' }),
+    nextStep: f.string({ maxLength: 300, label: 'Next step' }),
+    nextStepDue: f.date({ label: 'Next step due' }),
     lostReason: f.string({ maxLength: 300, label: 'Lost reason' }),
     dealRoomNotes: f.text({ maxLength: 4_000, label: 'Shared Deal Room brief' }),
     signatureStatus: f.enum(SIGNATURE_STATUSES, { label: 'Signature status' }),
     status: f.enum(DEAL_STATUSES, { required: true, label: 'Stage' }),
     readers: f.apps({ label: 'Background readers' }),
+  },
+})
+
+export const dealActivities = defineCollection({
+  label: 'Deal activities',
+  kind: 'journal',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['role:rep', 'admin', 'app'], write: ['role:rep', 'admin', 'app'] },
+  fields: {
+    deal: f.ref('deals', { required: true, label: 'Deal' }),
+    account: f.ref('accounts', { required: true, label: 'Account' }),
+    actor: f.person({ label: 'Logged by' }),
+    note: f.text({ required: true, maxLength: 8_000, search: true, label: 'Activity note' }),
+    nextStep: f.string({ maxLength: 300, label: 'Next step' }),
+    nextStepDue: f.date({ label: 'Next step due' }),
+    sourceKind: f.string({ maxLength: 40, label: 'Source kind' }),
+    sourceRef: f.string({ maxLength: 300, label: 'Source ref' }),
   },
 })
 
@@ -507,6 +527,7 @@ export default defineApp({
     stageHistory,
     proposals,
     deals,
+    dealActivities,
     dealRooms,
     roomBuyers,
     calls,
@@ -618,6 +639,7 @@ export default defineApp({
         },
         actions: {
           open: 'openDeal',
+          log: 'logDeal',
         },
         callers: 'integrations.callers',
       },

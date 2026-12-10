@@ -40,6 +40,7 @@ import {
   type SurfaceObject,
   useNavigate,
   usePath,
+  useShellContext,
 } from '@openbase/app-sdk/ui'
 import app, {
   BLOCKLIST_KINDS,
@@ -1463,12 +1464,19 @@ function LeadDetailPage() {
 }
 
 function DealDetailPage() {
+  const t = useStrings()
+  const { locale } = useShellContext()
   const path = usePath()
   const navigate = useNavigate()
   const dealId = path.split('/')[2] ?? ''
   const { item: deal, refresh: refreshDeal } = useRecord('deals', dealId)
   const rooms = useCollection(app, 'dealRooms', { where: { deal: dealId }, limit: 1 })
   const calls = useCollection(app, 'calls', { where: { deal: dealId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 20 })
+  const activities = useCollection(app, 'dealActivities', {
+    where: { deal: dealId },
+    orderBy: { field: 'createdAt', direction: 'desc' },
+    limit: 20,
+  })
   const history = useCollection(app, 'stageHistory', {
     where: { entityKind: 'deal', entityRef: dealId },
     orderBy: { field: 'createdAt', direction: 'desc' },
@@ -1581,6 +1589,40 @@ function DealDetailPage() {
             </Section>
           </Card>
         </Grid>
+
+        <Card>
+          <Section title={t.dealActivitiesTitle}>
+            <Stack gap="sm">
+              <Properties>
+                <Property label={t.nextStepLabel} value={deal.nextStep ?? t.noNextStep} />
+                {deal.nextStepDue ? (
+                  <Property
+                    label={t.nextStepDueLabel}
+                    value={new Intl.DateTimeFormat(locale || undefined, {
+                      dateStyle: 'medium',
+                      timeZone: 'UTC',
+                    }).format(new Date(`${deal.nextStepDue}T00:00:00Z`))}
+                  />
+                ) : null}
+              </Properties>
+              {activities.items.length === 0 ? (
+                <EmptyState icon="file-text" title={t.dealActivitiesEmpty} description={t.dealActivitiesEmptyDesc} />
+              ) : (
+                <List>
+                  {activities.items.map((a) => (
+                    <ListItem
+                      key={a.id}
+                      icon="file-text"
+                      title={a.nextStep ?? a.note.slice(0, 90)}
+                      subtitle={a.note}
+                      meta={a.sourceKind ?? undefined}
+                    />
+                  ))}
+                </List>
+              )}
+            </Stack>
+          </Section>
+        </Card>
 
         <Card>
           <Section title="Stage Velocity Journal">

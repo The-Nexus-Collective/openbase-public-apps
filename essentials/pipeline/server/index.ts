@@ -29,6 +29,8 @@ import {
   LEAD_BASES,
   MESSAGE_CHANNELS,
   STAGE_TYPES,
+  type DealLogSource,
+  type DealNextStep,
   type DomainEligibilityReason,
   type DossierFact,
 } from '../shared/contracts'
@@ -45,15 +47,18 @@ import {
   evaluateColdEmailMarketBasis,
   evaluateRehabEntry,
   evaluateRehabRecovery,
+  formatDealActivityNote,
   isStrictIsoDateTime,
   NEGATIVE_COOLDOWN_DAYS,
   normalizeBlocklistValue,
   normalizeDomainValue,
   normalizePlaceType,
+  pickPrimaryNextStep,
   rankDossierFacts,
   REHAB_DAILY_CAP,
   REHAB_WINDOW_DAYS,
   shouldApproveOnVetoTimer,
+  validateDealLogInput,
   validateDossierFactList,
 } from './rules'
 
@@ -212,6 +217,17 @@ async function requireRepOrApp(ctx: ActionContext<AppCollections>): Promise<void
   const me = await ctx.access.me()
   if (!me.isAdmin && !me.roles.includes('rep')) {
     throw new OpenBaseError(403, 'forbidden', 'Only Account Executives or authorized GTM apps can mutate Pipeline records.')
+  }
+}
+
+async function requireRepPerson(ctx: ActionContext<AppCollections>): Promise<void> {
+  if (ctx.user.app) {
+    throw new OpenBaseError(403, 'forbidden', 'Logging deal notes and next steps must run as a person with deal write access.')
+  }
+  if (ctx.user.role === 'admin') return
+  const me = await ctx.access.me()
+  if (!me.isAdmin && !me.roles.includes('rep')) {
+    throw new OpenBaseError(403, 'forbidden', 'Only Account Executives or workspace admins can update deals.')
   }
 }
 
@@ -3249,6 +3265,63 @@ const openDeal = defineAction(
   },
 )
 
+const logDeal = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Log deal note and next steps',
+    description:
+      'Records an activity note and optional next steps on an existing deal (sets the earliest/first next step on the deal and stores any extra steps in the activity entry).',
+    input: {
+      deal: f.string({
+        required: true,
+        maxLength: 300,
+        label: 'Deal ID',
+        description: 'Pipeline deal ID or deal@1 ref (from openDeal or reading deals).',
+      }),
+      note: f.text({ maxLength: 4_000, label: 'Note' }),
+      nextSteps: f.json<DealNextStep[]>({
+        label: 'Next steps',
+        description: 'Up to 10 next steps: [{ text (<=300), due? (YYYY-MM-DD) }].',
+      }),
+      source: f.json<DealLogSource>({
+        label: 'Source',
+        description: 'Optional provenance: { kind (<=40), ref? (<=300) }.',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    await requireRepPerson(ctx)
+    const parsed = validateDealLogInput(input)
+    const dealId = recordIdOf(parsed.deal)
+    const deal = await ctx.db.collection('deals').get(dealId)
+    if (!deal) throw new OpenBaseError(404, 'not_found', 'Deal not found.')
+
+    const { primary, extra } = pickPrimaryNextStep(parsed.nextSteps)
+    const activityNote = formatDealActivityNote(parsed.note, primary, extra)
+
+    if (primary) {
+      await ctx.db.collection('deals').update(deal.id, {
+        nextStep: primary.text,
+        nextStepDue: primary.due ?? null,
+      })
+    }
+
+    await ctx.db.collection('dealActivities').insert({
+      deal: deal.id,
+      account: deal.account,
+      actor: ctx.user.id,
+      note: activityNote,
+      nextStep: primary?.text ?? null,
+      nextStepDue: primary?.due ?? null,
+      sourceKind: parsed.source?.kind ?? null,
+      sourceRef: parsed.source?.ref ?? null,
+    })
+
+    return { logged: true }
+  },
+)
+
 const advanceDealStage = defineAction(
   app,
   {
@@ -4207,6 +4280,7 @@ export default createWorker(app, {
     checkDomain,
     getPolicyStats,
     openDeal,
+    logDeal,
     advanceDealStage,
     createDealRoomLink,
     inviteBuyerToRoom,

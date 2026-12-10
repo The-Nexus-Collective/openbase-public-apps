@@ -41,6 +41,14 @@ export type DossierFact = {
   collectedBy: string
   collectedAt: string
 }
+export type DealNextStep = {
+  text: string
+  due?: string
+}
+export type DealLogSource = {
+  kind: string
+  ref?: string
+}
 export const DOMAIN_ELIGIBILITY_REASONS = [
   'in_pipeline',
   'cooldown',
@@ -761,6 +769,47 @@ export const dealContract = defineContract({
           id: { type: 'string', ref: 'deal@1' },
         },
         required: ['id'],
+      },
+    },
+    log: {
+      description: 'Adds a note and next steps to a deal, e.g. after a call.',
+      optional: true,
+      target: 'deal',
+      input: {
+        type: 'object',
+        properties: {
+          deal: { type: 'string', ref: 'deal@1' },
+          note: { type: 'string', minLength: 1, maxLength: 4_000 },
+          nextSteps: {
+            type: 'array',
+            maxItems: 10,
+            items: {
+              type: 'object',
+              properties: {
+                text: { type: 'string', minLength: 1, maxLength: 300 },
+                due: { type: 'string', format: 'date' },
+              },
+              required: ['text'],
+            },
+          },
+          source: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', minLength: 1, maxLength: 40 },
+              ref: { type: 'string', maxLength: 300 },
+            },
+            required: ['kind'],
+          },
+        },
+        required: ['deal'],
+      },
+      rules: [{ rule: 'atLeastOne', fields: ['note', 'nextSteps'] }],
+      output: {
+        type: 'object',
+        properties: {
+          logged: { type: 'boolean' },
+        },
+        required: ['logged'],
       },
     },
   },

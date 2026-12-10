@@ -63,6 +63,12 @@ const en = {
   linkedinTask: 'LinkedIn task',
   vetoWindowBadge: 'Veto window',
   openLinkedin: 'LinkedIn profile',
+  nextStepLabel: 'Next step',
+  nextStepDueLabel: 'Due',
+  noNextStep: 'No next step set yet',
+  dealActivitiesTitle: 'Deal Activity & Notes',
+  dealActivitiesEmpty: 'No deal notes logged yet',
+  dealActivitiesEmptyDesc: 'Notes and next steps logged from calls or companion apps appear here.',
 }
 
 const de: typeof en = {
@@ -128,6 +134,12 @@ const de: typeof en = {
   linkedinTask: 'LinkedIn-Aufgabe',
   vetoWindowBadge: 'Veto-Fenster',
   openLinkedin: 'LinkedIn-Profil',
+  nextStepLabel: 'Nächster Schritt',
+  nextStepDueLabel: 'Fällig',
+  noNextStep: 'Noch kein nächster Schritt festgelegt',
+  dealActivitiesTitle: 'Deal-Aktivitäten & Notizen',
+  dealActivitiesEmpty: 'Noch keine Deal-Notizen erfasst',
+  dealActivitiesEmptyDesc: 'Notizen und nächste Schritte aus Gesprächen oder verbundenen Apps erscheinen hier.',
 }
 
 const pl: typeof en = {
@@ -193,6 +205,12 @@ const pl: typeof en = {
   linkedinTask: 'Zadanie LinkedIn',
   vetoWindowBadge: 'Okno weta',
   openLinkedin: 'Profil LinkedIn',
+  nextStepLabel: 'Następny krok',
+  nextStepDueLabel: 'Termin',
+  noNextStep: 'Nie ustawiono jeszcze następnego kroku',
+  dealActivitiesTitle: 'Aktywności i notatki szansy',
+  dealActivitiesEmpty: 'Brak zapisanych notatek dla szansy',
+  dealActivitiesEmptyDesc: 'Notatki i kolejne kroki zapisane po rozmowach lub z innych aplikacji pojawią się tutaj.',
 }
 
 const nb: typeof en = {
@@ -258,6 +276,12 @@ const nb: typeof en = {
   linkedinTask: 'LinkedIn-oppgave',
   vetoWindowBadge: 'Vetovindu',
   openLinkedin: 'LinkedIn-profil',
+  nextStepLabel: 'Neste steg',
+  nextStepDueLabel: 'Frist',
+  noNextStep: 'Ingen neste steg satt ennå',
+  dealActivitiesTitle: 'Aktiviteter og notater',
+  dealActivitiesEmpty: 'Ingen notater logget ennå',
+  dealActivitiesEmptyDesc: 'Notater og neste steg logget fra samtaler eller tilknyttede apper vises her.',
 }
 
 const ALL = { en, de, pl, nb } as const

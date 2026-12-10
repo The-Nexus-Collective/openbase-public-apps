@@ -1,0 +1,6 @@
+{
+  "name": "Coach",
+  "subtitle": "Privat AI-salgscoach for samtalene dine",
+  "description": "Coach kobler seg til OpenMeet-samtaler med et privat sidepanel som bare du ser. Mens samtalen pågår, følger den tekstingen, passer på teambrief, godkjente fakta fra playbooken og spørsmål som må stilles, og foreslår korte, begrunnede spørsmål. Etter samtalen lager den en privat coachingrapport fra møtets transkripsjon eller teksting, der du kan sende avtalte neste steg til avtalen eller kunden med ett klikk.",
+  "releaseNotes": "Coach som eksperimentell app: privat direktesalgscoaching i OpenMeet-samtaler, teambriefer, private notater, dokumentbaserte rapporter og ettklikks overføring til CRM."
+}

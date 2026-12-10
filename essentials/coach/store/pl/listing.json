@@ -1,0 +1,6 @@
+{
+  "name": "Coach",
+  "subtitle": "Prywatny coach sprzedaży AI w twoich rozmowach",
+  "description": "Coach dołącza do rozmów w OpenMeet jako prywatny panel boczny widoczny tylko dla ciebie. Podczas rozmowy słucha napisów, pilnuje briefu zespołu, zatwierdzonych faktów z playbooka i obowiązkowych pytań, podpowiadając krótkie, oparte na wypowiedziach pytania. Po spotkaniu tworzy prywatny raport coachingowy z transkrypcji lub napisów, z którego jednym kliknięciem wyślesz ustalone kroki do szansy lub klienta.",
+  "releaseNotes": "Coach jako aplikacja eksperymentalna: prywatny coaching sprzedażowy na żywo w rozmowach OpenMeet, briefy zespołowe, prywatne notatki, raporty oparte na cytatach i przesyłanie ustaleń do CRM."
+}

@@ -1,0 +1,278 @@
+{
+  "summary": "Coach is an OpenMeet plugin that asks for meeting@1 (plus optional deal@1, account@1, market@1 and knowledge@1) and gives each workspace member a private live AI sales coach in their calls (`record:meeting@1` with `captions: true`) plus a Coaching sidebar (`nav:meeting@1`). Only the coached person sees their sessions, caption lines, cards, reports and private notes (`owner: 'person'`, `classification: 'personal'`). Team briefs are shared with listed teams (empty means the whole workspace). Workspace admins can switch Coach off (`coachSettings.off`), refusing starts and ticks. At start, Coach verifies consent, resolves the live meeting@1 occurrence without an idempotency key, stores its session id, freezes a context snapshot, ends older live sessions of the person on the same meeting, and arms an `as: 'actor'` timer (key = session id) checking every 10 minutes. Only the window holding the 30s writer lease writes idempotent caption batches (refreshing `lastSeenAt`) and runs gated ticks. The actor timer ends the session on occurrence end, 15 minutes of inactivity, or immediately without a report on `forbidden`, waits up to 45 minutes (checking every 5 minutes) while the occurrence transcript is recording/processing, then builds one evidence-bound report under a 5-minute `reportClaim` + `reportUntil` takeover lease from paged passages or caption lines. Next steps push to `deal@1` `log` and agreed facts to `account@1` `addFacts` only on explicit click. A daily `as: 'app'` schedule purges sessions older than 180 days.",
+  "collections": {
+    "coachBriefs": {
+      "label": "Coaching briefs",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": ["members:allMembers", "field:teams", "app"],
+        "write": ["members:allMembers", "field:teams", "app"]
+      },
+      "fields": {
+        "title": { "type": "string", "required": true, "maxLength": 200, "label": "Title" },
+        "teams": { "type": "teams", "label": "Teams that read and edit this brief; empty means everyone" },
+        "allMembers": { "type": "boolean", "label": "Open to the whole workspace when no teams are listed" },
+        "facts": { "type": "text", "maxLength": 20000, "label": "Facts and pricing" },
+        "method": { "type": "text", "maxLength": 10000, "label": "Coaching method" },
+        "mustAsk": { "type": "json", "label": "Must-ask questions" },
+        "language": { "type": "string", "maxLength": 16, "label": "Language" }
+      }
+    },
+    "coachSessions": {
+      "label": "Coaching sessions",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "person",
+        "read": ["owner", "app"],
+        "write": ["owner", "app"]
+      },
+      "opens": "/r/:id",
+      "fields": {
+        "meeting": { "type": "string", "required": true, "maxLength": 300, "label": "Meeting ref (meeting@1)" },
+        "occurrence": { "type": "string", "maxLength": 120, "label": "Meeting occurrence session id" },
+        "person": { "type": "person", "required": true, "label": "Coached person" },
+        "mode": { "type": "enum", "values": ["sales"], "required": true, "label": "Coaching mode" },
+        "brief": { "type": "ref", "collection": "coachBriefs", "label": "Coach brief" },
+        "title": { "type": "string", "required": true, "maxLength": 200, "label": "Meeting title at start" },
+        "goal": { "type": "text", "maxLength": 2000, "label": "Call goal" },
+        "callLanguage": { "type": "enum", "values": ["de-DE", "en-US", "en-GB", "fr-FR", "es-ES", "it-IT", "nl-NL", "pl-PL", "nb-NO", "pt-PT", "tr-TR"], "required": true, "label": "Call language" },
+        "roleplay": { "type": "boolean", "label": "Role-play mode" },
+        "consentAt": { "type": "datetime", "required": true, "label": "Consent confirmed at" },
+        "status": { "type": "enum", "values": ["live", "ended", "reporting", "reported", "failed"], "required": true, "label": "Status" },
+        "reportClaim": { "type": "string", "maxLength": 100, "label": "Active report lease id" },
+        "reportUntil": { "type": "datetime", "label": "Report lease until" },
+        "lastSeenAt": { "type": "datetime", "required": true, "label": "Last line or heartbeat time" },
+        "context": { "type": "json", "label": "Context snapshot" },
+        "state": { "type": "json", "label": "Rolling coaching state" },
+        "stateVersion": { "type": "number", "required": true, "min": 0, "integer": true, "label": "State version" },
+        "lastSeq": { "type": "number", "required": true, "min": 0, "integer": true, "label": "Last line sequence" },
+        "writer": { "type": "string", "maxLength": 100, "label": "Writer lease id" },
+        "writerUntil": { "type": "datetime", "label": "Writer lease until" },
+        "tickClaim": { "type": "string", "maxLength": 100, "label": "Active tick claim id" },
+        "tickUntil": { "type": "datetime", "label": "Tick claim until" },
+        "lastCardAt": { "type": "datetime", "label": "Last shown card time" },
+        "lastCardSeq": { "type": "number", "min": 0, "integer": true, "label": "Last shown card sequence" },
+        "ticks": { "type": "json", "label": "Recent tick timestamps for rate guard" },
+        "deal": { "type": "string", "maxLength": 300, "label": "Linked deal@1 ref" },
+        "dealTitle": { "type": "string", "maxLength": 200, "label": "Linked deal title" },
+        "dealSubtitle": { "type": "string", "maxLength": 200, "label": "Linked deal subtitle" },
+        "account": { "type": "string", "maxLength": 300, "label": "Linked account@1 ref" },
+        "accountTitle": { "type": "string", "maxLength": 200, "label": "Linked account title" },
+        "accountSubtitle": { "type": "string", "maxLength": 200, "label": "Linked account subtitle" },
+        "reportDueAt": { "type": "datetime", "label": "Deadline for waiting on meeting transcript" },
+        "startedAt": { "type": "datetime", "required": true, "label": "Started at" },
+        "endedAt": { "type": "datetime", "label": "Ended at" },
+        "error": { "type": "string", "maxLength": 200, "label": "Report error code" }
+      }
+    },
+    "coachLines": {
+      "label": "Coaching lines",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": ["app"],
+        "write": ["app"],
+        "inherit": ["session"]
+      },
+      "unique": [["session", "seq"], ["session", "key"]],
+      "fields": {
+        "session": { "type": "ref", "collection": "coachSessions", "required": true, "label": "Session" },
+        "seq": { "type": "number", "required": true, "min": 1, "integer": true, "label": "Sequence number" },
+        "key": { "type": "string", "required": true, "maxLength": 160, "label": "Batch idempotency key" },
+        "side": { "type": "enum", "values": ["self", "team", "other", "unknown"], "required": true, "label": "Speaker side" },
+        "name": { "type": "string", "maxLength": 160, "label": "Speaker name" },
+        "text": { "type": "text", "required": true, "maxLength": 1000, "label": "Spoken line" },
+        "at": { "type": "datetime", "required": true, "label": "Spoken at" }
+      }
+    },
+    "coachCards": {
+      "label": "Coaching cards",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": ["app"],
+        "write": ["app"],
+        "inherit": ["session"]
+      },
+      "fields": {
+        "session": { "type": "ref", "collection": "coachSessions", "required": true, "label": "Session" },
+        "triggerSeq": { "type": "number", "required": true, "min": 0, "integer": true, "label": "Triggering line sequence" },
+        "category": { "type": "enum", "values": ["discovery", "impact", "current_solution", "refocus", "pricing", "objection", "numbers", "no_fit", "next_step", "summary"], "required": true, "label": "Category" },
+        "title": { "type": "string", "maxLength": 120, "label": "Title" },
+        "say": { "type": "string", "maxLength": 300, "label": "Suggested sentence" },
+        "reason": { "type": "string", "maxLength": 400, "label": "Reason" },
+        "evidence": { "type": "json", "label": "Evidence line sequences" },
+        "sources": { "type": "json", "label": "Context source ids" },
+        "expiresAfter": { "type": "number", "min": 1, "max": 100, "integer": true, "label": "Expires after lines" },
+        "decision": { "type": "enum", "values": ["shown", "suppressed", "retired"], "required": true, "label": "Decision" },
+        "suppressedBecause": { "type": "string", "maxLength": 80, "label": "Suppression reason" },
+        "feedback": { "type": "enum", "values": ["helpful", "not_relevant"], "label": "Feedback" },
+        "costCents": { "type": "number", "min": 0, "label": "Model cost in EUR cents" }
+      }
+    },
+    "coachReports": {
+      "label": "Coaching reports",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": ["app"],
+        "write": ["app"],
+        "inherit": ["session"]
+      },
+      "unique": [["session"]],
+      "fields": {
+        "session": { "type": "ref", "collection": "coachSessions", "required": true, "label": "Session" },
+        "source": { "type": "enum", "values": ["transcript", "captions"], "required": true, "label": "Transcript source" },
+        "content": { "type": "json", "label": "Report content" },
+        "pushes": { "type": "json", "label": "Pushed CRM items" },
+        "status": { "type": "enum", "values": ["done", "failed"], "required": true, "label": "Report status" },
+        "error": { "type": "string", "maxLength": 200, "label": "Failure code" },
+        "costCents": { "type": "number", "min": 0, "label": "Model cost in EUR cents" }
+      }
+    },
+    "coachNotes": {
+      "label": "Private coaching notes",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "person",
+        "read": ["owner"],
+        "write": ["owner"]
+      },
+      "unique": [["person"]],
+      "fields": {
+        "person": { "type": "person", "required": true, "label": "Person" },
+        "text": { "type": "text", "maxLength": 4000, "label": "Notes" }
+      }
+    },
+    "coachSettings": {
+      "label": "Coaching settings",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": ["members", "app"],
+        "write": ["admin", "app"]
+      },
+      "unique": [["scope"]],
+      "fields": {
+        "scope": { "type": "enum", "values": ["workspace"], "required": true, "label": "Scope" },
+        "off": { "type": "boolean", "label": "Coach switched off for the workspace" }
+      }
+    }
+  },
+  "actions": {
+    "coachHome": { "effect": "read", "description": "The person’s coaching sessions, readable team briefs, private notes and workspace coach status" },
+    "coachSetup": { "effect": "read", "description": "Options for starting the private live coach for a meeting@1 ref" },
+    "startCoach": { "effect": "write", "description": "Starts a private live coaching session on a live meeting@1 occurrence" },
+    "claimCoachWriter": { "effect": "write", "description": "Claims the writer lease of a live coaching session once the previous lease has expired" },
+    "coachHeartbeat": { "effect": "write", "description": "Renews the writer lease and lastSeenAt for a live coaching session while quiet" },
+    "addCoachLines": { "effect": "write", "description": "Appends a batch of live caption lines idempotently while holding the writer lease" },
+    "coachTick": { "effect": "write", "description": "Evaluates recent transcript lines, updates rolling state and returns at most one gated coaching card" },
+    "coachLive": { "effect": "read", "description": "Reads the live coaching panel state for a session" },
+    "coachFeedback": { "effect": "write", "description": "Records or clears feedback on a coaching card" },
+    "stopCoach": { "effect": "write", "description": "Stops a live coaching session and triggers post-call report evaluation" },
+    "coachReport": { "effect": "read", "description": "Returns the post-call coaching report, evidence quotes, cards and CRM push state" },
+    "coachPush": { "effect": "write", "description": "Pushes one approved next step to deal@1 log or one agreed fact to account@1 addFacts" },
+    "saveBrief": { "effect": "write", "description": "Creates or updates a team or workspace coaching brief" },
+    "deleteBrief": { "effect": "write", "description": "Deletes a coaching brief the person may edit" },
+    "saveCoachNotes": { "effect": "write", "description": "Saves the calling person’s private coaching notes" },
+    "deleteCoachSession": { "effect": "write", "description": "Permanently deletes and purges a coaching session and its children" },
+    "setCoachOff": { "effect": "write", "description": "Workspace admin switch to turn Coach off or back on" }
+  },
+  "contracts": {
+    "asks": {
+      "meeting@1": { "for": "Reads meeting titles, times, live occurrence status and paged speaker-labelled transcripts" },
+      "deal@1": { "for": "Suggests deals for a call, reads deal context and logs agreed next steps on explicit user click" },
+      "account@1": { "for": "Suggests accounts for a call, reads account context and adds agreed facts on explicit user click" },
+      "market@1": { "for": "Reads approved market facts and research context for the frozen session snapshot" },
+      "knowledge@1": { "for": "Searches workspace knowledge pages for relevant call context" }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Coaching sessions, lines, cards, reports and notes are strictly private to the coached person.",
+      "enforcedBy": ["coachSessions.access", "coachLines.access", "coachCards.access", "coachReports.access", "coachNotes.access", "coachHome", "coachLive", "coachReport", "deleteCoachSession"]
+    },
+    {
+      "id": "R2",
+      "text": "Only workspace admins may toggle coachSettings.off; while off, startCoach and coachTick are refused.",
+      "enforcedBy": ["setCoachOff", "startCoach", "coachTick", "coachSettings.access"]
+    },
+    {
+      "id": "R3",
+      "text": "Team briefs are readable and editable only by members of their listed teams, or by all workspace members when teams is empty.",
+      "enforcedBy": ["coachBriefs.access", "saveBrief", "deleteBrief", "coachHome"]
+    },
+    {
+      "id": "R4",
+      "text": "startCoach requires explicit consent and a live meeting@1 occurrence, and stores its occurrence session id.",
+      "enforcedBy": ["startCoach"]
+    },
+    {
+      "id": "R5",
+      "text": "Only the active writer lease appends caption lines and runs ticks; cards are gated and pricing requires approved or brief sources.",
+      "enforcedBy": ["claimCoachWriter", "coachHeartbeat", "addCoachLines", "coachTick"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R4",
+      "covers": ["coachSetup", "startCoach", "addCoachLines", "coachTick", "coachFeedback", "coachLive", "stopCoach", "coachReport", "coachPush", "deleteCoachSession"],
+      "expect": "allowed",
+      "given": "A live meeting@1 occurrence, a team brief, a linked deal@1 and account@1",
+      "when": "A member starts coaching, appends caption lines, runs a tick, gives feedback, stops coaching, generates a report, pushes next step and fact, and deletes the session",
+      "then": "Every step succeeds and permanent deletion purges the session"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": ["coachLive", "coachReport", "coachHome", "deleteCoachSession"],
+      "expect": "refused",
+      "given": "A coaching session owned by one member in a shared meeting",
+      "when": "Another workspace member tries to read or delete that session or list its records",
+      "then": "Access is refused and no personal records are visible"
+    },
+    {
+      "id": "S3",
+      "rule": "R3",
+      "covers": ["saveBrief", "deleteBrief", "coachHome"],
+      "expect": "allowed",
+      "given": "A brief scoped to one team",
+      "when": "A teammate reads and updates it while a member outside that team checks coachHome and deleteBrief",
+      "then": "Teammates read and edit it while non-members cannot see or delete it"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": ["setCoachOff", "startCoach", "coachTick"],
+      "expect": "refused",
+      "given": "An admin turns Coach off for the workspace",
+      "when": "A non-admin tries to change setCoachOff or any member calls startCoach or coachTick",
+      "then": "setCoachOff is refused with forbidden and startCoach/coachTick are refused with coach_off"
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "covers": ["claimCoachWriter", "coachHeartbeat", "addCoachLines", "coachTick"],
+      "expect": "refused",
+      "given": "A live coaching session whose writer lease one window holds",
+      "when": "A second window claims the lease, sends a heartbeat, appends lines or runs a tick",
+      "then": "The claim answers busy, the rest answer lost, and no line or card is written"
+    },
+    {
+      "id": "S6",
+      "rule": "R1",
+      "covers": ["saveCoachNotes", "coachHome", "coachLive", "coachSetup"],
+      "expect": "allowed",
+      "given": "A member with private notes and a coaching session of their own",
+      "when": "They read their sessions, caption lines and notes",
+      "then": "They get their own records in full"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

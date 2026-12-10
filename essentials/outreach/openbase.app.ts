@@ -1,5 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import { accountContract, dealContract, leadContract, marketContract, messageContract } from './shared/contracts'
+import { accountContract, leadContract, marketContract, messageContract } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
 import { SURFACE_TITLES } from './shared/surfaces'
 
@@ -567,7 +567,6 @@ export default defineApp({
       'message@1': messageContract,
       'account@1': accountContract,
       'lead@1': leadContract,
-      'deal@1': dealContract,
       'knowledge@1': knowledgeContract,
     },
     asks: ['market@1', 'message@1', 'account@1', 'lead@1', 'deal@1', 'knowledge@1'],
