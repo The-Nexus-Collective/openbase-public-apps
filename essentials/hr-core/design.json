@@ -620,6 +620,94 @@
         }
       }
     },
+    "jobFamilies": {
+      "label": "Job families",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "name"
+        ]
+      ],
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "search": true,
+          "label": "Job family"
+        },
+        "description": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Description"
+        }
+      }
+    },
+    "jobLevels": {
+      "label": "Job levels",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "track",
+          "name"
+        ]
+      ],
+      "fields": {
+        "track": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "search": true,
+          "label": "Career track",
+          "description": "e.g. Specialist or Management."
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "search": true,
+          "label": "Level",
+          "description": "e.g. Senior or L3."
+        },
+        "rank": {
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "max": 99,
+          "integer": true,
+          "label": "Order",
+          "description": "1 is the first level of its track."
+        },
+        "grade": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Grade",
+          "description": "The grade of this level, e.g. G7 or a pay group of the collective agreement."
+        }
+      }
+    },
     "jobTitles": {
       "label": "Job titles",
       "classification": "internal",
@@ -646,6 +734,19 @@
           "maxLength": 200,
           "search": true,
           "label": "Job title"
+        },
+        "family": {
+          "type": "ref",
+          "collection": "jobFamilies",
+          "onDelete": "restrict",
+          "label": "Job family"
+        },
+        "level": {
+          "type": "ref",
+          "collection": "jobLevels",
+          "onDelete": "restrict",
+          "label": "Level",
+          "description": "A level of a career track, which carries the grade."
         },
         "foodWork": {
           "type": "boolean",
@@ -1068,6 +1169,13 @@
           "search": true,
           "label": "Job title"
         },
+        "job": {
+          "type": "ref",
+          "collection": "jobTitles",
+          "onDelete": "nullify",
+          "label": "Job",
+          "description": "The job of the catalog the job title names, from the org entry valid today."
+        },
         "costCenter": {
           "type": "string",
           "maxLength": 40,
@@ -1301,6 +1409,13 @@
           "maxLength": 200,
           "label": "Job title"
         },
+        "job": {
+          "type": "ref",
+          "collection": "jobTitles",
+          "onDelete": "nullify",
+          "label": "Job",
+          "description": "The job of the catalog: set when the job title is one of the list."
+        },
         "costCenter": {
           "type": "string",
           "maxLength": 40,
@@ -1312,6 +1427,12 @@
           "collection": "employees",
           "onDelete": "nullify",
           "label": "Dotted-line manager"
+        },
+        "writeKey": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Written by key",
+          "description": "The key the calling app gave; a call with the same key for the same employment answers this record again."
         },
         "costShares": {
           "type": "json",
@@ -1681,6 +1802,12 @@
           "maxLength": 1000,
           "label": "Note"
         },
+        "writeKey": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Written by key",
+          "description": "The key the calling app gave; a call with the same key for the same employment answers this record again."
+        },
         "account": {
           "type": "person",
           "label": "Account of the person",
@@ -1738,6 +1865,7 @@
             "bonus",
             "commission",
             "special-payment",
+            "target-bonus",
             "other"
           ],
           "required": true,
@@ -1790,6 +1918,12 @@
           "type": "text",
           "maxLength": 1000,
           "label": "Note"
+        },
+        "writeKey": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Written by key",
+          "description": "The key the calling app gave; a call with the same key for the same employment answers this record again."
         },
         "account": {
           "type": "person",
@@ -4318,6 +4452,10 @@
       "effect": "write",
       "description": "Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre, or splits the costs across cost centres in percent, from a date on as a dated entry: today or before at once, later on that day. Left out keeps the value; null clears it. With until the change is temporary. An entry of the same date today or before is replaced, which corrects it; a second one ahead is refused. It may carry the base pay from the same date (pay right)."
     },
+    "changeJob": {
+      "effect": "write",
+      "description": "org-assignment@1 changeJob: another job of the catalog from a date, the other values as they are, as HR of the person in an action they run; refused before a later entry; the same key writes once."
+    },
     "removeAssignment": {
       "effect": "write",
       "description": "Removes an org assignment that has not taken effect yet (it starts after today); the entry before it then runs on. Entries that took effect stay; correct them with assign from the same date."
@@ -4413,6 +4551,22 @@
     "deleteJobTitle": {
       "effect": "write",
       "description": "Removes a job title from the list; people keep the title they have."
+    },
+    "saveJobFamily": {
+      "effect": "write",
+      "description": "Adds or renames a job family of the job catalog; its job titles show the new name. HR."
+    },
+    "deleteJobFamily": {
+      "effect": "write",
+      "description": "Removes a job family no job title names. HR."
+    },
+    "saveJobLevel": {
+      "effect": "write",
+      "description": "Adds or changes a level of a career track: track, name, order and grade; its job titles show the change. HR."
+    },
+    "deleteJobLevel": {
+      "effect": "write",
+      "description": "Removes a level no job title names. HR."
     },
     "retentionOverview": {
       "effect": "read",
@@ -4625,6 +4779,14 @@
     "setPay": {
       "effect": "write",
       "description": "Sets an employment’s base pay from a date on as a dated entry: a monthly salary with 12 to 15 salaries a year, a yearly salary or an hourly wage, gross, with a reason; the first entry is the hire. The same day today or before is corrected, a second one ahead refused. HR with the pay right."
+    },
+    "adjustPay": {
+      "effect": "write",
+      "description": "compensation@1 adjust: base pay from a date as setPay, as HR of the person with the pay right in an action they run, never an app as itself; refused before a later entry; the same key writes once."
+    },
+    "addPayComponent": {
+      "effect": "write",
+      "description": "pay-component@1 add: a pay component, optionally ending the one it replaces the day before, as HR of the person with the pay right in an action they run, never an app as itself; the same key writes once."
     },
     "removePay": {
       "effect": "write",
@@ -4907,11 +5069,23 @@
       },
       "org-assignment@1": {
         "collection": "orgAssignments",
-        "consumer": "HR Analytics: who was in which team, location and job on a past day, what changed in a timeframe, and figures by cost centre share"
+        "consumer": "HR Analytics: who was in which team, location and job on a past day, what changed in a timeframe, and figures by cost centre share; Compensation writes a promotion back through changeJob"
+      },
+      "job@1": {
+        "collection": "jobTitles",
+        "consumer": "Compensation (bands and categories keyed by job), Performance, Recruiting and HR Analytics: the job catalog, each job naming its family and level"
+      },
+      "job-family@1": {
+        "collection": "jobFamilies",
+        "consumer": "Compensation and HR Analytics: job families of the catalog, which job@1 names"
+      },
+      "job-level@1": {
+        "collection": "jobLevels",
+        "consumer": "Compensation and Performance: career tracks with levels in order and a grade each, which job@1 names"
       },
       "compensation@1": {
         "collection": "payEntries",
-        "consumer": "HR Analytics (pay figures and pay changes), later Payroll preparation and Compensation planning"
+        "consumer": "HR Analytics (pay figures and pay changes), Payroll data, and Compensation, which writes reviews back through adjust"
       },
       "personal-details@1": {
         "collection": "personalDetails",
@@ -4919,7 +5093,7 @@
       },
       "pay-component@1": {
         "collection": "payComponents",
-        "consumer": "Payroll data: allowances, benefits in kind, company cars, bonuses and one-time payments of a month, with the base pay of compensation@1"
+        "consumer": "Payroll data: allowances, benefits in kind, company cars, bonuses and one-time payments of a month, with the base pay of compensation@1; Compensation adds one-time payments and target bonuses through add"
       },
       "birthday@1": {
         "collection": "birthdays",
@@ -5091,23 +5265,6 @@
         "publicHolidays",
         "holidayRegions",
         "plannedHours"
-      ]
-    },
-    {
-      "id": "R17",
-      "text": "Entries that took effect stay; they are corrected by a new entry from the same date. Only planned entries, starting after today, can be removed.",
-      "enforcedBy": [
-        "removeAssignment",
-        "removeWorkingTime"
-      ]
-    },
-    {
-      "id": "R18",
-      "text": "Working-time templates prefill working time; changing or deleting a template leaves working time already set as it is.",
-      "enforcedBy": [
-        "saveTemplate",
-        "deleteTemplate",
-        "setWorkingTime"
       ]
     },
     {
@@ -5391,12 +5548,14 @@
     },
     {
       "id": "R48",
-      "text": "At most one working-time template is the default for every legal entity, and one per legal entity among its own templates; a hire without a template gets its legal entity’s default, else the one for every legal entity, and HR picks among the templates of that legal entity and those for all. The org chart names a relationship other than employee, such as managing director.",
+      "text": "Working-time templates prefill working time; changing or deleting a template leaves working time already set as it is. At most one template is the default for every legal entity, and one per legal entity among its own templates; a hire without a template gets its legal entity’s default, else the one for every legal entity, and HR picks among the templates of that legal entity and those for all. The org chart names a relationship other than employee, such as managing director.",
       "enforcedBy": [
         "saveTemplate",
         "hire",
         "directory.relationship",
-        "workingTimeTemplates.legalEntity"
+        "workingTimeTemplates.legalEntity",
+        "deleteTemplate",
+        "setWorkingTime"
       ]
     },
     {
@@ -5615,12 +5774,14 @@
     },
     {
       "id": "R74",
-      "text": "A dated org or working-time entry on a day that already has one corrects it when the day is today or before; a second one on a day ahead is refused, and HR cancels the planned one first (Q30).",
+      "text": "A dated org or working-time entry on a day that already has one corrects it when the day is today or before; a second one on a day ahead is refused, and HR cancels the planned one first (Q30). Entries that took effect stay and are corrected that way; only planned entries, starting after today, can be removed.",
       "enforcedBy": [
         "assign",
         "bulkAssign",
         "setWorkingTime",
-        "bulkWorkingTime"
+        "bulkWorkingTime",
+        "removeAssignment",
+        "removeWorkingTime"
       ]
     },
     {
@@ -5785,7 +5946,7 @@
     },
     {
       "id": "R90",
-      "text": "Pay components are paid monthly, quarterly, half-yearly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. A quarterly, half-yearly or yearly one is paid in the month of its first day and every three, six or twelve months after. The recurring ones running today are added up for a year (12, 4, 2 or 1 payments) when they share one currency. Other apps read them as pay-component@1. A component may be a percent of a month of base pay instead of an amount (a holiday allowance of 50 %): a monthly salary, a yearly one divided by 12, an hourly wage times weekly hours times 52 divided by 12, on the day it is due; HR Core keeps its amount current as base pay changes, and refuses it without base pay on that day. HR imports components from a list, one row each, through the same checks; a row with the kind, name and day of an existing one changes it.",
+      "text": "Pay components are paid monthly, quarterly, half-yearly or yearly from a day until an end, or once on the day paid, within the employment. A quarterly, half-yearly or yearly one is paid in the month of its first day and every three, six or twelve months after. The recurring ones running today are added up for a year (12, 4, 2 or 1 payments) when they share one currency. Other apps read them as pay-component@1. A component may be a percent of a month of base pay instead of an amount (a holiday allowance of 50 %): a monthly salary, a yearly one divided by 12, an hourly wage times weekly hours times 52 divided by 12, on the day it is due; HR Core keeps its amount current as base pay changes, and refuses it without base pay on that day. HR imports them from a list through the same checks; a row with the kind, name and day of an existing one changes it. A target bonus is an agreed term with a frequency, never once; it is not added up as money paid and Payroll data skips it (C10).",
       "enforcedBy": [
         "savePayComponent",
         "removePayComponent",
@@ -5957,6 +6118,33 @@
         "legalEntities.monitoring",
         "legalEntities.postings",
         "polishRetentionFor"
+      ]
+    },
+    {
+      "id": "R107",
+      "text": "HR keeps a job catalog: job families, career tracks with their levels in order and a grade per level (Compensation C2, 2026-12-10). A job title of the list may name its family and level and is a job of the catalog; everyone in the workspace reads it, other apps as job@1, which names job-family@1 and job-level@1. An org entry whose title is one of the list names that job, so other apps read the job a person holds on a day (org-assignment@1, employment@1); free text names none until HR adds that title to the list, which links the entries carrying it without a change of terms. A family or level still named by a job title is not deleted. Bands, the job evaluation and pay categories are Compensation's, keyed by job.",
+      "enforcedBy": [
+        "saveJobFamily",
+        "deleteJobFamily",
+        "saveJobLevel",
+        "deleteJobLevel",
+        "saveJobTitle",
+        "assign",
+        "orgData",
+        "orgAssignments.job",
+        "jobTitles.level"
+      ]
+    },
+    {
+      "id": "R108",
+      "text": "Other apps write pay and jobs only through compensation@1 adjust, pay-component@1 add and org-assignment@1 changeJob (ADR 0007 §7, Compensation C5), always as HR of the person in an action they run, with the pay right for pay; an app acting as itself writes nothing. Each call carries a key: the same key for the same employment answers what it wrote and writes nothing more. A write dated before a later planned entry is refused; a new component may end the recurring one it replaces the day before. The approval, where one is needed, is the calling app's.",
+      "enforcedBy": [
+        "adjustPay",
+        "addPayComponent",
+        "changeJob",
+        "payEntries.writeKey",
+        "payComponents.writeKey",
+        "orgAssignments.writeKey"
       ]
     }
   ],
@@ -6146,7 +6334,7 @@
     },
     {
       "id": "S15",
-      "rule": "R18",
+      "rule": "R48",
       "given": "a template Full time 40 h with 30 leave days",
       "when": "HR hires Carl with it, shortens Fridays in the template and deletes it later",
       "then": "Carl's first working time has 40 hours and 30 days and stays so; a new entry from the changed template has 36 hours",
@@ -6159,7 +6347,7 @@
     },
     {
       "id": "S290",
-      "rule": "R18",
+      "rule": "R48",
       "given": "A default template for every legal entity and one of a Polish legal entity",
       "when": "HR hires into the Polish and into a German legal entity without naming a template",
       "then": "The Polish hire gets the Polish default, the German one the default for every legal entity, and the dialog proposes the same",
@@ -6180,7 +6368,7 @@
     },
     {
       "id": "S16",
-      "rule": "R17",
+      "rule": "R74",
       "given": "Sophie has a working time and one planned from next month",
       "when": "HR cancels the planned one",
       "then": "only the running working time is left, open-ended again",
@@ -6190,7 +6378,7 @@
     },
     {
       "id": "S17",
-      "rule": "R17",
+      "rule": "R74",
       "expect": "refused",
       "given": "an org entry and a working time that took effect",
       "when": "HR tries to remove them",
@@ -9002,6 +9190,97 @@
       "given": "HR reads OpenBase.one in German, the list holds Zoë Łukasiewicz with a start on 2 January 2026 and a shoe size of 42.5 in a field the workspace added, and someone whose name starts with \"=HYPERLINK\"",
       "when": "HR exports the people list, and the yearly disability list in Polish, and again in English",
       "then": "the file opens in a spreadsheet as a table: German and Polish split on semicolons with 02.01.2026 and 42,5, English on commas with 01/02/2026 and 42.5; headers in the reader’s language, umlauts and Polish letters intact (UTF-8 with a byte order mark), and the name stays text, never a formula"
+    },
+    {
+      "id": "S296",
+      "rule": "R107",
+      "covers": [
+        "saveJobFamily",
+        "saveJobLevel",
+        "saveJobTitle",
+        "orgData"
+      ],
+      "given": "HR builds the catalog: the family Engineering, the track Specialist with Junior (order 1, grade G5) and Senior (order 3, grade G7), and a job title at each level",
+      "when": "a member opens the organisation data, and someone who is not HR adds a family",
+      "then": "the job titles name their family and level, and job@1, job-family@1 and job-level@1 share them with order and grade; the member reads the catalog; adding is refused, as is a second family or level of the same name"
+    },
+    {
+      "id": "S297",
+      "rule": "R107",
+      "covers": [
+        "assign",
+        "hire"
+      ],
+      "given": "a job title Software Engineer of the list and a free title",
+      "when": "HR hires Jana as Software Engineer, promotes her to Senior Software Engineer from ten days ago, then changes her team alone, then gives her a free title; Tim was hired with a typed title HR then adds to the list",
+      "then": "each entry with a title of the list names its job and the employment shows it once in effect; the team change keeps the job; the free title names none; Tim's employment and org entry name the new job, with no statement of changed terms"
+    },
+    {
+      "id": "S298",
+      "rule": "R107",
+      "covers": [
+        "saveJobFamily",
+        "saveJobLevel",
+        "deleteJobFamily",
+        "deleteJobLevel",
+        "deleteJobTitle"
+      ],
+      "given": "a family and two levels named by job titles",
+      "when": "HR renames the family and the level, then tries to delete them",
+      "then": "the job titles keep naming them, so readers see the new names and grade; a family or level still named is not deleted; once no title names it, it is"
+    },
+    {
+      "id": "S299",
+      "rule": "R108",
+      "covers": [
+        "adjustPay"
+      ],
+      "given": "Rafa earns 4,000 EUR a month",
+      "when": "HR with the pay right writes back a raise to 4,200 EUR with a key, sends it again, Compensation calls as itself, and HR without the pay right tries",
+      "then": "one entry of 4,200 EUR with reason raise; the second call answers the same entry as repeated; the app and HR without the pay right are refused"
+    },
+    {
+      "id": "S300",
+      "rule": "R108",
+      "covers": [
+        "adjustPay"
+      ],
+      "given": "a raise is planned for next month",
+      "when": "a write-back dated tomorrow comes in",
+      "then": "it is refused: HR changes or cancels the planned one first"
+    },
+    {
+      "id": "S301",
+      "rule": "R108",
+      "covers": [
+        "addPayComponent",
+        "savePayComponent"
+      ],
+      "given": "Tara has a yearly target bonus of 6,000 EUR since last year",
+      "when": "Compensation's write-back adds 7,000 EUR from tomorrow replacing it, twice with the same key; HR then adds a target bonus paid once",
+      "then": "last year's ends today, one new component exists; a target bonus paid once is refused; an app as itself is refused"
+    },
+    {
+      "id": "S302",
+      "rule": "R108",
+      "covers": [
+        "changeJob",
+        "assign"
+      ],
+      "given": "Paul is a Software Engineer in team Kern",
+      "when": "HR's write-back promotes him to Senior Software Engineer from yesterday, sends it again, Compensation calls as itself, and a later org change is planned before another promotion is written for a day before it",
+      "then": "the entry from yesterday names the new job and title and keeps team Kern; the repeat writes nothing; the app and the write before the planned change are refused"
+    },
+    {
+      "id": "S303",
+      "rule": "R90",
+      "covers": [
+        "personPay",
+        "savePayComponent"
+      ],
+      "given": "Ida has a monthly allowance of 100 EUR and a yearly target bonus of 6,000 EUR",
+      "when": "her pay is shown",
+      "then": "both components are listed; what recurring components add up to a year is 1,200 EUR, without the target bonus"
     }
   ],
   "answers": {},

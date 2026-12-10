@@ -57,9 +57,12 @@ export function basePayOf(i: ContractItem): BasePay | null {
   return { validFrom, validTo: text(i.validTo), amount, interval, paymentsPerYear: num(i.paymentsPerYear) }
 }
 
+/** A target bonus is an agreed term, not a payment (HR Core's `target-bonus`, Compensation C10): what is paid out comes as a `bonus`. */
+const UNPAID_KINDS = new Set(['target-bonus'])
+
 export function componentOf(i: ContractItem): Component | null {
   const amount = moneyOf(i.amount)
-  if (!amount) return null
+  if (!amount || UNPAID_KINDS.has(text(i.kind) ?? '')) return null
   return { kind: text(i.kind) ?? 'other', name: text(i.name) ?? '', amount, recurrence: text(i.recurrence) ?? 'monthly', validFrom: text(i.validFrom), validTo: text(i.validTo) }
 }
 

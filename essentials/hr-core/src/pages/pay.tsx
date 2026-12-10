@@ -289,7 +289,7 @@ function BasePayDialog({ open, today, employment, onClose }: { open: boolean; to
 }
 
 const ONCE_KINDS: readonly ComponentKind[] = ['bonus', 'commission', 'special-payment', 'other']
-const RECURRING_KINDS: readonly ComponentKind[] = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'other']
+const RECURRING_KINDS: readonly ComponentKind[] = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'target-bonus', 'other']
 
 /** A percent as typed, with a comma or a point, or null when it is not one HR Core takes. */
 function typedPercent(text: string): number | null {

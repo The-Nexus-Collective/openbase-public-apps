@@ -141,10 +141,10 @@ describe('Settings', () => {
     renderToString(createElement(SettingsPage, { params: {} }))
     expect(of('Heading').some((h) => h.level === 3)).toBe(true)
     const steps = shell.drawn.filter((d) => d.name === 'Text' && d.props.weight === 'medium').map((d) => String((d.props as { children?: unknown }).children)).filter((x) => /^\d+\. /.test(x))
-    expect(steps).toEqual(['1. Legal entities', '2. Locations', '3. Teams', '4. Job titles', '5. Working-time templates', '6. Company days', '7. HR teams', '8. Own fields', '9. Add or import people', '10. App access'])
-    expect(of('Badge').map((b) => String((b as { children?: unknown }).children))).toEqual(Array(10).fill('To do'))
+    expect(steps).toEqual(['1. Legal entities', '2. Locations', '3. Teams', '4. Job titles', '5. Job families and levels', '6. Working-time templates', '7. Company days', '8. HR teams', '9. Own fields', '10. Add or import people', '11. App access'])
+    expect(of('Badge').map((b) => String((b as { children?: unknown }).children))).toEqual(Array(11).fill('To do'))
     // Every step HR Core holds opens its place; own fields are the shell's, which an app cannot open.
-    expect(of('Button').filter((b) => String((b as { children?: unknown }).children) === 'Open')).toHaveLength(9)
+    expect(of('Button').filter((b) => String((b as { children?: unknown }).children) === 'Open')).toHaveLength(10)
     shell.drawn = []
     shell.setupDone = true
     renderToString(createElement(SettingsPage, { params: {} }))

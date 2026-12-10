@@ -8,6 +8,7 @@ export type Area =
   | 'teams'
   | 'hrTeams'
   | 'jobTitles'
+  | 'jobCatalog'
   | 'costCenters'
   | 'templates'
   | 'companyDays'

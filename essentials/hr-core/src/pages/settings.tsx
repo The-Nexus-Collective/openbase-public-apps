@@ -6,7 +6,7 @@ import { cleanCheckups } from '../../shared/legal-facts'
 import { MAX_WEEKS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, rotationOf, weekFigures, weeksOf, type WeekHours } from '../../shared/hr'
 import { attempt, formatDate, formatDayMonth, formatHours, teamPaths, useHr, useHrSide, type Rec } from '../hr'
 import { pluralKey, useT, type Key } from '../i18n'
-import { Help, needOf, type Area } from '../help'
+import { Help, needOf, skipOf, type Area } from '../help'
 import { picked, shown } from '../select'
 import { SetupChecklist } from '../components/setup-checklist'
 import { AppAccess } from '../components/reader-apps'
@@ -23,14 +23,14 @@ const CHECKUP_MODES = ['open', 'none', 'these'] as const
 type CheckupMode = (typeof CHECKUP_MODES)[number]
 
 /** The parts of the settings, in the order the page shows them; each also opens on its own page from the setup checklist. */
-export const SETTINGS_PARTS = ['hr-teams', 'access-end', 'job-titles', 'cost-centres', 'templates', 'company-days', 'reminders', 'retention', 'gender-figures', 'workspace-teams', 'workspace-groups', 'app-access'] as const
+export const SETTINGS_PARTS = ['hr-teams', 'access-end', 'job-titles', 'job-catalog', 'cost-centres', 'templates', 'company-days', 'reminders', 'retention', 'gender-figures', 'workspace-teams', 'workspace-groups', 'app-access'] as const
 export type SettingsPart = (typeof SETTINGS_PARTS)[number]
 const isPart = (v: string | undefined): v is SettingsPart => (SETTINGS_PARTS as readonly string[]).includes(v ?? '')
 
 /** The groups the parts are shown in: who may do what, lists and days, records, and the connections last (Till, 2026-12-09). */
 const GROUPS: { title: Key; parts: SettingsPart[]; hrOnly?: true }[] = [
   { title: 'whoMayDoWhat', parts: ['hr-teams', 'access-end'] },
-  { title: 'groupHrLists', parts: ['job-titles', 'cost-centres', 'templates', 'company-days'] },
+  { title: 'groupHrLists', parts: ['job-titles', 'job-catalog', 'cost-centres', 'templates', 'company-days'] },
   { title: 'groupRecords', parts: ['reminders', 'retention', 'gender-figures'], hrOnly: true },
   { title: 'groupConnections', parts: ['workspace-teams', 'workspace-groups', 'app-access'], hrOnly: true },
 ]
@@ -51,9 +51,18 @@ export function SettingsPage({ params }: { params: Record<string, string> }) {
   const removeDay = useAction(app, 'deleteCompanyDay')
   const removeTemplate = useAction(app, 'deleteTemplate')
   const costCenters = useCollection(app, 'costCenters', { orderBy: { field: 'code' }, limit: 500 })
-  const jobTitles = useCollection(app, 'jobTitles', { orderBy: { field: 'name' }, limit: 500 })
+  const jobTitles = useCollection(app, 'jobTitles', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
   const removeCostCenter = useAction(app, 'deleteCostCenter')
   const removeJobTitle = useAction(app, 'deleteJobTitle')
+  const jobFamilies = useCollection(app, 'jobFamilies', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
+  const jobLevels = useCollection(app, 'jobLevels', { orderBy: { field: 'track' }, limit: 500 })
+  const removeJobFamily = useAction(app, 'deleteJobFamily')
+  const removeJobLevel = useAction(app, 'deleteJobLevel')
+  const [jobFamily, setJobFamily] = useState<Rec<'jobFamilies'> | 'new' | null>(null)
+  const [jobLevel, setJobLevel] = useState<Rec<'jobLevels'> | 'new' | null>(null)
+  const levels = [...jobLevels.items].sort((a, b) => a.track.localeCompare(b.track, locale) || a.rank - b.rank)
+  const familyName = new Map(jobFamilies.items.map((f) => [f.id, f.name]))
+  const levelText = new Map(levels.map((l) => [l.id, levelLabel(l.track, l.name, l.grade)]))
   const hrTeams = useCollection(app, 'hrTeams', { orderBy: { field: 'name' }, limit: 200 })
   const removeHrTeam = useAction(app, 'deleteHrTeam')
   const [hrTeam, setHrTeam] = useState<Rec<'hrTeams'> | 'new' | null>(null)
@@ -133,12 +142,16 @@ export function SettingsPage({ params }: { params: Record<string, string> }) {
           <Table
             columns={[
               { key: 'name', label: t('jobTitle') },
+              { key: 'family', label: t('jobFamily') },
+              { key: 'level', label: t('jobLevel') },
               { key: 'food', label: t('foodWork') },
               { key: 'checkups', label: t('checkups') },
             ]}
             rows={jobTitles.items.map((j) => ({
               id: j.id,
               name: j.name,
+              family: (j.family && familyName.get(j.family)) ?? '',
+              level: j.level ? levelText.get(j.level) ?? '' : '',
               food: t(`fact_${factOf(j.foodWork)}`),
               checkups: j.checkups == null ? t('checkups_open') : j.checkups.length ? t(pluralKey(lang, 'checkupsCount', j.checkups.length), { n: j.checkups.length }) : t('checkups_none'),
             }))}
@@ -150,6 +163,46 @@ export function SettingsPage({ params }: { params: Record<string, string> }) {
           <EmptyState icon="briefcase" title={t('noJobTitles')} description={t(needOf('jobTitles'))} />
         )}
       </Section>
+    ),
+    'job-catalog': (
+      <Stack gap="lg">
+        <Section title={t('jobFamilies')} description={t('jobFamiliesHint')} actions={actions('jobCatalog', t('newJobFamily'), () => setJobFamily('new'))}>
+          {jobFamilies.items.length ? (
+            <Table
+              columns={[
+                { key: 'name', label: t('jobFamily') },
+                { key: 'description', label: t('description') },
+                { key: 'jobs', label: t('jobTitles'), type: 'number' },
+              ]}
+              rows={jobFamilies.items.map((f) => ({ id: f.id, name: f.name, description: f.description ?? '', jobs: jobTitles.items.filter((j) => j.family === f.id).length }))}
+              onRowPress={editing(jobFamilies.items, setJobFamily)}
+              rowMenu={hr ? del : undefined}
+              onRowAction={({ rowId }) => void attempt(() => removeJobFamily.run({ family: rowId }))}
+            />
+          ) : (
+            <EmptyState icon="folder" title={t('noJobFamilies')} description={t(needOf('jobCatalog'))} />
+          )}
+        </Section>
+        <Section title={t('jobLevels')} description={t('jobLevelsHint')} actions={actions('jobCatalog', t('newJobLevel'), () => setJobLevel('new'))}>
+          {levels.length ? (
+            <Table
+              columns={[
+                { key: 'track', label: t('careerTrack') },
+                { key: 'rank', label: t('levelOrder'), type: 'number', width: 'sm' },
+                { key: 'name', label: t('jobLevel') },
+                { key: 'grade', label: t('grade') },
+                { key: 'jobs', label: t('jobTitles'), type: 'number' },
+              ]}
+              rows={levels.map((l) => ({ id: l.id, track: l.track, rank: l.rank, name: l.name, grade: l.grade ?? '', jobs: jobTitles.items.filter((j) => j.level === l.id).length }))}
+              onRowPress={editing(levels, setJobLevel)}
+              rowMenu={hr ? del : undefined}
+              onRowAction={({ rowId }) => void attempt(() => removeJobLevel.run({ level: rowId }))}
+            />
+          ) : (
+            <EmptyState icon="layers" title={t('noJobLevels')} description={t(skipOf('jobCatalog'))} />
+          )}
+        </Section>
+      </Stack>
     ),
     'cost-centres': (
       <Section title={t('costCenters')} description={t('costCentersHint')} actions={actions('costCenters', t('newCostCenter'), () => setCostCenter('new'))}>
@@ -273,7 +326,9 @@ export function SettingsPage({ params }: { params: Record<string, string> }) {
       <DayDialog day={day} locations={locations.items} onClose={() => setDay(null)} />
       <TemplateDialog template={template} onClose={() => setTemplate(null)} />
       <CostCenterDialog costCenter={costCenter} entities={entities.items} onClose={() => setCostCenter(null)} />
-      <JobTitleDialog jobTitle={jobTitle} onClose={() => setJobTitle(null)} />
+      <JobTitleDialog jobTitle={jobTitle} families={jobFamilies.items} levels={levels} onClose={() => setJobTitle(null)} />
+      <JobFamilyDialog family={jobFamily} onClose={() => setJobFamily(null)} />
+      <JobLevelDialog level={jobLevel} tracks={[...new Set(levels.map((l) => l.track))]} onClose={() => setJobLevel(null)} />
     </Page>
   )
 }
@@ -607,16 +662,78 @@ function CostCenterDialog({ costCenter, entities, onClose }: { costCenter: Rec<'
   )
 }
 
-function JobTitleDialog({ jobTitle, onClose }: { jobTitle: Rec<'jobTitles'> | 'new' | null; onClose: () => void }) {
+/** A level as one line: track, level and grade, e.g. Specialist · Senior · G7. */
+function levelLabel(track: string | null | undefined, name: string | null | undefined, grade: string | null | undefined): string {
+  return [track, name, grade].filter(Boolean).join(' · ')
+}
+
+function JobFamilyDialog({ family, onClose }: { family: Rec<'jobFamilies'> | 'new' | null; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveJobFamily')
+  const existing = family && family !== 'new' ? family : null
+  const [form, setForm] = useState({ name: '', description: '' })
+  useEffect(() => {
+    setForm({ name: existing?.name ?? '', description: existing?.description ?? '' })
+    // Filled when another family is opened, not on every live update of the open one.
+  }, [family === null ? null : (existing?.id ?? 'new')])
+  async function submit() {
+    if (await attempt(() => save.run({ ...(existing ? { family: existing.id } : {}), name: form.name.trim(), description: form.description.trim() || null }))) onClose()
+  }
+  return (
+    <Dialog open={family !== null} size="sm" title={existing ? existing.name : t('newJobFamily')} onClose={onClose} actions={<DialogActions onClose={onClose} ready={Boolean(form.name.trim())} loading={save.loading} />}>
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <TextField label={t('jobFamily')} value={form.name} placeholder={t('jobFamilyExample')} onChange={(v) => setForm((f) => ({ ...f, name: v }))} required autoFocus />
+          <TextField label={t('description')} multiline value={form.description} onChange={(v) => setForm((f) => ({ ...f, description: v }))} />
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+
+function JobLevelDialog({ level, tracks, onClose }: { level: Rec<'jobLevels'> | 'new' | null; tracks: readonly string[]; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveJobLevel')
+  const existing = level && level !== 'new' ? level : null
+  const [form, setForm] = useState({ track: '', name: '', rank: '1', grade: '' })
+  useEffect(() => {
+    setForm({ track: existing?.track ?? tracks[0] ?? '', name: existing?.name ?? '', rank: String(existing?.rank ?? 1), grade: existing?.grade ?? '' })
+    // Filled when another level is opened, not on every live update of the open one.
+  }, [level === null ? null : (existing?.id ?? 'new')])
+  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
+  const rank = Number(form.rank)
+  const ready = Boolean(form.track.trim() && form.name.trim() && Number.isInteger(rank) && rank >= 1 && rank <= 99)
+  async function submit() {
+    if (await attempt(() => save.run({ ...(existing ? { level: existing.id } : {}), track: form.track.trim(), name: form.name.trim(), rank, grade: form.grade.trim() || null }))) onClose()
+  }
+  return (
+    <Dialog open={level !== null} size="sm" title={existing ? levelLabel(existing.track, existing.name, null) : t('newJobLevel')} onClose={onClose} actions={<DialogActions onClose={onClose} ready={ready} loading={save.loading} />}>
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <TextField label={t('careerTrack')} description={tracks.length ? t('careerTrackKnown', { tracks: tracks.join(', ') }) : t('careerTrackHint')} value={form.track} onChange={set('track')} required autoFocus />
+          <TextField label={t('jobLevel')} placeholder={t('jobLevelExample')} value={form.name} onChange={set('name')} required />
+          <TextField label={t('levelOrder')} description={t('levelOrderHint')} type="number" min="1" max="99" step="1" value={form.rank} onChange={set('rank')} required />
+          <TextField label={t('grade')} description={t('gradeHint')} value={form.grade} onChange={set('grade')} />
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+
+function JobTitleDialog({ jobTitle, families, levels, onClose }: { jobTitle: Rec<'jobTitles'> | 'new' | null; families: readonly Rec<'jobFamilies'>[]; levels: readonly Rec<'jobLevels'>[]; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveJobTitle')
   const existing = jobTitle && jobTitle !== 'new' ? jobTitle : null
+  const [family, setFamily] = useState('')
+  const [level, setLevel] = useState('')
   const [name, setName] = useState('')
   const [food, setFood] = useState<OpenFact>('open')
   const [mode, setMode] = useState<CheckupMode>('open')
   const [checkups, setCheckups] = useState('')
   useEffect(() => {
     setName(existing?.name ?? '')
+    setFamily(existing?.family ?? '')
+    setLevel(existing?.level ?? '')
     setFood(factOf(existing?.foodWork))
     setMode(existing?.checkups == null ? 'open' : existing.checkups.length ? 'these' : 'none')
     setCheckups((existing?.checkups ?? []).join('\n'))
@@ -624,13 +741,16 @@ function JobTitleDialog({ jobTitle, onClose }: { jobTitle: Rec<'jobTitles'> | 'n
   }, [jobTitle === null ? null : (existing?.id ?? 'new')])
   async function submit() {
     const list = mode === 'open' ? null : mode === 'none' ? [] : cleanCheckups(checkups.split(/\r?\n/))
-    if (await attempt(() => save.run({ ...(existing ? { jobTitle: existing.id } : {}), name: name.trim(), foodWork: boolOf(food), checkups: list }))) onClose()
+    if (await attempt(() => save.run({ ...(existing ? { jobTitle: existing.id } : {}), name: name.trim(), family: family || null, level: level || null, foodWork: boolOf(food), checkups: list }))) onClose()
   }
   return (
     <Dialog open={jobTitle !== null} size="sm" title={existing ? existing.name : t('newJobTitle')} onClose={onClose} actions={<DialogActions onClose={onClose} ready={Boolean(name.trim())} loading={save.loading} />}>
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
           <TextField label={t('jobTitle')} value={name} onChange={setName} required autoFocus />
+          {families.length ? <Select label={t('jobFamily')} value={shown(family)} options={[{ value: shown(''), label: t('none') }, ...families.map((f) => ({ value: f.id, label: f.name }))]} onChange={(v) => setFamily(picked(v))} /> : null}
+          {levels.length ? <Text tone="muted">{t('jobTitleLevelHint')}</Text> : null}
+          {levels.length ? <Select label={t('jobLevel')} value={shown(level)} options={[{ value: shown(''), label: t('none') }, ...levels.map((l) => ({ value: l.id, label: levelLabel(l.track, l.name, l.grade) }))]} onChange={(v) => setLevel(picked(v))} /> : null}
           <Text tone="muted">{t('foodWorkHint')}</Text>
           <Select label={t('foodWork')} value={food} options={OPEN_FACTS.map((v) => ({ value: v, label: t(`fact_${v}`) }))} onChange={(v) => setFood(v as OpenFact)} />
           <Text tone="muted">{t('checkupsHint')}</Text>

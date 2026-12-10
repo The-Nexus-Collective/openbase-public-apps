@@ -10,8 +10,8 @@ import { fingerprintOf, followedFingerprint } from '../shared/synced'
 import { defaultLegalEntity, type Ctx } from './model'
 import { daysOf, personDaysOf, refreshZones, zoneTurnedDay } from './zones'
 import { hrImport } from './import'
-import { readerApps, saveReaderApps, savePayApps, saveHealthApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
-import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
+import { readerApps, saveReaderApps, savePayApps, saveHealthApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteJobFamily, deleteJobLevel, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveJobFamily, saveJobLevel, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
+import { assign, bulkAssign, changeJob, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, followAccount, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
 import { deletePerson, dropErased, followRetention, reducePerson, retentionOverview, saveRetentionSettings } from './retention'
 import { finishSetup } from './setup'
@@ -24,7 +24,7 @@ import { addMailAddress, createAccountWithoutMail, issueActivationCode, signOutP
 import { acknowledgeDocument, addDocument, fileFromApp, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
 import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceGroups, workspaceGroupKeeping } from './workspace-groups'
-import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay, refreshPercentPay } from './pay'
+import { addPayComponent, adjustPay, dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay, refreshPercentPay } from './pay'
 import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, proposalHistory, withdrawProposal } from './proposal-flow'
 import { essentialTerms } from './statement'
 import { refreshGenderFigures, saveFigureSettings } from './gender'
@@ -275,6 +275,7 @@ export default createWorker(app, {
     endEmployment,
     takeBackExit,
     assign,
+    changeJob,
     bulkAssign,
     removeAssignment,
     savePersonalDetails,
@@ -283,6 +284,8 @@ export default createWorker(app, {
     personOverview,
     setWorkingTime,
     setPay,
+    adjustPay,
+    addPayComponent,
     removePay,
     savePayComponent,
     removePayComponent,
@@ -330,6 +333,10 @@ export default createWorker(app, {
     deleteCostCenter,
     saveJobTitle,
     deleteJobTitle,
+    saveJobFamily,
+    deleteJobFamily,
+    saveJobLevel,
+    deleteJobLevel,
     retentionOverview,
     saveRetentionSettings,
     finishSetup,

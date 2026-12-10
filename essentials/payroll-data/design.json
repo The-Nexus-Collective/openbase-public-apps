@@ -3298,6 +3298,17 @@
       "given": "a month of a legal entity with Emil Employee, and a report line for someone whose name starts with \"=\"",
       "when": "HR makes the readable file and the report in English and in German, and the documented area files",
       "then": "the readable file and the report split on what the reader’s spreadsheet expects (commas in English, semicolons in German); the documented files keep their semicolons and numbers for every reader; a name that starts like a formula stays text in all of them"
+    },
+    {
+      "id": "S89",
+      "rule": "R14",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "HR Core holds a yearly target bonus of 6,000 EUR and a one-time bonus for an employment",
+      "when": "Payroll data reads the month's pay components",
+      "then": "the one-time bonus is counted, the target bonus is not: it is an agreed term, what is paid out comes as a bonus"
     }
   ],
   "answers": {},

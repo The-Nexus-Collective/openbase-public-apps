@@ -1,4 +1,4 @@
-import type { ContractDefinition } from '@openbase/app-sdk'
+import type { ContractDefinition, ContractValueSchema } from '@openbase/app-sdk'
 import { SYSTEM_CATEGORIES } from './shared/documents'
 import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_MODES, PROBATION_OUTCOMES } from './shared/exits'
 import { COMPONENT_KINDS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
@@ -17,6 +17,12 @@ import { PL_DISABILITY_CLASSES } from './shared/disability'
 
 const date = { type: 'string', format: 'date' } as const
 const text = (maxLength: number) => ({ type: 'string', maxLength }) as const
+/** Gross money as the holder keeps it: a decimal with at most two places as text, and the ISO currency, e.g. { "amount": "4250.00", "currency": "EUR" }. */
+const money: ContractValueSchema = {
+  type: 'object',
+  properties: { amount: { type: 'string', minLength: 1, maxLength: 16 }, currency: { type: 'string', minLength: 3, maxLength: 3 } },
+  required: ['amount', 'currency'],
+}
 
 // Added within @1 (OPEN-267 #32): optional for holders, for every contract whose fields take a fixed list of values.
 const names: ContractDefinition['actions'][string] = {
@@ -176,6 +182,8 @@ export const employmentContract: ContractDefinition = {
     manager: { type: 'ref', ref: 'employee@1' },
     location: { type: 'ref', ref: 'location@1' },
     jobTitle: { type: 'string' },
+    // Added within @1 (Compensation C2, 2026-12-10): the job of the catalog the job title names, from the org entry valid today.
+    job: { type: 'ref', ref: 'job@1' },
     costCenter: { type: 'string' },
     dottedLineManager: { type: 'ref', ref: 'employee@1' },
     workMode: { type: 'enum', values: [...WORK_MODES] },
@@ -575,11 +583,28 @@ export const orgAssignmentContract: ContractDefinition = {
     location: { type: 'ref', ref: 'location@1' },
     workMode: { type: 'enum', values: [...WORK_MODES] },
     jobTitle: { type: 'string' },
+    // Added within @1 (Compensation C2, 2026-12-10): the job of the catalog, set when the job title is one of HR Core's list.
+    job: { type: 'ref', ref: 'job@1' },
     costCenter: { type: 'string' },
     dottedLineManager: { type: 'ref', ref: 'employee@1' },
     costShares: { type: 'list' },
   },
-  actions: { names },
+  actions: {
+    names,
+    // Added within @1 (Compensation C5, 2026-12-10): optional for holders; a person runs it, never an app as itself.
+    changeJob: {
+      description:
+        'Gives an employment another job of the catalog from `validFrom`, e.g. a promotion agreed in a compensation review: a dated org entry with the job’s title, the other values as they are that day. Only HR of the person, in an action they run; never an app acting as itself. Refused when an org entry later than `validFrom` exists (change that one first). `key` makes the call write once: the same key for the same employment answers the entry it wrote, with `repeated: true`. The approval, where one is needed, is the calling app’s.',
+      input: {
+        type: 'object',
+        properties: { employment: { type: 'string', ref: 'employment@1' }, validFrom: date, job: { type: 'string', ref: 'job@1' }, key: { type: 'string', minLength: 1, maxLength: 200 } },
+        required: ['employment', 'validFrom', 'job', 'key'],
+      },
+      output: { type: 'object', properties: { id: { type: 'string', ref: 'org-assignment@1' }, repeated: { type: 'boolean' } }, required: ['id', 'repeated'] },
+      target: 'employment',
+      optional: true,
+    },
+  },
 }
 
 /**
@@ -602,7 +627,31 @@ export const compensationContract: ContractDefinition = {
     paymentsPerYear: { type: 'number' },
     reason: { type: 'enum', values: [...PAY_REASONS] },
   },
-  actions: { names },
+  actions: {
+    names,
+    // Added within @1 (ADR 0007 §7, Compensation C5, 2026-12-10): optional for holders; a person runs it, never an app as itself.
+    adjust: {
+      description:
+        'Sets an employment’s base pay from `validFrom` as a dated entry, e.g. a raise agreed in a compensation review or the pay at hire: gross per `interval` (month, year, hour), with the salaries a year for a monthly salary (12 to 15), a `reason` and a `note`. Only HR of the person with HR Core’s pay right, in an action they run; never an app acting as itself. An entry from the same day today or before is corrected; refused when an entry later than `validFrom` exists (change that one first). `key` makes the call write once: the same key for the same employment answers the entry it wrote, with `repeated: true`.',
+      input: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          validFrom: date,
+          amount: money,
+          interval: { type: 'string', enum: [...PAY_INTERVALS] },
+          paymentsPerYear: { type: 'number', minimum: 12, maximum: 15, integer: true },
+          reason: { type: 'string', enum: [...PAY_REASONS] },
+          note: text(1000),
+          key: { type: 'string', minLength: 1, maxLength: 200 },
+        },
+        required: ['employment', 'validFrom', 'amount', 'interval', 'key'],
+      },
+      output: { type: 'object', properties: { id: { type: 'string', ref: 'compensation@1' }, repeated: { type: 'boolean' } }, required: ['id', 'repeated'] },
+      target: 'employment',
+      optional: true,
+    },
+  },
 }
 
 /**
@@ -631,7 +680,69 @@ export const payComponentContract: ContractDefinition = {
     validFrom: { type: 'date', required: true },
     validTo: { type: 'date' },
   },
-  actions: { names },
+  actions: {
+    names,
+    // Added within @1 (Compensation C5, 2026-12-10): optional for holders; a person runs it, never an app as itself.
+    add: {
+      description:
+        'Adds a pay component to an employment, e.g. a one-time bonus or a target bonus agreed in a compensation review: `kind`, gross `amount`, `recurrence` (monthly, quarterly, half-yearly, yearly or once), from `validFrom` (for a one-time payment the day it is paid) until `validTo`. With `replaces`, a running component of the same employment ends the day before (a new target bonus for the next year). Only HR of the person with HR Core’s pay right, in an action they run; never an app acting as itself. `key` makes the call write once: the same key for the same employment answers the component it wrote, with `repeated: true`.',
+      input: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          kind: { type: 'string', enum: [...COMPONENT_KINDS] },
+          name: text(100),
+          amount: money,
+          recurrence: { type: 'string', enum: [...RECURRENCES] },
+          validFrom: date,
+          validTo: date,
+          replaces: { type: 'string', ref: 'pay-component@1' },
+          note: text(1000),
+          key: { type: 'string', minLength: 1, maxLength: 200 },
+        },
+        required: ['employment', 'kind', 'amount', 'recurrence', 'validFrom', 'key'],
+      },
+      output: { type: 'object', properties: { id: { type: 'string', ref: 'pay-component@1' }, repeated: { type: 'boolean' } }, required: ['id', 'repeated'] },
+      target: 'employment',
+      optional: true,
+    },
+  },
+}
+
+/**
+ * A job of HR Core's catalog (Compensation C2, decided 2026-12-10): a job
+ * title with its family and its level of a career track, which carries the
+ * grade. Everyone in the workspace reads the catalog; no person's data. Bands,
+ * the job evaluation and pay categories are Compensation's, keyed by job. A
+ * job title without family or level is still a job, with those fields empty.
+ * Defined with its first reader, Compensation.
+ */
+export const jobContract: ContractDefinition = {
+  label: { en: 'jobs', de: 'Stellen', nb: 'stillinger', pl: 'stanowiska' },
+  fields: {
+    name: { type: 'string', required: true },
+    family: { type: 'ref', ref: 'job-family@1' },
+    level: { type: 'ref', ref: 'job-level@1' },
+  },
+  actions: {},
+}
+
+/** A job family of HR Core's catalog, e.g. Engineering or Sales (C2). Everyone in the workspace reads it. */
+export const jobFamilyContract: ContractDefinition = {
+  label: { en: 'job families', de: 'Jobfamilien', nb: 'stillingsfamilier', pl: 'rodziny stanowisk' },
+  fields: { name: { type: 'string', required: true }, description: { type: 'text' } },
+  actions: {},
+}
+
+/**
+ * A level of a career track in HR Core's catalog (C2): the track's name
+ * (e.g. Specialist), the level's name, its order in the track (1 first) and
+ * its grade. Everyone in the workspace reads it.
+ */
+export const jobLevelContract: ContractDefinition = {
+  label: { en: 'job levels', de: 'Stufen', nb: 'stillingsnivåer', pl: 'poziomy stanowisk' },
+  fields: { track: { type: 'string', required: true }, name: { type: 'string', required: true }, rank: { type: 'number', required: true }, grade: { type: 'string' } },
+  actions: {},
 }
 
 /**
@@ -737,6 +848,9 @@ export const CONTRACTS = {
   'location@1': locationContract,
   'working-time@1': workingTimeContract,
   'org-assignment@1': orgAssignmentContract,
+  'job@1': jobContract,
+  'job-family@1': jobFamilyContract,
+  'job-level@1': jobLevelContract,
   'compensation@1': compensationContract,
   'pay-component@1': payComponentContract,
   'personal-details@1': personalDetailsContract,

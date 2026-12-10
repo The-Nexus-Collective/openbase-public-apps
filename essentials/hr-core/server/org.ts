@@ -483,17 +483,19 @@ export const orgData = defineAction(
   app,
   {
     description:
-      'The organisation as other systems need it: legal entities (with country, currency, full-time week and whether dissolved), locations (address, legal entity, holiday calendar, time zone, currency), teams (kind, parent, lead, deputy lead, code, cost centre), cost centres and job titles. Every member reads it.',
+      'The organisation as other systems need it: legal entities (with country, currency, full-time week and whether dissolved), locations (address, legal entity, holiday calendar, time zone, currency), teams (kind, parent, lead, deputy lead, code, cost centre), cost centres, job titles with their family, track, level and grade, job families and levels. Every member reads it.',
     effect: 'read',
     api: true,
   },
   async (_input, ctx) => {
-    const [legalEntities, locations, teams, costCenters, jobTitles] = await Promise.all([
+    const [legalEntities, locations, teams, costCenters, jobTitles, jobFamilies, jobLevels] = await Promise.all([
       listAll(ctx, 'legalEntities'),
       listAll(ctx, 'locations'),
       listAll(ctx, 'teams'),
       listAll(ctx, 'costCenters'),
       listAll(ctx, 'jobTitles'),
+      listAll(ctx, 'jobFamilies'),
+      listAll(ctx, 'jobLevels'),
     ])
     const pick = <T extends Record<string, unknown>, K extends keyof T>(r: T, keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, r[k] ?? null])) as Pick<T, K>
     return {
@@ -501,7 +503,9 @@ export const orgData = defineAction(
       locations: locations.map((l) => pick(l, ['id', 'name', 'street', 'postalCode', 'city', 'country', 'legalEntity', 'holidayCalendar', 'timeZone', 'currency', 'fullTimeHours', 'latitude', 'longitude'] as const)),
       teams: teams.map((t) => pick(t, ['id', 'name', 'kind', 'parent', 'lead', 'coLead', 'deputyLead', 'code', 'costCenter'] as const)),
       costCenters: costCenters.map((c) => pick(c, ['id', 'code', 'name', 'legalEntity'] as const)),
-      jobTitles: jobTitles.map((j) => pick(j, ['id', 'name'] as const)),
+      jobTitles: jobTitles.map((j) => pick(j, ['id', 'name', 'family', 'level'] as const)),
+      jobFamilies: jobFamilies.map((j) => pick(j, ['id', 'name', 'description'] as const)),
+      jobLevels: jobLevels.map((l) => pick(l, ['id', 'track', 'name', 'rank', 'grade'] as const)),
     }
   },
 )
@@ -569,33 +573,54 @@ export const saveJobTitle = defineAction(
   app,
   {
     title: 'Save job title',
-    description: `Adds a job title to the list HR picks from when hiring or planning a change, or changes one when \`jobTitle\` is given: its name, whether it is food work (\`foodWork\`) and the occasions of its occupational check-ups (\`checkups\`, at most ${MAX_CHECKUPS}; an empty list: none). Left out keeps a value; null leaves it to HR at each hire. People keep the title they have. Returns the job title.`,
+    description: `Adds a job title to the list HR picks from when hiring or planning a change, or changes one when \`jobTitle\` is given: its name, its job family and level in the job catalog (\`family\`, \`level\`; null clears one), whether it is food work (\`foodWork\`) and the occasions of its occupational check-ups (\`checkups\`, at most ${MAX_CHECKUPS}; an empty list: none). Left out keeps a value; null leaves it to HR at each hire. People keep the title they have; org entries and employments with exactly this title and no job yet name it from now on. Returns the job title.`,
     effect: 'write',
     input: {
       jobTitle: f.ref('jobTitles', { label: 'Job title', description: 'Leave out to add one.' }),
       name: f.string({ required: true, maxLength: 200, label: 'Name' }),
       foodWork: f.boolean({ label: 'Works with food', description: 'Germany § 42 IfSG, Poland the sanitary-epidemiological certificate; null: HR decides.' }),
       checkups: f.json<string[]>({ label: 'Occupational check-ups', description: 'Short texts, e.g. screen work; [] for none, null: HR decides.' }),
+      family: f.ref('jobFamilies', { label: 'Job family' }),
+      level: f.ref('jobLevels', { label: 'Level', description: 'A level of a career track, which carries the grade.' }),
     },
   },
   async (input, ctx) => {
     await requireHr(ctx)
     const name = trimmed(input.name)
     if (!name) throw invalid('A job title needs a name', ['name: required'])
+    const family = input.family === undefined ? undefined : input.family ? await ctx.db.collection('jobFamilies').get(input.family) : null
+    if (input.family && !family) throw notFound('Job family')
+    const level = input.level === undefined ? undefined : input.level ? await ctx.db.collection('jobLevels').get(input.level) : null
+    if (input.level && !level) throw notFound('Level')
     const facts = {
       ...(input.foodWork !== undefined ? { foodWork: input.foodWork } : {}),
       ...(input.checkups !== undefined ? { checkups: checkCheckups(input.checkups) } : {}),
+      ...(family !== undefined ? { family: family?.id ?? null } : {}),
+      ...(level !== undefined ? { level: level?.id ?? null } : {}),
     }
     const [same] = await ctx.db.collection('jobTitles').list({ where: { name }, limit: 1 })
     if (same && same.id !== input.jobTitle) throw conflict(`The job title ${name} exists already`)
+    let saved: Rec<'jobTitles'>
     if (input.jobTitle) {
       const j = await ctx.db.collection('jobTitles').get(input.jobTitle)
       if (!j) throw notFound('Job title')
-      return ctx.db.collection('jobTitles').update(j.id, { name, ...facts })
-    }
-    return ctx.db.collection('jobTitles').insert({ name, ...facts })
+      saved = await ctx.db.collection('jobTitles').update(j.id, { name, ...facts })
+    } else saved = await ctx.db.collection('jobTitles').insert({ name, ...facts })
+    await linkJob(ctx, saved)
+    return saved
   },
 )
+
+/**
+ * Entries that carry a job title as text, typed before it was in the list, name its job of the catalog (C2): the
+ * org entries and the employments with exactly that title and no job yet. Nothing about the person changes, so no
+ * statement of changed terms follows.
+ */
+async function linkJob(ctx: Ctx, job: Rec<'jobTitles'>): Promise<void> {
+  for (const name of ['orgAssignments', 'employments'] as const) {
+    for (const r of await listAll(ctx, name, { jobTitle: job.name })) if (!r.job) await ctx.db.collection(name).update(r.id, { job: job.id })
+  }
+}
 
 export const deleteJobTitle = defineAction(
   app,
@@ -611,6 +636,98 @@ export const deleteJobTitle = defineAction(
     if (!j) throw notFound('Job title')
     await ctx.db.collection('jobTitles').delete(j.id)
     return { removed: j.id }
+  },
+)
+
+export const saveJobFamily = defineAction(
+  app,
+  {
+    title: 'Save job family',
+    description: 'Adds a job family to the job catalog (e.g. Engineering, Sales), or changes one when `family` is given: its name and description. Returns the family.',
+    effect: 'write',
+    input: {
+      family: f.ref('jobFamilies', { label: 'Job family', description: 'Leave out to add one.' }),
+      name: f.string({ required: true, maxLength: 100, label: 'Name' }),
+      description: f.text({ maxLength: 1000, label: 'Description' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const name = trimmed(input.name)
+    if (!name) throw invalid('A job family needs a name', ['name: required'])
+    const [same] = await ctx.db.collection('jobFamilies').list({ where: { name }, limit: 1 })
+    if (same && same.id !== input.family) throw conflict(`The job family ${name} exists already`)
+    const values = { name, ...(input.description !== undefined ? { description: trimmed(input.description) } : {}) }
+    if (!input.family) return ctx.db.collection('jobFamilies').insert(values)
+    const have = await ctx.db.collection('jobFamilies').get(input.family)
+    if (!have) throw notFound('Job family')
+    return ctx.db.collection('jobFamilies').update(have.id, values)
+  },
+)
+
+export const deleteJobFamily = defineAction(
+  app,
+  {
+    title: 'Delete job family',
+    description: 'Removes a job family that no job title names any more.',
+    effect: 'write',
+    input: { family: f.ref('jobFamilies', { required: true, label: 'Job family' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const have = await ctx.db.collection('jobFamilies').get(input.family)
+    if (!have) throw notFound('Job family')
+    if ((await ctx.db.collection('jobTitles').count({ family: have.id })) > 0) throw conflict('Job titles still belong to this family: move them to another family first')
+    await ctx.db.collection('jobFamilies').delete(have.id)
+    return { removed: have.id }
+  },
+)
+
+export const saveJobLevel = defineAction(
+  app,
+  {
+    title: 'Save job level',
+    description: 'Adds a level to a career track of the job catalog (e.g. Specialist: Junior, Professional, Senior), or changes one when `level` is given: the track, its name, its order in the track (1 is the first) and its grade. A track is the name its levels share. Returns the level.',
+    effect: 'write',
+    input: {
+      level: f.ref('jobLevels', { label: 'Level', description: 'Leave out to add one.' }),
+      track: f.string({ required: true, maxLength: 100, label: 'Career track' }),
+      name: f.string({ required: true, maxLength: 100, label: 'Level' }),
+      rank: f.number({ required: true, min: 1, max: 99, integer: true, label: 'Order' }),
+      grade: f.string({ maxLength: 40, label: 'Grade' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const track = trimmed(input.track)
+    const name = trimmed(input.name)
+    const issues = [!track && 'track: required', !name && 'name: required'].filter((x): x is string => Boolean(x))
+    if (issues.length) throw invalid('A level needs a track and a name', issues)
+    const [same] = await ctx.db.collection('jobLevels').list({ where: { track: track!, name: name! }, limit: 1 })
+    if (same && same.id !== input.level) throw conflict(`The level ${name} exists already in ${track}`)
+    const values = { track: track!, name: name!, rank: input.rank, ...(input.grade !== undefined ? { grade: trimmed(input.grade) } : {}) }
+    if (!input.level) return ctx.db.collection('jobLevels').insert(values)
+    const have = await ctx.db.collection('jobLevels').get(input.level)
+    if (!have) throw notFound('Level')
+    return ctx.db.collection('jobLevels').update(have.id, values)
+  },
+)
+
+export const deleteJobLevel = defineAction(
+  app,
+  {
+    title: 'Delete job level',
+    description: 'Removes a level that no job title names any more.',
+    effect: 'write',
+    input: { level: f.ref('jobLevels', { required: true, label: 'Level' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const have = await ctx.db.collection('jobLevels').get(input.level)
+    if (!have) throw notFound('Level')
+    if ((await ctx.db.collection('jobTitles').count({ level: have.id })) > 0) throw conflict('Job titles are still at this level: give them another level first')
+    await ctx.db.collection('jobLevels').delete(have.id)
+    return { removed: have.id }
   },
 )
 

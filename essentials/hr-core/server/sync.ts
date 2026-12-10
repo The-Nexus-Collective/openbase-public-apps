@@ -18,7 +18,7 @@ import { dayOf, personDaysOf, type Days } from './zones'
  * allowed to run the state transitions.
  */
 
-const ORG_FIELDS = ['team', 'manager', 'location', 'workMode', 'jobTitle', 'costCenter', 'dottedLineManager'] as const
+const ORG_FIELDS = ['team', 'manager', 'location', 'workMode', 'jobTitle', 'job', 'costCenter', 'dottedLineManager'] as const
 
 /**
  * What the dates decide by themselves: the exit of a fixed term about to run

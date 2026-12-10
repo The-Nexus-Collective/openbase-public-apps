@@ -203,6 +203,7 @@ export async function planHire(ctx: Ctx, input: HireInput) {
     location: location?.id ?? null,
     workMode: input.workMode ?? null,
     jobTitle: trimmed(input.jobTitle),
+    job: await jobIdOf(ctx, trimmed(input.jobTitle)),
     costCenter,
     dottedLineManager: dotted?.id ?? null,
     jobDescription: trimmed(input.jobDescription),
@@ -275,6 +276,7 @@ export async function writeHire(ctx: Ctx, input: HireInput, plan: HirePlan): Pro
           location: employment.location,
           workMode: employment.workMode,
           jobTitle: employment.jobTitle,
+          job: employment.job,
           costCenter: employment.costCenter,
           dottedLineManager: employment.dottedLineManager,
         },
@@ -600,7 +602,14 @@ export const takeBackExit = defineAction(
   },
 )
 
-const ORG_KEYS = ['team', 'manager', 'location', 'workMode', 'jobTitle', 'costCenter', 'dottedLineManager'] as const
+const ORG_KEYS = ['team', 'manager', 'location', 'workMode', 'jobTitle', 'job', 'costCenter', 'dottedLineManager'] as const
+
+/** The job of the catalog a job title names: the list's title of that name, or none for free text. */
+export async function jobIdOf(ctx: Ctx, title: string | null | undefined): Promise<string | null> {
+  if (!title) return null
+  const [job] = await ctx.db.collection('jobTitles').list({ where: { name: title }, limit: 1 })
+  return job?.id ?? null
+}
 
 type OrgValues = { [K in (typeof ORG_KEYS)[number]]: NonNullable<Rec<'orgAssignments'>[K]> | null }
 
@@ -662,7 +671,8 @@ async function orgValuesOf(ctx: Ctx, e: Rec<'employments'>, input: Omit<OrgInput
     ...(manager !== undefined ? { manager: manager?.id ?? null } : {}),
     ...(location !== undefined ? { location: location?.id ?? null } : {}),
     ...(input.workMode !== undefined ? { workMode: input.workMode ?? null } : {}),
-    ...(input.jobTitle !== undefined ? { jobTitle: trimmed(input.jobTitle) } : {}),
+    // A title of HR Core's list names its job of the catalog (C2); free text names none.
+    ...(input.jobTitle !== undefined ? { jobTitle: trimmed(input.jobTitle), job: await jobIdOf(ctx, trimmed(input.jobTitle)) } : {}),
     ...(input.costCenter !== undefined ? { costCenter: trimmed(input.costCenter) } : {}),
     ...(split ? { costCenter: mainCostCenter(split) } : {}),
     ...(dotted !== undefined ? { dottedLineManager: dotted?.id ?? null } : {}),
@@ -707,6 +717,8 @@ export async function syncShareLists(ctx: Ctx): Promise<void> {
 
 /** Writes an org change of one employment from a date, temporary with `until`, and applies it when it takes effect today or before. */
 export async function planOrgChange(ctx: Ctx, e: Rec<'employments'>, validFrom: string, until: string | null | undefined, given: Partial<OrgValues>, split?: CostShare[] | null): Promise<Rec<'orgAssignments'>> {
+  // A change planned before the job catalog (an approved proposal) names the title alone: its job follows the title.
+  if (given.jobTitle !== undefined && given.job === undefined) given = { ...given, job: await jobIdOf(ctx, given.jobTitle) }
   const back = until && (!e.exitDate || until < e.exitDate) ? addDays(until, 1) : null
   const entries = await listAll(ctx, 'orgAssignments', { employment: e.id })
   const base = inEffect(entries, validFrom)
@@ -871,6 +883,44 @@ export const bulkAssign = defineAction(
     for (const e of targets) planned.push([e, await orgValuesOf(ctx, e, values)])
     for (const [e, { values: given, split }] of planned) await planOrgChange(ctx, e, dateOf(e), input.until, given, split)
     return { changed: planned.length }
+  },
+)
+
+/**
+ * Another app (Compensation's write-back of a promotion, C5) gives an
+ * employment another job of the catalog from a date, as HR of the person in
+ * an action they run; the key makes a retried call write once.
+ */
+export const changeJob = defineAction(
+  app,
+  {
+    title: 'Change job from another app',
+    description:
+      'Gives an employment another job of the catalog from `validFrom` as a dated org entry with the job’s title, the other values as they are that day, e.g. a promotion agreed in a compensation review. Only HR of the person, in an action they run; never an app acting as itself. Refused when an org entry later than `validFrom` exists. The same `key` for the same employment answers the entry it wrote, with `repeated: true`. The approval, where one is needed, is the calling app’s.',
+    effect: 'write',
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      validFrom: f.date({ required: true, label: 'From' }),
+      job: f.ref('jobTitles', { required: true, label: 'Job' }),
+      key: f.string({ required: true, maxLength: 200, label: 'Key', description: 'The same key for the same employment writes once.' }),
+    },
+  },
+  async (input, ctx) => {
+    if (ctx.user.app) throw forbidden('HR changes a job in an action they run; an app acting as itself changes none')
+    const scope = await requireAnyHr(ctx)
+    const e = await requireRunning(ctx, input.employment)
+    requireHrOf(scope, e)
+    const [done] = await ctx.db.collection('orgAssignments').list({ where: { employment: e.id, writeKey: input.key }, limit: 1 })
+    if (done) return { id: done.id, repeated: true }
+    const issue = orgDateIssue(e, input.validFrom)
+    if (issue) throw invalid('The date lies outside the employment', [issue])
+    const job = await ctx.db.collection('jobTitles').get(input.job)
+    if (!job) throw notFound('Job')
+    const later = (await listAll(ctx, 'orgAssignments', { employment: e.id })).find((x) => x.validFrom > input.validFrom)
+    if (later) throw conflict(`An org change from ${later.validFrom} is planned after this date: change or cancel that one first`)
+    const entry = await planOrgChange(ctx, e, input.validFrom, null, { jobTitle: job.name, job: job.id })
+    await ctx.db.collection('orgAssignments').update(entry.id, { writeKey: input.key })
+    return { id: entry.id, repeated: false }
   },
 )
 

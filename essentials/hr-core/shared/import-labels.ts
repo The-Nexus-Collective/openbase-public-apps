@@ -115,6 +115,7 @@ export const IMPORT_LABELS = {
   pay_kind_bonus: { en: 'Bonus', de: 'Bonus', pl: 'Premia', nb: 'Bonus' },
   pay_kind_commission: { en: 'Commission', de: 'Provision', pl: 'Prowizja', nb: 'Provisjon' },
   'pay_kind_special-payment': { en: 'Special payment', de: 'Sonderzahlung', pl: 'Wypłata specjalna', nb: 'Særskilt utbetaling' },
+  'pay_kind_target-bonus': { en: 'Target bonus', de: 'Zielbonus', pl: 'Premia docelowa', nb: 'Målbonus' },
   pay_kind_other: { en: 'Other', de: 'Sonstiges', pl: 'Inne', nb: 'Annet' },
   pay_recurrence_monthly: { en: 'Every month', de: 'Jeden Monat', pl: 'Co miesiąc', nb: 'Hver måned' },
   pay_recurrence_quarterly: { en: 'Every quarter', de: 'Jedes Quartal', pl: 'Co kwartał', nb: 'Hvert kvartal' },

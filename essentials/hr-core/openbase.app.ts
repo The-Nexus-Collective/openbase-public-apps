@@ -166,7 +166,46 @@ export const costCenters = defineCollection({
   },
 })
 
-/** Job titles HR offers when hiring or planning a change; free text stays possible. */
+/** The key another app wrote a record with through a contract (compensation@1 adjust, pay-component@1 add, org-assignment@1 changeJob): the same key writes once. */
+function writeKey() {
+  return f.string({ maxLength: 200, label: 'Written by key', description: 'The key the calling app gave; a call with the same key for the same employment answers this record again.' })
+}
+
+/** Job families of the job catalog, e.g. Engineering or Sales (Compensation C2, 2026-12-10). */
+export const jobFamilies = defineCollection({
+  label: 'Job families',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  unique: [['name']],
+  fields: {
+    name: f.string({ required: true, maxLength: 100, search: true, label: 'Job family' }),
+    description: f.text({ maxLength: 1000, label: 'Description' }),
+  },
+})
+
+/**
+ * Levels of the job catalog: a career track (e.g. Specialist or Management;
+ * the tracks are the names the levels use) with its levels in order and the
+ * grade each level has. Bands are Compensation's, keyed by job.
+ */
+export const jobLevels = defineCollection({
+  label: 'Job levels',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  unique: [['track', 'name']],
+  fields: {
+    track: f.string({ required: true, maxLength: 100, search: true, label: 'Career track', description: 'e.g. Specialist or Management.' }),
+    name: f.string({ required: true, maxLength: 100, search: true, label: 'Level', description: 'e.g. Senior or L3.' }),
+    rank: f.number({ required: true, min: 1, max: 99, integer: true, label: 'Order', description: '1 is the first level of its track.' }),
+    grade: f.string({ maxLength: 40, label: 'Grade', description: 'The grade of this level, e.g. G7 or a pay group of the collective agreement.' }),
+  },
+})
+
+/**
+ * Job titles HR offers when hiring or planning a change; free text stays
+ * possible. A title of the list is a job of the catalog, shared as job@1,
+ * which names its family and level (job-family@1, job-level@1).
+ */
 export const jobTitles = defineCollection({
   label: 'Job titles',
   classification: 'internal',
@@ -174,6 +213,8 @@ export const jobTitles = defineCollection({
   unique: [['name']],
   fields: {
     name: f.string({ required: true, maxLength: 200, search: true, label: 'Job title' }),
+    family: f.ref('jobFamilies', { onDelete: 'restrict', label: 'Job family' }),
+    level: f.ref('jobLevels', { onDelete: 'restrict', label: 'Level', description: 'A level of a career track, which carries the grade.' }),
     foodWork: f.boolean({ label: 'Works with food', description: 'Germany: food work under § 42 IfSG (instruction and certificate); Poland: the sanitary-epidemiological certificate. Empty: HR decides at each hire.' }),
     checkups: f.json<string[]>({ label: 'Occupational check-ups', description: `The occasions of occupational check-ups this job has (ArbMedVV), at most ${MAX_CHECKUPS} short texts, e.g. screen work; never anything about a person. Empty list: none; not set: HR decides at each hire.` }),
   },
@@ -270,6 +311,7 @@ export const employments = defineCollection({
     location: f.ref('locations', { label: 'Location' }),
     workMode: f.enum(WORK_MODES, { label: 'Works', description: 'office, hybrid or remote; from the org assignment valid today.' }),
     jobTitle: f.string({ maxLength: 200, search: true, label: 'Job title' }),
+    job: f.ref('jobTitles', { onDelete: 'nullify', label: 'Job', description: 'The job of the catalog the job title names, from the org entry valid today.' }),
     costCenter: f.string({ maxLength: 40, label: 'Cost centre', description: 'With costs split across cost centres (costShares of the org entry), the one with the largest share.' }),
     dottedLineManager: f.ref('employees', { onDelete: 'nullify', label: 'Dotted-line manager', description: 'A second manager who sees the person like the line manager and approves nothing by default.' }),
     jobDescription: f.text({ maxLength: 4000, label: 'Job description', description: 'What the person does, as the written statement of terms (NachwG) names it.' }),
@@ -314,8 +356,10 @@ export const orgAssignments = defineCollection({
     location: f.ref('locations', { label: 'Location' }),
     workMode: f.enum(WORK_MODES, { label: 'Works', description: 'office, hybrid or remote.' }),
     jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
+    job: f.ref('jobTitles', { onDelete: 'nullify', label: 'Job', description: 'The job of the catalog: set when the job title is one of the list.' }),
     costCenter: f.string({ maxLength: 40, label: 'Cost centre', description: 'With costs split across cost centres (costShares), the one with the largest share.' }),
     dottedLineManager: f.ref('employees', { onDelete: 'nullify', label: 'Dotted-line manager' }),
+    writeKey: writeKey(),
     costShares: f.json<string[]>({ label: 'Cost centre split', description: 'A copy of the split in the costShares collection, as org-assignment@1 shares it: "code=share" per cost centre, largest first, e.g. ["4100=60", "4200=40"]; empty without a split. Written only with the split.' }),
   },
 })
@@ -399,6 +443,7 @@ export const payEntries = defineCollection({
     paymentsPerYear: f.number({ min: MIN_PAYMENTS, max: MAX_PAYMENTS, integer: true, label: 'Salaries a year', description: `For a monthly salary: ${MIN_PAYMENTS}, or more with a 13th or 14th month salary.` }),
     reason: f.enum(PAY_REASONS, { label: 'Reason' }),
     note: f.text({ maxLength: 1000, label: 'Note' }),
+    writeKey: writeKey(),
     account: payAccount(),
     payHr: payHr(),
     payManagers: payManagers(),
@@ -427,6 +472,7 @@ export const payComponents = defineCollection({
     validFrom: f.date({ required: true, label: 'From', description: 'For a one-time payment the day it is paid.' }),
     validTo: f.date({ label: 'Until', description: 'The day a recurring component ends; payments due after it are not made. Empty: until further notice.' }),
     note: f.text({ maxLength: 1000, label: 'Note' }),
+    writeKey: writeKey(),
     account: payAccount(),
     payHr: payHr(),
     payManagers: payManagers(),
@@ -1197,7 +1243,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', titles: { de: 'HR', pl: 'HR', nb: 'HR' }, description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobFamilies, jobLevels, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],
@@ -1233,6 +1279,7 @@ export default defineApp({
           manager: 'manager',
           location: 'location',
           jobTitle: 'jobTitle',
+          job: 'job',
           costCenter: 'costCenter',
           dottedLineManager: 'dottedLineManager',
           workMode: 'workMode',
@@ -1262,12 +1309,16 @@ export default defineApp({
           location: 'location',
           workMode: 'workMode',
           jobTitle: 'jobTitle',
+          job: 'job',
           costCenter: 'costCenter',
           dottedLineManager: 'dottedLineManager',
           costShares: 'costShares',
         },
-        actions: { names: 'orgAssignmentNames' },
+        actions: { names: 'orgAssignmentNames', changeJob: 'changeJob' },
       },
+      'job@1': { collection: 'jobTitles', fields: { name: 'name', family: 'family', level: 'level' }, actions: {} },
+      'job-family@1': { collection: 'jobFamilies', fields: { name: 'name', description: 'description' }, actions: {} },
+      'job-level@1': { collection: 'jobLevels', fields: { track: 'track', name: 'name', rank: 'rank', grade: 'grade' }, actions: {} },
       'working-time@1': {
         collection: 'workingTimes',
         fields: {
@@ -1297,12 +1348,12 @@ export default defineApp({
       'compensation@1': {
         collection: 'payEntries',
         fields: { employment: 'employment', validFrom: 'validFrom', validTo: 'validTo', amount: 'amount', interval: 'interval', paymentsPerYear: 'paymentsPerYear', reason: 'reason' },
-        actions: { names: 'compensationNames' },
+        actions: { names: 'compensationNames', adjust: 'adjustPay' },
       },
       'pay-component@1': {
         collection: 'payComponents',
         fields: { employment: 'employment', kind: 'kind', name: 'name', amount: 'amount', percent: 'percent', recurrence: 'recurrence', validFrom: 'validFrom', validTo: 'validTo' },
-        actions: { names: 'payComponentNames' },
+        actions: { names: 'payComponentNames', add: 'addPayComponent' },
       },
       'personal-details@1': {
         collection: 'personalDetails',

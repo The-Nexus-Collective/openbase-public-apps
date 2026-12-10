@@ -16,8 +16,13 @@ export type PayInterval = (typeof PAY_INTERVALS)[number]
 export const PAY_REASONS = ['hire', 'raise', 'promotion', 'pay-scale', 'working-time', 'correction', 'other'] as const
 export type PayReason = (typeof PAY_REASONS)[number]
 
-/** Parts of pay beyond the base: paid with it every month, quarter, half year or year, or once. */
-export const COMPONENT_KINDS = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'special-payment', 'other'] as const
+/**
+ * Parts of pay beyond the base: paid with it every month, quarter, half year
+ * or year, or once. A `target-bonus` is the bonus agreed for full target
+ * achievement (NachwG § 2 (1) no. 7), a term, not a payment: what is paid out
+ * is a `bonus` (Compensation C10, decided 2026-12-10).
+ */
+export const COMPONENT_KINDS = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'special-payment', 'target-bonus', 'other'] as const
 export type ComponentKind = (typeof COMPONENT_KINDS)[number]
 
 /**
@@ -62,8 +67,12 @@ export function yearlyOf(pay: { amount: Money; interval: PayInterval; paymentsPe
 /** Payments a year of each recurrence; a one-time payment is not counted. */
 const PAYMENTS_A_YEAR: Record<Recurrence, number> = { monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1, once: 0 }
 
-/** A recurring component for a year: its amount times its payments a year (twelve, four, two or one). */
-export function componentYearly(c: { amount: Money; recurrence: Recurrence }): number {
+/** Kinds that are agreed terms, never paid as such, so not counted as money paid. */
+export const UNPAID_KINDS: readonly ComponentKind[] = ['target-bonus']
+
+/** A recurring component for a year: its amount times its payments a year (twelve, four, two or one); a target bonus is not paid, so 0. */
+export function componentYearly(c: { amount: Money; recurrence: Recurrence; kind?: string }): number {
+  if (UNPAID_KINDS.includes(c.kind as ComponentKind)) return 0
   return Number(c.amount.amount) * PAYMENTS_A_YEAR[c.recurrence]
 }
 

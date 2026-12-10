@@ -23,6 +23,7 @@ export function SetupChecklist() {
   const locations = useCollection(app, 'locations', first)
   const teams = useCollection(app, 'teams', first)
   const jobTitles = useCollection(app, 'jobTitles', first)
+  const jobLevels = useCollection(app, 'jobLevels', first)
   const templates = useCollection(app, 'workingTimeTemplates', first)
   const days = useCollection(app, 'companyDays', first)
   const hrTeams = useCollection(app, 'hrTeams', first)
@@ -35,6 +36,7 @@ export function SetupChecklist() {
     { area: 'locations', title: 'locations', done: filled(locations.items), path: '/organisation/locations' },
     { area: 'teams', title: 'teams', done: filled(teams.items), path: '/organisation/teams' },
     { area: 'jobTitles', title: 'jobTitles', done: filled(jobTitles.items), path: '/settings/job-titles' },
+    { area: 'jobCatalog', title: 'jobCatalog', done: filled(jobLevels.items), path: '/settings/job-catalog' },
     { area: 'templates', title: 'templates', done: filled(templates.items), path: '/settings/templates' },
     { area: 'companyDays', title: 'companyDays', done: filled(days.items), path: '/settings/company-days' },
     { area: 'hrTeams', title: 'hrTeams', done: filled(hrTeams.items), path: '/settings/hr-teams' },

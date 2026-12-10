@@ -375,6 +375,7 @@ export const savePayComponent = defineAction(
       if (!base) throw conflict('A percent counts from base pay, and this employment has none on that day (or no weekly hours for an hourly wage)')
       amount = percentOf(base, percent)
     }
+    checkKind(kind!, recurrence!)
     if (recurrence === 'once' && input.validTo) throw invalid('A one-time payment has no end', ['validTo: leave it out for a one-time payment'])
     if (validTo && validTo < validFrom!) throw invalid('The end lies before the start', ['validTo: on or after validFrom'])
     const values = {
@@ -413,6 +414,117 @@ export const removePayComponent = defineAction(
     await payEmployment(ctx, have.employment)
     await ctx.db.collection('payComponents').delete(have.id)
     return { removed: have.id }
+  },
+)
+
+const keyInput = f.string({ required: true, maxLength: 200, label: 'Key', description: 'The same key for the same employment writes once.' })
+
+/** Pay written through a contract is HR's act: a person with the pay right runs it, never an app as itself (Compensation C5). */
+function requirePerson(ctx: Ctx): void {
+  if (ctx.user.app) throw forbidden('Pay is changed by HR with the pay right in an action they run; an app acting as itself changes no pay')
+}
+
+/** A target bonus is an agreed term paid out as a bonus, so it has a frequency, never once. */
+function checkKind(kind: string, recurrence: string): void {
+  if (kind === 'target-bonus' && recurrence === 'once') throw invalid('A target bonus is agreed for a period', ['recurrence: yearly, half-yearly, quarterly or monthly; a payout is a bonus'])
+}
+
+/**
+ * compensation@1 adjust (ADR 0007 §7, Compensation C5): another app, e.g.
+ * Compensation writing back a review cycle, sets base pay as HR with the pay
+ * right; the key makes a retried write-back write once.
+ */
+export const adjustPay = defineAction(
+  app,
+  {
+    title: 'Change base pay from another app',
+    description:
+      'Sets an employment’s base pay from `validFrom` as setPay does, for another app such as Compensation writing back a review: a monthly salary (12 to 15 a year), a yearly salary or an hourly wage, gross, with reason and note. Only HR of the person with the pay right, in an action they run; never an app acting as itself. Refused when an entry later than `validFrom` exists. The same `key` for the same employment answers the entry it wrote, with `repeated: true`.',
+    effect: 'write',
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      validFrom: f.date({ required: true, label: 'From' }),
+      amount: f.money({ required: true, label: 'Amount' }),
+      interval: f.enum(PAY_INTERVALS, { required: true, label: 'Per' }),
+      paymentsPerYear: f.number({ min: MIN_PAYMENTS, max: MAX_PAYMENTS, integer: true, label: 'Salaries a year' }),
+      reason: f.enum(PAY_REASONS, { label: 'Reason' }),
+      note: f.text({ maxLength: 1000, label: 'Note' }),
+      key: keyInput,
+    },
+  },
+  async (input, ctx) => {
+    requirePerson(ctx)
+    const { e } = await payEmployment(ctx, input.employment)
+    const [done] = await ctx.db.collection('payEntries').list({ where: { employment: e.id, writeKey: input.key }, limit: 1 })
+    if (done) return { id: done.id, repeated: true }
+    const later = (await listAll(ctx, 'payEntries', { employment: e.id })).find((x) => x.validFrom > input.validFrom)
+    if (later) throw conflict(`A base pay from ${later.validFrom} is planned after this date: change or cancel that one first`)
+    const pay = await checkPayChange(ctx, e, input.validFrom, { amount: input.amount, interval: input.interval, paymentsPerYear: input.paymentsPerYear ?? null, reason: input.reason ?? null, note: input.note ?? null })
+    const entry = await writePay(ctx, e, input.validFrom, pay)
+    await ctx.db.collection('payEntries').update(entry.id, { writeKey: input.key })
+    await refreshPercentPay(ctx, e.id)
+    return { id: entry.id, repeated: false }
+  },
+)
+
+/**
+ * pay-component@1 add (Compensation C5): another app adds a one-time payment
+ * or a target bonus as HR with the pay right, optionally ending the component
+ * it replaces; the key makes a retried write-back write once.
+ */
+export const addPayComponent = defineAction(
+  app,
+  {
+    title: 'Add a pay component from another app',
+    description:
+      'Adds a pay component to an employment for another app such as Compensation: kind, gross amount, how often it is paid (monthly, quarterly, half-yearly, yearly or once on validFrom), until validTo. With `replaces`, a recurring component of the same employment ends the day before validFrom. Only HR of the person with the pay right, in an action they run; never an app acting as itself. The same `key` for the same employment answers the component it wrote, with `repeated: true`.',
+    effect: 'write',
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      kind: f.enum(COMPONENT_KINDS, { required: true, label: 'Kind' }),
+      name: f.string({ maxLength: 100, label: 'Name' }),
+      amount: f.money({ required: true, label: 'Amount' }),
+      recurrence: f.enum(RECURRENCES, { required: true, label: 'Paid' }),
+      validFrom: f.date({ required: true, label: 'From' }),
+      validTo: f.date({ label: 'Until' }),
+      replaces: f.ref('payComponents', { label: 'Replaces', description: 'A recurring component of the same employment that ends the day before.' }),
+      note: f.text({ maxLength: 1000, label: 'Note' }),
+      key: keyInput,
+    },
+  },
+  async (input, ctx) => {
+    requirePerson(ctx)
+    const { e } = await payEmployment(ctx, input.employment)
+    const [done] = await ctx.db.collection('payComponents').list({ where: { employment: e.id, writeKey: input.key }, limit: 1 })
+    if (done) return { id: done.id, repeated: true }
+    withinEmployment(e, input.validFrom, 'validFrom')
+    checkKind(input.kind, input.recurrence)
+    const amount = checkMoney(input.amount, 'amount')
+    const validTo = input.recurrence === 'once' ? null : (input.validTo ?? null)
+    if (input.recurrence === 'once' && input.validTo) throw invalid('A one-time payment has no end', ['validTo: leave it out for a one-time payment'])
+    if (validTo && validTo < input.validFrom) throw invalid('The end lies before the start', ['validTo: on or after validFrom'])
+    if (input.replaces) {
+      const old = await ctx.db.collection('payComponents').get(input.replaces)
+      const end = addDays(input.validFrom, -1)
+      if (!old || old.employment !== e.id) throw notFound('Pay component to replace')
+      if (old.recurrence === 'once' || old.validFrom >= input.validFrom) throw conflict('Only a recurring component that started before validFrom is replaced')
+      if (!old.validTo || old.validTo > end) await ctx.db.collection('payComponents').update(old.id, { validTo: end })
+    }
+    const saved = await insertComponent(ctx, {
+      employment: e.id,
+      kind: input.kind,
+      name: trimmed(input.name),
+      amount,
+      percent: null,
+      recurrence: input.recurrence,
+      validFrom: input.validFrom,
+      validTo,
+      note: trimmed(input.note),
+      writeKey: input.key,
+      ...(await readersOf(ctx, e)),
+    })
+    await noteTermChange(ctx, e, ['pay'], input.validFrom)
+    return { id: saved.id, repeated: false }
   },
 )
 
