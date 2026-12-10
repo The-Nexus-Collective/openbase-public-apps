@@ -166,6 +166,29 @@ export async function refreshManagers(ctx: Ctx, known: Known = {}): Promise<numb
   return changed
 }
 
+export async function refreshReaderApps(ctx: Ctx): Promise<void> {
+  const [persons, all, teams, entities, locations, [grantRecord]] = await Promise.all([
+    listAll(ctx, 'employees'),
+    listAll(ctx, 'employments'),
+    listAll(ctx, 'teams'),
+    listAll(ctx, 'legalEntities'),
+    listAll(ctx, 'locations'),
+    ctx.db.collection('readerGrants').list({ limit: 1 }),
+  ])
+  const grant = grantOf(grantRecord, 'apps')
+  const readers = grant.apps
+  const patches: Patch[] = []
+  const follow = (collection: Patch['collection'], rows: readonly { id: string; version: number; readerApps?: readonly string[] | null }[]) => {
+    for (const r of rows) if (!same(readers, [...(r.readerApps ?? [])].sort())) patches.push({ collection, id: r.id, version: r.version, patch: { readerApps: readers } })
+  }
+  follow('employments', all)
+  follow('employees', persons)
+  follow('teams', teams)
+  follow('legalEntities', entities)
+  follow('locations', locations)
+  await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['readerApps'] } : undefined)
+}
+
 /**
  * Names on each record the HR teams that cover it, so the store enforces
  * them: an employment gets the members of the teams covering its legal entity

@@ -244,7 +244,8 @@ async function laterSundays(ctx: Ctx, entry: Rec<'entries'>): Promise<void> {
   const from = addDays(entry.workday, 3)
   if (from > to) return
   const later = await ctx.db.collection('days').list({ where: { person: entry.person, employment, date: { gte: from, lte: to }, workedMinutes: { gt: 0 } }, orderBy: { field: 'date', direction: 'asc' }, limit: 60 })
-  for (const d of later) if (weekday(d.date) === 7) await computeDays(ctx, entry.person, employment, entry.legalEntity ?? null, d.date, d.date)
+  const sundays = later.filter((d) => weekday(d.date) === 7).map((d) => d.date)
+  if (sundays.length) await computeDays(ctx, entry.person, employment, entry.legalEntity ?? null, sundays[0]!, sundays[sundays.length - 1]!)
 }
 
 export const entryCreated = defineTrigger(app, { on: { collection: 'entries', event: 'created' }, as: 'app', description: 'Computes the workday of a new entry with the country rules: breaks, limits, premium windows.' }, async (event, ctx) => {

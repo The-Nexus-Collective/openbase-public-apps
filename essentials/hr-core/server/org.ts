@@ -13,7 +13,7 @@ import { listOf, VIEW_LISTS } from '../shared/views'
 const OWN = ['legalEntity', 'location', 'team']
 import { holidayBook } from './holidays'
 import { payGrant } from './pay'
-import { coveredTeams, grantedApps, insertGranted, refreshCoveredTeams, refreshTeamHr } from './sync'
+import { coveredTeams, grantedApps, insertGranted, refreshCoveredTeams, refreshReaderApps, refreshTeamHr } from './sync'
 import { checkCostCenter, conflict, existing, forbidden, invalid, isHr, listAll, notFound, patchOf, requireHr, trimmed, type Ctx, type Rec } from './model'
 import { healthGrant } from './payroll-details'
 import { refreshZones } from './zones'
@@ -436,7 +436,7 @@ export const saveReaderApps = defineAction(
     const apps = await workspaceApps(ctx, input.apps)
     const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
     const saved = grant ? await ctx.db.collection('readerGrants').update(grant.id, { apps }) : await ctx.db.collection('readerGrants').insert({ apps })
-    await refreshTeamHr(ctx)
+    await refreshReaderApps(ctx)
     return { apps: [...(saved.apps ?? [])] }
   },
 )
