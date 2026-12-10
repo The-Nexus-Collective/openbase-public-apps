@@ -842,7 +842,7 @@ export const imports = defineCollection({
     running: f.datetime({ label: 'Step started', description: 'When the step under way started; one step runs at a time.' }),
     unpacked: f.number({ integer: true, min: 0, label: 'Bytes unpacked', description: 'What the steps bringing in text and files unpacked so far; the import stops past the cap.' }),
     read: f.number({ integer: true, min: 0, label: 'Bytes read', description: 'How much of the archive those steps read so far.' }),
-    skipped: f.json<string[]>({ label: 'Files left out', description: 'Up to twenty paths the archive held twice; the first of each was taken.' }),
+    skipped: f.json<string[]>({ label: 'Files left out', description: 'Up to twenty paths left out: held twice (the first of each was taken) or too large to bring in.' }),
     total: f.number({ integer: true, min: 0, label: 'Pages in the archive' }),
     made: f.number({ integer: true, min: 0, label: 'Pages made' }),
     filled: f.number({ integer: true, min: 0, label: 'Pages filled' }),
@@ -862,6 +862,7 @@ export const importItems = defineCollection({
     key: f.string({ required: true, maxLength: 64, label: 'Key', description: 'The id the export gave the page, or a hash of its path.' }),
     page: f.ref('pages', { label: 'Page', description: 'Empty while the page is being made.' }),
     filled: f.boolean({ label: 'Filled', description: 'True once its text and files are in.' }),
+    archive: f.file({ accept: ['application/zip', 'application/x-zip-compressed'], maxSizeMb: 25, label: 'Archive part', description: 'On a row keyed part:<n>: a further part of an archive too large for one upload.' }),
   },
 })
 

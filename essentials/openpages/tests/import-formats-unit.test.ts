@@ -3,6 +3,8 @@ import { strToU8, zipSync } from 'fflate'
 import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, odsSheets, opmlMarkdown, tsvToCsv, xlsxSheets } from '../server/convert-import'
 import { markdownOfFile, planArchive } from '../server/notion'
 import { fromMarkdown } from '../shared/blocks/markdown'
+import { PART_LIMITS, zipParts } from '../shared/zip-parts'
+import { ARCHIVE_LIMITS, entriesOf, inflate } from '../server/archive'
 
 const workbook = (sheets: Record<string, string>, shared: string[]) =>
   zipSync({
@@ -177,5 +179,27 @@ describe('bringing in other formats', () => {
     expect(htmlToMarkdown('<table><tr><td><strong>Telefax: </strong>040 <a href="https://example.com">Site</a></td></tr></table>').markdown).toBe('| **Telefax:** 040 [Site](https://example.com) |\n| --- |')
     expect(htmlToMarkdown('<p><em>Created by </em>Ann and <s>old</s></p>').markdown).toBe('*Created by* Ann and ~~old~~')
     expect(htmlToMarkdown('<p>schon<strong> sinnvoll</strong> <strong>ist</strong>, <b> </b>gut</p>').markdown).toBe('schon **sinnvoll ist**, gut')
+  })
+  it('cuts an archive too large for one upload into parts the server reads, and leaves out what is too large to bring in', () => {
+    const noise = (n: number, seed: number) => Uint8Array.from({ length: n }, (_, i) => (i * 7919 + seed * 104729) % 251)
+    const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = { 'Space/a.html': strToU8('<p>A</p>'), 'Space/b.html': strToU8('<p>B</p>') }
+    for (let i = 0; i < 6; i++) files[`Space/attachments/${i}.png`] = [noise(4_000, i), { level: 0 }]
+    files['Space/attachments/video.mp4'] = [noise(9_000, 9), { level: 0 }]
+    const result = zipParts(zipSync(files), { partBytes: 10_000, entryBytes: 8_000, entries: 3 })!
+    expect(result.left).toEqual(['Space/attachments/video.mp4'])
+    expect(result.parts.length).toBeGreaterThan(2)
+    const seen = new Map<string, Uint8Array>()
+    for (const part of result.parts) {
+      expect(part.byteLength).toBeLessThanOrEqual(10_000)
+      const listed = entriesOf(part)
+      expect(listed.entries.length).toBeLessThanOrEqual(3)
+      for (const e of listed.entries) seen.set(e.path, inflate(part, e, { bytes: 0, input: 0 }))
+    }
+    expect([...seen.keys()].sort()).toEqual(Object.keys(files).filter((f) => !f.endsWith('.mp4')).sort())
+    expect(seen.get('Space/attachments/3.png')).toEqual(noise(4_000, 3))
+    expect(PART_LIMITS.partBytes).toBeLessThanOrEqual(ARCHIVE_LIMITS.packedBytes)
+    expect(PART_LIMITS.entryBytes).toBe(ARCHIVE_LIMITS.entryBytes)
+    expect(PART_LIMITS.entries).toBe(ARCHIVE_LIMITS.entries)
+    expect(zipParts(strToU8('not a zip'), PART_LIMITS)).toBeNull()
   })
 })

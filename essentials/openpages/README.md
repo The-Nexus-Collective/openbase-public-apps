@@ -1169,13 +1169,21 @@ Slack notifications people set up, to origins a workspace admin allowed
   browser to draw in.
 - "Import a Notion export" takes the `.zip` Notion's "Markdown & CSV" export
   makes, or a zip or single file of Markdown, text, HTML, Word, CSV, TSV,
-  Excel, ODS, Evernote, EPUB or OPML, up to 25 MB. An Excel or ODS sheet becomes a
+  Excel, ODS, Evernote, EPUB or OPML, up to 512 MB. An Excel or ODS sheet becomes a
   database, an EPUB book one page with its chapters in reading order, an
   OPML outline (such as WorkFlowy's) one page with a nested list, and the
   pages of a Confluence export sit under the page their breadcrumbs name. Of a Confluence page only its content, its "Created by" line and its attachments come in (not its breadcrumbs, title bar or footer); its panels become quotes, task lists checklists, expand sections toggles, status labels bold text, Jira issues links and code blocks keep their language, and the space overview (`index.html`) is left out; an archive holding one part `.zip` is read as that
   part, one holding several is refused (bring in each part). The client
   uploads it into `imports.archive`; `startImport` records the import as
-  `planning`. The first `runImport` step reads the archive's own index,
+  `planning`. A zip past 24 MB is cut in the browser into parts of at most
+  24 MB and 3,000 files (`shared/zip-parts.ts`, copying each file's packed
+  bytes as they are); the first goes into `imports.archive`, the others into
+  `importItems.archive` on rows keyed `part:<n>`, and files past 20 MB unpacked are left out and
+  named in `imports.skipped`. The parts are one import: its plan records
+  which part holds each file, so links and files work across parts, and
+  the caps over all steps grow with the number of parts (up to 40 parts and
+  2,000 pages). Its first step unpacks only the pages; the other files are
+  checked as they are unpacked when their pages are filled. The first `runImport` step reads the archive's own index,
   refuses files whose bytes overlap, unpacks every file once in 8 KB slices
   and counts what comes out: a file past 20 MB or 200 times its packed size,
   more than 100 MB in all, more than 3,000 files or 500 pages, a table with

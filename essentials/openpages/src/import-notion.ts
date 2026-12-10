@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { useClient } from '@openbase/app-sdk/react'
 import { readLocalFile } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
+import { PART_LIMITS, zipParts } from '../shared/zip-parts'
 import { useCall } from './call'
 
 export type ImportProgress = { id: string | null; phase: 'uploading' | 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'; total: number; made: number; filled: number; error: string | null; resumable: boolean; skipped?: string[] }
 type ImportState = ImportProgress & { id: string }
 
-const ARCHIVE_BYTES = 25 * 1024 * 1024
+const LOCAL_BYTES = 512 * 1024 * 1024
 const STEPS_MAX = 400
 const ACCEPTED = ['.zip', '.md', '.txt', '.html', '.htm', '.docx', '.csv', '.tsv', '.xlsx', '.ods', '.enex', '.epub', '.opml']
 
@@ -26,15 +27,23 @@ export function useNotionImport() {
   const [progress, setProgress] = useState<ImportProgress | null>(null)
 
   const start = async (parent: string): Promise<ImportProgress | null> => {
-    const local = await readLocalFile({ accept: ACCEPTED, maxBytes: ARCHIVE_BYTES })
+    const local = await readLocalFile({ accept: ACCEPTED, maxBytes: LOCAL_BYTES })
     if (!local) return null
     setProgress({ id: null, phase: 'uploading', total: 0, made: 0, filled: 0, error: null, resumable: false })
     return steps(async () => {
       const packed = await asArchive(local.name, local.bytes)
-      const copy = new Uint8Array(packed.byteLength)
-      copy.set(packed)
-      const archive = await client.files.upload(new Blob([copy.buffer], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: /\.zip$/i.test(local.name) ? local.name : `${local.name}.zip` })
-      return startImport.run({ parent, archive: archive.id })
+      const split = packed.byteLength > PART_LIMITS.partBytes ? zipParts(packed, PART_LIMITS) : null
+      const [first, ...rest] = split?.parts.length ? split.parts : [packed]
+      const name = /\.zip$/i.test(local.name) ? local.name : `${local.name}.zip`
+      const upload = (bytes: Uint8Array, collection: 'imports' | 'importItems', n: number) => {
+        const copy = new Uint8Array(bytes.byteLength)
+        copy.set(bytes)
+        return client.files.upload(new Blob([copy.buffer], { type: 'application/zip' }), { collection, field: 'archive', name: n ? name.replace(/\.zip$/i, `.part${n + 1}.zip`) : name })
+      }
+      const archive = await upload(first!, 'imports', 0)
+      const parts = []
+      for (const [i, bytes] of rest.entries()) parts.push((await upload(bytes, 'importItems', i + 1)).id)
+      return startImport.run({ parent, archive: archive.id, ...(split ? { parts, left: split.left } : {}) })
     })
   }
 

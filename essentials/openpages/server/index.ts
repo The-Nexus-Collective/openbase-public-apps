@@ -53,7 +53,7 @@ import { deleteSkill, saveSkill, skillsOf } from './skills'
 import { remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
 import { pdfFiles, pdfRendered, pdfState, startPdf } from './pdf'
-import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
+import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, MAX_PARTS, partKey, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { setPropertyAccess } from './property-access'
 import { remindCell, remindRows, setPropertySettings, type Reminding } from './property-settings'
 import { moveRows } from './move-rows'
@@ -1561,11 +1561,21 @@ const startImportAction = defineAction(
   {
     description: 'Starts bringing in a Notion export (the .zip of Markdown and CSV, uploaded into `imports.archive`) as pages inside `parent`. The import starts in `planning`; `runImport` then checks the whole archive, works out the pages and brings them in step by step. The person needs to be allowed to change the place.',
     effect: 'write',
-    input: { parent: f.ref('pages', { required: true }), archive: f.string({ required: true, maxLength: 64 }) },
+    input: {
+      parent: f.ref('pages', { required: true }),
+      archive: f.string({ required: true, maxLength: 64 }),
+      parts: f.json<string[]>({ description: `Further parts of an archive too large for one upload, each uploaded into \`importItems.archive\`, at most ${MAX_PARTS - 1}` }),
+      left: f.json<string[]>({ description: 'Paths the browser left out of the parts because they are too large to bring in' }),
+    },
   },
   async (input, ctx) => {
     requireImportable(await writableParent(ctx, input.parent))
-    return importState((await imports(ctx).insert({ person: ctx.user.id, parent: input.parent, archive: input.archive, phase: 'planning', made: 0, filled: 0 } as never)) as unknown as ImportRecord)
+    const parts = input.parts ?? []
+    if (!Array.isArray(parts) || parts.length >= MAX_PARTS || parts.some((id) => typeof id !== 'string' || id.length > 64)) throw invalid(`At most ${MAX_PARTS - 1} further parts`, ['parts'])
+    const left = Array.isArray(input.left) ? input.left.filter((p): p is string => typeof p === 'string').map((p) => p.slice(0, 300)).slice(0, 20) : []
+    const record = (await imports(ctx).insert({ person: ctx.user.id, parent: input.parent, archive: input.archive, phase: 'planning', made: 0, filled: 0, skipped: left } as never)) as unknown as ImportRecord
+    for (const [i, archive] of parts.entries()) await ctx.db.collection('importItems').insert({ import: record.id, key: partKey(i + 1), archive } as never)
+    return importState(record)
   },
 )
 

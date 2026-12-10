@@ -12,6 +12,8 @@ const CREATE_BATCH = 20
 const FILL_BATCH = 10
 const FILES_PER_PAGE = 50
 const PLAN_BYTES = 4_000_000
+const PAGES_MAX = 2_000
+const PARTS_OPEN = 2
 const LEASE_MS = 120_000
 const DAY = /^\d{4}-\d{2}-\d{2}/
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
@@ -22,7 +24,7 @@ const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg
 
 export type PlannedKind = 'page' | 'database' | 'row'
 export type Planned = { key: string; kind: PlannedKind; title: string; parent: string | null; md: string | null; dir: string; columns?: string[]; values?: Record<string, string> }
-export type Plan = { items: Planned[]; links: Record<string, string> }
+export type Plan = { items: Planned[]; links: Record<string, string>; parts?: Record<string, number> }
 
 const stem = (path: string) => path.replace(/\.[^./]+$/, '')
 const dirOf = (path: string) => path.split('/').slice(0, -1).join('/')
@@ -196,13 +198,29 @@ async function readArchive(ctx: Ctx, file: FileRef): Promise<Opened & { skipped:
   return opened(asBytes((await ctx.files.read(file.id)).bytes))
 }
 
+export const MAX_PARTS = 40
+
+export const limitsFor = (parts: number): Limits => ({ ...ARCHIVE_LIMITS, totalBytes: ARCHIVE_LIMITS.totalBytes * parts, pages: Math.min(PAGES_MAX, ARCHIVE_LIMITS.pages * parts) })
+
+const fillLimitsFor = (parts: number): Limits => ({ ...limitsFor(parts), packedBytes: ARCHIVE_LIMITS.packedBytes * 2 * parts })
+
+export const partKey = (n: number) => `part:${n}`
+
+async function partsOf(ctx: Ctx, record: ImportRecord): Promise<FileRef[]> {
+  const keys = Array.from({ length: MAX_PARTS - 1 }, (_, i) => partKey(i + 1))
+  const rows = (await ctx.db.collection('importItems').list({ where: { import: record.id, key: { in: keys } }, limit: MAX_PARTS })) as unknown as { key: string; archive: FileRef | null }[]
+  return rows.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key)).flatMap((r) => (r.archive ? [r.archive] : []))
+}
+
 export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: number; plan: FileRef; archive: FileRef; skipped: string[] }> {
   if (!record.archive) throw new BadArchive('no_archive', 'The import has no archive')
   let archive = record.archive
   let open = await readArchive(ctx, archive)
+  const more = await partsOf(ctx, record)
+  const limits = limitsFor(more.length + 1)
   const budget: Budget = { bytes: 0, input: 0 }
   const listed = [...open.entries.values()]
-  if (!listed.some((e) => isText(e.path))) {
+  if (!more.length && !listed.some((e) => isText(e.path))) {
     const parts = listed.filter((e) => e.path.toLowerCase().endsWith('.zip'))
     if (parts.length > 1) throw new BadArchive('several_parts', 'The export comes in several parts; bring each part in on its own')
     if (parts.length === 1) {
@@ -214,22 +232,41 @@ export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: 
   }
   const texts = new Map<string, string>()
   const parents = new Map<string, string>()
-  for (const entry of open.entries.values()) {
-    const keep = isText(entry.path)
-    const bytes = inflate(open.bytes, entry, budget, ARCHIVE_LIMITS, keep)
-    if (!keep) continue
-    const html = /\.html?$/i.test(entry.path) ? textOf(bytes) : null
-    if (html !== null && confluenceSpaceIndex(html)) continue
-    for (const [path, text] of textsOfFile(entry.path, bytes, budget)) texts.set(path, text)
-    const above = html !== null ? confluenceParent(html) : null
-    const target = above ? resolve(entry.path, above) : null
-    if (target && target !== entry.path) parents.set(entry.path, target)
+  const where: Record<string, number> = {}
+  const seen = new Set<string>()
+  const skipped = [...(record.skipped ?? []), ...open.skipped]
+  const read = (part: Opened, n: number) => {
+    for (const entry of part.entries.values()) {
+      if (seen.has(entry.path.toLowerCase())) {
+        skipped.push(entry.path)
+        continue
+      }
+      seen.add(entry.path.toLowerCase())
+      if (n > 0) where[entry.path] = n
+      const keep = isText(entry.path)
+      if (!keep && more.length) continue
+      const bytes = inflate(part.bytes, entry, budget, limits, keep)
+      if (!keep) continue
+      const html = /\.html?$/i.test(entry.path) ? textOf(bytes) : null
+      if (html !== null && confluenceSpaceIndex(html)) continue
+      for (const [path, text] of textsOfFile(entry.path, bytes, budget)) texts.set(path, text)
+      const above = html !== null ? confluenceParent(html) : null
+      const target = above ? resolve(entry.path, above) : null
+      if (target && target !== entry.path) parents.set(entry.path, target)
+    }
   }
-  const plan = await planArchive(texts, ARCHIVE_LIMITS, parents)
+  read(open, 0)
+  for (const [n, file] of more.entries()) {
+    const part = await readArchive(ctx, file)
+    budget.input = 0
+    skipped.push(...part.skipped)
+    read(part, n + 1)
+  }
+  const plan: Plan = { ...(await planArchive(texts, limits, parents)), ...(more.length ? { parts: where } : {}) }
   const json = JSON.stringify(plan)
   if (json.length > PLAN_BYTES) throw new BadArchive('archive_too_large', 'The archive holds more than can be brought in at once')
   const ref = await ctx.files.upload({ collection: 'imports', field: 'plan', name: 'plan.json', contentType: 'application/json' }, json)
-  return { total: plan.items.length, plan: ref, archive, skipped: open.skipped.slice(0, 20) }
+  return { total: plan.items.length, plan: ref, archive, skipped: skipped.slice(0, 20) }
 }
 
 export async function planOf(ctx: Ctx, record: ImportRecord): Promise<Plan> {
@@ -418,11 +455,13 @@ function resolve(from: string, href: string): string | null {
 
 const LINK = /(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g
 
-async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, archive: Opened, budget: Budget, claims: Map<string, Claim>): Promise<string> {
+type Located = { archive: Opened; entry: Entry; limits: Limits }
+
+async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, locate: (path: string) => Promise<Located | null>, budget: Budget, claims: Map<string, Claim>): Promise<string> {
   const virtual = VIRTUAL_NOTE.exec(item.md!)
-  const entry = archive.entries.get(virtual ? virtual[1]! : item.md!)
-  if (!entry) return ''
-  const body = withoutHead(markdownOfFile(entry.path, inflate(archive.bytes, entry, budget, FILL_LIMITS), budget, virtual ? Number(virtual[2]) : null), item.kind === 'row')
+  const found = await locate(virtual ? virtual[1]! : item.md!)
+  if (!found) return ''
+  const body = withoutHead(markdownOfFile(found.entry.path, inflate(found.archive.bytes, found.entry, budget, found.limits), budget, virtual ? Number(virtual[2]) : null), item.kind === 'row')
   const uploads = new Map<string, string>()
   const swaps = new Map<string, string>()
   for (const m of body.matchAll(LINK)) {
@@ -437,15 +476,15 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
       if (linked) swaps.set(all, `[[${linked.slug}${text ? `|${text.replace(/[|\]]/g, ' ')}` : ''}]]`)
       continue
     }
-    const file = archive.entries.get(target)
-    if (!file || uploads.size >= FILES_PER_PAGE) {
+    const file = uploads.has(target) || uploads.size < FILES_PER_PAGE ? await locate(target) : null
+    if (!file) {
       swaps.set(all, text)
       continue
     }
     let id = uploads.get(target)
     if (!id) {
       const ext = (target.split('.').at(-1) ?? '').toLowerCase()
-      const ref = await ctx.files.upload({ collection: 'assets', field: 'file', name: nameOf(target).slice(0, 200), contentType: IMAGE_TYPES[ext] ?? 'application/octet-stream' }, inflate(archive.bytes, file, budget, FILL_LIMITS))
+      const ref = await ctx.files.upload({ collection: 'assets', field: 'file', name: nameOf(target).slice(0, 200), contentType: IMAGE_TYPES[ext] ?? 'application/octet-stream' }, inflate(file.archive.bytes, file.entry, budget, file.limits))
       await ctx.db.collection('assets').insert({ page: page.id, file: ref })
       id = ref.id
       uploads.set(target, id)
@@ -458,21 +497,32 @@ async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, 
 
 export const budgetOf = (record: ImportRecord): Budget => ({ bytes: record.unpacked ?? 0, input: record.read ?? 0 })
 
-const FILL_LIMITS: Limits = { ...ARCHIVE_LIMITS, packedBytes: ARCHIVE_LIMITS.packedBytes * 2 }
-
 export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget): Promise<{ filled: number; done: boolean }> {
   const claims = await claimsOf(ctx, record.id)
   const filledCount = () => [...claims.values()].filter((c) => c.filled).length
-  let archive: Opened | null = null
+  const files = plan.parts ? [record.archive!, ...(await partsOf(ctx, record))] : [record.archive!]
+  const limits = fillLimitsFor(files.length)
+  const open = new Map<number, Opened>()
+  const locate = async (path: string): Promise<Located | null> => {
+    const n = plan.parts?.[path] ?? 0
+    let archive = open.get(n)
+    if (!archive) {
+      if (!files[n]) return null
+      if (open.size >= PARTS_OPEN) open.delete(open.keys().next().value!)
+      archive = await readArchive(ctx, files[n])
+      open.set(n, archive)
+    }
+    const entry = archive.entries.get(path)
+    return entry ? { archive, entry, limits } : null
+  }
   let count = 0
   for (const item of plan.items) {
     const at = claims.get(item.key)
     if (!at?.page || at.filled || !item.md) continue
     if (count === sized(ctx, FILL_BATCH, 2)) return { filled: filledCount(), done: false }
-    archive ??= await readArchive(ctx, record.archive!)
     const page = await pageById(ctx, at.page)
     if (page && page.status === 'active') {
-      const body = await filledBody(ctx, page, item, plan, archive, budget, claims)
+      const body = await filledBody(ctx, page, item, plan, locate, budget, claims)
       if (body.trim()) await editPage(ctx, page, { body })
     }
     await ctx.db.collection('importItems').update(at.id, { filled: true })

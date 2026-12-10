@@ -1484,6 +1484,15 @@
         "filled": {
           "type": "boolean",
           "label": "Filled"
+        },
+        "archive": {
+          "type": "file",
+          "accept": [
+            "application/zip",
+            "application/x-zip-compressed"
+          ],
+          "maxSizeMb": 25,
+          "label": "Archive part"
         }
       }
     },
@@ -3179,7 +3188,7 @@
     },
     {
       "id": "R92",
-      "text": "An import also brings in HTML pages (as a Confluence export) with their links to each other, Evernote notes, EPUB books and OPML outlines as pages, and Excel and OpenDocument sheets as databases, under the same limits as a Notion export. Starter pages are made in the person's language with the day and the person filled in; a new workspace gets them in its space on its first entry.",
+      "text": "An import also brings in HTML pages (as a Confluence export) with their links to each other, Evernote notes, EPUB books and OPML outlines as pages, and Excel and OpenDocument sheets as databases, under the same limits as a Notion export; an archive too large for one upload comes in as parts of one import, with its links and files across parts, and files too large to bring in are named as left out. Starter pages are made in the person's language with the day and the person filled in; a new workspace gets them in its space on its first entry.",
       "enforcedBy": [
         "startImport",
         "runImport",
@@ -5305,6 +5314,18 @@
       "given": "an archive of HTML pages, Evernote notes, an Excel or OpenDocument sheet, an EPUB book or an OPML outline",
       "when": "someone imports it",
       "then": "pages and databases come in with their links to each other"
+    },
+    {
+      "id": "S909",
+      "rule": "R92",
+      "covers": [
+        "startImport",
+        "runImport"
+      ],
+      "expect": "allowed",
+      "given": "a Confluence export too large for one upload, cut into parts in the browser",
+      "when": "someone imports the parts as one import",
+      "then": "its pages link to each other and show their files across the parts, and the files left out are named"
     },
     {
       "id": "S272",

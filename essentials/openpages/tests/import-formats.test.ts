@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { as } from './helpers'
+import { zipParts } from '../shared/zip-parts'
 
 type Entered = { own: string }
-type ImportState = { id: string; phase: string; total: number; error: string | null }
+type ImportState = { id: string; phase: string; total: number; error: string | null; skipped?: string[] }
 
 const employee = as('employee')
 
@@ -77,5 +78,27 @@ describe('bringing in other formats', () => {
     })
     expect(inside.map((c) => c.title).sort()).toEqual(['Plans', 'Tram Lines'])
     expect(inside.find((c) => c.title === 'Tram Lines')!.body).toContain('First text.')
+  })
+  it('[S909] brings in an archive too large for one upload in parts, with links between pages in different parts and files from any part', async () => {
+    const picture = Uint8Array.from({ length: 6_000 }, (_, i) => (i * 7919) % 251)
+    const zip = zipSync({
+      'Space/Home_1.html': strToU8('<html><head><title>Team : Home</title></head><body><p>See <a href="Guide_2.html">the guide</a>.</p></body></html>'),
+      'Space/attachments/1/plan.png': [picture, { level: 0 }],
+      'Space/Guide_2.html': strToU8('<html><head><title>Team : Guide</title></head><body><p>Look:</p><img src="attachments/1/plan.png"></body></html>'),
+    })
+    const { parts } = zipParts(zip, { partBytes: 6_300, entryBytes: 20_000_000, entries: 3_000 })!
+    expect(parts.length).toBe(3)
+    const upload = (bytes: Uint8Array, collection: 'imports' | 'importItems', name: string) =>
+      employee.files.upload(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection, field: 'archive', name })
+    const { id: parent } = await employee.action<{ id: string }>('createPage', { parent: own, title: 'Import in parts' })
+    const archive = await upload(parts[0]!, 'imports', 'export.zip')
+    const more = await Promise.all(parts.slice(1).map((p, i) => upload(p, 'importItems', `export.part${i + 2}.zip`)))
+    let state = await employee.action<ImportState>('startImport', { parent, archive: archive.id, parts: more.map((m) => m.id), left: ['Space/attachments/2/video.mp4'] })
+    for (let i = 0; i < 30 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await employee.action<ImportState>('runImport', { import: state.id })
+    expect(state).toMatchObject({ phase: 'done', error: null, skipped: ['Space/attachments/2/video.mp4'] })
+    const children = await employee.collection('pages').list({ where: { parent, status: 'active' } })
+    const body = (title: string) => String(children.find((c) => c.title === title)!.body ?? '')
+    expect(body('Home')).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)
+    expect(body('Guide')).toMatch(/!\[[^\]]*\]\(file:[0-9a-f-]+\)/)
   })
 })
