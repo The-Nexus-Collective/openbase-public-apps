@@ -27,7 +27,7 @@ enum Host {
 
     /// The bundle identifier of the app, also when asked from the share extension.
     static var appBundle: String {
-        let id = Bundle.main.bundleIdentifier ?? "one.openbase.openteams"
+        let id = Bundle.main.bundleIdentifier ?? "one.openbase.teams"
         return id.hasSuffix(".share") ? String(id.dropLast(6)) : id
     }
 

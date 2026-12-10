@@ -308,9 +308,11 @@ workspace and its tour stay in German, and so do its screenshots.
 
 The app is called Teams wherever people see it. The desktop program's machine name follows
 `desktop.name`: packages `teams-<version>-<target>`, bundle id `one.openbase.teams`, `teams.exe`.
+The iPhone app has the same bundle id, the one its record in App Store Connect was made with, so
+its App Group is `group.one.openbase.teams` and its share extension `one.openbase.teams.share`.
 The rest keeps the earlier name, so installs, push and links keep working: the web app's slug
-(`openteams`), the iPhone and Android ids (`one.openbase.openteams`), the data folders and the
-code's own names (folders, targets, namespaces).
+(`openteams`), the Android id (`one.openbase.openteams`), the data folders and the code's own
+names (folders, targets, namespaces).
 
 ## Run it
 

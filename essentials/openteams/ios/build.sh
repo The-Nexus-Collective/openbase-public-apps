@@ -20,7 +20,7 @@ target="${1:?target}"
 mkdir -p "${2:?out-dir}"
 out="$(cd "$2" && pwd)"
 stem=openteams
-bundle="${OPENTEAMS_IOS_BUNDLE:-one.openbase.openteams}"
+bundle="${OPENTEAMS_IOS_BUNDLE:-one.openbase.teams}"
 
 "$desktop/sdk.sh"
 engine="$desktop/engine"
