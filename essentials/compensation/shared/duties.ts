@@ -4,7 +4,7 @@
  */
 import type { DatedValue, Values } from '../rules/core'
 
-export const DUTIES = ['criteria', 'progression', 'yearlyNotice', 'requestDirective', 'requestDe', 'report', 'jointAssessment', 'payRegulationPl', 'applicantInfoPl'] as const
+export const DUTIES = ['criteria', 'progression', 'yearlyNotice', 'requestDirective', 'requestDe', 'requestRouteDe', 'payListDe', 'report', 'jointAssessment', 'payRegulationPl', 'applicantInfoPl'] as const
 export type DutyKey = (typeof DUTIES)[number]
 
 /** yes: applies; no: does not; option: the country may lift it; voluntary: may be done; onRequest: when a union asks. */
@@ -15,8 +15,11 @@ export type Duty = { key: DutyKey; applies: Applies; params: Record<string, stri
 const rowOf = (rows: readonly DatedValue[], key: string, day: string): DatedValue | null =>
   rows.find((r) => r.key === key && r.validFrom <= day && (r.validUntil === null || day <= r.validUntil)) ?? null
 
+/** What decides the German duties besides headcount: the largest establishment (§ 12(1)), tariff binding (§ 14) and whether there is a works council. */
+export type EntityContext = { largestEstablishment?: number; tariff?: 'none' | 'bound' | 'applying' | null; worksCouncil?: boolean }
+
 /** The duties of a legal entity of `country` with `headcount` people on `day`. */
-export function dutiesFor(country: string | null, headcount: number, day: string, values: Values, rows: readonly DatedValue[]): Duty[] {
+export function dutiesFor(country: string | null, headcount: number, day: string, values: Values, rows: readonly DatedValue[], context: EntityContext = {}): Duty[] {
   const out: Duty[] = []
   const add = (key: DutyKey, applies: Applies, valueKey: string, params: Record<string, string | number> = {}) => {
     const r = rowOf(rows, valueKey, day)
@@ -34,7 +37,15 @@ export function dutiesFor(country: string | null, headcount: number, day: string
   add('requestDirective', 'yes', 'eu.pay.answer.months', { months: get<number>('eu.pay.answer.months') })
   if (country === 'DE' && has('de.pay.request.threshold')) {
     const threshold = get<number>('de.pay.request.threshold')
-    add('requestDe', headcount > threshold ? 'yes' : 'no', 'de.pay.request.threshold', { threshold, months: get<number>('de.pay.request.answerMonths'), minOtherSex: get<number>('de.pay.request.minOtherSex') })
+    // § 12(1): the right exists in establishments of more than 200; a legal entity without establishments counts as one.
+    const largest = context.largestEstablishment ?? headcount
+    const right = largest > threshold
+    add('requestDe', right ? 'yes' : 'no', 'de.pay.request.threshold', { threshold, months: get<number>('de.pay.request.answerMonths'), minOtherSex: get<number>('de.pay.request.minOtherSex'), largest })
+    if (right && has('de.pay.request.worksCouncilRoute')) {
+      const bound = context.tariff === 'bound' || context.tariff === 'applying'
+      add('requestRouteDe', bound && context.worksCouncil ? 'yes' : 'no', 'de.pay.request.worksCouncilRoute', { tariff: context.tariff ?? 'none' })
+    }
+    if (right && context.worksCouncil && has('de.pay.payList')) add('payListDe', 'yes', 'de.pay.payList')
   }
   const yearly = get<number>('eu.pay.report.yearlyFrom')
   const threeYearly = get<number>('eu.pay.report.threeYearlyFrom')

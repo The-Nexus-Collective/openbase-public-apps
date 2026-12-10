@@ -6,6 +6,7 @@ import { cents, fromCents } from '../shared/pay'
 import { addMonths, comparedSexes, figureOf, lockedUntil, type Figure, type Member, type RequestKind, type Sex } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, jobsOf, placesOf, quietly, text, type Item } from './hr'
+import { headcountAround } from './establishments'
 import { personLanguage } from './letters'
 import { conflict, forbidden, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 import { positionsOf } from './positions'
@@ -139,8 +140,11 @@ export const draftAnswer = defineAction(
     if (!own?.pay) throw invalid('HR Core shows you no pay for this person', ['request'])
     let kind = r.kind
     if (kind === 'entgtranspg') {
+      // § 12(1): the right exists only in establishments of more than 200 people.
       const threshold = packValue<number>(country, 'de.pay.request.threshold', day) ?? 200
-      if (positions.length <= threshold) kind = 'directive'
+      const employment = (await everyOf(ctx, 'employment@1', { employee: r.employee })).find((e) => e.ref === own.employment)
+      const around = employment ? await headcountAround(ctx, employment, day) : positions.length
+      if (around <= threshold) kind = 'directive'
     }
     const statistic: 'mean' | 'median' = kind === 'entgtranspg' ? 'median' : 'mean'
     const min = (kind === 'entgtranspg' ? packValue<number>(country, 'de.pay.request.minOtherSex', day) : packValue<number>(country, 'eu.pay.request.minGroup', day)) ?? 5

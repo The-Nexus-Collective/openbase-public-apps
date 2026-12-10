@@ -6,6 +6,7 @@ import { dutiesFor } from '../shared/duties'
 import { positionIn } from '../shared/pay'
 import { isShown, showingOf, shownBand } from './bands'
 import { companyDay, everyOf, formats, placesOf, quietly, text } from './hr'
+import { establishmentsOf } from './establishments'
 import { positionsOf } from './positions'
 import { invalid, isHr, listAll, requireHr, trimmed, type Ctx } from './model'
 
@@ -19,12 +20,14 @@ export const transparencyData = defineAction(
   },
   async (_input, ctx) => {
     const hr = await isHr(ctx)
-    const policies = (await listAll(ctx, 'policies')).map((p) => ({ id: p.id, legalEntity: p.legalEntity, legalEntityName: p.legalEntityName ?? null, criteria: p.criteria ?? '', published: Boolean(p.published), publishedOn: p.publishedOn ?? null, showOwnBand: Boolean(p.showOwnBand), showRanges: Boolean(p.showRanges) }))
+    const rawPolicies = await listAll(ctx, 'policies')
+    const policies = rawPolicies.map((p) => ({ id: p.id, legalEntity: p.legalEntity, legalEntityName: p.legalEntityName ?? null, criteria: p.criteria ?? '', published: Boolean(p.published), publishedOn: p.publishedOn ?? null, showOwnBand: Boolean(p.showOwnBand), showRanges: Boolean(p.showRanges), tariff: p.tariff ?? 'none', worksCouncil: Boolean(p.worksCouncil), councilMembers: [...(p.councilMembers ?? [])] }))
     const { mine, ranges } = await ownView(ctx)
     if (!hr) return { hr, today: null, entities: [], policies: policies.filter((p) => p.published), mine, ranges, rangeApps: [], apps: [] }
     const places = await placesOf(ctx)
     const day = companyDay(places.entities)
     const employments = await everyOf(ctx, 'employment@1')
+    const establishments = await establishmentsOf(ctx, places.entities, day, employments)
     const running = employments.filter((e) => (text(e.startDate) ?? '9999') <= day && (!text(e.exitDate) || (text(e.exitDate) as string) >= day))
     const [settings] = await ctx.db.collection('settings').list({ limit: 1 })
     return {
@@ -32,7 +35,10 @@ export const transparencyData = defineAction(
       today: day,
       entities: places.entities.map((e) => {
         const headcount = running.filter((x) => text(x.legalEntity) === e.ref).length
-        return { ref: e.ref, name: e.name, country: e.country, headcount, duties: dutiesFor(e.country, headcount, day, valuesFor(e.country), rowsFor(e.country)) }
+        const groups = establishments.get(e.ref) ?? []
+        const p = rawPolicies.find((x) => x.legalEntity === e.ref)
+        const context = { largestEstablishment: Math.max(0, ...groups.map((g) => g.headcount)), tariff: p?.tariff ?? null, worksCouncil: Boolean(p?.worksCouncil) }
+        return { ref: e.ref, name: e.name, country: e.country, headcount, establishments: groups, locations: places.locations.filter((l) => l.legalEntity === e.ref).map((l) => ({ ref: l.ref, name: l.name })), duties: dutiesFor(e.country, headcount, day, valuesFor(e.country), rowsFor(e.country), context) }
       }),
       policies,
       mine,
@@ -57,6 +63,9 @@ export const savePolicy = defineAction(
       published: f.boolean({ required: true, label: 'Published' }),
       showOwnBand: f.boolean({ label: 'People see their own band', description: 'Off unless given (C12).' }),
       showRanges: f.boolean({ label: 'People see all ranges', description: 'Off unless given (C12).' }),
+      tariff: f.enum(['none', 'bound', 'applying'] as const, { label: 'Collective agreement' }),
+      worksCouncil: f.boolean({ label: 'Works council' }),
+      councilMembers: f.people({ label: 'Works council members' }),
     },
   },
   async (input, ctx) => {
@@ -74,6 +83,9 @@ export const savePolicy = defineAction(
       published: input.published,
       showOwnBand: input.showOwnBand === true,
       showRanges: input.showRanges === true,
+      ...(input.tariff !== undefined ? { tariff: input.tariff } : {}),
+      ...(input.worksCouncil !== undefined ? { worksCouncil: input.worksCouncil } : {}),
+      ...(input.councilMembers !== undefined ? { councilMembers: [...new Set(input.councilMembers ?? [])].slice(0, 50) } : {}),
       ...(input.published && (!have?.published || have.criteria !== criteria) ? { publishedOn: companyDay(places.entities), publishedBy: ctx.user.id } : {}),
     }
     const saved = have ? await ctx.db.collection('policies').update(have.id, values) : await ctx.db.collection('policies').insert(values)

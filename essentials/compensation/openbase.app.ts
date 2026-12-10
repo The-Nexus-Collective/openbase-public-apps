@@ -284,6 +284,9 @@ const policies = defineCollection({
     published: f.boolean({ label: 'Published', description: 'Every member reads it.' }),
     showOwnBand: f.boolean({ label: 'People see their own band', description: 'Off by default (C12): on, each person of this legal entity sees the band of their own job and where their pay sits in it; no one else’s.' }),
     showRanges: f.boolean({ label: 'People see all ranges', description: 'Off by default (C12): on, every member reads the bands of this legal entity.' }),
+    tariff: f.enum(['none', 'bound', 'applying'] as const, { label: 'Collective agreement', description: 'none; bound by one; or applying one without being bound (§ 5(4) EntgTranspG): decides who answers pay information requests in Germany.' }),
+    worksCouncil: f.boolean({ label: 'Works council', description: 'The legal entity has a works council.' }),
+    councilMembers: f.people({ label: 'Works council members', description: 'Who receives requests routed through the works council and the pay list (§§ 13, 14 EntgTranspG).' }),
     publishedOn: f.date({ label: 'Published on' }),
     publishedBy: f.person({ label: 'Published by' }),
   },
@@ -498,6 +501,25 @@ const statements = defineCollection({
   },
 })
 
+/**
+ * An establishment (Betrieb) of a legal entity: a group of HR Core's locations that counts its people together for the
+ * 200-person test of § 12(1) EntgTranspG. Locations in none, and people without a location, form the legal entity's
+ * remaining establishment.
+ */
+const establishments = defineCollection({
+  label: 'Establishments',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  unique: [['legalEntity', 'name']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+    name: f.string({ required: true, maxLength: 120, label: 'Name' }),
+    locations: f.json<string[]>({ label: 'Locations', description: 'location@1 refs of the legal entity.' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -513,7 +535,7 @@ export default defineApp({
       default: 'admin',
     },
   },
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, contributions, statements },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, contributions, statements, establishments },
   contracts: {
     defines: CONTRACTS,
     holds: {

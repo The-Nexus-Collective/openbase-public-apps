@@ -10,6 +10,7 @@ import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOn
 import { letterTemplateOptions, previewLetter, receiptCancelled, receiptDeclined, receiptSigned, saveLetterTemplate, sendForReceipt } from './letter-templates'
 import { confirmGapReport, gapData, runGapReport, saveGapFinding, saveGapReport } from './gap'
 import { deleteContribution, makeStatements, saveContribution, statementData, statementMade } from './statements'
+import { deleteEstablishment, saveEstablishment } from './establishments'
 import { askPayInfo, draftAnswer, requestList, sendAnswer, sendNotice, withdrawRequest } from './requests'
 import { savePolicy, saveRangeApps, transparencyData } from './transparency'
 import { finishSetup, myAccess, setupState } from './setup'
@@ -54,6 +55,8 @@ export default createWorker(app, {
     savePolicy,
     saveRangeApps,
     askPayInfo,
+    saveEstablishment,
+    deleteEstablishment,
     statementData,
     saveContribution,
     deleteContribution,

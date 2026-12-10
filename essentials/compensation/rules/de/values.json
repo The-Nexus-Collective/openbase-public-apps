@@ -62,6 +62,30 @@
       "basis": "law",
       "checked": "secondary",
       "url": "https://www.gesetze-im-internet.de/entgtranspg/"
+    },
+    {
+      "key": "de.pay.request.worksCouncilRoute",
+      "value": true,
+      "unit": "flag",
+      "validFrom": "2017-07-06",
+      "validUntil": null,
+      "source": "§ 14(1) EntgTranspG: employees of employers bound by or applying a collective agreement ask the works council, which passes the request on without naming them; the employer may take answering over (§ 14(2))",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgtranspg/"
+    },
+    {
+      "key": "de.pay.payList",
+      "value": true,
+      "unit": "flag",
+      "validFrom": "2017-07-06",
+      "validUntil": null,
+      "source": "§ 13(2), (3) EntgTranspG: the works council's committee may inspect the lists of gross pay, broken down by sex, with every component",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgtranspg/"
     }
   ]
 }
