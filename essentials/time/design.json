@@ -2029,7 +2029,7 @@
     },
     {
       "id": "R18",
-      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise, escalating to HR named for the person's legal entity where Time names any, never to HR of another company). Without Approvals, or when it refuses, the manager or HR decides in Time. With the request Time passes the week's facts a policy condition compares: the exception counts, hours worked and target, the longest day, earliest start and latest end, weekend days, time off, breaks, edited and manual entries, and hours per premium window (§10).",
+      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise, escalating to HR named for the person's legal entity where Time names any, never to HR of another company). Without Approvals, or when it refuses, the manager or HR decides in Time. The request carries Time's words in every language it speaks, the week as its period and each exception's day as a date, so each approver reads it in their own language and date format (as HR Leave). With the request Time passes the week's facts a policy condition compares: the exception counts, hours worked and target, the longest day, earliest start and latest end, weekend days, time off, breaks, edited and manual entries, and hours per premium window (§10).",
       "enforcedBy": [
         "weeks.ask",
         "decideWeek",
@@ -3951,6 +3951,17 @@
       "given": "eight planned hours on every day of the running month and an hour worked in it",
       "when": "HR opens the person's month by month",
       "then": "the running month's target is the planned hours up to today, not the whole month's, and its overtime counts no day after today"
+    },
+    {
+      "id": "S148",
+      "rule": "R18",
+      "covers": [
+        "weeks.ask"
+      ],
+      "expect": "allowed",
+      "given": "an employee's change 135 days back with a reason, and Approvals installed",
+      "when": "the morning run asks about the week",
+      "then": "the request's title is Time's words in every language, its period is the week from Monday to Sunday, and each exception is a line labelled in every language with its day as a date; a week with more exception days than Approvals takes gets one line per kind with its number of days"
     }
   ],
   "answers": {},

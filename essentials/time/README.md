@@ -43,9 +43,8 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   its connections to other apps last, each area at its own address
   (`/settings/entities`, `/settings/hr` with several legal entities,
   `/settings/connections`): the apps that read closed months,
-  draw time off in lieu or ask the working-time values, and what Approvals
-  can check. Every page and term explains itself in place: a section's
-  description, a "When do I need this?" or "What the terms mean" popover,
+  draw time off in lieu or ask the working-time values. Every page and term
+  explains itself in place: a section's description, a "When do I need this?" or "What the terms mean" popover,
   and empty states that say what to do (Till, 2026-12-09). Until HR presses
   "Setup is done" (`finishSetup`, kept in `setup`), Settings opens with a
   setup checklist: rules per legal entity, opening balances, policies,
@@ -80,7 +79,9 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   without target hours. HR Time collects them per person and week (`weeks`)
   and asks Approvals once as the app (`approval@1`, kind `time-week`, the
   employment as record, the manager as fallback): late changes the next
-  morning, the rest when the week is over. The decision arrives as a
+  morning, the rest when the week is over. The request carries HR Time's
+  words in every language, the week as its period and each exception's day
+  as a date, so each approver reads it in their own language. The decision arrives as a
   contract event; a trigger then confirms or rejects the week's late
   changes. Without Approvals (or when it refuses HR Time) the manager or HR
   decides on Team. Trust-based time is never asked about (T6). In a

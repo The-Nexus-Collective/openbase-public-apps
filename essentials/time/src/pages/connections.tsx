@@ -3,7 +3,6 @@ import { Checkbox, EmptyState, Section, Stack, Text } from '@openbase/app-sdk/ui
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, useT } from '../i18n'
-import { WeekConditions } from './conditions'
 
 type ReaderApp = { id: string; name: string; asks: boolean; allowed: boolean }
 type Allow = 'allowSettingsReader' | 'allowMonthReader' | 'allowApp'
@@ -27,7 +26,7 @@ function AppList({ title, hint, apps, allow }: { title: Key; hint: Key; apps: Re
  * Everything that joins HR Time to other apps, last on Settings for Time admins (Till, 2026-12-09: an app's own
  * settings first, connections at the very bottom): the apps that may read the working-time values (time-settings@1),
  * the closed months (time-month@1) and draw time off in lieu (overtime-account@1), each listed only when it asks or is
- * already named, and what a policy in Approvals can check.
+ * already named.
  */
 export function Connections() {
   const { t } = useT()
@@ -44,7 +43,6 @@ export function Connections() {
         <AppList title="monthReaders" hint="monthReadersHint" apps={lists.months} allow="allowMonthReader" />
         <AppList title="drawingApps" hint="drawingAppsHint" apps={lists.drawing} allow="allowApp" />
         <AppList title="settingsReaders" hint="settingsReadersHint" apps={lists.settings} allow="allowSettingsReader" />
-        <WeekConditions />
       </Stack>
     </Section>
   )

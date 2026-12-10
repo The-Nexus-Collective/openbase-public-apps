@@ -93,22 +93,51 @@ type Formats = {
 }
 const formats = (ctx: Ctx) => ctx.formats as unknown as Formats
 
+/** Approvals takes at most this many summary lines. */
+const MAX_LINES = 20
+
+const exceptionKey = (kind: string) => `exception_${kind.replace(/-/g, '_')}` as Key
+/** The days of a week with an exception of a kind, each once, in order. */
+const daysOf = (reasons: unknown, kind: string) => [...new Set(exceptionsOf(reasons).filter((e) => e.kind === kind).map((e) => e.date))].sort()
+
+/** A summary line for Approvals: the label in every language Time speaks, and a value Approvals writes as each reader does. */
+type Line = { label: string; labels: Record<string, string>; value: string; format: 'date' | 'number' }
+
 /**
- * approval@1 request whose fallback step asks the manager and escalates to
- * `escalation`, the HR named for the person's legal entity. An Approvals that
- * does not take an escalation from a caller yet refuses the field (400): it
- * is asked again without it and escalates to its own admins.
+ * The week's exceptions as summary lines: one per kind and day, the day as each reader writes dates. A week with more
+ * than Approvals takes gets one line per kind with its number of days instead.
  */
-async function requestApproval(ctx: Ctx, request: Record<string, unknown>, escalation: readonly string[], key: string): ReturnType<Formats['call']> {
+export function exceptionLines(reasons: unknown): Line[] {
+  const kinds = EXCEPTION_KINDS.filter((k) => daysOf(reasons, k).length)
+  const line = (kind: string, value: string, format: Line['format']): Line => ({ label: strings.for(strings.source)(exceptionKey(kind)), labels: strings.byLanguage(exceptionKey(kind)), value, format })
+  const each = kinds.flatMap((k) => daysOf(reasons, k).map((d) => line(k, d, 'date')))
+  return each.length <= MAX_LINES ? each : kinds.map((k) => line(k, String(daysOf(reasons, k).length), 'number'))
+}
+
+/**
+ * approval@1 request whose fallback step asks the manager and escalates to `escalation`, the HR named for the
+ * person's legal entity. `request` carries Time's words in every language and the week as a period, so each approver
+ * reads it in their own language and date format (as HR Leave, OPEN-226). An Approvals that does not know a field yet
+ * refuses it (400): it is asked again without the escalation, then as before, in the subject's language.
+ */
+async function requestApproval(ctx: Ctx, request: Record<string, unknown>, legacy: Record<string, unknown>, escalation: readonly string[], key: string): ReturnType<Formats['call']> {
   const manager = { mode: 'any', sources: [{ type: 'manager' }] }
-  if (escalation.length) {
+  const escalating = escalation.length ? [{ ...manager, escalation: escalation.map((person) => ({ type: 'person', person })) }] : null
+  const tries: [Record<string, unknown>, string][] = [
+    ...(escalating ? [[{ ...request, fallback: escalating }, key] as [Record<string, unknown>, string]] : []),
+    [{ ...request, fallback: [manager] }, escalating ? `${key}:plain` : key],
+    ...(escalating ? [[{ ...legacy, fallback: escalating }, `${key}:legacy`] as [Record<string, unknown>, string]] : []),
+    [{ ...legacy, fallback: [manager] }, `${key}:legacy-plain`],
+  ]
+  for (const [input, idempotencyKey] of tries.slice(0, -1)) {
     try {
-      return await formats(ctx).call('approval@1', 'request', { ...request, fallback: [{ ...manager, escalation: escalation.map((person) => ({ type: 'person', person })) }] }, { idempotencyKey: key })
+      return await formats(ctx).call('approval@1', 'request', input, { idempotencyKey })
     } catch (err) {
       if (!(err instanceof OpenBaseError) || err.status !== 400) throw err
     }
   }
-  return formats(ctx).call('approval@1', 'request', { ...request, fallback: [manager] }, { idempotencyKey: escalation.length ? `${key}:plain` : key })
+  const [input, idempotencyKey] = tries[tries.length - 1]!
+  return formats(ctx).call('approval@1', 'request', input, { idempotencyKey })
 }
 
 export const APPROVAL_KIND = 'time-week'
@@ -118,17 +147,13 @@ export function approvalKinds() {
   return { kinds: [{ kind: APPROVAL_KIND, names: strings.byLanguage('approvalKind') }], attributes: WEEK_ATTRIBUTES.map((key) => ({ key, names: strings.byLanguage(`cond_${key}` as Key), type: 'number' as const })) }
 }
 
-/** The request Approvals shows: in the subject's language, the exceptions and their days. */
+/** The request Approvals shows: Time's words in every language, the week, and the exceptions with their days. */
 async function askFor(ctx: Ctx, week: Week): Promise<void> {
   const person = await ctx.people.get(week.person)
-  const t = strings.for(person?.locale ?? null)
-  const dates = (kind: string) =>
-    exceptionsOf(week.reasons)
-      .filter((e) => e.kind === kind)
-      .map((e) => new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${e.date}T12:00:00Z`)))
-  const summary = EXCEPTION_KINDS.filter((k) => dates(k).length).map((k) => ({ label: t(`exception_${k.replace(/-/g, '_')}` as Key), value: dates(k).join(', ') }))
-  const count = (k: string) => exceptionsOf(week.reasons).filter((e) => e.kind === k).length
+  const name = person?.name ?? ''
   const sunday = addDays(week.week, 6)
+  const lines = exceptionLines(week.reasons)
+  const count = (k: string) => exceptionsOf(week.reasons).filter((e) => e.kind === k).length
   const mine = <T extends { employment?: string | null }>(rows: T[]) => rows.filter((r) => (r.employment ?? null) === (week.employment ?? null))
   const [days, entries, timeOff] = await Promise.all([
     ctx.db.collection('days').list({ where: { person: week.person, date: { gte: week.week, lte: sunday } }, limit: 50 }),
@@ -136,6 +161,24 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
     week.employment ? absentOf(ctx, week.employment, week.week, sunday) : Promise.resolve([]),
   ])
   const attributes = weekAttributes(mine(days), mine(entries), timeOff.map((a) => a.date), { lateChanges: count('late-change'), ruleBreaks: count('rule'), freeDays: count('free-day'), absenceDays: count('absence-day') })
+  const base = {
+    subject: week.person,
+    requestedBy: week.person,
+    kind: APPROVAL_KIND,
+    target: week.id,
+    attributes,
+    ...(week.employment ? { records: [week.employment] } : {}),
+  }
+  const titles = Object.fromEntries(Object.entries(strings.byLanguage('approvalTitle', { name })).map(([language, title]) => [language, title.slice(0, 200)]))
+  const request = { ...base, title: titles[strings.source] ?? name, titles, period: { from: week.week, to: sunday }, summary: lines }
+  // For an Approvals that knows none of this yet: the words in the subject's language, the days written out.
+  const t = strings.for(person?.locale ?? null)
+  const date = (day: string) => new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`))
+  const legacy = {
+    ...base,
+    title: `${t('approvalTitle', { name })}: ${date(week.week)} – ${date(sunday)}`.slice(0, 200),
+    summary: EXCEPTION_KINDS.filter((k) => count(k)).map((k) => ({ label: t(exceptionKey(k)), value: daysOf(week.reasons, k).map(date).join(', ') })),
+  }
   // Without Approvals, or when it refuses this app, the manager or HR decides in Time.
   const none = { status: 'none' as const }
   // A week nobody decides escalates to HR of the person's legal entity where Time names it, never to HR of another company (OPEN-241).
@@ -143,21 +186,7 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
   // Names the week for approval admins each time, without a key: a refusal (Time not yet allowed, an Approvals that does
   // not know `describe` yet) must not be kept. The request goes on either way.
   await quietly(() => formats(ctx).call('approval@1', 'describe', approvalKinds()), none)
-  const asked = await quietly(() => requestApproval(
-    ctx,
-    {
-      subject: week.person,
-      requestedBy: week.person,
-      kind: APPROVAL_KIND,
-      target: week.id,
-      title: t('approvalTitle', { name: person?.name ?? '', week: new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${week.week}T12:00:00Z`)) }).slice(0, 200),
-      summary,
-      attributes,
-      ...(week.employment ? { records: [week.employment] } : {}),
-    },
-    hrTeam,
-    `ask:${week.id}:${week.version}`,
-  ), none)
+  const asked = await quietly(() => requestApproval(ctx, request, legacy, hrTeam, `ask:${week.id}:${week.version}`), none)
   const fresh = await ctx.db.collection('weeks').get(week.id)
   if (!fresh || fresh.state !== 'open') return
   const approval = asked.status === 'ok' ? text(asked.result?.id) : null
