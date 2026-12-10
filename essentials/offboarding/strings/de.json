@@ -1,5 +1,6 @@
 {
   "appName": "HR Offboarding",
+  "surfaceTitle": "Offboarding",
   "setup": "Einstellungen",
   "setupHint": "Wie Austritte in deinem Unternehmen ablaufen: die Vorlagen, ihre Schritte und wer sie erledigt. Nur HR (Offboarding) sieht diese Seite.",
   "templates": "Vorlagen",

@@ -1,5 +1,6 @@
 {
   "appName": "HR Attester",
+  "surfaceTitle": "Attester",
   "reference": "Attest",
   "modules": "Tekstbyggesteiner",
   "askCorrection": "Be om retting",

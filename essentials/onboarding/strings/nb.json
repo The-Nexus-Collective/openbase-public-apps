@@ -1,5 +1,6 @@
 {
   "appName": "HR Onboarding",
+  "surfaceTitle": "Onboarding",
   "setup": "Innstillinger",
   "setupHint": "Hvordan onboarding foregår i bedriften din: malene, stegene i dem og hvem som gjør dem. Bare HR (onboarding) ser denne siden.",
   "templates": "Maler",

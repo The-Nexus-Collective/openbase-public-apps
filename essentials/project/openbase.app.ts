@@ -1,5 +1,6 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CATEGORIES, ESTIMATE_KINDS, FIELD_KINDS, INTAKE_STATUSES, MODULE_STATUSES, RELATION_KINDS, SPACE_COLORS, SPACE_ICONS } from './shared/project'
+import { SURFACE_TITLES } from './shared/surfaces'
 
 export const spaces = defineCollection({
   label: 'Spaces',
@@ -460,7 +461,7 @@ export default defineApp({
   color: 'blue',
   category: 'projects',
   desktop: { name: 'OpenProject' },
-  surfaces: { 'project.panel': { title: 'Tasks' } },
+  surfaces: { 'project.panel': { title: SURFACE_TITLES.panel.en, titles: SURFACE_TITLES.panel } },
   services: ['http'],
   roles: {},
   collections: { spaces, members, stages, taskTypes, taskFields, taskTemplates, cycles, modules, moduleLinks, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, favoritePlaces, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },

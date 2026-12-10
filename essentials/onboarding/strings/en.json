@@ -1,5 +1,6 @@
 {
   "appName": "HR Onboarding",
+  "surfaceTitle": "Onboarding",
   "setup": "Settings",
   "setupHint": "How onboardings run in your company: the templates, the steps in them and who does them. Only HR (onboarding) sees this page.",
   "templates": "Templates",

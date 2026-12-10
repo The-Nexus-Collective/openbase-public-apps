@@ -15,6 +15,7 @@ import {
   messageContract,
 } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
+import { SURFACE_TITLES } from './shared/surfaces'
 
 export { DOSSIER_FACT_KINDS, TOUCH_KINDS }
 export const MODEL = 'anthropic/claude-sonnet-5.5'
@@ -489,7 +490,7 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: 'Pipeline' },
+    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
   },
   collections: {
     integrations,

@@ -10,6 +10,7 @@ import {
 } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
 import { AD_CONNECTORS, CONNECTOR_SCOPES, SPEND_SOURCES, SYNC_STATES } from './shared/networks'
+import { SURFACE_TITLES } from './shared/surfaces'
 
 export { ACCOUNT_TIERS, AD_NETWORKS, SYNC_STATES }
 export const MODEL = 'anthropic/claude-sonnet-5.5'
@@ -200,8 +201,8 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: 'Ads' },
-    'record:account@1': { title: 'Paid ABM & Conversions' },
+    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:account@1': { title: SURFACE_TITLES.account.en, titles: SURFACE_TITLES.account },
   },
   collections: {
     networkConfig,

@@ -1,6 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { accountContract, dealContract, leadContract, marketContract, messageContract } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
+import { SURFACE_TITLES } from './shared/surfaces'
 
 export const MAILBOX_PROVIDERS = ['GOOGLE', 'MICROSOFT', 'AZURE'] as const
 export const DOMAIN_STATUSES = ['provisioning', 'warming', 'ready', 'quarantined'] as const
@@ -532,9 +533,9 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: 'Outreach' },
-    'record:lead@1': { title: 'Outreach' },
-    'record:account@1': { title: 'Outreach' },
+    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:lead@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:account@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
   },
   collections: {
     providerConfig,

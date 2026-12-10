@@ -4,6 +4,7 @@ import { CONTRACTS, AWAY, HALF, SICK_DETAILS } from './contract'
 import { SETTING_BASES } from './rules/core/rooms'
 import { CATEGORIES } from './rules/leave'
 import { ABSENCE_STATES, APPROVAL_MODES, COLOURS, COUNTS, DRAW_ORDERS, ENTRY_KINDS, PARTS, ROUNDINGS, UNITS } from './shared/catalog'
+import { strings } from './shared/strings'
 
 /** HR for leave (the app role) and workspace admins. */
 const HR = ['role:leaveAdmin', 'admin'] as const
@@ -507,5 +508,5 @@ export default defineApp({
     },
   },
   // HR Core shows Leave as a section of its own navigation (ADR 0040).
-  surfaces: { 'nav:employee@1': { title: 'Leave' } },
+  surfaces: { 'nav:employee@1': { title: 'Leave', titles: strings.byLanguage('surfaceTitle') } },
 })

@@ -1,5 +1,6 @@
 {
   "appName": "HR Offboarding",
+  "surfaceTitle": "Offboarding",
   "setup": "Ustawienia",
   "setupHint": "Jak przebiegają odejścia w Twojej firmie: szablony, ich kroki i kto je wykonuje. Tę stronę widzi tylko HR (offboarding).",
   "templates": "Szablony",

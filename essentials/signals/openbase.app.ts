@@ -2,6 +2,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { accountContract, ACCOUNT_TIERS, CONTACT_BASES, leadContract, marketContract, messageContract } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
 import { COMPANY_SIZES, SENIORITIES } from './shared/people-search'
+import { SURFACE_TITLES } from './shared/surfaces'
 
 export { ACCOUNT_TIERS, CONTACT_BASES }
 export const MODEL = 'anthropic/claude-sonnet-5.5'
@@ -420,9 +421,9 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: 'Signals' },
-    'record:account@1': { title: 'Signals & Replay' },
-    'record:lead@1': { title: 'Signals & Replay' },
+    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:account@1': { title: SURFACE_TITLES.record.en, titles: SURFACE_TITLES.record },
+    'record:lead@1': { title: SURFACE_TITLES.record.en, titles: SURFACE_TITLES.record },
   },
   collections: {
     providerConfig,

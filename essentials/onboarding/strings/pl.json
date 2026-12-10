@@ -1,5 +1,6 @@
 {
   "appName": "HR Onboarding",
+  "surfaceTitle": "Onboarding",
   "setup": "Ustawienia",
   "setupHint": "Jak przebiega onboarding w Twojej firmie: szablony, ich kroki i kto je wykonuje. Tę stronę widzi tylko HR (onboarding).",
   "templates": "Szablony",

@@ -16,6 +16,7 @@ import {
   RUN_STEPS,
   TOPIC_STATES,
 } from './shared/trends'
+import { SURFACE_TITLES } from './shared/surfaces'
 
 export const ANALYSIS_MODEL = 'openbase:fast'
 export const IDEAS_MODEL = 'openbase:standard'
@@ -293,7 +294,7 @@ export default defineApp({
     reviewer: { label: 'Reviewer', description: 'Approves, edits, dismisses and hands over ideas', default: 'admin' },
   },
   surfaces: {
-    'nav:market@1': { title: 'OpenTrends' },
+    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
   },
   collections: { settings, providers, topics, creators, posts, snapshots, runs, jobs, budgets, charges, ideas },
   contracts: {

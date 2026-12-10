@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { strings } from './shared/strings'
 import { CONTRACTS } from './contract'
 import { CATEGORIES, DELIVERY, REFERENCE_KINDS, REFERENCE_STATES, REFERENCE_TYPES, SECTIONS, TEMPLATES, TEXT_LANGUAGES } from './shared/references'
 
@@ -170,5 +171,5 @@ export default defineApp({
       },
     },
   },
-  surfaces: { 'record:employee@1': { title: 'References' }, 'nav:employee@1': { title: 'References' } },
+  surfaces: { 'record:employee@1': { title: 'References', titles: strings.byLanguage('surfaceTitle') }, 'nav:employee@1': { title: 'References', titles: strings.byLanguage('surfaceTitle') } },
 })

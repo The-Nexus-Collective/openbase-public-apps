@@ -1,5 +1,6 @@
 {
   "appName": "HR Offboarding",
+  "surfaceTitle": "Offboarding",
   "setup": "Settings",
   "setupHint": "How exits run in your company: the templates, the steps in them and who does them. Only HR (offboarding) sees this page.",
   "templates": "Templates",

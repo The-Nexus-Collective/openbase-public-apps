@@ -1,5 +1,6 @@
 {
   "appName": "HR References",
+  "surfaceTitle": "References",
   "reference": "Reference",
   "modules": "Text modules",
   "askCorrection": "Ask for a correction",

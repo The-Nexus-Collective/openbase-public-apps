@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { strings } from './shared/strings'
 import { engineCollections } from './engine/collections'
 import { CONTRACTS } from './contract'
 import { KINDS } from './shared/onboarding'
@@ -209,5 +210,5 @@ export default defineApp({
     },
   },
   // A tab on HR Core's person page (ADR 0010) and a section of its navigation (ADR 0040).
-  surfaces: { 'record:employee@1': { title: 'Onboarding' }, 'nav:employee@1': { title: 'Onboarding' } },
+  surfaces: { 'record:employee@1': { title: 'Onboarding', titles: strings.byLanguage('surfaceTitle') }, 'nav:employee@1': { title: 'Onboarding', titles: strings.byLanguage('surfaceTitle') } },
 })
