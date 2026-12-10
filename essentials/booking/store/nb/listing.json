@@ -1,0 +1,6 @@
+{
+  "name": "Booking",
+  "subtitle": "Offentlige bestillingssider på kalenderen din",
+  "description": "Del personlige bestillingssider koblet direkte til kalenderen din. Besøkende velger et ledig tidspunkt uten å logge inn, får kalenderinvitasjon og bekreftelse på e-post på sitt språk, mottar en påminnelse før møtet og kan flytte eller avbestille via sin egen lenke.",
+  "releaseNotes": "Første eksperimentelle utgave av Booking: vertsprofiler, møtetyper med uketider, buffere og egne spørsmål, sanntidstilgjengelighet fra utlånte kalendere, direktebestilling med videolenke, bekreftelses- og påminnelses-e-poster samt flytting og avbestilling."
+}

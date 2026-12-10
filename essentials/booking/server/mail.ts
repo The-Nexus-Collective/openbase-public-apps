@@ -1,0 +1,251 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
+import { LOCALES, type Locale, type MailState } from '../shared/types'
+import { fill, formatSlotRange, mailStrings } from '../shared/mail-strings'
+import { safeZone } from '../shared/tz'
+import { siteUrl, type BookingRecord, type Ctx, type EventTypeRecord, type HostRecord } from './model'
+
+export type BookingMailKind = 'confirmed' | 'rescheduled' | 'cancelled_by_guest' | 'cancelled_by_host' | 'reminder'
+
+function esc(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
+/** Stable key identifying what mail a booking is owed for its current state + time. */
+export function bookingMailKey(booking: Pick<BookingRecord, 'status' | 'start' | 'cancelledBy'>): string | null {
+  if (booking.status === 'pending') return null
+  if (booking.status === 'cancelled') return `cancelled:${booking.cancelledBy ?? 'guest'}`
+  return `confirmed:${booking.start}`
+}
+
+function mailKindFor(booking: Pick<BookingRecord, 'status' | 'cancelledBy' | 'mailedKey'>): BookingMailKind | null {
+  if (booking.status === 'pending') return null
+  if (booking.status === 'cancelled') return booking.cancelledBy === 'host' ? 'cancelled_by_host' : 'cancelled_by_guest'
+  return booking.mailedKey?.startsWith('confirmed:') ? 'rescheduled' : 'confirmed'
+}
+
+export function locationText(
+  booking: { phone?: string | null; meetingUrl?: string | null },
+  eventType: { location: EventTypeRecord['location']; place?: string | null },
+  locale: Locale,
+): string {
+  const s = mailStrings(locale)
+  if (eventType.location === 'video') return s.videoCall
+  if (eventType.location === 'phone') {
+    const details = [eventType.place, booking.phone].filter(Boolean).join(' · ')
+    return details ? `${s.phoneCall} (${details})` : s.phoneCall
+  }
+  return eventType.place?.trim() || ''
+}
+
+/** Description placed into the host's calendar event (and attendee iMIP invitation). */
+export function buildCalendarDescription(
+  booking: { message?: string | null; answers?: BookingRecord['answers'] | null; phone?: string | null; locale: Locale },
+  eventType: { questions?: EventTypeRecord['questions'] | null },
+  manageUrl: string | null,
+): string {
+  const s = mailStrings(booking.locale)
+  const lines: string[] = []
+  if (booking.message?.trim()) lines.push(`${s.calMessage}: ${booking.message.trim()}`)
+  if (booking.phone?.trim()) lines.push(`${s.calPhone}: ${booking.phone.trim()}`)
+  const answers = booking.answers ?? {}
+  for (const q of eventType.questions ?? []) {
+    const val = answers[q.id]
+    if (val === undefined || val === false || val === '') continue
+    lines.push(`${q.label}: ${val === true ? '✓' : val}`)
+  }
+  if (manageUrl) {
+    if (lines.length) lines.push('')
+    lines.push(`${s.calManage}: ${manageUrl}`)
+  }
+  return lines.join('\n')
+}
+
+export function composeBookingMail(
+  kind: BookingMailKind,
+  booking: {
+    start: string
+    end: string
+    guestName: string
+    guestTimeZone: string
+    locale: Locale
+    phone?: string | null
+    meetingUrl?: string | null
+    cancelReason?: string | null
+  },
+  eventType: { title: string; location: EventTypeRecord['location']; place?: string | null },
+  host: { name: string; timeZone: string },
+  manageUrl: string | null,
+): { subject: string; text: string; html: string } {
+  const s = mailStrings(booking.locale)
+  const guestTz = safeZone(booking.guestTimeZone)
+  const hostTz = safeZone(host.timeZone)
+  const guestWhen = formatSlotRange(booking.start, booking.end, booking.locale, guestTz)
+  const hostWhen = hostTz !== guestTz ? formatSlotRange(booking.start, booking.end, booking.locale, hostTz) : null
+  const where = locationText(booking, eventType, booking.locale)
+  const active = kind === 'confirmed' || kind === 'rescheduled' || kind === 'reminder'
+  const videoLink = active && booking.meetingUrl && /^https:\/\//i.test(booking.meetingUrl) ? booking.meetingUrl : null
+
+  const vars = { title: eventType.title, host: host.name, name: booking.guestName }
+  const subject = fill(
+    {
+      confirmed: s.confirmedSubject,
+      rescheduled: s.rescheduledSubject,
+      cancelled_by_guest: s.cancelledByGuestSubject,
+      cancelled_by_host: s.cancelledByHostSubject,
+      reminder: s.reminderSubject,
+    }[kind],
+    vars,
+  )
+  const lead = fill(
+    {
+      confirmed: s.confirmedBody,
+      rescheduled: s.rescheduledBody,
+      cancelled_by_guest: s.cancelledByGuestBody,
+      cancelled_by_host: s.cancelledByHostBody,
+      reminder: s.reminderBody,
+    }[kind],
+    vars,
+  )
+
+  const rows: Array<[string, string]> = [
+    [s.with, host.name],
+    [s.when, guestWhen],
+    ...(hostWhen ? ([[s.hostTime, hostWhen]] as Array<[string, string]>) : []),
+    ...(where ? ([[s.where, where]] as Array<[string, string]>) : []),
+    ...(!active && booking.cancelReason?.trim() ? ([[s.reason, booking.cancelReason.trim()]] as Array<[string, string]>) : []),
+  ]
+
+  const text = [
+    fill(s.hello, vars),
+    '',
+    lead,
+    '',
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+    ...(videoLink ? ['', `${s.joinVideo}: ${videoLink}`] : []),
+    ...(active && manageUrl ? ['', `${s.manage}: ${manageUrl}`] : []),
+    '',
+    '—',
+    fill(s.footer, vars),
+  ].join('\n')
+
+  const button = (href: string, label: string, primary = true) =>
+    `<a href="${esc(href)}" style="display:inline-block;background:${primary ? '#0d9488' : '#f4f4f5'};color:${primary ? '#ffffff' : '#111111'};text-decoration:none;font-weight:600;padding:11px 18px;border-radius:10px;margin-right:8px">${esc(label)}</a>`
+
+  const html = `<!doctype html><html lang="${esc(booking.locale)}"><body style="margin:0;background:#f4f4f5;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111111">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px">
+<p style="margin:0 0 6px;color:#71717a;font-size:13px">${esc(host.name)}</p>
+<h1 style="margin:0 0 18px;font-size:22px;line-height:1.25">${esc(eventType.title)}</h1>
+<p style="margin:0 0 8px">${esc(fill(s.hello, vars))}</p>
+<p style="margin:0 0 22px;line-height:1.55">${esc(lead)}</p>
+<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 22px">${rows
+    .map(
+      ([k, v]) =>
+        `<tr><td style="padding:8px 0;border-top:1px solid #e4e4e7;color:#71717a;width:36%;vertical-align:top">${esc(k)}</td><td style="padding:8px 0;border-top:1px solid #e4e4e7">${esc(v)}</td></tr>`,
+    )
+    .join('')}</table>
+${videoLink || (active && manageUrl) ? `<p style="margin:0 0 16px">${videoLink ? button(videoLink, s.joinVideo, true) : ''}${active && manageUrl ? button(manageUrl, s.manage, !videoLink) : ''}</p>` : ''}
+<p style="margin:26px 0 0;color:#a1a1aa;font-size:12px">${esc(fill(s.footer, vars))}</p>
+</div></body></html>`
+
+  return { subject, text, html }
+}
+
+async function deliverMail(
+  ctx: Ctx,
+  kind: BookingMailKind,
+  booking: BookingRecord,
+  eventType: EventTypeRecord,
+  host: HostRecord,
+  idempotencyKey: string,
+): Promise<MailState> {
+  const base = await siteUrl(ctx)
+  const manageUrl = base && booking.manageToken ? `${base}/m/${booking.manageToken}` : null
+  const mail = composeBookingMail(kind, booking, eventType, host, manageUrl)
+  try {
+    const out = await ctx.mailboxes.send({
+      to: [booking.guestEmail],
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+      idempotencyKey: idempotencyKey.slice(0, 120),
+    })
+    return out.suppressed.length ? 'failed' : 'sent'
+  } catch (err) {
+    if (err instanceof OpenBaseError && (err.code === 'limit' || err.status === 429)) return 'limit'
+    return 'failed'
+  }
+}
+
+async function notifyHost(ctx: Ctx, kind: BookingMailKind, booking: BookingRecord, eventType: EventTypeRecord, host: HostRecord, key: string): Promise<void> {
+  if (kind === 'reminder' || kind === 'cancelled_by_host') return
+  const hostTz = safeZone(host.timeZone)
+  const msgFor = (locale: Locale) => {
+    const s = mailStrings(locale)
+    const when = formatSlotRange(booking.start, booking.end, locale, hostTz)
+    const vars = { title: eventType.title, guest: booking.guestName, when }
+    if (kind === 'confirmed') return { title: fill(s.notifyBookedTitle, vars), body: fill(s.notifyBookedBody, vars) }
+    if (kind === 'rescheduled') return { title: fill(s.notifyRescheduledTitle, vars), body: fill(s.notifyRescheduledBody, vars) }
+    return { title: fill(s.notifyCancelledTitle, vars), body: fill(s.notifyCancelledBody, vars) }
+  }
+  const enMsg = msgFor('en')
+  const translations: Partial<Record<Locale, { title: string; body: string }>> = {}
+  for (const loc of LOCALES) {
+    if (loc !== 'en') translations[loc] = msgFor(loc)
+  }
+  try {
+    await ctx.notify({
+      to: [host.owner],
+      record: { collection: 'bookings', id: booking.id },
+      title: enMsg.title,
+      body: enMsg.body,
+      translations,
+      path: '/',
+      key: `booking:${booking.id}:${key}`,
+      group: `host:${host.id}`,
+    })
+  } catch {
+    // Notification delivery is best-effort and must not block booking mail state.
+  }
+}
+
+/** Sends the mail owed for a booking's current state once, updating `mailedKey` and `mailState`. */
+export async function syncBookingMail(ctx: Ctx, bookingId: string): Promise<void> {
+  const booking = await ctx.db.collection('bookings').get(bookingId)
+  if (!booking) return
+  const key = bookingMailKey(booking)
+  if (!key || booking.mailedKey === key) return
+  const kind = mailKindFor(booking)
+  if (!kind) return
+  const [eventType, host] = await Promise.all([
+    ctx.db.collection('eventTypes').get(booking.eventType),
+    ctx.db.collection('hosts').get(booking.host),
+  ])
+  if (!eventType || !host) return
+
+  const state = await deliverMail(ctx, kind, booking, eventType, host, `${booking.id}:${key}`)
+  if (state === 'sent') {
+    await ctx.db.collection('bookings').update(booking.id, { mailedKey: key, mailState: 'sent' }).catch(() => undefined)
+  } else if (booking.mailState !== state) {
+    await ctx.db.collection('bookings').update(booking.id, { mailState: state }).catch(() => undefined)
+  }
+  await notifyHost(ctx, kind, booking, eventType, host, key)
+}
+
+/** Sends a reminder mail before a confirmed booking starts. */
+export async function sendBookingReminder(ctx: Ctx, bookingId: string, expectedStart: string): Promise<MailState | 'skipped'> {
+  const booking = await ctx.db.collection('bookings').get(bookingId)
+  if (!booking || booking.status !== 'confirmed' || booking.start !== expectedStart) return 'skipped'
+  if (booking.remindedFor === expectedStart) return 'skipped'
+  if (new Date(booking.start).getTime() <= Date.now()) return 'skipped'
+  const [eventType, host] = await Promise.all([
+    ctx.db.collection('eventTypes').get(booking.eventType),
+    ctx.db.collection('hosts').get(booking.host),
+  ])
+  if (!eventType || !host) return 'skipped'
+
+  const state = await deliverMail(ctx, 'reminder', booking, eventType, host, `${booking.id}:reminder:${expectedStart}`)
+  if (state === 'sent') {
+    await ctx.db.collection('bookings').update(booking.id, { remindedFor: expectedStart }).catch(() => undefined)
+  }
+  return state
+}

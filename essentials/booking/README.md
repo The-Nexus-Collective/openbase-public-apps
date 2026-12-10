@@ -1,0 +1,16 @@
+# Booking
+
+Public booking pages on your calendar: workspace members choose a public handle, lend a calendar to the app, and define bookable event types with weekly hours, buffers, notice, horizon, location (video meeting, phone, or place) and optional form questions. Visitors open `/b/<handle>` or `/b/<handle>/<slug>` without signing in, see live free times, and book directly into the host's calendar. Guests receive a calendar invitation, localized confirmation and reminder mails, and a secret link (`/m/<token>`) to reschedule or cancel.
+
+Booking is an official OpenBase.one app that workspaces install from the App Store, marked experimental there. `design.json` holds its collections, actions, rules and scenarios; `domain.md` summarizes the domain rules.
+
+Its live calendar tests need the platform's calendar service (`ctx.calendars.app`, ADR 0096), so `scripts/essentials/test.ts` skips the full integration suite locally and runs it on the platform when published; pure unit tests for the slot engine, holds, mails, and tokens run locally with `npm --prefix essentials/booking run test`.
+
+The public address in links is recorded the first time an admin opens the live app; until then mails carry no manage link and the home page says so.
+
+Known limits of v1:
+
+- A signed-in member who opens a colleague's booking page books as themselves, and collection access stops them; guests book signed out.
+- Free times come from the lent calendars at the moment of booking: an event another calendar client writes in the same seconds is not seen.
+- Weekly hours that start inside a daylight-saving gap (for example 02:30 on the night clocks spring forward) are not checked against it.
+- A video link is valid at most 89 days ahead (the platform's limit); bookings further out get a link that ends earlier.

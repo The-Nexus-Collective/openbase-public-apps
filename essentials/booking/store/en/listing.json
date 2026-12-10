@@ -1,0 +1,6 @@
+{
+  "name": "Booking",
+  "subtitle": "Public booking pages on your calendar",
+  "description": "Share personal booking pages linked directly to your calendar. Visitors pick a free time without signing in, receive a calendar invitation and confirmation mail in their language, get a reminder before the meeting, and can reschedule or cancel through their personal link.",
+  "releaseNotes": "First experimental release of Booking: host profiles, event types with weekly hours, buffers and custom questions, live calendar availability via lent calendars, instant bookings with video links, localized confirmation and reminder mails, and self-service reschedule and cancel."
+}

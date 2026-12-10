@@ -17,6 +17,7 @@ them against the SDK of the same commit.
 | [`karten`](karten/README.md) | Karten: personal greeting cards painted by AI from an idea or a photo, versions, print files, secret links, address book and occasion reminders; after karten.ai; experimental |
 | [`mail`](mail/README.md) | The mail of a person's own and shared mailboxes, writing with attachments, invitations; experimental |
 | [`calendar`](calendar/README.md) | A person's calendars and those of shared accounts, planning with guests and video meetings, free times; experimental |
+| [`booking`](booking/README.md) | Booking: public booking pages on a person's lent calendars, live free slots, instant calendar invitations, confirmation and reminder mails, self-service cancel and reschedule; experimental |
 | [`contacts`](contacts/README.md) | OpenContacts: a person's address books, those of shared accounts and the workspace directory, vCard import and export; experimental |
 | [`meet`](meet/README.md) | Meet: video meetings with waiting room, guests, phone dial-in and recording; holds `meeting@1`; experimental |
 | [`openteams`](openteams/README.md) | Teams: chat for the workspace with channels, direct messages, threads, reactions, files and search, meetings through Meet; on the web, the phone and the computer (a native program in Rust); experimental |

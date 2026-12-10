@@ -1,0 +1,6 @@
+{
+  "name": "Booking",
+  "subtitle": "Publiczne strony rezerwacji na Twoim kalendarzu",
+  "description": "Udostępniaj osobiste strony rezerwacji połączone bezpośrednio z Twoim kalendarzem. Odwiedzający wybierają wolny termin bez logowania, otrzymują zaproszenie do kalendarza i potwierdzenie w swoim języku, dostają przypomnienie przed spotkaniem i mogą zmienić termin lub anulować przez własny link.",
+  "releaseNotes": "Pierwsza eksperymentalna wersja Booking: profile gospodarzy, typy spotkań z godzinami tygodniowymi, buforami i pytaniami, dostępność na żywo z udostępnionych kalendarzy, natychmiastowa rezerwacja z linkiem wideo, maile potwierdzające i przypomnienia oraz zmiana terminu i anulowanie."
+}

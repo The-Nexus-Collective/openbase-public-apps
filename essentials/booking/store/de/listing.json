@@ -1,0 +1,6 @@
+{
+  "name": "Booking",
+  "subtitle": "Öffentliche Buchungsseiten für deinen Kalender",
+  "description": "Teile persönliche Buchungsseiten direkt auf deinem Kalender. Besucher wählen ohne Anmeldung einen freien Termin, erhalten eine Kalendereinladung und Bestätigungsmail in ihrer Sprache, bekommen vorab eine Erinnerung und können über ihren Link verschieben oder stornieren.",
+  "releaseNotes": "Erste experimentelle Version von Booking: Gastgeberprofile, Terminarten mit Wochenzeiten, Pufferzeiten und eigenen Fragen, Live-Verfügbarkeit über verliehene Kalender, Sofortbuchung mit Videolink, mehrsprachige Bestätigungs- und Erinnerungsmails sowie Verschieben und Stornieren."
+}

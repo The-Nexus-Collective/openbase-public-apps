@@ -1,0 +1,325 @@
+{
+  "summary": "Booking: workspace members connect a lent calendar, pick a public handle and define bookable event types with weekly hours, buffers, notice, horizon, location and optional custom questions. Visitors open /b/<handle> or /b/<handle>/<slug> without signing in, see live free slots computed against lent calendars and 5-minute slot holds, and book instantly. Booking inserts the booking and its holds atomically, creates a video room when needed, writes the calendar event with an invitation to the guest, sends localized confirmation and reminder mails, and gives the guest a secret link to cancel or reschedule.",
+  "collections": {
+    "settings": {
+      "label": "Settings",
+      "classification": "internal",
+      "writes": "direct",
+      "access": {
+        "read": ["members", "app"],
+        "write": ["admin", "app"]
+      },
+      "unique": [["scope"]],
+      "fields": {
+        "scope": { "type": "enum", "values": ["site"], "required": true, "label": "Scope" },
+        "siteUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Public address",
+          "description": "Base URL where visitors open booking pages, e.g. https://booking.example.com; links in mails and calendar invitations point here."
+        }
+      }
+    },
+    "hosts": {
+      "label": "Hosts",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "owner",
+        "read": ["members", "app"],
+        "write": ["owner", "admin", "app"]
+      },
+      "unique": [["owner"], ["handle"]],
+      "fields": {
+        "owner": { "type": "person", "required": true, "label": "Owner" },
+        "handle": { "type": "string", "required": true, "maxLength": 40, "label": "Handle" },
+        "name": { "type": "string", "required": true, "maxLength": 120, "label": "Display name" },
+        "timeZone": { "type": "string", "required": true, "maxLength": 80, "label": "Time zone" },
+        "calendar": { "type": "string", "maxLength": 64, "label": "Target calendar" },
+        "busyCalendars": { "type": "json", "label": "Busy calendars" },
+        "active": { "type": "boolean", "label": "Active" }
+      }
+    },
+    "eventTypes": {
+      "label": "Event types",
+      "classification": "internal",
+      "writes": "actions",
+      "opens": "/types/:id",
+      "access": {
+        "read": ["members", "app"],
+        "write": ["writers:host", "admin", "app"]
+      },
+      "unique": [["host", "slug"]],
+      "fields": {
+        "host": { "type": "ref", "collection": "hosts", "required": true, "label": "Host" },
+        "title": { "type": "string", "required": true, "maxLength": 120, "search": true, "label": "Title" },
+        "slug": { "type": "string", "required": true, "maxLength": 60, "label": "Slug" },
+        "description": { "type": "text", "maxLength": 2000, "search": true, "label": "Description" },
+        "duration": { "type": "number", "required": true, "integer": true, "min": 5, "max": 480, "label": "Duration (minutes)" },
+        "bufferBefore": { "type": "number", "integer": true, "min": 0, "max": 240, "label": "Buffer before (minutes)" },
+        "bufferAfter": { "type": "number", "integer": true, "min": 0, "max": 240, "label": "Buffer after (minutes)" },
+        "notice": { "type": "number", "integer": true, "min": 0, "max": 43200, "label": "Minimum notice (minutes)" },
+        "horizon": { "type": "number", "integer": true, "min": 1, "max": 365, "label": "Booking horizon (days)" },
+        "step": { "type": "number", "integer": true, "min": 5, "max": 60, "label": "Slot step (minutes)" },
+        "hours": { "type": "json", "required": true, "label": "Weekly hours" },
+        "location": { "type": "enum", "values": ["video", "phone", "place"], "required": true, "label": "Location" },
+        "place": { "type": "text", "maxLength": 500, "label": "Place or phone details" },
+        "questions": { "type": "json", "label": "Questions" },
+        "reminder": { "type": "number", "integer": true, "min": 0, "max": 43200, "label": "Reminder (minutes before)" },
+        "color": { "type": "string", "maxLength": 32, "label": "Color" },
+        "active": { "type": "boolean", "label": "Active" }
+      }
+    },
+    "bookings": {
+      "label": "Bookings",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": ["writers:host", "admin", "app"],
+        "write": ["writers:host", "admin", "app"],
+        "sensitive": ["app"]
+      },
+      "unique": [["tokenHash"], ["requestId"]],
+      "fields": {
+        "eventType": { "type": "ref", "collection": "eventTypes", "required": true, "label": "Event type" },
+        "host": { "type": "ref", "collection": "hosts", "required": true, "label": "Host" },
+        "start": { "type": "datetime", "required": true, "label": "Starts" },
+        "end": { "type": "datetime", "required": true, "label": "Ends" },
+        "guestName": { "type": "string", "required": true, "maxLength": 160, "search": true, "label": "Guest name" },
+        "guestEmail": { "type": "string", "required": true, "maxLength": 254, "search": true, "label": "Guest email" },
+        "guestTimeZone": { "type": "string", "required": true, "maxLength": 80, "label": "Guest time zone" },
+        "locale": { "type": "enum", "values": ["en", "de", "pl", "nb"], "required": true, "label": "Language" },
+        "message": { "type": "text", "maxLength": 2000, "label": "Message" },
+        "answers": { "type": "json", "label": "Answers" },
+        "phone": { "type": "string", "maxLength": 40, "label": "Phone" },
+        "status": { "type": "enum", "values": ["pending", "confirmed", "cancelled"], "required": true, "label": "Status" },
+        "cancelledBy": { "type": "enum", "values": ["guest", "host"], "label": "Cancelled by" },
+        "cancelReason": { "type": "text", "maxLength": 1000, "label": "Cancellation reason" },
+        "calendar": { "type": "string", "maxLength": 64, "label": "Calendar" },
+        "calendarUid": { "type": "string", "maxLength": 255, "label": "Calendar event UID" },
+        "etag": { "type": "string", "maxLength": 200, "label": "Calendar event ETag" },
+        "meetingUrl": { "type": "string", "maxLength": 500, "label": "Meeting link" },
+        "tokenHash": { "type": "string", "required": true, "maxLength": 64, "label": "Manage token hash" },
+        "manageToken": { "type": "string", "maxLength": 64, "sensitive": "personal", "label": "Manage token" },
+        "requestId": { "type": "string", "required": true, "maxLength": 80, "label": "Request id" },
+        "mailState": { "type": "enum", "values": ["pending", "sent", "failed", "limit"], "label": "Mail state" },
+        "mailedKey": { "type": "string", "maxLength": 120, "label": "Last mailed state" },
+        "remindedFor": { "type": "datetime", "label": "Reminded for" }
+      }
+    },
+    "holds": {
+      "label": "Slot holds",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": ["writers:host", "admin", "app"],
+        "write": ["writers:host", "admin", "app"]
+      },
+      "unique": [["host", "cell"]],
+      "fields": {
+        "host": { "type": "ref", "collection": "hosts", "required": true, "label": "Host" },
+        "cell": { "type": "datetime", "required": true, "label": "Cell start (UTC)" },
+        "booking": { "type": "ref", "collection": "bookings", "required": true, "label": "Booking" }
+      }
+    }
+  },
+  "actions": {
+    "page": {
+      "effect": "read",
+      "description": "Returns a host profile and their active booking event types (or one event type when slug is given)"
+    },
+    "slots": {
+      "effect": "read",
+      "description": "Computes live free booking slots for an event type over a date range of up to 45 days"
+    },
+    "book": {
+      "effect": "write",
+      "description": "Books an available time slot on a host calendar, creating holds, video link if configured, and calendar invitation"
+    },
+    "lookup": {
+      "effect": "read",
+      "description": "Looks up a booking by its secret manage token"
+    },
+    "cancel": {
+      "effect": "write",
+      "description": "Cancels a booking using the guest manage token, removes the calendar event, and releases its slot holds"
+    },
+    "reschedule": {
+      "effect": "write",
+      "description": "Moves a confirmed booking to a new available start time using the guest manage token"
+    },
+    "myCalendars": {
+      "effect": "read",
+      "description": "Lists the signed-in member own non-subscription calendars together with which ones are lent to Booking"
+    },
+    "saveHost": {
+      "effect": "write",
+      "description": "Creates or updates the signed-in member booking host profile (handle, display name, time zone, calendars, active state)"
+    },
+    "saveEventType": {
+      "effect": "write",
+      "description": "Creates or updates one of the signed-in member booking event types"
+    },
+    "deleteEventType": {
+      "effect": "write",
+      "description": "Deletes an event type owned by the signed-in member if it has no bookings"
+    },
+    "cancelBooking": {
+      "effect": "write",
+      "description": "Cancels a guest booking on behalf of the host, removes the calendar event, releases holds, and notifies the guest"
+    },
+    "publicAddress": {
+      "effect": "read",
+      "description": "Returns the workspace public base URL configured for Booking links"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Visitors only see active hosts and active event types; inactive hosts and inactive event types are hidden from public pages.",
+      "enforcedBy": ["page", "hosts.active", "eventTypes.active"]
+    },
+    {
+      "id": "R2",
+      "text": "Each member has at most one host profile with a unique handle, and each host's event types have unique slugs.",
+      "enforcedBy": ["saveHost", "saveEventType", "hosts.unique(handle)", "eventTypes.unique(host,slug)"]
+    },
+    {
+      "id": "R3",
+      "text": "Free slots respect the host's weekly hours in the host time zone across DST transitions, step, notice, horizon, buffers, lent busy calendars, and existing 5-minute holds across all of the host's event types.",
+      "enforcedBy": ["slots", "holds.unique(host,cell)"]
+    },
+    {
+      "id": "R4",
+      "text": "Two concurrent bookings for overlapping buffered intervals on the same host never both succeed; holds and the booking commit atomically, and retrying book with the same requestId returns the existing booking without a duplicate.",
+      "enforcedBy": ["book", "holds.unique(host,cell)", "bookings.unique(requestId)"]
+    },
+    {
+      "id": "R5",
+      "text": "Guest bookings are private to the host owner, workspace admins, and the app; visitors and other members cannot read bookings, and the raw manage token is readable only by the app.",
+      "enforcedBy": ["bookings.access", "bookings.manageToken", "bookings.unique(tokenHash)"]
+    },
+    {
+      "id": "R6",
+      "text": "A guest holding the valid manage token can look up, reschedule, or cancel their booking; an invalid token reveals nothing, and cancelling releases holds and removes the calendar event.",
+      "enforcedBy": ["lookup", "cancel", "reschedule"]
+    },
+    {
+      "id": "R7",
+      "text": "Only signed-in members can inspect their calendars, configure their host profile, manage their own event types, cancel their own bookings, and read the public address.",
+      "enforcedBy": ["myCalendars", "saveHost", "saveEventType", "deleteEventType", "cancelBooking", "publicAddress"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": ["page", "saveHost", "saveEventType"],
+      "expect": "allowed",
+      "given": "a member set up an active host profile and one active event type plus one inactive event type",
+      "when": "a visitor requests the host page and the active event type",
+      "then": "only the active event type is returned and the inactive one returns not found"
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "covers": ["saveHost", "saveEventType"],
+      "expect": "refused",
+      "given": "one member already owns a handle and an event type slug",
+      "when": "another member saves the same handle or the same host creates a second event type with the same slug",
+      "then": "both duplicate writes are refused with conflict"
+    },
+    {
+      "id": "S3",
+      "rule": "R3",
+      "covers": ["slots"],
+      "expect": "allowed",
+      "given": "weekly hours in Europe/Berlin across a DST transition with busy calendar events, all-day events, buffers and holds across two event types",
+      "when": "available slots are computed",
+      "then": "DST wall times stay accurate, transparent and cancelled events are ignored, all-day events block their day, and buffers across event types are respected"
+    },
+    {
+      "id": "S4",
+      "rule": "R3",
+      "covers": ["slots"],
+      "expect": "refused",
+      "given": "an active host without a lent calendar or a date range exceeding 45 days",
+      "when": "a visitor requests slots",
+      "then": "the invalid range is refused with 422 and an unlent calendar fails cleanly with unavailable"
+    },
+    {
+      "id": "S5",
+      "rule": "R4",
+      "covers": ["book"],
+      "expect": "allowed",
+      "given": "an available slot and a lent book calendar",
+      "when": "a visitor books the slot and retries with the same requestId",
+      "then": "one booking and its holds are created, confirmation mail is sent, reminder timer is scheduled, and the retry returns the same booking"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "covers": ["book"],
+      "expect": "refused",
+      "given": "a slot whose 5-minute hold cells are already taken by another booking on the host",
+      "when": "a second visitor tries to book the same or buffer-overlapping slot",
+      "then": "the second booking is refused with 409 slot_taken"
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "covers": ["lookup"],
+      "expect": "allowed",
+      "given": "a confirmed booking belonging to a host",
+      "when": "the host owner or an admin lists bookings",
+      "then": "they can read the booking while the manageToken field stays masked"
+    },
+    {
+      "id": "S8",
+      "rule": "R5",
+      "covers": ["lookup"],
+      "expect": "refused",
+      "given": "a confirmed booking belonging to a host",
+      "when": "a visitor or another member tries to list bookings or inspect manageToken",
+      "then": "the visitor is refused, the other member sees no booking, and non-app readers never see manageToken"
+    },
+    {
+      "id": "S9",
+      "rule": "R6",
+      "covers": ["lookup", "reschedule", "cancel"],
+      "expect": "allowed",
+      "given": "a confirmed booking with its manage token",
+      "when": "the guest looks it up, reschedules to another free slot, and later cancels it",
+      "then": "lookup shows updated times, reschedule swaps holds and updates the calendar event, and cancel removes the event, clears holds and sends cancellation mail"
+    },
+    {
+      "id": "S10",
+      "rule": "R6",
+      "covers": ["lookup", "cancel", "reschedule"],
+      "expect": "refused",
+      "given": "an invalid or unknown manage token",
+      "when": "a visitor calls lookup, cancel or reschedule",
+      "then": "each call is refused with 404 without revealing booking details"
+    },
+    {
+      "id": "S11",
+      "rule": "R7",
+      "covers": ["myCalendars", "deleteEventType", "cancelBooking", "publicAddress"],
+      "expect": "allowed",
+      "given": "a signed-in member with a host profile, an unused event type, a confirmed booking and configured settings.siteUrl",
+      "when": "the member reads myCalendars and publicAddress, deletes the unused event type and cancels a booking",
+      "then": "each member action succeeds and host cancellation sets cancelledBy to host"
+    },
+    {
+      "id": "S12",
+      "rule": "R7",
+      "covers": ["myCalendars", "saveHost", "saveEventType", "deleteEventType", "cancelBooking", "publicAddress"],
+      "expect": "refused",
+      "given": "a visitor without sign-in or another member who does not own the host",
+      "when": "they call member-only actions or try to modify another host's event type or booking",
+      "then": "every unauthorized call is refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}
