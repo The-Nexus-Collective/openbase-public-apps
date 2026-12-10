@@ -78,7 +78,13 @@ one for every 40 files: `ESSENTIALS_SHARD=2/4` runs every fourth file of each
 app, starting with the second, and an app with no file in a job is skipped.
 
 It flags every test that took a second or more, as a warning on the pull
-request with the test and its time; it does not fail the run. The platform's
+request with the test and its time. `scripts/essentials/slow-tests.json` lists
+the tests that were already slow, each with the slowest time CI saw. A test
+not on that list fails the run once it takes 1.5 s or more, and a listed test
+fails once it takes more than twice its listed time. A listed test that ran
+under a second is reported as fast now; take it off the list. The list only
+shrinks: a new or slower test is made fast, never added. With
+`ESSENTIALS_LATENCY_MS` set nothing fails on time. The platform's
 test run is about five times slower, so a test of 10 s here is over the
 platform's 60 s there and stops the publish. The rules for tests are in
 `packages/reference/guide/sdk.md` ("Fast and easy to keep"): a flagged test is
