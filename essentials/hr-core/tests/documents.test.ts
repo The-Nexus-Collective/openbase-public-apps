@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { fingerprintOf } from '../shared/synced'
 import { as, day, hire, hr, people, personOf, settle, unique, type Hired } from './helpers'
 
@@ -25,6 +25,10 @@ async function file(client: Client, employee: string, category: string, extra: R
   const text = `%PDF-1.4 ${unique('content')}`
   return client.action<Doc>('addDocument', { employee, category, title: unique('Dokument'), file: await upload(client, text), ...extra })
 }
+
+beforeAll(async () => {
+  await personOf('colleague')
+})
 
 describe('the personnel file', () => {
   it('[S108] every workspace starts with the system categories; HR files a document and its SHA-256 is kept', async () => {
