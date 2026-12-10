@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Form, List, ListItem, Section, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Form, Section, Stack, Switch, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { RELATIONSHIPS } from '../../shared/hr'
 import type { GroupKeepingStatus } from '../../shared/kept-groups'
 import { attempt, teamPaths, type Rec } from '../hr'
 import { useT, type Key } from '../i18n'
-import { Help } from '../help'
+import { Help, needOf } from '../help'
 
 type Last = { status: GroupKeepingStatus; sentAt: string; groups: number; people: number; message: string | null }
 
@@ -21,7 +21,7 @@ type Choice = 'legalEntities' | 'locations' | 'teams' | 'jobTitles' | 'relations
 /**
  * The groups HR Core keeps in the workspace (ADR 0062, decision 7): HR names
  * a group and narrows who is in it; workspace admins decide which app roles
- * it holds under Admin → Groups.
+ * it holds under Manage → Groups.
  */
 export function WorkspaceGroups() {
   const { t, locale } = useT()
@@ -62,21 +62,18 @@ export function WorkspaceGroups() {
         <Text tone={last?.status === 'failed' ? 'danger' : last?.status === 'applied' ? undefined : 'muted'}>{last ? t(STATUS[last.status], { message: last.message ?? '' }) : t('groupsNever')}</Text>
         {last && when ? <Text tone="muted">{t('groupsCounts', { groups: last.groups, people: last.people, date: when })}</Text> : null}
         {groups.items.length ? (
-          <List>
-            {groups.items.map((g) => (
-              <ListItem
-                key={g.id}
-                icon="users"
-                title={g.name}
-                subtitle={summary(g)}
-                onPress={() => setOpen(g)}
-                menu={[{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' as const }]}
-                onMenuSelect={() => void attempt(() => remove.run({ group: g.id }))}
-              />
-            ))}
-          </List>
+          <Table
+            columns={[
+              { key: 'name', label: t('name') },
+              { key: 'who', label: t('groupMembers') },
+            ]}
+            rows={groups.items.map((g) => ({ id: g.id, name: g.name, who: summary(g) }))}
+            onRowPress={(id) => setOpen(groups.items.find((g) => g.id === id) ?? null)}
+            rowMenu={[{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' as const }]}
+            onRowAction={({ rowId }) => void attempt(() => remove.run({ group: rowId }))}
+          />
         ) : (
-          <Text tone="muted">{t('noGroups')}</Text>
+          <EmptyState icon="users" title={t('noGroups')} description={t(needOf('workspaceGroups'))} />
         )}
       </Stack>
       <GroupDialog group={open} entities={entities.items} locations={locations.items} teams={teams.items} jobTitles={jobTitles.items} onClose={() => setOpen(null)} />

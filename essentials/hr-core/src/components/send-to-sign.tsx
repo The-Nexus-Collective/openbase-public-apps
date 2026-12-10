@@ -40,7 +40,7 @@ export function SentToSign({ employee }: { employee: string }) {
   const signings = list.data?.signings ?? []
   if (!signings.length) return null
   return (
-    <Section title={t('sentToSign')}>
+    <Section title={t('sentToSign')} description={t('sentToSignHint')}>
       <List>
         {signings.map((s) => (
           <ListItem

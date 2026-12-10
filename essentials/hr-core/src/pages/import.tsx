@@ -44,7 +44,7 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
           {target === 'people' && run ? <ImportInvite run={run} /> : null}
         </ImportFlow>
         {!run && runs.items.length ? (
-          <Section title={t('importEarlier')}>
+          <Section title={t('importEarlier')} description={t('importEarlierHint')}>
             <List>
               {runs.items.map((r) => (
                 <ListItem

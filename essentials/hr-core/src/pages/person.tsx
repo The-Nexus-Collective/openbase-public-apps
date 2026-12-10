@@ -51,6 +51,7 @@ import { PayChangeFields, PersonPay, payDraftOf, payDraftReady, payInputOf, useE
 import { ProposalHistory, Proposals, useProposals } from '../components/proposals'
 import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, formatDate, formatHours, formatPercent, useChoices, useEmploymentDay, usePeopleDays, usePersonDay, type EmploymentView, type Overview } from '../hr'
 import { pluralKey, useT, type T } from '../i18n'
+import { picked, shown } from '../select'
 
 /** HR Core's own tabs, or another app's view (`ext:…`). */
 type View = 'overview' | 'employments' | 'time' | 'pay' | 'details' | 'documents' | 'notes' | 'reminders' | 'history' | `ext:${string}`
@@ -203,7 +204,7 @@ export function OverviewView({ data, current, onExit }: { data: Overview; curren
         </Banner>
       ) : null}
       <Proposals employee={person.id} data={proposals} />
-      <Section title={t('person')} {...(ownContact && proposals.modes?.contact === 'approval' ? { description: t('contactNeedsApproval') } : {})}>
+      <Section title={t('person')} description={ownContact && proposals.modes?.contact === 'approval' ? t('contactNeedsApproval') : t('personSectionHint')}>
         <Properties>
           <Property label={t('title')} value={person.title ?? ''} placeholder={t('titleExample')} readOnly={!hr} onChange={hr ? save('title') : undefined} />
           <Property label={t('firstName')} value={person.firstName} readOnly={!hr} onChange={hr ? save('firstName') : undefined} />
@@ -219,12 +220,12 @@ export function OverviewView({ data, current, onExit }: { data: Overview; curren
         <CustomFields app={app} collection="employees" record={person} readOnly={!hr} />
       </Section>
       {qualifications.length ? (
-        <Section title={t('qualifications')}>
+        <Section title={t('qualifications')} description={t('qualificationsHint')}>
           <CustomFields app={app} collection="employees" record={person} place="qualifications" readOnly={!hr} />
         </Section>
       ) : null}
       {current ? (
-        <Section title={current.state === 'left' ? t('lastEmployment') : t('now')}>
+        <Section title={current.state === 'left' ? t('lastEmployment') : t('now')} description={current.state === 'left' ? t('lastEmploymentHint') : t('nowHint')}>
           <Properties>
             <Property label={t('jobTitle')} value={current.jobTitle ?? ''} readOnly />
             <Property label={t('team')} value={current.teamName ?? ''} readOnly />
@@ -249,7 +250,7 @@ export function OverviewView({ data, current, onExit }: { data: Overview; curren
         <EmptyState icon="briefcase" title={t('noEmployment')} />
       )}
       {current && single ? (
-        <Section title={t('employment')} actions={hr && current.exits && current.state !== 'left' ? <ExitButtons employment={current} onExit={onExit} /> : undefined}>
+        <Section title={t('employment')} description={t('employmentHint')} actions={hr && current.exits && current.state !== 'left' ? <ExitButtons employment={current} onExit={onExit} /> : undefined}>
           <EmploymentFields employment={current} hr={hr} withState />
         </Section>
       ) : null}
@@ -343,12 +344,12 @@ function Colleagues({ data }: { data: Overview }) {
   return (
     <>
       {data.reports.length ? (
-        <Section title={t('reports')}>
+        <Section title={t('reports')} description={t('reportsHint')}>
           <List>{data.reports.map(row)}</List>
         </Section>
       ) : null}
       {data.peers.length ? (
-        <Section title={t('peers')}>
+        <Section title={t('peers')} description={t('peersHint')}>
           <List>{data.peers.map(row)}</List>
         </Section>
       ) : null}
@@ -640,7 +641,7 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
           <TextField label={t('validFrom')} type="date" value={form.validFrom} onChange={set('validFrom')} required />
           <TextField label={t('until')} type="date" value={until} description={t('untilHint')} onChange={setUntil} />
           <JobTitleField value={form.jobTitle} onChange={set('jobTitle')} />
-          <Select label={t('team')} value={form.team} placeholder={t('none')} options={[{ value: '', label: t('none') }, ...choices.teamOptions]} onChange={set('team')} />
+          <Select label={t('team')} value={shown(form.team)} options={[{ value: shown(''), label: t('none') }, ...choices.teamOptions]} onChange={(v) => set('team')(picked(v))} />
           <Select
             label={t('manager')}
             value={form.manager}
@@ -657,8 +658,8 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
             options={[{ value: '', label: t('none') }, ...choices.peopleOptions.filter((o) => o.value !== employment.employee)]}
             onChange={set('dottedLineManager')}
           />
-          <Select label={t('location')} value={form.location} placeholder={t('none')} options={[{ value: '', label: t('none') }, ...choices.locationOptions]} onChange={set('location')} />
-          <Select label={t('workMode')} value={form.workMode} placeholder={t('none')} options={[{ value: '', label: t('none') }, ...WORK_MODES.map((m) => ({ value: m, label: t(`workMode_${m}`) }))]} onChange={set('workMode')} />
+          <Select label={t('location')} value={shown(form.location)} options={[{ value: shown(''), label: t('none') }, ...choices.locationOptions]} onChange={(v) => set('location')(picked(v))} />
+          <Select label={t('workMode')} value={shown(form.workMode)} options={[{ value: shown(''), label: t('none') }, ...WORK_MODES.map((m) => ({ value: m, label: t(`workMode_${m}`) }))]} onChange={(v) => set('workMode')(picked(v))} />
           <Switch
             label={t('splitCostCenters')}
             description={t('splitCostCentersHint')}
@@ -881,6 +882,7 @@ export function TimeView({ data, onChange }: { data: Overview; onChange: () => v
       ) : null}
       <Section
         title={t('workingTime')}
+        description={t('timeSectionHint')}
         actions={
           employment.hr && employment.state !== 'left' ? (
             <Button icon="edit" onPress={onChange}>{t('changeWorkingTime')}</Button>
@@ -956,11 +958,11 @@ export function HistoryView({ data, current }: { data: Overview; current: Employ
   return (
     <Stack gap="lg">
       <Text tone="muted">{t('historyHint')}</Text>
-      <Section title={t('person')}>
+      <Section title={t('person')} description={t('historyPersonHint')}>
         <AuditLog app={app} collection="employees" id={data.person.id} version={data.person.version} appName={t('appName')} labels={labels} formatValue={formatValue} hide={DERIVED} />
       </Section>
       {employment ? (
-        <Section title={t('employment')}>
+        <Section title={t('employment')} description={t('historyEmploymentHint')}>
           <Stack gap="md">
             {data.employments.length > 1 ? (
               <Select label={t('employment')} value={chosen} options={data.employments.map((e) => ({ value: e.id, label: `${e.legalEntityName ?? ''} · ${span(e.startDate, e.exitDate, locale, t)}` }))} onChange={setChosen} />
@@ -1026,15 +1028,18 @@ export function DetailsView({ data }: { data: Overview }) {
   const offered = nationalIdTypesFor(data.employments.map((e) => e.legalEntityCountry))
   const kept = (d?.nationalIdType ?? null) as NationalIdType | null
   const idType = kept && (offered.includes(kept) || d?.nationalId) ? kept : (offered[0] ?? null)
+  // German law's fields (DEÜV name parts, GdB and equal status under SGB IX) only where the person works in Germany; a
+  // person of no legal entity's country yet sees them, as the hire does.
+  const german = data.employments.length === 0 || data.employments.some((e) => !e.legalEntityCountry || e.legalEntityCountry === 'DE')
   return (
     <Stack gap="lg">
       <Text tone="muted">{data.self ? t('detailsSelfHint') : t('detailsHint')}</Text>
-      <Section title={t('personalDetails')}>
+      <Section title={t('personalDetails')} description={t('personalDetailsSectionHint')}>
         <Properties>
           {field(t('dateOfBirth'), 'dateOfBirth', 'date')}
           {field(t('birthName'), 'birthName')}
-          {field(t('namePrefix'), 'namePrefix')}
-          {field(t('nameSuffix'), 'nameSuffix')}
+          {german || d?.namePrefix ? field(t('namePrefix'), 'namePrefix') : null}
+          {german || d?.nameSuffix ? field(t('nameSuffix'), 'nameSuffix') : null}
           {field(t('birthPlace'), 'birthPlace')}
           {field(t('birthCountry'), 'birthCountry', 'country')}
           <Property
@@ -1080,7 +1085,7 @@ export function DetailsView({ data }: { data: Overview }) {
           </Stack>
         ) : null}
       </Section>
-      <Section title={t('privateAddress')} actions={editable ? <Button icon="calendar" onPress={() => setMoving(true)}>{t('moveFrom')}</Button> : undefined}>
+      <Section title={t('privateAddress')} description={t('privateAddressHint')} actions={editable ? <Button icon="calendar" onPress={() => setMoving(true)}>{t('moveFrom')}</Button> : undefined}>
         <Properties>
           {field(t('street'), 'privateAddress')}
           {field(t('postalCode'), 'privatePostalCode')}
@@ -1097,6 +1102,7 @@ export function DetailsView({ data }: { data: Overview }) {
       </Section>
       <Section title={t('disability')} description={t('disabilityHint')}>
         <Properties>
+          {german || d?.disabilityDegree != null ? (
           <Property
             label={t('disabilityDegree')}
             type="number"
@@ -1105,13 +1111,16 @@ export function DetailsView({ data }: { data: Overview }) {
             readOnly={!editable || masked.has('disabilityDegree')}
             onChange={editable ? (v) => run({ disabilityDegree: typeof v === 'string' && v.trim() ? Number(v) : null }) : undefined}
           />
-          <Property
-            label={t('disabilityEqualStatus')}
-            type="checkbox"
-            value={d?.disabilityEqualStatus ? 'true' : 'false'}
-            readOnly={!editable || masked.has('disabilityEqualStatus')}
-            onChange={editable ? (v) => run({ disabilityEqualStatus: v === 'true' }) : undefined}
-          />
+          ) : null}
+          {german || d?.disabilityEqualStatus ? (
+            <Property
+              label={t('disabilityEqualStatus')}
+              type="checkbox"
+              value={d?.disabilityEqualStatus ? 'true' : 'false'}
+              readOnly={!editable || masked.has('disabilityEqualStatus')}
+              onChange={editable ? (v) => run({ disabilityEqualStatus: v === 'true' }) : undefined}
+            />
+          ) : null}
           {field(t('validUntil'), 'disabilityValidUntil', 'date')}
           {field(t('disabilitySince'), 'disabilitySince', 'date')}
           {data.employments.some((e) => e.legalEntityCountry === 'PL') || d?.disabilityClassPl ? (
@@ -1128,7 +1137,7 @@ export function DetailsView({ data }: { data: Overview }) {
         </Properties>
       </Section>
       {data.changes.length ? (
-        <Section title={t('changesTitle')}>
+        <Section title={t('changesTitle')} description={t('changesHint')}>
           <List>
             {data.changes.map((c) => (
               <ListItem

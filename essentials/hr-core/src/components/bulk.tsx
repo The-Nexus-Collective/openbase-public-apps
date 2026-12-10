@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import { WORK_MODES } from '../../shared/hr'
 import { attempt, useChoices, useCompanyDay } from '../hr'
 import { useT } from '../i18n'
+import { picked, shown } from '../select'
 
 /** A choice that leaves the value of each person as it is. */
 const KEEP = '__keep'
@@ -51,7 +52,7 @@ export function BulkDialog({ open, employments, onClose, onDone }: { open: 'org'
     if (ok) onDone()
   }
   const keep = { value: KEEP, label: t('keepAsIs') }
-  const none = { value: '', label: t('none') }
+  const none = { value: shown(''), label: t('none') }
   const people = choices.peopleOptions
   return (
     <Dialog
@@ -79,22 +80,22 @@ export function BulkDialog({ open, employments, onClose, onDone }: { open: 'org'
               {fromStart ? null : <TextField label={t('until')} type="date" value={until} description={t('untilHint')} onChange={setUntil} />}
               <Text tone="muted">{t('keepAsIsHint')}</Text>
               {choices.jobTitles.length ? (
-                <Select label={t('jobTitle')} value={values.jobTitle} searchable options={[keep, none, ...choices.jobTitles.map((j) => ({ value: j.name, label: j.name }))]} onChange={set('jobTitle')} />
+                <Select label={t('jobTitle')} value={values.jobTitle || shown('')} searchable options={[keep, none, ...choices.jobTitles.map((j) => ({ value: j.name, label: j.name }))]} onChange={(v) => set('jobTitle')(picked(v))} />
               ) : (
                 <TextField label={t('jobTitle')} value={values.jobTitle === KEEP ? '' : values.jobTitle} placeholder={t('keepAsIs')} onChange={(v) => set('jobTitle')(v || KEEP)} />
               )}
-              <Select label={t('team')} value={values.team} searchable options={[keep, none, ...choices.teamOptions]} onChange={set('team')} />
-              <Select label={t('manager')} value={values.manager} searchable options={[keep, none, ...people]} onChange={set('manager')} />
-              <Select label={t('dottedLineManager')} value={values.dottedLineManager} searchable options={[keep, none, ...people]} onChange={set('dottedLineManager')} />
-              <Select label={t('location')} value={values.location} options={[keep, none, ...choices.locationOptions]} onChange={set('location')} />
-              <Select label={t('workMode')} value={values.workMode} options={[keep, none, ...WORK_MODES.map((m) => ({ value: m, label: t(`workMode_${m}`) }))]} onChange={set('workMode')} />
+              <Select label={t('team')} value={values.team || shown('')} searchable options={[keep, none, ...choices.teamOptions]} onChange={(v) => set('team')(picked(v))} />
+              <Select label={t('manager')} value={values.manager || shown('')} searchable options={[keep, none, ...people]} onChange={(v) => set('manager')(picked(v))} />
+              <Select label={t('dottedLineManager')} value={values.dottedLineManager || shown('')} searchable options={[keep, none, ...people]} onChange={(v) => set('dottedLineManager')(picked(v))} />
+              <Select label={t('location')} value={values.location || shown('')} options={[keep, none, ...choices.locationOptions]} onChange={(v) => set('location')(picked(v))} />
+              <Select label={t('workMode')} value={values.workMode || shown('')} options={[keep, none, ...WORK_MODES.map((m) => ({ value: m, label: t(`workMode_${m}`) }))]} onChange={(v) => set('workMode')(picked(v))} />
               {choices.costCenters.length ? (
                 <Select
                   label={t('costCenter')}
-                  value={values.costCenter}
+                  value={values.costCenter || shown('')}
                   searchable
                   options={[keep, none, ...choices.costCenters.map((c) => ({ value: c.code, label: c.name ? `${c.code} · ${c.name}` : c.code }))]}
-                  onChange={set('costCenter')}
+                  onChange={(v) => set('costCenter')(picked(v))}
                 />
               ) : (
                 <TextField label={t('costCenter')} value={values.costCenter === KEEP ? '' : values.costCenter} placeholder={t('keepAsIs')} onChange={(v) => set('costCenter')(v || KEEP)} />

@@ -13,7 +13,7 @@ import { sendWorkspaceTeams } from './workspace-teams'
  * The OS sends the mail and accepts the invite at the person's first
  * sign-in; HR Core then links the account to the person and sends the
  * teams. It needs a workspace admin to let HR Core manage members under
- * Admin → Team; until then the OS refuses and HR is told so.
+ * Manage → Team; until then the OS refuses and HR is told so.
  */
 
 export const INVITE_LANGUAGES = ['en', 'de', 'pl', 'nb'] as const
@@ -88,7 +88,7 @@ export const inviteAccounts = defineAction(
   {
     title: 'Invite to Openbase',
     description:
-      'Invites the Openbase accounts of up to 200 people by their work email, in `language` (en, de, pl or nb), with the role member. Skips people who have an account (`has_account`), no work email (`no_email`), have left (`left`) or whom the caller is not HR of (`not_hr`). Once a person signs in, HR Core links their account. `notChosen` is true while no workspace admin lets HR Core manage members (Admin → Team).',
+      'Invites the Openbase accounts of up to 200 people by their work email, in `language` (en, de, pl or nb), with the role member. Skips people who have an account (`has_account`), no work email (`no_email`), have left (`left`) or whom the caller is not HR of (`not_hr`). Once a person signs in, HR Core links their account. `notChosen` is true while no workspace admin lets HR Core manage members (Manage → Team).',
     effect: 'write',
     api: true,
     input: {
@@ -254,7 +254,7 @@ export const turnIntoEmployee = defineAction(
         { idempotencyKey: `hr-core:turn:${input.code}:${await keyPart([person.id, person.workEmail])}` },
       )
     } catch (err) {
-      if (notChosen(err)) throw conflict('A workspace admin first lets HR Core manage members (Admin → Team)')
+      if (notChosen(err)) throw conflict('A workspace admin first lets HR Core manage members (Manage → Team)')
       if (err instanceof OpenBaseError && err.status === 409) throw conflict('Nobody is a guest at this private email; invite the person as a guest first, or invite their work email')
       throw err
     }

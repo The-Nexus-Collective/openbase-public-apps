@@ -6,6 +6,7 @@ import { TEAM_KINDS } from '../../shared/hr'
 import { CostCenterField } from '../components/fields'
 import { attempt, useChoices, useHr, type Rec } from '../hr'
 import { useT } from '../i18n'
+import { picked, shown } from '../select'
 import { Intro, needOf } from '../help'
 
 /** The teams tab of the Organisation page; `adding` opens a new team from the page's button. */
@@ -111,7 +112,7 @@ function TeamDialog({ team, onClose }: { team: Rec<'teams'> | 'new' | null; onCl
         <Stack gap="md">
           <TextField label={t('name')} value={form.name} onChange={set('name')} required autoFocus />
           <Select label={t('kind')} value={form.kind} options={TEAM_KINDS.map((k) => ({ value: k, label: t(`teamKind_${k}`) }))} onChange={set('kind')} />
-          <Select label={t('partOf')} value={form.parent} placeholder={t('none')} options={[{ value: '', label: t('none') }, ...choices.teamOptions.filter((o) => o.value !== existing?.id)]} onChange={set('parent')} />
+          <Select label={t('partOf')} value={shown(form.parent)} options={[{ value: shown(''), label: t('none') }, ...choices.teamOptions.filter((o) => o.value !== existing?.id)]} onChange={(v) => set('parent')(picked(v))} />
           <TextField label={t('teamCode')} value={form.code} placeholder="FIN" onChange={set('code')} />
           <Select label={t('lead')} value={form.lead} searchable placeholder={t('none')} options={[{ value: '', label: t('none') }, ...choices.peopleOptions]} onChange={set('lead')} />
           <Select label={t('coLead')} value={form.coLead} searchable placeholder={t('none')} options={[{ value: '', label: t('none') }, ...choices.peopleOptions]} onChange={set('coLead')} />

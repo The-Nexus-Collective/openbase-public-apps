@@ -9,7 +9,7 @@ import { insertGranted } from './sync'
  * HR Core keeps the workspace's teams (ADR 0045): after every change of a
  * team, an employment's team or manager, or an account, and once a day, it
  * sends the full set with `ctx.teams.keep`. Until a workspace admin chooses
- * HR Core under Admin → Departments the OS refuses, which is normal; HR sees
+ * HR Core under Manage → Departments the OS refuses, which is normal; HR sees
  * in Settings what became of the last write.
  */
 
@@ -93,7 +93,7 @@ export const workspaceTeams = defineAction(
   app,
   {
     description:
-      'Whether the workspace’s departments follow HR Core: what became of the last write (applied, held for an admin, proposed while an admin reviews the handover, notChosen while no admin chose HR Core under Admin → Departments, failed), when, and how many teams, people and reporting lines it held; and the workspace’s teams HR Core does not have yet, by name. HR only.',
+      'Whether the workspace’s departments follow HR Core: what became of the last write (applied, held for an admin, proposed while an admin reviews the handover, notChosen while no admin chose HR Core under Manage → Departments, failed), when, and how many teams, people and reporting lines it held; and the workspace’s teams HR Core does not have yet, by name. HR only.',
     effect: 'read',
     input: {},
   },

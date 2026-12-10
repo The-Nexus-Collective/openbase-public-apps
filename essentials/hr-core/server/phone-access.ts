@@ -28,7 +28,7 @@ async function personOf(ctx: Ctx, employee: string): Promise<Rec<'employees'>> {
 
 function keeperRefusal(err: unknown): never {
   if (err instanceof OpenBaseError && err.code === 'forbidden' && /not chosen|has not chosen/.test(err.message)) {
-    throw new OpenBaseError(409, 'not_chosen', 'A workspace admin has not yet let HR Core manage members (Admin → Team)')
+    throw new OpenBaseError(409, 'not_chosen', 'A workspace admin has not yet let HR Core manage members (Manage → Team)')
   }
   throw err
 }

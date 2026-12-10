@@ -75,6 +75,17 @@ export function useHr(): { hr: boolean; loaded: boolean } {
   return { hr: Boolean(access && (access.isAdmin || access.roles.includes('hr'))), loaded: access !== null }
 }
 
+/**
+ * HR of the whole company, or a member of an HR team: an HR team reads only to its own members (`field:people`).
+ * Null while that is not known yet.
+ */
+export function useHrSide(): boolean | null {
+  const { hr, loaded } = useHr()
+  const own = useCollection(app, 'hrTeams', { limit: 1 })
+  if (hr || own.items.length > 0) return true
+  return loaded && !own.loading ? false : null
+}
+
 export function errorText(err: unknown): string {
   if (err && typeof err === 'object' && 'message' in err) return String((err as { message: unknown }).message)
   return String(err)

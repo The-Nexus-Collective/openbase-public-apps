@@ -7,6 +7,7 @@ import { PAY_FOR_MANAGERS, type PayForManagers } from '../../shared/pay'
 import { DEFAULT_MODES, MODE_FIELDS, SELF_AREAS, SELF_MODES, type SelfArea, type SelfMode } from '../../shared/proposals'
 import { attempt, type Rec } from '../hr'
 import { useT } from '../i18n'
+import { countryOptions } from '../../shared/country-names'
 
 /** A yes-or-no fact HR may leave open, so the apps reading it leave the decision to HR. */
 export const OPEN_FACTS = ['open', 'yes', 'no'] as const
@@ -27,11 +28,11 @@ export function DialogActions({ onClose, ready, loading }: { onClose: () => void
 }
 
 export function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new' | null; onClose: () => void }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const save = useAction(app, 'saveLegalEntity')
   const existing = entity && entity !== 'new' ? entity : null
   const [name, setName] = useState('')
-  const [country, setCountry] = useState('DE')
+  const [country, setCountry] = useState('')
   const [fullTime, setFullTime] = useState('')
   const [next, setNext] = useState('')
   const [keep, setKeep] = useState('')
@@ -58,7 +59,7 @@ export function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'>
     setApproveOrg(Boolean(existing?.approveOrgChanges))
     setSector(Boolean(existing?.undeclaredWorkSector))
     setCouncil(Boolean(existing?.worksCouncil))
-    setCountry(existing?.country ?? 'DE')
+    setCountry(existing?.country ?? '')
     setFullTime(existing?.fullTimeHours ? String(existing.fullTimeHours) : '')
     setNext(existing?.nextPersonnelNumber ? String(existing.nextPersonnelNumber) : '')
     setKeep(existing?.retentionYears ? String(existing.retentionYears) : '')
@@ -67,10 +68,12 @@ export function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'>
     setOffice({ legalForm: existing?.legalForm ?? '', registerNumber: existing?.registerNumber ?? '', street: existing?.street ?? '', postalCode: existing?.postalCode ?? '', city: existing?.city ?? '', statementTerms: existing?.statementTerms ?? '' })
     // Filled when another entity is opened, not on every live update of the open one.
   }, [entity === null ? null : (existing?.id ?? 'new')])
+  const german = country === 'DE'
+  const polish = country === 'PL'
   async function submit() {
     const number = (v: string) => (v.trim() ? Number(v.replace(',', '.')) : null)
     const ok = await attempt(() =>
-      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country.trim().toUpperCase() || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...Object.fromEntries(SELF_AREAS.map((a) => [MODE_FIELDS[a], modes[a]])), approveOrgChanges: approveOrg, undeclaredWorkSector: sector, worksCouncil: council, monitoring: boolOf(monitoring), monitoringTerms: monitoringTerms.trim() || null, postings: postings.length ? postings : null, postingsUrl: postingsUrl.trim() || null, ...office }),
+      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...Object.fromEntries(SELF_AREAS.map((a) => [MODE_FIELDS[a], modes[a]])), approveOrgChanges: approveOrg, undeclaredWorkSector: sector, worksCouncil: council, monitoring: boolOf(monitoring), monitoringTerms: monitoringTerms.trim() || null, postings: postings.length ? postings : null, postingsUrl: postingsUrl.trim() || null, ...office }),
     )
     if (ok) onClose()
   }
@@ -79,9 +82,9 @@ export function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'>
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
           <TextField label={t('name')} value={name} onChange={setName} required autoFocus />
-          <TextField label={t('country')} value={country} description={t('countryHint')} onChange={setCountry} />
-          <TextField label={t('legalForm')} value={office.legalForm} placeholder="GmbH" onChange={(v) => setOffice((o) => ({ ...o, legalForm: v }))} />
-          <TextField label={t('registerNumber')} value={office.registerNumber} placeholder={t('registerNumberExample')} onChange={(v) => setOffice((o) => ({ ...o, registerNumber: v }))} />
+          <Select label={t('country')} value={country} searchable placeholder={t('choose')} options={countryOptions(locale, country || null)} onChange={setCountry} />
+          <TextField label={t('legalForm')} value={office.legalForm} placeholder={german ? t('legalFormExampleDe') : polish ? t('legalFormExamplePl') : undefined} onChange={(v) => setOffice((o) => ({ ...o, legalForm: v }))} />
+          <TextField label={t('registerNumber')} value={office.registerNumber} placeholder={german ? t('registerNumberExample') : polish ? t('registerNumberExamplePl') : undefined} onChange={(v) => setOffice((o) => ({ ...o, registerNumber: v }))} />
           <TextField label={t('street')} value={office.street} description={t('officeHint')} onChange={(v) => setOffice((o) => ({ ...o, street: v }))} />
           <TextField label={t('postalCode')} value={office.postalCode} onChange={(v) => setOffice((o) => ({ ...o, postalCode: v }))} />
           <TextField label={t('city')} value={office.city} onChange={(v) => setOffice((o) => ({ ...o, city: v }))} />
@@ -95,16 +98,21 @@ export function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'>
             <Select key={area} label={t(`self_${area}`)} value={modes[area]} options={SELF_MODES.map((m) => ({ value: m, label: t(`selfMode_${m}`), description: t(`selfMode_${m}_hint`) }))} onChange={(v) => setModes((all) => ({ ...all, [area]: v as SelfMode }))} />
           ))}
           <Switch label={t('approveOrgChanges')} description={t('approveOrgChangesHint')} checked={approveOrg} onChange={setApproveOrg} />
-          {country.trim().toUpperCase() === 'DE' ? <Switch label={t('undeclaredWorkSector')} description={t('undeclaredWorkSectorHint')} checked={sector} onChange={setSector} /> : null}
+          {german ? <Switch label={t('undeclaredWorkSector')} description={t('undeclaredWorkSectorHint')} checked={sector} onChange={setSector} /> : null}
           <Switch label={t('worksCouncil')} description={t('worksCouncilHint')} checked={council} onChange={setCouncil} />
           <Text tone="muted">{t('monitoringHint')}</Text>
           <Select label={t('monitoring')} value={monitoring} options={OPEN_FACTS.map((v) => ({ value: v, label: t(`fact_${v}`) }))} onChange={(v) => setMonitoring(v as OpenFact)} />
           {monitoring === 'yes' ? <TextField label={t('monitoringTerms')} multiline value={monitoringTerms} description={t('monitoringTermsHint')} onChange={setMonitoringTerms} /> : null}
-          <Text tone="muted">{t('postingsHint')}</Text>
-          {POSTINGS.map((p) => (
-            <Switch key={p} label={t(`posting_${p}`)} checked={postings.includes(p)} onChange={(on) => setPostings((all) => POSTINGS.filter((x) => (x === p ? on : all.includes(x))))} />
-          ))}
-          <TextField label={t('postingsUrl')} type="url" value={postingsUrl} placeholder="https://" description={t('postingsUrlHint')} onChange={setPostingsUrl} />
+          {/* The postings are German law (OD14); another country's entity keeps what it had, hidden. */}
+          {german ? (
+            <>
+              <Text tone="muted">{t('postingsHint')}</Text>
+              {POSTINGS.map((p) => (
+                <Switch key={p} label={t(`posting_${p}`)} checked={postings.includes(p)} onChange={(on) => setPostings((all) => POSTINGS.filter((x) => (x === p ? on : all.includes(x))))} />
+              ))}
+              <TextField label={t('postingsUrl')} type="url" value={postingsUrl} placeholder="https://" description={t('postingsUrlHint')} onChange={setPostingsUrl} />
+            </>
+          ) : null}
           <TextField label={t('statementTerms')} multiline value={office.statementTerms} description={t('statementTermsHint')} onChange={(v) => setOffice((o) => ({ ...o, statementTerms: v }))} />
           {existing ? <TextField label={t('dissolvedOn')} type="date" value={dissolvedOn} description={t('dissolvedOnHint')} onChange={setDissolvedOn} /> : null}
         </Stack>

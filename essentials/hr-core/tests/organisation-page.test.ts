@@ -11,8 +11,10 @@ const shell = vi.hoisted(() => ({
   locale: 'de-DE',
   drawn: [] as { name: string; props: Record<string, unknown> }[],
   pages: {} as Record<string, { title: string; icon?: string; nav?: boolean; component: (p: { params: Record<string, string> }) => unknown }>,
+  navigation: null as null | (() => { items?: { title: string; path: string; icon: string }[]; extensions?: unknown }),
   readers: null as unknown,
   setupDone: false,
+  hr: true,
 }))
 
 vi.mock('@openbase/app-sdk/ui', async (original) => {
@@ -26,8 +28,9 @@ vi.mock('@openbase/app-sdk/ui', async (original) => {
   for (const [k, v] of Object.entries(real)) out[k] = /^[A-Z]/.test(k) && (typeof v === 'function' || typeof v === 'object') ? drawn(k) : v
   out.useShellContext = () => ({ locale: shell.locale })
   out.useNavigate = () => () => undefined
-  out.mountApp = (ui: { pages: typeof shell.pages }) => {
+  out.mountApp = (ui: { pages: typeof shell.pages; navigation: typeof shell.navigation }) => {
     shell.pages = ui.pages
+    shell.navigation = ui.navigation
   }
   return out
 })
@@ -37,6 +40,8 @@ vi.mock('@openbase/app-sdk/react', async (original) => {
   const idle = { data: null, items: [], fields: [], loading: false, error: null, run: async () => ({}), access: { isAdmin: true, roles: ['hr'] } }
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(real)) out[k] = k.startsWith('use') ? () => idle : v
+  // HR of the whole company, or someone without an HR role and without an HR team.
+  out.useMe = () => ({ ...idle, access: shell.hr ? { isAdmin: true, roles: ['hr'] } : { isAdmin: false, roles: [] } })
   out.useReadAction = (_app: unknown, name: string) => (name === 'readerApps' ? { ...idle, data: shell.readers } : idle)
   out.useCollection = (_app: unknown, name: string) =>
     name === 'readerGrants' && shell.readers ? { ...idle, items: [{ id: 'grant', version: 3 }] } : name === 'setup' && shell.setupDone ? { ...idle, items: [{ id: 'setup', doneAt: '2026-12-09T10:00:00Z' }] } : idle
@@ -59,15 +64,30 @@ beforeEach(() => {
   shell.locale = 'de-DE'
   shell.readers = null
   shell.setupDone = false
+  shell.hr = true
 })
 
 describe('the sidebar', () => {
-  it('lists People, Org chart, Documents, Organisation and Settings, each with an icon; teams and locations are tabs now', () => {
+  it('lists People, Org chart and Organisation for everyone, each with an icon; teams and locations are tabs now', () => {
     const nav = Object.entries(shell.pages).filter(([path, p]) => p.nav !== false && !path.includes(':'))
-    expect(nav.map(([path]) => path)).toEqual(['/', '/org', '/documents', '/organisation', '/settings'])
+    expect(nav.map(([path]) => path)).toEqual(['/', '/org', '/organisation'])
     for (const [, p] of nav) expect(p.icon).toBeTruthy()
     expect(shell.pages['/teams']!.nav).toBe(false)
     expect(shell.pages['/locations']!.nav).toBe(false)
+  })
+
+  it('adds Documents and Settings only for HR, with icons, and keeps the other HR apps’ navigation', () => {
+    shell.locale = 'en'
+    const hr = shell.navigation!()
+    expect(hr.items?.map((i) => [i.title, i.path, Boolean(i.icon)])).toEqual([
+      ['Documents', '/documents', true],
+      ['Settings', '/settings', true],
+    ])
+    expect(hr.extensions).toBe(true)
+    shell.hr = false
+    const employee = shell.navigation!()
+    expect(employee.items).toEqual([])
+    expect(employee.extensions).toBe(true)
   })
 
   it('opens the tab in place of the old Teams and Locations pages, so old links keep working', () => {
@@ -106,7 +126,7 @@ describe('the Organisation page', () => {
 describe('Settings', () => {
   it('groups HR Core’s own settings, ends with app access, and explains every section and when to use it', () => {
     shell.locale = 'pl'
-    renderToString(createElement(SettingsPage))
+    renderToString(createElement(SettingsPage, { params: {} }))
     const sections = of('Section')
     expect(sections.map((s) => s.title)).not.toContain('Podmioty prawne')
     expect(of('Heading').filter((h) => h.level === 2)).toHaveLength(4)
@@ -118,16 +138,37 @@ describe('Settings', () => {
 
   it('shows HR the setup checklist in order until HR marks the setup done', () => {
     shell.locale = 'en'
-    renderToString(createElement(SettingsPage))
+    renderToString(createElement(SettingsPage, { params: {} }))
     expect(of('Heading').some((h) => h.level === 3)).toBe(true)
     const steps = shell.drawn.filter((d) => d.name === 'Text' && d.props.weight === 'medium').map((d) => String((d.props as { children?: unknown }).children)).filter((x) => /^\d+\. /.test(x))
     expect(steps).toEqual(['1. Legal entities', '2. Locations', '3. Teams', '4. Job titles', '5. Working-time templates', '6. Company days', '7. HR teams', '8. Own fields', '9. Add or import people', '10. App access'])
-    expect(of('Badge').map((b) => String((b as { children?: unknown }).children))).toEqual(Array(10).fill('Open'))
+    expect(of('Badge').map((b) => String((b as { children?: unknown }).children))).toEqual(Array(10).fill('To do'))
+    // Every step HR Core holds opens its place; own fields are the shell's, which an app cannot open.
+    expect(of('Button').filter((b) => String((b as { children?: unknown }).children) === 'Open')).toHaveLength(9)
     shell.drawn = []
     shell.setupDone = true
-    renderToString(createElement(SettingsPage))
+    renderToString(createElement(SettingsPage, { params: {} }))
     expect(shell.drawn.filter((d) => d.name === 'Text' && /^\d+\. /.test(String((d.props as { children?: unknown }).children)))).toHaveLength(0)
     expect(of('Page')[0]!.actions).toBeTruthy()
+  })
+})
+
+describe('Settings, one part and other readers', () => {
+  it('opens one part of the settings on its own page, with the way back to all settings', () => {
+    shell.locale = 'en'
+    renderToString(createElement(SettingsPage, { params: { part: 'templates' } }))
+    expect(of('Section').map((s) => s.title)).toEqual(['Working-time templates'])
+    expect(of('Heading')).toHaveLength(0)
+    const back = of('Page')[0]!.actions
+    expect(isValidElement(back) && (back.props as { children?: unknown }).children).toBe('All settings')
+  })
+
+  it('tells someone without HR that the settings are HR’s, instead of showing them read-only', () => {
+    shell.locale = 'de-DE'
+    shell.hr = false
+    renderToString(createElement(SettingsPage, { params: {} }))
+    expect(of('Section')).toHaveLength(0)
+    expect(of('EmptyState').map((e) => e.title)).toEqual(['Die Einstellungen sind für HR'])
   })
 })
 

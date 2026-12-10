@@ -11,7 +11,8 @@ const filled = (list: readonly unknown[] | null | undefined) => Array.isArray(li
 
 /**
  * What HR sets up in HR Core, in order, each with when it is needed and when to skip it (Till, 2026-12-09; R43), as
- * HR Time's checklist: shown on Settings until HR marks the setup done, which `finishSetup` keeps for all of HR.
+ * HR Time's checklist: shown on Settings until HR marks the setup done, which `finishSetup` keeps for all of HR. Every
+ * step HR Core holds opens its part with "Open", a part of the settings on a page of its own (`/settings/:part`).
  */
 export function SetupChecklist() {
   const { t } = useT()
@@ -33,13 +34,14 @@ export function SetupChecklist() {
     { area: 'legalEntities', title: 'legalEntities', done: filled(entities.items), path: '/organisation/legal-entities' },
     { area: 'locations', title: 'locations', done: filled(locations.items), path: '/organisation/locations' },
     { area: 'teams', title: 'teams', done: filled(teams.items), path: '/organisation/teams' },
-    { area: 'jobTitles', title: 'jobTitles', done: filled(jobTitles.items), where: 'setupBelow' },
-    { area: 'templates', title: 'templates', done: filled(templates.items), where: 'setupBelow' },
-    { area: 'companyDays', title: 'companyDays', done: filled(days.items), where: 'setupBelow' },
-    { area: 'hrTeams', title: 'hrTeams', done: filled(hrTeams.items), where: 'setupBelow' },
+    { area: 'jobTitles', title: 'jobTitles', done: filled(jobTitles.items), path: '/settings/job-titles' },
+    { area: 'templates', title: 'templates', done: filled(templates.items), path: '/settings/templates' },
+    { area: 'companyDays', title: 'companyDays', done: filled(days.items), path: '/settings/company-days' },
+    { area: 'hrTeams', title: 'hrTeams', done: filled(hrTeams.items), path: '/settings/hr-teams' },
+    // Own fields are a workspace admin's, in the shell's Manage; an app cannot open that page, so the step names it.
     { area: 'fields', title: 'setupFields', done: fields.some(filled), where: 'setupInManage' },
     { area: 'people', title: 'setupPeople', done: filled(people.items), path: '/import' },
-    { area: 'appAccess', title: 'appAccess', done: Boolean(grant && [grant.apps, grant.payApps, grant.healthApps].some(filled)), where: 'setupBelow' },
+    { area: 'appAccess', title: 'appAccess', done: Boolean(grant && [grant.apps, grant.payApps, grant.healthApps].some(filled)), path: '/settings/app-access' },
   ]
   const count = steps.filter((s) => s.done).length
   return (

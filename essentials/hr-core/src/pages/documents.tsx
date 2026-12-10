@@ -36,6 +36,7 @@ import { listOf } from '../../shared/views'
 import { attempt, formatDate, useHr, usePeopleDays, usePersonDay, type Rec } from '../hr'
 import { ViewNameDialog } from './people'
 import { pluralKey, useT, type T } from '../i18n'
+import { picked, shown } from '../select'
 
 export type CategoryView = {
   id: string
@@ -502,9 +503,9 @@ function KindField({ part, value, fallback, onChange }: { part: FilePart | null;
       {letters.length ? (
         <Select
           label={t('dokKind')}
-          value={part ? (letter ? `${part.toUpperCase()}${letter}` : '') : (letter ?? '')}
-          options={[{ value: '', label: fallback ? t('dokKindDefault', { kind: dokKindLabel(t, fallback) }) : t('dokKindNone') }, ...letters.map((c) => ({ value: c, label: dokKindLabel(t, c) }))]}
-          onChange={setLetter}
+          value={shown(part ? (letter ? `${part.toUpperCase()}${letter}` : '') : (letter ?? ''))}
+          options={[{ value: shown(''), label: fallback ? t('dokKindDefault', { kind: dokKindLabel(t, fallback) }) : t('dokKindNone') }, ...letters.map((c) => ({ value: c, label: dokKindLabel(t, c) }))]}
+          onChange={(v) => setLetter(picked(v))}
         />
       ) : null}
       {part ? <TextField label={t('dokSubPart')} type="number" value={sub === null ? '' : String(sub)} description={t('dokSubPartHint')} onChange={setSub} /> : null}
@@ -609,9 +610,9 @@ function PartSelect({ value, fallback, onChange }: { value: FilePart | ''; fallb
     <Stack gap="xs">
       <Select
         label={t('filePart')}
-        value={value}
-        options={[{ value: '', label: fallback ? t('filePartDefault', { part: t(`filePart_${fallback}`) }) : t('filePartNone') }, ...FILE_PARTS.map((p) => ({ value: p, label: t(`filePart_${p}`) }))]}
-        onChange={(v) => onChange(v as FilePart | '')}
+        value={shown(value)}
+        options={[{ value: shown(''), label: fallback ? t('filePartDefault', { part: t(`filePart_${fallback}`) }) : t('filePartNone') }, ...FILE_PARTS.map((p) => ({ value: p, label: t(`filePart_${p}`) }))]}
+        onChange={(v) => onChange(picked(v) as FilePart | '')}
       />
       <Text tone="muted" size="sm">{t('filePartHint')}</Text>
     </Stack>
@@ -1063,7 +1064,7 @@ function CategoryDialog({ category: c, onClose }: { category: CategoryView | nul
           {years !== null ? <Select label={t('retentionFrom')} value={form.from} options={RETENTION_FROM.map((r) => ({ value: r, label: t(`from_${r}`) }))} onChange={(v) => setForm((x) => ({ ...x, from: v as RetentionFrom }))} /> : null}
           <TextField label={t('expiryNoticeDays')} type="number" value={form.notice} placeholder={String(DEFAULT_EXPIRY_NOTICE_DAYS)} description={t('expiryNoticeDaysHint')} error={validNotice ? undefined : t('expiryNoticeDaysInvalid')} onChange={(v) => setForm((x) => ({ ...x, notice: v }))} />
           <Text tone="muted" size="sm">{t('filePartDefaultHint')}</Text>
-          <Select label={t('filePartDefaultLabel')} value={form.part} options={[{ value: '', label: t('filePartNone') }, ...FILE_PARTS.map((p) => ({ value: p, label: t(`filePart_${p}`) }))]} onChange={(v) => setForm((x) => ({ ...x, part: v as FilePart | '' }))} />
+          <Select label={t('filePartDefaultLabel')} value={shown(form.part)} options={[{ value: shown(''), label: t('filePartNone') }, ...FILE_PARTS.map((p) => ({ value: p, label: t(`filePart_${p}`) }))]} onChange={(v) => setForm((x) => ({ ...x, part: picked(v) as FilePart | '' }))} />
           {c ? <Switch label={t('archivedCategory')} description={t('archivedCategoryHint')} checked={form.archived} onChange={(v) => setForm((x) => ({ ...x, archived: v }))} /> : null}
         </Stack>
       </Form>

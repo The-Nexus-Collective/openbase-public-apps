@@ -11,7 +11,7 @@ import { invalid, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } fr
  * HR defines in Settings, with everyone working here whose employment
  * matches. After every change of a group, an employment, a team or an
  * account, and once a day, it sends them with `ctx.groups.keep`. Until a
- * workspace admin lets HR Core keep groups under Admin → Groups the OS
+ * workspace admin lets HR Core keep groups under Manage → Groups the OS
  * refuses, which is normal; HR sees in Settings what became of the last
  * write. Admins decide which app roles the groups hold.
  */
@@ -96,7 +96,7 @@ export const workspaceGroupKeeping = defineAction(
   app,
   {
     description:
-      'What became of HR Core’s last write of its groups to the workspace: applied, notChosen while no admin lets HR Core keep groups under Admin → Groups, or failed; when, and how many groups and people it held. HR only.',
+      'What became of HR Core’s last write of its groups to the workspace: applied, notChosen while no admin lets HR Core keep groups under Manage → Groups, or failed; when, and how many groups and people it held. HR only.',
     effect: 'read',
     input: {},
   },

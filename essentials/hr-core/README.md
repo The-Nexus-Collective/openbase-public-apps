@@ -87,7 +87,7 @@ After every change of a team, an employment's team or manager, or an
 account, and once a day, `server/workspace-teams.ts` sends every team with
 the accounts of the people working in it or in a team inside it, its leads,
 and each person's line manager (`shared/kept-teams.ts`). Until a workspace
-admin chooses HR Core under Admin → Departments the OS refuses, and HR sees
+admin chooses HR Core under Manage → Departments the OS refuses, and HR sees
 that in Settings. An unchanged set is sent only by the daily run.
 
 HR Core can also manage the workspace's members next to the admins (ADR 0063,
@@ -97,7 +97,7 @@ Openbase account by the work email, in the language HR picks, with the hire
 `server/accounts.ts`). The open invitation is kept on the person
 (`accountInvite`); when the person signs in, the `{ members: 'joined' }`
 trigger links their account and sends the teams. Until a workspace admin lets
-HR Core manage members under Admin → Team the OS refuses, and HR is told.
+HR Core manage members under Manage → Team the OS refuses, and HR is told.
 
 The end of a person's access follows their last employment (`server/access.ts`,
 R2): the start of the day after its last day in Berlin time, plus the delay

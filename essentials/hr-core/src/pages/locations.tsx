@@ -7,6 +7,9 @@ import { calendarOf, placeOf, type PublicHoliday } from '../../shared/holiday-ca
 import { attempt, formatDate, formatHours, useCompanyDay, useHr, type Rec } from '../hr'
 import { useT } from '../i18n'
 import { Intro, needOf } from '../help'
+import { picked, shown } from '../select'
+import { zoneName, zoneOptions } from '../time-zones'
+import { countryName, countryOptions } from '../../shared/country-names'
 
 type Places = { countries: { code: string; label: string; regions?: { code: string; name: string }[] }[] }
 
@@ -17,23 +20,15 @@ function usePlaces(countries: readonly string[]) {
   return new Map((data?.countries ?? []).map((c) => [c.code, c]))
 }
 
-/** The country in the person's language (the OS catalog names it in English), e.g. Deutschland. */
-function countryName(code: string, fallback: string, locale: string): string {
-  try {
-    return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? fallback
-  } catch {
-    return fallback
-  }
-}
 
 function calendarLabel(code: string | null | undefined, places: ReturnType<typeof usePlaces>, t: ReturnType<typeof useT>['t'], locale: string): string {
   if (!code) return ''
   const { country, region } = placeOf(code)
   const place = places.get(country)
   if (!place) return code
-  if (!region) return t('calendarNationwide', { country: countryName(country, place.label, locale) })
-  const name = place.regions?.find((r) => r.code === region)?.name
-  return name ? `${name} (${code})` : code
+  if (!region) return t('calendarNationwide', { country: countryName(country, locale) || place.label })
+  // The region by its name; its code (DE-BY) only when the catalog names none.
+  return place.regions?.find((r) => r.code === region)?.name ?? code
 }
 
 /** The locations tab of the Organisation page; `adding` opens a new location from the page's button. */
@@ -51,10 +46,10 @@ export function LocationsTab({ adding, onAdded }: { adding: boolean; onAdded: ()
     id: l.id,
     name: l.name,
     city: [l.postalCode, l.city].filter(Boolean).join(' '),
-    country: l.country ?? '',
+    country: countryName(l.country, locale),
     legalEntity: l.legalEntity ? (entityName.get(l.legalEntity) ?? '') : '',
     calendar: calendarLabel(l.holidayCalendar, places, t, locale),
-    timeZone: l.timeZone ?? '',
+    timeZone: zoneName(l.timeZone, locale),
   }))
   return (
     <Stack gap="md">
@@ -64,7 +59,7 @@ export function LocationsTab({ adding, onAdded }: { adding: boolean; onAdded: ()
           columns={[
             { key: 'name', label: t('name') },
             { key: 'city', label: t('city') },
-            { key: 'country', label: t('country'), width: 'sm' },
+            { key: 'country', label: t('country') },
             ...(showEntity ? [{ key: 'legalEntity', label: t('legalEntity') }] : []),
             { key: 'calendar', label: t('holidayCalendar') },
             { key: 'timeZone', label: t('timeZone') },
@@ -87,7 +82,7 @@ export function LocationsTab({ adding, onAdded }: { adding: boolean; onAdded: ()
   )
 }
 
-const EMPTY = { name: '', street: '', postalCode: '', city: '', country: 'DE', legalEntity: '', holidayCalendar: '', timeZone: '', fullTimeHours: '', currency: '', latitude: '', longitude: '' }
+const EMPTY = { name: '', street: '', postalCode: '', city: '', country: '', legalEntity: '', holidayCalendar: '', timeZone: '', fullTimeHours: '', currency: '', latitude: '', longitude: '' }
 
 function LocationDialog({ location, entities, onClose }: { location: Rec<'locations'> | 'new' | null; entities: readonly Rec<'legalEntities'>[]; onClose: () => void }) {
   const today = useCompanyDay()
@@ -98,13 +93,15 @@ function LocationDialog({ location, entities, onClose }: { location: Rec<'locati
   const existing = location && location !== 'new' ? location : null
   const [form, setForm] = useState(EMPTY)
   const [exceptions, setExceptions] = useState<string[]>([])
+  // A new location starts in the country of the company when it has one country, never in a fixed one.
+  const countries = [...new Set(entities.map((e) => e.country).filter((c): c is string => Boolean(c)))]
   useEffect(() => {
     setForm({
       name: existing?.name ?? '',
       street: existing?.street ?? '',
       postalCode: existing?.postalCode ?? '',
       city: existing?.city ?? '',
-      country: existing?.country ?? 'DE',
+      country: existing ? (existing.country ?? '') : countries.length === 1 ? countries[0]! : '',
       legalEntity: existing?.legalEntity ?? '',
       holidayCalendar: existing?.holidayCalendar ?? '',
       timeZone: existing?.timeZone ?? '',
@@ -186,15 +183,14 @@ function LocationDialog({ location, entities, onClose }: { location: Rec<'locati
             <TextField label={t('postalCode')} value={form.postalCode} onChange={set('postalCode')} />
             <TextField label={t('city')} value={form.city} onChange={set('city')} />
           </Stack>
-          <TextField label={t('country')} value={form.country} description={t('countryHint')} onChange={set('country')} />
+          <Select label={t('country')} value={form.country} searchable placeholder={t('choose')} options={countryOptions(locale, form.country || null)} onChange={(v) => setForm((f) => ({ ...f, country: v, holidayCalendar: v === f.country ? f.holidayCalendar : '' }))} />
           {showEntity ? (
             <Stack gap="xs">
               <Select
                 label={t('legalEntity')}
-                value={form.legalEntity}
-                placeholder={t('sharedOffice')}
-                options={[{ value: '', label: t('sharedOffice') }, ...entities.map((e) => ({ value: e.id, label: e.name }))]}
-                onChange={set('legalEntity')}
+                value={shown(form.legalEntity)}
+                options={[{ value: shown(''), label: t('sharedOffice') }, ...entities.map((e) => ({ value: e.id, label: e.name }))]}
+                onChange={(v) => set('legalEntity')(picked(v))}
               />
               <Text tone="muted" size="sm">
                 {t('locationEntityHint')}
@@ -204,17 +200,21 @@ function LocationDialog({ location, entities, onClose }: { location: Rec<'locati
           {calendars.length ? (
             <Select
               label={t('holidayCalendar')}
-              value={form.holidayCalendar}
-              placeholder={t('noHolidays')}
-              options={[{ value: '', label: t('noHolidays') }, ...calendars.map((c) => ({ value: c, label: calendarLabel(c, places, t, locale) }))]}
-              onChange={set('holidayCalendar')}
+              value={shown(form.holidayCalendar)}
+              options={[{ value: shown(''), label: t('noHolidays') }, ...calendars.map((c) => ({ value: c, label: calendarLabel(c, places, t, locale) }))]}
+              onChange={(v) => set('holidayCalendar')(picked(v))}
             />
           ) : (
             <Text tone="muted" size="sm">
               {t('noHolidayCalendar')}
             </Text>
           )}
-          <TextField label={t('timeZone')} value={form.timeZone} description={t('timeZoneHint')} onChange={set('timeZone')} />
+          <Stack gap="xs">
+            <Select label={t('timeZone')} value={form.timeZone} searchable placeholder={t('choose')} options={zoneOptions(locale, form.timeZone || null)} onChange={set('timeZone')} />
+            <Text tone="muted" size="sm">
+              {t('timeZoneHint')}
+            </Text>
+          </Stack>
           <TextField label={t('fullTimeHours')} type="number" min="1" max="80" step="0.5" suffix="h" value={form.fullTimeHours} description={t('fullTimeLocationHint')} onChange={set('fullTimeHours')} />
           <TextField label={t('currency')} value={form.currency} placeholder={t('currencyFromEntity')} description={t('currencyHint')} onChange={set('currency')} />
           <Stack direction="horizontal" gap="sm">

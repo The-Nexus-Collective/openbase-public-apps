@@ -6,6 +6,7 @@ import { EntityDialog } from '../components/legal-entity-dialog'
 import { attempt, formatDate, formatHours, useHr, type Rec } from '../hr'
 import { useT, type Key } from '../i18n'
 import { Intro, needOf } from '../help'
+import { countryName } from '../../shared/country-names'
 import { LocationsTab } from './locations'
 import { TeamsTab } from './teams'
 
@@ -65,7 +66,7 @@ function LegalEntitiesTab({ adding, onAdded }: { adding: boolean; onAdded: () =>
   const rows = entities.items.map((e) => ({
     id: e.id,
     name: e.name,
-    country: e.country ?? '',
+    country: countryName(e.country, locale),
     currency: e.currency ?? '',
     fullTime: t('perWeek', { h: formatHours(e.fullTimeHours ?? 40, locale) }),
     next: e.nextPersonnelNumber ? String(e.nextPersonnelNumber) : '',
@@ -78,7 +79,7 @@ function LegalEntitiesTab({ adding, onAdded }: { adding: boolean; onAdded: () =>
         <Table
           columns={[
             { key: 'name', label: t('name') },
-            { key: 'country', label: t('country'), width: 'sm' },
+            { key: 'country', label: t('country') },
             { key: 'currency', label: t('currency'), width: 'sm' },
             { key: 'fullTime', label: t('fullTimeHours') },
             { key: 'next', label: t('nextPersonnelNumber'), type: 'number' },

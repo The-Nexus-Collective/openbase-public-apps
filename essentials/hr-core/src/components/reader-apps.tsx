@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { AuditLog, Banner, Checkbox, Disclosure, notify, Section, Stack, Table, TableCell, Text, TextField, type TableColumn } from '@openbase/app-sdk/ui'
+import { AuditLog, Banner, Checkbox, Disclosure, EmptyState, notify, Section, Stack, Table, TableCell, Text, TextField, type TableColumn } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { attempt } from '../hr'
 import { useT, type Key } from '../i18n'
-import { Help } from '../help'
+import { Help, needOf } from '../help'
 
 type ReaderApp = { id: string; name: string; asks: string[] }
 type Readers = { granted: string[]; payGranted: string[]; healthGranted?: string[]; apps: ReaderApp[] }
@@ -83,12 +83,12 @@ export function AppAccess() {
           </Banner>
         ))}
         {error ? <Banner tone="danger">{t('loadFailed')}</Banner> : null}
-        {data && !apps.length ? <Text tone="muted">{t('noOtherApps')}</Text> : null}
+        {data && !apps.length ? <EmptyState icon="grid" title={t('noOtherApps')} description={t(needOf('appAccess'))} /> : null}
         {data && apps.length ? (
           first.length ? (
             <AccessTable caption={t('appsAskingHr')} apps={first} granted={granted} full={full.map((k) => k.kind)} onChange={change} />
           ) : (
-            <Text tone="muted">{t('noAppAsks')}</Text>
+            <EmptyState icon="grid" title={t('noAppAsks')} description={t(needOf('appAccess'))} />
           )
         ) : null}
         {others.length ? (
@@ -96,7 +96,7 @@ export function AppAccess() {
             {open ? (
               <Stack gap="sm">
                 <TextField label={t('searchApps')} value={query} onChange={setQuery} />
-                {found.length ? <AccessTable apps={found} granted={granted} full={full.map((k) => k.kind)} onChange={change} /> : <Text tone="muted">{t('noAppsFound')}</Text>}
+                {found.length ? <AccessTable apps={found} granted={granted} full={full.map((k) => k.kind)} onChange={change} /> : <EmptyState icon="search" title={t('noAppsFound')} />}
               </Stack>
             ) : null}
           </Disclosure>

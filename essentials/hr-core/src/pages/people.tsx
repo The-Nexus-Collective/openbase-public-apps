@@ -544,7 +544,7 @@ function Anniversaries({ rows }: { rows: readonly PersonRow[] }) {
   const day = (d: Date) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d)
   const years = (n: number) => new Intl.NumberFormat(locale, { style: 'unit', unit: 'year', unitDisplay: 'long' }).format(n)
   return (
-    <Section title={t('anniversariesTitle')}>
+    <Section title={t('anniversariesTitle')} description={t('anniversariesHint')}>
       <List>
         {upcoming.map((a) => (
           <ListItem
@@ -578,7 +578,7 @@ function Birthdays() {
   if (!upcoming.length) return null
   const day = (d: Date) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d)
   return (
-    <Section title={t('birthdaysTitle')}>
+    <Section title={t('birthdaysTitle')} description={t('birthdaysHint')}>
       <List>
         {upcoming.map((b) => (
           <ListItem key={b.id} person={b.person} title={day(b.next)} meta={b.days === 0 ? t('todayLabel') : undefined} />

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Canvas, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, Page, Section, SegmentedControl, Select, Skeleton, Stack, Switch, Text, TextField, notify, saveFileDialog, useNavigate, usePath } from '@openbase/app-sdk/ui'
+import { Banner, Button, Canvas, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, Page, Section, SegmentedControl, Select, Skeleton, Stack, Switch, Table, Text, TextField, notify, saveFileDialog, useNavigate, usePath } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { RELATIONSHIPS } from '../../shared/hr'
 import { allCards, peopleChart, spotlight, teamChart, type ChartPerson, type ChartPlaceholder, type ChartTeam } from '../../shared/org-tree'
 import type { ChartMessage, ChartProps } from '../canvas/chart'
 import { PEOPLE_COLLECTIONS, attempt, bytesOfDataUrl, formatDate, teamPaths, useChoices, useCompanyDay, type PeopleResult } from '../hr'
 import { useT } from '../i18n'
+import { picked, shown } from '../select'
 
 type Planned = { id: string; team: string; validFrom: string; name: string; parent: string | null; lead: string | null }
 type Chart = { date: string; people: ChartPerson[]; teams: ChartTeam[]; placeholders: ChartPlaceholder[]; locations: { id: string; name: string }[]; planned: Planned[]; hr: boolean }
@@ -187,21 +188,26 @@ export function OrgPage() {
               }
             >
               {data.placeholders.length ? (
-                <List>
-                  {data.placeholders.map((x) => (
-                    <ListItem
-                      key={x.id}
-                      icon={x.open ? 'briefcase' : 'square'}
-                      title={x.title}
-                      subtitle={[x.open ? t('openPosition') : t('placeholder'), x.team ? teamNames[x.team] : null, x.manager ? people.find((p) => p.id === x.manager)?.name : null].filter(Boolean).join(' · ')}
-                      onPress={() => setPlaceholder(x)}
-                      menu={[{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' }]}
-                      onMenuSelect={() => void attempt(() => removePlaceholder.run({ placeholder: x.id }))}
-                    />
-                  ))}
-                </List>
+                <Table
+                  columns={[
+                    { key: 'title', label: t('placeholderTitle') },
+                    { key: 'kind', label: t('kind') },
+                    { key: 'team', label: t('team') },
+                    { key: 'manager', label: t('manager') },
+                  ]}
+                  rows={data.placeholders.map((x) => ({
+                    id: x.id,
+                    title: x.title,
+                    kind: x.open ? t('openPosition') : t('placeholder'),
+                    team: x.team ? (teamNames[x.team] ?? '') : '',
+                    manager: x.manager ? (people.find((p) => p.id === x.manager)?.name ?? '') : '',
+                  }))}
+                  onRowPress={(id) => setPlaceholder(data.placeholders.find((x) => x.id === id) ?? null)}
+                  rowMenu={[{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' }]}
+                  onRowAction={({ rowId }) => void attempt(() => removePlaceholder.run({ placeholder: rowId }))}
+                />
               ) : (
-                <Text tone="muted">{t('noPlaceholders')}</Text>
+                <EmptyState icon="briefcase" title={t('noPlaceholders')} />
               )}
             </Section>
             <Section
@@ -214,24 +220,32 @@ export function OrgPage() {
               }
             >
               {data.planned.length ? (
-                <List>
-                  {[...data.planned]
+                <Table
+                  columns={[
+                    { key: 'from', label: t('validFrom') },
+                    { key: 'name', label: t('team') },
+                    { key: 'parent', label: t('partOf') },
+                    { key: 'lead', label: t('lead') },
+                  ]}
+                  rows={[...data.planned]
                     .sort((a, b) => a.validFrom.localeCompare(b.validFrom))
-                    .map((c) => (
-                      <ListItem
-                        key={c.id}
-                        icon="calendar"
-                        title={c.name}
-                        subtitle={[c.parent ? t('partOfTeam', { team: teamNames[c.parent] ?? '' }) : t('topLevel'), c.lead ? people.find((p) => p.id === c.lead)?.name : null].filter(Boolean).join(' · ')}
-                        meta={t('fromDate', { date: formatDate(c.validFrom, locale) })}
-                        onPress={() => change({ date: c.validFrom, by: 'teams' })}
-                        menu={[{ id: 'cancel', label: t('cancelPlanned'), icon: 'trash', tone: 'danger' }]}
-                        onMenuSelect={() => void attempt(() => cancelPlan.run({ change: c.id }))}
-                      />
-                    ))}
-                </List>
+                    .map((c) => ({
+                      id: c.id,
+                      from: formatDate(c.validFrom, locale),
+                      name: c.name,
+                      parent: c.parent ? (teamNames[c.parent] ?? '') : t('topLevel'),
+                      lead: c.lead ? (people.find((p) => p.id === c.lead)?.name ?? '') : '',
+                    }))}
+                  // Pressing a planned change shows the chart on its day.
+                  onRowPress={(id) => {
+                    const c = data.planned.find((x) => x.id === id)
+                    if (c) change({ date: c.validFrom, by: 'teams' })
+                  }}
+                  rowMenu={[{ id: 'cancel', label: t('cancelPlanned'), icon: 'trash', tone: 'danger' }]}
+                  onRowAction={({ rowId }) => void attempt(() => cancelPlan.run({ change: rowId }))}
+                />
               ) : (
-                <Text tone="muted">{t('noPlannedRestructuring')}</Text>
+                <EmptyState icon="calendar" title={t('noPlannedRestructuring')} />
               )}
             </Section>
           </>
@@ -279,8 +293,8 @@ function PlaceholderDialog({ placeholder, teams, people, onClose }: { placeholde
         <Stack gap="md">
           <TextField label={t('placeholderTitle')} value={form.title} placeholder={t('placeholderExample')} onChange={(title) => setForm((f) => ({ ...f, title }))} required />
           <Switch label={t('openPosition')} description={t('openPositionHint')} checked={form.open} onChange={(open) => setForm((f) => ({ ...f, open }))} />
-          <Select label={t('reportsTo')} value={form.manager} searchable placeholder={t('none')} options={[{ value: '', label: t('none') }, ...people.map((p) => ({ value: p.id, label: p.name }))]} onChange={(manager) => setForm((f) => ({ ...f, manager }))} />
-          <Select label={t('team')} value={form.team} placeholder={t('none')} options={[{ value: '', label: t('none') }, ...teamPaths(teams.map((x) => ({ id: x.id, name: x.name, parent: x.parent })))]} onChange={(team) => setForm((f) => ({ ...f, team }))} />
+          <Select label={t('manager')} value={form.manager} searchable placeholder={t('none')} options={[{ value: '', label: t('none') }, ...people.map((p) => ({ value: p.id, label: p.name }))]} onChange={(manager) => setForm((f) => ({ ...f, manager }))} />
+          <Select label={t('team')} value={shown(form.team)} options={[{ value: shown(''), label: t('none') }, ...teamPaths(teams.map((x) => ({ id: x.id, name: x.name, parent: x.parent })))]} onChange={(team) => setForm((f) => ({ ...f, team: picked(team) }))} />
           <TextField label={t('note')} value={form.note} multiline onChange={(note) => setForm((f) => ({ ...f, note }))} />
         </Stack>
       </Form>
@@ -330,7 +344,7 @@ function TeamChangeDialog({ open, teams, onClose }: { open: boolean; teams: read
           {chosen ? (
             <>
               <TextField label={t('name')} value={form.name} onChange={(name) => setForm((f) => ({ ...f, name }))} required />
-              <Select label={t('partOf')} value={form.parent} placeholder={t('topLevel')} options={[{ value: '', label: t('topLevel') }, ...paths.filter((o) => o.value !== form.team)]} onChange={(parent) => setForm((f) => ({ ...f, parent }))} />
+              <Select label={t('partOf')} value={shown(form.parent)} options={[{ value: shown(''), label: t('topLevel') }, ...paths.filter((o) => o.value !== form.team)]} onChange={(parent) => setForm((f) => ({ ...f, parent: picked(parent) }))} />
               <Select label={t('lead')} value={form.lead} searchable placeholder={t('none')} options={[{ value: '', label: t('none') }, ...choices.peopleOptions]} onChange={(lead) => setForm((f) => ({ ...f, lead }))} />
             </>
           ) : null}
