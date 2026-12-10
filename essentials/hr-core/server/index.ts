@@ -29,10 +29,11 @@ import { approvalApproved, approvalRejected, personProposals, proposalChanged, p
 import { essentialTerms } from './statement'
 import { refreshGenderFigures, saveFigureSettings } from './gender'
 import { ageBands } from './age'
-import { compensationNames, employmentNames, genderFiguresNames, orgAssignmentNames, payComponentNames, personalDetailsNames, teamNames, workingTimeNames } from './value-names'
+import { compensationNames, employmentNames, genderFiguresNames, legalEntityNames, orgAssignmentNames, payComponentNames, personalDetailsNames, teamNames, workingTimeNames } from './value-names'
 import { fixedTermsFor, extraLeaveFor, jobFactsFor, missingPersonalDetails, polishRetentionFor, reachesAge, severeDisabilityOn, workPermitOn } from './payroll-details'
 import { sendSaturdayHolidays } from './saturday-holidays'
 import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
+import { deleteEstablishment, deleteWorksCouncil, refreshCouncils, representationData, saveEstablishment, saveWorksCouncil } from './representation'
 
 /**
  * Runs `follow` when a record changed beyond what HR Core derives for access,
@@ -68,7 +69,10 @@ const employmentUpdated = defineTrigger(
   app,
   { on: { collection: 'employments', event: 'updated' }, as: 'app', description: 'Follows changed dates, managers and org values with the states and the reporting lines' },
   async (event, ctx) => {
-    if (event.kind === 'record') await followUp(ctx, 'employments', event.recordId, (before) => afterEmploymentChange(ctx, event.recordId, before))
+    if (event.kind !== 'record') return
+    await followUp(ctx, 'employments', event.recordId, (before) => afterEmploymentChange(ctx, event.recordId, before))
+    // A works council member whose employment ended drops out at once (works-council@1).
+    if ((await ctx.db.collection('employments').get(event.recordId))?.state === 'left') await refreshCouncils(ctx)
   },
 )
 
@@ -207,6 +211,7 @@ const daily = defineTrigger(
     await applyPersonalChanges(ctx, days)
     await applyTeamChanges(ctx, days.company)
     await runDaily(ctx, days)
+    await refreshCouncils(ctx)
     // Once a day even when nothing changed, so a write an admin rejected or a handover just chosen gets the current teams.
     await sendWorkspaceOrg(ctx, { force: true })
     await sendReminders(ctx, days)
@@ -241,11 +246,17 @@ const zoneMidnight = defineTrigger(
     const days = await daysOf(ctx)
     await applyPersonalChanges(ctx, days)
     await runDaily(ctx, days)
+    await refreshCouncils(ctx)
   },
 )
 
 export default createWorker(app, {
   actions: {
+    representationData,
+    saveEstablishment,
+    deleteEstablishment,
+    saveWorksCouncil,
+    deleteWorksCouncil,
     hire,
     termChangeList,
     recordStatementRequest,
@@ -312,6 +323,7 @@ export default createWorker(app, {
     ageBands,
     employmentNames,
     teamNames,
+    legalEntityNames,
     workingTimeNames,
     orgAssignmentNames,
     compensationNames,

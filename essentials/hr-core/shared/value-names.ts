@@ -1,6 +1,6 @@
 import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_MODES, PROBATION_OUTCOMES } from './exits'
 import { COMPONENT_KINDS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './pay'
-import { GENDERS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './hr'
+import { COLLECTIVE_BINDINGS, GENDERS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './hr'
 import { NATIONAL_ID_TYPES } from './national-ids'
 import { PL_DISABILITY_CLASSES } from './disability'
 
@@ -45,6 +45,9 @@ const en = {
   probation_ended: 'Ended in probation',
   teamKind_department: 'Department',
   teamKind_team: 'Team',
+  binding_none: 'No collective agreement',
+  binding_bound: 'Bound by a collective agreement',
+  binding_applying: 'Applies a collective agreement',
   gender_female: 'Female',
   gender_male: 'Male',
   gender_diverse: 'Diverse',
@@ -117,6 +120,9 @@ const de: Record<ValueKey, string> = {
   probation_ended: 'In der Probezeit beendet',
   teamKind_department: 'Abteilung',
   teamKind_team: 'Team',
+  binding_none: 'Kein Tarifvertrag',
+  binding_bound: 'Tarifgebunden',
+  binding_applying: 'Wendet einen Tarifvertrag an',
   gender_female: 'Weiblich',
   gender_male: 'Männlich',
   gender_diverse: 'Divers',
@@ -187,6 +193,9 @@ const pl: Record<ValueKey, string> = {
   probation_ended: 'Zakończony w okresie próbnym',
   teamKind_department: 'Dział',
   teamKind_team: 'Zespół',
+  binding_none: 'Brak układu zbiorowego',
+  binding_bound: 'Związana układem zbiorowym',
+  binding_applying: 'Stosuje układ zbiorowy',
   gender_female: 'Kobieta',
   gender_male: 'Mężczyzna',
   gender_diverse: 'Inna',
@@ -257,6 +266,9 @@ const nb: Record<ValueKey, string> = {
   probation_ended: 'Avsluttet i prøvetiden',
   teamKind_department: 'Avdeling',
   teamKind_team: 'Team',
+  binding_none: 'Ingen tariffavtale',
+  binding_bound: 'Bundet av tariffavtale',
+  binding_applying: 'Anvender en tariffavtale',
   gender_female: 'Kvinne',
   gender_male: 'Mann',
   gender_diverse: 'Annet',
@@ -307,6 +319,7 @@ const LISTS = {
   workMode: { prefix: 'workMode_', values: WORK_MODES },
   workingTimeKind: { prefix: 'kind_', values: WORKING_TIME_KINDS },
   teamKind: { prefix: 'teamKind_', values: TEAM_KINDS },
+  collectiveBinding: { prefix: 'binding_', values: COLLECTIVE_BINDINGS },
   payInterval: { prefix: 'pay_interval_', values: PAY_INTERVALS },
   payReason: { prefix: 'pay_reason_', values: PAY_REASONS },
   componentKind: { prefix: 'pay_kind_', values: COMPONENT_KINDS },
@@ -322,6 +335,7 @@ type List = keyof typeof LISTS
 export const NAMED_FIELDS = {
   'employment@1': { relationship: 'relationship', exitType: 'exitType', exitMode: 'exitMode', contractKind: 'contractKind', probationOutcome: 'probationOutcome', workMode: 'workMode' },
   'team@1': { kind: 'teamKind' },
+  'legal-entity@1': { collectiveBinding: 'collectiveBinding' },
   'working-time@1': { kind: 'workingTimeKind' },
   'org-assignment@1': { workMode: 'workMode' },
   'compensation@1': { interval: 'payInterval', reason: 'payReason' },

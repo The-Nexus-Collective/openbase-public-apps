@@ -250,7 +250,7 @@ export const saveLegalEntity = defineAction(
   {
     title: 'Save legal entity',
     description:
-      'Creates a legal entity of the group, or changes one when `legalEntity` is given: name, country, the full-time week (default 40 hours), the next personnel number for automatic numbering, legal form, register, registered office, the further terms of the statement of essential terms (`statementTerms`), currency, `dissolvedOn` (nobody hired from then), which managers read pay (`payForManagers`: none, line, chain), how its people change their contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval, hr), whether org changes need approval (`approveOrgChanges`), a German § 2a SchwarzArbG sector (`undeclaredWorkSector`), a works council (`worksCouncil`), Polish monitoring or sobriety checks (`monitoring`, `monitoringTerms`) and the German statutory postings (`postings`, `postingsUrl`). Left out keeps a value; null clears it. Returns the legal entity.',
+      'Creates a legal entity of the group, or changes one (`legalEntity`): name, country, the full-time week (default 40 hours), the next personnel number for automatic numbering, legal form, register, registered office, the further terms of the statement of essential terms (`statementTerms`), currency, `dissolvedOn` (nobody hired from then), which managers read pay (`payForManagers`: none, line, chain), how its people change their contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval, hr), whether org changes need approval (`approveOrgChanges`), a German § 2a SchwarzArbG sector (`undeclaredWorkSector`), a works council (`worksCouncil`; once works councils are entered it follows them), the collective agreement (`collectiveBinding`, `collectiveAgreement`), Polish monitoring or sobriety checks (`monitoring`, `monitoringTerms`) and German statutory postings (`postings`, `postingsUrl`). Left out keeps a value; null clears it.',
     effect: 'write',
     input: {
       legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'Leave out to create one.' }),
@@ -272,7 +272,9 @@ export const saveLegalEntity = defineAction(
       selfWorkingTime: f.enum(SELF_MODES, { label: 'People change their working time', description: 'approval (default), direct or hr.' }),
       approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'true: HR’s changes of team, manager, location, job title or cost centre wait for the Approvals app; default false.' }),
       undeclaredWorkSector: f.boolean({ label: 'Sector of § 2a SchwarzArbG', description: 'Germany: the statement of terms goes out on paper and people carry their ID at work.' }),
-      worksCouncil: f.boolean({ label: 'Has a works council' }),
+      worksCouncil: f.boolean({ label: 'Has a works council', description: 'Only while no works council is entered; then it follows their terms.' }),
+      collectiveBinding: f.enum(['none', 'bound', 'applying'] as const, { label: 'Collective agreement', description: 'none, bound (by a collective agreement) or applying (one without being bound).' }),
+      collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement (name)', description: 'e.g. TV-L.' }),
       monitoring: f.boolean({ label: 'Monitoring or sobriety checks', description: 'Poland: video, e-mail or other monitoring or sobriety checks (art. 22² ff. KP); null: HR decides.' }),
       monitoringTerms: f.text({ maxLength: 10000, label: 'Information on monitoring', description: 'What new hires are told about it.' }),
       postings: f.enums(POSTINGS, { label: 'Statutory postings', description: 'Germany: agg, arbzg, muschg and/or jarbschg; null: HR decides.' }),
@@ -284,9 +286,9 @@ export const saveLegalEntity = defineAction(
     await requireHr(ctx)
     if (input.name !== undefined && !trimmed(input.name)) throw invalid('A legal entity needs a name', ['name: required'])
     const country = input.country === undefined ? undefined : checkCountry(input.country)
-    const texts = Object.fromEntries((['legalForm', 'registerNumber', 'street', 'postalCode', 'city', 'statementTerms', 'monitoringTerms'] as const).filter((k) => input[k] !== undefined).map((k) => [k, trimmed(input[k])]))
+    const texts = Object.fromEntries((['legalForm', 'registerNumber', 'street', 'postalCode', 'city', 'statementTerms', 'monitoringTerms', 'collectiveAgreement'] as const).filter((k) => input[k] !== undefined).map((k) => [k, trimmed(input[k])]))
     const numbers = {
-      ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers', 'selfContact', 'selfDetails', 'selfWorkingTime', 'approveOrgChanges', 'undeclaredWorkSector', 'worksCouncil', 'monitoring']),
+      ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers', 'selfContact', 'selfDetails', 'selfWorkingTime', 'approveOrgChanges', 'undeclaredWorkSector', 'worksCouncil', 'monitoring', 'collectiveBinding']),
       ...texts,
       ...(input.postings !== undefined ? { postings: input.postings === null ? null : POSTINGS.filter((p) => input.postings!.includes(p)) } : {}),
       ...(input.postingsUrl !== undefined ? { postingsUrl: checkUrl(input.postingsUrl) } : {}),
@@ -296,6 +298,8 @@ export const saveLegalEntity = defineAction(
     if (input.legalEntity) {
       const l = await ctx.db.collection('legalEntities').get(input.legalEntity)
       if (!l) throw notFound('Legal entity')
+      // Once works councils are entered the flag follows their terms (legal-entity@1, read by Offboarding).
+      if (input.worksCouncil != null && input.worksCouncil !== Boolean(l.worksCouncil) && (await ctx.db.collection('worksCouncils').count({ legalEntity: l.id }))) throw conflict('This legal entity’s works council follows the works councils entered; change those instead')
       const saved = await ctx.db.collection('legalEntities').update(l.id, { ...(input.name !== undefined ? { name: trimmed(input.name)! } : {}), ...(country !== undefined ? { country } : {}), ...numbers })
       // Who among the managers reads pay follows at once.
       if ((saved.payForManagers ?? 'none') !== (l.payForManagers ?? 'none')) await refreshTeamHr(ctx)

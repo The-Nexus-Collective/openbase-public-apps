@@ -333,7 +333,7 @@ export async function readerGrant(ctx: Ctx, legalEntity?: string | null, read?: 
 }
 
 /** The collections apps read as themselves once HR names them, besides people and employments, which their own writes name. */
-export type Granted = 'teams' | 'legalEntities' | 'locations'
+export type Granted = 'teams' | 'legalEntities' | 'locations' | 'establishments'
 
 /** Adds a team, legal entity or location that names the apps HR lets read it, as the grant stands when it is written. */
 export async function insertGranted<K extends Granted>(ctx: Ctx, collection: K, data: Record<string, unknown> & { name: string }): Promise<Rec<K>> {

@@ -369,3 +369,6 @@ export function issuesOf(e: { personnelNumber?: string | null; location?: string
   if (!e.manager && e.relationship !== 'managing-director') out.push('noManager')
   return out
 }
+
+/** How a legal entity stands to a collective agreement: none, bound by one, or applying one without being bound (legal-entity@1). */
+export const COLLECTIVE_BINDINGS = ['none', 'bound', 'applying'] as const

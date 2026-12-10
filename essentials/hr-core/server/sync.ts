@@ -270,6 +270,11 @@ export async function refreshTeamHr(ctx: Ctx, known: Known & { teams?: readonly 
   for (const l of known.locations ?? (await listAll(ctx, 'locations'))) {
     if (!same(readers, [...(l.readerApps ?? [])].sort())) patches.push({ collection: 'locations', id: l.id, version: l.version, patch: { readerApps: readers } })
   }
+  for (const c of ['establishments', 'worksCouncils'] as const) {
+    for (const l of await listAll(ctx, c)) {
+      if (!same(readers, [...(l.readerApps ?? [])].sort())) patches.push({ collection: c, id: l.id, version: l.version, patch: { readerApps: readers } })
+    }
+  }
   await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['readerApps'] } : undefined)
   for (const d of details) {
     const next = privateOf(d.employee)

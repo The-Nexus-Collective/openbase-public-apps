@@ -21,6 +21,7 @@ export type Area =
   | 'appAccess'
   | 'fields'
   | 'people'
+  | 'representation'
 
 /** What a term means, for the areas whose name alone does not say it. */
 const TERMS: Partial<Record<Area, Key>> = { companyDays: 'term_companyDay', templates: 'term_template', jobTitles: 'term_jobTitle' }

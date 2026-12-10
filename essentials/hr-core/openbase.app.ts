@@ -15,7 +15,7 @@ import { SIGNING_STATES } from './shared/signing'
 import { DEFAULT_MIN_GROUP, GENDER_DIMENSIONS, GENDER_MEASURES, MIN_GROUP_CEILING, MIN_GROUP_FLOOR } from './shared/gender-figures'
 import { NATIONAL_ID_TYPES } from './shared/national-ids'
 import { MAX_CHECKUPS, POSTINGS } from './shared/legal-facts'
-import { DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
+import { COLLECTIVE_BINDINGS, DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 
 /** HR (workspace admins and the `hr` role) and the app's own schedule change master data; nobody else does. */
 const HR = ['role:hr', 'app'] as const
@@ -135,7 +135,9 @@ export const legalEntities = defineCollection({
     selfWorkingTime: f.enum(SELF_MODES, { label: 'People change their working time', description: 'approval (default; the manager decides unless the workspace set other steps), direct or hr.' }),
     approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'When on, a change of team, manager, location, job title or cost centre HR plans goes through the Approvals app before it takes effect; off by default.' }),
     undeclaredWorkSector: f.boolean({ label: 'Sector of § 2a SchwarzArbG', description: 'Germany: construction, hospitality, transport, cleaning and the other sectors of § 2a SchwarzArbG, where the statement of terms is on paper and people carry their ID at work.' }),
-    worksCouncil: f.boolean({ label: 'Has a works council', description: 'A works council (or a Polish employee representation) is heard before dismissals and some changes.' }),
+    worksCouncil: f.boolean({ label: 'Has a works council', description: 'A works council (or a Polish employee representation) is heard before dismissals and some changes. Kept by HR Core from the works councils in effect once HR enters one; until then HR sets it.' }),
+    collectiveBinding: f.enum(COLLECTIVE_BINDINGS, { label: 'Collective agreement', description: 'none; bound by a collective agreement (member of the employers’ association or a company agreement); or applying one without being bound.' }),
+    collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement (name)', description: 'The agreement that binds or is applied, e.g. TV-L or ERA Metall Bayern.' }),
     statementTerms: f.text({
       maxLength: 10000,
       label: 'Further terms of the written statement',
@@ -257,6 +259,49 @@ export const locations = defineCollection({
     latitude: f.number({ min: -90, max: 90, label: 'Latitude', description: 'Of the entrance, e.g. 48.1374; for apps that check where people clock in.' }),
     longitude: f.number({ min: -180, max: 180, label: 'Longitude', description: 'e.g. 11.5755.' }),
     holidayExceptions: f.json<string[]>({ label: 'Not a holiday here', description: 'Holidays of the calendar (by English name) that do not apply at this location, e.g. Corpus Christi in a Saxon municipality that does not keep it.' }),
+    establishment: f.ref('establishments', { onDelete: 'nullify', label: 'Establishment', description: 'The establishment of its legal entity the location belongs to; none: it counts with the legal entity’s other locations.' }),
+    readerApps: readerApps(),
+  },
+})
+
+/**
+ * An establishment (in Germany a Betrieb) of a legal entity: a group of its
+ * locations under one management, which labour law counts by (thresholds,
+ * works councils). Dated: regrouping ends one and starts another. A legal
+ * entity without establishments counts as one.
+ */
+export const establishments = defineCollection({
+  label: 'Establishments',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
+  fields: {
+    name: f.string({ required: true, maxLength: 200, search: true, label: 'Name', description: 'e.g. Werk Berlin.' }),
+    legalEntity: f.ref('legalEntities', { required: true, label: 'Legal entity' }),
+    validFrom: f.date({ label: 'From', description: 'Empty: since always.' }),
+    validTo: f.date({ label: 'Until', description: 'The last day; empty: open.' }),
+    readerApps: readerApps(),
+  },
+})
+
+/**
+ * A works council (in Poland a rada pracowników) of an establishment, or of
+ * the legal entity as one establishment, for its term, with its members in
+ * the workspace. Every member reads who sits on it and nothing else about
+ * them. A member whose employment with the legal entity ends drops out on
+ * that day.
+ */
+export const worksCouncils = defineCollection({
+  label: 'Works councils',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
+  fields: {
+    legalEntity: f.ref('legalEntities', { required: true, label: 'Legal entity' }),
+    establishment: f.ref('establishments', { onDelete: 'nullify', label: 'Establishment', description: 'Empty: the legal entity as one establishment.' }),
+    validFrom: f.date({ required: true, label: 'Term from' }),
+    validTo: f.date({ label: 'Term until', description: 'The last day; empty: open.' }),
+    members: f.people({ label: 'Members', description: 'Accounts of the members in the workspace.' }),
     readerApps: readerApps(),
   },
 })
@@ -1243,7 +1288,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', titles: { de: 'HR', pl: 'HR', nb: 'HR' }, description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobFamilies, jobLevels, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobFamilies, jobLevels, jobTitles, teams, locations, establishments, worksCouncils, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, copyRequests, fileHolds, termChanges, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, retentionSettings, setup, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],
@@ -1291,13 +1336,15 @@ export default defineApp({
         callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
       },
-      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn', undeclaredWorkSector: 'undeclaredWorkSector', worksCouncil: 'worksCouncil', monitoring: 'monitoring', monitoringTerms: 'monitoringTerms', postings: 'postings', postingsUrl: 'postingsUrl', timeZone: 'timeZone', isDefault: 'isDefault' }, actions: {} },
+      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn', undeclaredWorkSector: 'undeclaredWorkSector', worksCouncil: 'worksCouncil', collectiveBinding: 'collectiveBinding', collectiveAgreement: 'collectiveAgreement', monitoring: 'monitoring', monitoringTerms: 'monitoringTerms', postings: 'postings', postingsUrl: 'postingsUrl', timeZone: 'timeZone', isDefault: 'isDefault' }, actions: { names: 'legalEntityNames' } },
       'team@1': { collection: 'teams', fields: { name: 'name', kind: 'kind', parent: 'parent', lead: 'lead', coLead: 'coLead', deputyLead: 'deputyLead', code: 'code', costCenter: 'costCenter' }, actions: { names: 'teamNames' } },
       'location@1': {
         collection: 'locations',
-        fields: { name: 'name', street: 'street', postalCode: 'postalCode', city: 'city', country: 'country', legalEntity: 'legalEntity', holidayCalendar: 'holidayCalendar', timeZone: 'timeZone', fullTimeHours: 'fullTimeHours', currency: 'currency', latitude: 'latitude', longitude: 'longitude' },
+        fields: { name: 'name', street: 'street', postalCode: 'postalCode', city: 'city', country: 'country', legalEntity: 'legalEntity', holidayCalendar: 'holidayCalendar', timeZone: 'timeZone', fullTimeHours: 'fullTimeHours', currency: 'currency', latitude: 'latitude', longitude: 'longitude', establishment: 'establishment' },
         actions: {},
       },
+      'establishment@1': { collection: 'establishments', fields: { name: 'name', legalEntity: 'legalEntity', validFrom: 'validFrom', validTo: 'validTo' }, actions: {} },
+      'works-council@1': { collection: 'worksCouncils', fields: { legalEntity: 'legalEntity', establishment: 'establishment', validFrom: 'validFrom', validTo: 'validTo', members: 'members' }, actions: {} },
       'org-assignment@1': {
         collection: 'orgAssignments',
         fields: {

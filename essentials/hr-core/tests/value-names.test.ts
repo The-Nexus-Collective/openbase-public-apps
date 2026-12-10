@@ -56,6 +56,7 @@ describe('names of the values HR Core publishes (OPEN-267 #32)', () => {
     expect((await hr.action<{ fields: Fields }>('compensationNames', {})).fields.interval!.month!.pl).toBe('Pensja miesięczna')
     expect((await hr.action<{ fields: Fields }>('payComponentNames', {})).fields.recurrence!['half-yearly']!.de).toBe('Jedes Halbjahr')
     expect(await hr.action('teamNames', {})).toEqual(valueNames('team@1'))
+    expect(await hr.action('legalEntityNames', {})).toEqual(valueNames('legal-entity@1'))
     expect(await hr.action('workingTimeNames', {})).toEqual(valueNames('working-time@1'))
     expect(await hr.action('orgAssignmentNames', {})).toEqual(valueNames('org-assignment@1'))
     expect(await hr.action('personalDetailsNames', {})).toEqual(valueNames('personal-details@1'))

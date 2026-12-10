@@ -4,7 +4,6 @@
     "employees": {
       "label": "People",
       "classification": "personal",
-      "opens": "/people/:id",
       "access": {
         "read": [
           "role:hr",
@@ -21,14 +20,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "account"
-        ],
-        [
-          "workEmail"
-        ]
-      ],
       "fields": {
         "title": {
           "type": "string",
@@ -61,6 +52,32 @@
           "type": "person",
           "label": "Openbase account",
           "description": "The person’s own account in the workspace; one person record per account."
+        },
+        "accountInvite": {
+          "type": "string",
+          "maxLength": 36,
+          "label": "Invited to Openbase",
+          "description": "The open invitation of the person’s account (inviteAccounts); cleared when they sign in and their account is linked."
+        },
+        "accountGuest": {
+          "type": "person",
+          "label": "Guest before the start",
+          "description": "The guest the person is before the start: named by the app that invited them (guestInvited), or by Turn into employee (O3) while the person confirms the work email; cleared once the account is linked. Kept by HR Core."
+        },
+        "accessEndsAt": {
+          "type": "datetime",
+          "label": "Access ends",
+          "description": "When the person’s Openbase access ends, as handed to the workspace: the start of the day after their last employment, plus HR’s delay (ADR 0063)."
+        },
+        "accessEndStatus": {
+          "type": "enum",
+          "values": [
+            "ending",
+            "held",
+            "ended"
+          ],
+          "label": "End of access",
+          "description": "ending: the workspace ends it at accessEndsAt; held: it waits for a second HR person (confirmAccessEnds); ended: the access has ended."
         },
         "workEmail": {
           "type": "string",
@@ -99,6 +116,25 @@
           "label": "Reduced on",
           "description": "When the record of a former person was reduced to name, employment periods and personnel number."
         },
+        "erasedOn": {
+          "type": "date",
+          "label": "Erased on",
+          "description": "The day HR deleted the person for good; the record keeps only the name until the next daily run deletes it, so apps that keep copies hear employee@1 erased."
+        },
+        "retentionStep": {
+          "type": "enum",
+          "values": [
+            "reduce",
+            "delete"
+          ],
+          "label": "Next retention step",
+          "description": "Kept by HR Core: the step of a former person HR was told of (reduce to the small record, or delete); HR takes it, or the daily run 30 days later when the retention settings say so."
+        },
+        "retentionNoticeOn": {
+          "type": "date",
+          "label": "Retention step told on",
+          "description": "Kept by HR Core: when HR was told of the next retention step."
+        },
         "hiddenInOrgChart": {
           "type": "boolean",
           "label": "Hidden in the org chart",
@@ -119,32 +155,22 @@
           "maxLength": 16,
           "label": "Followed up",
           "description": "Kept by HR Core."
-        },
-        "accountGuest": {
-          "type": "person",
-          "label": "Guest before the start",
-          "description": "The guest the person is before the start: named by the app that invited them (guestInvited), or by Turn into employee (O3) while the person confirms the work email; cleared once the account is linked. Kept by HR Core."
-        },
-        "erasedOn": {
-          "type": "date",
-          "label": "Erased on",
-          "description": "The day HR deleted the person for good; the record keeps only the name until the next daily run deletes it, so apps that keep copies hear employee@1 erased."
-        },
-        "retentionStep": {
-          "type": "enum",
-          "values": [
-            "reduce",
-            "delete"
-          ],
-          "label": "Next retention step",
-          "description": "Kept by HR Core: the step of a former person HR was told of (reduce to the small record, or delete); HR takes it, or the daily run 30 days later when the retention settings say so."
-        },
-        "retentionNoticeOn": {
-          "type": "date",
-          "label": "Retention step told on",
-          "description": "Kept by HR Core: when HR was told of the next retention step."
         }
       },
+      "opens": "/people/:id",
+      "custom": {
+        "places": {
+          "qualifications": "Qualifications"
+        }
+      },
+      "unique": [
+        [
+          "account"
+        ],
+        [
+          "workEmail"
+        ]
+      ],
       "lifecycle": {
         "field": "state",
         "initial": "joining",
@@ -368,7 +394,23 @@
         "worksCouncil": {
           "type": "boolean",
           "label": "Has a works council",
-          "description": "A works council (or a Polish employee representation) is heard before dismissals and some changes."
+          "description": "A works council (or a Polish employee representation) is heard before dismissals and some changes. Kept by HR Core from the works councils in effect once HR enters one; until then HR sets it."
+        },
+        "collectiveBinding": {
+          "type": "enum",
+          "values": [
+            "none",
+            "bound",
+            "applying"
+          ],
+          "label": "Collective agreement",
+          "description": "none; bound by a collective agreement (member of the employers’ association or a company agreement); or applying one without being bound."
+        },
+        "collectiveAgreement": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Collective agreement (name)",
+          "description": "The agreement that binds or is applied, e.g. TV-L or ERA Metall Bayern."
         },
         "statementTerms": {
           "type": "text",
@@ -508,15 +550,15 @@
           "label": "Notes",
           "description": "Read and write HR’s notes about the people covered."
         },
-        "export": {
-          "type": "boolean",
-          "label": "Export",
-          "description": "Export the people list and reports as files."
-        },
         "pay": {
           "type": "boolean",
           "label": "Pay",
           "description": "Read and change base pay, pay components and one-time payments of the people covered."
+        },
+        "export": {
+          "type": "boolean",
+          "label": "Export",
+          "description": "Export the people list and reports as files."
         },
         "imports": {
           "type": "boolean",
@@ -569,12 +611,12 @@
         "isDefault": {
           "type": "boolean",
           "label": "Default",
-          "description": "Opens first for everyone who has not chosen another view; one at most."
+          "description": "Opens first for everyone who has not chosen another view; one at most per list."
         },
         "state": {
           "type": "json",
           "label": "View",
-          "description": "Filters, sort, layout and columns, as the people list keeps them."
+          "description": "Filters, sort, layout and columns, as the list keeps them."
         }
       }
     },
@@ -592,11 +634,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "code"
-        ]
-      ],
       "fields": {
         "code": {
           "type": "string",
@@ -618,7 +655,12 @@
           "label": "Legal entity",
           "description": "Empty: every legal entity."
         }
-      }
+      },
+      "unique": [
+        [
+          "code"
+        ]
+      ]
     },
     "jobFamilies": {
       "label": "Job families",
@@ -634,11 +676,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "name"
-        ]
-      ],
       "fields": {
         "name": {
           "type": "string",
@@ -652,7 +689,12 @@
           "maxLength": 1000,
           "label": "Description"
         }
-      }
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ]
     },
     "jobLevels": {
       "label": "Job levels",
@@ -668,12 +710,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "track",
-          "name"
-        ]
-      ],
       "fields": {
         "track": {
           "type": "string",
@@ -706,7 +742,13 @@
           "label": "Grade",
           "description": "The grade of this level, e.g. G7 or a pay group of the collective agreement."
         }
-      }
+      },
+      "unique": [
+        [
+          "track",
+          "name"
+        ]
+      ]
     },
     "jobTitles": {
       "label": "Job titles",
@@ -722,11 +764,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "name"
-        ]
-      ],
       "fields": {
         "name": {
           "type": "string",
@@ -758,7 +795,12 @@
           "label": "Occupational check-ups",
           "description": "The occasions of occupational check-ups this job has (ArbMedVV), at most 20 short texts, e.g. screen work; never anything about a person. Empty list: none; not set: HR decides at each hire."
         }
-      }
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ]
     },
     "teams": {
       "label": "Teams",
@@ -938,6 +980,111 @@
           "label": "Not a holiday here",
           "description": "Holidays of the calendar (by English name) that do not apply at this location, e.g. Corpus Christi in a Saxon municipality that does not keep it."
         },
+        "establishment": {
+          "type": "ref",
+          "collection": "establishments",
+          "onDelete": "nullify",
+          "label": "Establishment",
+          "description": "The establishment of its legal entity the location belongs to; none: it counts with the legal entity’s other locations."
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
+        }
+      }
+    },
+    "establishments": {
+      "label": "Establishments",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "members",
+          "app",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Name",
+          "description": "e.g. Werk Berlin."
+        },
+        "legalEntity": {
+          "type": "ref",
+          "collection": "legalEntities",
+          "required": true,
+          "label": "Legal entity"
+        },
+        "validFrom": {
+          "type": "date",
+          "label": "From",
+          "description": "Empty: since always."
+        },
+        "validTo": {
+          "type": "date",
+          "label": "Until",
+          "description": "The last day; empty: open."
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
+        }
+      }
+    },
+    "worksCouncils": {
+      "label": "Works councils",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "members",
+          "app",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "legalEntity": {
+          "type": "ref",
+          "collection": "legalEntities",
+          "required": true,
+          "label": "Legal entity"
+        },
+        "establishment": {
+          "type": "ref",
+          "collection": "establishments",
+          "onDelete": "nullify",
+          "label": "Establishment",
+          "description": "Empty: the legal entity as one establishment."
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "Term from"
+        },
+        "validTo": {
+          "type": "date",
+          "label": "Term until",
+          "description": "The last day; empty: open."
+        },
+        "members": {
+          "type": "people",
+          "label": "Members",
+          "description": "Accounts of the members in the workspace."
+        },
         "readerApps": {
           "type": "apps",
           "label": "Apps that read",
@@ -968,12 +1115,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "legalEntity",
-          "personnelNumber"
-        ]
-      ],
       "fields": {
         "employee": {
           "type": "ref",
@@ -1028,7 +1169,7 @@
         "leaveSeniorityFrom": {
           "type": "date",
           "label": "Leave seniority counts from",
-          "description": "The day from which the person’s leave seniority counts as one unbroken stretch: the start, moved back by the periods HR credits from proofs (earlier jobs, school, periods proved through ZUS in Poland). N years are reached N years after it; Leave reads it, never the proofs (PQ3).",
+          "description": "The day from which the person’s leave seniority counts as one unbroken stretch: the start, moved back by the periods HR credits from proofs (earlier jobs, school, periods proved through ZUS in Poland). N years are reached N years after it; HR Leave reads it, never the proofs (PQ3).",
           "access": {
             "read": [
               "role:hr",
@@ -1090,6 +1231,37 @@
             ]
           }
         },
+        "zusReported": {
+          "type": "boolean",
+          "label": "ZUS OSW and RIA filed",
+          "description": "Poland: for an employment that began 1999–2018, the employer filed the ZUS OSW statement and RIA reports, so its file is kept 10 years instead of 50.",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account"
+            ]
+          }
+        },
+        "contractKind": {
+          "type": "enum",
+          "values": [
+            "indefinite",
+            "fixed-term",
+            "trial"
+          ],
+          "label": "Kind of contract",
+          "description": "indefinite, fixed-term or trial (Poland’s separate trial contract); empty: fixed-term with a contract end, else indefinite.",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account"
+            ]
+          }
+        },
         "exitDate": {
           "type": "date",
           "label": "Ends",
@@ -1124,6 +1296,30 @@
           "maxLength": 200,
           "label": "Exit reason",
           "sensitive": "personal"
+        },
+        "exitMode": {
+          "type": "enum",
+          "values": [
+            "agreement",
+            "notice-by-employer",
+            "notice-by-employee",
+            "without-notice-fault",
+            "without-notice-employer",
+            "without-notice-employee",
+            "term-expiry",
+            "expiry",
+            "transfer"
+          ],
+          "label": "Polish exit mode",
+          "sensitive": "personal",
+          "description": "Poland: how the employment ends as the work certificate states it (agreement, notice by either side, without notice, expiry of the term, expiry in law, transfer)."
+        },
+        "exitLegalBasis": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Legal basis of the exit",
+          "sensitive": "personal",
+          "description": "Poland: the provision the work certificate names, e.g. art. 30 § 1 pkt 2 KP; proposed from the mode, HR checks it."
         },
         "regretted": {
           "type": "boolean",
@@ -1251,47 +1447,15 @@
           "maxLength": 16,
           "label": "Followed up",
           "description": "Kept by HR Core."
-        },
-        "exitMode": {
-          "type": "enum",
-          "values": [
-            "agreement",
-            "notice-by-employer",
-            "notice-by-employee",
-            "without-notice-fault",
-            "without-notice-employer",
-            "without-notice-employee",
-            "term-expiry",
-            "expiry",
-            "transfer"
-          ],
-          "label": "Polish exit mode",
-          "sensitive": "personal",
-          "description": "Poland: how the employment ends as the work certificate states it (agreement, notice by either side, without notice, expiry of the term, expiry in law, transfer)."
-        },
-        "exitLegalBasis": {
-          "type": "string",
-          "maxLength": 100,
-          "label": "Legal basis of the exit",
-          "sensitive": "personal",
-          "description": "Poland: the provision the work certificate names, e.g. art. 30 § 1 pkt 2 KP; proposed from the mode, HR checks it."
-        },
-        "contractKind": {
-          "type": "enum",
-          "values": [
-            "indefinite",
-            "fixed-term",
-            "trial"
-          ],
-          "label": "Kind of contract",
-          "description": "indefinite, fixed-term or trial (Poland’s separate trial contract); empty: fixed-term with a contract end, else indefinite."
-        },
-        "zusReported": {
-          "type": "boolean",
-          "label": "ZUS OSW and RIA filed",
-          "description": "Poland: for an employment that began 1999–2018, the employer filed the ZUS OSW statement and RIA reports, so its file is kept 10 years instead of 50."
         }
       },
+      "unique": [
+        [
+          "legalEntity",
+          "personnelNumber"
+        ]
+      ],
+      "custom": true,
       "lifecycle": {
         "field": "state",
         "initial": "hired",
@@ -1357,12 +1521,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "employment",
-          "validFrom"
-        ]
-      ],
       "fields": {
         "employment": {
           "type": "ref",
@@ -1439,7 +1597,13 @@
           "label": "Cost centre split",
           "description": "A copy of the split in the costShares collection, as org-assignment@1 shares it: \"code=share\" per cost centre, largest first, e.g. [\"4100=60\", \"4200=40\"]; empty without a split. Written only with the split."
         }
-      }
+      },
+      "unique": [
+        [
+          "employment",
+          "validFrom"
+        ]
+      ]
     },
     "workingTimeTemplates": {
       "label": "Working-time templates",
@@ -1568,12 +1732,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "employment",
-          "validFrom"
-        ]
-      ],
       "fields": {
         "employment": {
           "type": "ref",
@@ -1708,7 +1866,7 @@
           "min": 0,
           "max": 30,
           "label": "German statutory leave days",
-          "description": "Germany’s minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Only a hint for legal entities in Germany: the person page hides it elsewhere, and Leave computes each country’s statutory part itself (PQ2)."
+          "description": "Germany’s minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Only a hint for legal entities in Germany: the person page hides it elsewhere, and HR Leave computes each country’s statutory part itself (PQ2)."
         },
         "leaveEntitlement": {
           "type": "number",
@@ -1716,7 +1874,13 @@
           "max": 366,
           "label": "Leave days a year"
         }
-      }
+      },
+      "unique": [
+        [
+          "employment",
+          "validFrom"
+        ]
+      ]
     },
     "payEntries": {
       "label": "Base pay",
@@ -1737,12 +1901,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "employment",
-          "validFrom"
-        ]
-      ],
       "fields": {
         "employment": {
           "type": "ref",
@@ -1828,7 +1986,13 @@
           "label": "Apps that read pay",
           "description": "Apps HR lets read this pay as themselves; kept by HR Core from readerGrants.payApps."
         }
-      }
+      },
+      "unique": [
+        [
+          "employment",
+          "validFrom"
+        ]
+      ]
     },
     "payComponents": {
       "label": "Pay components",
@@ -1881,7 +2045,7 @@
           "type": "money",
           "required": true,
           "label": "Amount",
-          "description": "Gross; for a benefit in kind or a company car its taxable value."
+          "description": "Gross; for a benefit in kind or a company car its taxable value. For a component given as a percent, kept by HR Core."
         },
         "percent": {
           "type": "number",
@@ -2067,11 +2231,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "employee"
-        ]
-      ],
       "fields": {
         "employee": {
           "type": "ref",
@@ -2264,7 +2423,13 @@
       },
       "guarantees": {
         "reads": "logged"
-      }
+      },
+      "unique": [
+        [
+          "employee"
+        ]
+      ],
+      "custom": true
     },
     "personalChanges": {
       "label": "Personal changes",
@@ -2375,11 +2540,6 @@
         ]
       },
       "writes": "direct",
-      "unique": [
-        [
-          "person"
-        ]
-      ],
       "fields": {
         "person": {
           "type": "person",
@@ -2393,7 +2553,12 @@
           "label": "Day",
           "description": "MM-DD, without the year."
         }
-      }
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ]
     },
     "directory": {
       "label": "Directory",
@@ -2408,11 +2573,6 @@
         ]
       },
       "writes": "direct",
-      "unique": [
-        [
-          "employee"
-        ]
-      ],
       "fields": {
         "employee": {
           "type": "ref",
@@ -2470,7 +2630,12 @@
           "label": "Hidden in the org chart",
           "description": "HR took the card out of the org chart; their reports show under their manager."
         }
-      }
+      },
+      "unique": [
+        [
+          "employee"
+        ]
+      ]
     },
     "notes": {
       "label": "HR notes",
@@ -2505,6 +2670,481 @@
           "type": "people",
           "label": "HR of this person",
           "description": "Members of the HR teams that cover this person; kept by HR Core."
+        }
+      }
+    },
+    "documentCategories": {
+      "label": "Document categories",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "system"
+        ]
+      ],
+      "fields": {
+        "system": {
+          "type": "enum",
+          "values": [
+            "contract",
+            "reference",
+            "payroll",
+            "identity",
+            "qualification",
+            "health",
+            "correspondence",
+            "other"
+          ],
+          "label": "System category",
+          "description": "One of the categories every workspace starts with; empty for categories HR added."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Name",
+          "description": "Empty for a system category shows its name in each person’s language."
+        },
+        "person": {
+          "type": "enum",
+          "values": [
+            "none",
+            "read",
+            "upload"
+          ],
+          "required": true,
+          "label": "The person",
+          "description": "none: only HR (and managers when allowed); read: the person sees these documents in their file; upload: they also add their own."
+        },
+        "managers": {
+          "type": "boolean",
+          "label": "Managers see them"
+        },
+        "health": {
+          "type": "boolean",
+          "label": "Health data",
+          "description": "Only HR with the personal-details right, never managers."
+        },
+        "retentionYears": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 10,
+          "label": "Keep for (years)",
+          "description": "Empty: the documents go when the person is reduced to the small record."
+        },
+        "retentionFrom": {
+          "type": "enum",
+          "values": [
+            "exit",
+            "document"
+          ],
+          "label": "Counted from",
+          "description": "exit: the end of the year the person left; document: the end of the document’s year."
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived",
+          "description": "Takes no new documents; the ones filed stay."
+        },
+        "position": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 1000,
+          "label": "Order"
+        },
+        "expiryNoticeDays": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 365,
+          "label": "Remind before expiry (days)",
+          "description": "How many days before a document’s valid-until date its readers are reminded; empty: 60."
+        },
+        "part": {
+          "type": "enum",
+          "values": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e"
+          ],
+          "label": "Part in a Polish file",
+          "description": "a to e: the part of a Polish personnel file its documents go to by default; empty: a system category’s own default, else outside the parts."
+        }
+      }
+    },
+    "personnelDocuments": {
+      "label": "Personnel file",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr",
+          "field:addedBy",
+          "field:readers"
+        ]
+      },
+      "guarantees": {
+        "revision": true
+      },
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Person"
+        },
+        "category": {
+          "type": "ref",
+          "collection": "documentCategories",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Category"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Title"
+        },
+        "date": {
+          "type": "date",
+          "required": true,
+          "label": "Date",
+          "description": "The document’s own date, e.g. when a contract was signed; retention by document counts from its year."
+        },
+        "comment": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Comment"
+        },
+        "file": {
+          "type": "file",
+          "required": true,
+          "maxSizeMb": 25,
+          "label": "File"
+        },
+        "sha256": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "SHA-256 of the file",
+          "description": "Proves the bytes, not only the reference, in the revision-safe history."
+        },
+        "addedBy": {
+          "type": "person",
+          "label": "Added by"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "hr",
+            "person",
+            "app"
+          ],
+          "required": true,
+          "label": "From",
+          "description": "hr, person (the person added it to their own file) or app."
+        },
+        "acknowledge": {
+          "type": "boolean",
+          "label": "Confirm reading",
+          "description": "The person is asked to confirm they read it."
+        },
+        "acknowledgedAt": {
+          "type": "datetime",
+          "label": "Read on",
+          "description": "When the person confirmed they read it."
+        },
+        "keep": {
+          "type": "boolean",
+          "label": "Keep",
+          "description": "Kept beyond its retention period, e.g. for a legal dispute; the person is not deleted while one is kept."
+        },
+        "keepReason": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Why it is kept"
+        },
+        "validUntil": {
+          "type": "date",
+          "label": "Valid until",
+          "description": "When the document expires, e.g. a work permit or a first-aid certificate; its readers are reminded before and after."
+        },
+        "reviewedAt": {
+          "type": "datetime",
+          "label": "Reviewed on",
+          "description": "When HR accepted a document the person added themself."
+        },
+        "reviewedBy": {
+          "type": "person",
+          "label": "Reviewed by"
+        },
+        "part": {
+          "type": "enum",
+          "values": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e"
+          ],
+          "label": "Part of the file",
+          "description": "Poland: a recruitment and medical checks, b start and course of the employment, c its end, d disciplinary penalties, e sobriety checks (art. 94 pkt 9a KP); empty outside the parts."
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 8,
+          "label": "Kind in a Polish file",
+          "description": "The code of the regulation on employee documentation: the part, a sub-part number and for B, C and E the letter of § 3 (Bb the employment contract), or a § 6 code outside the parts (6pkt3 the pay card); empty: the part’s or the category’s default."
+        },
+        "readers": {
+          "type": "people",
+          "label": "Who reads it besides HR",
+          "description": "The person and their managers, as the category allows; kept by HR Core."
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "Members of the HR teams covering the person, only those with the personal-details right for health data; kept by HR Core."
+        }
+      }
+    },
+    "copyRequests": {
+      "label": "Copy requests",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ]
+      },
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Person"
+        },
+        "receivedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Received on"
+        },
+        "dueOn": {
+          "type": "date",
+          "required": true,
+          "label": "Due on",
+          "description": "30 days after it came in."
+        },
+        "requester": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Asked by",
+          "description": "Empty: the person themself; else the family member who asked after their death."
+        },
+        "parts": {
+          "type": "json",
+          "label": "Parts",
+          "description": "The parts a to e asked for; empty: the whole file."
+        },
+        "form": {
+          "type": "enum",
+          "values": [
+            "electronic",
+            "printout",
+            "originals"
+          ],
+          "label": "Given as",
+          "description": "electronic: the files; printout: a printed copy; originals: the documentation itself."
+        },
+        "givenOn": {
+          "type": "date",
+          "label": "Given on"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note"
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "Members of the HR teams covering the person; kept by HR Core."
+        }
+      }
+    },
+    "fileHolds": {
+      "label": "Proceedings holding a file",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ]
+      },
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Person"
+        },
+        "noticedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Learned of it on"
+        },
+        "endedOn": {
+          "type": "date",
+          "label": "Ended on",
+          "description": "The day the proceedings ended with a final decision; empty while they run."
+        },
+        "toldOn": {
+          "type": "date",
+          "label": "Told about collecting on",
+          "description": "When HR told the former employee they may collect the file within 30 days."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note",
+          "description": "Which proceedings, e.g. the court and the case number."
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "Members of the HR teams covering the person; kept by HR Core."
+        }
+      }
+    },
+    "termChanges": {
+      "label": "Statements owed",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ]
+      },
+      "fields": {
+        "employment": {
+          "type": "ref",
+          "collection": "employments",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Employment"
+        },
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Person"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "change",
+            "request"
+          ],
+          "required": true,
+          "label": "Kind",
+          "description": "change: a term changed; request: the person asked for the statement (§ 5 NachwG)."
+        },
+        "items": {
+          "type": "json",
+          "label": "Terms changed",
+          "description": "The items of the statement that changed."
+        },
+        "effectiveOn": {
+          "type": "date",
+          "label": "Takes effect",
+          "description": "For a change: the first day of the changed terms."
+        },
+        "receivedOn": {
+          "type": "date",
+          "label": "Asked on",
+          "description": "For a request."
+        },
+        "dueOn": {
+          "type": "date",
+          "required": true,
+          "label": "Due on"
+        },
+        "dueRestOn": {
+          "type": "date",
+          "label": "Rest due on",
+          "description": "For a request: the items beyond § 2 (1) 1–10, a month after it."
+        },
+        "statedOn": {
+          "type": "date",
+          "label": "Given on",
+          "description": "When the statement was given; empty while it is owed, or when it was given outside Openbase on a day HR does not know."
+        },
+        "givenOutside": {
+          "type": "boolean",
+          "label": "Given outside Openbase",
+          "description": "HR recorded that the statement was given outside Openbase, e.g. before the company used it."
+        },
+        "closedBy": {
+          "type": "person",
+          "label": "Recorded by",
+          "description": "Who marked the statement given, in Openbase or outside it."
+        },
+        "closedAt": {
+          "type": "datetime",
+          "label": "Recorded at",
+          "description": "When it was marked given."
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "Members of the HR teams covering the person; kept by HR Core."
         }
       }
     },
@@ -2960,12 +3600,12 @@
         "payApps": {
           "type": "apps",
           "label": "Apps that read pay",
-          "description": "Up to 20 apps that read base pay and pay components as themselves, e.g. Payroll data for its nightly checks."
+          "description": "Up to 20 apps that read base pay and pay components as themselves, e.g. HR Payroll data for its nightly checks."
         },
         "healthApps": {
           "type": "apps",
           "label": "Apps that ask facts from health data",
-          "description": "Up to 20 apps that ask yes-or-no facts drawn from health data as themselves, e.g. Leave for the extra leave of a disability; never the data itself."
+          "description": "Up to 20 apps that ask yes-or-no facts drawn from health data as themselves, e.g. HR Leave for the extra leave of a disability; never the data itself."
         }
       }
     },
@@ -3035,6 +3675,7 @@
     },
     "workspaceGroups": {
       "label": "Workspace groups",
+      "classification": "internal",
       "access": {
         "read": [
           "role:hr",
@@ -3046,7 +3687,6 @@
         ]
       },
       "writes": "actions",
-      "classification": "internal",
       "fields": {
         "name": {
           "type": "string",
@@ -3095,6 +3735,7 @@
     },
     "groupKeeping": {
       "label": "Workspace groups sent",
+      "classification": "internal",
       "access": {
         "read": [
           "role:hr",
@@ -3106,7 +3747,6 @@
         ]
       },
       "writes": "actions",
-      "classification": "internal",
       "fields": {
         "status": {
           "type": "enum",
@@ -3146,459 +3786,6 @@
           "type": "string",
           "maxLength": 500,
           "label": "Why it failed"
-        }
-      }
-    },
-    "documentCategories": {
-      "label": "Document categories",
-      "classification": "internal",
-      "access": {
-        "read": [
-          "members",
-          "app"
-        ],
-        "write": [
-          "role:hr",
-          "app"
-        ]
-      },
-      "unique": [
-        [
-          "system"
-        ]
-      ],
-      "fields": {
-        "system": {
-          "type": "enum",
-          "values": [
-            "contract",
-            "reference",
-            "payroll",
-            "identity",
-            "qualification",
-            "health",
-            "correspondence",
-            "other"
-          ],
-          "label": "System category"
-        },
-        "name": {
-          "type": "string",
-          "maxLength": 100,
-          "label": "Name"
-        },
-        "person": {
-          "type": "enum",
-          "values": [
-            "none",
-            "read",
-            "upload"
-          ],
-          "required": true,
-          "label": "The person"
-        },
-        "managers": {
-          "type": "boolean",
-          "label": "Managers see them"
-        },
-        "health": {
-          "type": "boolean",
-          "label": "Health data"
-        },
-        "retentionYears": {
-          "type": "number",
-          "integer": true,
-          "min": 0,
-          "max": 10,
-          "label": "Keep for (years)"
-        },
-        "retentionFrom": {
-          "type": "enum",
-          "values": [
-            "exit",
-            "document"
-          ],
-          "label": "Counted from"
-        },
-        "archived": {
-          "type": "boolean",
-          "label": "Archived"
-        },
-        "position": {
-          "type": "number",
-          "integer": true,
-          "min": 0,
-          "max": 1000,
-          "label": "Order"
-        },
-        "expiryNoticeDays": {
-          "type": "number",
-          "integer": true,
-          "min": 0,
-          "max": 365,
-          "label": "Remind before expiry (days)"
-        },
-        "part": {
-          "type": "enum",
-          "values": [
-            "a",
-            "b",
-            "c",
-            "d",
-            "e"
-          ],
-          "label": "Part in a Polish file",
-          "description": "a to e: the part of a Polish personnel file its documents go to by default; empty: a system category’s own default, else outside the parts."
-        }
-      }
-    },
-    "personnelDocuments": {
-      "label": "Personnel file",
-      "classification": "personal",
-      "writes": "actions",
-      "access": {
-        "read": [
-          "role:hr",
-          "app",
-          "field:hr",
-          "field:readers"
-        ],
-        "write": [
-          "role:hr",
-          "app",
-          "field:hr",
-          "field:addedBy",
-          "field:readers"
-        ]
-      },
-      "guarantees": {
-        "revision": true
-      },
-      "fields": {
-        "employee": {
-          "type": "ref",
-          "collection": "employees",
-          "required": true,
-          "label": "Person"
-        },
-        "category": {
-          "type": "ref",
-          "collection": "documentCategories",
-          "required": true,
-          "label": "Category"
-        },
-        "title": {
-          "type": "string",
-          "required": true,
-          "maxLength": 200,
-          "label": "Title"
-        },
-        "date": {
-          "type": "date",
-          "required": true,
-          "label": "Date"
-        },
-        "comment": {
-          "type": "text",
-          "maxLength": 2000,
-          "label": "Comment"
-        },
-        "file": {
-          "type": "file",
-          "required": true,
-          "label": "File"
-        },
-        "sha256": {
-          "type": "string",
-          "required": true,
-          "maxLength": 64,
-          "label": "SHA-256 of the file"
-        },
-        "addedBy": {
-          "type": "person",
-          "label": "Added by"
-        },
-        "source": {
-          "type": "enum",
-          "values": [
-            "hr",
-            "person",
-            "app"
-          ],
-          "required": true,
-          "label": "From"
-        },
-        "acknowledge": {
-          "type": "boolean",
-          "label": "Confirm reading"
-        },
-        "acknowledgedAt": {
-          "type": "datetime",
-          "label": "Read on"
-        },
-        "keep": {
-          "type": "boolean",
-          "label": "Keep"
-        },
-        "keepReason": {
-          "type": "string",
-          "maxLength": 300,
-          "label": "Why it is kept"
-        },
-        "validUntil": {
-          "type": "date",
-          "label": "Valid until"
-        },
-        "reviewedAt": {
-          "type": "datetime",
-          "label": "Reviewed on"
-        },
-        "reviewedBy": {
-          "type": "person",
-          "label": "Reviewed by"
-        },
-        "readers": {
-          "type": "people",
-          "label": "Who reads it besides HR"
-        },
-        "hr": {
-          "type": "people",
-          "label": "HR who see it"
-        },
-        "part": {
-          "type": "enum",
-          "values": [
-            "a",
-            "b",
-            "c",
-            "d",
-            "e"
-          ],
-          "label": "Part of the file",
-          "description": "Poland: a recruitment and medical checks, b start and course of the employment, c its end, d disciplinary penalties, e sobriety checks (art. 94 pkt 9a KP); empty outside the parts."
-        },
-        "kind": {
-          "type": "string",
-          "maxLength": 8,
-          "label": "Kind in a Polish file",
-          "description": "The code of the regulation on employee documentation: the part, a sub-part number and for B, C and E the letter of § 3 (Bb the employment contract), or a § 6 code outside the parts (6pkt3 the pay card); empty: the part’s or the category’s default."
-        }
-      }
-    },
-    "copyRequests": {
-      "label": "Copy requests",
-      "classification": "personal",
-      "access": {
-        "read": [
-          "role:hr",
-          "app",
-          "field:hr"
-        ],
-        "write": [
-          "role:hr",
-          "app",
-          "field:hr"
-        ]
-      },
-      "writes": "actions",
-      "fields": {
-        "employee": {
-          "type": "ref",
-          "collection": "employees",
-          "required": true,
-          "onDelete": "restrict",
-          "label": "Person"
-        },
-        "receivedOn": {
-          "type": "date",
-          "required": true,
-          "label": "Received on"
-        },
-        "dueOn": {
-          "type": "date",
-          "required": true,
-          "label": "Due on",
-          "description": "30 days after it came in."
-        },
-        "requester": {
-          "type": "string",
-          "maxLength": 200,
-          "label": "Asked by",
-          "description": "Empty: the person themself; else the family member who asked after their death."
-        },
-        "parts": {
-          "type": "json",
-          "label": "Parts",
-          "description": "The parts a to e asked for; empty: the whole file."
-        },
-        "form": {
-          "type": "enum",
-          "values": [
-            "electronic",
-            "printout",
-            "originals"
-          ],
-          "label": "Given as",
-          "description": "electronic: the files; printout: a printed copy; originals: the documentation itself."
-        },
-        "givenOn": {
-          "type": "date",
-          "label": "Given on"
-        },
-        "note": {
-          "type": "text",
-          "maxLength": 2000,
-          "label": "Note"
-        },
-        "hr": {
-          "type": "people",
-          "label": "HR who see it",
-          "description": "Members of the HR teams covering the person; kept by HR Core."
-        }
-      }
-    },
-    "fileHolds": {
-      "label": "Proceedings holding a file",
-      "classification": "personal",
-      "access": {
-        "read": [
-          "role:hr",
-          "app",
-          "field:hr"
-        ],
-        "write": [
-          "role:hr",
-          "app",
-          "field:hr"
-        ]
-      },
-      "writes": "actions",
-      "fields": {
-        "employee": {
-          "type": "ref",
-          "collection": "employees",
-          "required": true,
-          "onDelete": "restrict",
-          "label": "Person"
-        },
-        "noticedOn": {
-          "type": "date",
-          "required": true,
-          "label": "Learned of it on"
-        },
-        "endedOn": {
-          "type": "date",
-          "label": "Ended on",
-          "description": "The day the proceedings ended with a final decision; empty while they run."
-        },
-        "toldOn": {
-          "type": "date",
-          "label": "Told about collecting on",
-          "description": "When HR told the former employee they may collect the file within 30 days."
-        },
-        "note": {
-          "type": "text",
-          "maxLength": 1000,
-          "label": "Note",
-          "description": "Which proceedings, e.g. the court and the case number."
-        },
-        "hr": {
-          "type": "people",
-          "label": "HR who see it",
-          "description": "Members of the HR teams covering the person; kept by HR Core."
-        }
-      }
-    },
-    "termChanges": {
-      "label": "Statements owed",
-      "classification": "personal",
-      "access": {
-        "read": [
-          "role:hr",
-          "app",
-          "field:hr"
-        ],
-        "write": [
-          "role:hr",
-          "app",
-          "field:hr"
-        ]
-      },
-      "writes": "actions",
-      "fields": {
-        "employment": {
-          "type": "ref",
-          "collection": "employments",
-          "required": true,
-          "onDelete": "restrict",
-          "label": "Employment"
-        },
-        "employee": {
-          "type": "ref",
-          "collection": "employees",
-          "required": true,
-          "onDelete": "restrict",
-          "label": "Person"
-        },
-        "kind": {
-          "type": "enum",
-          "values": [
-            "change",
-            "request"
-          ],
-          "required": true,
-          "label": "Kind",
-          "description": "change: a term changed; request: the person asked for the statement (§ 5 NachwG)."
-        },
-        "items": {
-          "type": "json",
-          "label": "Terms changed",
-          "description": "The items of the statement that changed."
-        },
-        "effectiveOn": {
-          "type": "date",
-          "label": "Takes effect",
-          "description": "For a change: the first day of the changed terms."
-        },
-        "receivedOn": {
-          "type": "date",
-          "label": "Asked on",
-          "description": "For a request."
-        },
-        "dueOn": {
-          "type": "date",
-          "required": true,
-          "label": "Due on"
-        },
-        "dueRestOn": {
-          "type": "date",
-          "label": "Rest due on",
-          "description": "For a request: the items beyond § 2 (1) 1–10, a month after it."
-        },
-        "statedOn": {
-          "type": "date",
-          "label": "Given on",
-          "description": "When the statement was given; empty while it is owed, or when it was given outside Openbase on a day HR does not know."
-        },
-        "givenOutside": {
-          "type": "boolean",
-          "label": "Given outside Openbase",
-          "description": "HR recorded that the statement was given outside Openbase, e.g. before the company used it."
-        },
-        "closedBy": {
-          "type": "person",
-          "label": "Recorded by",
-          "description": "Who marked the statement given, in Openbase or outside it."
-        },
-        "closedAt": {
-          "type": "datetime",
-          "label": "Recorded at",
-          "description": "When it was marked given."
-        },
-        "hr": {
-          "type": "people",
-          "label": "HR who see it",
-          "description": "Members of the HR teams covering the person; kept by HR Core."
         }
       }
     },
@@ -4104,29 +4291,35 @@
           "type": "number",
           "min": 0,
           "integer": true,
-          "label": "Women paid"
+          "label": "Women paid",
+          "description": "Pay rows: women with a full-time base pay counted; empty when hidden."
         },
         "paidMale": {
           "type": "number",
           "min": 0,
           "integer": true,
-          "label": "Men paid"
+          "label": "Men paid",
+          "description": "Pay rows: men with a full-time base pay counted; empty when hidden."
         },
         "meanFemale": {
           "type": "money",
-          "label": "Mean, women"
+          "label": "Mean, women",
+          "description": "Full-time yearly base pay."
         },
         "medianFemale": {
           "type": "money",
-          "label": "Median, women"
+          "label": "Median, women",
+          "description": "Full-time yearly base pay."
         },
         "meanMale": {
           "type": "money",
-          "label": "Mean, men"
+          "label": "Mean, men",
+          "description": "Full-time yearly base pay."
         },
         "medianMale": {
           "type": "money",
-          "label": "Median, men"
+          "label": "Median, men",
+          "description": "Full-time yearly base pay."
         },
         "meanGap": {
           "type": "number",
@@ -4141,7 +4334,7 @@
         "readers": {
           "type": "people",
           "label": "Readers",
-          "description": "Who may read every person counted, for pay rows every pay counted too; kept by HR Core."
+          "description": "Who may read every person counted (HR covering them all, managers above them all), for pay rows every pay counted too; kept by HR Core."
         }
       }
     },
@@ -4166,7 +4359,31 @@
           "max": 50,
           "integer": true,
           "label": "Minimum group size",
-          "description": "The fewest people of one gender a count by gender may show. Default 5."
+          "description": "The fewest people of one gender a count by gender may show; smaller counts stay hidden. Default 5."
+        }
+      }
+    },
+    "accessSettings": {
+      "label": "Access settings",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "endDelayDays": {
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "integer": true,
+          "label": "Days after the last working day",
+          "description": "How many days after the last day of the last employment the person’s Openbase access ends; 0 (default) is the day after."
         }
       }
     },
@@ -4195,6 +4412,7 @@
     "setup": {
       "label": "Setup",
       "classification": "internal",
+      "writes": "actions",
       "access": {
         "read": [
           "role:hr",
@@ -4205,7 +4423,6 @@
           "app"
         ]
       },
-      "writes": "actions",
       "fields": {
         "doneAt": {
           "type": "datetime",
@@ -4225,9 +4442,7 @@
           "field:startedBy"
         ]
       },
-      "trash": {
-        "purgeAfterDays": 30
-      },
+      "writes": "actions",
       "fields": {
         "startedBy": {
           "type": "person",
@@ -4360,7 +4575,9 @@
           "label": "Undo started"
         }
       },
-      "writes": "actions"
+      "trash": {
+        "purgeAfterDays": 30
+      }
     },
     "importChunks": {
       "label": "Import rows",
@@ -4373,16 +4590,7 @@
           "field:startedBy"
         ]
       },
-      "trash": {
-        "purgeAfterDays": 30
-      },
-      "unique": [
-        [
-          "run",
-          "phase",
-          "seq"
-        ]
-      ],
+      "writes": "actions",
       "fields": {
         "run": {
           "type": "ref",
@@ -4417,7 +4625,16 @@
           "label": "Rows"
         }
       },
-      "writes": "actions"
+      "trash": {
+        "purgeAfterDays": 30
+      },
+      "unique": [
+        [
+          "run",
+          "phase",
+          "seq"
+        ]
+      ]
     }
   },
   "roles": {
@@ -5039,6 +5256,30 @@
     "genderFiguresNames": {
       "effect": "read",
       "description": "HR Core's names for the values of the enum fields of gender-figures@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of gender-figures@1, which apps call as themselves."
+    },
+    "representationData": {
+      "effect": "read",
+      "description": "Legal entities with their collective agreement binding, establishments with locations, works councils with terms and members."
+    },
+    "saveEstablishment": {
+      "effect": "write",
+      "description": "Creates or changes an establishment of a legal entity and the locations it groups."
+    },
+    "deleteEstablishment": {
+      "effect": "write",
+      "description": "Deletes an establishment no works council names."
+    },
+    "saveWorksCouncil": {
+      "effect": "write",
+      "description": "Records or changes a works council of an establishment or the legal entity, its term and members."
+    },
+    "deleteWorksCouncil": {
+      "effect": "write",
+      "description": "Deletes a works council entered by mistake."
+    },
+    "legalEntityNames": {
+      "effect": "read",
+      "description": "HR Core's names for the values of the enum fields of legal-entity@1 in en, de, pl and nb (OPEN-267 #32), so apps reading it show HR Core's words instead of translating the values again; the same for every caller. Also the names action of legal-entity@1, which apps call as themselves."
     }
   },
   "contracts": {
@@ -5102,6 +5343,14 @@
       "gender-figures@1": {
         "collection": "genderFigures",
         "consumer": "HR Analytics: headcount by gender and the gender pay gap (EU pay transparency), as counts per group above the minimum, never a person’s gender"
+      },
+      "establishment@1": {
+        "collection": "establishments",
+        "consumer": "Compensation (the 200-person test of the EntgTranspG per establishment) and apps counting thresholds per establishment (BetrVG)"
+      },
+      "works-council@1": {
+        "collection": "worksCouncils",
+        "consumer": "Compensation (requests through the works council, the pay list), and Leave, Time, Onboarding, Offboarding and Approvals where the works council takes part"
       }
     },
     "keeps": {
@@ -5259,12 +5508,13 @@
     },
     {
       "id": "R16",
-      "text": "A location's public holidays come from the OS calendar (ADR 0042) for its calendar: a country (DE) or a country and region (DE-BY, GB-SCT, …), with substitute days where the country moves a holiday off the weekend; the calendar belongs to the location's country. Without a location the legal entity's country counts.",
+      "text": "A location's public holidays come from the OS calendar (ADR 0042) for its calendar: a country (DE) or a country and region (DE-BY, GB-SCT, …), with substitute days where the country moves a holiday off the weekend; the calendar belongs to the location's country. Without a location the legal entity's country counts. A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).",
       "enforcedBy": [
         "saveLocation",
         "publicHolidays",
         "holidayRegions",
-        "plannedHours"
+        "plannedHours",
+        "locations.holidayExceptions"
       ]
     },
     {
@@ -5445,16 +5695,6 @@
         "workingTimes.statutoryLeave",
         "updateEmployment",
         "employments.leaveSeniorityFrom"
-      ]
-    },
-    {
-      "id": "R38",
-      "text": "A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).",
-      "enforcedBy": [
-        "saveLocation",
-        "plannedHours",
-        "publicHolidays",
-        "locations.holidayExceptions"
       ]
     },
     {
@@ -6145,6 +6385,20 @@
         "payEntries.writeKey",
         "payComponents.writeKey",
         "orgAssignments.writeKey"
+      ]
+    },
+    {
+      "id": "R109",
+      "text": "HR keeps the organisation facts other apps need once: per legal entity whether a collective agreement binds it or it applies one, and its name; establishments that group a legal entity's locations, dated, each location in one at a time (a legal entity without establishments counts as one); and works councils of an establishment or of the legal entity, with their term and their members, people employed by the legal entity. Every member reads who sits on a works council and nothing else about them; only HR changes them. A member whose employment with the legal entity ends drops out that day. Once a legal entity has works councils, its worksCouncil (legal-entity@1) is true exactly while one is in effect and HR no longer sets it by hand. Shared as establishment@1, works-council@1, location@1.establishment and legal-entity@1.collectiveBinding and collectiveAgreement.",
+      "enforcedBy": [
+        "saveEstablishment",
+        "deleteEstablishment",
+        "saveWorksCouncil",
+        "deleteWorksCouncil",
+        "representationData",
+        "saveLegalEntity",
+        "worksCouncils.access",
+        "legalEntities.worksCouncil"
       ]
     }
   ],
@@ -6864,7 +7118,7 @@
     },
     {
       "id": "S58",
-      "rule": "R38",
+      "rule": "R16",
       "given": "Erlangen switched off Epiphany; Passau took the Bavarian calendar, Erlangen changed to it later and deleted Assumption Day",
       "when": "planned hours are asked for 6 January and 15 August 2025 and HR tries to switch off a holiday the calendar does not have",
       "then": "Erlangen works eight hours on both days, Passau has a holiday and a closed company day; each location got Assumption Day once; the unknown holiday is refused; the holiday list marks Epiphany as off in Erlangen",
@@ -9173,6 +9427,7 @@
       "covers": [
         "employmentNames",
         "teamNames",
+        "legalEntityNames",
         "workingTimeNames",
         "orgAssignmentNames",
         "compensationNames",
@@ -9281,6 +9536,34 @@
       "given": "Ida has a monthly allowance of 100 EUR and a yearly target bonus of 6,000 EUR",
       "when": "her pay is shown",
       "then": "both components are listed; what recurring components add up to a year is 1,200 EUR, without the target bonus"
+    },
+    {
+      "id": "S304",
+      "rule": "R109",
+      "covers": [
+        "saveLegalEntity",
+        "saveEstablishment",
+        "saveWorksCouncil",
+        "representationData"
+      ],
+      "given": "Acme Werke GmbH (DE) with the locations Nord and Süd, Ada and Ben employed there",
+      "when": "HR marks it bound by ERA Metall, groups Nord as Werk Nord, records a works council of Werk Nord whose term ended yesterday, then one from last month with Ada and Ben, and a member reads it",
+      "then": "the binding and name are kept; Nord belongs to Werk Nord; the legal entity has no works council after the ended term and has one once the current term runs; the member reads who sits on it"
+    },
+    {
+      "id": "S305",
+      "rule": "R109",
+      "covers": [
+        "saveEstablishment",
+        "deleteEstablishment",
+        "saveWorksCouncil",
+        "deleteWorksCouncil",
+        "saveLegalEntity"
+      ],
+      "expect": "refused",
+      "given": "Werk Nord with a works council of Ada and Ben in office",
+      "when": "Ben's employment ends; HR puts Nord into a second establishment, records an overlapping term, adds someone not employed there, switches the legal entity's works council off by hand, deletes Werk Nord; a member saves an establishment or a works council",
+      "then": "Ben drops out of the works council; the six changes are refused; deleting the works council leaves Werk Nord deletable"
     }
   ],
   "answers": {},

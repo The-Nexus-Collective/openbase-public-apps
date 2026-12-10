@@ -3,7 +3,7 @@ import { SYSTEM_CATEGORIES } from './shared/documents'
 import { CONTRACT_KINDS, EXIT_TYPES, PL_EXIT_MODES, PROBATION_OUTCOMES } from './shared/exits'
 import { COMPONENT_KINDS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { GENDER_DIMENSIONS, GENDER_MEASURES } from './shared/gender-figures'
-import { GENDERS, PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
+import { COLLECTIVE_BINDINGS, GENDERS, PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 import { NATIONAL_ID_TYPES } from './shared/national-ids'
 import { ASKABLE_DETAILS } from './shared/payroll-details'
 import { MAX_CHECKUP_LENGTH, MAX_CHECKUPS } from './shared/legal-facts'
@@ -420,8 +420,13 @@ export const legalEntityContract: ContractDefinition = {
     // Added for Onboarding's and Offboarding's country packs (O18, OPEN-200).
     /** Germany's § 2a SchwarzArbG sectors: the statement of terms on paper, ID carried at work. */
     undeclaredWorkSector: { type: 'boolean' },
-    /** A works council (or employee representation) is heard before dismissals. */
+    /** A works council (or employee representation) is heard before dismissals. Kept from works-council@1 once HR enters one: true while one is in effect. */
     worksCouncil: { type: 'boolean' },
+    // Added for Compensation's information route (§ 14 EntgTranspG, CD3) and other apps' agreement rules.
+    /** none, bound (by a collective agreement) or applying (one without being bound). */
+    collectiveBinding: { type: 'enum', values: [...COLLECTIVE_BINDINGS] },
+    /** The name of the agreement that binds or is applied. */
+    collectiveAgreement: { type: 'string' },
     // Added for Onboarding's legal packs (OD14, OP9, OPEN-200). Not set: HR decides.
     /** Poland: it uses monitoring or sobriety checks (art. 22² ff. KP). */
     monitoring: { type: 'boolean' },
@@ -437,7 +442,7 @@ export const legalEntityContract: ContractDefinition = {
     /** The workspace's default legal entity (the oldest): hires without a legal entity go there, and its time zone counts the days that belong to no person and no other legal entity. */
     isDefault: { type: 'boolean' },
   },
-  actions: {},
+  actions: { names },
 }
 
 export const teamContract: ContractDefinition = {
@@ -470,6 +475,9 @@ export const locationContract: ContractDefinition = {
     currency: { type: 'string' },
     latitude: { type: 'number' },
     longitude: { type: 'number' },
+    // Added for thresholds counted per establishment (§ 12(1) EntgTranspG, BetrVG; CD12).
+    /** The establishment@1 the location belongs to; empty: it counts with its legal entity's other locations. */
+    establishment: { type: 'ref', ref: 'establishment@1' },
   },
   actions: {},
 }
@@ -840,12 +848,39 @@ export const genderFiguresContract: ContractDefinition = {
   actions: { names },
 }
 
+/** An establishment (Betrieb) of a legal entity: a group of its locations, dated. A legal entity without establishments counts as one. */
+export const establishmentContract: ContractDefinition = {
+  label: { en: 'establishments', de: 'Betriebe', nb: 'virksomheter', pl: 'zakłady pracy' },
+  fields: {
+    name: { type: 'string', required: true },
+    legalEntity: { type: 'ref', ref: 'legal-entity@1', required: true },
+    validFrom: { type: 'date' },
+    validTo: { type: 'date' },
+  },
+  actions: {},
+}
+
+/** A works council of an establishment, or of the legal entity as one, for its term; members are accounts, readable by every member. */
+export const worksCouncilContract: ContractDefinition = {
+  label: { en: 'works councils', de: 'Betriebsräte', nb: 'bedriftsutvalg', pl: 'rady pracowników' },
+  fields: {
+    legalEntity: { type: 'ref', ref: 'legal-entity@1', required: true },
+    establishment: { type: 'ref', ref: 'establishment@1' },
+    validFrom: { type: 'date', required: true },
+    validTo: { type: 'date' },
+    members: { type: 'people' },
+  },
+  actions: {},
+}
+
 export const CONTRACTS = {
   'employee@1': employeeContract,
   'employment@1': employmentContract,
   'legal-entity@1': legalEntityContract,
   'team@1': teamContract,
   'location@1': locationContract,
+  'establishment@1': establishmentContract,
+  'works-council@1': worksCouncilContract,
   'working-time@1': workingTimeContract,
   'org-assignment@1': orgAssignmentContract,
   'job@1': jobContract,

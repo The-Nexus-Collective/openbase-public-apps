@@ -16,6 +16,7 @@ import { AccessEndSettings } from '../components/access-end'
 import { WorkspaceTeams } from '../components/workspace-teams'
 import { WorkspaceGroups } from '../components/workspace-groups'
 import { Reminders } from '../components/reminders'
+import { Representation } from '../components/representation'
 
 const DAY_KEYS = { hoursMon: 'mon', hoursTue: 'tue', hoursWed: 'wed', hoursThu: 'thu', hoursFri: 'fri', hoursSat: 'sat', hoursSun: 'sun' } as const
 const SHARES = ['0', '0.5', '1'] as const
@@ -23,14 +24,14 @@ const CHECKUP_MODES = ['open', 'none', 'these'] as const
 type CheckupMode = (typeof CHECKUP_MODES)[number]
 
 /** The parts of the settings, in the order the page shows them; each also opens on its own page from the setup checklist. */
-export const SETTINGS_PARTS = ['hr-teams', 'access-end', 'job-titles', 'job-catalog', 'cost-centres', 'templates', 'company-days', 'reminders', 'retention', 'gender-figures', 'workspace-teams', 'workspace-groups', 'app-access'] as const
+export const SETTINGS_PARTS = ['hr-teams', 'access-end', 'representation', 'job-titles', 'job-catalog', 'cost-centres', 'templates', 'company-days', 'reminders', 'retention', 'gender-figures', 'workspace-teams', 'workspace-groups', 'app-access'] as const
 export type SettingsPart = (typeof SETTINGS_PARTS)[number]
 const isPart = (v: string | undefined): v is SettingsPart => (SETTINGS_PARTS as readonly string[]).includes(v ?? '')
 
 /** The groups the parts are shown in: who may do what, lists and days, records, and the connections last (Till, 2026-12-09). */
 const GROUPS: { title: Key; parts: SettingsPart[]; hrOnly?: true }[] = [
   { title: 'whoMayDoWhat', parts: ['hr-teams', 'access-end'] },
-  { title: 'groupHrLists', parts: ['job-titles', 'job-catalog', 'cost-centres', 'templates', 'company-days'] },
+  { title: 'groupHrLists', parts: ['representation', 'job-titles', 'job-catalog', 'cost-centres', 'templates', 'company-days'] },
   { title: 'groupRecords', parts: ['reminders', 'retention', 'gender-figures'], hrOnly: true },
   { title: 'groupConnections', parts: ['workspace-teams', 'workspace-groups', 'app-access'], hrOnly: true },
 ]
@@ -109,6 +110,7 @@ export function SettingsPage({ params }: { params: Record<string, string> }) {
   }
 
   const parts: Record<SettingsPart, ReactNode> = {
+    representation: <Representation hr={hr} />,
     'hr-teams': (
       <Section title={t('hrTeams')} description={t('hrTeamsHint')} actions={actions('hrTeams', t('newHrTeam'), () => setHrTeam('new'))}>
         {hrTeams.items.length ? (
