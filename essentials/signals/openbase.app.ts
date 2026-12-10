@@ -415,7 +415,7 @@ export default defineApp({
   models: [MODEL, FAST_MODEL],
   roles: {
     analyst: {
-      label: 'Signals Analyst',
+      label: 'Signals Analyst', titles: { de: 'Signalanalyse', pl: 'Analityk sygnałów', nb: 'Signalanalyse' },
       description: 'Manages lead sourcing per market and angle, listening streams, TAM enrichment waterfalls, PLG/replay rules and social reply proposals.',
       default: 'admin',
     },

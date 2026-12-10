@@ -574,5 +574,7 @@
   "noLegalEntitiesHint": "HR Leave reads the legal entities from HR Core. Once HR Core has them and lets HR Leave read people, they show here.",
   "setup_plan": "Decide whether you keep a leave plan",
   "setup_plan_need": "You need this if your people plan the year’s leave up front, or if you have a legal entity in Poland, where the law asks for a plan.",
-  "setup_plan_skip": "Skip it if people ask for leave during the year as it comes and you have no legal entity in Poland."
+  "setup_plan_skip": "Skip it if people ask for leave during the year as it comes and you have no legal entity in Poland.",
+  "role_leaveAdmin": "HR (leave)",
+  "role_leaveHealth": "HR (leave, health)"
 }

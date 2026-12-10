@@ -86,8 +86,7 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
           <TextField label={t('reminderDay')} description={t('reminderDayHint')} type="number" min="1" max="28" value={reminderDay} onChange={setReminderDay} />
         </Stack>
         <Stack gap="xs">
-          <Checkbox label={t('fourEyes')} checked={fourEyes} onChange={setFourEyes} />
-          <Text tone="muted" size="sm">{t('fourEyesHint')}</Text>
+          <Checkbox label={t('fourEyes')} description={t('fourEyesHint')} checked={fourEyes} onChange={setFourEyes} />
         </Stack>
         <Stack gap="xs">
           <Select label={t('variableItems')} value={variableItems} options={VARIABLE_ITEMS.map((v) => ({ value: v, label: t(variableKey(v)) }))} onChange={(v) => setVariableItems(v as VariableItems)} />

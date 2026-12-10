@@ -261,5 +261,6 @@
   "help_managerInput_example": "Beispiel: Die Führungskraft nennt das Migrationsprojekt unter den Leistungen; HR übernimmt es in die besonderen Leistungen.",
   "term_ownSections": "Eigene Abschnitte",
   "help_ownSections": "Ein eigener Abschnitt für einen Absatz, für den das Paket keinen hat. Er steht nach einem Abschnitt deiner Wahl und enthält deine eigenen Bausteine, die HR je Zeugnis wählt.",
-  "help_ownSections_example": "Beispiel: ein Abschnitt „Weiterbildung“ nach den Aufgaben, mit einem Baustein zu den besuchten Kursen."
+  "help_ownSections_example": "Beispiel: ein Abschnitt „Weiterbildung“ nach den Aufgaben, mit einem Baustein zu den besuchten Kursen.",
+  "role_hr": "HR (Zeugnisse)"
 }

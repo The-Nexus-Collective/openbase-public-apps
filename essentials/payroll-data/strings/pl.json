@@ -1012,5 +1012,7 @@
   "closeConfirmHeld_few": "{count} osoby są wstrzymane i nie trafią do plików, dopóki ich błędy nie zostaną poprawione.",
   "closeConfirmHeld_many": "{count} osób jest wstrzymanych i nie trafi do plików, dopóki ich błędy nie zostaną poprawione.",
   "navProposals": "Propozycje zmian",
-  "closeConfirmText": "Dane wszystkich osób zostają zamrożone do plików, a doradca dostaje powiadomienie. Przy zasadzie czterech oczu miesiąc najpierw czeka na drugą osobę. Możesz go ponownie otworzyć, dopóki następny miesiąc jest otwarty."
+  "closeConfirmText": "Dane wszystkich osób zostają zamrożone do plików, a doradca dostaje powiadomienie. Przy zasadzie czterech oczu miesiąc najpierw czeka na drugą osobę. Możesz go ponownie otworzyć, dopóki następny miesiąc jest otwarty.",
+  "role_payrollAdmin": "Administrator płac",
+  "role_payroll": "Płace"
 }

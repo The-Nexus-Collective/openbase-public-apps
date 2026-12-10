@@ -290,8 +290,8 @@ export default defineApp({
   services: ['ai', 'http'],
   models: [ANALYSIS_MODEL, IDEAS_MODEL],
   roles: {
-    strategist: { label: 'Strategist', description: 'Sets topics, sources, watch list and retention; starts runs', default: 'admin' },
-    reviewer: { label: 'Reviewer', description: 'Approves, edits, dismisses and hands over ideas', default: 'admin' },
+    strategist: { label: 'Strategist', titles: { de: 'Strategie', pl: 'Strateg', nb: 'Strategi' }, description: 'Sets topics, sources, watch list and retention; starts runs', default: 'admin' },
+    reviewer: { label: 'Reviewer', titles: { de: 'Prüfung', pl: 'Recenzent', nb: 'Gjennomgang' }, description: 'Approves, edits, dismisses and hands over ideas', default: 'admin' },
   },
   surfaces: {
     'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },

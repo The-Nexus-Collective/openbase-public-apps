@@ -305,8 +305,7 @@ export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (cal
       <TextField label={t.formSubmitLabel} placeholder={t.formSubmit} value={draft.look.submitLabel ?? ''} onChange={(submitLabel) => look({ submitLabel })} />
       <TextField label={t.formDoneText} placeholder={t.formSent} multiline value={draft.look.doneText ?? ''} onChange={(doneText) => look({ doneText })} />
       <Checkbox label={t.formAnonymous} checked={draft.look.anonymous === true} onChange={(anonymous) => look({ anonymous })} />
-      <Checkbox label={t.formCopy} checked={draft.look.copy === true} disabled={!asksEmail && draft.look.copy !== true} onChange={(copy) => look({ copy })} />
-      <Text tone="muted" size="sm">{asksEmail ? t.formCopyHint : t.formCopyNeedsEmail}</Text>
+      <Checkbox label={t.formCopy} description={asksEmail ? t.formCopyHint : t.formCopyNeedsEmail} checked={draft.look.copy === true} disabled={!asksEmail && draft.look.copy !== true} onChange={(copy) => look({ copy })} />
       {!draft.look.copy && form.look?.copyIssue ? <Banner tone="warning">{form.look.copyIssue === 'mail_off' ? t.formCopyMailOff : t.formCopyNoSender}</Banner> : null}
       <Select label={t.formAccess} value={draft.look.access ?? 'none'} options={FORM_ACCESS.map((a) => ({ value: a, label: t[`formAccess_${a}`] }))} onChange={(access) => look({ access: access as FormLook['access'] })} />
       <Stack direction="horizontal" wrap>

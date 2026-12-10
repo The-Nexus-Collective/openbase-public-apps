@@ -230,5 +230,6 @@
   "summaryLine": "Opplysning",
   "escalatedTo": "{name} (eskalering)",
   "when": "Når",
-  "what": "Hva som skjedde"
+  "what": "Hva som skjedde",
+  "role_approvalAdmin": "Godkjenningsadministrator"
 }

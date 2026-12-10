@@ -2,6 +2,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONTRACTS } from './contract'
 import { ASKED_CONTRACTS } from './shared/sources'
 import { REQUEST_STATES, TRAIL_EVENTS } from './shared/states'
+import { strings } from './shared/strings'
 
 /** Workspace admins and the people with the app role run the policies, roles and grants. */
 const ADMIN = ['role:approvalAdmin', 'app'] as const
@@ -188,7 +189,7 @@ export default defineApp({
   color: 'purple',
   category: 'operations',
   roles: {
-    approvalAdmin: { label: 'Approval admin', description: 'Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck.', default: 'admin' },
+    approvalAdmin: { label: 'Approval admin', titles: strings.byLanguage('role_approvalAdmin'), description: 'Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck.', default: 'admin' },
   },
   collections: { requests, trail, policies, roles, delegations, connections, kinds, setup },
   // The setup checklist was hidden per person; it is now shown until an approval admin marks the setup done for everyone.

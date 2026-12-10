@@ -232,5 +232,6 @@
   "summaryLine": "Pozycja",
   "escalatedTo": "{name} (eskalacja)",
   "when": "Kiedy",
-  "what": "Co się stało"
+  "what": "Co się stało",
+  "role_approvalAdmin": "Administrator zatwierdzeń"
 }

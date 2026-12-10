@@ -261,5 +261,6 @@
   "help_managerInput_example": "Example: the manager lists the migration project under achievements; HR takes it into the special achievements.",
   "term_ownSections": "Own sections",
   "help_ownSections": "A section of your own for a paragraph the pack has none for. It sits after a section you choose and holds your own modules, which HR picks per reference.",
-  "help_ownSections_example": "Example: a section “Further training” after the tasks, with a module on the courses the person attended."
+  "help_ownSections_example": "Example: a section “Further training” after the tasks, with a module on the courses the person attended.",
+  "role_hr": "HR (references)"
 }

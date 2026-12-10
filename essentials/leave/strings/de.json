@@ -574,5 +574,7 @@
   "noLegalEntitiesHint": "HR Leave liest die Gesellschaften aus HR Core. Sobald HR Core sie hat und HR Leave Personen lesen lässt, erscheinen sie hier.",
   "setup_plan": "Festlegen, ob ihr einen Urlaubsplan führt",
   "setup_plan_need": "Das brauchst du, wenn eure Leute den Jahresurlaub vorab planen, oder wenn ihr eine Gesellschaft in Polen habt, wo das Gesetz einen Plan verlangt.",
-  "setup_plan_skip": "Überspring es, wenn eure Leute Urlaub im Lauf des Jahres beantragen und ihr keine Gesellschaft in Polen habt."
+  "setup_plan_skip": "Überspring es, wenn eure Leute Urlaub im Lauf des Jahres beantragen und ihr keine Gesellschaft in Polen habt.",
+  "role_leaveAdmin": "HR (Abwesenheiten)",
+  "role_leaveHealth": "HR (Abwesenheiten, Gesundheit)"
 }

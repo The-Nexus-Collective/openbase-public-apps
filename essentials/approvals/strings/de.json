@@ -230,5 +230,6 @@
   "summaryLine": "Angabe",
   "escalatedTo": "{name} (Eskalation)",
   "when": "Wann",
-  "what": "Was passiert ist"
+  "what": "Was passiert ist",
+  "role_approvalAdmin": "Freigabe-Admin"
 }

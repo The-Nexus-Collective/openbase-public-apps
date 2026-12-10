@@ -194,7 +194,7 @@ export default defineApp({
   category: 'hr',
   services: ['mail'],
   roles: {
-    hr: { label: 'HR (onboarding)', description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
+    hr: { label: 'HR (onboarding)', titles: strings.byLanguage('role_hr'), description: 'Keeps the step library, groups and templates, sees and changes every onboarding, and closes runs.', default: 'admin' },
   },
   collections: { ...engine, guestAddresses, connections, stepEvents, exports, starts, hrScopes, setup, payrollEntries },
   contracts: {

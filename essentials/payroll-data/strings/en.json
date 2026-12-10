@@ -984,5 +984,7 @@
   "closeConfirmHeld_one": "{count} person is held back and stays out of the files until the error is fixed.",
   "closeConfirmHeld_other": "{count} people are held back and stay out of the files until their errors are fixed.",
   "navProposals": "Proposed changes",
-  "closeConfirmText": "Everyone’s figures are frozen for the files, and your advisor is told. With four eyes, the month waits for a second person first. You can reopen it while the next month is open."
+  "closeConfirmText": "Everyone’s figures are frozen for the files, and your advisor is told. With four eyes, the month waits for a second person first. You can reopen it while the next month is open.",
+  "role_payrollAdmin": "Payroll admin",
+  "role_payroll": "Payroll"
 }

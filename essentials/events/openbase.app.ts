@@ -194,7 +194,7 @@ export default defineApp({
   color: 'pink',
   category: 'communication',
   roles: {
-    organizer: { label: 'Organizer', description: 'Creates events, has their pages designed and manages the guests', default: 'admin' },
+    organizer: { label: 'Organizer', titles: { de: 'Organisation', pl: 'Organizator', nb: 'Arrangør' }, description: 'Creates events, has their pages designed and manages the guests', default: 'admin' },
   },
   collections: { settings, events, designs, pointers, assets, ticketTypes, reservations, exports },
   widgets: {

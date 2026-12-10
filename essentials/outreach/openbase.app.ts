@@ -527,7 +527,7 @@ export default defineApp({
   models: [MODEL],
   roles: {
     operator: {
-      label: 'Outreach Operator',
+      label: 'Outreach Operator', titles: { de: 'Outreach-Betrieb', pl: 'Obsługa outreachu', nb: 'Outreach-drift' },
       description: 'Manages sequences, enrolls leads, pauses mailboxes, answers escalations and sends warm emails.',
       default: 'admin',
     },

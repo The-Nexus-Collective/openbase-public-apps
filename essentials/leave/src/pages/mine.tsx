@@ -86,8 +86,7 @@ export function RequestDialog({ open, account, person, editing, onClose }: { ope
         <TextField label={t('comment')} value={comment} multiline onChange={setComment} />
         {account.plan && (
           <Stack gap="xs">
-            <Checkbox label={t('planned')} checked={planned} onChange={setPlanned} />
-            <Text tone="muted" size="sm">{t('plannedHint')}</Text>
+            <Checkbox label={t('planned')} description={t('plannedHint')} checked={planned} onChange={setPlanned} />
           </Stack>
         )}
       </Form>

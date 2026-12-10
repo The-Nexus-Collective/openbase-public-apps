@@ -479,12 +479,12 @@ export default defineApp({
   },
   roles: {
     rep: {
-      label: 'Account Executive',
+      label: 'Account Executive', titles: { de: 'Account Executive', pl: 'Account Executive', nb: 'Account Executive' },
       description: 'Works accounts, leads, the approval queue, video calls and active deals.',
       default: 'admin',
     },
     analyst: {
-      label: 'Revenue Analyst',
+      label: 'Revenue Analyst', titles: { de: 'Umsatzanalyse', pl: 'Analityk przychodów', nb: 'Inntektsanalyse' },
       description: 'Reads sourced lead and account dossier facts and reviews conversion quality.',
       default: 'admin',
     },

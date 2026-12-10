@@ -156,7 +156,7 @@ export default defineApp({
   color: 'purple',
   category: 'hr',
   roles: {
-    hr: { label: 'HR (references)', description: 'Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.', default: 'admin' },
+    hr: { label: 'HR (references)', titles: strings.byLanguage('role_hr'), description: 'Keeps the text modules and sections in Settings, sees and finishes every reference, prints, issues and files it. Assignable to a group HR Core keeps per legal entity.', default: 'admin' },
   },
   collections: { modules, sections, setup, references, managers },
   contracts: {

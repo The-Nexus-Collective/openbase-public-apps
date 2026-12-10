@@ -5,6 +5,7 @@ import { SETTING_BASES } from './rules/core'
 import { ACCOUNT_KINDS, ENTRY_SOURCES, ENTRY_STATES, WEEK_STATES } from './shared/states'
 import { CONTRACTS, MONTH_FIGURES } from './contract'
 import { MAX_BREAK_MINUTES } from './shared/time'
+import { strings } from './shared/strings'
 
 /** HR runs Time: settings per legal entity, flags, corrections in closed months, the exports. */
 const HR = ['role:timeAdmin', 'app'] as const
@@ -518,9 +519,9 @@ export default defineApp({
   color: 'teal',
   category: 'hr',
   roles: {
-    timeAdmin: { label: 'HR Time admin', description: 'HR: sets up HR Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
-    timeSetup: { label: 'HR Time setup', description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
-    timePayroll: { label: 'HR Time payroll', description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
+    timeAdmin: { label: 'HR Time admin', titles: strings.byLanguage('role_timeAdmin'), description: 'HR: sets up HR Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
+    timeSetup: { label: 'HR Time setup', titles: strings.byLanguage('role_timeSetup'), description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
+    timePayroll: { label: 'HR Time payroll', titles: strings.byLanguage('role_timePayroll'), description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
   },
   collections: { settings, entries, clocks, flags, days, weeks, account, connections, setup, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures },
   contracts: {

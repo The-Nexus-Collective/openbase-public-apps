@@ -145,23 +145,20 @@ function StepEditor({ n, draft, roles, attributes, t, locale, onChange, onRemove
  * A step's condition, chosen from what the calling app sends with the kind (OPEN-267 #23): the attribute by its name, a
  * number compared as equal, at least or above, a word only as equal, and a word the app named chosen by its name.
  */
-/** The choice for a step without a condition; an empty value would read as nothing chosen. */
-const ALWAYS = '*always'
-
 function Condition({ draft, attributes, t, locale, onChange }: { draft: Draft; attributes: KindAttribute[]; t: T; locale: string; onChange: (d: Draft) => void }) {
   const known = attributes.find((a) => a.key === draft.attribute)
   // A condition saved before the app named its attributes, or on one it no longer sends, stays choosable by its word.
   const all = draft.attribute && !known ? [...attributes, { key: draft.attribute, names: {}, type: 'number' as const, values: [] }] : attributes
   const attribute = all.find((a) => a.key === draft.attribute)
   const ops = attribute?.type === 'word' ? (['equals'] as const) : OPERATORS
-  const options = [{ value: ALWAYS, label: t('always') }, ...all.map((a) => ({ value: a.key, label: nameIn(a, a.key, locale) })).sort((a, b) => a.label.localeCompare(b.label, locale))]
+  const options = [{ value: '', label: t('always') }, ...all.map((a) => ({ value: a.key, label: nameIn(a, a.key, locale) })).sort((a, b) => a.label.localeCompare(b.label, locale))]
   const choose = (key: string) => {
     const next = all.find((a) => a.key === key)
-    onChange({ ...draft, attribute: key === ALWAYS ? '' : key, op: next?.type === 'word' ? 'equals' : draft.op, value: next?.values.length ? (next.values[0]?.value ?? '') : '' })
+    onChange({ ...draft, attribute: key, op: next?.type === 'word' ? 'equals' : draft.op, value: next?.values.length ? (next.values[0]?.value ?? '') : '' })
   }
   return (
     <Stack gap="md">
-      <Select label={t('attribute')} value={draft.attribute || ALWAYS} options={options} searchable={options.length > 12} onChange={choose} />
+      <Select label={t('attribute')} value={draft.attribute} options={options} searchable={options.length > 12} onChange={choose} />
       {attribute && (
         <Stack direction="horizontal" gap="md" wrap>
           <Select label={t('operator')} value={draft.op} options={ops.map((o) => ({ value: o, label: t(`op_${o}`) }))} onChange={(v) => onChange({ ...draft, op: v as Operator })} />

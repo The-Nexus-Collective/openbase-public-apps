@@ -230,5 +230,6 @@
   "summaryLine": "Detail",
   "escalatedTo": "{name} (escalation)",
   "when": "When",
-  "what": "What happened"
+  "what": "What happened",
+  "role_approvalAdmin": "Approval admin"
 }

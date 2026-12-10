@@ -261,5 +261,6 @@
   "help_managerInput_example": "Eksempel: lederen nevner migreringsprosjektet under prestasjoner; HR tar det med under særlige prestasjoner.",
   "term_ownSections": "Egne deler",
   "help_ownSections": "En egen del for et avsnitt pakken ikke har. Den står etter en del du velger og inneholder dine egne byggesteiner, som HR velger for hver attest.",
-  "help_ownSections_example": "Eksempel: en del «Videreutdanning» etter oppgavene, med en byggestein om kursene personen har tatt."
+  "help_ownSections_example": "Eksempel: en del «Videreutdanning» etter oppgavene, med en byggestein om kursene personen har tatt.",
+  "role_hr": "HR (attester)"
 }

@@ -261,5 +261,6 @@
   "help_managerInput_example": "Przykład: przełożony wymienia projekt migracji wśród osiągnięć; HR przejmuje go do szczególnych osiągnięć.",
   "term_ownSections": "Własne sekcje",
   "help_ownSections": "Własna sekcja na akapit, którego pakiet nie ma. Stoi po wybranej sekcji i zawiera twoje własne moduły, które HR wybiera dla każdej opinii.",
-  "help_ownSections_example": "Przykład: sekcja „Szkolenia” po zadaniach, z modułem o kursach, w których osoba uczestniczyła."
+  "help_ownSections_example": "Przykład: sekcja „Szkolenia” po zadaniach, z modułem o kursach, w których osoba uczestniczyła.",
+  "role_hr": "HR (opinie)"
 }

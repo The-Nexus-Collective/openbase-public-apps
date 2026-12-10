@@ -574,5 +574,7 @@
   "noLegalEntitiesHint": "HR Leave leser de juridiske enhetene fra HR Core. Når HR Core har dem og lar HR Leave lese personer, vises de her.",
   "setup_plan": "Bestem om dere fører ferieplan",
   "setup_plan_need": "Dette trenger du hvis folk planlegger årets ferie på forhånd, eller hvis dere har en juridisk enhet i Polen, der loven krever en plan.",
-  "setup_plan_skip": "Hopp over hvis folk søker ferie fortløpende gjennom året og dere ikke har noen juridisk enhet i Polen."
+  "setup_plan_skip": "Hopp over hvis folk søker ferie fortløpende gjennom året og dere ikke har noen juridisk enhet i Polen.",
+  "role_leaveAdmin": "HR (fravær)",
+  "role_leaveHealth": "HR (fravær, helse)"
 }

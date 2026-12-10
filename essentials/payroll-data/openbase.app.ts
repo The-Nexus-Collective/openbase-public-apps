@@ -7,6 +7,7 @@ import { PROPOSAL_STATES, SOURCES } from './shared/master'
 import { APPROVAL_ISSUES, CLOSE_STATES, EXPORT_KINDS, EXPORT_STATUSES, FIGURE_KINDS, TEAM_KINDS } from './shared/settings'
 import { MAPPING_TABLES } from './shared/exports'
 import { CONTRACTS } from './contract'
+import { strings } from './shared/strings'
 
 /** HR running payroll: the admin role, and the app itself in triggers. */
 const SETUP = ['role:payrollAdmin', 'app'] as const
@@ -425,8 +426,8 @@ export default defineApp({
   color: 'purple',
   category: 'hr',
   roles: {
-    payrollAdmin: { label: 'Payroll admin', description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
-    payroll: { label: 'Payroll', description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.' },
+    payrollAdmin: { label: 'Payroll admin', titles: strings.byLanguage('role_payrollAdmin'), description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
+    payroll: { label: 'Payroll', titles: strings.byLanguage('role_payroll'), description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.' },
   },
   collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, setup, ...importCollections() },
   contracts: {

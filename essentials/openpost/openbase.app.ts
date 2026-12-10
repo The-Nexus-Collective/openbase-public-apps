@@ -90,7 +90,7 @@ export default defineApp({
   category: 'communication',
   desktop: { name: 'OpenPost' },
   roles: {
-    publisher: { label: 'Publisher', description: 'Adds workspace channels and approves posts on channels that need approval', default: 'admin' },
+    publisher: { label: 'Publisher', titles: { de: 'Herausgeber', pl: 'Wydawca', nb: 'Utgiver' }, description: 'Adds workspace channels and approves posts on channels that need approval', default: 'admin' },
   },
   collections: { channels, posts, variants, media },
   services: ['http'],

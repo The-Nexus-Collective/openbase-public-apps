@@ -186,7 +186,6 @@ const dayOfYear = (mmdd: string, locale: string) => new Intl.DateTimeFormat(loca
 const ROUNDINGS = ['up-half', 'nearest-half', 'none'] as const
 /** The shell's plain Select shows "Choose…" for the value '', so "none" and "all" options get a value of their own. */
 const INHERIT = 'inherit'
-const ALL = 'all'
 const NONE = 'none'
 
 /** One policy: new, changed, or copied to another scope or year (L1, L7, L20). */
@@ -569,9 +568,8 @@ function PayrollApps() {
       >
         <Form onSubmit={() => void submit()}>
           <Select label={t('payrollApp')} value={picked} placeholder={t('choosePayrollApp')} options={(listed.data?.apps ?? []).map((x) => ({ value: x.id, label: x.name }))} onChange={setPicked} />
-          <Select label={t('legalEntity')} value={entity || ALL} options={[{ value: ALL, label: t('allEntities') }, ...entities.map((e) => ({ value: e.ref, label: e.name }))]} onChange={(v) => setEntity(v === ALL ? '' : v)} />
-          {health && <Checkbox label={t('sickDetails')} checked={sickDetails} onChange={setSickDetails} />}
-          <Text tone="muted">{t(health ? 'sickDetailsHint' : 'sickDetailsHealthOnly')}</Text>
+          <Select label={t('legalEntity')} value={entity} options={[{ value: '', label: t('allEntities') }, ...entities.map((e) => ({ value: e.ref, label: e.name }))]} onChange={setEntity} />
+          {health ? <Checkbox label={t('sickDetails')} description={t('sickDetailsHint')} checked={sickDetails} onChange={setSickDetails} /> : <Text tone="muted">{t('sickDetailsHealthOnly')}</Text>}
         </Form>
       </Dialog>
     </Section>

@@ -984,5 +984,7 @@
   "closeConfirmHeld_one": "{count} Person wird zurückgehalten und fehlt in den Dateien, bis der Fehler behoben ist.",
   "closeConfirmHeld_other": "{count} Personen werden zurückgehalten und fehlen in den Dateien, bis ihre Fehler behoben sind.",
   "navProposals": "Vorschläge",
-  "closeConfirmText": "Die Zahlen aller Personen werden für die Dateien eingefroren, und deine Steuerberatung wird benachrichtigt. Mit Vier-Augen-Prinzip wartet der Monat erst auf eine zweite Person. Du kannst ihn wieder öffnen, solange der nächste Monat offen ist."
+  "closeConfirmText": "Die Zahlen aller Personen werden für die Dateien eingefroren, und deine Steuerberatung wird benachrichtigt. Mit Vier-Augen-Prinzip wartet der Monat erst auf eine zweite Person. Du kannst ihn wieder öffnen, solange der nächste Monat offen ist.",
+  "role_payrollAdmin": "Admin Lohnabrechnung",
+  "role_payroll": "Lohnabrechnung"
 }

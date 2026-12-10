@@ -472,7 +472,7 @@ export default defineApp({
   models: [MODEL],
   roles: {
     strategist: {
-      label: 'Strategist',
+      label: 'Strategist', titles: { de: 'Strategie', pl: 'Strateg', nb: 'Strategi' },
       description: 'Manages products, target markets, messaging experiments, market facts and lessons, channel budgets and weekly GTM council reviews.',
       default: 'admin',
     },

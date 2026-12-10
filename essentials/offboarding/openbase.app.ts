@@ -134,7 +134,7 @@ export default defineApp({
   category: 'hr',
   services: ['mail'],
   roles: {
-    hr: { label: 'HR (offboarding)', description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', default: 'admin' },
+    hr: { label: 'HR (offboarding)', titles: strings.byLanguage('role_hr'), description: 'Keeps the step library, groups and templates, sees and changes every offboarding, releases it to the leaver and closes runs. Nobody else sees an offboarding unless a step names them.', default: 'admin' },
   },
   collections: { ...engine, documents, exports, starts, hrScopes, setup },
   contracts: {

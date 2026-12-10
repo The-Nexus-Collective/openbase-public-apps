@@ -984,5 +984,7 @@
   "closeConfirmHeld_one": "{count} person holdes tilbake og er ikke med i filene før feilen er rettet.",
   "closeConfirmHeld_other": "{count} personer holdes tilbake og er ikke med i filene før feilene er rettet.",
   "navProposals": "Forslag",
-  "closeConfirmText": "Alles tall fryses for filene, og regnskapsføreren får beskjed. Med fire øyne venter måneden først på en annen person. Du kan åpne den igjen mens neste måned er åpen."
+  "closeConfirmText": "Alles tall fryses for filene, og regnskapsføreren får beskjed. Med fire øyne venter måneden først på en annen person. Du kan åpne den igjen mens neste måned er åpen.",
+  "role_payrollAdmin": "Lønnsadministrator",
+  "role_payroll": "Lønn"
 }

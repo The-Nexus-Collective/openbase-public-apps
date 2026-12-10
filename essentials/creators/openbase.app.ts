@@ -157,7 +157,7 @@ export default defineApp({
   },
   roles: {
     partnerManager: {
-      label: 'Partner & Creator Manager',
+      label: 'Partner & Creator Manager', titles: { de: 'Partner- und Creator-Management', pl: 'Opieka nad partnerami i twórcami', nb: 'Partner- og skaperansvar' },
       description: 'Enrolls creators and customer advocates, issues briefs, approves deliverables and manages referral payouts.',
       default: 'admin',
     },

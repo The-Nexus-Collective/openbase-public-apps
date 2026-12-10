@@ -280,7 +280,7 @@ export default defineApp({
   },
   roles: {
     editor: {
-      label: 'SEO & Authority Editor',
+      label: 'SEO & Authority Editor', titles: { de: 'SEO- und Authority-Redaktion', pl: 'Redakcja SEO i autorytetu', nb: 'SEO- og autoritetsredaksjon' },
       description: 'Manages tracked questions and keywords, checks, answer pages, live URL audits and interactive calculators.',
       default: 'admin',
     },

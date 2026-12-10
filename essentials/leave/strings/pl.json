@@ -584,5 +584,7 @@
   "noLegalEntitiesHint": "HR Leave odczytuje podmioty prawne z HR Core. Gdy HR Core je ma i pozwala HR Leave czytać osoby, pojawią się tutaj.",
   "setup_plan": "Zdecyduj, czy prowadzicie plan urlopów",
   "setup_plan_need": "Potrzebne, jeśli wasi pracownicy planują urlop na rok z góry albo jeśli macie podmiot prawny w Polsce, gdzie plan wymaga prawo.",
-  "setup_plan_skip": "Pomiń, jeśli pracownicy składają wnioski urlopowe w ciągu roku na bieżąco i nie macie podmiotu prawnego w Polsce."
+  "setup_plan_skip": "Pomiń, jeśli pracownicy składają wnioski urlopowe w ciągu roku na bieżąco i nie macie podmiotu prawnego w Polsce.",
+  "role_leaveAdmin": "HR (nieobecności)",
+  "role_leaveHealth": "HR (nieobecności, zdrowie)"
 }

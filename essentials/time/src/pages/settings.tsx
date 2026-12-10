@@ -95,8 +95,7 @@ function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; cur
         </Stack>
         <TextField label={t('splitHours')} description={t('splitHoursHint')} type="number" min="2" max="14" value={splitHours} onChange={setSplitHours} />
         <Stack gap="xs">
-          <Checkbox label={t('livePresence')} checked={livePresence} onChange={setLivePresence} />
-          <Text tone="muted" size="sm">{t('livePresenceHint')}</Text>
+          <Checkbox label={t('livePresence')} description={t('livePresenceHint')} checked={livePresence} onChange={setLivePresence} />
         </Stack>
         {livePresence && <TextField label={t('liveAnnouncedOn')} type="date" value={liveAnnouncedOn} onChange={setLiveAnnouncedOn} />}
         <Checkbox label={t('set_weekly')} checked={weekly} onChange={setWeekly} />

@@ -39,6 +39,8 @@ describe('Approvals’ pages: structure and help (UI review 2026-12-09)', () => 
     expect(policies).not.toMatch(/<TextField label=\{t\('attribute'\)\}/)
     expect(policies).toMatch(/<Select label=\{t\('kind'\)\}/)
     expect(policies).toMatch(/<Select label=\{t\('attribute'\)\}/)
+    // "Always" is the option with the value '' (SDK 1.172, OPEN-267 #30), not a stand-in value.
+    expect(policies).toContain("{ value: '', label: t('always') }")
   })
 
   it('asks before deleting or ending, and says what follows', () => {

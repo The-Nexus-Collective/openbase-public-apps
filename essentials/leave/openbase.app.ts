@@ -482,8 +482,8 @@ export default defineApp({
   color: 'green',
   category: 'hr',
   roles: {
-    leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
-    leaveHealth: { label: 'HR (leave, health)', description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
+    leaveAdmin: { label: 'HR (leave)', titles: strings.byLanguage('role_leaveAdmin'), description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
+    leaveHealth: { label: 'HR (leave, health)', titles: strings.byLanguage('role_leaveHealth'), description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
   },
   collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, hrScopes, connections, payrollReaders, setup, ...importCollections() },
   // Each HR person's own "checklist hidden"; HR now marks the setup done for everyone (`setup`).

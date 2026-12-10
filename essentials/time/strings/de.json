@@ -440,5 +440,8 @@
   "noTeamEntriesHrHint": "Zeit, die jemand in dieser Woche erfasst, für den du HR bist, erscheint hier.",
   "noClock": "Du trägst deine Zeit selbst ein",
   "noClockHint": "Deine Richtlinie sieht kein Ein- und Ausstempeln vor. Trag die Zeit jedes Tages mit „Zeit eintragen“ ein.",
-  "approvalKind": "Woche mit Ausnahmen"
+  "approvalKind": "Woche mit Ausnahmen",
+  "role_timeAdmin": "Admin HR Zeiterfassung",
+  "role_timeSetup": "Einrichtung HR Zeiterfassung",
+  "role_timePayroll": "Lohnabrechnung HR Zeiterfassung"
 }

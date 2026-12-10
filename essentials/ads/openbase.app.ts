@@ -195,7 +195,7 @@ export default defineApp({
   models: [MODEL],
   roles: {
     buyer: {
-      label: 'Media Buyer',
+      label: 'Media Buyer', titles: { de: 'Media-Einkauf', pl: 'Zakup mediów', nb: 'Medieinnkjøp' },
       description: 'Manages paid campaigns, ABM audience syncs, ad creative variants and offline conversion uploads.',
       default: 'admin',
     },
