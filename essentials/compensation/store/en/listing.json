@@ -1,0 +1,6 @@
+{
+  "name": "HR Compensation",
+  "subtitle": "Salary bands, positions in band and job evaluation",
+  "description": "Salary bands per job of HR Core's job catalog, for a location, a legal entity or everywhere, and where each person's pay sits in the band, with the compa-ratio, compared as a year at full time so part-time and hourly-paid people count too. Jobs are evaluated on the four gender-neutral criteria of the EU pay transparency directive and grouped into pay categories of equal value, with who agreed to them. Pay is read from HR Core as you: you see only the pay HR Core lets you see.",
+  "releaseNotes": "HR Compensation as an experimental app: salary bands, positions in band and the job evaluation with pay categories."
+}

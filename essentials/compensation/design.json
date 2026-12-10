@@ -1,0 +1,552 @@
+{
+  "summary": "HR Compensation (M4, OPEN-281; decisions C1–C18 of docs/designs/hr-bundle/compensation/checklist.md, Till 2026-12-10) keeps salary bands per job of HR Core's job catalog (job@1) and shows where each person's pay sits in the band, and evaluates jobs on the four gender-neutral criteria of Art. 4(4) Directive 2023/970 into pay categories of equal value. It never stores pay: it reads base pay and working time from HR Core as the HR person using it, so it shows exactly the pay HR Core lets them read (C7). Pay is compared as a year at full time (C17); a band in another currency is not converted (C9). Review cycles, statements and the pay transparency duties follow in later steps (OPEN-282, OPEN-283).",
+  "collections": {
+    "bands": {
+      "label": "Salary bands",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "job",
+          "legalEntity",
+          "location",
+          "validFrom"
+        ]
+      ],
+      "fields": {
+        "job": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Job",
+          "description": "The job@1 ref."
+        },
+        "jobName": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Job (name)",
+          "description": "A copy of the job’s name when the band was saved."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref; empty with a location or for everywhere."
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Location",
+          "description": "The location@1 ref; empty for a legal entity or everywhere."
+        },
+        "min": {
+          "type": "money",
+          "required": true,
+          "label": "Minimum",
+          "description": "A year’s base pay at full time, gross."
+        },
+        "mid": {
+          "type": "money",
+          "label": "Midpoint",
+          "description": "Empty: halfway between minimum and maximum."
+        },
+        "max": {
+          "type": "money",
+          "required": true,
+          "label": "Maximum"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "evaluations": {
+      "label": "Job evaluations",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "job"
+        ]
+      ],
+      "fields": {
+        "job": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Job",
+          "description": "The job@1 ref."
+        },
+        "jobName": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Job (name)"
+        },
+        "scores": {
+          "type": "json",
+          "label": "Points",
+          "description": "{ skills, effort, responsibility, conditions }: 1 to 10 each; empty until HR evaluates the job."
+        },
+        "total": {
+          "type": "number",
+          "label": "Total",
+          "description": "The weighted total, 10 to 100, from the weights in force."
+        },
+        "category": {
+          "type": "ref",
+          "collection": "categories",
+          "onDelete": "nullify",
+          "label": "Pay category"
+        },
+        "evaluatedOn": {
+          "type": "date",
+          "label": "Evaluated on"
+        },
+        "evaluatedBy": {
+          "type": "person",
+          "label": "Evaluated by"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note",
+          "description": "Why the job got these points, for whoever checks the evaluation later."
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "categories": {
+      "label": "Pay categories",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "search": true,
+          "label": "Name"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref; empty for every legal entity."
+        },
+        "basis": {
+          "type": "enum",
+          "values": [
+            "evaluation",
+            "grade",
+            "agreement"
+          ],
+          "required": true,
+          "label": "Rests on",
+          "description": "evaluation: the job evaluation; grade: the jobs’ grade; agreement: a pay group of a collective agreement."
+        },
+        "description": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Description"
+        },
+        "agreedWith": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Agreed with",
+          "description": "e.g. the works council or the unions; empty when no one was asked."
+        },
+        "agreedOn": {
+          "type": "date",
+          "label": "Agreed on"
+        },
+        "confirmedBy": {
+          "type": "person",
+          "label": "Confirmed by"
+        },
+        "confirmedOn": {
+          "type": "date",
+          "label": "Confirmed on"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "settings": {
+      "label": "Settings",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "weights": {
+          "type": "json",
+          "label": "Weights",
+          "description": "{ skills, effort, responsibility, conditions } in percent, adding up to 100."
+        },
+        "categoryWidth": {
+          "type": "number",
+          "min": 2,
+          "max": 50,
+          "integer": true,
+          "label": "Points per suggested group"
+        }
+      }
+    },
+    "setup": {
+      "label": "Setup",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When HR marked the setup done; empty while the checklist shows."
+        }
+      }
+    }
+  },
+  "roles": {
+    "hr": {
+      "label": "HR (compensation)",
+      "description": "Sets salary bands, evaluates jobs and confirms pay categories, and sees where pay sits in the bands; the pay itself only as far as HR Core lets them read it. Assignable to a group HR Core keeps per legal entity.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "myAccess": {
+      "effect": "read",
+      "description": "Whether the caller is HR for compensation."
+    },
+    "setupState": {
+      "effect": "read",
+      "description": "What the setup checklist shows: catalog with levels, pay the caller reads in HR Core, bands, evaluated jobs, own weights, categories, done. HR (compensation)."
+    },
+    "finishSetup": {
+      "effect": "write",
+      "description": "Marks the setup done for everyone, or shows the checklist again. HR (compensation)."
+    },
+    "bandData": {
+      "effect": "read",
+      "description": "HR Core's job catalog, legal entities and locations, and every band. HR (compensation)."
+    },
+    "saveBand": {
+      "effect": "write",
+      "description": "A band for a job and a place (location, legal entity or everywhere) from a day: minimum, optional midpoint, maximum of a year's base pay at full time in one currency; the same job, place and day replaces it. HR (compensation)."
+    },
+    "deleteBand": {
+      "effect": "write",
+      "description": "Removes a band entered by mistake. HR (compensation)."
+    },
+    "positions": {
+      "effect": "read",
+      "description": "Where each running employment's pay sits in its band today, read as the caller; or why there is none. Optionally one legal entity. HR (compensation)."
+    },
+    "personPositions": {
+      "effect": "read",
+      "description": "The positions of one person's running employments, for the tab on HR Core's person page. HR (compensation)."
+    },
+    "evaluationData": {
+      "effect": "read",
+      "description": "The job catalog with each job's points, total and category, the weights and the categories. HR (compensation)."
+    },
+    "saveWeights": {
+      "effect": "write",
+      "description": "The weights of the four criteria (percent, adding up to 100) and the width of a suggested group; every total is counted again. HR (compensation)."
+    },
+    "saveEvaluation": {
+      "effect": "write",
+      "description": "1 to 10 points on each of the four criteria for a job, with a note; Compensation counts the weighted total. HR (compensation)."
+    },
+    "suggestCategories": {
+      "effect": "read",
+      "description": "Groups of evaluated jobs with close totals, and jobs not evaluated by grade, as suggestions. HR (compensation)."
+    },
+    "saveCategory": {
+      "effect": "write",
+      "description": "A pay category with its legal entity, what it rests on, who agreed and when, and its jobs; confirmed by the caller today. HR (compensation)."
+    },
+    "deleteCategory": {
+      "effect": "write",
+      "description": "Removes a category; its jobs belong to none until HR puts them into another. HR (compensation)."
+    }
+  },
+  "contracts": {
+    "asks": {
+      "job@1": {
+        "for": "the job catalog: each job's name, family and level, which bands and the evaluation are keyed by"
+      },
+      "job-family@1": {
+        "for": "the names of the job families, shown next to each job"
+      },
+      "job-level@1": {
+        "for": "each job's career track, level, order and grade: grades group jobs not evaluated yet"
+      },
+      "employee@1": {
+        "for": "the person's name next to their position"
+      },
+      "employment@1": {
+        "for": "who works on a day, in which job, legal entity and location"
+      },
+      "compensation@1": {
+        "for": "the base pay in effect today, read as the caller so only HR with the pay right sees it"
+      },
+      "working-time@1": {
+        "for": "weekly hours and the full-time week, to compare pay as a year at full time"
+      },
+      "legal-entity@1": {
+        "for": "the legal entities bands apply to, their currency and the company's time zone"
+      },
+      "location@1": {
+        "for": "the locations bands apply to"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only HR (compensation), workspace admins and the role, sets bands, evaluates jobs, confirms categories and sees positions; an app acting as itself does none of it.",
+      "enforcedBy": [
+        "saveBand",
+        "bandData",
+        "positions",
+        "saveEvaluation",
+        "saveWeights",
+        "saveCategory",
+        "setupState",
+        "bands.access",
+        "evaluations.access",
+        "categories.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A salary band belongs to a job of HR Core's catalog and applies from a day to one location, one legal entity or everywhere: minimum below maximum, an optional midpoint between them (else halfway), one currency, a year's gross base pay at full time. The same job, place and day replaces a band; a later day takes over then and the earlier band stays as history. Only a job of HR Core’s catalog gets a band.",
+      "enforcedBy": [
+        "saveBand",
+        "deleteBand",
+        "bands.min",
+        "bands.max",
+        "bands.mid"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "For a running employment the band of its job on a day is the location's, else the legal entity's, else the one for everywhere, the latest started on or before the day.",
+      "enforcedBy": [
+        "positions",
+        "personPositions"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Pay is compared as a year at full time (C17): a yearly salary divided by the FTE, a monthly one times its salaries a year divided by the FTE, an hourly wage times the full-time week times 52; without weekly hours a salary counts as full time. The position runs from 0 % at the minimum to 100 % at the maximum; the compa-ratio is pay against the midpoint; below, within or above follows.",
+      "enforcedBy": [
+        "positions",
+        "personPositions"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Compensation never stores pay: it reads base pay and working time from HR Core as the person asking, so it shows exactly the pay HR Core lets them read (C7). Without a job of the catalog, a band, pay the caller may read or the band's currency there is no position, and the answer says which; currencies are never converted outside a cycle (C9).",
+      "enforcedBy": [
+        "positions",
+        "personPositions",
+        "setupState"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Jobs are evaluated on the four criteria of Art. 4(4) Directive 2023/970 (skills, effort, responsibility, working conditions), 1 to 10 points each, never the person; the total is the points weighted by HR's weights in percent adding up to 100 (equal by default), on a scale of 10 to 100, and is counted again when the weights change.",
+      "enforcedBy": [
+        "saveEvaluation",
+        "saveWeights",
+        "evaluationData"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "A pay category groups jobs of the same work or work of equal value (C3). Compensation only suggests: evaluated jobs whose totals lie in the same range of points, and jobs not evaluated by their grade. HR confirms a category, which records who confirmed it and when, what it rests on (the evaluation, the grade or a collective agreement's pay group) and who agreed to it and when; a date needs a who. A job is in one category at most; deleting a category leaves its jobs in none.",
+      "enforcedBy": [
+        "suggestCategories",
+        "saveCategory",
+        "deleteCategory",
+        "evaluations.category"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Settings shows HR a setup checklist in order (the job catalog and the pay right in HR Core, bands, weights, the evaluation, categories), each step saying when it is needed and when to skip it, until HR marks the setup done for everyone.",
+      "enforcedBy": [
+        "setupState",
+        "finishSetup",
+        "setup.doneAt"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R2",
+      "covers": [
+        "saveBand",
+        "deleteBand",
+        "bandData"
+      ],
+      "expect": "refused",
+      "given": "HR Core's catalog with Software Engineer and the legal entity Acme GmbH",
+      "when": "HR sets a band of 52,000 to 68,000 EUR from 1 January, sets it again the same day with a midpoint, adds one from next year, tries a maximum below the minimum, a band for a legal entity and a location at once, something that is no job, and a member tries too",
+      "then": "one band from 1 January with the new values and one from next year; the wrong ones are refused, the member as well"
+    },
+    {
+      "id": "S2",
+      "rule": "R3",
+      "covers": [
+        "positions"
+      ],
+      "given": "bands for Software Engineer in Acme GmbH (52,000–68,000 EUR) and in Berlin (56,000–72,000 EUR), and for Senior Software Engineer everywhere",
+      "when": "HR looks at positions in band",
+      "then": "Ada in Berlin earns 60,000 EUR and sits at 25 % with a compa-ratio of 93.8 %; the location's band wins"
+    },
+    {
+      "id": "S3",
+      "rule": "R4",
+      "covers": [
+        "positions"
+      ],
+      "given": "a part-timer earning 24,000 EUR at 20 of 40 hours, an hourly worker at 20 EUR with a 40-hour full-time week, and a senior at 9,000 EUR a month",
+      "when": "their pay is compared",
+      "then": "48,000 EUR, below the band; 41,600 EUR, below the band; 108,000 EUR, above the band with a compa-ratio of 135 %"
+    },
+    {
+      "id": "S4",
+      "rule": "R5",
+      "covers": [
+        "positions",
+        "personPositions"
+      ],
+      "expect": "refused",
+      "given": "people with a free job title, a job without a band, no pay the caller reads, pay in PLN against a EUR band, and one who left",
+      "when": "HR looks at all positions, those of the Polish legal entity and one person's; a manager and an employee ask too",
+      "then": "each says why there is no position; the leaver is not listed; the manager and the employee are refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R6",
+      "covers": [
+        "saveEvaluation",
+        "saveWeights",
+        "evaluationData"
+      ],
+      "expect": "refused",
+      "given": "equal weights",
+      "when": "HR gives Software Engineer 8, 4, 6 and 2 points, then sets the weights to 40, 20, 30 and 10 %, gives 11 points somewhere, sets weights adding up to 200 %, and a member scores a job",
+      "then": "the total is 50, then 60; 11 points, the weights and the member are refused"
+    },
+    {
+      "id": "S6",
+      "rule": "R7",
+      "covers": [
+        "suggestCategories",
+        "saveCategory",
+        "deleteCategory",
+        "evaluationData"
+      ],
+      "expect": "refused",
+      "given": "Software Engineer and Financial Analyst evaluated at 50 points each, Senior Software Engineer not evaluated, grade G7",
+      "when": "HR asks for suggestions, confirms Group 3 agreed with the works council on 1 December without a who and then with one, takes Financial Analyst out, deletes the group; a member asks for suggestions",
+      "then": "one group of 40.1 to 50 points with both jobs and one by grade G7; the category without a who is refused; Group 3 records who agreed and when it was confirmed; Financial Analyst and then Software Engineer belong to none; the member is refused"
+    },
+    {
+      "id": "S7",
+      "rule": "R8",
+      "covers": [
+        "setupState",
+        "finishSetup",
+        "myAccess"
+      ],
+      "expect": "refused",
+      "given": "a catalog with levels, a person whose pay HR reads, and one band",
+      "when": "HR opens Settings, marks the setup done, a member tries to show it again, HR shows it again",
+      "then": "catalog, pay and bands are done; the setup is done for everyone, then shown again; the member is refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R1",
+      "covers": [
+        "bandData",
+        "positions",
+        "evaluationData",
+        "setupState"
+      ],
+      "expect": "refused",
+      "given": "bands, positions and evaluations exist",
+      "when": "a member and an employee open the band data, positions, the evaluation and the setup, and another app calls as itself",
+      "then": "every one of them is refused; only HR (compensation) sees them"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

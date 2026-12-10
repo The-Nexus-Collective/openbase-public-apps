@@ -1,0 +1,6 @@
+{
+  "name": "HR Kompensasjon",
+  "subtitle": "Lønnsspenn, plassering i spennet og stillingsvurdering",
+  "description": "Lønnsspenn per stilling i HR Cores stillingskatalog, for en lokasjon, et selskap eller overalt, og hvor hver persons lønn ligger i spennet, med compa-ratio, sammenlignet som et år i full stilling slik at deltidsansatte og timelønnede også teller. Stillinger vurderes etter de fire kjønnsnøytrale kriteriene i EUs lønnstransparensdirektiv og grupperes i lønnskategorier av lik verdi, med hvem de er avtalt med. Lønn leses fra HR Core som deg: du ser bare lønnen HR Core lar deg se.",
+  "releaseNotes": "HR Kompensasjon som eksperimentell app: lønnsspenn, plassering i spennet og stillingsvurdering med lønnskategorier."
+}

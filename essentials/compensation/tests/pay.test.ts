@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { bandFor, bandIssues, fullTimeYearly, positionIn, scoreIssues, suggestGroups, totalOf, weightIssues, DEFAULT_WEIGHTS } from '../shared/pay'
+
+const eur = (amount: string) => ({ amount, currency: 'EUR' })
+
+describe('pay arithmetic', () => {
+  it('[S3] counts pay as a year at full time: salaries by their FTE, hourly wages at the full-time week', () => {
+    expect(fullTimeYearly({ amount: eur('5000'), interval: 'month', paymentsPerYear: 12 })).toEqual(eur('60000.00'))
+    expect(fullTimeYearly({ amount: eur('5000'), interval: 'month', paymentsPerYear: 13 }, { weeklyHours: 40, fullTimeHours: 40 })).toEqual(eur('65000.00'))
+    expect(fullTimeYearly({ amount: eur('30000'), interval: 'year' }, { weeklyHours: 20, fullTimeHours: 40 })).toEqual(eur('60000.00'))
+    expect(fullTimeYearly({ amount: eur('20'), interval: 'hour' }, { weeklyHours: 10, fullTimeHours: 40 })).toEqual(eur('41600.00'))
+    expect(fullTimeYearly({ amount: eur('20'), interval: 'hour' }, {})).toBeNull()
+  })
+
+  it('[S3] places pay in the band: position from minimum to maximum, compa-ratio against the midpoint', () => {
+    const band = { min: eur('52000'), max: eur('68000') }
+    expect(positionIn(eur('60000'), band)).toEqual({ position: 50, compaRatio: 100, standing: 'within' })
+    expect(positionIn(eur('50000'), band)).toMatchObject({ position: -12.5, standing: 'below' })
+    expect(positionIn(eur('57000'), { ...band, mid: eur('60000') })).toMatchObject({ compaRatio: 95 })
+    expect(positionIn(eur('70000'), band).standing).toBe('above')
+  })
+
+  it('[S1] checks a band: one currency, minimum below maximum, midpoint between them', () => {
+    expect(bandIssues({ min: eur('50000'), max: eur('60000') })).toEqual([])
+    expect(bandIssues({ min: eur('60000'), max: eur('50000') })).toEqual(['max: above the minimum'])
+    expect(bandIssues({ min: eur('50000'), mid: eur('70000'), max: eur('60000') })).toEqual(['mid: between minimum and maximum'])
+    expect(bandIssues({ min: eur('50000'), max: { amount: '60000', currency: 'PLN' } })).toEqual(['currency: minimum, midpoint and maximum share one currency'])
+  })
+
+  it('[S2] picks the band of a location over a legal entity over everywhere, the latest started', () => {
+    const bands = [
+      { id: 'all', job: 'j', validFrom: '2026-01-01' },
+      { id: 'de', job: 'j', legalEntity: 'de', validFrom: '2026-01-01' },
+      { id: 'de-2027', job: 'j', legalEntity: 'de', validFrom: '2027-01-01' },
+      { id: 'berlin', job: 'j', location: 'berlin', validFrom: '2026-06-01' },
+    ]
+    expect(bandFor(bands, 'j', { legalEntity: 'de', location: 'berlin' }, '2026-07-01')?.id).toBe('berlin')
+    expect(bandFor(bands, 'j', { legalEntity: 'de', location: 'berlin' }, '2026-05-01')?.id).toBe('de')
+    expect(bandFor(bands, 'j', { legalEntity: 'de' }, '2027-02-01')?.id).toBe('de-2027')
+    expect(bandFor(bands, 'j', { legalEntity: 'pl' }, '2026-07-01')?.id).toBe('all')
+    expect(bandFor(bands, 'other', {}, '2026-07-01')).toBeNull()
+  })
+
+  it('[S5] weighs the four criteria into a total of 10 to 100 and groups close totals', () => {
+    expect(weightIssues(DEFAULT_WEIGHTS)).toEqual([])
+    expect(weightIssues({ skills: 30, effort: 30, responsibility: 30, conditions: 30 })).toEqual(['weights: the four add up to 100'])
+    expect(scoreIssues({ skills: 11, effort: 0, responsibility: 5, conditions: 5 })).toHaveLength(2)
+    expect(totalOf({ skills: 10, effort: 10, responsibility: 10, conditions: 10 }, DEFAULT_WEIGHTS)).toBe(100)
+    expect(totalOf({ skills: 8, effort: 4, responsibility: 6, conditions: 2 }, { skills: 40, effort: 20, responsibility: 30, conditions: 10 })).toBe(60)
+    const groups = suggestGroups([{ total: 60 }, { total: 55 }, { total: 61 }, { total: 30 }], 10)
+    expect(groups.map((g) => [g.from, g.to, g.jobs.length])).toEqual([[60.1, 70, 1], [50.1, 60, 2], [20.1, 30, 1]])
+  })
+})
