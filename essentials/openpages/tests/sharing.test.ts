@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { TEST_TEAMS } from '@openbase/app-sdk/testing'
-import { as, client, people } from './helpers'
+import { as, client, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string; slug: string; parent: string | null }
@@ -74,8 +74,10 @@ describe('sharing a page', () => {
     await expect(member.action('pageBasics', { id: ids.plan })).rejects.toMatchObject({ status: 404 })
   })
 
+  const teamOffsite = prepared(sharedOffsite)
+
   it('[S48] [S50] lets a team edit a page shared with it, and closes the page at once to people taken off it', async () => {
-    const ids = await sharedOffsite()
+    const ids = teamOffsite
     const shared = await employee.action<Sharing>('sharePage', { id: ids.plan, editorTeams: [TEST_TEAMS.team.id] })
     expect(shared).toMatchObject({ viewers: [people.colleague.id], editorTeams: [TEST_TEAMS.team.id] })
     await member.action('editPage', { id: ids.budget, body: '## Total\n\nThe budget is 12,000 euros.' })
@@ -97,8 +99,10 @@ describe('sharing a page', () => {
     }
   })
 
+  const editedOffsite = prepared(offsite)
+
   it('lets people who can edit change a page but not share it, and people with full access share a page inside it, as Notion\'s "Can edit" next to "Full access"', async () => {
-    const ids = await offsite()
+    const ids = editedOffsite
     const shared = await employee.action<Sharing & { contributors: string[]; mayShare: boolean }>('sharePage', { id: ids.plan, contributors: [people.colleague.id] })
     expect([shared.contributors, shared.mayShare]).toEqual([[people.colleague.id], true])
     await colleague.action('editPage', { id: ids.budget, body: '## Total\n\nThe budget is 13,000 euros.' })

@@ -128,19 +128,22 @@ describe('Slack apps', () => {
   })
 
   it('[S37] an app reads and writes only in conversations it was added to', async () => {
-    const { app: a, token } = await addApp()
-    const c = await newChannel({ members: [COLLEAGUE] })
+    const [{ app: a, token }, other, c] = await Promise.all([addApp(), addApp(), newChannel({ members: [COLLEAGUE] })])
     const listed = await slack(token, 'conversations.list', { types: 'public_channel' })
     const found = (listed.channels as { id: string; name: string; is_member: boolean }[]).find((x) => x.name === c.name)!
     expect(found).toMatchObject({ is_member: false })
-    expect(await slack(token, 'chat.postMessage', { channel: found.id, text: 'Hallo' })).toMatchObject({ ok: false, error: 'not_in_channel' })
-    expect(await slack(token, 'conversations.history', { channel: found.id })).toMatchObject({ ok: false, error: 'not_in_channel' })
-
-    expect((await failure(employee().action('inviteSlackApp', { channel: c.id, app: a.id }))).status).toBe(403)
+    const [post, read, outsider, users] = await Promise.all([
+      slack(token, 'chat.postMessage', { channel: found.id, text: 'Hallo' }),
+      slack(token, 'conversations.history', { channel: found.id }),
+      failure(employee().action('inviteSlackApp', { channel: c.id, app: a.id })),
+      slack(token, 'users.list'),
+    ])
+    expect(post).toMatchObject({ ok: false, error: 'not_in_channel' })
+    expect(read).toMatchObject({ ok: false, error: 'not_in_channel' })
+    expect(outsider.status).toBe(403)
     await colleague().action('inviteSlackApp', { channel: c.id, app: a.id })
     expect((await colleague().action<SlackAppRow[]>('channelApps', { channel: c.id })).map((x) => x.id)).toEqual([a.id])
 
-    const users = await slack(token, 'users.list')
     const colli = (users.members as { id: string; real_name: string; is_bot: boolean }[]).find((u) => u.real_name === TEST_PEOPLE.colleague.name)!
     expect(colli.id).toMatch(/^U/)
     expect((users.members as { id: string; is_bot: boolean }[]).find((u) => u.id === a.botUser)).toMatchObject({ is_bot: true })
@@ -173,10 +176,10 @@ describe('Slack apps', () => {
     const members = await slack(token, 'conversations.members', { channel: found.id })
     expect(members.members).toEqual(expect.arrayContaining([colli.id, a.botUser]))
 
-    const other = await addApp()
     await colleague().action('inviteSlackApp', { channel: c.id, app: other.app.id })
-    expect(await slack(other.token, 'chat.update', { channel: found.id, ts, text: 'gekapert' })).toMatchObject({ ok: false, error: 'cant_update_message' })
-    expect(await slack(other.token, 'chat.delete', { channel: found.id, ts })).toMatchObject({ ok: false, error: 'cant_delete_message' })
+    const [hijack, wipe] = await Promise.all([slack(other.token, 'chat.update', { channel: found.id, ts, text: 'gekapert' }), slack(other.token, 'chat.delete', { channel: found.id, ts })])
+    expect(hijack).toMatchObject({ ok: false, error: 'cant_update_message' })
+    expect(wipe).toMatchObject({ ok: false, error: 'cant_delete_message' })
     expect(await slack(token, 'chat.delete', { channel: found.id, ts })).toMatchObject({ ok: true })
 
     expect((await failure(employee().action('removeSlackAppFromChannel', { channel: c.id, app: a.id }))).status).toBe(403)

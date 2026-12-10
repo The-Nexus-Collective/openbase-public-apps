@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, people, settle } from './helpers'
+import { as, people, prepared, settle } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; options?: { id: string; label: string }[] }
@@ -23,10 +23,13 @@ describe('page access rules, feed comments and option order', () => {
     own = (await employee.action<{ own: string }>('enter', {})).own
   })
 
-  it('shares each row with the people of a person property, a row added later too, and takes a row off the people who leave it', async () => {
+  const reviewed = prepared(async () => {
     const { db, who } = await reviews()
-    const early = (await employee.action<Made>('addRow', { database: db, title: 'Early', values: { [who]: [people.colleague.id] } })).id
-    await settle()
+    return { db, who, early: (await employee.action<Made>('addRow', { database: db, title: 'Early', values: { [who]: [people.colleague.id] } })).id }
+  })
+
+  it('shares each row with the people of a person property, a row added later too, and takes a row off the people who leave it', async () => {
+    const { db, who, early } = reviewed
     await Promise.all([
       expect(colleague.collection('pages').get(early)).resolves.toBeNull(),
       expect(colleague.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })).rejects.toBeTruthy(),

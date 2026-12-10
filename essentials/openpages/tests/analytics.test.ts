@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fresh, summarize } from '../server/analytics'
 import type { Analytics } from '../server/analytics'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string }
@@ -62,8 +62,13 @@ describe('page analytics', () => {
     return page
   }
 
+  const pages = prepared(async () => {
+    const [counted, hidden] = await Promise.all([visited(), visited()])
+    return { counted, hidden }
+  })
+
   it('counts who opens a page and shows it only to people who may change the page, lists the person who viewed last first, a view within minutes of their last one counting with it, and names who made the page and who changed it last', async () => {
-    const page = await visited()
+    const page = pages.counted
 
     const [seen, quarter] = await Promise.all([
       employee.action<Analytics>('pageAnalytics', { page, days: 30 }),
@@ -94,7 +99,7 @@ describe('page analytics', () => {
   })
 
   it('keeps no views and shows nobody while view history is off for the page, shows the people again once it is back on, and keeps the views from people who may only read the page, also through the data API', async () => {
-    const page = await visited()
+    const page = pages.hidden
     const [, off] = await Promise.all([
       expect(colleague.action('setViewHistory', { page, on: false })).rejects.toMatchObject({ status: 403 }),
       manager.action('setViewHistory', { page, on: false }),

@@ -101,7 +101,6 @@ describe('statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP)'
     const recent = await hire({ firstName: 'Rita', lastName: unique('Neu'), legalEntity: entity.id, startDate: '2023-01-01' })
     const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Stara Sp. z o.o.'), country: 'PL' })
     const pawel = await hire({ firstName: 'Paweł', lastName: unique('Stary'), legalEntity: polish.id, startDate: '2020-01-01' })
-    await settle()
     const asked = await hr.action<{ change: Owed }>('recordStatementRequest', { employment: old.id, receivedOn: day(-2) })
     expect(asked.change).toMatchObject({ kind: 'request', receivedOn: day(-2), statedOn: null })
     expect(asked.change.dueOn).toBe(requestDue(day(-2)).dueOn)
@@ -114,7 +113,6 @@ describe('statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP)'
   it('[S281] only HR of the person reads, records and closes the statements owed', async () => {
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Nur HR GmbH'), country: 'DE' })
     const made = await hire({ firstName: 'Ina', lastName: unique('Intern'), legalEntity: entity.id, startDate: '2020-01-01' })
-    await settle()
     const asked = await hr.action<{ change: Owed }>('recordStatementRequest', { employment: made.id })
     for (const who of ['member', 'employee', 'colleague', 'manager'] as const) {
       const client = as(who)

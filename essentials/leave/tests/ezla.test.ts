@@ -144,7 +144,7 @@ describe('the e-ZLA export of PUE ZUS (PL63)', () => {
     expect(await certificateOf(ill.id)).toMatchObject({ state: 'received', kind: 'e-zla', reference: 'ZX 3000001', codes: 'A', imported: 'completed' })
   })
 
-  it('[S108] a cancelled note takes back the sick period the import made; one someone entered stays, its note marked cancelled for HR to check', async () => {
+  it('[S108] a cancelled note takes back the sick period the import made; the corrected note in the same file makes the new one', async () => {
     const first = csv({ number: '4000001', pesel: ANNA, from: '2045-06-05', to: '2045-06-09' })
     await applyAll(await check(hr, utf8(first)))
     const [made] = await sickOf('2045-06-05')
@@ -163,7 +163,9 @@ describe('the e-ZLA export of PUE ZUS (PL63)', () => {
     expect(after.find((a) => a.id !== made!.id)).toMatchObject({ state: 'approved', endDate: '2045-06-14' })
     expect(await certificateOf(made!.id)).toMatchObject({ cancelled: true, state: 'none' })
     expect((await check(hr, utf8(next))).counts).toMatchObject({ create: 0, cancel: 0, unchanged: 2 })
+  })
 
+  it('[S108] a cancelled note of a sick period someone entered leaves the period and marks the note cancelled for HR to check; one Leave never had changes nothing', async () => {
     // A sick period HR entered by hand and the import completed stays when its note is cancelled.
     const own = await hr.action<{ id: string }>('requestAbsence', { type: 'sick', person: people.employee.id, startDate: '2045-07-03', endDate: '2045-07-05' })
     await settle()

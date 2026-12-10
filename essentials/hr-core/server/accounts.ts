@@ -111,6 +111,11 @@ export const inviteAccounts = defineAction(
 /** People an import invites per call: one call of the OS's invite (ADR 0063). */
 export const IMPORT_INVITE_STEP = CHUNK
 
+export function importInviteSlice(ids: readonly string[], from: number): { from: number; slice: string[] } {
+  const at = Math.min(from, ids.length)
+  return { from: at, slice: ids.slice(at, at + IMPORT_INVITE_STEP) }
+}
+
 /** What became of one person of an import: as `invitePeople` says, or `pending` when an earlier invitation is still open. */
 export type ImportInvite = (AccountInvite | { employee: string; status: 'pending' | 'later' }) & { name: string }
 
@@ -202,8 +207,7 @@ export const inviteImported = defineAction(
     if (run.state === 'undone' || run.state === 'undoing' || run.phase === 'undo') throw conflict('This import was undone; it invites nobody')
     if (run.state !== 'done') throw conflict('The import has not finished yet')
     const ids = await peopleOfRun(ctx, run.id)
-    const from = Math.min(input.from ?? 0, ids.length)
-    const slice = ids.slice(from, from + IMPORT_INVITE_STEP)
+    const { from, slice } = importInviteSlice(ids, input.from ?? 0)
     const found = slice.length ? await listAll(ctx, 'employees', { id: { in: slice } }) : []
     const byId = new Map(found.map((p) => [p.id, p]))
     const people = slice.flatMap((id) => byId.get(id) ?? [])

@@ -15,6 +15,8 @@ const welcomeMail = (sections: unknown[]) => ({
   sections,
 })
 
+const welcomeStep = async () => (await hr.action<{ id: string }>('saveStep', { kind: 'welcome', name: all(unique('Welcome')), mail: welcomeMail([{ kind: 'location' }, { kind: 'team' }, { kind: 'buddy' }, { kind: 'custom', heading: all('Your first day'), body: all('Come to reception at 9.'), contact: 'buddy' }]) })).id
+
 /**
  * A Dutch hire without an account (or a guest), at a Berlin office in team Product with one peer, HR Core answering
  * the invitation, and a run with the welcome sent by HR and a laptop step.
@@ -27,7 +29,7 @@ async function welcomeRun(opts: { account?: string | null } = {}) {
   const [team] = (await fakeHolder('team@1', { records: [{ name: 'Product' }] })).refs as [string]
   await fakeHolder('employment@1', { records: [{ ...core.records[0]!, location, team }, { id: crypto.randomUUID(), employee: core.employees.refs[1], legalEntity: core.nl, startDate: day(-400), relationship: 'employee', team }] })
   const holder = await fakeHolder('employee@1', { records: core.employeeRecords, answers: { invite: { result: { employee, status: 'invited' } }, privateEmail: { result: { employee, email: TEST_EMAILS.guest } }, guestInvited: { result: { employee, status: 'guest' } } } })
-  const welcome = (await hr.action<{ id: string }>('saveStep', { kind: 'welcome', name: all(unique('Welcome')), mail: welcomeMail([{ kind: 'location' }, { kind: 'team' }, { kind: 'buddy' }, { kind: 'custom', heading: all('Your first day'), body: all('Come to reception at 9.'), contact: 'buddy' }]) })).id
+  const welcome = await welcomeStep()
   const laptop = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Laptop')), items: [{ key: 'ok', type: 'checkbox', label: all('Ok'), required: true }] })).id
   const template = await hr.action<{ id: string }>('saveTemplate', {
     name: all(unique('Welcome')),
@@ -42,13 +44,12 @@ async function welcomeRun(opts: { account?: string | null } = {}) {
   await hr.action('setRunPeople', { run, buddy: people.colleague.id, mentor: null })
   await settle()
   const stepOf = async (key: string) => (await hr.action<Detail>('getRun', { run })).steps.find((s) => s.key === key)!
-  return { core, employee, holder, run, welcome, stepOf }
+  return { core, employee, holder, run, stepOf }
 }
 
 describe('the welcome mail with the account invitation (§12.2, O2)', () => {
   it('[S52] HR builds a welcome from sections: the account section is always first and cannot be left out; a welcome is always sent by hand or on a picked day', async () => {
-    const { welcome } = await welcomeRun()
-    const saved = await hr.collection('library').get(welcome)
+    const saved = await hr.collection('library').get(await welcomeStep())
     const mail = saved!.mail as { mode: string; to: unknown[]; sections: { kind: string; contact?: string }[] }
     expect(mail.mode).toBe('manual')
     expect(mail.sections.map((s) => s.kind)).toEqual(['account', 'location', 'team', 'buddy', 'custom'])

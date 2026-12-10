@@ -63,7 +63,7 @@ describe('import at go-live (ADR 0014)', () => {
 
   it('[S70] a run stops after the row it is on and continues to its end; only a stopped run continues, and only for who started it', async () => {
     // More people than one step takes: the run always halts at a step's end, never finished before the stop lands.
-    const count = IMPORT_LIMITS.stepRows + 10
+    const count = IMPORT_LIMITS.stepRows + 1
     const added = Array.from({ length: count }, (_, i) => ({ id: crypto.randomUUID(), employee: job.employee, legalEntity: job.de, startDate: '2020-01-01', personnelNumber: String(5000 + i), relationship: 'employee' }))
     const jobs = ((await fakeHolder('employment@1', { records: [...job.employmentRecords, ...added] })).refs as string[]).slice(job.employmentRecords.length)
     const checked = await dryRun(hr, ['person;validFrom;iban', ...added.map((e) => `${e.personnelNumber};2027-05-01;DE89370400440532013000`)].join('\n'))

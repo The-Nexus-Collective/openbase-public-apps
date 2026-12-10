@@ -1,6 +1,8 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { MIN_MASTER_PASSWORD, MIN_PASSWORD, masterStrength, passwordStrength } from '../../src/strength'
 import { Identity } from '../../src/crypto/vault'
+
+vi.mock('@noble/hashes/argon2.js', () => import('../argon2'))
 
 it.each([
   ['', 'Too short'],

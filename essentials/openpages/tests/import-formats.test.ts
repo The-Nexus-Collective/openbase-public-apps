@@ -37,19 +37,28 @@ async function imported(title: string, files: Record<string, Uint8Array>) {
 
 describe('bringing in other formats', () => {
   it('[S271] brings in HTML pages, such as a Confluence export, with their links to each other, Evernote notes, an EPUB book and an OPML outline as pages, and an Excel workbook and an OpenDocument sheet as databases', async () => {
-    const inside = await imported('Other formats', {
-      'Space/Home_1.html': strToU8('<html><head><title>Team : Home</title></head><body><p>See <a href="Guide_2.html">the guide</a>.</p></body></html>'),
-      'Space/Guide_2.html': strToU8('<html><head><title>Team : Guide</title></head><body><h2>Steps</h2><p>Do it.</p></body></html>'),
-      'notes.enex': strToU8(ENEX),
-      'Prices.xlsx': workbook({ Prices: '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>4</v></c></row>' }, ['Name', 'Price', 'Tea']),
-      'Stock.ods': zipSync({ 'content.xml': strToU8('<table:table table:name="Stock"><table:table-row><table:table-cell><text:p>Item</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>Bolt</text:p></table:table-cell></table:table-row></table:table>') }),
-      'book.epub': zipSync({
-        'META-INF/container.xml': strToU8('<container><rootfile full-path="book.opf"/></container>'),
-        'book.opf': strToU8('<package><dc:title>Tram Lines</dc:title><manifest><item id="a" href="one.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>'),
-        'one.xhtml': strToU8('<html><body><p>First text.</p></body></html>'),
+    const parts = await Promise.all([
+      imported('Other formats: Confluence', {
+        'Space/Home_1.html': strToU8('<html><head><title>Team : Home</title></head><body><p>See <a href="Guide_2.html">the guide</a>.</p></body></html>'),
+        'Space/Guide_2.html': strToU8('<html><head><title>Team : Guide</title></head><body><h2>Steps</h2><p>Do it.</p></body></html>'),
       }),
-      'plans.opml': strToU8('<opml><head><title>Plans</title></head><body><outline text="Trip"/></body></opml>'),
-    })
+      imported('Other formats: Evernote', { 'notes.enex': strToU8(ENEX) }),
+      imported('Other formats: Excel', {
+        'Prices.xlsx': workbook({ Prices: '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>4</v></c></row>' }, ['Name', 'Price', 'Tea']),
+      }),
+      imported('Other formats: OpenDocument', {
+        'Stock.ods': zipSync({ 'content.xml': strToU8('<table:table table:name="Stock"><table:table-row><table:table-cell><text:p>Item</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>Bolt</text:p></table:table-cell></table:table-row></table:table>') }),
+      }),
+      imported('Other formats: book and outline', {
+        'book.epub': zipSync({
+          'META-INF/container.xml': strToU8('<container><rootfile full-path="book.opf"/></container>'),
+          'book.opf': strToU8('<package><dc:title>Tram Lines</dc:title><manifest><item id="a" href="one.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>'),
+          'one.xhtml': strToU8('<html><body><p>First text.</p></body></html>'),
+        }),
+        'plans.opml': strToU8('<opml><head><title>Plans</title></head><body><outline text="Trip"/></body></opml>'),
+      }),
+    ])
+    const inside = parts.flat()
     const titled = (title: string) => inside.find((c) => c.title === title)!
     expect(inside.map((c) => c.title).sort()).toEqual(['Guide', 'Home', 'Ideas', 'Plans', 'Prices', 'Shopping & more', 'Stock', 'Tram Lines'])
     expect(titled('Home').body).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)

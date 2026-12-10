@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, home, pageBySlug, revisionsOf } from './helpers'
+import { as, client, home, pageBySlug, prepared, revisionsOf } from './helpers'
 
 type Read = { id: string; slug: string; title: string; markdown: string; backlinks: { id: string; slug: string; title: string }[] }
 type Made = { id: string; slug: string }
@@ -19,8 +19,10 @@ async function newPage(title: string, body: string): Promise<Made> {
 }
 
 describe('pages', () => {
+  const canteen = prepared(async () => ({ page: await newPage('Canteen', '## Menu\n\nSoup on Mondays.') }))
+
   it('[S6] [S7] restores a revision as a new one, and archives the page when going back to its creation', async () => {
-    const page = await newPage('Canteen', '## Menu\n\nSoup on Mondays.')
+    const { page } = canteen
     expect((await edit(page.id, '## Menu\n\nSoup on Mondays.\n\n## Hours\n\nOpen from 11 to 14.')).body).toContain('## Hours')
     const res = await client.action<{ archived: boolean; revision: number }>('revertPage', { page: page.id, number: 2 })
     expect(res).toEqual({ archived: false, revision: 3 })
@@ -54,8 +56,13 @@ describe('pages', () => {
     expect(links.map((l) => l.target)).toEqual(['harbour-office'])
   })
 
-  it('[S36] [S26] lists backlinks and reads a page as markdown, and drops the backlink when the linking page is archived', async () => {
+  const pierAndDock = prepared(async () => {
     const [pier, dock] = await Promise.all([newPage('Pier Office', '## Where\n\nNext to the pier.'), newPage('Loading Dock', 'Keys are at the [[pier-office]].')])
+    return { pier, dock }
+  })
+
+  it('[S36] [S26] lists backlinks and reads a page as markdown, and drops the backlink when the linking page is archived', async () => {
+    const { pier, dock } = pierAndDock
     const [read, byName, back] = await Promise.all([
       client.action<Read>('readPage', { title: 'Pier Office' }),
       client.action<Read>('readPage', { title: 'pier office' }),

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, home, people } from './helpers'
+import { as, home, people, prepared } from './helpers'
 
 type Made = { id: string }
 type Turned = { database: string; moved: string[]; kept: string[] }
@@ -14,7 +14,7 @@ describe('wiki as a database', () => {
     place = await home(employee)
   })
 
-  it('makes a database with Owner, Verification and views, moving the pages inside with their owner and verification', async () => {
+  const handbook = prepared(async () => {
     const wiki = (await employee.action<Made>('createPage', { parent: place, title: 'Handbook' })).id
     const [[leaf, branch]] = await Promise.all([
       Promise.all(['Holidays', 'Onboarding'].map(async (title) => (await employee.action<Made>('createPage', { parent: wiki, title })).id)),
@@ -25,6 +25,11 @@ describe('wiki as a database', () => {
       employee.action('setPageOwner', { page: leaf, owner: people.colleague.id }),
       employee.action('verifyPage', { page: leaf }),
     ])
+    return { wiki, leaf, branch }
+  })
+
+  it('makes a database with Owner, Verification and views, moving the pages inside with their owner and verification', async () => {
+    const { wiki, leaf, branch } = handbook
     const turned = await employee.action<Turned>('turnIntoWiki', { page: wiki, on: true, database: true, names: { owner: 'Verantwortlich', all: 'Alle Seiten' } })
     expect([turned.moved, turned.kept]).toEqual([[leaf], [branch]])
     const [q, moved, view] = await Promise.all([

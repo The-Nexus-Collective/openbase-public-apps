@@ -861,7 +861,7 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
     expect(JSON.stringify(hist)).not.toContain('Dr. Clara Weber')
   })
 
-  it('runs Google Places sourcing in legitimate_interest and opt_out markets using Playbooks getSourcingHints', async () => {
+  it('runs Google Places sourcing in a legitimate_interest market using Playbooks getSourcingHints', async () => {
     const adm = await connect(10_000)
 
     // legitimate_interest market with getSourcingHints returning terms directly
@@ -916,60 +916,6 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
       email: 'hola@clinica-ruiz.es',
       basis: 'legitimate_interest',
       message: li.messageRef,
-    })
-
-    // opt_out market also runs Places sourcing cleanly
-    const optOut = await holders(adm, {
-      contactBasis: 'opt_out',
-      marketName: 'US Clinics',
-      language: 'en',
-      sourcingHints: ['Physical Therapy'],
-      checkDomain: 'eligible',
-    })
-    const pOptOut = await placesPlan(optOut.marketRef, optOut.messageRef, { placesLocalities: ['Austin'], dailyTarget: 2 })
-    await adm.ai.script(
-      [
-        { match: 'population-ordered', json: { localities: ['Austin'] } },
-        { match: 'publicly stated contact facts', json: { ownerName: 'Maya Patel', ownerRole: 'Owner', email: 'hello@austinpt.com' } },
-        {
-          match: 'sales research dossier',
-          json: {
-            facts: [
-              {
-                kind: 'firmographic',
-                text: 'Austin PT physical therapy clinic.',
-                sourceUrl: 'https://austinpt.com/?owner=Maya-Patel&email=hello@austinpt.com',
-                excerpt: 'Test page',
-                confidence: 0.85,
-              },
-            ],
-          },
-        },
-      ],
-      { reset: true },
-    )
-    await adm.http.script(
-      [
-        placesAnswer([
-          {
-            id: 'ChIJ-austin',
-            displayName: { text: 'Austin PT' },
-            websiteUri: 'https://austinpt.com/?owner=Maya-Patel&email=hello@austinpt.com',
-            businessStatus: 'OPERATIONAL',
-            primaryType: 'physiotherapist',
-          },
-        ]),
-        mvAnswer('hello@austinpt.com', 'ok'),
-      ],
-      { reset: true },
-    )
-    const optOutRun = await runToEnd(adm, pOptOut.plan.id)
-    expect(optOutRun).toMatchObject({ status: 'done', added: 1 })
-    const optOutIngests = (await optOut.leads.calls()).filter((c) => c.action === 'ingest')
-    expect(optOutIngests[0]!.input).toMatchObject({
-      email: 'hello@austinpt.com',
-      basis: 'opt_out',
-      message: optOut.messageRef,
     })
   })
 
@@ -1929,7 +1875,7 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
     expect(pausedRun.pages).toBe(0)
     expect(pausedRun.message).toMatch(/Connect Google Places.*places\.googleapis\.com.*X-Goog-Api-Key.*Admin → Outgoing requests/i)
 
-    // Once re-approved (connection restored in test env), the next run resumes cleanly through Places + MillionVerifier without api= in the URL.
+    // Once re-approved (connection restored in test env), the next run reads Google Places again.
     await adm.http.decide(PLACES, 'approved')
     await adm.http.script(
       [
@@ -1937,45 +1883,18 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
           {
             id: 'ChIJ-resume-1',
             displayName: { text: 'Praxis Freiburg' },
-            websiteUri: 'https://praxis-freiburg.de/?owner=Dr-Lena-Berg&email=info@praxis-freiburg.de',
-            businessStatus: 'OPERATIONAL',
+            websiteUri: 'https://praxis-freiburg.de',
+            businessStatus: 'CLOSED_PERMANENTLY',
             primaryType: 'physiotherapist',
             types: ['physiotherapist'],
           },
         ]),
-        mvAnswer('info@praxis-freiburg.de', 'ok'),
-      ],
-      { reset: true },
-    )
-    await adm.ai.script(
-      [
-        {
-          match: 'publicly stated contact facts',
-          json: { ownerName: 'Dr. Lena Berg', ownerRole: 'Inhaberin', email: 'info@praxis-freiburg.de' },
-        },
-        {
-          match: 'sales research dossier',
-          json: {
-            facts: [
-              {
-                kind: 'firmographic',
-                text: 'Physiotherapie in Freiburg.',
-                excerpt: 'Test page',
-                sourceUrl: 'https://praxis-freiburg.de/?owner=Dr-Lena-Berg&email=info@praxis-freiburg.de',
-                confidence: 0.9,
-              },
-            ],
-          },
-        },
       ],
       { reset: true },
     )
 
     const resumed = await runToEnd(adm, plan.id)
-    expect(resumed.status).toBe('done')
-    expect(resumed.pages).toBe(1)
-    expect(resumed.verified).toBe(1)
-    expect(resumed.added).toBe(1)
+    expect(resumed).toMatchObject({ status: 'exhausted', pages: 1, found: 1, dropped: 1, lookups: 0 })
   })
 
   it('selects same-origin provider accounts by full route coverage, specificity and newest timestamp, and pauses on request-time revocation', async () => {

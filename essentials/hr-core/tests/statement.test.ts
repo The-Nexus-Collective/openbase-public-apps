@@ -119,7 +119,6 @@ describe('statement of the essential terms (NachwG)', () => {
     await hr.action('setPay', { employment: made.id, validFrom: day(14), amount: { amount: '6000', currency: 'PLN' }, interval: 'month' })
     await hr.action('savePersonalDetails', { employee: made.employee, privateAddress: 'ul. Długa 5', privatePostalCode: '00-002', privateCity: 'Warszawa', privateCountry: 'PL' })
     const trial = await hire({ firstName: 'Piotr', lastName: unique('Próba'), legalEntity: entity.id, startDate: day(14), contractKind: 'trial', contractEndDate: addDays(addMonths(day(14), 3), -1) })
-    await settle()
 
     const terms = await hr.action<Statement>('essentialTerms', { employment: made.id })
     expect(terms).toMatchObject({

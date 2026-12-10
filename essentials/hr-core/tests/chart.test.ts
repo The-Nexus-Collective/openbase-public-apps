@@ -107,7 +107,6 @@ describe('the org chart', () => {
   it('[S201] the chart everyone reads names the account linked to each person, so the canvas can ask for their picture', async () => {
     const linked = await personOf('colleague')
     const plain = await hire({ firstName: 'Nora', lastName: unique('Nolink'), startDate: day(-30) })
-    await settle()
     const chart = await member.action<Chart>('orgChart', {})
     expect(chart.people.find((p) => p.id === linked.employee)?.account).toBe(accounts.colleague.id)
     expect(chart.people.find((p) => p.id === plain.employee)?.account).toBeNull()

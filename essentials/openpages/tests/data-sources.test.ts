@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Made = { id: string }
 type Source = { id: string; title: string; views: { id: string; name: string; type: string }[] }
@@ -14,8 +14,13 @@ beforeAll(async () => {
 })
 
 describe('data sources of a database', () => {
-  it('adds a new or an existing database as a source, lists their views for the tabs, and takes one away again', async () => {
+  const pair = prepared(async () => {
     const [tasks, bugs] = await Promise.all(['Tasks', 'Bugs'].map(async (title) => (await employee.action<Made>('createDatabase', { parent: own, title })).id))
+    return { tasks, bugs }
+  })
+
+  it('adds a new or an existing database as a source, lists their views for the tabs, and takes one away again', async () => {
+    const { tasks, bugs } = pair
     const made = await employee.action<Sources>('addDataSource', { database: tasks!, title: 'Ideas' })
     expect(made.main).toMatchObject({ id: tasks, title: 'Tasks', views: [{ name: 'Table', type: 'table' }] })
     expect(made.sources.map((s) => [s.title, s.views.map((v) => v.name)])).toEqual([['Ideas', ['Table']]])

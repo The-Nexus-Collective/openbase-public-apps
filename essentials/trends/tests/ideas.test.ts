@@ -1,5 +1,5 @@
 import { fakeHolder, TEST_PEOPLE } from '@openbase/app-sdk/testing'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { admin, adminAgent, approve, employee, failure, postsOf, runsOf, script, settle, sources, topic, yt } from './helpers'
 
 type IdeaRow = {
@@ -93,9 +93,18 @@ describe('analysis and ideas', () => {
 })
 
 describe('review and handover', () => {
+  let pool: IdeaRow[] = []
+  let poolRun = ''
+  const take = (n: number) => pool.splice(0, n)
+  beforeAll(async () => {
+    const made = await ideasRun({ ideas: Array.from({ length: 8 }, (_, i) => ({ ...OWN, title: `${OWN.title} ${i + 1}` })), topic: { ideasPerRun: 8 } })
+    expect(made.ideas).toHaveLength(8)
+    pool = made.ideas
+    poolRun = made.run
+  })
+
   it('[S15] keeps an approved idea approved and offers caption and script for copying when no app keeps social posts', async () => {
-    const { ideas } = await ideasRun({ ideas: [OWN] })
-    const idea = ideas[0]!
+    const [idea] = take(1) as [IdeaRow]
     await approve(admin(), idea.id)
     const res = (await admin().action('handOverIdea', { idea: idea.id })) as { status: string; copy: { caption: string; script: string } }
     expect(res.status).toBe('none')
@@ -109,8 +118,7 @@ describe('review and handover', () => {
   it('[S16] hands an approved revision to OpenPost once, however often it is handed over', async () => {
     const draft = '6a7d0000-0000-4000-8000-00000000b001'
     const holder = await fakeHolder('social-post@1', { records: [{ id: draft, text: 'draft', author: TEST_PEOPLE.admin.id }], answers: { draft: { result: { id: draft } } } }, admin())
-    const { ideas } = await ideasRun({ ideas: [OWN] })
-    const idea = ideas[0]!
+    const [idea] = take(1) as [IdeaRow]
     expect(await failure(admin().action('handOverIdea', { idea: idea.id }))).toMatchObject({ status: 400 })
     await approve(admin(), idea.id)
     const first = (await admin().action('handOverIdea', { idea: idea.id })) as { status: string; ref: string }
@@ -126,8 +134,7 @@ describe('review and handover', () => {
 
   it('[S17] sends an approved idea back to new when it is edited, and hands over only the approved revision', async () => {
     const holder = await fakeHolder('social-post@1', { records: [{ id: '6a7d0000-0000-4000-8000-00000000b002', text: 'draft', author: TEST_PEOPLE.admin.id }], answers: { draft: { result: { id: '6a7d0000-0000-4000-8000-00000000b002' } } } }, admin())
-    const { ideas } = await ideasRun({ ideas: [OWN] })
-    const idea = ideas[0]!
+    const [idea] = take(1) as [IdeaRow]
     await approve(admin(), idea.id)
     const edited = (await admin().action('editIdea', { idea: idea.id, caption: 'Plan once, eat well all week.' })) as { state: string; revision: number }
     expect(edited).toEqual({ idea: idea.id, state: 'new', revision: 2 })
@@ -141,8 +148,7 @@ describe('review and handover', () => {
   })
 
   it('[S18] lets only reviewers approve, edit, dismiss and hand over ideas', async () => {
-    const { ideas, run } = await ideasRun({ ideas: [OWN, COPIED] })
-    const [one, two] = ideas
+    const [one, two] = take(2)
     for (const [name, input] of [
       ['approveIdea', { idea: one!.id, revision: 1 }],
       ['editIdea', { idea: one!.id, title: 'Mine now' }],
@@ -153,14 +159,13 @@ describe('review and handover', () => {
     }
     const dismissed = (await admin().action('dismissIdea', { idea: two!.id, note: 'Too close to the source' })) as { state: string }
     expect(dismissed.state).toBe('dismissed')
-    const seen = (await employee().collection('ideas').list({ where: { run }, limit: 5 })) as unknown as IdeaRow[]
-    expect(seen.map((i) => i.state).sort()).toEqual(['dismissed', 'new'])
+    const seen = (await employee().collection('ideas').list({ where: { run: poolRun }, limit: 10 })) as unknown as IdeaRow[]
+    expect(seen.filter((i) => i.id === one!.id || i.id === two!.id).map((i) => i.state).sort()).toEqual(['dismissed', 'new'])
   })
 
   it('[S24] lets only the person approve and hand over: an agent acting for them may read, edit and dismiss', async () => {
     await fakeHolder('social-post@1', { records: [{ id: '6a7d0000-0000-4000-8000-00000000b003', text: 'draft', author: TEST_PEOPLE.admin.id }], answers: { draft: { result: { id: '6a7d0000-0000-4000-8000-00000000b003' } } } }, admin())
-    const { ideas } = await ideasRun({ ideas: [OWN, COPIED] })
-    const [one, two] = ideas
+    const [one, two] = take(2)
     const agent = adminAgent()
     expect(await failure(approve(agent, one!.id))).toMatchObject({ status: 403, code: 'people_only' })
     expect(((await admin().collection('ideas').get(one!.id)) as unknown as IdeaRow).state).toBe('new')
@@ -174,8 +179,7 @@ describe('review and handover', () => {
   })
 
   it('[S25] approves only the revision the reviewer looked at', async () => {
-    const { ideas } = await ideasRun({ ideas: [OWN] })
-    const idea = ideas[0]!
+    const [idea] = take(1) as [IdeaRow]
     await admin().action('editIdea', { idea: idea.id, caption: 'Changed while someone else looked at revision 1' })
     expect(await failure(admin().action('approveIdea', { idea: idea.id, revision: 1 }))).toMatchObject({ status: 409, code: 'idea_changed' })
     const after = (await admin().collection('ideas').get(idea.id)) as unknown as IdeaRow

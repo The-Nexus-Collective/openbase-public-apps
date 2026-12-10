@@ -56,12 +56,17 @@ describe('view tabs', () => {
 })
 
 describe('board lanes and covers', () => {
-  it('[S902] gives a board grouped twice a lane per value of its sub-group, and a card moved to another lane and column changes both values', async () => {
+  const lanes = prepared(async () => {
     const [board, a, b] = await Promise.all([
       employee.action<View>('createView', { database: ids.db, name: 'Board', type: 'board', groupBy: ids.stage, subGroupBy: ids.team }),
       employee.action<Made>('addRow', { database: ids.db, title: 'Login', values: { [ids.stage]: ids.todo, [ids.team]: ids.web } }),
       employee.action<Made>('addRow', { database: ids.db, title: 'Push', values: { [ids.stage]: ids.todo } }),
     ])
+    return { board, a, b }
+  })
+
+  it('[S902] gives a board grouped twice a lane per value of its sub-group, and a card moved to another lane and column changes both values', async () => {
+    const { board, a, b } = lanes
     const before = await employee.action<Queried>('queryView', { database: ids.db, view: board.id })
     const lane = (id: string) => before.lanes?.find((l) => l.id === id)?.rows
     expect(lane(ids.web)).toEqual([a.id])

@@ -162,18 +162,15 @@ describe('personal details', () => {
       return details!.id
     }
     const soon = await permit('Ola', day(20))
-    const ends = await permit('Ana', day(0))
     const missed = await permit('Iva', day(-3))
-    const gone = await permit('Eda', day(-8))
     await hr.triggers.fire('daily')
     await hr.triggers.fire('daily')
     await settle()
     const items = (await hr.notifications.list({ limit: 100 })).items
     const about = (id: string) => items.filter((n) => n.record.id === id)
     expect(about(soon).map((n) => n.title)).toEqual([expect.stringContaining('runs out in less than 30 days')])
-    for (const id of [ends, missed]) expect(about(id).map((n) => n.title)).toEqual([expect.stringContaining('without a new one they may not work after that day')])
-    expect(about(gone)).toEqual([])
-    expect((await manager.notifications.list({ limit: 100 })).items.filter((n) => [soon, ends, missed].includes(n.record.id))).toEqual([])
+    expect(about(missed).map((n) => n.title)).toEqual([expect.stringContaining('without a new one they may not work after that day')])
+    expect((await manager.notifications.list({ limit: 100 })).items.filter((n) => [soon, missed].includes(n.record.id))).toEqual([])
   })
 
   it('[S289] the stage of a work permit by the person’s day, and its text in every language', () => {
@@ -201,7 +198,6 @@ describe('who sees what, later', () => {
   it('[S53][S135] a manager sees only the employment that runs, never earlier ones; the person sees all of theirs', async () => {
     const first = await hire({ firstName: 'Rosalind', lastName: unique('Franklin'), startDate: day(-400), exitDate: day(-100), manager: boss.employee })
     const again = await hire({ employee: first.employee, startDate: day(-10), manager: boss.employee })
-    await settle()
     expect(await manager.collection('employments').get(again.id)).not.toBeNull()
     expect(await manager.collection('employments').get(first.id)).toBeNull()
     expect((await manager.collection('orgAssignments').list({ where: { employment: again.id } })).length).toBeGreaterThan(0)

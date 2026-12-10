@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
 import type { Envelope } from '../shared/blocks/types'
 import { fromMarkdown } from '../shared/blocks/markdown'
-import { as, client, people, revisionsOf, settle } from './helpers'
+import { as, client, people, prepared, revisionsOf, settle } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string; slug: string }
@@ -51,8 +51,13 @@ async function serverRoom(): Promise<{ page: string; held: Edited }> {
 }
 
 describe('what a page says, as blocks', () => {
-  it('[S68] [S71] writes the blocks with every change, leaves the blocks a change did not touch as they were, and restores a revision with the very blocks the page held then', async () => {
-    const page = await create(ids.company, 'Server Room')
+  const rooms = prepared(async () => {
+    const [blank, restoring] = await Promise.all([create(ids.company, 'Server Room'), serverRoom()])
+    return { blank, restoring }
+  })
+
+  it('[S68] writes the blocks with every change and leaves the blocks a change did not touch as they were', async () => {
+    const page = rooms.blank
     expect((await employee.collection('pages').get(page))?.content ?? null).toBeNull()
 
     const once = await edit(page, NINETEEN)
@@ -72,8 +77,11 @@ describe('what a page says, as blocks', () => {
     expect(second.envelope.blocks[3]?.id).not.toBe(first.envelope.blocks[3]?.id)
     expect(versions.map((v) => v.id)).toEqual([second.file, first.file])
     expect(revisions.at(-1)).toMatchObject({ kind: 'manual_edit', contentBefore: first.file })
+  })
 
-    await edit(page, '## Access\n\nNo entry during the audit.')
+  it('[S71] restores a revision with the very blocks the page held then', async () => {
+    const { page, held: again } = rooms.restoring
+    const [second] = await Promise.all([download(again.content!.id), edit(page, '## Access\n\nNo entry during the audit.')])
     const [after] = await Promise.all([revisionsOf(page), employee.action('revertPage', { page, number: again.version })])
     expect(after.find((r) => r.number === again.version)?.contentBefore).toBe(second.file)
     const reverted = await employee.collection('pages').get(page)

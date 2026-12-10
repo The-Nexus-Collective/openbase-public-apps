@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { TEST_EMAILS } from '@openbase/app-sdk/testing'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Entered = { own: string | null; company: string | null }
 type Made = { id: string }
@@ -29,8 +29,13 @@ describe('a guest from outside the workspace', () => {
     return { own, shared, inside, other }
   }
 
+  const briefs = prepared(async () => {
+    const [invited, viewing] = await Promise.all([clientBrief(), clientBrief('view')])
+    return { invited, viewing }
+  })
+
   it('is invited by e-mail by someone with full access, reaches only that page and what is inside it, and loses it at once when taken off it, while a member who signs in with the address is added as a member', async () => {
-    const ids = await clientBrief()
+    const ids = briefs.invited
     const [before, invitedMember] = await Promise.all([
       guest.collection('pages').get(ids.shared),
       employee.action<Invited>('inviteToPage', { page: ids.other, email: TEST_EMAILS.colleague, level: 'edit' }),
@@ -63,7 +68,7 @@ describe('a guest from outside the workspace', () => {
   })
 
   it('takes the level it was given and a new level replaces the old one, cannot invite anyone, and people who can edit but not share cannot invite guests', async () => {
-    const ids = await clientBrief('view')
+    const ids = briefs.viewing
     const [listed] = await Promise.all([
       guest.action<Listed>('comments', { page: ids.shared }),
       expect(guest.action('addComment', { page: ids.shared, text: 'Looks good' })).rejects.toMatchObject({ status: 403 }),

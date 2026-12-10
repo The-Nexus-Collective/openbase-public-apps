@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string; title: string }
@@ -105,11 +105,16 @@ describe('how a page looks and is kept', () => {
     expect(after.page).toMatchObject({ showBacklinks: 'expanded', showDiscussions: 'popover', floatingToc: false, inlineComments: true })
   })
 
-  it('[S90] copies a page next to it with what it says, its pictures and its look', async () => {
+  const handbook = prepared(async () => {
     const [page, file] = await Promise.all([create(ids.company, 'Shift Handbook'), upload(employee, 'front.png')])
     const [cover] = await Promise.all([attach(employee, page, file), employee.action('setPageOptions', { id: page, fullWidth: true })])
     await employee.action('setPageLook', { id: page, icon: '📘', cover })
     await employee.action('editPage', { id: page, body: `Arrive ten minutes early.\n\n![Front](file:${file.id})` })
+    return { page, file }
+  })
+
+  it('[S90] copies a page next to it with what it says, its pictures and its look', async () => {
+    const { page, file } = handbook
 
     const alone = await employee.action<Made>('duplicatePage', { id: page, title: 'Shift Handbook (copy)' })
     const [copy, original] = await Promise.all([employee.action<Viewed>('pageView', { id: alone.id }), employee.action<Viewed>('pageView', { id: page })])
@@ -122,12 +127,15 @@ describe('how a page looks and is kept', () => {
     expect(copy.assets.map((a) => a.name).sort()).toEqual(original.assets.map((a) => a.name).sort())
   })
 
-  it('[S90] [S96] copies a page without the pages inside it unless asked, and with what they say in their order when asked, leaving the originals where they are', async () => {
+  const rota = prepared(async () => {
     const page = await create(ids.company, 'Gate Rota')
     const inside = await create(page, 'Rye')
-    await create(page, 'Wheat')
-    await create(page, 'Spelt')
-    await employee.action('editPage', { id: inside, body: 'Lock the gate.' })
+    await Promise.all([create(page, 'Wheat').then(() => create(page, 'Spelt')), employee.action('editPage', { id: inside, body: 'Lock the gate.' })])
+    return { page, inside }
+  })
+
+  it('[S90] [S96] copies a page without the pages inside it unless asked, and with what they say in their order when asked, leaving the originals where they are', async () => {
+    const { page, inside } = rota
     const alone = await employee.action<Made>('duplicatePage', { id: page, title: 'Gate Rota (copy)' })
     const deep = await employee.action<Made>('duplicatePage', { id: page, title: 'Gate Rota 2', children: true })
     const [none, children, view, original] = await Promise.all([
@@ -219,15 +227,15 @@ describe('favourites and recent pages', () => {
 describe('the order of pages in a place', () => {
   const titles = ['Prep', 'Service', 'Cleaning']
   const order = async (place: string) => (await employee.action<{ children: { title: string }[] }>('pageView', { id: place })).children.map((c) => c.title)
-  const kitchen = async () => {
+  const kitchen = prepared(async () => {
     const parent = await create(ids.company, 'Kitchen')
     const made: string[] = []
     for (const title of titles) made.push(await create(parent, title))
     return { parent, made }
-  }
+  })
 
   it('[S94] keeps new pages in the order they were made, puts a page before another one in the same place, before the one already after it and before one it was after', async () => {
-    const { parent, made } = await kitchen()
+    const { parent, made } = kitchen
     expect(await order(parent)).toEqual(titles)
     await employee.action('movePage', { id: made[2], parent, before: made[0] })
     expect(await order(parent)).toEqual(['Cleaning', 'Prep', 'Service'])
@@ -276,10 +284,15 @@ describe('copies and order, at the edges', () => {
     ])
   })
 
-  it('[S97] keeps the order of pages dragged one before the other between the same two pages', async () => {
+  const shelf = prepared(async () => {
     const place = await create(ids.company, 'Shelf')
     const first = await create(place, 'First')
     const [last, ...items] = await Promise.all([create(place, 'Last'), ...Array.from({ length: 3 }, (_, i) => create(place, `Item ${i}`))])
+    return { place, first, last, items }
+  })
+
+  it('[S97] keeps the order of pages dragged one before the other between the same two pages', async () => {
+    const { place, first, last, items } = shelf
     let before = last
     for (const made of items) {
       await employee.action('movePage', { id: made, parent: place, before })

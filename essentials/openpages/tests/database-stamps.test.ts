@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; type: string }
@@ -19,10 +19,14 @@ beforeAll(async () => {
 const addProperty = async (database: string, name: string, type: string) => (await employee.action<Property>('addProperty', { database, name, type })).id
 
 describe('properties that fill themselves in', () => {
-  it('show when a row was made and by whom, and when it was last changed, and cannot be written', async () => {
+  const errands = prepared(async () => {
     const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Errands' })).id
     const [note, created, by, edited] = await Promise.all([addProperty(db, 'Note', 'text'), addProperty(db, 'Made', 'created'), addProperty(db, 'Made by', 'createdBy'), addProperty(db, 'Changed', 'edited')])
-    const row = (await employee.action<Made>('addRow', { database: db, title: 'Post office' })).id
+    return { db, note, created, by, edited, row: (await employee.action<Made>('addRow', { database: db, title: 'Post office' })).id }
+  })
+
+  it('show when a row was made and by whom, and when it was last changed, and cannot be written', async () => {
+    const { db, note, created, by, edited, row } = errands
 
     const values = async () => (await employee.action<{ rows: Row[] }>('queryView', { database: db })).rows.find((r) => r.id === row)!.values
     const first = await values()
@@ -43,10 +47,14 @@ describe('properties that fill themselves in', () => {
 })
 
 describe('last edited by', () => {
-  it('names the maker until someone changes a value, then who changed it, and who last changed the title', async () => {
+  const shared = prepared(async () => {
     const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Shared errands' })).id
     const [note, by] = await Promise.all([addProperty(db, 'Note', 'text'), addProperty(db, 'Changed by', 'editedBy')])
-    const row = (await employee.action<Made>('addRow', { database: db, title: 'Bank' })).id
+    return { db, note, by, row: (await employee.action<Made>('addRow', { database: db, title: 'Bank' })).id }
+  })
+
+  it('names the maker until someone changes a value, then who changed it, and who last changed the title', async () => {
+    const { db, note, by, row } = shared
     const value = async () => (await employee.action<{ rows: Row[] }>('queryView', { database: db })).rows.find((r) => r.id === row)!.values[by]
     expect(await value()).toBe(people.employee.id)
     await colleague.action('setCell', { row, property: note, value: 'Open at nine' })

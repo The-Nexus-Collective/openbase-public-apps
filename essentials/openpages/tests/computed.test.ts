@@ -83,8 +83,10 @@ describe('formulas and rollups', () => {
     expect(of(renamed, 'Plums')[double.id]).toBe(10)
   })
 
+  const travel = prepared(costsAndTrips)
+
   it('[S147] rolls up linked rows the reader may read, nothing from a database they may not read, and leaves a deleted linked row out', async () => {
-    const { costs, trips, amount, hotel, train, link } = await costsAndTrips()
+    const { costs, trips, amount, hotel, train, link } = travel
     const [total, , listed, items] = await Promise.all([
       employee.action<Property>('addProperty', { database: trips.id, name: 'Total', type: 'rollup', rollup: { relation: link.id, property: amount.id, aggregate: 'sum' } }),
       employee.action('addRow', { database: trips.id, title: 'Berlin', values: { [link.id]: [hotel.id, train.id] } }),

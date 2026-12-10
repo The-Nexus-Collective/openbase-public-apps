@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Made = { id: string; title: string; parent: string | null; kind: string; status: string }
 type Space = { id: string; title: string; description: string; type: string; role: string | null; manage: boolean; readable: boolean }
@@ -93,15 +93,15 @@ describe('spaces as teamspaces', () => {
     }
   })
 
-  it('turns a page at the top of a space into a space with the pages inside it, and sends a page without text to the trash', async () => {
+  const garden = prepared(async () => {
     const [page, empty] = await Promise.all([client.action<Made>('createPage', { parent: company, title: 'Garden Project' }), client.action<Made>('createPage', { parent: company, title: 'Empty Shell' })])
-    const [inside] = await Promise.all([
-      client.action<Made>('createPage', { parent: page.id, title: 'Seed List' }),
-      client.action('editPage', { id: page.id, body: 'Beds by the wall.' }),
-      expect(employee.action('turnIntoSpace', { id: page.id })).rejects.toMatchObject({ status: 403 }),
-      client.action('turnIntoSpace', { id: empty.id }),
-    ])
+    const [inside] = await Promise.all([client.action<Made>('createPage', { parent: page.id, title: 'Seed List' }), client.action('editPage', { id: page.id, body: 'Beds by the wall.' })])
+    return { page, empty, inside }
+  })
 
+  it('turns a page at the top of a space into a space with the pages inside it, and sends a page without text to the trash', async () => {
+    const { page, empty, inside } = garden
+    await Promise.all([expect(employee.action('turnIntoSpace', { id: page.id })).rejects.toMatchObject({ status: 403 }), client.action('turnIntoSpace', { id: empty.id })])
     const space = await client.action<Made>('turnIntoSpace', { id: page.id })
     expect(space).toMatchObject({ kind: 'space', title: 'Garden Project' })
     const [moved, turned, card, emptied] = await Promise.all([colleague.collection('pages').get(inside.id), client.collection('pages').get(page.id), listed(colleague, space.id), client.collection('pages').get(empty.id)])

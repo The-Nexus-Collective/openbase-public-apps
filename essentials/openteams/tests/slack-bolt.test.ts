@@ -98,9 +98,14 @@ describe('a Bolt app in HTTP mode', () => {
     await admin().http.script([{ match: `POST https://${actions}/slack/events`, status: 200, body: '' }], { reset: true })
     await colleague().action('slackCommand', { channel: c.id, command, text: 'Wie weit?' })
     await admin().triggers.settle()
-    const [it] = (await admin().collection('slackInteractions').list({ where: { app: added.app.id }, limit: 1 })) as unknown as { responseUrl: string; triggerId: string }[]
-    const user = ((await admin().collection('slackUsers').list({ where: { person: COLLEAGUE } })) as unknown as { slackId: string }[])[0]!.slackId
-    const channelId = ((await admin().collection('channels').get(c.id)) as { slackId: string }).slackId
+    const [interactions, users, channel] = await Promise.all([
+      admin().collection('slackInteractions').list({ where: { app: added.app.id }, limit: 1 }),
+      admin().collection('slackUsers').list({ where: { person: COLLEAGUE } }),
+      admin().collection('channels').get(c.id),
+    ])
+    const [it] = interactions as unknown as { responseUrl: string; triggerId: string }[]
+    const user = (users as unknown as { slackId: string }[])[0]!.slackId
+    const channelId = (channel as { slackId: string }).slackId
     const form = { command, text: 'Wie weit?', user_id: user, channel_id: channelId, team_id: 'T0', api_app_id: added.app.appId, response_url: served(it!.responseUrl), trigger_id: it!.triggerId, token: 'deprecated' }
     await receiver.deliver(new URLSearchParams(form).toString(), form)
 

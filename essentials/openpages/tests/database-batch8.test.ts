@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, people, settle } from './helpers'
+import { as, people, prepared, settle } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; name: string; type: string; settings?: Record<string, unknown> }
@@ -38,6 +38,10 @@ async function linked() {
 
 let filing: ReturnType<typeof filed> | undefined
 const sharedFiles = () => (filing ??= filed('Visits', ['a.png', 'b.png', 'c.png']))
+
+beforeAll(async () => {
+  await Promise.all([sharedLink(), sharedFiles()])
+})
 
 async function filed(title: string, files: string[]) {
   const [db, ...uploaded] = await Promise.all([database(title), ...files.map(upload)])
@@ -104,10 +108,14 @@ describe('files in their own order', () => {
 })
 
 describe('changing the type of people and relations', () => {
-  it('turns a person property into the names it held', async () => {
+  const owners = prepared(async () => {
     const db = await database('Owners')
     const owner = await employee.action<Property>('addProperty', { database: db, name: 'Owner', type: 'person' })
-    const row = await addRow(db, 'Budget', { [owner.id]: [people.colleague.id] })
+    return { db, owner, row: await addRow(db, 'Budget', { [owner.id]: [people.colleague.id] }) }
+  })
+
+  it('turns a person property into the names it held', async () => {
+    const { db, owner, row } = owners
     expect(await employee.action<Property>('changeProperty', { database: db, property: owner.id, type: 'text' })).toMatchObject({ type: 'text' })
     expect((await rowValues(row)).values[owner.id]).toBe(people.colleague.name)
   })
@@ -174,6 +182,9 @@ describe('forms with a look, anonymous answers and access to the answer', () => 
 describe('buttons with formulas and mentions', () => {
   let pricing: ReturnType<typeof priced> | undefined
   const sharedPriced = () => (pricing ??= priced())
+  beforeAll(async () => {
+    await sharedPriced()
+  })
 
   async function priced() {
     const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Orders', setup: { properties: [{ name: 'Price', type: 'number' }, { name: 'Note', type: 'text' }], views: [] } })).id

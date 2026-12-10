@@ -34,12 +34,8 @@ describe('moving blocks to another page', () => {
     return { from: from.id, to: to.id, list: blocks.find((b) => textOf(b) === 'Blue for staff')! }
   }
 
-  const pages = prepared(twoPages)
-
-  it('adds the blocks with what is inside them to the end of the other page, their comment threads follow, and a block gets a new id when the page it goes to already has that id', async () => {
-    const { from, to, list } = pages
-    expect(list.children).toHaveLength(1)
-
+  const commented = prepared(async () => {
+    const { from, to, list } = await twoPages()
     const [[root, reply], other] = await Promise.all([
       (async () => {
         const root = (await employee.action<{ id: string }>('addComment', { page: from, text: 'Who hands these out?', block: list.id })).id
@@ -47,6 +43,12 @@ describe('moving blocks to another page', () => {
       })(),
       employee.action<{ id: string }>('addComment', { page: from, text: 'About the whole page' }).then((c) => c.id),
     ])
+    return { from, to, list, root, reply, other }
+  })
+
+  it('adds the blocks with what is inside them to the end of the other page, their comment threads follow, and a block gets a new id when the page it goes to already has that id', async () => {
+    const { from, to, list, root, reply, other } = commented
+    expect(list.children).toHaveLength(1)
 
     const moved = await employee.action<Moved>('moveBlocks', { from, to, blocks: [list] })
     expect(moved).toEqual({ page: to, blocks: 1, comments: 2, renamed: {} })
@@ -73,7 +75,7 @@ describe('moving blocks to another page', () => {
   })
 
   it('refuses the same page, blocks holding a page, a locked page, and a page the person may only read', async () => {
-    const { from, to, list } = pages
+    const { from, to, list } = commented
     const locked = await page('Gate log', 'Opened at six')
     const inner = { id: 'holds-page', type: 'subpage', props: { page: to, title: 'Gate rules' }, content: [], children: [] }
     await Promise.all([

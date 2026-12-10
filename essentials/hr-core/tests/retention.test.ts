@@ -86,7 +86,6 @@ describe('retention and deletion', () => {
     expect(employeeSteps('reduced', 'joining')).toEqual(['rehire'])
     expect(employeeSteps('erased', 'joining')).toEqual([])
     const mid = await hire({ firstName: 'Rita', lastName: unique('Reduziert'), startDate: day(-2600), exitDate: day(-1900) })
-    await settle()
     const reduced = await hr.action<Rec>('reducePerson', { employee: mid.employee })
     expect(reduced).toMatchObject({ state: 'reduced', reducedOn: expect.any(String) })
     expect((await hr.collection('employees').history(mid.employee)).map((h) => h.changes.transition)).toContain('reduce')
@@ -100,7 +99,6 @@ describe('retention and deletion', () => {
     expect((await hr.action<{ people: { id: string }[] }>('listPeople', {})).people.map((p) => p.id)).not.toContain(mid.employee)
 
     const old = await hire({ firstName: 'Eli', lastName: unique('Erased'), startDate: day(-5000), exitDate: day(-4500) })
-    await settle()
     await hr.action('deletePerson', { employee: old.employee })
     // Kept with the name only until the next daily run, so apps may still read whom erased names (the platform passes no event for a record they cannot read).
     const left = await hr.collection('employees').get(old.employee)
@@ -167,7 +165,6 @@ describe('retention and deletion', () => {
     await hr.action('savePersonalDetails', { employee: mid.employee, privatePhone: '+49 30 777' })
     await hr.action('endEmployment', { employment: mid.id, exitDate: day(-1900), exitType: 'resignation' })
     const old = await hire({ firstName: 'Otto', lastName: unique('Fristende'), startDate: day(-5000), exitDate: day(-4500) })
-    await settle()
     const fire = async () => {
       await hr.triggers.fire('daily')
       await settle()
@@ -247,7 +244,6 @@ describe('retention and deletion', () => {
 
   it('[S268] someone who is not HR with the deletion right cannot reduce or delete a person, and nothing changes', async () => {
     const old = await hire({ firstName: 'Nora', lastName: unique('Nicht'), startDate: day(-5000), exitDate: day(-4500) })
-    await settle()
     for (const name of ['reducePerson', 'deletePerson']) {
       const refused = await as('employee').action(name, { employee: old.employee }).then(() => null, (err: { status?: number }) => err.status)
       expect([403, 404]).toContain(refused)

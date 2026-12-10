@@ -68,10 +68,15 @@ describe('two-way relations', () => {
     await expect(employee.action('setCell', { row: task, property: project.id, value: [apollo] })).rejects.toMatchObject({ status: 403 })
   })
 
-  it('shows a duplicated row on the other side too', async () => {
-    const { tasks, project, projects, back } = both
+  const voyager = prepared(async () => {
+    const { tasks, project, projects } = both
     const mercury = await addRow(projects, 'Voyager')
-    const task = await addRow(tasks, 'Draft', { [project.id]: [mercury] })
+    return { mercury, task: await addRow(tasks, 'Draft', { [project.id]: [mercury] }) }
+  })
+
+  it('shows a duplicated row on the other side too', async () => {
+    const { back } = both
+    const { mercury, task } = voyager
     const { ids: [copy] } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [task] })
     expect(((await valuesOf(mercury))[back.id] as string[]).sort()).toEqual([task, copy].sort())
   })

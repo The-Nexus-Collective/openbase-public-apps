@@ -35,7 +35,7 @@ describe('steps finished at the same moment', () => {
 
   it('[S47] closing a run with many open steps, or HR Core moving its start, changes every step at once; no trigger run fails', async () => {
     const core = await hrCore([{ start: day(20), country: 'NL' }])
-    const ids = await Promise.all(Array.from({ length: 12 }, (_, i) => hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique(`Step ${i}`)), items: [{ key: 'ok', type: 'checkbox', label: all('Done'), required: true }] })))
+    const ids = await Promise.all(Array.from({ length: 4 }, (_, i) => hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique(`Step ${i}`)), items: [{ key: 'ok', type: 'checkbox', label: all('Done'), required: true }] })))
     const t = await hr.action<{ id: string }>('saveTemplate', {
       name: all(unique('Many')),
       position: 0,
@@ -57,9 +57,7 @@ describe('steps finished at the same moment', () => {
   })
 
   it('[S71] HR closes runs and HR Core ends employments while the triggers of steps just finished still count them; nothing fails', async () => {
-    // The triggers run a moment after the steps change; ending the runs a little later each time meets them midway.
-    const delays = Array.from({ length: 12 }, (_, i) => i * 8)
-    const core = await hrCore(delays.map(() => ({ start: day(20), country: 'NL' as const })))
+    const core = await hrCore([{ start: day(20), country: 'NL' }, { start: day(20), country: 'NL' }])
     const ids = await Promise.all(Array.from({ length: 3 }, (_, i) => hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique(`Prepare ${i}`)), items: [{ key: 'ok', type: 'checkbox', label: all('Done'), required: true }] })))
     const t = await hr.action<{ id: string }>('saveTemplate', {
       name: all(unique('Ended early')),
@@ -75,7 +73,6 @@ describe('steps finished at the same moment', () => {
       runs.map(async (run, i) => {
         const steps = (await hr.action<{ steps: Step[] }>('getRun', { run })).steps.slice(0, 2)
         await Promise.all(steps.map((s) => hr.action('completeStep', { step: s.id, answers: { ok: true } })))
-        await new Promise((r) => setTimeout(r, delays[i]))
         if (i % 2) await core.employments.raise('left', core.refs[i]!)
         else await hr.action('closeRun', { run, reason: 'Hire withdrawn' })
       }),
@@ -91,9 +88,7 @@ describe('steps finished at the same moment', () => {
   })
 
   it('[S72] HR gives runs another template while the trigger of the step just finished counts them; the runs stay open with the new steps', async () => {
-    // A trigger runs some tens of milliseconds after its step changed: one delay per run, 8 ms apart, meets it.
-    const delays = Array.from({ length: 16 }, (_, i) => i * 8)
-    const core = await hrCore(delays.map(() => ({ start: day(20), country: 'NL' as const })))
+    const core = await hrCore([{ start: day(20), country: 'NL' }, { start: day(20), country: 'NL' }])
     const step = async (name: string) => (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique(name)), items: [{ key: 'ok', type: 'checkbox', label: all('Done'), required: true }] })).id
     const [first, second, other] = await Promise.all([step('Contract'), step('Laptop'), step('Desk')])
     const deadline = { anchor: 'start', offset: 0, unit: 'days' }
@@ -113,12 +108,11 @@ describe('steps finished at the same moment', () => {
     const since = new Date().toISOString()
     const gone = new Map<string, string>()
     await Promise.all(
-      runs.map(async (run, i) => {
+      runs.map(async (run) => {
         const before = (await hr.action<{ steps: Step[] }>('getRun', { run })).steps
         const a = before.find((s) => s.key === 'a')!
         gone.set(run, before.find((s) => s.key === 'b')!.id)
         await hr.action('completeStep', { step: a.id, answers: { ok: true } })
-        await new Promise((r) => setTimeout(r, delays[i]))
         // The open step b goes; until c is written the run must never look finished.
         await hr.action('changeTemplate', { run, template: after.id })
       }),

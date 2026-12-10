@@ -123,16 +123,26 @@ describe('database views', () => {
     expect(cleared).toMatchObject({ endBy: null })
   })
 
-  it('[S119] keeps the dates of a timeline sound as the date property it ends by, then the one it starts by, then its last date property is deleted', async () => {
-    const { db, prop } = timelines
-    const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes })
-    const after = async (deleted: string) => {
-      await employee.action('deleteProperty', { database: db, property: prop[deleted] })
-      return (await employee.action<Queried>('queryView', { database: db, view: timeline.id })).view
+  const shrinking = prepared(async () => {
+    const timelineOf = async (names: string[]) => {
+      const { db, prop } = await plan(names)
+      const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', ...(prop.Finishes ? { endBy: prop.Finishes } : {}) })
+      const after = async (deleted: string) => {
+        await employee.action('deleteProperty', { database: db, property: prop[deleted] })
+        return (await employee.action<Queried>('queryView', { database: db, view: timeline.id })).view
+      }
+      return { prop, after }
     }
-    expect(await after('Finishes')).toMatchObject({ dateBy: prop.Starts, endBy: null })
-    expect(await after('Starts')).toMatchObject({ dateBy: prop.Review, endBy: null })
-    expect(await after('Review')).toMatchObject({ dateBy: null, endBy: null })
+    const [ends, starts, last] = await Promise.all([timelineOf(['Starts', 'Finishes', 'Review']), timelineOf(['Starts', 'Review']), timelineOf(['Review'])])
+    return { ends, starts, last }
+  })
+
+  it('[S119] keeps the dates of a timeline sound as the date property it ends by, then the one it starts by, then its last date property is deleted', async () => {
+    const { ends, starts, last } = shrinking
+    const [noEnd, byReview, none] = await Promise.all([ends.after('Finishes'), starts.after('Starts'), last.after('Review')])
+    expect(noEnd).toMatchObject({ dateBy: ends.prop.Starts, endBy: null })
+    expect(byReview).toMatchObject({ dateBy: starts.prop.Review, endBy: null })
+    expect(none).toMatchObject({ dateBy: null, endBy: null })
   })
 
   async function galleryWithCover() {
@@ -171,10 +181,15 @@ describe('database views', () => {
     return { db: main.db, row: main.row, acme: customers.row, lead: leads.row, leads: leads.db, customer }
   }
 
-  it('[S121] names linked rows only when the reader may read them, and stops naming a linked row once it is deleted', async () => {
+  const linked = prepared(async () => {
     const { db, row, acme, lead, leads, customer } = await linkedRows()
     const leadOf = await employee.action<Property>('addProperty', { database: db, name: 'Lead', type: 'relation', relation: leads })
     await employee.action('setCells', { row, values: { [customer.id]: [acme], [leadOf.id]: [lead] } })
+    return { db, acme, lead }
+  })
+
+  it('[S121] names linked rows only when the reader may read them, and stops naming a linked row once it is deleted', async () => {
+    const { db, acme, lead } = linked
     const [mine, theirs] = await Promise.all([employee.action<Queried>('queryView', { database: db }), colleague.action<Queried>('queryView', { database: db })])
     expect(mine.linked).toMatchObject({ [acme]: { title: 'Acme' }, [lead]: { title: 'Quiet lead' } })
     expect(theirs.linked[acme]?.title).toBe('Acme')
@@ -183,7 +198,7 @@ describe('database views', () => {
     expect((await colleague.action<Queried>('queryView', { database: db })).linked[acme]).toBeUndefined()
   })
 
-  it('[S122] shows the databases inside a page as its editor shows them inline, only those the reader may read', async () => {
+  const previews = prepared(async () => {
     const ids = await places()
     const checklist = async () => {
       const page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Launch Notes' })).id
@@ -200,6 +215,11 @@ describe('database views', () => {
     ])
     await employee.action('addRow', { database: inline, title: 'Write notes', values: { [owner]: [people.colleague.id], [done]: true } })
     await employee.action('addRow', { database: inline, title: 'Send notes' })
+    return { page, inline, mine }
+  })
+
+  it('[S122] shows the databases inside a page as its editor shows them inline, only those the reader may read', async () => {
+    const { page, inline, mine } = previews
     const [read, , ours] = await Promise.all([
       colleague.action<{ databases: Preview[] }>('databasePreviews', { page }),
       expect(member.action('databasePreviews', { page: mine })).rejects.toMatchObject({ status: 404 }),

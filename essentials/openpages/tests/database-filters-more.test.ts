@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, settle } from './helpers'
+import { as, client, prepared, settle } from './helpers'
 import { runDays } from '../server/automations'
 
 type Made = { id: string }
@@ -77,10 +77,15 @@ describe('more filters and templates', () => {
     })
   })
 
-  it('makes a page from a template on its schedule', async () => {
+  const standups = prepared(async () => {
     const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Standups', setup: { properties: [], views: [], template: { title: 'Standup notes' } } })).id
     const [tpl] = await employee.collection('pages').list({ where: { parent: db, template: true }, limit: 1 })
     const saved = await employee.action<Automation>('saveAutomation', { database: db, name: 'Repeat', trigger: { kind: 'monthly', at: '09:00', day: 1 }, steps: [{ kind: 'addRow', title: '', template: tpl!.id, values: [] }], zone: 'UTC' })
+    return { db, saved }
+  })
+
+  it('makes a page from a template on its schedule', async () => {
+    const { db, saved } = standups
     await client.triggers.fire('automationDue', `due:${saved.id}:${saved.next}`)
     await settle()
     expect(await titles(db, {})).toEqual(['Standup notes'])

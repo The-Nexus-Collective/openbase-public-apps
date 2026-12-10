@@ -107,7 +107,7 @@ describe('a status property', () => {
     expect(board.groupBy).toBe(status.id)
   })
 
-  it('reads as its label in formulas and sorts in group order', async () => {
+  const reading = prepared(async () => {
     const made = await employee.action<Made & { view: string }>('createDatabase', { parent: await own(), title: 'Reading' })
     const db = made.id
     const status = await employee.action<Property>('addProperty', { database: db, name: 'Status', type: 'status' })
@@ -118,7 +118,11 @@ describe('a status property', () => {
       employee.action<Made>('addRow', { database: db, title: 'Emma', values: { [status.id]: todo!.id } }),
       employee.action<Made>('addRow', { database: db, title: 'Ulysses', values: { [status.id]: doing!.id } }),
     ])
-    const view = made.view
+    return { db, view: made.view, status, shout, book }
+  })
+
+  it('reads as its label in formulas and sorts in group order', async () => {
+    const { db, view, status, shout, book } = reading
     await Promise.all([
       expect(employee.action('setCell', { row: book, property: status.id, value: 'nope' })).rejects.toMatchObject({ status: 422 }),
       employee.action('updateView', { view, sorts: [{ property: status.id, direction: 'asc' }] }),
@@ -137,23 +141,33 @@ describe('a status property', () => {
     return { db, status, doing, value }
   }
 
+  const tickets = prepared(async () => {
+    const [toSelect, toText] = await Promise.all([ticket(), ticket()])
+    return { toSelect, toText }
+  })
+
   it('changes into a select and back into a status, then into text and back into a status, keeping each row on its option', async () => {
-    const { db, status, doing, value } = await ticket()
-    const select = await employee.action<Property>('changeProperty', { database: db, property: status.id, type: 'select' })
-    expect(select.type).toBe('select')
-    expect(select.options!.every((o) => o.group === undefined)).toBe(true)
-    expect(await value()).toBe(doing.id)
+    const throughSelect = async () => {
+      const { db, status, doing, value } = tickets.toSelect
+      const select = await employee.action<Property>('changeProperty', { database: db, property: status.id, type: 'select' })
+      expect(select.type).toBe('select')
+      expect(select.options!.every((o) => o.group === undefined)).toBe(true)
+      expect(await value()).toBe(doing.id)
 
-    const back = await employee.action<Property>('changeProperty', { database: db, property: status.id, type: 'status' })
-    expect(back.options!.map((o) => o.group)).toEqual(['todo', 'todo', 'todo'])
-    expect(await value()).toBe(doing.id)
+      const back = await employee.action<Property>('changeProperty', { database: db, property: status.id, type: 'status' })
+      expect(back.options!.map((o) => o.group)).toEqual(['todo', 'todo', 'todo'])
+      expect(await value()).toBe(doing.id)
+    }
+    const throughText = async () => {
+      const { db, status, value } = tickets.toText
+      const text = await employee.action<Property>('changeProperty', { database: db, property: status.id, type: 'text' })
+      expect(text.slot).toMatch(/^text\d+$/)
+      expect(await value()).toBe('In progress')
 
-    const text = await employee.action<Property>('changeProperty', { database: db, property: status.id, type: 'text' })
-    expect(text.slot).toMatch(/^text\d+$/)
-    expect(await value()).toBe('In progress')
-
-    const again = await employee.action<Property>('changeProperty', { database: db, property: status.id, type: 'status' })
-    expect(again.options!.map((o) => [o.label, o.group])).toEqual([['In progress', 'todo']])
-    expect(await value()).toBe(again.options![0]!.id)
+      const again = await employee.action<Property>('changeProperty', { database: db, property: status.id, type: 'status' })
+      expect(again.options!.map((o) => [o.label, o.group])).toEqual([['In progress', 'todo']])
+      expect(await value()).toBe(again.options![0]!.id)
+    }
+    await Promise.all([throughSelect(), throughText()])
   })
 })

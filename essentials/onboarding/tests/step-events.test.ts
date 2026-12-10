@@ -43,17 +43,6 @@ describe('steps for other apps (onboarding-step@1, O21)', () => {
     expect(await as('manager').collection('stepEvents').list({ limit: 5 })).toEqual([])
   })
 
-  it('[S67] no app reads the steps until HR names it; then it reads them as itself, and loses them when HR takes it back', async () => {
-    const { held } = await stepsRun()
-    expect((await held('later'))?.readers ?? []).toEqual([])
-    await expect(as('manager').action('allowStepReader', { app: TEST_APPS.caller.id, allowed: true })).rejects.toMatchObject({ status: 403 })
-    await hr.action('allowStepReader', { app: TEST_APPS.caller.id, allowed: true })
-    expect((await hr.action<{ items: { id: string; allowed: boolean }[] }>('stepReaderApps', {})).items.find((a) => a.id === TEST_APPS.caller.id)).toMatchObject({ allowed: true })
-    expect((await held('later'))?.readers).toEqual([TEST_APPS.caller.id])
-    await hr.action('allowStepReader', { app: TEST_APPS.caller.id, allowed: false })
-    expect((await held('later'))?.readers ?? []).toEqual([])
-  })
-
   it('[S68] nobody but the app moves a held step, so other apps hear only what happened to the step; held steps go with the person (O20)', async () => {
     const { core, held } = await stepsRun()
     const later = (await hr.collection('stepEvents').list({ where: { source: (await held('later'))!.source }, limit: 1 }))[0]!
@@ -67,15 +56,20 @@ describe('steps for other apps (onboarding-step@1, O21)', () => {
     expect(await held('later')).toBeUndefined()
   })
 
-  it('[S85] HR naming an app reaches every held step; the night keeps it and marks late steps overdue; taking it back reaches every one', async () => {
+  it('[S67][S85] no app reads the steps until HR names it; naming one reaches every held step as itself; the night keeps it and marks late steps overdue; taking it back reaches every one', async () => {
     const { held } = await stepsRun()
+    expect((await held('later'))?.readers ?? []).toEqual([])
+    await expect(as('manager').action('allowStepReader', { app: TEST_APPS.caller.id, allowed: true })).rejects.toMatchObject({ status: 403 })
     await hr.action('allowStepReader', { app: TEST_APPS.caller.id, allowed: true })
+    expect((await hr.action<{ items: { id: string; allowed: boolean }[] }>('stepReaderApps', {})).items.find((a) => a.id === TEST_APPS.caller.id)).toMatchObject({ allowed: true })
+    expect((await held('later'))?.readers).toEqual([TEST_APPS.caller.id])
     await hr.triggers.fire('daily')
     await settle()
     expect(await held('late')).toMatchObject({ state: 'overdue', readers: [TEST_APPS.caller.id] })
     expect(await held('later')).toMatchObject({ state: 'assigned', readers: [TEST_APPS.caller.id] })
     await hr.action('allowStepReader', { app: TEST_APPS.caller.id, allowed: false })
     expect((await held('late'))?.readers ?? []).toEqual([])
+    expect((await held('later'))?.readers ?? []).toEqual([])
   })
 
   it('writes held steps a hundred at a time, in order, none left out', () => {

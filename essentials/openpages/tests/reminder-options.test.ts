@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { dueAt } from '../server/reminders'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Entered = { own: string }
 type Listed = { reminders: { mention: string; remind: string; at: string; due: boolean; by: string | null }[] }
@@ -53,9 +53,14 @@ describe('reminder options', () => {
     expect(new Date(dueAt({ date: '2030-05-06', remind: 'h1', zone: 'UTC' })!).toISOString()).toBe('2030-05-06T08:00:00.000Z')
   })
 
-  it('[S273] keeps a reminder that went off as due, and drops it once the date is taken out', async () => {
+  const goneOff = prepared(async () => {
     const page = await copyOf(fixtures.dentist)
     await wentOff(page)
+    return { page }
+  })
+
+  it('[S273] keeps a reminder that went off as due, and drops it once the date is taken out', async () => {
+    const { page } = goneOff
     expect((await employee.action<Listed>('reminders', { page })).reminders).toEqual([expect.objectContaining({ mention: 'd1', remind: 'm30', due: true })])
     await employee.action('editPage', { id: page, body: 'Call no date' })
     await settle()
@@ -64,9 +69,14 @@ describe('reminder options', () => {
     expect((await employee.action<Listed>('reminders', { page })).reminders).toEqual([])
   })
 
-  it('[S274] reminds the people mentioned in the block of the date too, and stops reminding the people taken out of it', async () => {
+  const mentioned = prepared(async () => {
     const [page, file] = await Promise.all([copyOf(fixtures.supplier), upload(envelope(dated('d2', day(6), '15:00')))])
     await withColleague(page)
+    return { page, file }
+  })
+
+  it('[S274] reminds the people mentioned in the block of the date too, and stops reminding the people taken out of it', async () => {
+    const { page, file } = mentioned
     const [before] = await Promise.all([colleague.action<Listed>('reminders', { page }), employee.collection('pages').update(page, { content: file })])
     expect(before.reminders).toEqual([expect.objectContaining({ mention: 'd2', remind: 'h1', by: people.employee.id, at: `${day(6)}T14:00:00.000Z` })])
     await settle()

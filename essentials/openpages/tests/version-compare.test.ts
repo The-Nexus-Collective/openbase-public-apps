@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { Block } from '../shared/blocks/types'
 import type { PageVersion, VersionDiff } from '../server/versions'
 import { blocksAmong } from '../server/versions'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Entered = { own: string }
 
@@ -23,9 +23,14 @@ describe('comparing versions', () => {
     expect(blocksAmong(blocks, new Set())).toEqual([])
   })
 
-  it('[S270] compares a version with any older one and gives its text and changed blocks to copy', async () => {
+  const packing = prepared(async () => {
     const page = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Packing' })).id
     for (const body of ['Bring a tent.', 'Bring a tent and a stove.', 'Bring a stove.']) await employee.action('editPage', { id: page, body })
+    return { page }
+  })
+
+  it('[S270] compares a version with any older one and gives its text and changed blocks to copy', async () => {
+    const { page } = packing
     const { versions } = await employee.action<{ versions: PageVersion[] }>('versionHistory', { page })
     const oldest = versions.at(-1)!.id
     const [diff] = await Promise.all([

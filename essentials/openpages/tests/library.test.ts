@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people } from './helpers'
+import { as, client, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string; title: string }
@@ -70,7 +70,7 @@ describe('library', () => {
     expect(earlier.hits.map((h) => h.page)).toEqual([mine.id])
   })
 
-  it('[S183] shows admins every page on the web, every form open to anyone and every page with an open share link, and nobody else, and leaves a page off once its last share link is revoked', async () => {
+  const supplier = prepared(async () => {
     const { own } = await entered()
     const [page, db] = await Promise.all([
       employee.action<Made>('createPage', { parent: own, title: 'Supplier Price Sheet' }),
@@ -86,7 +86,11 @@ describe('library', () => {
       employee.action<Shared>('createShareLink', { page: page.id, expiresAt: '2999-01-01T00:00:00.000Z' }),
       openForm(),
     ])
+    return { page, db, link, later }
+  })
 
+  it('[S183] shows admins every page on the web, every form open to anyone and every page with an open share link, and nobody else, and leaves a page off once its last share link is revoked', async () => {
+    const { page, db, link, later } = supplier
     const [, seen] = await Promise.all([expect(employee.action('publicPages', {})).rejects.toMatchObject({ status: 403 }), client.action<Overview>('publicPages', {})])
     expect(seen.links.find((l) => l.page === page.id)).toMatchObject({ title: null, links: 2, ends: null, by: [people.employee.id] })
     expect(seen.forms.find((f) => f.database === db.id)).toMatchObject({ title: 'Ask a supplier', open: true })

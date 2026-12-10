@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { DiffPart } from '../openbase.app'
 import type { PageUpdate } from '../server/updates'
 import type { PageVersion, VersionDiff } from '../server/versions'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string }
@@ -46,8 +46,10 @@ describe('updates and version history of a page', () => {
     return { page, file: file.id }
   }
 
+  const planned = prepared(async () => ({ page: await offsitePlan() }))
+
   it('keeps each change of the text, the title and the icon with who made it, for everyone who reads the page', async () => {
-    const page = await offsitePlan()
+    const { page } = planned
 
     const [{ updates }, read] = await Promise.all([
       colleague.action<{ updates: PageUpdate[] }>('pageUpdates', { page }),
@@ -96,8 +98,10 @@ describe('updates and version history of a page', () => {
     })
   })
 
+  const twice = prepared(editedTwice)
+
   it('names a version and unnames it', async () => {
-    const { page, older } = await editedTwice()
+    const { page, older } = twice
     const [named] = await Promise.all([
       manager.action('nameVersion', { page, file: older, name: '  Before   the move ' }),
       expect(colleague.action('nameVersion', { page, file: older, name: 'Before the move' })).rejects.toMatchObject({ status: 403 }),

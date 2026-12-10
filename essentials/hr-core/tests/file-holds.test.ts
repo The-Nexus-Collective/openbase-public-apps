@@ -44,7 +44,6 @@ describe('proceedings holding a Polish file, and its destruction (OP34)', () => 
   it('[S284] only HR of the person reads and records proceedings holding a file', async () => {
     const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Tajne Sp. z o.o.'), country: 'PL' })
     const made = await hire({ firstName: 'Ewa', lastName: unique('Sprawa'), legalEntity: polish.id, startDate: day(-400) })
-    await settle()
     for (const who of ['member', 'employee', 'colleague'] as const) {
       const client = as(who)
       const calls = [() => client.action('fileHoldList', { employee: made.employee }), () => client.action('saveFileHold', { employee: made.employee })]

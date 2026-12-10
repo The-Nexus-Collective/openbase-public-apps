@@ -12,7 +12,219 @@ const manager = () => createTestClient(app, { as: 'manager' })
 const employee = () => createTestClient(app, { as: 'employee' })
 const callerApp = () => createTestClient(app, { app: 'caller' })
 
+const logSends = (caller: ReturnType<typeof callerApp>, lead: string, count: number, fromMs: number, summary: string) =>
+  Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      caller.action('logTouch', {
+        lead,
+        channel: 'email',
+        direction: 'outbound',
+        kind: 'sent',
+        summary: `${summary} ${i + 1}`,
+        occurredAt: new Date(fromMs + i * 1_000).toISOString(),
+      }),
+    ),
+  )
+
 describe('Pipeline (account@1, lead@1, deal@1)', () => {
+  it('[S28] reports ordered Pipeline setup progress and nextStep through setupStatus', async () => {
+    const adm = admin()
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { code: 'SETUP-DE', name: 'Setup Germany', language: 'de', contactBasis: 'consent_required', slaMinutes: 15 },
+        ],
+      },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+
+    // Clear grants so setupStatus reports missing companion app permissions and per-market trust policy.
+    await adm.action('grantApps', { callers: [], readers: [], dossierReaders: [] })
+
+    const before = (await adm.action('setupStatus', {})) as {
+      ready: boolean
+      done: string[]
+      missing: string[]
+      optional: string[]
+      nextStep: string | null
+      markets: Array<{ ref: string; name: string; hasPolicy: boolean }>
+      blocklistCount: number
+    }
+    expect(before.ready).toBe(false)
+    expect(before.missing.length).toBeGreaterThanOrEqual(2)
+    expect(before.nextStep).toContain('appAccessChoices')
+    expect(before.nextStep).toContain('grantApps')
+    expect(before.markets.find((m) => m.ref === marketRef)?.hasPolicy).toBe(false)
+
+    // Grant companion app permissions (including dossierReaders) and set the per-market trust policy.
+    await adm.action('grantApps', {
+      callers: [TEST_APPS.caller.id],
+      readers: [TEST_APPS.caller.id],
+      dossierReaders: [TEST_APPS.caller.id],
+    })
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'cold_step_1',
+      trustLevel: 'manual',
+      dailyCap: 25,
+    })
+
+    const after = (await adm.action('setupStatus', {})) as {
+      ready: boolean
+      done: string[]
+      missing: string[]
+      optional: string[]
+      nextStep: string | null
+      markets: Array<{ ref: string; name: string; hasPolicy: boolean }>
+    }
+    expect(after.markets.find((m) => m.ref === marketRef)?.hasPolicy).toBe(true)
+    expect(after.done.some((line) => line.includes('Setup Germany'))).toBe(true)
+    // Blocklist stays optional and never blocks setup readiness.
+    expect(after.missing.some((line) => /blocklist/i.test(line))).toBe(false)
+    if (after.ready) {
+      expect(after.nextStep).toBeNull()
+    }
+  })
+
+  it('[S20] refuses new optional contract actions to an app an admin has not allowed as a caller', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+
+    const lead = (await ae.action('ingestLead', {
+      email: 'ungranted@check-target.io',
+      name: 'Ungranted Target',
+      basis: 'opt_out',
+    })) as { id: string; account: string }
+
+    await adm.action('grantApps', { callers: [], readers: [], dossierReaders: [] })
+    await expect(caller.action('addAccountFacts', { account: lead.account, facts: [] })).rejects.toThrow(/not allowed/i)
+    await expect(caller.action('getLeadDossier', { lead: lead.id })).rejects.toThrow(/not allowed/i)
+    await expect(caller.action('checkDomain', { market: 'market@1:00000000-0000-4000-8000-000000000001:00000000-0000-4000-8000-000000000002', domain: 'other.io' })).rejects.toThrow(/not allowed/i)
+    await expect(caller.action('getPolicyStats', { market: 'market@1:00000000-0000-4000-8000-000000000001:00000000-0000-4000-8000-000000000002' })).rejects.toThrow(/not allowed/i)
+  })
+
+  it('[S21] enforces 90-day domain contact cap (day 89 blocked, day 91 eligible), market blocklist (domains & place types) and suppression expiry', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+    const DAY_MS = 86_400_000
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { code: 'BL-A', name: 'Market A', language: 'en', contactBasis: 'opt_out' },
+          { code: 'BL-B', name: 'Market B', language: 'de', contactBasis: 'legitimate_interest' },
+        ],
+      },
+      adm,
+    )
+    const marketA = markets.refs[0]!
+    const marketB = markets.refs[1]!
+
+    // Market blocklist: domain + Google place type
+    const blockedDom = (await adm.action('addBlocklistEntry', {
+      market: marketA,
+      entryKind: 'domain',
+      value: 'https://www.Excluded-Rival.io/pricing',
+      note: 'Competitor',
+    })) as { id: string }
+    const blockedType = (await adm.action('addBlocklistEntry', {
+      market: marketA,
+      entryKind: 'place_type',
+      value: 'Government Office',
+      note: 'Public sector excluded',
+    })) as { id: string }
+
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'excluded-rival.io' })).toEqual({
+      eligible: false,
+      reason: 'blocked',
+    })
+    // Market B does not share Market A's market-specific blocklist
+    expect(await caller.action('checkDomain', { market: marketB, domain: 'excluded-rival.io' })).toEqual({
+      eligible: true,
+      reason: null,
+    })
+    expect(
+      await caller.action('checkDomain', { market: marketA, domain: 'cityhall.example', placeTypes: ['government_office', 'point_of_interest'] }),
+    ).toEqual({ eligible: false, reason: 'blocked' })
+    expect(
+      await caller.action('checkDomain', { market: marketA, domain: 'baker.example', placeTypes: ['bakery'] }),
+    ).toEqual({ eligible: true, reason: null })
+
+    // Removing blocklist entries restores eligibility
+    await adm.action('removeBlocklistEntry', { id: blockedDom.id })
+    await adm.action('removeBlocklistEntry', { id: blockedType.id })
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'excluded-rival.io' })).toEqual({
+      eligible: true,
+      reason: null,
+    })
+    expect(
+      await caller.action('checkDomain', { market: marketA, domain: 'cityhall.example', placeTypes: ['government_office'] }),
+    ).toEqual({ eligible: true, reason: null })
+
+    // 90-day boundary: day 89 blocked, day 91 eligible
+    const lead89 = (await caller.action('ingestLead', {
+      email: 'contact@day89-cap.io',
+      name: 'Day 89 Contact',
+      market: marketA,
+      basis: 'opt_out',
+    })) as { id: string }
+    await caller.action('logTouch', {
+      lead: lead89.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Sent 89 days ago',
+      occurredAt: new Date(Date.now() - 89 * DAY_MS).toISOString(),
+    })
+    await ae.collection('leads').transition(lead89.id, 'closeLead')
+    await adm.triggers.settle()
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'day89-cap.io' })).toEqual({
+      eligible: false,
+      reason: 'contacted_90d',
+    })
+
+    const lead91 = (await caller.action('ingestLead', {
+      email: 'contact@day91-cap.io',
+      name: 'Day 91 Contact',
+      market: marketA,
+      basis: 'opt_out',
+    })) as { id: string }
+    await caller.action('logTouch', {
+      lead: lead91.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Sent 91 days ago',
+      occurredAt: new Date(Date.now() - 91 * DAY_MS).toISOString(),
+    })
+    await ae.collection('leads').transition(lead91.id, 'closeLead')
+    await adm.triggers.settle()
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'day91-cap.io' })).toEqual({
+      eligible: true,
+      reason: null,
+    })
+
+    // Expired domain suppression does not block sourcing
+    await ae.action('suppressAddress', {
+      domain: 'temp-suppressed.io',
+      reason: 'manual',
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    })
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'temp-suppressed.io' })).toEqual({
+      eligible: true,
+      reason: null,
+    })
+  })
+
   it('[S1] [S2] deduplicates accounts by domain, appends signals & facts, synthesizes dossiers and enforces rep/admin role on transitions', async () => {
     const ae = manager()
     const emp = employee()
@@ -865,141 +1077,6 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(stats.unsubscribes).toBe(0)
   })
 
-  it('[S20] refuses new optional contract actions to an app an admin has not allowed as a caller', async () => {
-    const adm = admin()
-    const ae = manager()
-    const caller = callerApp()
-
-    const lead = (await ae.action('ingestLead', {
-      email: 'ungranted@check-target.io',
-      name: 'Ungranted Target',
-      basis: 'opt_out',
-    })) as { id: string; account: string }
-
-    await adm.action('grantApps', { callers: [], readers: [], dossierReaders: [] })
-    await expect(caller.action('addAccountFacts', { account: lead.account, facts: [] })).rejects.toThrow(/not allowed/i)
-    await expect(caller.action('getLeadDossier', { lead: lead.id })).rejects.toThrow(/not allowed/i)
-    await expect(caller.action('checkDomain', { market: 'market@1:00000000-0000-4000-8000-000000000001:00000000-0000-4000-8000-000000000002', domain: 'other.io' })).rejects.toThrow(/not allowed/i)
-    await expect(caller.action('getPolicyStats', { market: 'market@1:00000000-0000-4000-8000-000000000001:00000000-0000-4000-8000-000000000002' })).rejects.toThrow(/not allowed/i)
-  })
-
-  it('[S21] enforces 90-day domain contact cap (day 89 blocked, day 91 eligible), market blocklist (domains & place types) and suppression expiry', async () => {
-    const adm = admin()
-    const ae = manager()
-    const caller = callerApp()
-    const DAY_MS = 86_400_000
-
-    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
-
-    const markets = await fakeHolder(
-      'market@1',
-      {
-        records: [
-          { code: 'BL-A', name: 'Market A', language: 'en', contactBasis: 'opt_out' },
-          { code: 'BL-B', name: 'Market B', language: 'de', contactBasis: 'legitimate_interest' },
-        ],
-      },
-      adm,
-    )
-    const marketA = markets.refs[0]!
-    const marketB = markets.refs[1]!
-
-    // Market blocklist: domain + Google place type
-    const blockedDom = (await adm.action('addBlocklistEntry', {
-      market: marketA,
-      entryKind: 'domain',
-      value: 'https://www.Excluded-Rival.io/pricing',
-      note: 'Competitor',
-    })) as { id: string }
-    const blockedType = (await adm.action('addBlocklistEntry', {
-      market: marketA,
-      entryKind: 'place_type',
-      value: 'Government Office',
-      note: 'Public sector excluded',
-    })) as { id: string }
-
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'excluded-rival.io' })).toEqual({
-      eligible: false,
-      reason: 'blocked',
-    })
-    // Market B does not share Market A's market-specific blocklist
-    expect(await caller.action('checkDomain', { market: marketB, domain: 'excluded-rival.io' })).toEqual({
-      eligible: true,
-      reason: null,
-    })
-    expect(
-      await caller.action('checkDomain', { market: marketA, domain: 'cityhall.example', placeTypes: ['government_office', 'point_of_interest'] }),
-    ).toEqual({ eligible: false, reason: 'blocked' })
-    expect(
-      await caller.action('checkDomain', { market: marketA, domain: 'baker.example', placeTypes: ['bakery'] }),
-    ).toEqual({ eligible: true, reason: null })
-
-    // Removing blocklist entries restores eligibility
-    await adm.action('removeBlocklistEntry', { id: blockedDom.id })
-    await adm.action('removeBlocklistEntry', { id: blockedType.id })
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'excluded-rival.io' })).toEqual({
-      eligible: true,
-      reason: null,
-    })
-    expect(
-      await caller.action('checkDomain', { market: marketA, domain: 'cityhall.example', placeTypes: ['government_office'] }),
-    ).toEqual({ eligible: true, reason: null })
-
-    // 90-day boundary: day 89 blocked, day 91 eligible
-    const lead89 = (await caller.action('ingestLead', {
-      email: 'contact@day89-cap.io',
-      name: 'Day 89 Contact',
-      market: marketA,
-      basis: 'opt_out',
-    })) as { id: string }
-    await caller.action('logTouch', {
-      lead: lead89.id,
-      channel: 'email',
-      direction: 'outbound',
-      kind: 'sent',
-      summary: 'Sent 89 days ago',
-      occurredAt: new Date(Date.now() - 89 * DAY_MS).toISOString(),
-    })
-    await ae.collection('leads').transition(lead89.id, 'closeLead')
-    await adm.triggers.settle()
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'day89-cap.io' })).toEqual({
-      eligible: false,
-      reason: 'contacted_90d',
-    })
-
-    const lead91 = (await caller.action('ingestLead', {
-      email: 'contact@day91-cap.io',
-      name: 'Day 91 Contact',
-      market: marketA,
-      basis: 'opt_out',
-    })) as { id: string }
-    await caller.action('logTouch', {
-      lead: lead91.id,
-      channel: 'email',
-      direction: 'outbound',
-      kind: 'sent',
-      summary: 'Sent 91 days ago',
-      occurredAt: new Date(Date.now() - 91 * DAY_MS).toISOString(),
-    })
-    await ae.collection('leads').transition(lead91.id, 'closeLead')
-    await adm.triggers.settle()
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'day91-cap.io' })).toEqual({
-      eligible: true,
-      reason: null,
-    })
-
-    // Expired domain suppression does not block sourcing
-    await ae.action('suppressAddress', {
-      domain: 'temp-suppressed.io',
-      reason: 'manual',
-      expiresAt: new Date(Date.now() - 60_000).toISOString(),
-    })
-    expect(await caller.action('checkDomain', { market: marketA, domain: 'temp-suppressed.io' })).toEqual({
-      eligible: true,
-      reason: null,
-    })
-  })
-
   it('[S22] atomically prevents two sourcing plans racing for the same domain from creating two leads', async () => {
     const adm = admin()
     const caller = callerApp()
@@ -1311,16 +1388,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
 
     const touchBaseMs = Date.now() - 2 * 3_600_000
     // 19 sends + 1 bounce (19 sends < 20 minimum) -> must NOT enter rehab
-    for (let i = 0; i < 19; i++) {
-      await caller.action('logTouch', {
-        lead: rehabLead.id,
-        channel: 'email',
-        direction: 'outbound',
-        kind: 'sent',
-        summary: `Pre-threshold send ${i + 1}`,
-        occurredAt: new Date(touchBaseMs + i * 1_000).toISOString(),
-      })
-    }
+    await logSends(caller, rehabLead.id, 19, touchBaseMs, 'Pre-threshold send')
     const bounceTarget = (await caller.action('ingestLead', {
       email: 'bounce1@rehab-bounce-1.io',
       name: 'Bounce One',
@@ -1379,16 +1447,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
 
     // 29 clean sends since rehab -> still in rehab; 30th clean send -> recovers so configured auto + 50 takes effect
     const postRehabBaseMs = Date.parse(rehabStateActive!.rehabSince!) + 1_000
-    for (let i = 0; i < 29; i++) {
-      await caller.action('logTouch', {
-        lead: rehabLead.id,
-        channel: 'email',
-        direction: 'outbound',
-        kind: 'sent',
-        summary: `Clean recovery send ${i + 1}`,
-        occurredAt: new Date(postRehabBaseMs + i * 1_000).toISOString(),
-      })
-    }
+    await logSends(caller, rehabLead.id, 29, postRehabBaseMs, 'Clean recovery send')
     await adm.triggers.settle()
     const [rehabAt29] = await adm
       .collection('rehabStates')
@@ -1932,16 +1991,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
 
     // Trigger rehab using touches from 2 days ago (so today starts at 0 sends!)
     const twoDaysAgoMs = Date.now() - 2 * DAY_MS
-    for (let i = 0; i < 20; i++) {
-      await caller.action('logTouch', {
-        lead: rehabLead.id,
-        channel: 'email',
-        direction: 'outbound',
-        kind: 'sent',
-        summary: `Historical send ${i + 1}`,
-        occurredAt: new Date(twoDaysAgoMs + i * 1_000).toISOString(),
-      })
-    }
+    await logSends(caller, rehabLead.id, 20, twoDaysAgoMs, 'Historical send')
     await caller.action('logTouch', {
       lead: bounceLead.id,
       channel: 'email',
@@ -1966,16 +2016,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
 
     // Log 9 sent touches today -> under rehab cap (10) -> still approved
     const todayBaseMs = Date.now() - 60_000
-    for (let i = 0; i < 9; i++) {
-      await caller.action('logTouch', {
-        lead: rehabLead.id,
-        channel: 'email',
-        direction: 'outbound',
-        kind: 'sent',
-        summary: `Rehab send today ${i + 1}`,
-        occurredAt: new Date(todayBaseMs + i * 1_000).toISOString(),
-      })
-    }
+    await logSends(caller, rehabLead.id, 9, todayBaseMs, 'Rehab send today')
     const atNine = (await caller.action('getProposalStatus', { proposalId: rehabProp.proposalId })) as {
       status: string
     }
@@ -2096,16 +2137,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       basis: 'opt_out',
     })) as { id: string }
     const twoDaysAgoMs = Date.now() - 2 * DAY_MS
-    for (let i = 0; i < 20; i++) {
-      await caller.action('logTouch', {
-        lead: lead.id,
-        channel: 'email',
-        direction: 'outbound',
-        kind: 'sent',
-        summary: `Pre-rehab send ${i + 1}`,
-        occurredAt: new Date(twoDaysAgoMs + i * 1_000).toISOString(),
-      })
-    }
+    await logSends(caller, lead.id, 20, twoDaysAgoMs, 'Pre-rehab send')
     // Race a bounce logTouch and daily sweep concurrently (serialized via expectedVersion)
     await Promise.all([
       caller.action('logTouch', {
@@ -2157,16 +2189,15 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
 
     // After 30 clean sends, rehab ends and the edited configured policy (`auto` / 60) takes effect immediately
     const postRehabBaseMs = Date.parse(rehabStillActive!.rehabSince!) + 1_000
-    for (let i = 0; i < 30; i++) {
-      await caller.action('logTouch', {
-        lead: lead.id,
-        channel: 'email',
-        direction: 'outbound',
-        kind: 'sent',
-        summary: `Clean send ${i + 1}`,
-        occurredAt: new Date(postRehabBaseMs + i * 1_000).toISOString(),
-      })
-    }
+    await logSends(caller, lead.id, 29, postRehabBaseMs, 'Clean send')
+    await caller.action('logTouch', {
+      lead: lead.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Clean send 30',
+      occurredAt: new Date(postRehabBaseMs + 29_000).toISOString(),
+    })
     await adm.triggers.settle()
 
     const [rehabDone] = await adm.collection('rehabStates').list({ where: { marketKey, channel: 'email' } })
@@ -2241,68 +2272,5 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       basis: 'opt_out',
     })) as { id: string; created: boolean }
     expect(reIngested.created).toBe(true)
-  })
-
-  it('[S28] reports ordered Pipeline setup progress and nextStep through setupStatus', async () => {
-    const adm = admin()
-
-    const markets = await fakeHolder(
-      'market@1',
-      {
-        records: [
-          { code: 'SETUP-DE', name: 'Setup Germany', language: 'de', contactBasis: 'consent_required', slaMinutes: 15 },
-        ],
-      },
-      adm,
-    )
-    const marketRef = markets.refs[0]!
-
-    // Clear grants so setupStatus reports missing companion app permissions and per-market trust policy.
-    await adm.action('grantApps', { callers: [], readers: [], dossierReaders: [] })
-
-    const before = (await adm.action('setupStatus', {})) as {
-      ready: boolean
-      done: string[]
-      missing: string[]
-      optional: string[]
-      nextStep: string | null
-      markets: Array<{ ref: string; name: string; hasPolicy: boolean }>
-      blocklistCount: number
-    }
-    expect(before.ready).toBe(false)
-    expect(before.missing.length).toBeGreaterThanOrEqual(2)
-    expect(before.nextStep).toContain('appAccessChoices')
-    expect(before.nextStep).toContain('grantApps')
-    expect(before.markets.find((m) => m.ref === marketRef)?.hasPolicy).toBe(false)
-
-    // Grant companion app permissions (including dossierReaders) and set the per-market trust policy.
-    await adm.action('grantApps', {
-      callers: [TEST_APPS.caller.id],
-      readers: [TEST_APPS.caller.id],
-      dossierReaders: [TEST_APPS.caller.id],
-    })
-    await adm.action('setPolicy', {
-      market: marketRef,
-      channel: 'email',
-      kind: 'cold_step_1',
-      trustLevel: 'manual',
-      dailyCap: 25,
-    })
-
-    const after = (await adm.action('setupStatus', {})) as {
-      ready: boolean
-      done: string[]
-      missing: string[]
-      optional: string[]
-      nextStep: string | null
-      markets: Array<{ ref: string; name: string; hasPolicy: boolean }>
-    }
-    expect(after.markets.find((m) => m.ref === marketRef)?.hasPolicy).toBe(true)
-    expect(after.done.some((line) => line.includes('Setup Germany'))).toBe(true)
-    // Blocklist stays optional and never blocks setup readiness.
-    expect(after.missing.some((line) => /blocklist/i.test(line))).toBe(false)
-    if (after.ready) {
-      expect(after.nextStep).toBeNull()
-    }
   })
 })

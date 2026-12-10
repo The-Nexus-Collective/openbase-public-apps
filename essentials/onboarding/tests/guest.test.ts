@@ -8,6 +8,30 @@ type RunView = { id: string; person: string | null; guest: boolean; invitedAt: s
 type Detail = { run: RunView; steps: StepView[] }
 type Call = { action: string; input: Record<string, unknown> }
 
+const templates: { guest?: Promise<string> } = {}
+
+async function guestTemplate(nl: string): Promise<string> {
+  const step = async (kind: string, name: string, items: unknown[]) => (await hr.action<{ id: string }>('saveStep', { kind, name: all(unique(name)), items })).id
+  const invite = await step('guest', 'Invite', [])
+  const id = await step('general', 'Your ID', [{ key: 'id', type: 'upload', label: all('ID card') }, { key: 'seen', type: 'checkbox', label: all('Uploaded'), required: true }])
+  const laptop = await step('general', 'Laptop', [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }])
+  const safety = await step('general', 'Safety', [{ key: 'given', type: 'date', label: all('Given on'), required: true }])
+  const note = (await hr.action<{ id: string }>('saveStep', { kind: 'mail', name: all(unique('Note')), mail: { mode: 'manual', subject: all('Your first day'), body: all('See you on {{startDate}}'), to: [{ role: 'person' }] } })).id
+  const template = await hr.action<{ id: string }>('saveTemplate', {
+    name: all(unique('Guest')),
+    position: 0,
+    rules: [{ legalEntity: nl }],
+    steps: [
+      { key: 'invite', step: invite, responsible: [{ role: 'hr' }], deadline: { anchor: 'start', offset: -20, unit: 'days' } },
+      { key: 'id', step: id, responsible: [{ role: 'person' }], deadline: { anchor: 'start', offset: -5, unit: 'days' } },
+      { key: 'laptop', step: laptop, responsible: [{ role: 'hr' }], deadline: { anchor: 'start', offset: -3, unit: 'days' } },
+      { key: 'safety', step: safety, responsible: [{ role: 'manager' }], deadline: { anchor: 'firstWork', offset: 0, unit: 'days' } },
+      { key: 'note', step: note, responsible: [{ role: 'manager' }], deadline: { anchor: 'start', offset: -2, unit: 'days' } },
+    ],
+  })
+  return template.id
+}
+
 /** A Dutch hire without an account, HR Core answering the private email and the guest, and a run with a guest invitation, an ID upload by the person, a laptop by HR and a safety instruction by the manager. */
 async function guestRun(opts: { email?: string | null; account?: string | null; workEmail?: string | null; refused?: boolean } = {}) {
   const core = await hrCore([{ start: day(30), country: 'NL', account: opts.account === undefined ? null : opts.account, workEmail: opts.workEmail }])
@@ -19,25 +43,8 @@ async function guestRun(opts: { email?: string | null; account?: string | null; 
       guestInvited: { result: { employee, status: 'guest' } },
     },
   })
-  const step = async (kind: string, name: string, items: unknown[]) => (await hr.action<{ id: string }>('saveStep', { kind, name: all(unique(name)), items })).id
-  const invite = await step('guest', 'Invite', [])
-  const id = await step('general', 'Your ID', [{ key: 'id', type: 'upload', label: all('ID card') }, { key: 'seen', type: 'checkbox', label: all('Uploaded'), required: true }])
-  const laptop = await step('general', 'Laptop', [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }])
-  const safety = await step('general', 'Safety', [{ key: 'given', type: 'date', label: all('Given on'), required: true }])
-  const note = (await hr.action<{ id: string }>('saveStep', { kind: 'mail', name: all(unique('Note')), mail: { mode: 'manual', subject: all('Your first day'), body: all('See you on {{startDate}}'), to: [{ role: 'person' }] } })).id
-  const template = await hr.action<{ id: string }>('saveTemplate', {
-    name: all(unique('Guest')),
-    position: 0,
-    rules: [{ legalEntity: core.nl }],
-    steps: [
-      { key: 'invite', step: invite, responsible: [{ role: 'hr' }], deadline: { anchor: 'start', offset: -20, unit: 'days' } },
-      { key: 'id', step: id, responsible: [{ role: 'person' }], deadline: { anchor: 'start', offset: -5, unit: 'days' } },
-      { key: 'laptop', step: laptop, responsible: [{ role: 'hr' }], deadline: { anchor: 'start', offset: -3, unit: 'days' } },
-      { key: 'safety', step: safety, responsible: [{ role: 'manager' }], deadline: { anchor: 'firstWork', offset: 0, unit: 'days' } },
-      { key: 'note', step: note, responsible: [{ role: 'manager' }], deadline: { anchor: 'start', offset: -2, unit: 'days' } },
-    ],
-  })
-  const { run } = await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[0]!, template: template.id })
+  const template = await (templates.guest ??= guestTemplate(core.nl))
+  const { run } = await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[0]!, template })
   await settle()
   const detail = () => hr.action<Detail>('getRun', { run })
   const stepOf = async (key: string) => (await detail()).steps.find((s) => s.key === key)!

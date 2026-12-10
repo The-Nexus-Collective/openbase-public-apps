@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Child = { id: string; title: string; unplaced: boolean }
 
@@ -26,8 +26,10 @@ async function trip() {
 }
 
 describe('a page made from the sidebar inside another page', () => {
+  const trips = prepared(trip)
+
   it('waits for its Page block in the page it sits in, is placed only by someone who may change that page, and once the page holds its Page block', async () => {
-    const { own: space, parent, inside, quiet, inSpace, children } = await trip()
+    const { own: space, parent, inside, quiet, inSpace, children } = trips
     const [before, loose] = await Promise.all([
       children(),
       employee.collection('pages').get(inSpace),

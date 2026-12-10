@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { automate, noticeEdit, type RowEvent } from '../server/automations'
 import type { Ctx } from '../server/engine'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; options?: { id: string; label: string }[] }
@@ -60,7 +60,7 @@ describe('automations: combined triggers, variables, formulas and locked databas
     })
   })
 
-  it('fills values with formulas and variables, adds a row named with {{names}} of the page that set it off, and says the run went well', async () => {
+  const scores = prepared(async () => {
     const [db, log] = await Promise.all([database('Scores'), database('Log')])
     const [points, score] = await Promise.all([property(db, 'Points', 'number'), property(db, 'Score', 'number')])
     const saved = await employee.action<Automation>('saveAutomation', {
@@ -73,6 +73,11 @@ describe('automations: combined triggers, variables, formulas and locked databas
         { kind: 'addRow', database: log, title: '{{title}} scored {{Double}}', values: [] },
       ],
     })
+    return { db, log, points, score, saved }
+  })
+
+  it('fills values with formulas and variables, adds a row named with {{names}} of the page that set it off, and says the run went well', async () => {
+    const { db, log, points, score, saved } = scores
     const row = (await employee.action<Made>('addRow', { database: db, title: 'Ada', values: { [points.id]: 7 } })).id
     await settle()
     const [values, [logged], { automations }] = await Promise.all([valuesOf(row), employee.collection('cells').list({ where: { database: log } }), employee.action<{ automations: Automation[] }>('automations', { database: db })])

@@ -21,13 +21,17 @@ async function database(title: string) {
 const addProperty = async (database: string, name: string, type: string) => (await employee.action<Property>('addProperty', { database, name, type })).id
 
 describe('load limit', () => {
-  it('shows as many rows as the view loads, more when asked, and says how many there are', async () => {
+  const many = prepared(async () => {
     const db = await database('Many')
     const [queried] = await Promise.all([
       employee.action<Queried>('queryView', { database: db }),
       ...Array.from({ length: 12 }, (_, i) => employee.action('addRow', { database: db, title: `Row ${String(i).padStart(2, '0')}` })),
     ])
-    const view = queried.views[0]!.id
+    return { db, view: queried.views[0]!.id }
+  })
+
+  it('shows as many rows as the view loads, more when asked, and says how many there are', async () => {
+    const { db, view } = many
     await employee.action('updateView', { view, limit: 10 })
     const [first, more, calendar] = await Promise.all([
       employee.action<Queried>('queryView', { database: db, view }),
@@ -112,8 +116,10 @@ describe('conditional colour, display options and linked views', () => {
     return { db, size, big, small, view }
   }
 
+  const colours = prepared(() => sized('Colours'))
+
   it('colours the rows a colour rule matches, first rule first, only the rows the view reads, and draws a number chart of every row the view keeps', async () => {
-    const { db, size, big, small, view } = await sized('Colours')
+    const { db, size, big, small, view } = colours
     const [read, chart] = await Promise.all([
       employee.action<{ colors: Record<string, string>; view: { display: Record<string, unknown> } }>('queryView', { database: db, view }),
       employee.action<View>('createView', { database: db, name: 'Total', type: 'chart', chart: { kind: 'number', measure: 'sum', of: size } }),

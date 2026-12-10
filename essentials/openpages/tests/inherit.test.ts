@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string }
@@ -36,16 +36,20 @@ describe('a page that stops taking access from its place', () => {
     return { ids: { own, team, hr, inside }, seen }
   }
 
+  const handbooks = prepared(async () => {
+    const [{ ids, seen }, elsewhere] = await Promise.all([handbook(), employee.action<Made>('createPage', { parent: own, title: 'Archive Shelf' }).then((m) => m.id)])
+    return { ids, seen, elsewhere }
+  })
+
   it('shows what a page takes from its place, keeps everyone who reaches it as its own access to take people off one by one, keeps it when it moves, and inherits again on request once moved back', async () => {
-    const { ids, seen } = await handbook()
+    const { ids, seen, elsewhere } = handbooks
     expect(seen.restricted).toBe(false)
     expect(seen.inherited?.from?.id).toBe(ids.team)
     expect(seen.inherited?.viewers.sort()).toEqual([people.colleague.id, people.member.id].sort())
     expect(seen.inherited?.editors).toEqual(expect.arrayContaining([people.manager.id, people.employee.id]))
-    const [inside, narrowed, elsewhere] = await Promise.all([
+    const [inside, narrowed] = await Promise.all([
       colleague.collection('pages').get(ids.inside),
       employee.action<Sharing>('setInherit', { id: ids.hr, inherit: false }),
-      employee.action<Made>('createPage', { parent: ids.own, title: 'Archive Shelf' }).then((m) => m.id),
       expect(colleague.action('setInherit', { id: ids.hr, inherit: false })).rejects.toMatchObject({ status: 403 }),
     ])
     expect(inside?.title).toBe('Band Review')

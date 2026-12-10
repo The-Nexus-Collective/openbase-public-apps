@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people } from './helpers'
+import { as, client, people, prepared } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; type: string; options?: { id: string; label: string }[]; button?: Record<string, unknown> }
@@ -42,7 +42,7 @@ describe('button actions as in Notion', () => {
     Object.assign(launch, { launches, logged, tracked })
   })
 
-  it('adds a page to a database, edits the pages a filter keeps, changes the icon and notifies, with variables', async () => {
+  const shipping = prepared(async () => {
     const { launches, logged, tracked } = launch
     const [db, log, tasks] = [launches.db, logged.db, tracked.db]
     const [owner, note, when, state] = [launches.prop('Owner'), logged.prop('Note'), logged.prop('When'), tracked.prop('State')]
@@ -68,6 +68,11 @@ describe('button actions as in Notion', () => {
       }),
       employee.action<Made>('addRow', { database: db, title: 'Atlas', values: { [owner.id]: [people.colleague.id] } }).then((r) => r.id),
     ])
+    return { note, when, state, closed, first, second, ship, row }
+  })
+
+  it('adds a page to a database, edits the pages a filter keeps, changes the icon and notifies, with variables', async () => {
+    const { note, when, state, closed, first, second, ship, row } = shipping
     expect(ship.button).toMatchObject({ variables: [{ name: 'why', kind: 'ask' }, { name: 'what', kind: 'title' }] })
 
     const [, pressed] = await Promise.all([
@@ -93,7 +98,7 @@ describe('button actions as in Notion', () => {
     for (const notes of [colleagueTold, memberTold]) expect(notes.map((n) => [n.title, n.body])).toEqual([['Ship: Atlas', 'Atlas is out']])
   })
 
-  it('edits only the pages the person may change', async () => {
+  const reviews = prepared(async () => {
     const { own } = await colleague.action<{ own: string }>('enter', {})
     const mine = (await colleague.action<Made>('createDatabase', { parent: own, title: 'Reviews' })).id
     const done = await colleague.action<Property>('addProperty', { database: mine, name: 'Done', type: 'checkbox' })
@@ -102,22 +107,34 @@ describe('button actions as in Notion', () => {
       colleague.action<Made>('addRow', { database: mine, title: 'Q4' }).then((r) => r.id),
       colleague.action('sharePage', { id: mine, viewers: [people.employee.id] }),
     ])
+    return { done, close, row }
+  })
+
+  it('edits only the pages the person may change', async () => {
+    const { done, close, row } = reviews
     await expect(employee.action('pressButton', { row, property: close.id })).resolves.toMatchObject({ edited: 0 })
     expect((await colleague.action<Read>('row', { page: row })).row.values[done.id]).toBe(false)
     expect(await colleague.action<Pressed>('pressButton', { row, property: close.id })).toMatchObject({ edited: 1 })
   })
 
-  it('refuses steps the person may not set up, and asks for confirmation first', async () => {
+  const invoices = prepared(async () => {
     const theirs = async () => (await colleague.action<Made>('createDatabase', { parent: (await colleague.action<{ own: string }>('enter', {})).own, title: 'Their list' })).id
     const [{ db, paid }, list] = await Promise.all([payments(), theirs()])
     const [pay, row] = await Promise.all([
       employee.action<Property>('addProperty', { database: db, name: 'Pay', type: 'button', button: { confirm: 'Pay this invoice?', set: { [paid.id]: true } } }),
       employee.action<Made>('addRow', { database: db, title: 'Invoice 12' }).then((r) => r.id),
+    ])
+    return { db, paid, list, pay, row }
+  })
+
+  it('refuses steps the person may not set up, and asks for confirmation first', async () => {
+    const { db, paid, list, pay, row } = invoices
+    await Promise.all([
       expect(employee.action('addProperty', { database: db, name: 'Copy', type: 'button', button: { steps: [{ kind: 'addRow', database: list, title: 'x' }] } })).rejects.toMatchObject({ status: expect.any(Number) }),
       expect(employee.action('addProperty', { database: db, name: 'Bad', type: 'button', button: { steps: [{ kind: 'teleport' }] } })).rejects.toMatchObject({ status: 422 }),
       expect(employee.action('addProperty', { database: db, name: 'Bad', type: 'button', button: { variables: [{ name: '1x', kind: 'ask' }], set: { [paid.id]: true } } })).rejects.toMatchObject({ status: 422 }),
+      expect(employee.action('pressButton', { row, property: pay.id })).rejects.toMatchObject({ status: 409, message: 'Pay this invoice?' }),
     ])
-    await expect(employee.action('pressButton', { row, property: pay.id })).rejects.toMatchObject({ status: 409, message: 'Pay this invoice?' })
     expect((await valuesOf(row))[paid.id]).toBe(false)
     expect((await employee.action<Pressed>('pressButton', { row, property: pay.id, confirmed: true })).values[paid.id]).toBe(true)
   })

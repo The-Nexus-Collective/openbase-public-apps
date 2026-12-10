@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dokXml, kindCode, kindFits, kindOf } from '../shared/dok'
-import { as, day, hire, hr, settle, unique } from './helpers'
+import { as, day, hire, hr, unique } from './helpers'
 
 type Doc = { id: string; part: string | null; kind: string | null }
 type DokSet = { exportedOn: string; employer: string; documents: { document: string; kind: string; name: string; xml: string }[] }
@@ -26,7 +26,6 @@ describe('the export of a Polish file as the regulation on employee documentatio
 
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akta'), legalForm: 'sp. z o.o.', country: 'PL' })
     const made = await hire({ firstName: 'Anna', lastName: unique('Eksport'), legalEntity: entity.id, startDate: day(-400), personnelNumber: unique('P') })
-    await settle()
     const categories = (await hr.action<{ categories: Category[] }>('documentCategoryList', {})).categories
     const of = (system: string) => categories.find((c) => c.system === system)!.id
     const contract = await hr.action<Doc>('addDocument', { employee: made.employee, category: of('contract'), title: 'Umowa o pracę', date: day(-400), file: await upload('%PDF contract') })
@@ -71,7 +70,6 @@ describe('the export of a Polish file as the regulation on employee documentatio
   it('[S276] only HR of the person with the personal-details right exports a Polish file', async () => {
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Tylko HR'), country: 'PL' })
     const made = await hire({ firstName: 'Ewa', lastName: unique('Tajna'), legalEntity: entity.id, startDate: day(-100) })
-    await settle()
     for (const who of ['member', 'employee', 'colleague'] as const) {
       const refused = await as(who).action('dokExport', { employee: made.employee, idType: 'paszport', idNumber: 'X1' }).then(() => null, (err: { status?: number }) => err.status)
       expect([403, 404]).toContain(refused)

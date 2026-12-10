@@ -1210,9 +1210,11 @@ const grantApps = defineAction(
       scanWindow(ctx, 'leads'),
       scanWindow(ctx, 'deals'),
     ])
-    for (const row of accts.items) await ctx.db.collection('accounts').update(row.id, { readers })
-    for (const row of leadRows.items) await ctx.db.collection('leads').update(row.id, { readers })
-    for (const row of dealRows.items) await ctx.db.collection('deals').update(row.id, { readers })
+    const kept = (current: readonly string[] | null | undefined) =>
+      Array.isArray(current) && current.length === readers.length && readers.every((r) => current.includes(r))
+    for (const row of accts.items) if (!kept(row.readers)) await ctx.db.collection('accounts').update(row.id, { readers })
+    for (const row of leadRows.items) if (!kept(row.readers)) await ctx.db.collection('leads').update(row.id, { readers })
+    for (const row of dealRows.items) if (!kept(row.readers)) await ctx.db.collection('deals').update(row.id, { readers })
 
     return { callers, readers, dossierReaders }
   },

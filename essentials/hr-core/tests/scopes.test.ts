@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TEST_APPS } from '@openbase/app-sdk/testing'
-import { UPKEEP_MS, as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
+import { as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
 
 const member = as('member')
 
@@ -16,7 +16,6 @@ describe('HR teams for their own place, and team leads', () => {
     try {
       const here = await hire({ firstName: 'Nele', lastName: unique('Nord'), location: north.id, startDate: day(-20) })
       const there = await hire({ firstName: 'Sven', lastName: unique('Süd'), location: south.id, startDate: day(-20) })
-      await settle()
       expect(await member.collection('employees').get(here.employee)).not.toBeNull()
       expect(await member.collection('employees').get(there.employee)).toBeNull()
       await member.action('updateEmployment', { employment: here.id, jobDescription: 'Runs the branch' })
@@ -92,7 +91,7 @@ describe('HR teams for their own place, and team leads', () => {
       if (!revoked) await hr.action('saveReaderApps', { apps: [] })
       await settle()
     }
-  }, UPKEEP_MS)
+  })
 
   it('[S287] an HR team member without the HR role hires, and the new person and employment name the apps HR lets read people at once', async () => {
     const caller = TEST_APPS.caller.id
@@ -118,7 +117,7 @@ describe('HR teams for their own place, and team leads', () => {
       await hr.action('deleteHrTeam', { team: team.id })
       await settle()
     }
-  }, UPKEEP_MS)
+  })
 
   it('[S241][S242] HR lets an app read pay apart from people; every pay record names it, new ones too, until HR takes it away', async () => {
     const caller = TEST_APPS.caller.id
@@ -159,5 +158,5 @@ describe('HR teams for their own place, and team leads', () => {
       await hr.action('saveReaderApps', { apps: [] })
       await settle()
     }
-  }, UPKEEP_MS)
+  })
 })

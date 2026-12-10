@@ -88,8 +88,10 @@ async function approvals() {
 const told = async (persona: 'colleague' | 'member', row: string) => (await createTestClient(app, { as: persona }).notifications.list({ limit: 100 })).items.filter((n) => n.path === `/pages/${row}`)
 
 describe('database automations', () => {
+  const triaged = prepared(triage)
+
   it('fills a new row as the person who added it, keeps who ran it and how the run went, and fills nothing once turned off', async () => {
-    const { db, status, opened, owner, notes, saved } = await triage()
+    const { db, status, opened, owner, notes, saved } = triaged
     expect(saved).toMatchObject({ name: 'Triage', on: true, next: null, lastRun: null })
 
     const day = today()
@@ -108,8 +110,10 @@ describe('database automations', () => {
     expect((await valuesOf(quiet.id))[status.id]).toBeNull()
   })
 
+  const invoices = prepared(approvals)
+
   it('notifies nobody when another property is edited or the conditions leave the row out, and notifies chosen people and the people of a property when a property is edited to a value', async () => {
-    const { state, amount, approved, big, small } = await approvals()
+    const { state, amount, approved, big, small } = invoices
     await Promise.all([employee.action('setCell', { row: big.id, property: amount.id, value: 300 }), employee.action('setCell', { row: small.id, property: state.id, value: approved })])
     await settle()
     const [toBig, toSmall] = await Promise.all([told('colleague', big.id), told('colleague', small.id)])
@@ -202,15 +206,20 @@ describe('database automations', () => {
     return { db, due, late, old, saved }
   }
 
+  const chored = prepared(async () => {
+    const at = await chores()
+    const fresh = await employee.action<Made>('addRow', { database: at.db, title: 'Plants', values: { [at.due.id]: '2999-01-01' } })
+    return { ...at, fresh }
+  })
+
   it('[S155] runs every day as the app on the rows its conditions keep, adds a row, moves on to the next day, adds the row once when the same day fires again, and deletes a daily automation', async () => {
-    const { db, due, late, old, saved } = await chores()
-    const [fresh] = await Promise.all([
-      employee.action<Made>('addRow', { database: db, title: 'Plants', values: { [due.id]: '2999-01-01' } }),
-      expect(employee.action('saveAutomation', { database: db, name: 'Bad', trigger: { kind: 'daily', at: '08:00' }, steps: [{ kind: 'edit', values: [{ property: late.id, mode: 'me' }] }] })).rejects.toMatchObject({ status: 422 }),
-    ])
+    const { db, late, old, saved, fresh } = chored
     expect(saved.next).not.toBeNull()
     const first = `due:${saved.id}:${saved.next}`
-    await client.triggers.fire('automationDue', first)
+    await Promise.all([
+      client.triggers.fire('automationDue', first),
+      expect(employee.action('saveAutomation', { database: db, name: 'Bad', trigger: { kind: 'daily', at: '08:00' }, steps: [{ kind: 'edit', values: [{ property: late.id, mode: 'me' }] }] })).rejects.toMatchObject({ status: 422 }),
+    ])
     await settle()
     await client.triggers.fire('automationDue', first).catch(() => null)
     await settle()

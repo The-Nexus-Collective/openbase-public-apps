@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { relationChoices } from '../server/database'
 import type { Ctx } from '../server/engine'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string }
@@ -32,13 +32,17 @@ async function shops(properties: Setup, rows: { title: string; values: Record<st
 }
 
 describe('filters on every property type', () => {
-  it('filters text and numbers in the database, combines them, finds empty ones and refuses a number that is not one', async () => {
-    const { db, props } = await shops([{ name: 'City', type: 'text' }, { name: 'Staff', type: 'number' }], [
+  const shopped = prepared(() =>
+    shops([{ name: 'City', type: 'text' }, { name: 'Staff', type: 'number' }], [
       { title: 'Bakery', values: { City: 'Oslo', Staff: 4 } },
       { title: 'Florist', values: { City: 'Bergen', Staff: 2 } },
       { title: 'Grocer', values: { City: 'Oslo', Staff: 9 } },
       { title: 'Kiosk', values: {} },
-    ])
+    ]),
+  )
+
+  it('filters text and numbers in the database, combines them, finds empty ones and refuses a number that is not one', async () => {
+    const { db, props } = shopped
     const [found] = await Promise.all([
       filteredEach(db, [
         [{ property: props.City, op: 'is', value: 'Oslo' }],
@@ -54,7 +58,7 @@ describe('filters on every property type', () => {
 })
 
 describe('choices for a relation filter', () => {
-  it('lists the linked rows unfiltered by any view, searches them and keeps the picked one', async () => {
+  const projectRows = prepared(async () => {
     const made = await employee.action<{ id: string; view: string }>('createDatabase', { parent: own, title: 'Projects' })
     const projects = made.id
     const archived = (await employee.action<Property>('addProperty', { database: projects, name: 'Archived', type: 'checkbox' })).id
@@ -64,6 +68,11 @@ describe('choices for a relation filter', () => {
       employee.action('updateView', { view: made.view, filters: [{ property: archived, op: 'is', value: false }] }),
     ])
     ids.push(...rest)
+    return { projects, ids }
+  })
+
+  it('lists the linked rows unfiltered by any view, searches them and keeps the picked one', async () => {
+    const { projects, ids } = projectRows
 
     type Choices = { rows: { id: string; title: string }[]; more: boolean }
     const linked = ids.slice(1)

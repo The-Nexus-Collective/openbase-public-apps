@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { holdsPhrases, phrasesOf } from '../server/search'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Entered = { own: string; company: string }
 type Hits = { hits: { page: string; title: string; excerpt?: string }[] }
@@ -27,13 +27,18 @@ describe('search options', () => {
     expect(holdsPhrases('The whale is blue', ['blue whale'])).toBe(false)
   })
 
-  it('[S266] finds only pages with the exact phrase, newest first or last edited first when asked, within a time span', async () => {
+  const logs = prepared(async () => {
     const first = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Harbour Log One' })).id
     const [, third] = await Promise.all([
       write(own, 'Harbour Log Two', 'The ferry leaves at night, and the night bus waits.'),
       write(own, 'Harbour Log Three', 'Ask about the night ferry at the kiosk.'),
     ])
     await employee.action('editPage', { id: first, body: 'The night ferry leaves at eleven from pier four.' })
+    return { first, third }
+  })
+
+  it('[S266] finds only pages with the exact phrase, newest first or last edited first when asked, within a time span', async () => {
+    const { first, third } = logs
 
     const [exact, created, edited, past, titles] = await Promise.all([
       employee.action<Hits>('search', { query: '"night ferry"', within: own }),

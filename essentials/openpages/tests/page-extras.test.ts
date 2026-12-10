@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { WikiState } from '../server/wikis'
 import type { CustomEmoji } from '../server/emoji'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string }
@@ -42,8 +42,10 @@ async function sharedWithCover() {
 }
 
 describe('the cover of a page', () => {
+  const covered = prepared(sharedWithCover)
+
   it('keeps where the cover is shown, and takes the picture of a web page as the cover', async () => {
-    const { page, asset } = await sharedWithCover()
+    const { page, asset } = covered
     await employee.action('setPageLook', { id: page, cover: asset })
     expect(await employee.action('setPageLook', { id: page, coverY: 20 })).toMatchObject({ cover: asset, coverY: 20 })
     const [viewed] = await Promise.all([
@@ -123,8 +125,10 @@ describe('a page turned into a wiki', () => {
     expect((await employee.action<Viewed>('pageView', { id: inside })).wiki).toEqual({ root: { id: wiki, title: 'Handbook' }, owner: null, verified: null })
   })
 
+  const ownedWiki = prepared(wikiHandbook)
+
   it('gives a wiki page an owner and a verification until a date, by someone who may change them, and the verification runs out or is taken away with the wiki state once the page is no wiki', async () => {
-    const { wiki, inside } = await wikiHandbook()
+    const { wiki, inside } = ownedWiki
     const until = new Date(Date.now() + 30 * DAY).toISOString()
     const [owned] = await Promise.all([
       manager.action<WikiState>('setPageOwner', { page: inside, owner: people.manager.id }),

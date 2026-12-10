@@ -129,15 +129,15 @@ export const monthMoved = defineTrigger(app, { on: { collection: 'months', event
  * which apps read them, and each night for months whose change a trigger
  * missed or that were made before Time held time-month@1.
  */
-async function syncAll(ctx: Ctx): Promise<void> {
+export async function syncAll(ctx: Ctx, inMax = IN_MAX): Promise<void> {
   const readers = await readersNow(ctx)
   for (let page = 0; page < MAX_PAGES; page++) {
     const months = await ctx.db.collection('months').list({ orderBy: { field: 'createdAt', direction: 'asc' }, limit: PAGE, offset: page * PAGE })
     const keys = months.filter((m) => m.employment).map((m) => m.key)
     const byKey = new Map<string, PayrollMonth>()
     // A where takes at most IN_MAX values in one `in`.
-    for (let i = 0; i < keys.length; i += IN_MAX) {
-      for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: { in: keys.slice(i, i + IN_MAX) } }, limit: IN_MAX })) byKey.set(p.key, p)
+    for (let i = 0; i < keys.length; i += inMax) {
+      for (const p of await ctx.db.collection('payrollMonths').list({ where: { key: { in: keys.slice(i, i + inMax) } }, limit: inMax })) byKey.set(p.key, p)
     }
     for (const m of months) await syncFresh(ctx, m.id, { month: m, readers, had: byKey.get(m.key) ?? null })
     if (months.length < PAGE) break

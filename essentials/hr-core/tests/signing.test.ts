@@ -203,7 +203,6 @@ describe('templates with the fields the workspace added, gender variants and man
       const ana = await hire({ firstName: 'Ana', lastName: unique('Viele'), workEmail: `${unique('ana').replace(' ', '.')}@example.com`, legalEntity: entity.id, startDate: day(-5) })
       const ben = await hire({ firstName: 'Ben', lastName: unique('Viele'), legalEntity: entity.id, startDate: day(-5) })
       const cleo = await hire({ firstName: 'Cleo', lastName: unique('Fremd'), workEmail: `${unique('cleo').replace(' ', '.')}@example.com`, legalEntity: other.id, startDate: day(-5) })
-      await settle()
       const category = await contractCategory(ana.employee)
       const before = ((await fake.calls()) as Call[]).filter((c) => c.action === 'request').length
       const res = await member.action<{ sent: number; failed: number; outcomes: { employment: string; status: string; code?: string; signing?: string }[] }>('sendToSignMany', {
@@ -287,7 +286,6 @@ describe('templates with the fields the workspace added, gender variants and man
     const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Alt'), people: [people.member.id], legalEntities: [entity.id], personalDetails: true, deletion: true })
     try {
       const old = await hire({ firstName: 'Olaf', lastName: unique('Alt'), legalEntity: entity.id, startDate: day(-5000), exitDate: day(-4500) })
-      await settle()
       await previewApp({ preview: HOLDER_PREVIEW, status: 'ready', file: await pdfGrant(old.employee, member) })
       const theirs = await member.action<Preview>('previewSigning', { employment: old.id, template: WORD_TEMPLATE })
       const mine = await hr.action<Preview>('previewSigning', { employment: old.id, template: WORD_TEMPLATE })

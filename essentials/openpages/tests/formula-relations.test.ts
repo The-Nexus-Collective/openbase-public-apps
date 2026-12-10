@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { formulaProblemIn, formulaProblemText, formulaWords } from '../shared/formula-words'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 const employee = as('employee')
 const colleague = as('colleague')
@@ -24,11 +24,16 @@ beforeAll(async () => {
 })
 
 describe('formulas over relations and people when rows are read', () => {
-  it('[S601] works out a formula over related pages and people for the reader', async () => {
+  const linked = prepared(async () => {
     const [a, b] = await Promise.all([
       employee.action<{ id: string }>('addRow', { database: made.tasks, title: 'Draft', values: { [made.points.id]: 2 } }),
       employee.action<{ id: string }>('addRow', { database: made.tasks, title: 'Ship', values: { [made.points.id]: 8 } }),
     ])
+    return { a, b }
+  })
+
+  it('[S601] works out a formula over related pages and people for the reader', async () => {
+    const { a, b } = linked
     const [, total, who] = await Promise.all([
       employee.action('addRow', { database: made.db, title: 'Launch', values: { [made.link.id]: [a.id, b.id], [made.owners.id]: [people.employee.id, people.colleague.id] } }),
       employee.action<Property>('addProperty', { database: made.db, name: 'Points', type: 'formula', formula: 'prop("Tasks").map(current.prop("Points")).sum()' }),

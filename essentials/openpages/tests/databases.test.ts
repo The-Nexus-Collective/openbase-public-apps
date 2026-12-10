@@ -86,9 +86,14 @@ describe('databases', () => {
     ])
   })
 
-  it('[S100] refuses a property once its type has no free slot', async () => {
+  const rota = prepared(async () => {
     const people4 = await employee.action<{ id: string }>('createDatabase', { parent: tasks.ids.company, title: 'Rota' })
     await Promise.all([1, 2, 3, 4].map((i) => employee.action('addProperty', { database: people4.id, name: `Shift ${i}`, type: 'person' })))
+    return { people4 }
+  })
+
+  it('[S100] refuses a property once its type has no free slot', async () => {
+    const { people4 } = rota
     await expect(employee.action('addProperty', { database: people4.id, name: 'Shift 5', type: 'person' })).rejects.toMatchObject({ status: 409 })
     await employee.action('addProperty', { database: people4.id, name: 'Note', type: 'text' })
   })
@@ -289,8 +294,10 @@ describe('databases', () => {
     expect((await employee.action<Queried>('queryView', { database: db.id })).rows.every((r) => r.values[again.id] === null)).toBe(true)
   })
 
+  const metrics = prepared(async () => ({ db: await employee.action<{ id: string }>('createDatabase', { parent: tasks.ids.company, title: 'Metrics' }) }))
+
   it('[S111] gives properties added at the same time slots of their own', async () => {
-    const db = await employee.action<{ id: string }>('createDatabase', { parent: tasks.ids.company, title: 'Metrics' })
+    const { db } = metrics
     const made = await Promise.all(Array.from({ length: 4 }, (_, i) => employee.action<Property>('addProperty', { database: db.id, name: `Metric ${i}`, type: 'number' })))
     expect(new Set(made.map((p) => p.slot)).size).toBe(4)
     const q = await employee.action<Queried>('queryView', { database: db.id })

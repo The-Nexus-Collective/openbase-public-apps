@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
-import { UPKEEP_MS, as, day, hire, hr, people, settle, unique } from './helpers'
+import { as, day, hire, hr, people, settle, unique } from './helpers'
 
 type Run = {
   id: string
@@ -66,7 +66,7 @@ describe('import of dated entries, pay, documents and added fields', () => {
     expect(back.counts).toMatchObject({ undone: 2 })
     expect((await hr.collection('orgAssignments').list({ where: { employment: made.id } })).map((e) => e.validFrom)).toEqual([day(-400)])
     expect(await hr.collection('employments').get(made.id)).toMatchObject({ team: a.id, jobTitle: 'Junior' })
-  }, UPKEEP_MS)
+  })
 
   it('[S253] pay components: fixed amounts and a percent of base pay, a row naming an existing one changes it, and an undo takes the new ones back', async () => {
     const email = `${unique('teile').replace(/\W/g, '').toLowerCase()}@x.de`
@@ -98,7 +98,7 @@ describe('import of dated entries, pay, documents and added fields', () => {
     // The undo takes back what nobody changed since: the job ticket the second list changed stays.
     await undo(hr, first.id)
     expect((await hr.collection('payComponents').list({ where: { employment: made.id } })).map((c) => c.name)).toEqual(['Job ticket'])
-  }, UPKEEP_MS)
+  })
 
   it('[S223] working time and base pay valid since past dates; an HR team without the pay right imports the working time and no pay', async () => {
     const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Lohn GmbH') })
@@ -139,7 +139,7 @@ describe('import of dated entries, pay, documents and added fields', () => {
     } finally {
       await hr.action('deleteHrTeam', { team: team.id })
     }
-  }, UPKEEP_MS)
+  })
 
   it('[S224] HR files documents uploaded with a list into the personnel file without telling anyone; health documents need the personal-details right', async () => {
     const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Akte GmbH') })
@@ -181,7 +181,7 @@ describe('import of dated entries, pay, documents and added fields', () => {
     expect(docs.find((d) => d.title === 'Arbeitsvertrag')).toMatchObject({ date: day(-100), source: 'hr' })
     expect((await undo(hr, run.id)).counts).toMatchObject({ undone: 2 })
     expect(await hr.collection('personnelDocuments').list({ where: { employee: made.employee } })).toEqual([])
-  }, UPKEEP_MS)
+  })
 
   it('[S225] fields the workspace added to people and employments are columns of the people import', async () => {
     await hr.defineCustomField({ collection: 'employees', key: 'importShoe', type: 'number', label: 'Shoe size', labels: { de: 'Schuhgröße' } })
@@ -203,5 +203,5 @@ describe('import of dated entries, pay, documents and added fields', () => {
     const again = await dryRun(hr, 'people', csv([['E-Mail (Arbeit)', 'Schuhgröße'], [email, '40']]))
     expect((await runIt(hr, again.id)).counts).toMatchObject({ updated: 1 })
     expect((await hr.collection('employees').get(person!.id))!.$importShoe).toBe(40)
-  }, UPKEEP_MS)
+  })
 })

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { excerptOf } from '../server/search'
-import { as, client, people } from './helpers'
+import { as, client, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string; title: string }
@@ -26,7 +26,7 @@ describe('search', () => {
     company = (await client.collection('pages').get(entered.company!))!.title
   })
 
-  it('[S79] finds pages by what they say, with the passage and where they sit, inside one page when asked, and leaves deleted pages out', async () => {
+  const parked = prepared(async () => {
     const [[parking, night]] = await Promise.all([
       (async () => {
         const parking = await employee.action<Made>('createPage', { parent: entered.company!, title: 'Visitor Parking' })
@@ -42,7 +42,11 @@ describe('search', () => {
         await employee.action('archivePage', { id: old.id })
       })(),
     ])
+    return { parking, night }
+  })
 
+  it('[S79] finds pages by what they say, with the passage and where they sit, inside one page when asked, and leaves deleted pages out', async () => {
+    const { parking, night } = parked
     const [all, inside, limited, read, above] = await Promise.all([
       colleague.action<Hits>('search', { query: 'guests park' }),
       colleague.action<Hits>('search', { query: 'guests park', within: parking.id }),
@@ -65,12 +69,19 @@ describe('search', () => {
     expect(above.children).toEqual([{ id: night.id, title: 'Night Shift Parking' }])
   })
 
-  it('[S80] finds nothing the person may not read, and names no place above a shared page they may not read', async () => {
+  const kept = prepared(async () => {
     const [salary, shared] = await Promise.all([
       write(employee, entered.own, 'Salary Notes', '## Raise\n\nGuests park nothing here; my raise is due in May.'),
-      write(employee, entered.own, 'Trip Plan', '## Hotel\n\nGuests park at the hotel garage in Lyon.'),
+      write(employee, entered.own, 'Trip Plan', '## Hotel\n\nGuests park at the hotel garage in Lyon.').then(async (page) => {
+        await employee.action('sharePage', { id: page.id, viewers: [people.colleague.id] })
+        return page
+      }),
     ])
-    await employee.action('sharePage', { id: shared.id, viewers: [people.colleague.id] })
+    return { salary, shared }
+  })
+
+  it('[S80] finds nothing the person may not read, and names no place above a shared page they may not read', async () => {
+    const { salary, shared } = kept
 
     const [mine, unseen, found, read] = await Promise.all([
       employee.action<Hits>('search', { query: 'raise due' }),

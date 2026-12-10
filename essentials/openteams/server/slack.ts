@@ -501,15 +501,15 @@ const MAX_WAITING_REACTIONS = 1000
 
 const personId = (importId: string, key: string) => uuidOf(`person:${importId}:${key}`)
 
-async function peopleRows(ctx: Ctx, row: ImportRow): Promise<PersonRow[]> {
+export async function peopleRows(ctx: Ctx, row: ImportRow, page = PEOPLE_PAGE): Promise<PersonRow[]> {
   if (row.people?.length) return earlierPeople(row)
   const importId = row.id
   const list = ctx.db.collection('importPeople')
   const rows: PersonRow[] = []
-  for (let offset = 0; ; offset += PEOPLE_PAGE) {
-    const page = (await list.list({ where: { import: importId }, orderBy: { field: 'key' }, limit: PEOPLE_PAGE, offset })) as unknown as PersonRow[]
-    rows.push(...page)
-    if (page.length < PEOPLE_PAGE) return rows
+  for (let offset = 0; ; offset += page) {
+    const got = (await list.list({ where: { import: importId }, orderBy: { field: 'key' }, limit: page, offset })) as unknown as PersonRow[]
+    rows.push(...got)
+    if (got.length < page) return rows
   }
 }
 
@@ -563,12 +563,12 @@ async function moveEarlierPeople(ctx: Ctx, row: ImportRow): Promise<ImportRow> {
   return (await ctx.db.collection('imports').update(row.id, { people: null, mapping: null, decisions: null, waiting: null })) as unknown as ImportRow
 }
 
-async function removeAll(ctx: Ctx, collection: 'importFiles' | 'importPeople', importId: string): Promise<void> {
+export async function removeAll(ctx: Ctx, collection: 'importFiles' | 'importPeople', importId: string, size = 200): Promise<void> {
   const list = ctx.db.collection(collection)
   for (let i = 0; i < 1000; i++) {
-    const batch = await list.list({ where: { import: importId }, limit: 200 })
+    const batch = await list.list({ where: { import: importId }, limit: size })
     for (const r of batch) await list.delete(r.id)
-    if (batch.length < 200) return
+    if (batch.length < size) return
   }
 }
 
@@ -622,9 +622,9 @@ function view(row: ImportRow, files: ImportFiles, rows: PersonRow[]): ImportView
   }
 }
 
-async function importAll(ctx: Ctx, collection: 'channels' | 'memberships' | 'messages' | 'importFiles' | 'importPeople', records: ImportedRecord[]): Promise<number> {
+export async function importAll(ctx: Ctx, collection: 'channels' | 'memberships' | 'messages' | 'importFiles' | 'importPeople', records: ImportedRecord[], size = BATCH): Promise<number> {
   let n = 0
-  for (let i = 0; i < records.length; i += BATCH) n += (await ctx.db.collection(collection).import(records.slice(i, i + BATCH) as never)).imported.length
+  for (let i = 0; i < records.length; i += size) n += (await ctx.db.collection(collection).import(records.slice(i, i + size) as never)).imported.length
   return n
 }
 

@@ -5,8 +5,11 @@ import { as, day, hr, hrCore, people } from './helpers'
 type StepView = { id: string; key: string; state: string; legal: string | null; people: string[] }
 type Detail = { run: { id: string }; steps: StepView[] }
 
+const packs: Partial<Record<'DE' | 'PL', Promise<{ template: string }>>> = {}
+const pack = (country: 'DE' | 'PL') => (packs[country] ??= hr.action<{ template: string }>('seedCountryPack', { country }))
+
 async function germanRun(opts: { fixedTerm?: boolean } = {}) {
-  const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'DE' })
+  const seeded = await pack('DE')
   const core = await hrCore([{ start: day(30) }])
   const records = opts.fixedTerm ? [{ ...core.records[0]!, contractEndDate: day(400) }] : core.records
   await fakeHolder('employment@1', { records })
@@ -35,7 +38,7 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
   })
 
   it('[S40] a Polish BHP card goes into part B of the personnel file; other uploads take their category’s default part', async () => {
-    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'PL' })
+    const seeded = await pack('PL')
     const core = await hrCore([{ start: day(20), country: 'PL' }])
     const hrFile = await fakeHolder('employee@1', { records: core.employeeRecords, answers: { file: { result: { id: 'hr-core-doc-pl' } } } })
     await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
@@ -83,7 +86,7 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
   })
 
   it('[S79] the previous employer’s Polish work certificate goes into part B, and its leave, on-demand and art. 188 days go to Leave', async () => {
-    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country: 'PL' })
+    const seeded = await pack('PL')
     const core = await hrCore([{ start: day(20), country: 'PL' }])
     const hrFile = await fakeHolder('employee@1', { records: core.employeeRecords, answers: { file: { result: { id: 'hr-core-doc-sp' } } } })
     const leave = await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { result: { year: 2027, leaveGranted: 10.5, onDemandUsed: 2 } } } })

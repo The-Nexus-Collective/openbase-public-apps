@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, people } from './helpers'
+import { as, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string; title: string }
@@ -33,8 +33,20 @@ describe('share links', () => {
 
   const shareWithColleague = (plan: Made) => employee.action('sharePage', { id: plan.id, viewers: [people.colleague.id] })
 
+  const parties = prepared(async () => {
+    const [reading, telling, ended] = await Promise.all([
+      gardenParty(),
+      gardenParty().then(async (party) => {
+        await Promise.all([employee.action('addComment', { page: party.plan.id, text: 'Ask about the rain plan.' }), shareWithColleague(party.plan)])
+        return party
+      }),
+      gardenParty(),
+    ])
+    return { reading, telling, ended }
+  })
+
   it('[S85] [S86] lets anyone holding a link read the page and the pages inside it, but no page inside while it is in the trash', async () => {
-    const { plan, budget, other, shared } = await gardenParty()
+    const { plan, budget, other, shared } = parties.reading
     expect(shared.url).toMatch(/\/l\/obl_[A-Za-z0-9_-]{43}$/)
 
     const reader = createTestClient(app, { as: 'visitor', link: shared.url })
@@ -63,8 +75,7 @@ describe('share links', () => {
   })
 
   it('[S85] [S86] tells a link nothing about the people, comments or history, lets only someone who may change a page share it, and reads nothing once the page went to the trash', async () => {
-    const { plan, budget, shared } = await gardenParty()
-    await Promise.all([employee.action('addComment', { page: plan.id, text: 'Ask about the rain plan.' }), shareWithColleague(plan)])
+    const { plan, budget, shared } = parties.telling
 
     const reader = createTestClient(app, { as: 'visitor', link: shared.url })
     const [page] = await Promise.all([
@@ -91,7 +102,7 @@ describe('share links', () => {
   })
 
   it('[S86] reads nothing once a link ended', async () => {
-    const { plan, shared } = await gardenParty()
+    const { plan, shared } = parties.ended
     expect(await employee.action('revokeShareLink', { id: shared.link.id, page: plan.id })).toEqual({ revoked: true })
     const reader = createTestClient(app, { as: 'visitor', link: shared.url })
     const [read, links] = await Promise.all([reader.collection('pages').get(plan.id).catch(() => null), employee.action<Links>('shareLinks', { page: plan.id })])

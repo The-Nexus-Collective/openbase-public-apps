@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, home, newPage, pageBySlug, people } from './helpers'
+import { as, client, home, newPage, pageBySlug, people, prepared } from './helpers'
 
 type PageView = {
   page: { id: string; slug: string; title: string; status: string }
@@ -31,7 +31,7 @@ describe('the actions behind the screens', () => {
     expect(before.body).toBe('::::columns\n:::column\nNorth wing\n:::\n:::column\nSouth wing\n:::\n::::')
   })
 
-  it('[S34] [S35] shows the full view of a page and any earlier revision', async () => {
+  const rooms = prepared(async () => {
     const write = async (title: string, body: string) => {
       const made = await client.action<{ id: string }>('createPage', { parent: place, title })
       await client.action('editPage', { id: made.id, body })
@@ -42,6 +42,11 @@ describe('the actions behind the screens', () => {
       write('Print Room', '## Overview\n\nThe printer is next to the [[boiler-room]].'),
     ])
     await client.action('editPage', { id: page.id, body: '## Overview\n\nThe printer moved to the second floor.' })
+    return { boiler, page }
+  })
+
+  it('[S34] [S35] shows the full view of a page and any earlier revision', async () => {
+    const { boiler, page } = rooms
 
     const [view, past, first] = await Promise.all([
       as('member').action<PageView>('pageView', { id: page.id }),

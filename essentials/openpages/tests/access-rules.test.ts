@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient, TEST_EMAILS } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Made = { id: string; title: string }
 type Entered = { own: string; company: string }
@@ -25,9 +25,14 @@ async function told(persona: 'employee' | 'colleague', page: string) {
 }
 
 describe('access levels and space security', () => {
-  it('[S260] lets someone who can edit content add and rename rows, and keeps them off the properties, views, name and look until they can edit', async () => {
+  const readingList = prepared(async () => {
     const db = await ownDatabase('Reading List')
     await employee.action('sharePage', { id: db.id, rowEditors: [people.colleague.id] })
+    return { db }
+  })
+
+  it('[S260] lets someone who can edit content add and rename rows, and keeps them off the properties, views, name and look until they can edit', async () => {
+    const { db } = readingList
     await Promise.all([
       expect(colleague.action<Made>('addRow', { database: db.id, title: 'Dune' }).then((row) => colleague.action('renamePage', { id: row.id, title: 'Dune Messiah' }))).resolves.toMatchObject({ title: 'Dune Messiah' }),
       expect(colleague.action('addProperty', { database: db.id, name: 'Rating', type: 'number' })).rejects.toMatchObject({ status: 403 }),

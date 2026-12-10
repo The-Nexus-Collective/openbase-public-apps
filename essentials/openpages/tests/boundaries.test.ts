@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people } from './helpers'
+import { as, client, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string; slug: string; parent: string | null; status: string }
@@ -52,7 +52,7 @@ describe('the line between private and shared places', () => {
 })
 
 describe('checks that run alongside the reads they guard', () => {
-  it('[S65] refuses a viewer renaming, reordering, editing a cell, commenting on a block and deleting, writes nothing, and still lets the person who may change the pages do it', async () => {
+  const club = prepared(async () => {
     const { own } = await places()
     const outer = await employee.action<Made>('createPage', { parent: own, title: 'Hiking Club' })
     const [first, second, maps, db] = await Promise.all([
@@ -71,7 +71,11 @@ describe('checks that run alongside the reads they guard', () => {
       employee.collection('pages').get(second.id),
       employee.action('setCell', { row: row.id, property: notes.id, value: 'Bring crampons' }),
     ])
+    return { outer, first, second, maps, db, notes, row, before }
+  })
 
+  it('[S65] refuses a viewer renaming, reordering, editing a cell, commenting on a block and deleting, writes nothing, and still lets the person who may change the pages do it', async () => {
+    const { outer, first, second, maps, db, notes, row, before } = club
     await Promise.all([
       expect(colleague.action('renamePage', { id: first.id, title: 'Renamed Routes' })).rejects.toMatchObject({ status: 403 }),
       expect(colleague.action('movePage', { id: second.id, parent: outer.id, before: first.id })).rejects.toMatchObject({ status: 403 }),

@@ -472,7 +472,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 ### S56 (R24)
 
-- Given a Slack export of a workspace with 900 people in a channel, a few of whom wrote messages, and 50 deactivated accounts that were only members, one of which reacted
+- Given a Slack export of a workspace with many people in a channel, more than one page of the import's lists holds, a few of whom wrote messages, and deactivated accounts that were only members, one of which reacted
 - When an admin uploads it, names one person, leaves the others out, matches again and runs the import
 - Then every active person and the deactivated account that reacted are listed with what they wrote, the other deactivated accounts are not, the decisions hold, and the import brings the channel over
 - Covers: startSlackImport, slackImport, setImportPerson, decideImportPerson, rematchImportPeople, runSlackImport

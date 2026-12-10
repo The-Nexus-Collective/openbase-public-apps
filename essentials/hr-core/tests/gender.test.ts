@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { as, day, hr, people, personOf, settle, unique, week, type Hired } from './helpers'
 import { DEFAULT_MIN_GROUP, payByGender, suppress, type Counts, type Row } from '../shared/gender-figures'
 
@@ -49,11 +49,6 @@ async function team(genders: string[], pay: (i: number, gender: string) => strin
   return { entity: entity.id, team: unit.id }
 }
 
-async function countNow(): Promise<void> {
-  await hr.triggers.fire('daily')
-  await settle()
-}
-
 const FIELDS = ['headcount', 'female', 'male', 'diverse', 'notStated', 'currency', 'paidFemale', 'paidMale', 'meanFemale', 'medianFemale', 'meanMale', 'medianMale', 'meanGap', 'medianGap'] as const
 /** Rows as read, an empty field as null. */
 const rowsOf = async (client: typeof hr, team: string) =>
@@ -62,77 +57,76 @@ const headcountOf = async (client: typeof hr, team: string) => (await rowsOf(cli
 
 const repeat = (n: number, gender: string) => Array.from({ length: n }, () => gender)
 
-/**
- * S190 hires 46 people one after another, each with HR Core's upkeep, and
- * then counts the whole test workspace. About 10 s locally, close to the
- * default 60 s on the platform, where a slower day pushed it past (publish
- * run of 2026-12-07). The hires stay one by one on purpose (see `team`).
- */
-const MANY_HIRES_MS = 180_000
+let hiding: Promise<unknown> | null = null
+const hiddenElsewhere = () => (hiding ??= Promise.all([team(['female', 'male']), team(['female', 'male'])]))
+
+async function countAt(minGroupSize: number): Promise<void> {
+  await hiddenElsewhere()
+  await hr.action('saveFigureSettings', { minGroupSize })
+}
 
 describe('figures by gender', () => {
+  afterAll(async () => {
+    await hr.action('saveFigureSettings', { minGroupSize: DEFAULT_MIN_GROUP })
+  })
+
   it('[S190] HR Core counts a team by gender once a day; HR and the manager above everyone read the counts, a member does not', async () => {
-    const t = await team([...repeat(10, 'female'), ...repeat(10, 'male')])
-    // Two smaller teams: a count hidden elsewhere in the test workspace takes the smallest shown count of another group with it, never this team's.
-    await team([...repeat(6, 'female'), ...repeat(6, 'male')])
-    await team([...repeat(7, 'female'), ...repeat(7, 'male')])
-    await countNow()
+    await countAt(3)
+    const t = await team([...repeat(3, 'female'), ...repeat(3, 'male')])
+    await hr.triggers.fire('daily')
+    await settle()
     const row = await headcountOf(hr, t.team)
-    expect(row).toMatchObject({ dimension: 'team', headcount: 20, female: 10, male: 10, diverse: null, notStated: null })
-    expect(await headcountOf(lead, t.team)).toMatchObject({ female: 10, male: 10 })
+    expect(row).toMatchObject({ dimension: 'team', headcount: 6, female: 3, male: 3, diverse: null, notStated: null })
+    expect(await headcountOf(lead, t.team)).toMatchObject({ female: 3, male: 3 })
     expect(await headcountOf(member, t.team)).toBeNull()
     // No person's gender leaves HR Core: the rows hold counts, and a member reads no personal details.
     expect(Object.keys(row!)).not.toContain('employee')
     expect(await member.collection('personalDetails').list({ limit: 5 })).toEqual([])
-  }, MANY_HIRES_MS)
+  })
 
   it('[S191] a group below the minimum shows nothing by gender, and neither does a group of one gender', async () => {
-    const small = await team([...repeat(3, 'female'), 'male'])
-    const same = await team(repeat(7, 'female'))
-    await countNow()
-    expect(await headcountOf(hr, small.team)).toMatchObject({ headcount: 4, female: null, male: null, diverse: null, notStated: null })
-    expect(await headcountOf(hr, same.team)).toMatchObject({ headcount: 7, female: null, male: null, diverse: null, notStated: null })
+    const small = await team([...repeat(2, 'female'), 'male'])
+    const same = await team(repeat(3, 'female'))
+    await countAt(3)
+    expect(await headcountOf(hr, small.team)).toMatchObject({ headcount: 3, female: null, male: null, diverse: null, notStated: null })
+    expect(await headcountOf(hr, same.team)).toMatchObject({ headcount: 3, female: null, male: null, diverse: null, notStated: null })
   })
 
   it('[S192] a hidden count takes a second one with it, so the headcount gives nothing away', async () => {
-    const t = await team([...repeat(6, 'female'), ...repeat(7, 'male'), 'diverse'])
-    await countNow()
-    expect(await headcountOf(hr, t.team)).toMatchObject({ headcount: 14, female: null, male: 7, diverse: null, notStated: null })
+    const t = await team([...repeat(3, 'female'), ...repeat(4, 'male'), 'diverse'])
+    await countAt(3)
+    expect(await headcountOf(hr, t.team)).toMatchObject({ headcount: 8, female: null, male: 4, diverse: null, notStated: null })
   })
 
   it('[S193] HR of the workspace sets the minimum group size; a member may not, and it stays within 3 to 50', async () => {
-    const t = await team([...repeat(4, 'female'), ...repeat(4, 'male')])
-    await countNow()
+    const t = await team(['female'])
+    await countAt(DEFAULT_MIN_GROUP)
     expect(await headcountOf(hr, t.team)).toMatchObject({ minimum: DEFAULT_MIN_GROUP, female: null, male: null } as Partial<Figures>)
     await expect(member.action('saveFigureSettings', { minGroupSize: 3 })).rejects.toMatchObject({ status: 403 })
     await expect(hr.action('saveFigureSettings', { minGroupSize: 2 })).rejects.toMatchObject({ status: 400 })
     await expect(hr.action('saveFigureSettings', { minGroupSize: 51 })).rejects.toMatchObject({ status: 400 })
-    try {
-      // Counted again at once with the new minimum. Whether this team's fours show also depends on the other teams of the test workspace (hiding across groups), so the rule itself is checked on its own.
-      await hr.action('saveFigureSettings', { minGroupSize: 3 })
-      expect(await headcountOf(hr, t.team)).toMatchObject({ minimum: 3 } as Partial<Figures>)
-      expect(suppress([{ id: 'team:t', dimension: 'team', counts: { female: 4, male: 4, diverse: 0, notStated: 0 } }], 3).get('team:t')).toEqual({ female: 4, male: 4, diverse: null, notStated: null })
-    } finally {
-      await hr.action('saveFigureSettings', { minGroupSize: DEFAULT_MIN_GROUP })
-    }
+    await hr.action('saveFigureSettings', { minGroupSize: 3 })
+    expect(await headcountOf(hr, t.team)).toMatchObject({ minimum: 3 } as Partial<Figures>)
+    expect(suppress([{ id: 'team:t', dimension: 'team', counts: { female: 4, male: 4, diverse: 0, notStated: 0 } }], 3).get('team:t')).toEqual({ female: 4, male: 4, diverse: null, notStated: null })
+    await hr.action('saveFigureSettings', { minGroupSize: DEFAULT_MIN_GROUP })
     expect(await headcountOf(hr, t.team)).toMatchObject({ minimum: DEFAULT_MIN_GROUP, female: null, male: null } as Partial<Figures>)
   })
 
   it('[S194] the pay gap: mean and median full-time pay of women and men per currency, for those who read every pay counted', async () => {
-    const monthly = ['3000', '3200', '3400', '3600', '3800']
-    const t = await team([...repeat(5, 'female'), ...repeat(5, 'male')], (i, gender) => (gender === 'female' ? monthly[i]! : String(Number(monthly[i - 5]!) + 400)))
-    await countNow()
+    const monthly = ['3000', '3200', '3400']
+    const t = await team([...repeat(3, 'female'), ...repeat(3, 'male')], (i, gender) => (gender === 'female' ? monthly[i]! : String(Number(monthly[i - 3]!) + 400)))
+    await countAt(3)
     const pay = (await rowsOf(hr, t.team)).find((r) => r.measure === 'pay')
     expect(pay).toMatchObject({
       currency: 'EUR',
-      paidFemale: 5,
-      paidMale: 5,
-      meanFemale: eur('40800.00'),
-      meanMale: eur('45600.00'),
-      medianFemale: eur('40800.00'),
-      medianMale: eur('45600.00'),
-      meanGap: 10.5,
-      medianGap: 10.5,
+      paidFemale: 3,
+      paidMale: 3,
+      meanFemale: eur('38400.00'),
+      meanMale: eur('43200.00'),
+      medianFemale: eur('38400.00'),
+      medianMale: eur('43200.00'),
+      meanGap: 11.1,
+      medianGap: 11.1,
     })
     // The manager reads the counts of the team, but no pay: the legal entity keeps pay from managers.
     const theirs = await rowsOf(lead, t.team)
@@ -140,8 +134,8 @@ describe('figures by gender', () => {
   })
 
   it('[S195] pay by gender stays empty where a gender paid in that currency is below the minimum', async () => {
-    const t = await team([...repeat(5, 'female'), ...repeat(5, 'male'), 'diverse'], () => '4000', 'chain')
-    await countNow()
+    const t = await team([...repeat(3, 'female'), ...repeat(3, 'male'), 'diverse'], () => '4000', 'chain')
+    await countAt(3)
     const pay = (await rowsOf(hr, t.team)).find((r) => r.measure === 'pay')
     expect(pay).toMatchObject({ currency: 'EUR', paidFemale: null, paidMale: null, meanFemale: null, meanMale: null, meanGap: null, medianGap: null })
     // With the whole chain, the manager reads every pay counted, and so the (empty) pay row.

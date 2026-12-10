@@ -94,19 +94,19 @@ describe('files and media', () => {
 })
 
 describe('unique ID', () => {
-  async function numbered() {
+  const numbered = prepared(async () => {
     const db = await database('Tasks')
     const first = (await employee.action<Made>('addRow', { database: db, title: 'Task 1' })).id
     const id = await employee.action<Property>('addProperty', { database: db, name: 'ID', type: 'uniqueId', prefix: 'TASK' })
     return { db, first, id }
-  }
-  const nine = (db: string) => Promise.all(Array.from({ length: 9 }, (_, i) => employee.action('addRow', { database: db, title: `Task ${i + 2}` })))
+  })
+  const three = (db: string) => Promise.all(Array.from({ length: 3 }, (_, i) => employee.action('addRow', { database: db, title: `Task ${i + 2}` })))
 
   it('numbers every row once, also when rows are made at the same time, and never gives a number twice', async () => {
-    const { db, first, id } = await numbered()
+    const { db, first, id } = numbered
     expect(id).toMatchObject({ type: 'uniqueId', prefix: 'TASK' })
     await Promise.all([
-      nine(db),
+      three(db),
       expect(employee.action('addProperty', { database: db, name: 'Other ID', type: 'uniqueId' })).rejects.toMatchObject({ status: 409 }),
       expect(employee.action('addProperty', { database: db, name: 'Bad', type: 'uniqueId', prefix: 'TA SK' })).rejects.toMatchObject({ status: 422 }),
     ])
@@ -115,18 +115,23 @@ describe('unique ID', () => {
       expect(employee.action('setCell', { row: first, property: id.id, value: 5 })).rejects.toMatchObject({ status: 422 }),
     ])
     const numbers = all.map((r) => r.values[id.id] as number).sort((a, b) => a - b)
-    expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(numbers).toEqual([1, 2, 3, 4])
     expect(all.find((r) => r.id === first)!.values[id.id]).toBe(1)
 
-    await employee.action('archivePage', { id: all.find((r) => r.values[id.id] === 10)!.id })
-    const next = (await employee.action<Made>('addRow', { database: db, title: 'Task 11' })).id
-    expect((await employee.action<{ row: { values: Record<string, number> } }>('row', { page: next })).row.values[id.id]).toBe(11)
+    await employee.action('archivePage', { id: all.find((r) => r.values[id.id] === 4)!.id })
+    const next = (await employee.action<Made>('addRow', { database: db, title: 'Task 5' })).id
+    expect((await employee.action<{ row: { values: Record<string, number> } }>('row', { page: next })).row.values[id.id]).toBe(5)
   })
 
-  it('filters, sorts and finds rows by their number, with or without the prefix', async () => {
+  const desk = prepared(async () => {
     const saved = await employee.files.save(new Blob(['Name\nPrinter\nLogin\nLaptop\nMonitor\nBadge\n']), { folder: null, name: 'Tickets.csv' })
     const db = (await employee.action<Made>('importCsv', { parent: own, file: saved.id })).id
     const id = await employee.action<Property>('addProperty', { database: db, name: 'ID', type: 'uniqueId', prefix: 'DESK' })
+    return { db, id }
+  })
+
+  it('filters, sorts and finds rows by their number, with or without the prefix', async () => {
+    const { db, id } = desk
     const viewed = async (body: Record<string, unknown>) => {
       const view = await employee.action<Made>('createView', { database: db, name: 'Numbers', type: 'table', ...body })
       return ids(await employee.action<Queried>('queryView', { database: db, view: view.id }))

@@ -44,7 +44,6 @@ describe('changing several people at once', () => {
     const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Bulk'), people: [people.member.id], legalEntities: [entity.id] })
     try {
       const mine = await hire({ firstName: 'Fay', lastName: unique('Mine'), legalEntity: entity.id, startDate: day(-10) })
-      await settle()
       // People outside the team are not even visible to it.
       await expect(member.action('bulkAssign', { employments: [mine.id, a.id], validFrom: day(0), jobTitle: 'Nope' })).rejects.toMatchObject({ status: 404 })
       expect((await hr.collection('employments').get(mine.id))?.jobTitle ?? null).toBeNull()

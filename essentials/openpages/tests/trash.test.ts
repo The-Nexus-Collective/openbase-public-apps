@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people } from './helpers'
+import { as, client, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string; slug: string; parent: string | null; status: string }
@@ -108,7 +108,7 @@ describe('deleted pages: finding them and bringing them back elsewhere', () => {
     return { own, company, room, shelf, rota, draft }
   }
 
-  it('[S163] [S164] lists the deleted pages with who deleted them and where they were, found by title, person and space, and refuses restoring into a place the person may not change, a deleted one or with a page deleted with others', async () => {
+  const listed = prepared(async () => {
     const [ids, wing, viewOnly] = await Promise.all([
       trashed(),
       (async () => {
@@ -118,6 +118,11 @@ describe('deleted pages: finding them and bringing them back elsewhere', () => {
       })(),
       client.action<Made>('createSpace', { title: 'Reception Notices', access: 'view' }).then((s) => s.id),
     ])
+    return { ids, wing, viewOnly }
+  })
+
+  it('[S163] [S164] lists the deleted pages with who deleted them and where they were, found by title, person and space, and refuses restoring into a place the person may not change, a deleted one or with a page deleted with others', async () => {
+    const { ids, wing, viewOnly } = listed
 
     const [all, named, theirs, inOwn, colleagues] = await Promise.all([
       employee.action<Trash>('deletedPages', {}),
@@ -165,7 +170,7 @@ describe('deleted pages: finding them and bringing them back elsewhere', () => {
     expect(inHall.places).toEqual(expect.arrayContaining([{ id: hall, title: 'Lobby Hall' }, { id: desk, title: 'Lobby Desk' }]))
   })
 
-  it('[S164] restores a deleted page into another place the person may change, with the pages deleted with it, and when the page it sat in is deleted too', async () => {
+  const restoring = prepared(async () => {
     const { company } = entered
     const [[room, shelf], wing, [east, keys]] = await Promise.all([
       (async () => {
@@ -178,6 +183,11 @@ describe('deleted pages: finding them and bringing them back elsewhere', () => {
         return [east, (await employee.action<Made>('createPage', { parent: east, title: 'Wing Keys' })).id] as const
       })(),
     ])
+    return { company, room, shelf, wing, east, keys }
+  })
+
+  it('[S164] restores a deleted page into another place the person may change, with the pages deleted with it, and when the page it sat in is deleted too', async () => {
+    const { company, room, shelf, wing, east, keys } = restoring
     await Promise.all([employee.action('archivePage', { id: room }), employee.action('archivePage', { id: keys })])
     await Promise.all([employee.action('restorePage', { id: room, parent: wing }), employee.action('archivePage', { id: east })])
     await expect(employee.action('restorePage', { id: keys })).rejects.toMatchObject({ status: 409 })

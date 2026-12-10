@@ -34,8 +34,8 @@ async function addApp(opts: { events?: string[]; scopes?: string[] } = {}): Prom
   return { ...added.app, host }
 }
 
-async function deliveries(appId: string): Promise<(Delivery & { envelope: Envelope })[]> {
-  await admin().triggers.settle()
+async function deliveries(appId: string, settled = false): Promise<(Delivery & { envelope: Envelope })[]> {
+  if (!settled) await admin().triggers.settle()
   const rows = (await admin().collection('slackDeliveries').list({ where: { app: appId }, limit: 200 })) as unknown as Delivery[]
   return rows.map((r) => ({ ...r, envelope: JSON.parse(r.body) as Envelope }))
 }
@@ -43,8 +43,8 @@ async function deliveries(appId: string): Promise<(Delivery & { envelope: Envelo
 const seen = new Set<string>()
 
 /** The events queued for an app since the last look. */
-async function events(appId: string): Promise<Envelope['event'][]> {
-  const fresh = (await deliveries(appId)).filter((d) => !seen.has(d.id))
+async function events(appId: string, settled = false): Promise<Envelope['event'][]> {
+  const fresh = (await deliveries(appId, settled)).filter((d) => !seen.has(d.id))
   for (const d of fresh) seen.add(d.id)
   return fresh.map((d) => d.envelope.event)
 }
@@ -70,13 +70,12 @@ describe('Slack events', () => {
   })
 
   it('[S41] a message in a channel goes to the apps there that subscribed, and an app named in it gets app_mention', async () => {
-    const a = await addApp()
-    const quiet = await addApp({ events: ['app_mention'], scopes: ['app_mentions:read'] })
-    const blind = await addApp({ scopes: ['chat:write'] })
+    const [a, quiet, blind] = await Promise.all([addApp(), addApp({ events: ['app_mention'], scopes: ['app_mentions:read'] }), addApp({ scopes: ['chat:write'] })])
     const c = await channelWith(a.id)
     await admin().action('inviteSlackApp', { channel: c.id, app: quiet.id })
     await admin().action('inviteSlackApp', { channel: c.id, app: blind.id })
-    for (const x of [a, quiet, blind]) await events(x.id)
+    await admin().triggers.settle()
+    await Promise.all([a, quiet, blind].map((x) => events(x.id, true)))
 
     await colleague().action('post', { channel: c.id, text: `Kannst du deployen, @${a.name}?` })
     const sent = (await deliveries(a.id)).filter((d) => !seen.has(d.id))
@@ -89,8 +88,8 @@ describe('Slack events', () => {
     expect(message.event).toMatchObject({ type: 'message', channel: c.slackId, channel_type: 'channel', user, text: `Kannst du deployen, <@${a.botUser}>?` })
     expect(message.event.ts).toBe(message.event.event_ts)
     expect(sent.find((d) => d.type === 'app_mention')!.envelope.event).toMatchObject({ type: 'app_mention', channel: c.slackId, user })
-    expect(await events(quiet.id)).toEqual([])
-    expect(await events(blind.id)).toEqual([])
+    expect(await events(quiet.id, true)).toEqual([])
+    expect(await events(blind.id, true)).toEqual([])
 
     await colleague().action('post', { channel: c.id, text: `@${quiet.name} hallo` })
     expect((await events(quiet.id)).map((e) => e.type)).toEqual(['app_mention'])
@@ -145,12 +144,10 @@ describe('Slack events', () => {
     const c = await channelWith(a.id, [])
     const joinedSelf = (await events(a.id)).find((e) => e.type === 'member_joined_channel')
     expect(joinedSelf).toMatchObject({ user: a.botUser, channel: c.slackId, channel_type: 'C', inviter: await slackUserOf(TEST_PEOPLE.admin.id) })
-    await events(a.id)
 
     await colleague().action('joinChannel', { id: c.id })
     const user = await slackUserOf(COLLEAGUE)
     expect((await events(a.id)).find((e) => e.type === 'member_joined_channel')).toMatchObject({ user, channel: c.slackId })
-    await events(a.id)
 
     const sent = await admin().action<{ id: string }>('post', { channel: c.id, text: 'Reagiert mal' })
     await colleague().action('react', { id: sent.id, emoji: '👍' })
@@ -158,7 +155,6 @@ describe('Slack events', () => {
     const reactions = (await events(a.id)).filter((e) => e.type.startsWith('reaction_'))
     expect(reactions.map((e) => e.type).sort()).toEqual(['reaction_added', 'reaction_removed'])
     expect(reactions[0]).toMatchObject({ user, reaction: '+1', item_user: await slackUserOf(TEST_PEOPLE.admin.id), item: { type: 'message', channel: c.slackId } })
-    await events(a.id)
 
     const fresh = await admin().action<{ id: string; name: string }>('createChannel', { name: unique('neu'), public: true, members: [] })
     expect((await events(a.id)).find((e) => e.type === 'channel_created')).toMatchObject({ channel: { name: fresh.name, id: expect.stringMatching(/^C/) } })

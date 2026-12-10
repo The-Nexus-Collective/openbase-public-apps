@@ -76,7 +76,7 @@ describe('a person HR Core erases (OPEN-263)', () => {
     const [later] = await hr.collection('leavers').list({ where: { employment }, limit: 1 })
     expect(later).toMatchObject(stripped)
     expect(named(later)).toEqual({ employee: null, person: null })
-  }, 120_000)
+  })
 
   it('[S145] with no working-time record left, nothing of the ended employment stays, not even on a later night', async () => {
     const guests = await fakeHolder('employee@1', { records: [{ firstName: 'Greta', lastName: 'Gone', account: people.guest.id }] })
@@ -101,7 +101,7 @@ describe('a person HR Core erases (OPEN-263)', () => {
     await hr.triggers.fire('retention')
     await settle()
     expect(await hr.collection('leavers').list({ where: { employment: job }, limit: 1 })).toEqual([])
-  }, 120_000)
+  })
 
   it('[S146] an account goes as a whole once HR Core erased the person and every booking is past the retention, else it stays as a whole', async () => {
     const someone = await fakeHolder('employee@1', { records: [{ firstName: 'Anna', lastName: 'Account', account: people.colleague.id }] })
@@ -131,5 +131,5 @@ describe('a person HR Core erases (OPEN-263)', () => {
     const [row] = await hr.collection('leavers').list({ where: { employment: kept }, limit: 1 })
     expect(row).toMatchObject({ employment: kept, exitDate: '2025-12-31' })
     expect({ employee: row?.employee ?? null, person: row?.person ?? null }).toEqual({ employee: null, person: null })
-  }, 120_000)
+  })
 })

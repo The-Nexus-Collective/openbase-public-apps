@@ -71,8 +71,13 @@ async function completed() {
 }
 
 describe('finished documents', () => {
+  let finished = ''
+  beforeAll(async () => {
+    finished = await completed()
+  })
+
   it('[S21] the signed PDF can be forwarded by mail and the trail shows it', async () => {
-    const id = await completed()
+    const id = finished
     const to = email()
     await client.action('forwardDocument', { document: id, address: to })
     await settle()
@@ -88,7 +93,7 @@ describe('finished documents', () => {
   })
 
   it('[S21] the signed PDF saved to the drive checks as signed', async () => {
-    const id = await completed()
+    const id = finished
     const saved = await client.action<{ status: string; file: string }>('saveToDrive', { document: id, file: 'signed' })
     expect(saved.status).toBe('saved')
     const checked = await client.action<{ verdict: string }>('verifyPdf', { drive: saved.file })
@@ -96,7 +101,7 @@ describe('finished documents', () => {
   })
 
   it('[S21] the certificate is saved to the drive', async () => {
-    const id = await completed()
+    const id = finished
     const cert = await client.action<{ status: string }>('saveToDrive', { document: id, file: 'certificate' })
     expect(cert.status).toBe('saved')
   })
@@ -107,16 +112,13 @@ describe('finished documents', () => {
   })
 
   it('a signed PDF from the drive can start a new document', async () => {
-    const id = await completed()
+    const id = finished
     const saved = await client.action<{ status: string; file: string }>('saveToDrive', { document: id, file: 'signed' })
     const again = await client.action<{ id: string }>('createDocument', { drive: saved.file })
     expect(again.id).toBeTruthy()
   })
 
   it('[S22] what the app sends from and its certificate are shown in the settings; only admins have the mailboxes checked again', async () => {
-    const { id, signers } = await draft([{ name: 'Ada', address: email() }])
-    await send(id)
-    await guestSigns(await tokenOf(id, signers[0]!.id))
     const s = await client.action<{ certificate: { fingerprint: string; der: string } | null; checkedAt: string | null }>('settings')
     expect(s.certificate?.fingerprint).toMatch(/^[0-9a-f]{64}$/)
     expect(s.checkedAt).toBeTruthy()

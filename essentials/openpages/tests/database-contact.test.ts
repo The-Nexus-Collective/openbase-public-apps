@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; type: string; slot: string }
@@ -16,7 +16,7 @@ beforeAll(async () => {
 const created = (title: string) => employee.action<{ id: string; view: string }>('createDatabase', { parent: own, title })
 
 describe('email and phone properties', () => {
-  it('keep an email address and a phone number, refuse other text, and filter like text', async () => {
+  const suppliers = prepared(async () => {
     const { id: db, view } = await created('Suppliers')
     const [[email, phone], row] = await Promise.all([
       (async () => {
@@ -25,6 +25,11 @@ describe('email and phone properties', () => {
       })(),
       employee.action<Made>('addRow', { database: db, title: 'Harbour Bakery' }).then((r) => r.id),
     ])
+    return { db, view, email, phone, row }
+  })
+
+  it('keep an email address and a phone number, refuse other text, and filter like text', async () => {
+    const { db, view, email, phone, row } = suppliers
     expect(email.slot).toMatch(/^text\d+$/)
     expect(phone.slot).toMatch(/^text\d+$/)
     expect(phone.slot).not.toBe(email.slot)
@@ -45,13 +50,18 @@ describe('email and phone properties', () => {
 })
 
 describe('place properties', () => {
-  it('keep an address with optional coordinates in a text slot, refuse coordinates off the globe, and filter like text', async () => {
+  const shops = prepared(async () => {
     const { id: db, view } = await created('Shops')
     const [place, row, other] = await Promise.all([
       employee.action<Property>('addProperty', { database: db, name: 'Place', type: 'place' }),
       employee.action<Made>('addRow', { database: db, title: 'Harbour Bakery' }).then((r) => r.id),
       employee.action<Made>('addRow', { database: db, title: 'Market stall' }).then((r) => r.id),
     ])
+    return { db, view, place, row, other }
+  })
+
+  it('keep an address with optional coordinates in a text slot, refuse coordinates off the globe, and filter like text', async () => {
+    const { db, view, place, row, other } = shops
     expect(place.slot).toMatch(/^text\d+$/)
 
     await Promise.all([
@@ -70,14 +80,18 @@ describe('place properties', () => {
 })
 
 describe('changing a property type', () => {
-  it('turns text into an email address with its values and then refuses text that is no address, turns an email into a phone, and refuses types that do not convert', async () => {
+  const contacts = prepared(async () => {
     const db = (await created('Contacts')).id
     const [contact, size] = await Promise.all([
       employee.action<Property>('addProperty', { database: db, name: 'Contact', type: 'text' }),
       employee.action<Property>('addProperty', { database: db, name: 'Size', type: 'number' }),
     ])
     const row = (await employee.action<Made>('addRow', { database: db, title: 'Harbour Bakery', values: { [contact.id]: 'orders@harbour.example' } })).id
+    return { db, contact, size, row }
+  })
 
+  it('turns text into an email address with its values and then refuses text that is no address, turns an email into a phone, and refuses types that do not convert', async () => {
+    const { db, contact, size, row } = contacts
     const asEmail = await employee.action<Property>('changeProperty', { database: db, property: contact.id, type: 'email' })
     expect(asEmail).toMatchObject({ type: 'email', slot: contact.slot })
     const [queried] = await Promise.all([

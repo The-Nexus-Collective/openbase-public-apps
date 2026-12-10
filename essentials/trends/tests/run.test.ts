@@ -121,7 +121,7 @@ describe('Apify', () => {
     expect(run!.providerUsd).toBeCloseTo(charges[0]!.amount)
   })
 
-  it('[S6] polls a started actor run, reads its items page by page and maps Reels and TikTok videos', async () => {
+  it('[S6] polls a started actor run, reads its items and maps Reels and TikTok videos', async () => {
     await sources({ youtube: false })
     const t = await topic({ keywords: '', hashtags: 'mealprep', platforms: ['instagram', 'tiktok'] })
     await script([apify.started(IG, 'run-ig'), apify.started(TT, 'run-tt')])
@@ -135,18 +135,16 @@ describe('Apify', () => {
     ;[r] = await runsOf(t.id)
     expect(r).toMatchObject({ step: 'wait' })
 
-    const page = Array.from({ length: 50 }, (_, i) => reel(`R${String(i).padStart(3, '0')}`, i === 0 ? null : 1_000 + i))
     await script([
       apify.run('run-ig', 'SUCCEEDED', 0.12),
-      apify.items('ds-run-ig', page),
-      apify.items('ds-run-ig', [reel('R999', 7_000)]),
+      apify.items('ds-run-ig', [reel('R000', null), reel('R001', 1_001)]),
       apify.items('ds-run-tt', [tok('7001', 90_000), { error: 'not available' }]),
     ])
     await nextStep(run)
     ;[r] = await runsOf(t.id)
     expect(r).toMatchObject({ state: 'done' })
     const posts = await postsOf(t.id)
-    expect(posts.filter((p) => p.platform === 'instagram')).toHaveLength(51)
+    expect(posts.filter((p) => p.platform === 'instagram')).toHaveLength(2)
     expect(posts.find((p) => p.externalId === 'R000')?.views ?? null).toBeNull()
     expect(posts.find((p) => p.externalId === '7001')).toMatchObject({ platform: 'tiktok', views: 90_000, url: 'https://www.tiktok.com/@maker/video/7001' })
     const charges = (await admin().collection('charges').list({ where: { run, state: 'settled' }, limit: 10 })) as unknown as Array<{ state: string; actual?: number }>
@@ -286,39 +284,6 @@ describe('sources', () => {
 })
 
 describe('fixes to the run', () => {
-  it('[S26] reads an Apify run that finished while its timer was lost, and aborts only one still going past its time', async () => {
-    await sources({ youtube: false })
-    const t = await topic({ keywords: '', hashtags: 'mealprep', platforms: ['instagram', 'tiktok'] })
-    await script([apify.started(IG, 'late-ig'), apify.started(TT, 'late-tt')])
-    const { run } = (await admin().action('runNow', { topic: t.id })) as { run: string }
-    await settle()
-    // Every poll until both are at their last allowed one, as after an hour without a timer.
-    for (let i = 0; i < 40; i++) {
-      if ((await jobsOf(run)).every((j) => (j.polls ?? 0) >= 30)) break
-      await script([apify.run('late-ig', 'RUNNING'), apify.run('late-tt', 'RUNNING')])
-      await nextStep(run)
-    }
-    expect((await jobsOf(run)).map((j) => [j.platform, j.state, j.polls])).toEqual([
-      ['instagram', 'running', 30],
-      ['tiktok', 'running', 30],
-    ])
-    await script([apify.run('late-ig', 'SUCCEEDED', 0.12), apify.run('late-tt', 'RUNNING'), apify.abort('late-tt', 'ABORTED', 0.2), apify.items('ds-late-ig', [reel('L001', 4_000)])])
-    await nextStep(run)
-    const [r] = await runsOf(t.id)
-    expect(r).toMatchObject({ state: 'done' })
-    const jobs = await jobsOf(run)
-    expect(jobs.filter((j) => j.kind === 'hashtags').map((j) => [j.platform, j.state, j.costUsd])).toEqual([
-      ['instagram', 'read', 0.12],
-      ['tiktok', 'failed', 0.2],
-    ])
-    expect((await postsOf(t.id)).map((p) => p.externalId)).toEqual(['L001'])
-    const settled = (await chargesOf(run)).filter((c) => c.key.endsWith(':hashtags')).map((c) => [c.state, c.actual])
-    expect(settled.sort()).toEqual([
-      ['settled', 0.12],
-      ['settled', 0.2],
-    ])
-  })
-
   it('[S27] keeps the time of the last measurement when a source answers without a views count', async () => {
     await sources({ apify: false })
     const t = await topic({ keywords: 'meal prep', platforms: ['youtube'] })

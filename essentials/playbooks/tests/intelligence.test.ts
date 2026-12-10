@@ -2296,8 +2296,7 @@ describe('Assistant usability (W6a)', () => {
     expect(insertedJobs).toHaveLength(0)
   })
 
-  it('[S33] Defect 6 & 7 & Fix 6-7: appAccessChoices, gtmSetupStatus (including 9 confirmed competitors USP freshness and Outreach setupStatus step)', async () => {
-    const adm = admin()
+  it('[S33] Defect 7 & Fix 6: appAccessChoices lists the apps, and the USP matrix stays fresh with 9 confirmed competitors', async () => {
     const mgr = manager()
 
     const choices = (await mgr.action('appAccessChoices', {})) as {
@@ -2330,6 +2329,11 @@ describe('Assistant usability (W6a)', () => {
     expect(selectUspCompetitors(allNine).map((c) => c.id)).toEqual(nineComps.map((c) => c.id))
     const sigFromFirst8 = computeUspInputSignature(null, selectUspCompetitors(allNine))
     expect(isUspMatrixFresh('## Competitive Positioning\nSolid.', sigFromFirst8, null, allNine)).toBe(true)
+  })
+
+  it('[S33] Defect 6 & Fix 6-7: gtmSetupStatus walks a fresh market to Playbooks-complete (including 9 confirmed competitors USP freshness and Outreach setupStatus step)', async () => {
+    const adm = admin()
+    const mgr = manager()
 
     // Walk a fresh market from start to Playbooks-complete via gtmSetupStatus.
     await adm.action('grantApps', { callers: [], readers: [] })
@@ -2370,9 +2374,8 @@ describe('Assistant usability (W6a)', () => {
     expect(s2.nextStep?.id).toBe('competitors_confirmed')
 
     // 3. Confirm 9 competitors -> nextStep advances to usp_matrix.
-    for (let i = 1; i <= 9; i += 1) {
-      await mgr.action('addCompetitor', { market: 'DE-SETUP', name: `PhysioRival ${i}`, domain: `physiorival${i}.de` })
-    }
+    await Promise.all(Array.from({ length: 8 }, (_, i) => mgr.action('addCompetitor', { market: 'DE-SETUP', name: `PhysioRival ${i + 1}`, domain: `physiorival${i + 1}.de` })))
+    await mgr.action('addCompetitor', { market: 'DE-SETUP', name: 'PhysioRival 9', domain: 'physiorival9.de' })
     const s4 = (await mgr.action('gtmSetupStatus', { market: 'DE-SETUP' })) as SetupResp
     expect(s4.steps.find((st) => st.id === 'competitors_confirmed')?.status).toBe('done')
     expect(s4.nextStep?.id).toBe('usp_matrix')

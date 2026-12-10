@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, client, settle } from './helpers'
+import { as, client, prepared, settle } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string }
@@ -73,21 +73,19 @@ describe('automations that send webhooks and Slack notifications', () => {
     expect(given).toMatchObject({ lastStatus: 'failed', lastError: `${HOOK} answered 500` })
   })
 
-  async function deals() {
-    const [db] = await Promise.all([
-      database('Deals'),
-      admin().http.script([{ match: `POST ${SLACK_URL}`, status: 200, body: 'ok' }], { reset: true }),
-    ])
+  const deals = prepared(async () => {
+    const [db, other] = await Promise.all([database('Deals'), database('Other')])
     const pressed = await employee.action<Automation>('saveAutomation', { database: db, name: 'Ping', trigger: { kind: 'pressed' }, steps: [{ kind: 'slack', url: SLACK_URL, message: 'Look' }] })
-    return { db, pressed }
-  }
+    return { db, other, pressed }
+  })
 
   it('[S187] runs a pressed automation only when pressed and only on its own database, and runs it from a button pressed on a row', async () => {
-    const [{ db, pressed }, other] = await Promise.all([deals(), database('Other')])
+    const { db, other, pressed } = deals
     const [button, row] = await Promise.all([
       employee.action<Property & { button: { automation?: string } }>('addProperty', { database: db, name: 'Ping', type: 'button', button: { automation: pressed.id } }),
       employee.action<Made>('addRow', { database: db, title: 'Big deal' }),
       expect(employee.action('addProperty', { database: other, name: 'Ping', type: 'button', button: { automation: pressed.id } })).rejects.toThrow(),
+      admin().http.script([{ match: `POST ${SLACK_URL}`, status: 200, body: 'ok' }], { reset: true }),
     ])
     expect(button.button).toEqual({ automation: pressed.id })
     await settle()

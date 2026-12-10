@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Made = { id: string }
 type Sidebar = { views: { id: string; name: string; database: { id: string; title: string }; rows: { id: string; title: string }[]; total: number }[] }
@@ -10,7 +10,7 @@ let entered: Promise<{ own: string; company: string }> | undefined
 const places = () => (entered ??= employee.action<{ own: string; company: string }>('enter', {}))
 
 describe('database views in the sidebar', () => {
-  it('reads the rows of each view the person keeps in the sidebar, as the view keeps them, and leaves out what they may not read', async () => {
+  const tasks = prepared(async () => {
     const { company, own } = await places()
     const [db, secret] = await Promise.all([
       employee.action<Made>('createDatabase', { parent: company, title: 'Tasks' }).then((m) => m.id),
@@ -22,6 +22,11 @@ describe('database views in the sidebar', () => {
       employee.action('addRow', { database: db, title: 'Write' }),
       employee.action('addRow', { database: db, title: 'Ship' }),
     ])
+    return { view, hidden }
+  })
+
+  it('reads the rows of each view the person keeps in the sidebar, as the view keeps them, and leaves out what they may not read', async () => {
+    const { view, hidden } = tasks
 
     const read = await employee.action<Sidebar>('sidebarViews', { views: [view.id, hidden.id, view.id, '00000000-0000-4000-8000-000000000000'] })
     expect(read.views.map((v) => [v.id, v.name, v.database.title, v.total])).toEqual([
@@ -38,7 +43,7 @@ describe('database views in the sidebar', () => {
     expect(other.views.map((v) => v.id)).toEqual([view.id])
   })
 
-  it('keeps the rows and their order of views that filter and sort by a formula, a title or the person\'s own filter, as the view itself reads them', async () => {
+  const prices = prepared(async () => {
     const { company } = await places()
     const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Prices', setup: { properties: [{ name: 'Price', type: 'number' }], views: [] } })).id
     const [price, double] = await Promise.all([
@@ -52,6 +57,11 @@ describe('database views in the sidebar', () => {
       employee.action<Made>('createView', { database: db, name: 'Mine', type: 'table' }),
     ])
     await employee.action('setMyView', { view: mine.id, filters: [{ property: price, op: 'lt', value: 4 }], sorts: [{ property: double, direction: 'asc' }] })
+    return { db, dear, named, mine }
+  })
+
+  it('keeps the rows and their order of views that filter and sort by a formula, a title or the person\'s own filter, as the view itself reads them', async () => {
+    const { db, dear, named, mine } = prices
 
     const [read, ...views] = await Promise.all([employee.action<Sidebar>('sidebarViews', { views: [dear.id, named.id, mine.id] }), ...[dear, named, mine].map((v) => employee.action<{ rows: { title: string }[] }>('queryView', { database: db, view: v.id }))])
     expect(read.views.map((v) => [v.name, v.total, v.rows.map((r) => r.title)])).toEqual([

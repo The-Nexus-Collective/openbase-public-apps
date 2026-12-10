@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { OpenBaseError, type FileRef } from '@openbase/app-sdk'
 import { IMPORT_LIMITS } from '@openbase/app-sdk/import'
-import { importInviteStep } from '../server/accounts'
+import { IMPORT_INVITE_STEP, importInviteSlice, importInviteStep } from '../server/accounts'
 import type { Rec } from '../server/model'
 import { UPKEEP_MS, as, day, hire, hr, people, settle, unique } from './helpers'
 
@@ -70,7 +70,7 @@ describe('import', () => {
     expect(boJob).toMatchObject({ manager: ada!.id, team: made!.id, relationship: 'intern', startDate: '2024-03-01', state: 'active' })
     expect(done.report?.name).toMatch(/\.csv$/)
     expect(done.canUndo).toBe(true)
-  }, UPKEEP_MS)
+  })
 
   it('[S217] a second import finds people by work email, else by personnel number and legal entity, and updates or leaves them as the person chose', async () => {
     const tag = unique('re').replace(/\W/g, '').toLowerCase()
@@ -103,7 +103,7 @@ describe('import', () => {
     expect(job!.jobTitle).toBe('Lead engineer')
     expect(await hr.collection('orgAssignments').list({ where: { employment: job!.id } })).toHaveLength(1)
     expect(await hr.collection('employees').list({ where: { lastName: 'Fold' } })).toHaveLength(1)
-  }, UPKEEP_MS)
+  })
 
   it('[S218] HR undoes an import within 7 days: imported people go, newest first, except someone HR changed since', async () => {
     const tag = unique('undo').replace(/\W/g, '').toLowerCase()
@@ -125,7 +125,7 @@ describe('import', () => {
     expect(await hr.collection('employees').list({ where: { workEmail: `gil-${tag}@x.de` } })).toEqual([])
     expect(await hr.collection('employees').list({ where: { workEmail: `hal-${tag}@x.de` } })).toHaveLength(1)
     await expect(hr.action('importUndo', { run: checked.id })).rejects.toMatchObject({ status: 409 })
-  }, UPKEEP_MS)
+  })
 
   it('[S219] an HR team imports only with the import right and only into the legal entities it covers; others are refused', async () => {
     const tag = unique('team').replace(/\W/g, '').toLowerCase()
@@ -160,7 +160,7 @@ describe('import', () => {
     } finally {
       await hr.action('deleteHrTeam', { team: team.id })
     }
-  }, UPKEEP_MS)
+  })
 
   it('[S220] HR imports teams inside each other and locations of a legal entity, and a second file updates them', async () => {
     const dept = unique('Technik')
@@ -190,19 +190,18 @@ describe('import', () => {
     const renamed = await dryRun(hr, 'locations', 'orte.csv', csv([['Name', 'Ort'], [place, 'Altona']]))
     expect((await runIt(hr, renamed.id)).counts).toMatchObject({ updated: 1 })
     expect((await hr.collection('locations').get(loc!.id))!.city).toBe('Altona')
-  }, UPKEEP_MS)
+  })
 
-  it('[S291] under a finished import HR invites the people it created or matched, in batches of 50, once each; an undone or unfinished run invites nobody', async () => {
+  it('[S291] under a finished import HR invites the people it created or matched, once each; an undone or unfinished run invites nobody', async () => {
     type Invited = { results: { employee: string; status: string; name: string }[]; total: number; next: number | null; notChosen: boolean; limited: boolean }
     const tag = unique('inv').replace(/\W/g, '').toLowerCase()
     const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Invite GmbH') })
     // Everyone starts ahead, so the test removes them again at the end (upkeep over every record, S104, grows with the suite).
     const known = await hire({ firstName: 'Kai', lastName: unique('Known'), workEmail: `kai-${tag}@x.de`, startDate: day(30) })
     const linked = await hire({ firstName: 'Lou', lastName: unique('Linked'), workEmail: `lou-${tag}@x.de`, account: people.guest.id, startDate: day(30) }).catch(() => null)
-    const fresh = Array.from({ length: 51 }, (_, i) => [`N${i}`, `New ${tag}`, `n${i}-${tag}@x.de`, '', '', day(30)])
     const checked = await dryRun(hr, 'people', 'invite.csv', csv([
       ['First name', 'Last name', 'Work email', 'Personnel number', 'Legal entity', 'Start'],
-      ...fresh,
+      ['N0', `New ${tag}`, `n0-${tag}@x.de`, '', '', day(30)],
       ['Nomi', `New ${tag}`, '', `NM-${tag}`, entity.name, day(30)],
       ['Kai', '', `kai-${tag}@x.de`, '', '', ''],
       ...(linked ? [['Lou', '', `lou-${tag}@x.de`, '', '', '']] : []),
@@ -211,25 +210,23 @@ describe('import', () => {
     await expect(hr.action('inviteImported', { run: checked.id, language: 'pl' })).rejects.toMatchObject({ status: 409 })
     const done = await runIt(hr, checked.id)
     expect(done.state).toBe('done')
-    const total = 53 + (linked ? 1 : 0)
+    const total = 3 + (linked ? 1 : 0)
 
     const first = await hr.action<Invited>('inviteImported', { run: checked.id, language: 'pl', from: 0 })
-    expect(first).toMatchObject({ total, next: 50, notChosen: false, limited: false })
-    expect(first.results).toHaveLength(50)
-    expect(first.results.every((r) => r.status === 'invited')).toBe(true)
-    expect(first.results[0]!.name).toBe(`N0 New ${tag}`)
-    const rest = await hr.action<Invited>('inviteImported', { run: checked.id, language: 'pl', from: first.next })
-    expect(rest).toMatchObject({ total, next: null })
-    const status = Object.fromEntries(rest.results.map((r) => [r.name.split(' ')[0], r.status]))
-    expect(status).toMatchObject({ N50: 'invited', Nomi: 'no_email', Kai: 'invited' })
+    expect(first).toMatchObject({ total, next: null, notChosen: false, limited: false })
+    expect(first.results.map((r) => r.name)).toContain(`N0 New ${tag}`)
+    const status = Object.fromEntries(first.results.map((r) => [r.name.split(' ')[0], r.status]))
+    expect(status).toMatchObject({ N0: 'invited', Nomi: 'no_email', Kai: 'invited' })
     if (linked) expect(status.Lou).toBe('has_account')
     const [n0] = await hr.collection('employees').list({ where: { workEmail: `n0-${tag}@x.de` } })
     expect(n0!.accountInvite).toMatch(/^[0-9a-f-]{36}$/)
     expect((await hr.collection('employees').get(known.employee))!.accountInvite).toMatch(/^[0-9a-f-]{36}$/)
 
     // Pressing it again asks nobody twice: open invitations stay as they are.
-    const again = await hr.action<Invited>('inviteImported', { run: checked.id, language: 'pl', from: 0 })
-    expect(again.results.every((r) => r.status === 'pending')).toBe(true)
+    const again = await hr.action<Invited>('inviteImported', { run: checked.id, language: 'pl', from: 2 })
+    expect(again).toMatchObject({ total, next: null })
+    expect(again.results.find((r) => r.employee === known.employee)?.status).toBe('pending')
+    expect(again.results.some((r) => r.employee === n0!.id)).toBe(false)
     expect((await hr.collection('employees').get(n0!.id))!.accountInvite).toBe(n0!.accountInvite)
     // Only the person who ran the import sees it.
     await expect(as('member').action('inviteImported', { run: checked.id, language: 'pl' })).rejects.toMatchObject({ status: expect.any(Number) })
@@ -241,11 +238,23 @@ describe('import', () => {
     await settle()
     await expect(hr.action('inviteImported', { run: small.id, language: 'en' })).rejects.toMatchObject({ status: 409 })
 
-    for (const p of await hr.collection('employees').list({ where: { lastName: `New ${tag}` }, limit: 100 })) await hr.action('removeHire', { employee: p.id })
+    for (const p of await hr.collection('employees').list({ where: { lastName: `New ${tag}` }, limit: 10 })) await hr.action('removeHire', { employee: p.id })
     await hr.action('removeHire', { employee: known.employee })
     if (linked) await hr.action('removeHire', { employee: linked.employee })
     await settle()
-  }, 2 * UPKEEP_MS)
+  })
+
+  it('[S291] one press asks at most 50 people of the run; the next goes on after them', async () => {
+    const ids = Array.from({ length: IMPORT_INVITE_STEP + 1 }, (_, i) => `p${i}`)
+    const first = importInviteSlice(ids, 0)
+    expect(first).toEqual({ from: 0, slice: ids.slice(0, 50) })
+    expect(importInviteSlice(ids, 50)).toEqual({ from: 50, slice: ['p50'] })
+    expect(importInviteSlice(ids, 99)).toEqual({ from: 51, slice: [] })
+    const invited = async (ask: { id: string }[]) => ({ results: ask.map((p) => ({ employee: p.id, status: 'invited' as const })), notChosen: false })
+    const person = (id: string) => ({ id, firstName: id, lastName: 'X', displayName: undefined, account: undefined, accountInvite: undefined, state: 'active' as const })
+    expect(await importInviteStep(first.slice.map(person), { from: 0, asked: first.slice.length, total: ids.length }, invited)).toMatchObject({ next: 50 })
+    expect(await importInviteStep([person('p50')], { from: 50, asked: 1, total: ids.length }, invited)).toMatchObject({ next: null })
+  })
 
   it('[S291] when the day’s invitations are used up, nobody of the batch is invited, the answer says so and the next press starts at the same place', async () => {
     const person = (id: string, more: Record<string, unknown> = {}) => ({ id, firstName: id, lastName: 'X', displayName: null, account: null, accountInvite: null, state: 'active', ...more }) as unknown as Rec<'employees'>

@@ -333,13 +333,16 @@ describe('steps of an import', () => {
     expect((await colleague.action<Read>('readPage', { page: made.find((p) => p.title === 'Note 1')!.id })).markdown).toContain('Text 1.')
   })
 
-  const deletedOnTheWay = prepared(() => startNotes('Imports stopped', 3))
+  const deletedOnTheWay = prepared(async () => {
+    const started = await startNotes('Imports stopped', 3)
+    const planned = await colleague.action<ImportState>('runImport', { import: started.state.id })
+    return { place: started.place, planned, partway: await colleague.action<ImportState>('runImport', { import: planned.id }) }
+  })
 
   it('[S138] stops where it was when its place is deleted on the way, and goes on after the stop where it was', async () => {
     const started = deletedOnTheWay
-    let state = await colleague.action<ImportState>('runImport', { import: started.state.id })
-    expect(state).toMatchObject({ phase: 'creating', total: 3 })
-    state = await colleague.action<ImportState>('runImport', { import: state.id })
+    expect(started.planned).toMatchObject({ phase: 'creating', total: 3 })
+    let state = started.partway
     expect(state).toMatchObject({ phase: 'creating', made: 2 })
     await colleague.action('archivePage', { id: started.place })
     state = await colleague.action<ImportState>('runImport', { import: state.id })

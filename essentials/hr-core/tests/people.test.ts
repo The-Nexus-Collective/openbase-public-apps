@@ -181,7 +181,6 @@ describe('dated org assignments', () => {
     try {
       if (holder) await hr.action('updatePerson', { employee: holder.id, account: null })
       const made = await hire({ firstName: 'Konrad', lastName: unique('Konto'), legalEntity: entity.id, startDate: day(-10) })
-      await settle()
       const member = as('member')
       await member.action('updatePerson', { employee: made.employee, account: people.guest.id })
       await settle()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import { cloudConnectorOf, cloudIcon, cloudName } from '../shared/cloud-files'
-import { as } from './helpers'
+import { as, prepared } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; type: string }
@@ -36,8 +36,10 @@ describe('files in cloud storage', () => {
     expect(unsupported).toMatchObject({ state: 'unsupported', connector: null, name: 'report.pdf' })
   })
 
+  const contracts = prepared(() => filesAndRow('Contracts'))
+
   it('[S244] [S246] keeps cloud files in a Files & media property next to uploads, takes them off, and copies them with a duplicated row', async () => {
-    const { files, row } = await filesAndRow('Contracts')
+    const { files, row } = contracts
     const values = await employee.action<Record<string, CellFile[]>>('attachCellLink', { row, property: files.id, url: DOC })
     expect(values[files.id]).toEqual([{ id: expect.any(String), file: null, link: { url: DOC, connector: 'google_workspace', name: 'Test file 1PlanAbCdEf', kind: 'file', mediaType: 'application/pdf' } }])
     const [more] = await Promise.all([

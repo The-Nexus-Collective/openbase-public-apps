@@ -70,14 +70,17 @@ describe('duplicating rows', () => {
       return { db, parent, plan, build, ship }
     })
 
-    it('copies each of several rows right after itself, keeping the row it is a sub-item of, and keeps a template row a template', async () => {
-      const { db, parent, plan, build, ship } = at
+    it('copies each of several rows right after itself, keeping the row it is a sub-item of', async () => {
+      const { db, parent, plan, build } = at
       const { ids } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [plan, build] })
       expect(ids).toHaveLength(2)
       const rows = (await read(db)).rows
       expect(rows.map((r) => r.title)).toEqual(['Plan', 'Plan', 'Build', 'Build', 'Ship'])
       expect(rows.find((r) => r.id === ids[1])!.values[parent]).toEqual([plan])
+    })
 
+    it('keeps a template row a template when it is copied', async () => {
+      const { db, ship } = at
       await employee.action('setTemplate', { page: ship, on: true })
       const { ids: [copy] } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [ship] })
       const templates = await employee.action<{ templates: { id: string }[] }>('rowTemplates', { database: db })

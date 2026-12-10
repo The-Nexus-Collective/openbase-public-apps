@@ -79,12 +79,12 @@ describe('spaces and the page tree', () => {
       colleague.collection('pages').get(page.id),
       client.collection('pages').get(page.id),
       expect(member.action('readPage', { page: page.id })).rejects.toMatchObject({ status: 404 }),
+      colleague.action('editPage', { id: page.id, body: '## Date\n\nThe move is in week 12.' }),
     ])
     expect(hiddenPage).toBeNull()
     expect(hiddenSpace).toBeNull()
     expect(theirs?.title).toBe('Warehouse Move')
     expect(admins?.title).toBe('Warehouse Move')
-    await colleague.action('editPage', { id: page.id, body: '## Date\n\nThe move is in week 12.' })
     expect((await client.action<Made>('renamePage', { id: page.id, title: 'Warehouse Move 2027' })).title).toBe('Warehouse Move 2027')
   })
 

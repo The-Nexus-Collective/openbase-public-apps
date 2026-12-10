@@ -90,8 +90,12 @@ describe('Slack commands, clicks and forms', () => {
     expect((await ephemerals(c.id)).map((e) => e.text)).toContain('Deploy läuft')
     expect(await colleague().collection('slackInteractions').list({})).toEqual([])
 
-    expect(await failure(employee().action('slackCommand', { channel: c.id, command: a.command, text: '' }))).toMatchObject({ status: 403 })
-    expect(await failure(colleague().action('slackCommand', { channel: c.id, command: '/gibtsnicht', text: '' }))).toMatchObject({ status: 404 })
+    const [outsider, unknown] = await Promise.all([
+      failure(employee().action('slackCommand', { channel: c.id, command: a.command, text: '' })),
+      failure(colleague().action('slackCommand', { channel: c.id, command: '/gibtsnicht', text: '' })),
+    ])
+    expect(outsider).toMatchObject({ status: 403 })
+    expect(unknown).toMatchObject({ status: 404 })
 
     await answer(a, 'commands', 200, 'Nur Text')
     await colleague().action('slackCommand', { channel: c.id, command: a.command, text: '' })
@@ -172,15 +176,20 @@ describe('Slack commands, clicks and forms', () => {
     await colleague().action('slackCommand', { channel: c.id, command: a.command, text: '' })
     const cmd = await lastInteraction(a)
 
-    expect(await slack(a.token, 'views.open', { trigger_id: 'falsch', view: MODAL })).toMatchObject({ ok: false, error: 'invalid_trigger_id' })
-    expect(await slack(a.token, 'views.open', { trigger_id: cmd.triggerId, view: { ...MODAL, title: { type: 'plain_text', text: 'x'.repeat(30) } } })).toMatchObject({ ok: false, error: 'invalid_arguments' })
+    const [wrongTrigger, tooLong] = await Promise.all([
+      slack(a.token, 'views.open', { trigger_id: 'falsch', view: MODAL }),
+      slack(a.token, 'views.open', { trigger_id: cmd.triggerId, view: { ...MODAL, title: { type: 'plain_text', text: 'x'.repeat(30) } } }),
+    ])
+    expect(wrongTrigger).toMatchObject({ ok: false, error: 'invalid_trigger_id' })
+    expect(tooLong).toMatchObject({ ok: false, error: 'invalid_arguments' })
     const opened = await slack(a.token, 'views.open', { trigger_id: cmd.triggerId, view: { ...MODAL, external_id: unique('ext') } })
     expect(opened).toMatchObject({ ok: true, view: { type: 'modal', callback_id: 'approve', id: expect.stringMatching(/^V/) } })
     expect(await slack(a.token, 'views.open', { trigger_id: cmd.triggerId, view: MODAL })).toMatchObject({ ok: false, error: 'expired_trigger_id' })
 
-    const [view] = (await colleague().collection('slackViews').list({ where: { status: 'open' } })) as unknown as View[]
+    const [open, others] = await Promise.all([colleague().collection('slackViews').list({ where: { status: 'open' } }), employee().collection('slackViews').list({})])
+    const [view] = open as unknown as View[]
     expect(view).toMatchObject({ viewId: (opened.view as { id: string }).id, view: { title: { text: 'Freigabe' } } })
-    expect(await employee().collection('slackViews').list({})).toEqual([])
+    expect(others).toEqual([])
 
     expect(await slack(a.token, 'views.update', { view_id: view!.viewId, hash: 'alt', view: MODAL })).toMatchObject({ ok: false, error: 'hash_conflict' })
     const updated = await slack(a.token, 'views.update', { view_id: view!.viewId, hash: view!.hash, view: { ...MODAL, title: { type: 'plain_text', text: 'Freigabe 2' } } })

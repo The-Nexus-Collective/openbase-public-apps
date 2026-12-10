@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import sodium from 'libsodium-wrappers-sumo'
 import { base64urlnopad } from '@scure/base'
 import { Identity, MAX_ITEM_BYTES, PROFILE_FORMAT, VaultKey, publicKeyFingerprint, type Ciphertext, type GrantContext, type ItemContext, type KeyGrant, type LockedProfile } from '../../src/crypto/vault'
 import { EMPTY, MAX_ITEM_TEXT, readContents, type Contents } from '../../src/item'
 import { encrypt, nameContext, readLabel, sealLabel, type VaultLabel } from '../../src/sealing'
+
+vi.mock('@noble/hashes/argon2.js', () => import('../argon2'))
 
 const FORMAT = 'vault-vectors-v1'
 const dir = fileURLToPath(new URL('../../desktop/vectors/', import.meta.url))

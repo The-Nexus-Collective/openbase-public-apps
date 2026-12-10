@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, settle } from './helpers'
+import { as, prepared, settle } from './helpers'
 
 type Made = { id: string }
 type Look = { copy?: boolean; copyIssue?: string }
@@ -20,8 +20,10 @@ async function formWithEmail() {
 }
 
 describe('a copy of each form answer by mail', () => {
+  const signups = prepared(formWithEmail)
+
   it('[S850] [S851] sends copies only from a form that asks for an email address, mails the copy from the app\'s shared mailbox and keeps copies on', async () => {
-    const { db, form, email } = await formWithEmail()
+    const { db, form, email } = signups
     await expect(employee.action('setForm', { form, look: { copy: true } })).rejects.toMatchObject({ status: 422 })
     const saved = await employee.action<FormState>('setForm', { form, questions: [{ property: 'title', required: true }, { property: email }], look: { copy: true, copyIssue: 'mail_off' } })
     expect(saved.look).toEqual({ copy: true })

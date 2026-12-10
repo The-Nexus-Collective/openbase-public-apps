@@ -62,8 +62,10 @@ describe('the New database dialog', () => {
     expect((await employee.action<Queried>('queryView', { database: made.id })).properties.find((p) => p.name === 'Genre')?.options?.map((o) => o.label)).toEqual(['Novel', 'Essay'])
   })
 
+  const offices = prepared(async () => ({ saved: await employee.files.save(new Blob(['Name,Seats,Opened,Kind\nOslo,12,2024-03-01,Office\nGdańsk,30,2025-06-15,Office\nRemote,0,,Hub\n']), { folder: null, name: 'Offices.csv' }) }))
+
   it('makes a database from a CSV file in Files', async () => {
-    const saved = await employee.files.save(new Blob(['Name,Seats,Opened,Kind\nOslo,12,2024-03-01,Office\nGdańsk,30,2025-06-15,Office\nRemote,0,,Hub\n']), { folder: null, name: 'Offices.csv' })
+    const { saved } = offices
     const made = await employee.action<{ id: string; rows: number }>('importCsv', { parent: own, file: saved.id })
     expect(made.rows).toBe(3)
     const [q, page] = await Promise.all([

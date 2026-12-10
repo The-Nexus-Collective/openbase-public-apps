@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people } from './helpers'
+import { as, client, people, prepared } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string; slug: string; title: string }
@@ -167,8 +167,10 @@ describe('reactions on comments', () => {
 })
 
 describe('bringing in a file', () => {
+  const rules = prepared(async () => ({ saved: await employee.files.save(new Blob(['## Opening\n\nThe roof terrace opens at seven.\n\n- Bring a key card\n']), { folder: null, name: 'Roof Terrace Rules.md' }) }))
+
   it('[S83] makes a page from a file inside a place the person may change, with the file attached', async () => {
-    const saved = await employee.files.save(new Blob(['## Opening\n\nThe roof terrace opens at seven.\n\n- Bring a key card\n']), { folder: null, name: 'Roof Terrace Rules.md' })
+    const { saved } = rules
     const made = await employee.action<Made>('importPage', { parent: entered.company, file: saved.id })
     expect(made.title).toBe('Roof Terrace Rules')
     const [read, attached] = await Promise.all([colleague.action<Read>('readPage', { page: made.id }), client.collection('attachments').list({ where: { page: made.id } })])

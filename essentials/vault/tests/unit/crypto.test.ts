@@ -1,7 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import sodium from 'libsodium-wrappers-sumo'
 import { Identity, VaultKey, VaultCryptoError, publicKeyFingerprint, MAX_ITEM_BYTES } from '../../src/crypto/vault'
 import { testIdentity } from '../identity'
+
+vi.mock('@noble/hashes/argon2.js', () => import('../argon2'))
 
 const bytes = (s: string) => new TextEncoder().encode(s)
 const password = bytes('correct horse battery staple')
@@ -154,6 +156,14 @@ it('matches libsodium profile encryption and key derivation', async () => {
   const privateKey = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(null, decode(alice.profile.encryptedPrivateKey.data), aad, decode(alice.profile.encryptedPrivateKey.nonce), master)
   expect(sodium.to_base64(sodium.crypto_scalarmult_base(privateKey), sodium.base64_variants.URLSAFE_NO_PADDING)).toBe(alice.profile.publicKey)
   sodium.memzero(privateKey); sodium.memzero(master)
+})
+it('derives keys with the same Argon2id as libsodium', async () => {
+  const { argon2idAsync } = await vi.importActual<typeof import('@noble/hashes/argon2.js')>('@noble/hashes/argon2.js')
+  await sodium.ready
+  for (const [secret, salt, t, m] of [[password, new Uint8Array(16), 3, 64], [bytes('zażółć gęślą jaźń 🔐'), Uint8Array.from({ length: 16 }, (_, i) => i * 7), 1, 256]] as const) {
+    const ours = await argon2idAsync(secret, salt, { t, m, p: 1, dkLen: 32, version: 0x13 })
+    expect(ours).toEqual(sodium.crypto_pwhash(32, secret, salt, t, m * 1024, sodium.crypto_pwhash_ALG_ARGON2ID13))
+  }
 })
 it('rejects low-order Curve25519 recipient keys', () => {
   const zero = sodium.to_base64(new Uint8Array(32), sodium.base64_variants.URLSAFE_NO_PADDING)

@@ -89,7 +89,8 @@ describe('guests sign by mail link', () => {
   })
 
   it('[S4] signing needs consent and every required field, with values that fit', async () => {
-    const { id, signers } = await draft([{ name: 'Ada', address: email() }], {
+    const { id, signers } = await draft([{ name: 'Ada', address: email() }, { name: 'Grace', address: email() }], {
+      order: 'parallel',
       extra: (s) => [
         { signer: s[0]!.id, type: 'dropdown', page: 1, x: 0.1, y: 0.2, w: 0.2, h: 0.04, required: true, options: 'Basic\nPremium' },
         { signer: s[0]!.id, type: 'email', page: 1, x: 0.1, y: 0.3, w: 0.2, h: 0.04, required: false },
@@ -109,7 +110,7 @@ describe('guests sign by mail link', () => {
     const { [mail]: _optional, ...withoutOptional } = values
     await visitor.action('sign', { token, values: withoutOptional, consent: true })
     await settle()
-    expect((await read(id)).document.status).toBe('completed')
+    expect((await read(id)).signers.find((x) => x.id === signers[0]!.id)?.status).toBe('signed')
   })
 
   it('[S5] a guest who declines ends the document for everyone, with the reason', async () => {
@@ -178,7 +179,7 @@ describe('guests sign by mail link', () => {
   })
 
   it('[S9] a renewed link replaces the old one, which stops working', async () => {
-    const { id, signers } = await draft([{ name: 'Ada', address: email() }])
+    const { id, signers } = await draft([{ name: 'Ada', address: email() }, { name: 'Grace', address: email() }], { order: 'parallel' })
     await send(id)
     const old = await tokenOf(id, signers[0]!.id)
     const fresh = email()
@@ -188,7 +189,7 @@ describe('guests sign by mail link', () => {
     const token = link.split('/s/')[1]!
     await guestSigns(token)
     const doc = await read(id)
-    expect(doc.document.status).toBe('completed')
+    expect(doc.signers.find((x) => x.id === signers[0]!.id)?.status).toBe('signed')
     expect(doc.activity.map((a) => a.kind)).toContain('link_renewed')
   })
 

@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import type { Exported } from '../server/exporting'
 import type { SiteHit } from '../server/site'
 import type { WorkspaceExport } from '../server/workspace-export'
-import { as, client, settle } from './helpers'
+import { as, client, prepared, settle } from './helpers'
 
 const admin = client
 const employee = as('employee')
@@ -35,9 +35,14 @@ describe('the published site for visitors', () => {
     expect(cleared.icon).toBeNull()
   })
 
-  it('[S801] [S803] finds the pages search engines may find for visitors, by every word, and leaves pages they may not find out', async () => {
+  const handbooks = prepared(async () => {
     const word = `zephyr${Date.now().toString(36)}`
     const [listed] = await Promise.all([publish('Listed handbook', `The ${word} rules for travel.`, true), publish('Hidden handbook', `The ${word} rules for travel, not listed.`, false)])
+    return { word, listed }
+  })
+
+  it('[S801] [S803] finds the pages search engines may find for visitors, by every word, and leaves pages they may not find out', async () => {
+    const { word, listed } = handbooks
     const [found, none, blank] = await Promise.all([
       visitor.action<{ hits: SiteHit[] }>('searchSite', { query: `${word} travel` }),
       visitor.action<{ hits: SiteHit[] }>('searchSite', { query: `${word} nowhere` }),

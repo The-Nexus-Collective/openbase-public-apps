@@ -3,7 +3,7 @@ import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { spendAiCall } from '../server/ai'
 import type { Ctx } from '../server/engine'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Publication = { slug: string; live: boolean; indexed: boolean; pages: number; root: string }
@@ -40,17 +40,19 @@ async function told(page: string) {
 const kit = async () => (await visitor.collection('published').list()).filter((r) => r.title === 'Press Kit' || r.title === 'Logos')
 
 describe('pages on the web', () => {
-  it('[S140] publishes a page with the pages inside it, without people, ids or unpublished pages, the same for members, writes it again when a page inside changes, lists it once published to be found, and takes it off the web at once', async () => {
+  const kitPages = prepared(async () => {
     const root = await newPage('Press Kit')
     const [, child] = await Promise.all([
       employee.action('editPage', { id: root.id, body: `Written by @[${people.colleague.name}](person:${people.colleague.id}). See [[salary-bands-draft-0123456789]] and [[salary-bands-draft-0123456789|the bands]].` }),
       newPage('Logos', root.id),
     ])
-    const [, , made] = await Promise.all([
-      employee.action('editPage', { id: child.id, body: 'Use the dark logo on light ground.' }),
-      employee.action('sharePage', { id: root.id, viewers: [people.colleague.id] }),
-      employee.action<Publication>('publishPage', { page: root.id, children: true, indexed: false }),
-    ])
+    await Promise.all([employee.action('editPage', { id: child.id, body: 'Use the dark logo on light ground.' }), employee.action('sharePage', { id: root.id, viewers: [people.colleague.id] })])
+    return { root, child }
+  })
+
+  it('[S140] publishes a page with the pages inside it, without people, ids or unpublished pages, the same for members, writes it again when a page inside changes, lists it once published to be found, and takes it off the web at once', async () => {
+    const { root, child } = kitPages
+    const made = await employee.action<Publication>('publishPage', { page: root.id, children: true, indexed: false })
     expect(made.pages).toBe(2)
     expect(made.slug).toMatch(/^press-kit-[0-9a-f]{10}$/)
     const [, page, theirs, unlisted] = await Promise.all([
@@ -82,11 +84,18 @@ describe('pages on the web', () => {
     expect(await employee.collection('publications').list({ where: { root: root.id } })).toEqual([])
   })
 
-  it('[S140] [S145] writes a page the editor saved on the web once its text is read out of the content, and lets admins take any page off the web', async () => {
-    const page = await ownPage('Office Hours', 'Open on Mondays.')
-    const made = await employee.action<Publication>('publishPage', { page })
+  const officeHours = prepared(async () => {
     const envelope = { v: 1, blocks: [{ id: 'p1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'Open on Fridays.', styles: {} }], children: [] }], provenance: {} }
-    const file = await employee.files.upload(new Blob([JSON.stringify(envelope)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' })
+    const [page, file] = await Promise.all([
+      ownPage('Office Hours', 'Open on Mondays.'),
+      employee.files.upload(new Blob([JSON.stringify(envelope)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' }),
+    ])
+    return { page, file }
+  })
+
+  it('[S140] [S145] writes a page the editor saved on the web once its text is read out of the content, and lets admins take any page off the web', async () => {
+    const { page, file } = officeHours
+    const made = await employee.action<Publication>('publishPage', { page })
     await employee.collection('pages').update(page, { content: file })
     await settle()
     expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).body).toBe('Open on Mondays.')
@@ -104,10 +113,14 @@ describe('pages on the web', () => {
     await expect(visitor.action('publishedPage', { slug: made.slug })).rejects.toMatchObject({ status: 404 })
   })
 
+  const recap = prepared(async () => {
+    const root = (await newPage('Event Recap')).id
+    return { root, child: (await newPage('Photos', root)).id }
+  })
+
   it('[S141] takes a page off the web when it moves, and tells who published it, and when who may read it changes', async () => {
     const { own } = await places()
-    const root = (await newPage('Event Recap')).id
-    const child = (await newPage('Photos', root)).id
+    const { root, child } = recap
     const made = await employee.action<Publication>('publishPage', { page: root, children: true })
     const [, publication] = await Promise.all([
       expect(employee.action('publishPage', { page: child })).rejects.toMatchObject({ status: 409 }),
@@ -129,8 +142,10 @@ describe('pages on the web', () => {
     await expect(visitor.action('publishedPage', { slug: made.slug })).rejects.toMatchObject({ status: 404 })
   })
 
+  const sheet = prepared(async () => ({ alone: (await newPage('Single Sheet')).id }))
+
   it('[S141] puts no new page on the web inside a page published alone, and takes it off the web when it is deleted', async () => {
-    const alone = (await newPage('Single Sheet')).id
+    const { alone } = sheet
     const single = await employee.action<Publication>('publishPage', { page: alone, indexed: false })
     await employee.action('createPage', { parent: alone, title: 'Not on the web' })
     await settle()
@@ -140,11 +155,16 @@ describe('pages on the web', () => {
     await expect(visitor.action('publishedPage', { slug: single.slug })).rejects.toMatchObject({ status: 404 })
   })
 
-  it('[S144] shows of a database only what its first view shows, and writes it again when its rows change', async () => {
+  const prices = prepared(async () => {
     const db = await employee.action<{ id: string; view: string }>('createDatabase', { parent: (await places()).own, title: 'Price List', setup: { properties: [{ name: 'Price', type: 'text' }, { name: 'Our cost', type: 'text' }], views: [] } })
     const { properties } = await employee.action<{ properties: { id: string; name: string }[] }>('queryView', { database: db.id })
     const [price, cost] = ['Price', 'Our cost'].map((name) => properties.find((p) => p.name === name)!.id) as [string, string]
     await employee.action('addRow', { database: db.id, title: 'Tea', values: { [price]: '4 EUR', [cost]: '1 EUR' } })
+    return { db, price }
+  })
+
+  it('[S144] shows of a database only what its first view shows, and writes it again when its rows change', async () => {
+    const { db, price } = prices
     const made = await employee.action<Publication>('publishPage', { page: db.id })
     expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).body).toContain('| Tea | 4 EUR | 1 EUR |')
     await Promise.all([
@@ -159,18 +179,24 @@ describe('pages on the web', () => {
     expect(body).not.toContain('1 EUR')
   })
 
-  it('[S145] [S550] lets admins keep publishing, share links and forms for anyone to themselves, and puts no new page on the web meanwhile', async () => {
+  const handbook = prepared(async () => {
     const { own } = await places()
-    const [page, db, guide] = await Promise.all([
+    const [page, form, [guide, made]] = await Promise.all([
       newPage('Team Handbook'),
-      employee.action<Made>('createDatabase', { parent: own, title: 'Supplier Requests' }),
-      admin.action<Entered>('enter', {}).then((e) => admin.action<Made>('createPage', { parent: e.own, title: 'Plant Guide' })),
+      employee.action<Made>('createDatabase', { parent: own, title: 'Supplier Requests' }).then(async (db) => {
+        const view = await employee.action<Made>('createView', { database: db.id, name: 'Request form', type: 'form' })
+        return (await employee.action<{ form: { id: string } | null }>('queryView', { database: db.id, view: view.id })).form!
+      }),
+      admin.action<Entered>('enter', {}).then(async (e) => {
+        const guide = await admin.action<Made>('createPage', { parent: e.own, title: 'Plant Guide' })
+        return [guide, await admin.action<Publication>('publishPage', { page: guide.id, children: true, indexed: false })] as const
+      }),
     ])
-    const [view, made] = await Promise.all([
-      employee.action<Made>('createView', { database: db.id, name: 'Request form', type: 'form' }),
-      admin.action<Publication>('publishPage', { page: guide.id, children: true, indexed: false }),
-    ])
-    const form = (await employee.action<{ form: { id: string } | null }>('queryView', { database: db.id, view: view.id })).form!
+    return { page, form, guide, made }
+  })
+
+  it('[S145] [S550] lets admins keep publishing, share links and forms for anyone to themselves, and puts no new page on the web meanwhile', async () => {
+    const { page, form, guide, made } = handbook
     await Promise.all([
       expect(employee.action('setPublishSettings', { membersPublish: false })).rejects.toMatchObject({ status: 403 }),
       admin.action('setPublishSettings', { membersPublish: false }),
@@ -208,8 +234,13 @@ describe('pictures and pages that come later', () => {
     return { page, file, made, copy }
   }
 
+  const booths = prepared(async () => {
+    const [shown, dropped] = await Promise.all([boothLayout(), boothLayout()])
+    return { shown, dropped }
+  })
+
   it('[S148] shows visitors copies of the pictures a published page shows, follows the pictures of the page and lets the copies go with the page', async () => {
-    const { page, file, copy } = await boothLayout()
+    const { page, file, copy } = booths.shown
     const shown = await copy()
     expect(shown).toBeTruthy()
     expect(shown).not.toBe(file.id)
@@ -227,15 +258,23 @@ describe('pictures and pages that come later', () => {
   })
 
   it('[S148] drops a picture the page no longer shows', async () => {
-    const { page, copy } = await boothLayout()
+    const { page, copy } = booths.dropped
     await employee.action('editPage', { id: page, body: 'No plan any more.' })
     await settle()
     expect(await copy()).toBeNull()
   })
 
+  const guides = prepared(async () => {
+    const published = async (parent?: string) => {
+      const root = (await newPage('Field Guide', parent)).id
+      return { root, made: await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false }) }
+    }
+    const [untitled, credited] = await Promise.all([published(), places().then((p) => published(p.company!))])
+    return { untitled, credited }
+  })
+
   it('[S149] keeps a page made in a page published with the pages inside it off the web until it has a title, and puts it on the web once it has one', async () => {
-    const root = (await newPage('Field Guide')).id
-    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+    const { root, made } = guides.untitled
     const blank = await employee.action<Made>('createPage', { parent: root, title: 'Untitled' })
     await settle()
     expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).inside).toEqual([])
@@ -245,8 +284,7 @@ describe('pictures and pages that come later', () => {
   })
 
   it('[S149] credits who added a page made in a page published with the pages inside it, and keeps a page taken off the web off', async () => {
-    const root = (await newPage('Field Guide', (await places()).company!)).id
-    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+    const { root, made } = guides.credited
     const shown = async () => (await visitor.action<Published>('publishedPage', { slug: made.slug })).inside.map((p) => p.title).sort()
     const [owls] = await Promise.all([colleague.action<Made>('createPage', { parent: root, title: 'Owls' }).then((m) => m.id), newPage('Birds', root)])
     await settle()
@@ -266,9 +304,16 @@ describe('pictures and pages that come later', () => {
     expect(await shown()).toEqual(['Birds'])
   })
 
+  const birdGuide = prepared(async () => {
+    const [[root, nest], loose] = await Promise.all([
+      newPage('Bird Guide').then(async (m) => [m.id, (await newPage('Nests', m.id)).id] as const),
+      ownPage('Trees', 'Oak and ash.'),
+    ])
+    return { root, nest, loose }
+  })
+
   it('puts a page moved into a page published with the pages inside it on the web, and keeps one moved out and back off', async () => {
-    const [root, loose] = await Promise.all([newPage('Bird Guide').then((m) => m.id), ownPage('Trees', 'Oak and ash.')])
-    const nest = (await newPage('Nests', root)).id
+    const { root, nest, loose } = birdGuide
     const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
     await employee.action('movePage', { id: nest, parent: (await places()).own })
     await settle()

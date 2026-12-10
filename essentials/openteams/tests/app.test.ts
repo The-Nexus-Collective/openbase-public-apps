@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { createApiTestClient, createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { earlierPeople } from '../server/slack'
+import { earlierPeople, importAll, peopleRows, removeAll } from '../server/slack'
 import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
@@ -688,16 +688,16 @@ describe('teams', () => {
       await admin().action('discardImport', { id: started.id })
     })
 
-    it('[S56] an export of a workspace with 900 people is read, decided and brought over, without accounts that left no trace', async () => {
+    it('[S56] an export of a workspace with many people is read, decided and brought over, without accounts that left no trace', async () => {
       const tag = Math.random().toString(36).slice(2, 8)
       const name = `gross-${tag}`
-      const users = Array.from({ length: 900 }, (_, i) => ({
+      const users = Array.from({ length: 8 }, (_, i) => ({
         id: `U${String(i).padStart(9, '0')}`,
         name: `person.${i}`,
         profile: { real_name: `Vorname Nachname-Doppelname ${i}`, display_name: `Person ${i}`, email: `vorname.nachname.${i}@eine-lange-firmendomain.example` },
       }))
       const writers = users.slice(0, 4)
-      const left = Array.from({ length: 50 }, (_, i) => ({ id: `W${String(i).padStart(9, '0')}`, name: `deactivateduser${i}`, deleted: true, profile: { real_name: `deactivateduser${i}`, email: `deactivateduser${i}@slack-corp.com` } }))
+      const left = Array.from({ length: 3 }, (_, i) => ({ id: `W${String(i).padStart(9, '0')}`, name: `deactivateduser${i}`, deleted: true, profile: { real_name: `deactivateduser${i}`, email: `deactivateduser${i}@slack-corp.com` } }))
       const reacted = left[0]!
       const zip = zipSync({
         'users.json': strToU8(JSON.stringify([...users, ...left])),
@@ -706,7 +706,7 @@ describe('teams', () => {
       })
       const file = await admin().files.upload(new Blob([zip]), { collection: 'imports', field: 'file', name: 'gross.zip' })
       const started = await admin().action<ImportView>('startSlackImport', { file })
-      expect(started.people).toHaveLength(901)
+      expect(started.people).toHaveLength(9)
       expect(started.people.some((p) => p.key === reacted.id)).toBe(true)
       expect(started.people.some((p) => p.key === left[1]!.id)).toBe(false)
       expect(started.undecided).toBe(4)
@@ -722,7 +722,7 @@ describe('teams', () => {
 
       const done = await admin().action<ImportView>('runSlackImport', { id: started.id })
       expect(done).toMatchObject({ status: 'done', report: { channels: 1, messages: 1, dropped: 3 } })
-      expect(done.people).toHaveLength(901)
+      expect(done.people).toHaveLength(9)
       await admin().action('discardImport', { id: started.id })
       expect(await admin().collection('importPeople').list({ where: { import: started.id }, limit: 1 })).toEqual([])
     }, 240_000)
@@ -754,6 +754,38 @@ describe('teams', () => {
       expect(last.parent).toBe(root.id)
       await admin().action('discardImport', { id: started.id })
     }, 240_000)
+
+    it('[S56] the people of an import are written, read and removed page by page past one page', async () => {
+      type Row = { id: string; import: string; key: string }
+      const rows: Row[] = []
+      const pages: number[] = []
+      const store = {
+        import: async (records: { id: string; data: { import: string; key: string } }[]) => {
+          pages.push(records.length)
+          rows.push(...records.map((r) => ({ id: r.id, ...r.data })))
+          return { imported: records.map((r) => r.id) }
+        },
+        list: async (q: { where: { import: string }; limit: number; offset?: number }) => {
+          const mine = rows.filter((r) => r.import === q.where.import).sort((a, b) => a.key.localeCompare(b.key))
+          return mine.slice(q.offset ?? 0, (q.offset ?? 0) + q.limit)
+        },
+        delete: async (id: string) => {
+          rows.splice(rows.findIndex((r) => r.id === id), 1)
+          return true
+        },
+      }
+      const ctx = { db: { collection: () => store } } as unknown as Parameters<typeof peopleRows>[0]
+      const people = (importId: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `${importId}-${i}`, createdAt: '2024-03-01T00:00:00.000Z', createdBy: ADMIN, data: { import: importId, key: `U${String(i).padStart(2, '0')}` } }))
+
+      expect(await importAll(ctx, 'importPeople', [...people('i1', 7), ...people('i2', 2)], 3)).toBe(9)
+      expect(pages).toEqual([3, 3, 3])
+      const read = await peopleRows(ctx, { id: 'i1' } as Parameters<typeof peopleRows>[1], 3)
+      expect(read.map((r) => r.key)).toEqual(['U00', 'U01', 'U02', 'U03', 'U04', 'U05', 'U06'])
+      expect(await peopleRows(ctx, { id: 'i1' } as Parameters<typeof peopleRows>[1], 7)).toHaveLength(7)
+
+      await removeAll(ctx, 'importPeople', 'i1', 3)
+      expect(rows.map((r) => r.import)).toEqual(['i2', 'i2'])
+    })
 
     it('an import started before its people were records of their own gives each of them the same person record', () => {
       const conversations = ['#allgemein']

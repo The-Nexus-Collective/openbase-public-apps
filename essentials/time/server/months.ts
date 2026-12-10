@@ -327,15 +327,18 @@ export function dueCheck(ctx: Ctx, holds: readonly Rec<'holds'>[]) {
  * there is more, the next page runs right after as a run of its own.
  */
 export async function sweep(ctx: Ctx, job: Sweep): Promise<void> {
-  const due = dueCheck(ctx, await ctx.db.collection('holds').list({ limit: 500 }))
+  await sweepPage(ctx, job, dueCheck(ctx, await ctx.db.collection('holds').list({ limit: 500 })), SWEEP)
+}
+
+export async function sweepPage(ctx: Ctx, job: Sweep, due: ReturnType<typeof dueCheck>, limit: number): Promise<void> {
   const after = job.after ? { after: job.after } : {}
   const page = job.collection === 'entries'
-    ? await ctx.db.collection('entries').window({ where: { workday: { lt: job.cutoff } }, orderBy: { field: 'workday', direction: 'asc' }, limit: SWEEP, ...after })
+    ? await ctx.db.collection('entries').window({ where: { workday: { lt: job.cutoff } }, orderBy: { field: 'workday', direction: 'asc' }, limit, ...after })
     : job.collection === 'days'
-      ? await ctx.db.collection('days').window({ where: { date: { lt: job.cutoff } }, orderBy: { field: 'date', direction: 'asc' }, limit: SWEEP, ...after })
+      ? await ctx.db.collection('days').window({ where: { date: { lt: job.cutoff } }, orderBy: { field: 'date', direction: 'asc' }, limit, ...after })
       : job.collection === 'weeks'
-        ? await ctx.db.collection('weeks').window({ where: { week: { lt: job.cutoff } }, orderBy: { field: 'week', direction: 'asc' }, limit: SWEEP, ...after })
-        : await ctx.db.collection('months').window({ where: { month: { lt: job.cutoff.slice(0, 7) }, state: 'closed' }, orderBy: { field: 'month', direction: 'asc' }, limit: SWEEP, ...after })
+        ? await ctx.db.collection('weeks').window({ where: { week: { lt: job.cutoff } }, orderBy: { field: 'week', direction: 'asc' }, limit, ...after })
+        : await ctx.db.collection('months').window({ where: { month: { lt: job.cutoff.slice(0, 7) }, state: 'closed' }, orderBy: { field: 'month', direction: 'asc' }, limit, ...after })
   if (job.collection === 'entries') {
     for (const e of page.items as Rec<'entries'>[]) {
       if (!(await due(e.person, e.employment ?? null, e.legalEntity ?? null, 'entry', e.workday))) continue
