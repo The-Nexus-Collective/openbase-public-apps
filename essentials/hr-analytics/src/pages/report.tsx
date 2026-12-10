@@ -4,6 +4,7 @@ import {
   Banner,
   Button,
   Chart,
+  Checkbox,
   Dialog,
   EmptyState,
   Filter,
@@ -35,6 +36,7 @@ import {
   changesCsv,
   genderCsv,
   groupsCsv,
+  exportFileName,
   hasPay,
   snapshotCsv,
   trendCsv,
@@ -44,7 +46,7 @@ import {
   type SnapshotResult,
   type TrendResult,
 } from '../csv'
-import { Filters, filterInput } from '../filters'
+import { Filters, filterInput, useOptions } from '../filters'
 import { Help } from '../help'
 import { birthdayLabel, changeLabel, describeChange, exitLabel, genderCount, numbers, reasonLabel, relationshipLabel, valueLabel } from '../format'
 import { useT, type Key, type T } from '../i18n'
@@ -60,11 +62,11 @@ const isTemplate = (id: string): id is TemplateKey => Object.hasOwn(TEMPLATES, i
 function inputOf(kind: ReportKind, s: ReportSettings): Record<string, unknown> {
   if (kind === 'gender') {
     const groupBy = genderGroupingOf(s.groupBy)
-    return groupBy ? { groupBy } : {}
+    return { ...(groupBy ? { groupBy } : {}), ...(s.showPay ? { showPay: true } : {}) }
   }
   const filter = filterInput(s.filter ?? {})
   if (kind === 'birthdays') return { ahead: s.ahead ?? DEFAULT_AHEAD, ...filter }
-  if (kind === 'snapshot') return { ...(s.date ? { date: s.date } : {}), ...(s.groupBy ? { groupBy: s.groupBy } : {}), ...filter }
+  if (kind === 'snapshot') return { ...(s.date ? { date: s.date } : {}), ...(s.groupBy ? { groupBy: s.groupBy } : {}), ...(s.showPay ? { showPay: true } : {}), ...filter }
   const period = s.period ?? 'last12Months'
   const range = period === 'custom' ? { ...(s.from ? { from: s.from } : {}), ...(s.until ? { until: s.until } : {}) } : {}
   return { period, ...range, ...(kind === 'changes' && s.kinds?.length ? { kinds: s.kinds } : {}), ...filter }
@@ -79,6 +81,14 @@ export function ReportPage({ params }: { params: Record<string, string> }) {
     const r = items.find((x) => x.id === id)
     return r ? { kind: r.kind, settings: cleanSettings(r.settings), template: (r.template && isTemplate(r.template) ? r.template : null), saved: { id: r.id, name: r.name, owner: r.owner, sharedWith: r.sharedWith ?? [] } } : null
   }, [id, items])
+  const options = useOptions()
+  if (options?.onlySelf) {
+    return (
+      <Page title={t('report')} breadcrumbs={[{ label: t('allReports'), path: '/reports' }]}>
+        <EmptyState icon="chart" title={t('nothingToSee')} description={t('onlySelfHint')} />
+      </Page>
+    )
+  }
   if (!base) {
     return (
       <Page title={t('report')} breadcrumbs={[{ label: t('allReports'), path: '/reports' }]}>
@@ -123,13 +133,18 @@ function Report({ base }: { base: Base }) {
               ? data
               : null
   const mine = !base.saved || base.saved.owner === me
-  const aboutPay = base.template !== null && PAY_TEMPLATES.includes(base.template)
-  const title = base.saved?.name ?? (base.template ? t(`tpl_${base.template}` as Key) : t('report'))
+  // A template's name and its pay notice hold for its own kind only; switched to another kind, the page is named after that kind.
+  const ownKind = kind === base.kind
+  // A pay template says so when the reader may read no pay; switched to "Show base pay" off, it is a headcount like any other.
+  const aboutPay = ownKind && base.template !== null && PAY_TEMPLATES.includes(base.template) && (kind === 'changes' || settings.showPay === true)
+  const payReadable = Boolean(result && 'payReadable' in result && result.payReadable)
+  const title = base.saved?.name ?? (base.template && ownKind ? t(`tpl_${base.template}` as Key) : t(`kind_${kind}` as Key))
+  const subtitle = !base.saved && base.template && ownKind ? t(`tplHint_${base.template}` as Key) : t(`kindHint_${kind}` as Key)
   const set = (patch: Partial<ReportSettings>) => setSettings((s) => ({ ...s, ...patch }))
 
   async function exportCsv() {
     if (!result) return
-    const name = `${title} ${today}.csv`
+    const name = exportFileName(title, f.day(today))
     const target = await saveFileDialog({ name })
     if (!target) return
     const text =
@@ -206,7 +221,7 @@ function Report({ base }: { base: Base }) {
         onChange={(v) => set({ ahead: Number(v) as Ahead })}
       />
     ) : kind === 'snapshot' ? (
-      <TextField type="date" size="sm" label={t('day')} value={settings.date ?? today} onChange={(v) => isDate(v) && set({ date: v })} />
+      <TextField type="date" size="sm" label={t('asOf')} value={settings.date ?? today} onChange={(v) => isDate(v) && set({ date: v })} />
     ) : (
       <>
         <Select label={t('period')} value={settings.period ?? 'last12Months'} options={periodOptions} onChange={(v) => set({ period: v as Period })} />
@@ -222,6 +237,7 @@ function Report({ base }: { base: Base }) {
   return (
     <Page
       title={title}
+      subtitle={subtitle}
       breadcrumbs={[{ label: t('allReports'), path: '/reports' }]}
       views={REPORT_KINDS.map((k) => ({ value: k, label: t(`kind_${k}` as Key) }))}
       view={kind}
@@ -263,6 +279,9 @@ function Report({ base }: { base: Base }) {
           ) : null}
         </Filters>
       )}
+      {(kind === 'snapshot' || kind === 'gender') && payReadable ? (
+        <Checkbox label={t('showPay')} description={t('showPayHint')} checked={settings.showPay === true} onChange={(on) => set({ showPay: on })} />
+      ) : null}
       {error && !result ? <Banner tone="danger">{t('loadFailed')}</Banner> : null}
       {loading && !result ? <Skeleton lines={8} /> : null}
       {result && kind === 'snapshot' ? <SnapshotView r={result as SnapshotResult} groupBy={settings.groupBy ?? null} aboutPay={aboutPay} t={t} locale={locale} /> : null}
@@ -272,7 +291,7 @@ function Report({ base }: { base: Base }) {
       {result && kind === 'gender' ? <GenderView r={result as GenderResult} aboutPay={aboutPay} t={t} locale={locale} /> : null}
       <SaveDialog
         open={dialog === 'save' || dialog === 'saveNew'}
-        asNew={dialog === 'saveNew'}
+        asNew={dialog === 'saveNew' && base.saved !== null}
         name={dialog === 'save' ? (base.saved?.name ?? title) : title}
         sharedWith={dialog === 'save' ? (base.saved?.sharedWith ?? []) : []}
         busy={save.loading}
@@ -313,6 +332,7 @@ function SaveDialog(props: { open: boolean; asNew: boolean; name: string; shared
     <Dialog
       open={props.open}
       title={props.asNew ? t('saveAsNew') : t('saveReport')}
+      description={t('saveDialogHint')}
       onClose={props.onClose}
       actions={
         <>
@@ -340,15 +360,14 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
   const pay = hasPay(r)
   if (aboutPay && !pay) return <NoPay t={t} />
   if (!r.people.length) return <EmptyState icon="users" title={t('noPeople')} />
-  const groupPay = (g: SnapshotResult['groups'][number]) => (!g.pay ? '' : g.pay.median ? f.money(g.pay.median) : t('payMixed'))
+  const groupPay = (g: SnapshotResult['groups'][number]) => (!g.pay ? '' : g.pay.median ? f.yearly(g.pay.median) : t('payMixed'))
   const byShare = groupBy === 'costShare'
-  const groupCost = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.money(g.cost.total) : t('payMixed'))
+  const groupCost = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.yearly(g.cost.total) : t('payMixed'))
   return (
     <>
-      <Grid columns={3} phoneColumns={2}>
+      <Grid columns={2}>
         <Stat label={t('headcount')} value={f.n(r.headcount)} />
         <Stat label={t('fte')} value={f.n(r.fte)} />
-        <Stat label={t('asOf')} value={f.day(r.date)} />
       </Grid>
       {r.withoutFte ? <Text tone="muted">{t('withoutFte', { n: r.withoutFte })}</Text> : null}
       {r.pay.length ? (
@@ -356,8 +375,8 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
           <Grid columns={3} phoneColumns={2}>
             {r.pay.map((s) => (
               <Fragment key={s.currency}>
-                <Stat label={t('payMedian')} value={f.money({ amount: s.median, currency: s.currency })} />
-                <Stat label={t('payAverage')} value={f.money({ amount: s.average, currency: s.currency })} />
+                <Stat label={t('payMedian')} value={f.yearly({ amount: s.median, currency: s.currency })} />
+                <Stat label={t('payAverage')} value={f.yearly({ amount: s.average, currency: s.currency })} />
                 <Stat label={t('payCount')} value={f.n(s.count)} />
               </Fragment>
             ))}
@@ -366,7 +385,7 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
       ) : null}
       {groupBy && r.groups.length ? (
         <Section title={t(groupBy)} description={byShare ? t('costShareHint') : t('groupHint')} actions={<Help terms={pay ? ['headcount', 'fte', 'payFullTime', 'median'] : ['headcount', 'fte']} />}>
-          <Chart type="bar" x={r.groups.slice(0, 40).map((g) => valueLabel(t, groupBy, g.key, g.label))} series={[{ name: t('headcount'), values: r.groups.slice(0, 40).map((g) => g.headcount) }, { name: t('fte'), values: r.groups.slice(0, 40).map((g) => g.fte) }]} label={t(groupBy)} />
+          <Chart type="bar" x={r.groups.slice(0, 40).map((g) => valueLabel(t, groupBy, g.key, g.label))} series={[{ name: t('headcount'), values: r.groups.slice(0, 40).map((g) => g.headcount) }, { name: t('fte'), values: r.groups.slice(0, 40).map((g) => g.fte) }]} label={t(groupBy)} xLabel={t(groupBy)} yLabel={t('axisPeopleFte')} />
           <Table
             columns={[
               { key: 'group', label: t(groupBy) },
@@ -384,8 +403,9 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
           />
         </Section>
       ) : null}
-      <Section title={t('people')} description={t('peopleCount', { n: f.n(r.headcount) })}>
+      <Section title={t('people')} description={t('peopleHint')} actions={<Help terms={pay ? ['headcount', 'fte', 'withoutFte', 'payFullTime'] : ['headcount', 'fte', 'withoutFte']} />}>
         <Table
+          caption={t('peopleCount', { n: f.n(r.headcount) })}
           columns={[
             { key: 'name', label: t('name') },
             { key: 'team', label: t('team') },
@@ -412,8 +432,8 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
             fte: p.fte === null ? '' : f.n(p.fte),
             started: p.startDate,
             years: f.one(p.tenureYears),
-            pay: p.pay ? f.money(p.pay) : '',
-            payFullTime: p.payFullTime ? f.money(p.payFullTime) : '',
+            pay: p.pay ? f.yearly(p.pay) : '',
+            payFullTime: p.payFullTime ? f.yearly(p.payFullTime) : '',
           }))}
         />
       </Section>
@@ -436,10 +456,10 @@ function TrendView({ r, t, locale }: { r: TrendResult; t: T; locale: string }) {
         <Stat label={t('period')} value={`${f.day(r.from)} – ${f.day(r.until)}`} />
       </Grid>
       <Section title={t('headcount')} description={t('trendHeadcountHint')} actions={<Help terms={['hires', 'exits', 'averageHeadcount', 'turnover', 'voluntaryTurnover']} />}>
-        <Chart type="line" x={months} series={[{ name: t('headcount'), values: r.months.map((m) => m.headcount) }, { name: t('fte'), values: r.months.map((m) => m.fte) }]} label={t('headcount')} />
+        <Chart type="line" x={months} series={[{ name: t('headcount'), values: r.months.map((m) => m.headcount) }, { name: t('fte'), values: r.months.map((m) => m.fte) }]} label={t('headcount')} xLabel={t('axisMonthEnd')} yLabel={t('axisPeopleFte')} />
       </Section>
       <Section title={t('movesOverTime')} description={t('movesOverTimeHint')}>
-        <Chart type="bar" x={months} series={[{ name: t('hires'), values: r.months.map((m) => m.hires) }, { name: t('exits'), values: r.months.map((m) => m.exits) }]} label={t('movesOverTime')} />
+        <Chart type="bar" x={months} series={[{ name: t('hires'), values: r.months.map((m) => m.hires) }, { name: t('exits'), values: r.months.map((m) => m.exits) }]} label={t('movesOverTime')} xLabel={t('month')} yLabel={t('axisPeople')} />
         <Table
           columns={[
             { key: 'month', label: t('month') },
@@ -469,39 +489,41 @@ function TrendView({ r, t, locale }: { r: TrendResult; t: T; locale: string }) {
 function ChangesView({ r, aboutPay, t, locale }: { r: ChangesResult; aboutPay: boolean; t: T; locale: string }) {
   const f = numbers(locale)
   const pay = r.changes.some((c) => c.kind === 'pay')
+  const exits = r.changes.some((c) => c.kind === 'left')
   if (aboutPay && !pay) return <NoPay t={t} />
   if (!r.changes.length) return <EmptyState icon="list" title={t('noChanges')} />
   return (
     <>
       {r.more ? <Banner tone="warning">{t('moreChanges', { n: f.n(r.total) })}</Banner> : null}
-      <Table
-        caption={t('changesCount', { n: f.n(r.total) })}
-        columns={[
-          { key: 'date', label: t('date'), type: 'date' },
-          { key: 'name', label: t('name') },
-          { key: 'change', label: t('change'), type: 'badge' },
-          { key: 'before', label: t('before') },
-          { key: 'after', label: t('after') },
-          { key: 'exitType', label: t('exitType') },
-          ...(pay
-            ? [
-                { key: 'percent', label: t('payPercent'), align: 'end' as const },
-                { key: 'reason', label: t('reason') },
-              ]
-            : []),
-        ]}
-        rows={r.changes.map((c, i) => ({
-          id: `${c.employment}:${c.kind}:${c.date}:${i}`,
-          date: c.date,
-          name: c.name,
-          change: changeLabel(t, c.kind),
-          before: describeChange(t, locale, c, 'from'),
-          after: describeChange(t, locale, c, 'to'),
-          exitType: c.kind === 'left' ? exitLabel(t, c.exitType) : '',
-          percent: c.percent === null || c.percent === undefined ? '' : f.change(c.percent),
-          reason: c.kind === 'pay' ? reasonLabel(t, c.reason) : '',
-        }))}
-      />
+      <Section title={t('changesCount', { n: f.n(r.total) })} description={t('changesHint')} actions={<Help terms={pay ? ['change', 'payDifference'] : ['change']} />}>
+        <Table
+          columns={[
+            { key: 'date', label: t('date'), type: 'date' },
+            { key: 'name', label: t('name') },
+            { key: 'change', label: t('change'), type: 'badge' },
+            { key: 'before', label: t('before') },
+            { key: 'after', label: t('after') },
+            ...(exits ? [{ key: 'exitType', label: t('exitType') }] : []),
+            ...(pay
+              ? [
+                  { key: 'percent', label: t('payPercent'), align: 'end' as const },
+                  { key: 'reason', label: t('reason') },
+                ]
+              : []),
+          ]}
+          rows={r.changes.map((c, i) => ({
+            id: `${c.employment}:${c.kind}:${c.date}:${i}`,
+            date: c.date,
+            name: c.name,
+            change: changeLabel(t, c.kind),
+            before: describeChange(t, locale, c, 'from'),
+            after: describeChange(t, locale, c, 'to'),
+            exitType: c.kind === 'left' ? exitLabel(t, c.exitType) : '',
+            percent: c.percent === null || c.percent === undefined ? '' : f.change(c.percent),
+            reason: c.kind === 'pay' ? reasonLabel(t, c.reason) : '',
+          }))}
+        />
+      </Section>
     </>
   )
 }
@@ -533,12 +555,14 @@ function GenderView({ r, aboutPay, t, locale }: { r: GenderResult; aboutPay: boo
   const label = (key: string, name: string | null) => (key === 'all' ? t('wholeCompany') : groupBy ? valueLabel(t, groupBy, key, name) : t('wholeCompany'))
   const rows = [...(r.company ? [r.company] : []), ...r.groups]
   const cell = (v: number | null) => genderCount(locale, v)
-  const money = (v: { amount: string; currency: string } | null) => (v ? f.money(v) : '–')
+  const money = (v: { amount: string; currency: string } | null) => (v ? f.yearly(v) : '–')
   const gap = (v: number | null) => (v === null ? '–' : f.change(v))
+  // A group whose every pay figure HR Core keeps back is left out: a row of dashes says nothing the description does not.
+  const payRows = r.pay.filter((p) => [p.meanFemale, p.meanMale, p.medianFemale, p.medianMale, p.meanGap, p.medianGap].some((v) => v !== null))
   return (
     <>
       {r.day ? <Text tone="muted">{t('genderAsOf', { date: f.day(r.day), n: f.n(r.minimum ?? 0) })}</Text> : null}
-      <Section title={t('headcountByGender')} description={t('genderHint', { n: f.n(r.minimum ?? 0) })}>
+      <Section title={t('headcountByGender')} description={t('genderHint', { n: f.n(r.minimum ?? 0) })} actions={<Help terms={['minimumGroup']} />}>
         <Table
           columns={[
             { key: 'group', label: groupBy ? t(groupBy) : t('group') },
@@ -560,8 +584,9 @@ function GenderView({ r, aboutPay, t, locale }: { r: GenderResult; aboutPay: boo
         />
       </Section>
       {r.pay.length ? (
-        <Section title={t('payGap')} description={t('payGapHint')}>
-          <Table
+        <Section title={t('payGap')} description={t('payGapHint')} actions={<Help terms={['payGap', 'median']} />}>
+          {payRows.length ? null : <Text tone="muted">{t('payGapHidden', { n: f.n(r.minimum ?? 0) })}</Text>}
+          {payRows.length ? <Table
             columns={[
               { key: 'group', label: groupBy ? t(groupBy) : t('group') },
               { key: 'meanFemale', label: t('meanWomen'), align: 'end' },
@@ -571,7 +596,7 @@ function GenderView({ r, aboutPay, t, locale }: { r: GenderResult; aboutPay: boo
               { key: 'medianMale', label: t('medianMen'), align: 'end' },
               { key: 'medianGap', label: t('medianGap'), align: 'end' },
             ]}
-            rows={r.pay.map((p) => ({
+            rows={payRows.map((p) => ({
               id: `${p.key || 'none'}:${p.currency}`,
               group: `${label(p.key, p.label)} · ${p.currency}`,
               meanFemale: money(p.meanFemale),
@@ -581,7 +606,7 @@ function GenderView({ r, aboutPay, t, locale }: { r: GenderResult; aboutPay: boo
               medianMale: money(p.medianMale),
               medianGap: gap(p.medianGap),
             }))}
-          />
+          /> : null}
         </Section>
       ) : null}
     </>

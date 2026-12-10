@@ -21,6 +21,8 @@ Store. `design.json` holds its collection, actions, rules and scenarios.
 | `org-assignment@1` | Team, manager, location, job title, cost centre and work mode from a date on: the values of a past day, and each change. Defined by HR Core with this app as its first reader. |
 | `working-time@1` | FTE and weekly hours from a date on. |
 | `compensation@1` | Base pay from a date on: amount, month, year or hour, salaries a year, reason. Defined by HR Core with this app as its first reader. Only the person themself, HR with the pay right and the managers the legal entity lets read it; anyone else gets no records, so pay is simply absent for them. |
+| `birthday@1` | Day and month of the people who agreed that colleagues see them, never the year. |
+| `gender-figures@1` | HR Core's counts and full-time base pay by gender per group, with the small counts and those they could be worked out from left empty. No person's gender. |
 | `team@1`, `location@1`, `legal-entity@1` | Names, and the teams inside a team. `timeZone` and `isDefault` of the legal entities name the company's zone: "today", the default timeframes and the birthdays window count in the default legal entity's zone (Europe/Berlin when HR Core names none); the screens read it from `dayZones`. |
 
 It reads them through the change feed (`ctx.formats.changes`), which has no
@@ -52,12 +54,20 @@ reason; the first entry of an employment is not a change.
 - **Reports**: one day (`headcountOn`, grouped by team, location, legal
   entity, relationship, job title, cost centre, work mode or manager, with
   one row per employment), over time (`turnoverOver`, month by month) and
-  changes (`changeReport`, before and after, by kind). Twelve templates,
-  among them "Pay by team" and "Pay changes" (the last 12 months); saved
-  reports keep their settings only, with relative timeframes, and can be
-  shared with members, who see the figures their own rights allow. CSV
-  export.
-- **Pay**: where the reader may read base pay, a day shows each person's pay
+  changes (`changeReport`, before and after, by kind), the next birthdays
+  people share (`birthdaysAhead`) and HR Core's figures by gender
+  (`genderFigures`). Sixteen templates, among them "Pay by team", "Pay
+  changes" (the last 12 months) and "Gender pay gap"; saved reports and
+  templates are one table each. Saved reports keep their settings only,
+  with relative timeframes, and can be shared with members, who see the
+  figures their own rights allow. CSV export in the reader's language
+  (months in words, amounts with their currency), named after the report
+  and the day it counts.
+- **Pay**: only in a report that asks for it ("Show base pay", `showPay`,
+  saved with the report): "Pay by team" and "Gender pay gap" do, the
+  headcount templates don't, so a headcount someone shares shows no pay.
+  The checkbox is offered only to readers who may read pay (`payReadable`).
+  Then, where the reader may read base pay, a day shows each person's pay
   a year and for full time, the full-time median per group and a summary per
   currency, and the change list shows pay changes with before, after, percent
   and reason, each amount formatted in the reader's language. A pay template
@@ -65,16 +75,16 @@ reason; the first entry of an employment is not a change.
 - **API**: the read actions are callable with an API key, as the key's
   person (`runReport` runs a saved report or a template).
 - **In-app help**: each page and section starts with a sentence on what it
-  shows, and an "i" button says how its figures are counted (`src/help.tsx`,
-  strings `term_<figure>` and `termText_<figure>`).
+  shows, and a labelled button, "How are these figures counted?", says how
+  its figures are counted (`src/help.tsx`, strings `term_<figure>` and
+  `termText_<figure>`). Every chart names its axes. Values HR Core shares
+  (relationship, work mode, exit type, pay reason) carry HR Core's names.
 - **In HR Core**: its pages show as the section "Analytics" in HR Core's
   navigation (ADR 0040).
 
 ## Not yet
 
-Birthdays and gender (in HR Core's personal details, which no contract
-shares), the pay gap (needs gender, which no contract shares), and children
-(HR Payroll data's).
+Children (HR Payroll data's; no contract shares them with HR Analytics).
 
 ## Tests
 

@@ -118,6 +118,28 @@ export type PayEntry = { employment: string; validFrom: string; validTo: string 
 
 export type Unit = { ref: string; name: string; parent?: string | null }
 
+/**
+ * A day's figures without base pay, for a report that does not ask for it:
+ * no pay per person, per group or per cost centre, and no summary.
+ * `payReadable` still says whether the reader may read any, so a screen offers
+ * "Show base pay" only to those who would see something.
+ */
+export function withoutPay<S extends ReturnType<typeof snapshot>>(s: S): S & { payReadable: boolean } {
+  const payReadable = s.pay.length > 0 || s.people.some((p) => p.pay !== null)
+  return { ...s, people: s.people.map((p) => ({ ...p, pay: null, payFullTime: null })), groups: s.groups.map((g) => ({ ...g, pay: null, ...(g.cost === undefined ? {} : { cost: null }) })), pay: [], payReadable }
+}
+
+/**
+ * Whether HR Core lets the reader read no one but themself: every employment
+ * they may read is their own. Such a reader gets no dashboard of a company of
+ * one; the screens say who HR Analytics is for instead.
+ */
+export function onlySelf(data: Pick<Dataset, 'people' | 'employments'>, account: string): boolean {
+  if (!data.employments.length) return false
+  const mine = new Set(data.people.filter((p) => p.account === account).map((p) => p.ref))
+  return data.employments.every((e) => mine.has(e.employee))
+}
+
 export type Dataset = {
   people: Person[]
   employments: Employment[]

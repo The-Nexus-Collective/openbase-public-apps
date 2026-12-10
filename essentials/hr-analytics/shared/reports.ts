@@ -26,6 +26,8 @@ export type ReportSettings = {
   filter?: Filter
   /** birthdays: how many days ahead. */
   ahead?: Ahead
+  /** snapshot and gender: show base pay, where the reader may read it. Off unless a report asks for it (Till, 2026-12-10). */
+  showPay?: boolean
 }
 
 /** The timeframe a period stands for on `today`; `custom` takes `from` and `until`. */
@@ -70,11 +72,11 @@ export const TEMPLATES = {
   teamMoves: { kind: 'changes', settings: { period: 'last12Months', kinds: ['team', 'manager', 'location'] } },
   workingTime: { kind: 'changes', settings: { period: 'last12Months', kinds: ['workingTime'] } },
   allChanges: { kind: 'changes', settings: { period: 'thisYear' } },
-  payByTeam: { kind: 'snapshot', settings: { groupBy: 'team' } },
+  payByTeam: { kind: 'snapshot', settings: { groupBy: 'team', showPay: true } },
   payChanges: { kind: 'changes', settings: { period: 'last12Months', kinds: ['pay'] } },
   birthdays: { kind: 'birthdays', settings: { ahead: 30 } },
   headcountByGender: { kind: 'gender', settings: { groupBy: 'team' } },
-  genderPayGap: { kind: 'gender', settings: { groupBy: 'legalEntity' } },
+  genderPayGap: { kind: 'gender', settings: { groupBy: 'legalEntity', showPay: true } },
 } as const satisfies Record<string, { kind: ReportKind; settings: ReportSettings }>
 
 export type TemplateKey = keyof typeof TEMPLATES
@@ -100,6 +102,7 @@ export function cleanSettings(raw: unknown): ReportSettings {
   if (isDate(s.until)) out.until = s.until
   if (typeof s.groupBy === 'string' && (DIMENSIONS as readonly string[]).includes(s.groupBy)) out.groupBy = s.groupBy as Dimension
   if (typeof s.ahead === 'number' && (AHEAD as readonly number[]).includes(s.ahead)) out.ahead = s.ahead as Ahead
+  if (s.showPay === true) out.showPay = true
   if (Array.isArray(s.kinds)) {
     const kinds = s.kinds.filter((k): k is ChangeKind => typeof k === 'string' && (CHANGE_KINDS as readonly string[]).includes(k))
     if (kinds.length) out.kinds = [...new Set(kinds)]

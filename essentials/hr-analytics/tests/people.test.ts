@@ -130,7 +130,7 @@ describe('by gender', () => {
   })
 
   it('[S27] the pay gap per group and currency, only where HR Core lets the reader read the pay', async () => {
-    const r = await hr.action<Gender>('genderFigures', { groupBy: 'team' })
+    const r = await hr.action<Gender>('genderFigures', { groupBy: 'team', showPay: true })
     expect(r.pay.map((p) => [p.label ?? p.key, p.currency, p.meanGap, p.medianGap])).toEqual([
       ['all', 'EUR', 10, 10.3],
       ['Sales', 'EUR', 9.1, 12.5],
@@ -138,6 +138,14 @@ describe('by gender', () => {
     const run = await hr.action<{ kind: string; result: Gender }>('runReport', { template: 'genderPayGap' })
     expect(run.kind).toBe('gender')
     expect(run.result.groupBy).toBe('legalEntity')
+  })
+
+  it('[S34] counts by gender without the pay gap unless the report asks for it; the gender pay gap template does', async () => {
+    const counts = await hr.action<{ pay: unknown[]; payReadable: boolean }>('genderFigures', { groupBy: 'team' })
+    expect(counts).toMatchObject({ pay: [], payReadable: true })
+    const gap = await hr.action<{ settings: { showPay?: boolean }; result: { pay: unknown[] } }>('runReport', { template: 'genderPayGap' })
+    expect(gap.settings.showPay).toBe(true)
+    expect(gap.result.pay.length).toBeGreaterThan(0)
   })
 
   it('[S28] HR Analytics counts nothing by gender itself: it only names and orders what HR Core shares', () => {

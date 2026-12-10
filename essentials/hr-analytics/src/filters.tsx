@@ -11,6 +11,7 @@ export type Options = {
   locations: { ref: string; name: string }[]
   legalEntities: { ref: string; name: string }[]
   relationships: string[]
+  onlySelf: boolean
 }
 
 export function useOptions() {

@@ -4,24 +4,32 @@ import type { genderReport } from '../shared/gender'
 import { birthdayLabel, changeLabel, costSplit, exitLabel, numbers, reasonLabel, relationshipLabel, valueLabel } from './format'
 import type { T } from './i18n'
 
-export type SnapshotResult = ReturnType<typeof snapshot>
+export type SnapshotResult = ReturnType<typeof snapshot> & { payReadable?: boolean }
 export type TrendResult = ReturnType<typeof trend>
 export type ChangesResult = ReturnType<typeof changes>
 export type BirthdaysResult = ReturnType<typeof upcomingBirthdays>
-export type GenderResult = ReturnType<typeof genderReport>
+export type GenderResult = ReturnType<typeof genderReport> & { payReadable?: boolean }
 
 /**
  * Semicolons and a byte order mark, so spreadsheet programs in German and
  * other locales open the file with umlauts and columns intact. A value that
  * starts like a formula gets a leading apostrophe, so a name never runs as one.
  */
+/** A number with its sign and maybe a percent sign, e.g. "+7.1 %": nothing a spreadsheet runs, so it keeps its sign without an apostrophe. */
+const SIGNED_NUMBER = /^[+-]\d[\d.,\s\u00a0\u202f]*%?$/
+
 function csv(rows: (string | number | null | undefined)[][]): string {
   const cell = (v: string | number | null | undefined) => {
     const text = v === null || v === undefined ? '' : String(v)
-    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
+    const safe = /^[=+\-@\t\r]/.test(text) && !SIGNED_NUMBER.test(text) ? `'${text}` : text
     return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
   }
   return `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`
+}
+
+/** The export's file name in the reader's language: the report's title and the day it counts, e.g. "Turnover, 7 Dec 2026.csv"; never characters a file system refuses. */
+export function exportFileName(title: string, day: string): string {
+  return `${`${title}, ${day}`.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 180)}.csv`
 }
 
 /** Pay columns only when the reader may read pay; the others never see that there could be any. */
@@ -44,7 +52,7 @@ export function snapshotCsv(r: SnapshotResult, t: T, locale: string): string {
       p.fte === null ? '' : f.n(p.fte),
       f.day(p.startDate),
       f.one(p.tenureYears),
-      ...(pay ? [p.pay ? f.money(p.pay) : '', p.payFullTime ? f.money(p.payFullTime) : ''] : []),
+      ...(pay ? [p.pay ? f.yearly(p.pay) : '', p.payFullTime ? f.yearly(p.payFullTime) : ''] : []),
     ]),
   ])
 }
@@ -52,9 +60,9 @@ export function snapshotCsv(r: SnapshotResult, t: T, locale: string): string {
 export function groupsCsv(r: SnapshotResult, dimension: Dimension, t: T, locale: string): string {
   const f = numbers(locale)
   const pay = hasPay(r)
-  const median = (g: SnapshotResult['groups'][number]) => (!g.pay ? '' : g.pay.median ? f.money(g.pay.median) : t('payMixed'))
+  const median = (g: SnapshotResult['groups'][number]) => (!g.pay ? '' : g.pay.median ? f.yearly(g.pay.median) : t('payMixed'))
   const cost = pay && dimension === 'costShare'
-  const costOf = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.money(g.cost.total) : t('payMixed'))
+  const costOf = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.yearly(g.cost.total) : t('payMixed'))
   return csv([
     [t(dimension), t('headcount'), t('fte'), ...(pay ? [t('payMedian'), t('payCount')] : []), ...(cost ? [t('payCost')] : [])],
     ...r.groups.map((g) => [valueLabel(t, dimension, g.key, g.label), f.n(g.headcount), f.n(g.fte), ...(pay ? [median(g), g.pay?.count ?? 0] : []), ...(cost ? [costOf(g)] : [])]),
@@ -63,21 +71,22 @@ export function groupsCsv(r: SnapshotResult, dimension: Dimension, t: T, locale:
 
 export function trendCsv(r: TrendResult, t: T, locale: string): string {
   const f = numbers(locale)
-  return csv([[t('month'), t('headcount'), t('fte'), t('hires'), t('exits')], ...r.months.map((m) => [m.month, m.headcount, f.n(m.fte), m.hires, m.exits])])
+  return csv([[t('month'), t('headcount'), t('fte'), t('hires'), t('exits')], ...r.months.map((m) => [f.monthLong(m.month), f.n(m.headcount), f.n(m.fte), f.n(m.hires), f.n(m.exits)])])
 }
 
 export function changesCsv(r: ChangesResult, t: T, locale: string, describe: (row: ChangesResult['changes'][number], side: 'from' | 'to') => string): string {
   const f = numbers(locale)
   const pay = r.changes.some((c) => c.kind === 'pay')
+  const exits = r.changes.some((c) => c.kind === 'left')
   return csv([
-    [t('date'), t('name'), t('change'), t('before'), t('after'), t('exitType'), ...(pay ? [t('payPercent'), t('reason')] : [])],
+    [t('date'), t('name'), t('change'), t('before'), t('after'), ...(exits ? [t('exitType')] : []), ...(pay ? [t('payPercent'), t('reason')] : [])],
     ...r.changes.map((c) => [
       f.day(c.date),
       c.name,
       changeLabel(t, c.kind),
       describe(c, 'from'),
       describe(c, 'to'),
-      c.kind === 'left' ? exitLabel(t, c.exitType) : '',
+      ...(exits ? [c.kind === 'left' ? exitLabel(t, c.exitType) : ''] : []),
       ...(pay ? [c.percent === null || c.percent === undefined ? '' : f.change(c.percent), c.kind === 'pay' ? reasonLabel(t, c.reason) : ''] : []),
     ]),
   ])
@@ -93,10 +102,12 @@ export function birthdaysCsv(r: BirthdaysResult, t: T, locale: string): string {
 export function genderCsv(r: GenderResult, t: T, locale: string): string {
   const f = numbers(locale)
   const name = (key: string, label: string | null) => (key === 'all' ? t('wholeCompany') : r.groupBy ? valueLabel(t, r.groupBy, key, label) : t('wholeCompany'))
-  const n = (v: number | null) => (v === null ? '' : v)
+  const n = (v: number | null) => (v === null ? '' : f.n(v))
+  const money = (v: { amount: string; currency: string } | null) => (v ? f.yearly(v) : '')
+  const gap = (v: number | null) => (v === null ? '' : f.change(v))
   const rows: (string | number | null)[][] = [
     [r.groupBy ? t(r.groupBy) : t('group'), t('headcount'), t('women'), t('men'), t('diverse'), t('notStated')],
-    ...[...(r.company ? [r.company] : []), ...r.groups].map((g) => [name(g.key, g.label), g.headcount, n(g.female), n(g.male), n(g.diverse), n(g.notStated)]),
+    ...[...(r.company ? [r.company] : []), ...r.groups].map((g) => [name(g.key, g.label), f.n(g.headcount), n(g.female), n(g.male), n(g.diverse), n(g.notStated)]),
   ]
   if (r.pay.length) {
     rows.push([])
@@ -105,12 +116,12 @@ export function genderCsv(r: GenderResult, t: T, locale: string): string {
       rows.push([
         name(p.key, p.label),
         p.currency,
-        p.meanFemale?.amount ?? '',
-        p.meanMale?.amount ?? '',
-        p.meanGap === null ? '' : f.one(p.meanGap),
-        p.medianFemale?.amount ?? '',
-        p.medianMale?.amount ?? '',
-        p.medianGap === null ? '' : f.one(p.medianGap),
+        money(p.meanFemale),
+        money(p.meanMale),
+        gap(p.meanGap),
+        money(p.medianFemale),
+        money(p.medianMale),
+        gap(p.medianGap),
       ])
     }
   }

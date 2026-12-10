@@ -1,7 +1,7 @@
 import { OpenBaseError, f } from '@openbase/app-sdk'
 import { defineAction } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { bookOf, changes, CHANGE_KINDS, DIMENSIONS, overview, snapshot, trend, type ChangeKind, type Dimension, type Filter } from '../shared/analytics'
+import { bookOf, changes, CHANGE_KINDS, DIMENSIONS, onlySelf, overview, snapshot, trend, withoutPay, type ChangeKind, type Dimension, type Filter } from '../shared/analytics'
 import { isDate, monthsBetween } from '../shared/dates'
 import { AHEAD, DEFAULT_AHEAD, upcomingBirthdays, type Ahead } from '../shared/birthdays'
 import { GENDER_GROUPINGS, genderReport } from '../shared/gender'
@@ -57,13 +57,17 @@ function kindsOf(raw: unknown): ChangeKind[] {
 async function run(ctx: Ctx, kind: ReportKind, settings: ReportSettings, day?: string) {
   if (kind === 'gender') {
     const { records, names } = await readGenderFigures(ctx)
-    return genderReport(records, genderGroupingOf(settings.groupBy), names)
+    const r = genderReport(records, genderGroupingOf(settings.groupBy), names)
+    return { ...r, pay: settings.showPay ? r.pay : [], payReadable: r.pay.length > 0 }
   }
   const today = day ?? (await companyToday(ctx))
   if (kind === 'birthdays') return birthdaysOf(ctx, today, settings.ahead ?? DEFAULT_AHEAD, settings.filter ?? {})
   const book = bookOf(await readDataset(ctx))
   const filter = settings.filter ?? {}
-  if (kind === 'snapshot') return snapshot(book, settings.date ?? today, filter, settings.groupBy ?? null)
+  if (kind === 'snapshot') {
+    const day = snapshot(book, settings.date ?? today, filter, settings.groupBy ?? null)
+    return settings.showPay ? { ...day, payReadable: day.pay.length > 0 || day.people.some((p) => p.pay !== null) } : withoutPay(day)
+  }
   const { from, until } = timeframeOf(settings, today)
   if (kind === 'trend') return trend(book, from, until, filter)
   return changes(book, from, until, filter, settings.kinds ?? CHANGE_KINDS)
@@ -80,21 +84,21 @@ export const analyticsOverview = defineAction(
   {
     title: 'HR figures',
     description:
-      'Headcount and FTE on a day (default today), hires, exits and turnover over the twelve months up to it, average tenure, who joins or leaves in the next 90 days, headcount and FTE at the end of each of those months, and headcount by team and by relationship. Counts only what the caller may read at HR Core.',
+      'Headcount and FTE on a day (default today), hires, exits and turnover over the twelve months up to it, average tenure, who joins or leaves in the next 90 days, headcount and FTE at the end of each of those months, and headcount by team and by relationship. Counts only what the caller may read at HR Core; onlySelf says the caller may read no one but themself.',
     effect: 'read',
     api: true,
     input: { date: f.date({ label: 'Day' }), ...filterInput },
   },
   async (input, ctx) => {
     const [date, data] = await Promise.all([dayOf(ctx, input.date), readDataset(ctx)])
-    return { ...overview(bookOf(data), date, filterOf(input)), readable: data.employments.length }
+    return { ...overview(bookOf(data), date, filterOf(input)), readable: data.employments.length, onlySelf: onlySelf(data, ctx.user.id) }
   },
 )
 
 export const filterOptions = defineAction(
   app,
   {
-    description: 'The teams (with the team they belong to), locations and legal entities the caller may read at HR Core, to filter and group by.',
+    description: 'The teams (with the team they belong to), locations and legal entities the caller may read at HR Core, to filter and group by; onlySelf says the caller may read no one but themself.',
     effect: 'read',
     api: true,
     input: {},
@@ -107,6 +111,7 @@ export const filterOptions = defineAction(
       locations: byName(data.locations).map((l) => ({ ref: l.ref, name: l.name })),
       legalEntities: byName(data.legalEntities).map((l) => ({ ref: l.ref, name: l.name })),
       relationships: [...new Set(data.employments.map((e) => e.relationship).filter((r): r is string => Boolean(r)))].sort(),
+      onlySelf: onlySelf(data, ctx.user.id),
     }
   },
 )
@@ -115,14 +120,14 @@ export const headcountOn = defineAction(
   app,
   {
     title: 'Headcount on a day',
-    description: `Who worked here on one day (default today) in the team, location and job of that day, from HR Core's dated entries: headcount (people), FTE, and with groupBy (${DIMENSIONS.join(', ')}) the figures per group, plus one row per employment with its cost centre split. costCenter groups by the largest share; costShare splits each person across their cost centres by share (headcount and FTE as parts, adding up to the headcount). Where the caller may read base pay (compensation@1), each row has the yearly pay and that pay for full time, each group the full-time median, a costShare group the yearly base pay it bears (cost), and pay the median, average and count per currency; otherwise no pay.`,
+    description: `Who worked here on one day (default today) in the team, location and job of that day, from HR Core's dated entries: headcount (people), FTE, and with groupBy (${DIMENSIONS.join(', ')}) the figures per group, plus one row per employment with its cost centre split. costCenter groups by the largest share; costShare splits each person across their cost centres by share (headcount and FTE as parts, adding up to the headcount). With showPay and where the caller may read base pay (compensation@1), each row has the yearly pay and that pay for full time, each group the full-time median, a costShare group the yearly base pay it bears (cost), and pay the median, average and count per currency; otherwise no pay. payReadable says whether the caller may read any base pay of that day.`,
     effect: 'read',
     api: true,
-    input: { date: f.date({ label: 'Day' }), groupBy: f.enum(DIMENSIONS, { label: 'Group by' }), ...filterInput },
+    input: { date: f.date({ label: 'Day' }), groupBy: f.enum(DIMENSIONS, { label: 'Group by' }), showPay: f.boolean({ label: 'Show base pay', description: 'Base pay per person, group and currency where the caller may read it; without it, no pay.' }), ...filterInput },
   },
   async (input, ctx) => {
     const date = await dayOf(ctx, input.date)
-    return run(ctx, 'snapshot', { date, groupBy: (input.groupBy ?? null) as Dimension | null, filter: filterOf(input) }, date)
+    return run(ctx, 'snapshot', { date, groupBy: (input.groupBy ?? null) as Dimension | null, filter: filterOf(input), showPay: input.showPay === true }, date)
   },
 )
 
@@ -171,12 +176,12 @@ export const genderFigures = defineAction(
   app,
   {
     title: 'Headcount and pay by gender',
-    description: `HR Core's counts by gender as the caller may read them: for the company and, with groupBy (${GENDER_GROUPINGS.join(', ')}), per group, the headcount and the women, men, diverse and not stated, each empty where it is below the workspace's minimum group size or could be worked out from others; for those who may read every pay counted, per currency the full-time yearly base pay of women and men (count, mean, median) and the gap in percent of men's. Counted by HR Core once a day (day); no one's gender.`,
+    description: `HR Core's counts by gender as the caller may read them: for the company and, with groupBy (${GENDER_GROUPINGS.join(', ')}), per group, the headcount and the women, men, diverse and not stated, each empty where it is below the workspace's minimum group size or could be worked out from others; with showPay and for those who may read every pay counted, per currency the full-time yearly base pay of women and men (count, mean, median) and the gap in percent of men's; payReadable says whether there is any. Counted by HR Core once a day (day); no one's gender.`,
     effect: 'read',
     api: true,
-    input: { groupBy: f.enum(GENDER_GROUPINGS, { label: 'Group by' }) },
+    input: { groupBy: f.enum(GENDER_GROUPINGS, { label: 'Group by' }), showPay: f.boolean({ label: 'Show pay by gender', description: 'The pay gap where the caller may read it; without it, counts only.' }) },
   },
-  async (input, ctx) => run(ctx, 'gender', { groupBy: (input.groupBy ?? null) as Dimension | null }),
+  async (input, ctx) => run(ctx, 'gender', { groupBy: (input.groupBy ?? null) as Dimension | null, showPay: input.showPay === true }),
 )
 
 export const runReport = defineAction(
@@ -220,7 +225,7 @@ export const saveReport = defineAction(
       settings: f.json<ReportSettings>({
         label: 'Settings',
         description:
-          'Object: date (YYYY-MM-DD), period (last12Months, thisYear, lastYear, lastQuarter, thisMonth, lastMonth, custom), from, until, groupBy (a dimension), kinds (kinds of change), ahead (birthdays: 7, 30, 90 or 365 days), filter { team, location, legalEntity, relationship }. E.g. { "period": "lastYear" }.',
+          'Object: date (YYYY-MM-DD), period (last12Months, thisYear, lastYear, lastQuarter, thisMonth, lastMonth, custom), from, until, groupBy, kinds (of change), ahead (birthdays: 7, 30, 90, 365), showPay (base pay), filter { team, location, legalEntity, relationship }. E.g. { "period": "lastYear" }.',
       }),
       sharedWith: f.people({ label: 'Shared with' }),
     },

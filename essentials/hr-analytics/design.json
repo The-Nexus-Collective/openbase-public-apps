@@ -62,11 +62,11 @@
   "actions": {
     "analyticsOverview": {
       "effect": "read",
-      "description": "Headcount and FTE on a day, hires, exits and turnover over the twelve months up to it, average tenure, who joins or leaves in the next 90 days, the months before and headcount by team and relationship. Also callable with an API key."
+      "description": "Headcount and FTE on a day, hires, exits and turnover over the twelve months up to it, average tenure, who joins or leaves in the next 90 days, the months before and headcount by team and relationship. Also callable with an API key. Says whether the caller may read no one but themself (onlySelf)."
     },
     "filterOptions": {
       "effect": "read",
-      "description": "The teams with the team they belong to, locations, legal entities and relationships the caller may read at HR Core, to filter and group by."
+      "description": "The teams with the team they belong to, locations, legal entities and relationships the caller may read at HR Core, to filter and group by; says whether the caller may read no one but themself (onlySelf)."
     },
     "dayZones": {
       "effect": "read",
@@ -74,7 +74,7 @@
     },
     "headcountOn": {
       "effect": "read",
-      "description": "Who worked here on one day in the team, location and job of that day: headcount, FTE, the figures per group of one dimension and one row per employment; with pay the caller may read, the yearly and full-time pay, group medians and a summary per currency. Also callable with an API key."
+      "description": "Who worked here on one day in the team, location and job of that day: headcount, FTE, the figures per group of one dimension and one row per employment; with showPay and pay the caller may read, the yearly and full-time pay, group medians and a summary per currency. payReadable says whether there is pay the caller may read. Also callable with an API key."
     },
     "turnoverOver": {
       "effect": "read",
@@ -90,7 +90,7 @@
     },
     "genderFigures": {
       "effect": "read",
-      "description": "HR Core’s counts by gender as the caller may read them, for the company and per team, location, legal entity or relationship, hidden counts empty; for readers of every pay counted, mean and median full-time pay of women and men and the gap per currency."
+      "description": "HR Core’s counts by gender as the caller may read them, for the company and per team, location, legal entity or relationship, hidden counts empty; with showPay and for readers of every pay counted, mean and median full-time pay of women and men and the gap per currency. payReadable says whether there is any."
     },
     "runReport": {
       "effect": "read",
@@ -296,6 +296,24 @@
         "headcountOn",
         "birthdaysAhead",
         "runReport"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "Someone HR Core lets read no one but themself gets no figures of a company of one: analyticsOverview and filterOptions say so (onlySelf), and the screens say who HR Analytics is for and that their own details are in HR Core. Someone who may read nothing at all sees that there is nothing to count yet.",
+      "enforcedBy": [
+        "analyticsOverview",
+        "filterOptions"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Base pay shows in a report only when it asks for it (showPay, saved with the report): the pay templates (Pay by team, Gender pay gap) ask for it, the headcount templates do not. Without it headcountOn and genderFigures answer no pay per person, group, cost centre or gender, but payReadable says whether the caller may read any, so a screen offers \"Show base pay\" only to those who would see something. Pay changes are a kind of change the reader chooses (Till, 2026-12-10).",
+      "enforcedBy": [
+        "headcountOn",
+        "genderFigures",
+        "runReport",
+        "saveReport"
       ]
     }
   ],
@@ -618,6 +636,27 @@
       "given": "the company in Berlin and a person at a location in New York, at 03:00 UTC on 8 December 2026",
       "when": "the company’s today and the person’s day are worked out",
       "then": "the company’s today is 8 December and the person’s 7 December; the report asks whether the person works here on 8 December"
+    },
+    {
+      "id": "S33",
+      "rule": "R21",
+      "covers": [],
+      "given": "Ada may read her own two employments only, Bo his own and Ada's, Cy nothing",
+      "when": "HR Analytics asks whether each may read only themself",
+      "then": "Ada yes; Bo no; Cy no, he sees that there is nothing to count yet"
+    },
+    {
+      "id": "S34",
+      "rule": "R22",
+      "covers": [
+        "headcountOn",
+        "genderFigures",
+        "runReport",
+        "saveReport"
+      ],
+      "given": "HR with the pay right, on 1 October 2025",
+      "when": "HR asks for the headcount by team and by cost centre share, runs the Headcount and Pay by team templates and the counts and pay gap by gender, and saves a report with and without showPay",
+      "then": "no pay and payReadable true without showPay, pay with it; Headcount runs without pay, Pay by team and Gender pay gap with it; a saved report keeps showPay only when it is true"
     }
   ],
   "answers": {},

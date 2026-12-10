@@ -82,6 +82,7 @@ export function numbers(locale: string) {
   const change = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })
   const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   const month = new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit', timeZone: 'UTC' })
+  const monthLong = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
   // Intl picks the plural: 1 year, 4.3 years, 1 Jahr, 4,3 Jahre, 1 rok, 4,3 roku (OPEN-229).
   const years = new Intl.NumberFormat(locale, { style: 'unit', unit: 'year', unitDisplay: 'long', maximumFractionDigits: 1 })
   return {
@@ -93,26 +94,30 @@ export function numbers(locale: string) {
     /** A change given in percent (5.5 for 5.5 %), with its sign. */
     change: (v: number) => change.format(v / 100),
     money: (v: Money) => money(locale, v),
+    /** A yearly figure in whole units of its currency, e.g. "€62,673": cents only clutter a year's pay and its medians. */
+    yearly: (v: Money) => money(locale, v, true),
     day: (v: string) => day.format(new Date(`${v}T00:00:00Z`)),
     month: (v: string) => month.format(new Date(`${v}-01T00:00:00Z`)),
+    /** A month in words with its year, e.g. "December 2026", for files people read. */
+    monthLong: (v: string) => monthLong.format(new Date(`${v}-01T00:00:00Z`)),
   }
 }
 
 const currencies = new Map<string, Intl.NumberFormat | null>()
 
 /** An amount in its currency in the person's language; a currency code Intl does not know shows after the number. */
-function money(locale: string, v: Money): string {
-  const key = `${locale}|${v.currency}`
+function money(locale: string, v: Money, whole = false): string {
+  const key = `${locale}|${v.currency}|${whole}`
   if (!currencies.has(key)) {
     try {
-      currencies.set(key, new Intl.NumberFormat(locale, { style: 'currency', currency: v.currency }))
+      currencies.set(key, new Intl.NumberFormat(locale, { style: 'currency', currency: v.currency, ...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }))
     } catch {
       currencies.set(key, null)
     }
   }
   const format = currencies.get(key)
   const n = Number(v.amount)
-  return format ? format.format(n) : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n)} ${v.currency}`
+  return format ? format.format(n) : `${new Intl.NumberFormat(locale, { maximumFractionDigits: whole ? 0 : 2 }).format(n)} ${v.currency}`
 }
 
 /** Day and month of a birthday (`MM-DD`) in the person's language, never a year. */

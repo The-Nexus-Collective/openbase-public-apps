@@ -12,7 +12,7 @@ beforeAll(async () => {
 
 describe('by cost centre share', () => {
   it('[S29] counts headcount, FTE and yearly base pay per cost centre in proportion to each person’s shares; the groups add up to the headcount', async () => {
-    const r = await hr.action<Snapshot>('headcountOn', { date: '2026-03-15', groupBy: 'costShare' })
+    const r = await hr.action<Snapshot>('headcountOn', { date: '2026-03-15', groupBy: 'costShare', showPay: true })
     // Ada 60 % 4100 and 40 % 4200 at 0.8 FTE and 63,000 EUR; Bo 4100; Eli (0.5 FTE) and Fay 4200; Dee on none.
     expect(r.groups.map((g) => [g.key, g.headcount, g.fte, g.cost?.total ?? null, g.cost?.count ?? null])).toEqual([
       ['4200', 2.4, 1.82, { amount: '88800.00', currency: 'EUR' }, 3],

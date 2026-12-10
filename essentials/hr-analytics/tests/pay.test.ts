@@ -24,19 +24,19 @@ const personOf = (s: Snapshot, name: string) => s.people.find((p) => p.name === 
 
 describe('pay on one day', () => {
   it('[S16] works out the yearly base pay of a monthly salary, a yearly salary and an hourly wage', async () => {
-    const october = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01' })
+    const october = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', showPay: true })
     expect(personOf(october, 'Ada Lovelace')?.pay).toEqual(eur('60000.00'))
     expect(personOf(october, 'Bo Berg')?.pay).toEqual(eur('120000.00'))
     // 15 EUR an hour for the 20 hours a week of that day, 52 weeks.
     expect(personOf(october, 'Eli Ek')?.pay).toEqual(eur('15600.00'))
     expect(personOf(october, 'Dee Dunn')?.pay).toEqual({ amount: '70000.00', currency: 'GBP' })
     // At the GmbH Dee was paid 14 monthly salaries a year.
-    const february = await hr.action<Snapshot>('headcountOn', { date: '2025-02-15' })
+    const february = await hr.action<Snapshot>('headcountOn', { date: '2025-02-15', showPay: true })
     expect(personOf(february, 'Dee Dunn')?.pay).toEqual(eur('84000.00'))
   })
 
   it('[S17] converts the yearly pay to full time with the FTE of the day, and has no figure without one', async () => {
-    const october = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01' })
+    const october = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', showPay: true })
     expect(personOf(october, 'Ada Lovelace')).toMatchObject({ fte: 0.8, pay: eur('60000.00'), payFullTime: eur('75000.00') })
     expect(personOf(october, 'Eli Ek')).toMatchObject({ fte: 0.5, pay: eur('15600.00'), payFullTime: eur('31200.00') })
     expect(personOf(october, 'Bo Berg')).toMatchObject({ fte: 1, payFullTime: eur('120000.00') })
@@ -60,7 +60,7 @@ describe('pay on one day', () => {
   })
 
   it('[S18] gives a group its full-time median when everyone is paid in one currency, marks it mixed otherwise, and sums up per currency', async () => {
-    const byTeam = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', groupBy: 'team' })
+    const byTeam = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', groupBy: 'team', showPay: true })
     const group = (label: string) => byTeam.groups.find((g) => g.label === label)?.pay
     // Dee in GBP, Eli in EUR.
     expect(group('Sales')).toEqual({ median: null, count: 2, mixedCurrencies: true })
@@ -70,7 +70,7 @@ describe('pay on one day', () => {
       { currency: 'EUR', median: '75000.00', average: '75400.00', count: 3 },
       { currency: 'GBP', median: '70000.00', average: '70000.00', count: 1 },
     ])
-    const byEntity = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', groupBy: 'legalEntity' })
+    const byEntity = await hr.action<Snapshot>('headcountOn', { date: '2025-10-01', groupBy: 'legalEntity', showPay: true })
     expect(byEntity.groups.map((g) => [g.label, g.pay?.median])).toEqual([
       ['Acme GmbH', eur('75000.00')],
       ['Acme Ltd', { amount: '70000.00', currency: 'GBP' }],
@@ -81,6 +81,35 @@ describe('pay on one day', () => {
     const ran = await hr.action<{ kind: string; result: Snapshot }>('runReport', { template: 'payByTeam', date: '2025-10-01' })
     expect(ran.kind).toBe('snapshot')
     expect(ran.result.groups.find((g) => g.label === 'Platform')?.pay).toEqual({ median: eur('75000.00'), count: 1, mixedCurrencies: false })
+  })
+})
+
+describe('pay only when a report asks for it', () => {
+  it('[S34] a headcount shows no pay without showPay but says pay is readable; Pay by team asks for it, Headcount by team does not', async () => {
+    const plain = await hr.action<Snapshot & { payReadable: boolean }>('headcountOn', { date: '2025-10-01', groupBy: 'team' })
+    expect(plain.payReadable).toBe(true)
+    expect(plain.pay).toEqual([])
+    expect(plain.people.every((p) => p.pay === null && p.payFullTime === null)).toBe(true)
+    expect(plain.groups.every((g) => g.pay === null)).toBe(true)
+    const shares = await hr.action<{ groups: { cost?: unknown }[] }>('headcountOn', { date: '2026-03-15', groupBy: 'costShare' })
+    expect(shares.groups.every((g) => g.cost === null)).toBe(true)
+
+    const headcount = await hr.action<{ settings: { showPay?: boolean }; result: Snapshot & { payReadable: boolean } }>('runReport', { template: 'headcount', date: '2025-10-01' })
+    expect(headcount.settings.showPay).toBeUndefined()
+    expect(headcount.result).toMatchObject({ pay: [], payReadable: true })
+    const pay = await hr.action<{ settings: { showPay?: boolean }; result: Snapshot }>('runReport', { template: 'payByTeam', date: '2025-10-01' })
+    expect(pay.settings.showPay).toBe(true)
+    expect(pay.result.pay.length).toBeGreaterThan(0)
+
+  })
+
+  it('[S34] a saved report keeps showPay, and only when it is ticked', async () => {
+    const on = await hr.action<{ id: string; settings: { showPay?: boolean } }>('saveReport', { name: 'Pay by location', kind: 'snapshot', settings: { groupBy: 'location', showPay: true } })
+    expect(on.settings.showPay).toBe(true)
+    const off = await hr.action<{ id: string; settings: { showPay?: boolean } }>('saveReport', { name: 'Headcount by location', kind: 'snapshot', settings: { groupBy: 'location', showPay: 'yes' } })
+    expect(off.settings.showPay).toBeUndefined()
+    await hr.action('deleteReport', { report: on.id })
+    await hr.action('deleteReport', { report: off.id })
   })
 })
 

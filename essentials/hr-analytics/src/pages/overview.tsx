@@ -10,7 +10,7 @@ import { Help } from '../help'
 import { useT } from '../i18n'
 import { useToday } from '../today'
 
-type Overview = ReturnType<typeof overview> & { readable: number }
+type Overview = ReturnType<typeof overview> & { readable: number; onlySelf: boolean }
 
 export function OverviewPage() {
   const { t, locale } = useT()
@@ -24,7 +24,7 @@ export function OverviewPage() {
   const refreshButton = <Button variant="ghost" icon="refresh" label={t('refresh')} onPress={() => void refresh()} />
   const actions = (
     <>
-      <Help terms={['asOf', 'headcount', 'fte', 'hires', 'exits', 'turnover', 'tenure', 'joiningLeaving']} />
+      <Help terms={['asOf', 'headcount', 'fte', 'withoutFte', 'hires', 'exits', 'turnover', 'tenure', 'joiningLeaving']} />
       {refreshButton}
     </>
   )
@@ -43,10 +43,10 @@ export function OverviewPage() {
       </Page>
     )
   }
-  if (!data || data.readable === 0) {
+  if (!data || data.readable === 0 || data.onlySelf) {
     return (
       <Page title={t('overview')}>
-        <EmptyState icon="chart" title={t('nothingToSee')} description={t('nothingToSeeHint')} />
+        <EmptyState icon="chart" title={t('nothingToSee')} description={t(data?.onlySelf ? 'onlySelfHint' : 'nothingToSeeHint')} />
       </Page>
     )
   }
@@ -74,6 +74,8 @@ export function OverviewPage() {
             { name: t('fte'), values: data.months.map((m) => m.fte) },
           ]}
           label={t('overTime')}
+          xLabel={t('axisMonthEnd')}
+          yLabel={t('axisPeopleFte')}
         />
       </Section>
       <Section title={t('movesOverTime')} description={t('movesOverTimeHint')}>
@@ -85,6 +87,8 @@ export function OverviewPage() {
             { name: t('exits'), values: data.months.map((m) => m.exits) },
           ]}
           label={t('movesOverTime')}
+          xLabel={t('month')}
+          yLabel={t('axisPeople')}
         />
       </Section>
       <Grid columns={2}>
