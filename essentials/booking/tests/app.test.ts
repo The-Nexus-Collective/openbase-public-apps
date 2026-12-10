@@ -168,6 +168,21 @@ describe.runIf(hasPlatform)('booking app (platform)', () => {
       expect((err as { status?: number }).status).toBe(503)
     }
 
+    // Booking runs whether or not the test bed lends a calendar: an unknown page is refused.
+    const missing = await expectFailure(
+      as('visitor').action('book', {
+        handle: 'nobody-here',
+        slug: 'intro',
+        start: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+        name: 'Platform Guest',
+        email: 'guest@example.test',
+        timeZone: 'Europe/Berlin',
+        locale: 'en',
+        requestId: 'request-id-missing-0001',
+      }),
+    )
+    expect(missing.status).toBe(404)
+
     // cancelBooking with unknown id answers 404
     expect((await expectFailure(admin.action('cancelBooking', { booking: '00000000-0000-4000-8000-000000000099' }))).status).toBe(404)
   })
