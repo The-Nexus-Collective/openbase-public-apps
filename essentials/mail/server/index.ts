@@ -755,10 +755,10 @@ const bookings = defineAction(
 )
 
 const TEXT = {
-  de: { open: '„', close: '“', flight: 'Flug nach', train: 'Zug nach', bus: 'Bus nach', boat: 'Fähre nach', hotel: 'Aufenthalt im', car: 'Mietwagen', restaurant: 'Tisch', event: '', confirmation: 'Bestätigung', seat: 'Sitzplatz', travellers: 'Reisende', manage: 'Buchung verwalten', fromMail: 'Aus der E-Mail', pickUp: 'Abholung', dropOff: 'Rückgabe' },
-  en: { open: '“', close: '”', flight: 'Flight to', train: 'Train to', bus: 'Bus to', boat: 'Ferry to', hotel: 'Stay at', car: 'Rental car', restaurant: 'Table', event: '', confirmation: 'Confirmation', seat: 'Seat', travellers: 'Travellers', manage: 'Manage booking', fromMail: 'From the email', pickUp: 'Pick-up', dropOff: 'Drop-off' },
-  pl: { open: '„', close: '”', flight: 'Lot do', train: 'Pociąg do', bus: 'Autobus do', boat: 'Prom do', hotel: 'Pobyt w', car: 'Wynajem auta', restaurant: 'Stolik', event: '', confirmation: 'Potwierdzenie', seat: 'Miejsce', travellers: 'Podróżni', manage: 'Zarządzaj rezerwacją', fromMail: 'Z wiadomości', pickUp: 'Odbiór', dropOff: 'Zwrot' },
-  nb: { open: '«', close: '»', flight: 'Fly til', train: 'Tog til', bus: 'Buss til', boat: 'Ferje til', hotel: 'Opphold på', car: 'Leiebil', restaurant: 'Bord', event: '', confirmation: 'Bekreftelse', seat: 'Sete', travellers: 'Reisende', manage: 'Administrer bestilling', fromMail: 'Fra e-posten', pickUp: 'Henting', dropOff: 'Levering' },
+  de: { open: '„', close: '“', flight: 'Flug nach', train: 'Zug nach', bus: 'Bus nach', boat: 'Fähre nach', hotel: 'Aufenthalt im', car: 'Mietwagen', restaurant: 'Tisch', event: '', confirmation: 'Bestätigung', seat: 'Sitzplatz', travellers: 'Reisende', manage: 'Buchung verwalten', fromMail: 'Aus der E-Mail', pickUp: 'Abholung', dropOff: 'Rückgabe', newMail: 'Neue Mail' },
+  en: { open: '“', close: '”', flight: 'Flight to', train: 'Train to', bus: 'Bus to', boat: 'Ferry to', hotel: 'Stay at', car: 'Rental car', restaurant: 'Table', event: '', confirmation: 'Confirmation', seat: 'Seat', travellers: 'Travellers', manage: 'Manage booking', fromMail: 'From the email', pickUp: 'Pick-up', dropOff: 'Drop-off', newMail: 'New mail' },
+  pl: { open: '„', close: '”', flight: 'Lot do', train: 'Pociąg do', bus: 'Autobus do', boat: 'Prom do', hotel: 'Pobyt w', car: 'Wynajem auta', restaurant: 'Stolik', event: '', confirmation: 'Potwierdzenie', seat: 'Miejsce', travellers: 'Podróżni', manage: 'Zarządzaj rezerwacją', fromMail: 'Z wiadomości', pickUp: 'Odbiór', dropOff: 'Zwrot', newMail: 'Nowa wiadomość' },
+  nb: { open: '«', close: '»', flight: 'Fly til', train: 'Tog til', bus: 'Buss til', boat: 'Ferje til', hotel: 'Opphold på', car: 'Leiebil', restaurant: 'Bord', event: '', confirmation: 'Bekreftelse', seat: 'Sete', travellers: 'Reisende', manage: 'Administrer bestilling', fromMail: 'Fra e-posten', pickUp: 'Henting', dropOff: 'Levering', newMail: 'Ny e-post' },
 } as const
 
 function placeLine(p: BookingItem['from']): string {
@@ -869,11 +869,13 @@ const arrived = defineTrigger(app, { on: { mail: 'received' }, as: 'actor', desc
   })
   if (!mail || mail.flags?.includes('\\Seen')) return
   const sender = mail.from[0]
+  const body = [mail.subject, mail.preview].filter(Boolean).join('\n') || undefined
+  const text = (language: keyof typeof TEXT) => ({ title: sender?.name || sender?.address || mail.subject || TEXT[language].newMail, body })
   await ctx.notify({
     to: [ctx.user.id],
     record: { collection: 'arrivals', id: record.id },
-    title: sender?.name || sender?.address || mail.subject || 'New mail',
-    body: [mail.subject, mail.preview].filter(Boolean).join('\n') || undefined,
+    ...text('en'),
+    translations: { de: text('de'), pl: text('pl'), nb: text('nb') },
     path: `/m/${encodeURIComponent(event.mailbox)}/${event.uid}`,
     key: mailGroup(event.mailbox, event.uid),
     group: mailGroup(event.mailbox, event.uid),

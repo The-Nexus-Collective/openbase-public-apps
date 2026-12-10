@@ -284,3 +284,42 @@ describe('server actions called by the assistant', () => {
     expect(shared.folderCalls).toEqual(['own-1', 'shared-a'])
   })
 })
+
+describe('the new-mail notification', () => {
+  async function notifyFor(from: { name: string; address: string }[], subject: string) {
+    const sent: { title: string; body?: string; translations?: Record<string, { title: string; body?: string }> }[] = []
+    const PLATFORM: PlatformBinding = {
+      async call(op, args) {
+        if (op === 'db.list') return { ok: true, result: { items: [{ id: 'arr-1', at: '2026-12-01T12:00:00Z' }] } }
+        if (op === 'os.mailboxes.read') {
+          return { ok: true, result: { mailbox: 'acc-1/INBOX', uid: 9, subject, from, to: [], cc: [], flags: [], preview: '', attachments: [] } }
+        }
+        if (op === 'os.notify') sent.push(args as (typeof sent)[number])
+        return { ok: true, result: null }
+      },
+    }
+    const ctx = btoa(JSON.stringify({ userId: '33333333-3333-4333-8333-333333333333', role: 'admin', env: 'live', actor: 'signed', trigger: { name: 'arrived', runId: 'run-1' } }))
+    const res = await worker.fetch(
+      new Request('http://app/api/_triggers/run/arrived', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-openbase-context': ctx },
+        body: JSON.stringify({ kind: 'mail', event: 'received', account: { id: 'acc-1', kind: 'person' }, mailbox: 'acc-1/INBOX', uid: 9, messageId: null, at: '2026-12-01T12:00:00Z' }),
+      }),
+      { PLATFORM },
+    )
+    expect(res.status).toBe(200)
+    return sent
+  }
+
+  it('without sender or subject is titled in every language', async () => {
+    const [note] = await notifyFor([], '')
+    expect(note?.title).toBe('New mail')
+    expect(Object.fromEntries(Object.entries(note?.translations ?? {}).map(([l, t]) => [l, t.title]))).toEqual({ de: 'Neue Mail', pl: 'Nowa wiadomość', nb: 'Ny e-post' })
+  })
+
+  it('is titled with the sender in every language', async () => {
+    const [note] = await notifyFor([{ name: 'Emil', address: 'emil@example.org' }], 'Hello')
+    expect(note?.title).toBe('Emil')
+    expect(Object.values(note?.translations ?? {}).map((t) => `${t.title}|${t.body}`)).toEqual(['Emil|Hello', 'Emil|Hello', 'Emil|Hello'])
+  })
+})
