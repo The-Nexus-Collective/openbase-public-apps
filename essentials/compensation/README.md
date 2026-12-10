@@ -145,6 +145,30 @@ Once a cycle is completed, HR makes a reward letter for everyone whose change it
 
 It also says that everything else stays as it is. The letter carries the day it was made under the company name.
 
+**Letters from your own template** (Till, 2026-12-10). In Settings, under Reward letters, HR picks a template for each legal entity, for one language or for every language. The template comes from the workspace's template app: whichever app holds `signature-request@1`, found through the contract and not by its name. Today that is OpenSignature, with a Word file or PDF on the company's letterhead.
+
+Compensation fills these values, each written in the person's language. Settings lists them with their meaning in every language.
+
+| Key | Value |
+|---|---|
+| `person.name` | the person's name |
+| `employer.name` | the legal entity's name |
+| `cycle.name` | the cycle's name |
+| `letter.date` | the day the letter is made |
+| `effective.date` | the day the change applies from |
+| `pay.before`, `pay.after` | base pay before and after |
+| `pay.raisePercent`, `pay.raiseAmount` | the raise in percent and as an amount |
+| `job.new` | the new job |
+| `bonus.target` | the new target bonus |
+| `bonus.oneTime` | the one-time payment |
+
+How it works:
+- **Preview.** HR previews one letter first, filled through the contract's `preview`. Nothing is sent. The preview shows which values the template needs but this letter leaves empty.
+- **Making letters.** Each letter is the filled PDF, kept on the person's row. A Word template takes a moment to become a PDF; those rows say so and are finished by making letters again.
+- **Signing for receipt.** Where the template has a signer and HR asks for it, the person signs for receipt. Once signed, the signed copy is filed instead of the unsigned one.
+- **Filing.** Letters go into the personnel-file category HR chose.
+- **Fallback.** With no template, a template that has since been removed, or no template app, the base letter is made as before, and the cycle says why.
+
 The letter does not replace the statement of changed terms that the law requires (§ 3 NachwG, art. 29 § 3 Kodeks pracy). The cycle writes to HR Core through its keyed actions `changeJob`, `adjust` and `add`. Like a change made in HR Core, these record the change of terms, and HR Core reminds HR of the statement that is owed. The letter is written in the person's own language; failing that, in their legal entity's language; failing that, in English. It is a PDF on the person's row. HR then files the letters into HR Core's personnel files (`employee@1 file`, category correspondence), and each person is told. A letter made again replaces the one on the row and is filed again.
 
 ## Pay transparency

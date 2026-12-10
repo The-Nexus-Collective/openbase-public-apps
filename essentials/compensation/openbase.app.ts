@@ -130,6 +130,8 @@ const cycles = defineCollection({
     launchedBy: f.person({ label: 'Launched by' }),
     completedBy: f.person({ label: 'Completed by', description: 'Who asked for the sign-off.' }),
     approval: f.string({ maxLength: 300, label: 'Sign-off', description: 'The approval@1 ref of the sign-off request.' }),
+    letterHint: f.enum(['templateGone', 'noTemplateApp'] as const, { label: 'Letter hint', description: 'Why the last letters fell back to the base letter although a template was chosen.' }),
+    letterPreview: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Letter preview', description: 'The last preview of a letter from the chosen template.' }),
     secondNeeded: f.boolean({ label: 'Needs a second person', description: 'Set when a cycle without the Approvals app was to be completed by the only person who proposed in it.' }),
     completedAt: f.datetime({ label: 'Completed at' }),
     writtenAt: f.datetime({ label: 'Written to HR Core at' }),
@@ -212,6 +214,11 @@ const participants = defineCollection({
     problem: f.string({ maxLength: 40, label: 'Not written because', description: 'payChanged, noHrCore or refused.' }),
     letter: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Reward letter', description: 'The letter of the person’s change, in their language, made once the cycle is completed.' }),
     letterFiled: f.string({ maxLength: 100, label: 'Letter filed as', description: 'The document in HR Core’s personnel file.' }),
+    letterFrom: f.enum(['base', 'template'] as const, { label: 'Letter made from', description: 'base: Compensation’s own letter; template: the template HR chose.' }),
+    letterPending: f.string({ maxLength: 300, label: 'Letter being prepared', description: 'The template app’s preview while it turns a Word template into a PDF.' }),
+    letterRequest: f.string({ maxLength: 300, label: 'Receipt request', description: 'The signature-request@1 ref of the request to sign for receipt.' }),
+    signState: f.enum(['sent', 'signed', 'declined', 'cancelled'] as const, { label: 'Receipt' }),
+    signedLetter: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Signed letter', description: 'The letter the person signed for receipt; filed instead of the unsigned one.' }),
   },
   guarantees: { revision: true },
 })
@@ -360,6 +367,31 @@ const notices = defineCollection({
   guarantees: { revision: true },
 })
 
+/** HR Core's personnel-file categories a reward letter may go into; health stays out. */
+export const LETTER_CATEGORIES = ['correspondence', 'contract', 'payroll', 'other'] as const
+
+/**
+ * The reward letter template of a legal entity, for one language or every one (Till, 2026-12-10): a template of the
+ * workspace's template app (signature-request@1), the personnel-file category letters go into and whether the person
+ * signs for receipt. Without a record, or without the template app, Compensation's own base letter is used.
+ */
+const letterTemplates = defineCollection({
+  label: 'Letter templates',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  unique: [['legalEntity', 'language']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref.' }),
+    language: f.string({ required: true, maxLength: 10, label: 'Language', description: 'A language code, or "any" for every language without a template of its own.' }),
+    template: f.string({ maxLength: 300, label: 'Template', description: 'The template app’s template id; empty: the base letter.' }),
+    templateName: f.string({ maxLength: 200, label: 'Template (name)', description: 'The name when chosen, to say which one went missing.' }),
+    category: f.enum(LETTER_CATEGORIES, { required: true, label: 'Personnel file category' }),
+    signForReceipt: f.boolean({ label: 'Signed for receipt', description: 'The person signs the letter for receipt where the template has a signer role.' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -375,13 +407,13 @@ export default defineApp({
       default: 'admin',
     },
   },
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates },
   contracts: {
     defines: CONTRACTS,
     holds: {
       'pay-range@1': { collection: 'bands', fields: { job: 'job', legalEntity: 'legalEntity', location: 'location', min: 'min', max: 'max', validFrom: 'validFrom' }, actions: {} },
     },
-    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'approval@1', 'personal-details@1'],
+    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'approval@1', 'personal-details@1', 'signature-request@1'],
   },
   surfaces: { 'record:employee@1': { title: 'Salary band', titles: strings.byLanguage('surfaceTitle') } },
 })

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { budgetOf, mayEdit, nextHolder, percentOf, rateIssues, suggestionOf, toMain } from '../shared/cycles'
 import { effectiveYearly } from '../shared/pay'
@@ -34,6 +34,8 @@ async function company() {
       { id: ids.pia, firstName: 'Pia', lastName: 'Polska' },
       { id: ids.tom, firstName: 'Tom', lastName: 'Hourly' },
     ],
+    // HR Core answers filing a letter into the personnel file.
+    answers: { file: { result: { id: 'hr-core-letter' } } },
   })
   const ref = (k: keyof typeof ids) => employees.refs[Object.keys(ids).indexOf(k)]!
   const e = (k: keyof typeof ids, manager: keyof typeof ids | null, entity = 0) => ({ id: crypto.randomUUID(), employee: ref(k), legalEntity: entities.refs[entity], startDate: '2024-01-01', exitDate: null, manager: manager ? ref(manager) : null, job: job.refs[0], jobTitle: 'Software Engineer', personnelNumber: String(1000 + Object.keys(ids).indexOf(k)) })
@@ -50,7 +52,7 @@ async function company() {
   await fakeHolder('working-time@1', { records: [0, 1, 2, 3, 4, 5].map((i) => ({ employment: emp(i), validFrom: '2024-01-01', validTo: null, weeklyHours: 40, fullTimeHours: 40 })) })
   await answering('pay-component@1', [{ employment: emp(2), kind: 'target-bonus', amount: eur('6000'), recurrence: 'yearly', validFrom: '2025-01-01', validTo: null }], 'add')
   await answering('org-assignment@1', [{ employment: emp(2), validFrom: '2024-01-01', validTo: null, jobTitle: 'Software Engineer' }], 'changeJob')
-  return { jobs: job.refs as string[], entities: entities.refs as string[] }
+  return { jobs: job.refs as string[], entities: entities.refs as string[], employees }
 }
 
 async function launched(extra: Record<string, unknown> = {}) {
@@ -63,9 +65,12 @@ async function launched(extra: Record<string, unknown> = {}) {
   return { core, cycle: c.id, name }
 }
 
+// Cycles a group of steps shares across its tests; every other cycle goes before each test.
+const kept = new Set<string>()
+
 beforeEach(async () => {
   await clean()
-  for (const c of await hr.collection('cycles').list({ limit: 500 })) await hr.action('deleteCycle', { cycle: c.id }).catch(() => undefined)
+  for (const c of await hr.collection('cycles').list({ limit: 500 })) if (!kept.has(c.id)) await hr.action('deleteCycle', { cycle: c.id }).catch(() => undefined)
 })
 
 describe('cycle arithmetic', () => {
@@ -315,7 +320,7 @@ describe('pay changes outside a cycle (C8)', () => {
 
 describe('reward letters', () => {
   it('[S20] once a cycle is completed HR makes a letter for each approved change in the person’s language and files it into HR Core’s personnel file; before, and for others, nothing', async () => {
-    const { cycle } = await launched()
+    const { core, cycle } = await launched()
     const erik = rowOf(await sheet(cycle), 'Erik Example')
     // Erik's manager proposes and HR completes: four eyes.
     await as('manager').action('propose', { participant: erik.id, newBase: eur('5300'), oneTime: eur('1000') })
@@ -323,13 +328,12 @@ describe('reward letters', () => {
     await hr.action('closeCycle', { cycle })
     await hr.action('completeCycle', { cycle })
     expect(await status(as('manager').action('makeLetters', { cycle }))).toBe(403)
-    expect(await hr.action('makeLetters', { cycle })).toEqual({ made: 1 })
+    expect(await hr.action('makeLetters', { cycle })).toMatchObject({ made: 1, pending: 0, hint: null })
     await hr.triggers.settle()
     expect(rowOf(await sheet(cycle), 'Erik Example').letter).toBe('ready')
     expect(rowOf(await sheet(cycle), 'Ada Analyst').letter).toBeNull()
-    const filed = await fakeHolder('employee@1', { records: [], answers: { file: { result: { id: 'hr-core-letter-1' } } } })
-    expect(await hr.action('fileLetters', { cycle })).toEqual({ filed: 1, refused: 0 })
-    expect(JSON.stringify(await filed.calls())).toContain('"category":"correspondence"')
+    expect(await hr.action('fileLetters', { cycle })).toMatchObject({ filed: 1, refused: 0 })
+    expect(JSON.stringify((await core.employees.calls()).filter((x) => x.action === 'file'))).toContain('"category":"correspondence"')
     expect(rowOf(await sheet(cycle), 'Erik Example').letter).toBe('filed')
   })
 
@@ -346,3 +350,96 @@ describe('reward letters', () => {
   })
 })
 
+type Options = { available: boolean; templates: { id: string; keys: string[]; unknown: string[] }[]; settings: { gone: boolean }[]; entities: { ref: string; name: string }[] }
+type Made = { made: number; pending: number; hint: string | null }
+type PreviewAnswer = { state: string; missing: string[]; unknown: string[]; link: string | null }
+
+const TEMPLATE = { id: crypto.randomUUID(), title: 'Briefbogen Acme', order: 'sequential', roles: ['Employee'], values: [{ key: 'person.name', required: true }, { key: 'pay.after', required: true }, { key: 'job.new', required: true }, { key: 'custom.costCentre', required: false }] }
+const RECEIPT = crypto.randomUUID()
+
+describe('reward letters from a template', () => {
+  // One completed cycle with Erik's raise for every step; the steps run in order on it.
+  let w: { cycle: string; erik: { id: string }; entity: string; employees: Awaited<ReturnType<typeof fakeHolder>> }
+  beforeAll(async () => {
+    const { core, cycle } = await launched()
+    const erik = rowOf(await sheet(cycle), 'Erik Example')
+    await as('manager').action('propose', { participant: erik.id, newBase: eur('5300'), oneTime: eur('1000') })
+    await hr.action('closeCycle', { cycle })
+    await hr.action('completeCycle', { cycle })
+    await hr.action('makeLetters', { cycle })
+    await hr.triggers.settle()
+    const entity = (await hr.action<Options>('letterTemplateOptions', {})).entities.find((e) => e.name === 'Acme GmbH')!.ref
+    w = { cycle, erik, entity, employees: core.employees }
+    kept.add(cycle)
+  })
+
+  /** The template app, answering Erik's current letter PDF as its filled one: a grant is for one version of the file. */
+  async function templateApp(signed = false) {
+    const grant = await hr.files.grant({ collection: 'participants', id: w.erik.id, field: 'letter' })
+    const app = await fakeHolder('signature-request@1', {
+      records: [{ id: RECEIPT, title: 'Receipt', ...(signed ? { signed: grant } : {}) }],
+      answers: { templates: { result: { templates: [TEMPLATE] } }, preview: { result: { preview: crypto.randomUUID(), status: 'ready', file: grant } }, request: { result: { id: RECEIPT } } },
+    })
+    return { app, request: app.refs[0]! }
+  }
+  const filedCalls = async () => (await w.employees.calls()).filter((x) => x.action === 'file')
+
+  it('[S39] without a template, or without a template app, the base letter is used', async () => {
+    expect(rowOf(await sheet(w.cycle), 'Erik Example')).toMatchObject({ letter: 'ready', letterFrom: 'base' })
+    expect((await hr.action<Options>('letterTemplateOptions', {})).available).toBe(false)
+    expect(await status(hr.action('saveLetterTemplate', { legalEntity: 'nowhere', language: 'any', category: 'correspondence' }))).toBe(400)
+    expect(await status(as('manager').action('letterTemplateOptions', {}))).toBe(403)
+  })
+
+  it('[S40] with a template the letter comes from it, filled in the person’s language, and is filed in the chosen category', async () => {
+    const { app } = await templateApp()
+    await hr.action('saveLetterTemplate', { legalEntity: w.entity, language: 'any', template: TEMPLATE.id, category: 'payroll' })
+    expect(await hr.action<Made>('makeLetters', { cycle: w.cycle })).toMatchObject({ made: 1, pending: 0, hint: null })
+    expect(rowOf(await sheet(w.cycle), 'Erik Example')).toMatchObject({ letter: 'ready', letterFrom: 'template' })
+    const asked = (await app.calls()).filter((x) => x.action === 'preview').at(-1)!
+    // Erik reads Polish: amounts and days in his format.
+    expect(JSON.stringify(asked.input)).toContain('5300,00')
+    expect(JSON.stringify(asked.input)).toContain('"person.name":"Erik Example"')
+    expect(await hr.action('fileLetters', { cycle: w.cycle })).toMatchObject({ filed: 1 })
+    expect(JSON.stringify((await filedCalls()).at(-1))).toContain('"category":"payroll"')
+  })
+
+  it('[S41] the preview shows a needed value the letter leaves empty and keys that are not Compensation’s', async () => {
+    await templateApp()
+    const preview = await hr.action<PreviewAnswer>('previewLetter', { cycle: w.cycle })
+    expect(preview).toMatchObject({ state: 'ready', missing: ['job.new'], unknown: ['custom.costCentre'] })
+    expect(preview.link).toBeTruthy()
+  })
+
+  it('[S42] a template removed after it was chosen falls back to the base letter and tells HR', async () => {
+    await fakeHolder('signature-request@1', { records: [], answers: { templates: { result: { templates: [] } } } })
+    expect(await hr.action<Made>('makeLetters', { cycle: w.cycle })).toMatchObject({ made: 1, hint: 'templateGone' })
+    await hr.triggers.settle()
+    expect((await sheet(w.cycle)).cycle).toMatchObject({ letterHint: 'templateGone' })
+    expect((await hr.action<Options>('letterTemplateOptions', {})).settings.some((x) => x.gone)).toBe(true)
+    expect(await status(hr.action('saveLetterTemplate', { legalEntity: w.entity, language: 'any', template: TEMPLATE.id, category: 'correspondence' }))).toBe(400)
+  })
+
+  it('[S43] the person is asked to sign the letter for receipt; until signed it is not filed', async () => {
+    await templateApp()
+    await hr.action('saveLetterTemplate', { legalEntity: w.entity, language: 'any', template: TEMPLATE.id, category: 'correspondence', signForReceipt: true })
+    await hr.action('makeLetters', { cycle: w.cycle })
+    const { app } = await templateApp()
+    expect(await hr.action('sendForReceipt', { cycle: w.cycle })).toMatchObject({ sent: 1 })
+    expect(JSON.stringify((await app.calls()).find((x) => x.action === 'request')!.input)).toContain(people.employee.id)
+    expect(rowOf(await sheet(w.cycle), 'Erik Example').letter).toBe('sent')
+    expect(await hr.action('fileLetters', { cycle: w.cycle })).toMatchObject({ filed: 0, waiting: 1 })
+  })
+
+  it('[S43] once signed for receipt the signed copy goes into the personnel file', async () => {
+    const { app, request } = await templateApp(true)
+    await app.raise('completed', request)
+    await hr.triggers.settle()
+    expect(rowOf(await sheet(w.cycle), 'Erik Example').letter).toBe('signed')
+    const before = (await filedCalls()).length
+    expect(await hr.action('fileLetters', { cycle: w.cycle })).toMatchObject({ filed: 1 })
+    expect(rowOf(await sheet(w.cycle), 'Erik Example').letter).toBe('filed')
+    expect((await filedCalls()).length).toBe(before + 1)
+    await app.remove()
+  })
+})

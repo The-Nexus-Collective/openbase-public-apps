@@ -5,6 +5,7 @@ import { percentOf } from '../shared/cycles'
 import { strings } from '../shared/strings'
 import { companyDay, formats, placesOf, quietly, text } from './hr'
 import { conflict, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
+import { fillTemplate, settingFor, signedCopy, templatesOf, valuesOf } from './letter-templates'
 
 const money = (v: unknown): Money | null => {
   const m = v as Money | null | undefined
@@ -13,8 +14,13 @@ const money = (v: unknown): Money | null => {
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
+/** The company's day a letter is made on. */
+export async function todayOf(ctx: Ctx): Promise<string> {
+  return companyDay((await placesOf(ctx)).entities)
+}
+
 /** The language a letter is written in: the person's own, else the one of their legal entity's country, else English. */
-async function languageOf(ctx: Ctx, r: Rec<'participants'>): Promise<string> {
+export async function languageOf(ctx: Ctx, r: Rec<'participants'>): Promise<string> {
   return personLanguage(ctx, r.employee ?? null, r.legalEntity ?? null)
 }
 
@@ -68,7 +74,7 @@ export const makeLetters = defineAction(
   {
     title: 'Make reward letters',
     description:
-      'Makes a reward letter for everyone whose change a completed cycle approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment), in the person’s language, as a PDF on their row. HR (compensation). Letters already made are made again with the current values.',
+      'Makes a reward letter for everyone whose change a completed cycle approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment), in the person’s language, as a PDF on their row. Where HR chose a template for the person’s legal entity and language, the letter comes from it, filled with the values in the person’s language; with no template, or the template gone or no template app, Compensation’s base letter is used and the cycle says why. A Word template may take a moment to become a PDF: those rows say so and are finished by making letters again. HR (compensation). Letters already made are made again with the current values.',
     effect: 'write',
     api: true,
     input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
@@ -79,11 +85,34 @@ export const makeLetters = defineAction(
     if (!c) throw notFound('Cycle')
     if (c.state !== 'completed') throw conflict('Reward letters are made once the cycle is completed')
     let made = 0
+    let pending = 0
+    let hint: 'templateGone' | 'noTemplateApp' | null = null
     const today = companyDay((await placesOf(ctx)).entities)
+    const settings = await listAll(ctx, 'letterTemplates')
+    const options = settings.some((s) => s.template) ? await templatesOf(ctx) : { available: false, templates: [] }
     for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
       if (!changed(r)) continue
       const entity = r.legalEntity ? await quietly(() => formats(ctx).get(r.legalEntity!), null) : null
       const language = await languageOf(ctx, r)
+      const setting = settingFor(settings, r.legalEntity, language)
+      const template = setting?.template ? options.templates.find((t) => t.id === setting.template) : undefined
+      if (setting?.template && !template) hint = options.available ? 'templateGone' : 'noTemplateApp'
+      if (template) {
+        const name = `${c.name} – ${r.name ?? ''}`
+        const ask = r.letterPending ? { preview: r.letterPending } : { template: template.id, values: valuesOf(r, c.name, text(entity?.name) ?? '', language, today) }
+        const filled = await fillTemplate(ctx, ask, { collection: 'participants', field: 'letter', name })
+        if (filled.state === 'ready' && filled.file) {
+          await ctx.db.collection('participants').update(r.id, { letter: filled.file as never, letterFrom: 'template', letterPending: null, letterFiled: null, letterRequest: null, signState: null, signedLetter: null })
+          made++
+          continue
+        }
+        if (filled.state === 'converting') {
+          await ctx.db.collection('participants').update(r.id, { letterPending: filled.pending })
+          pending++
+          continue
+        }
+      }
+      await ctx.db.collection('participants').update(r.id, { letterFrom: 'base', letterPending: null, letterRequest: null, signState: null, signedLetter: null })
       await ctx.files.renderPdf({
         html: letterHtml(r, c.name, text(entity?.name) ?? '', language, today),
         page: { size: 'A4', margin: '25mm' },
@@ -94,7 +123,8 @@ export const makeLetters = defineAction(
       })
       made++
     }
-    return { made }
+    await ctx.db.collection('cycles').update(c.id, { letterHint: hint })
+    return { made, pending, hint }
   },
 )
 
@@ -111,7 +141,7 @@ export const fileLetters = defineAction(
   {
     title: 'File reward letters',
     description:
-      'Files every reward letter of a cycle not filed yet into the person’s personnel file in HR Core (employee@1 file, category correspondence), as the caller, and tells the person. HR (compensation) who may file documents for these people in HR Core.',
+      'Files every reward letter of a cycle not filed yet into the person’s personnel file in HR Core (employee@1 file, in the category HR chose for the legal entity, else correspondence), as the caller, and tells the person. A letter sent to sign for receipt is filed once signed, as the signed copy. HR (compensation) who may file documents for these people in HR Core.',
     effect: 'write',
     api: true,
     input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
@@ -122,16 +152,27 @@ export const fileLetters = defineAction(
     if (!c) throw notFound('Cycle')
     let filed = 0
     let refused = 0
+    let waiting = 0
+    const settings = await listAll(ctx, 'letterTemplates')
     for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
       if (!r.letter || r.letterFiled || !r.employee) continue
-      const document = await quietly(() => ctx.files.grant({ collection: 'participants', id: r.id, field: 'letter' }), null)
+      // A letter out to sign for receipt waits for the signature; its signed copy is what goes into the file.
+      if (r.signState === 'sent') {
+        waiting++
+        continue
+      }
+      const signed = r.signState === 'signed' ? await quietly(() => signedCopy(ctx, r), false) : false
+      const fresh = signed ? await ctx.db.collection('participants').get(r.id) : r
+      const field = signed && fresh?.signedLetter ? 'signedLetter' : 'letter'
+      const category = settingFor(settings, r.legalEntity, await languageOf(ctx, r))?.category ?? 'correspondence'
+      const document = await quietly(() => ctx.files.grant({ collection: 'participants', id: r.id, field }), null)
       const res = document
         ? await quietly(
             () =>
               (formats(ctx) as unknown as { call(format: string, action: string, input: Record<string, unknown>, options: { idempotencyKey: string }): Promise<{ status: string; result?: { id?: string } }> }).call(
                 'employee@1',
                 'file',
-                { employee: r.employee, document, category: 'correspondence', title: `${c.name} – ${r.name ?? ''}`.slice(0, 200), ...(r.effectiveDate ? { date: r.effectiveDate } : {}), notify: true },
+                { employee: r.employee, document, category, title: `${c.name} – ${r.name ?? ''}`.slice(0, 200), ...(r.effectiveDate ? { date: r.effectiveDate } : {}), notify: true },
                 { idempotencyKey: `letter:${r.id}:${r.version}` },
               ),
             null,
@@ -143,6 +184,6 @@ export const fileLetters = defineAction(
         filed++
       } else refused++
     }
-    return { filed, refused }
+    return { filed, refused, waiting }
   },
 )

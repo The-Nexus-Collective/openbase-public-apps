@@ -373,7 +373,8 @@ function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: 
     note: r.note ?? null,
     written: (r.written as Record<string, string> | null) ?? null,
     problem: r.problem ?? null,
-    letter: r.letterFiled ? 'filed' : r.letter ? 'ready' : null,
+    letter: r.letterFiled ? 'filed' : r.letterPending ? 'pending' : r.signState === 'sent' ? 'sent' : r.signState === 'signed' ? 'signed' : r.signState === 'declined' ? 'declined' : r.letter ? 'ready' : null,
+    letterFrom: r.letterFrom ?? null,
     editable,
   }
 }
@@ -413,7 +414,8 @@ export const worksheet = defineAction(
     const mine = visible.filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
     const guides = manages ? await listAll(ctx, 'guidelines', { cycle: c.id }) : []
     return {
-      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded) },
+      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded), letterHint: c.letterHint ?? null },
+      templates: manages && c.state === 'completed' ? (await listAll(ctx, 'letterTemplates')).some((x) => x.template) : false,
       manages,
       views,
       soleProposer: manages && c.state === 'closed' ? await soleProposer(ctx, c.id, ctx.user.id) : false,

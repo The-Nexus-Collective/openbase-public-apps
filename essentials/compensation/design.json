@@ -402,6 +402,24 @@
           "label": "Sign-off",
           "description": "The approval@1 ref of the sign-off request."
         },
+        "letterHint": {
+          "type": "enum",
+          "values": [
+            "templateGone",
+            "noTemplateApp"
+          ],
+          "label": "Letter hint",
+          "description": "Why the last letters fell back to the base letter although a template was chosen."
+        },
+        "letterPreview": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 10,
+          "label": "Letter preview",
+          "description": "The last preview of a letter from the chosen template."
+        },
         "secondNeeded": {
           "type": "boolean",
           "label": "Needs a second person",
@@ -754,6 +772,46 @@
           "maxLength": 100,
           "label": "Letter filed as",
           "description": "The document in HR Core’s personnel file."
+        },
+        "letterFrom": {
+          "type": "enum",
+          "values": [
+            "base",
+            "template"
+          ],
+          "label": "Letter made from",
+          "description": "base: Compensation’s own letter; template: the template HR chose."
+        },
+        "letterPending": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Letter being prepared",
+          "description": "The template app’s preview while it turns a Word template into a PDF."
+        },
+        "letterRequest": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Receipt request",
+          "description": "The signature-request@1 ref of the request to sign for receipt."
+        },
+        "signState": {
+          "type": "enum",
+          "values": [
+            "sent",
+            "signed",
+            "declined",
+            "cancelled"
+          ],
+          "label": "Receipt"
+        },
+        "signedLetter": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 10,
+          "label": "Signed letter",
+          "description": "The letter the person signed for receipt; filed instead of the unsigned one."
         }
       },
       "guarantees": {
@@ -1270,6 +1328,74 @@
           "label": "Valid from"
         }
       }
+    },
+    "letterTemplates": {
+      "label": "Letter templates",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "legalEntity",
+          "language"
+        ]
+      ],
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref."
+        },
+        "language": {
+          "type": "string",
+          "required": true,
+          "maxLength": 10,
+          "label": "Language",
+          "description": "A language code, or \"any\" for every language without a template of its own."
+        },
+        "template": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Template",
+          "description": "The template app’s template id; empty: the base letter."
+        },
+        "templateName": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Template (name)",
+          "description": "The name when chosen, to say which one went missing."
+        },
+        "category": {
+          "type": "enum",
+          "values": [
+            "correspondence",
+            "contract",
+            "payroll",
+            "other"
+          ],
+          "required": true,
+          "label": "Personnel file category"
+        },
+        "signForReceipt": {
+          "type": "boolean",
+          "label": "Signed for receipt",
+          "description": "The person signs the letter for receipt where the template has a signer role."
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
     }
   },
   "roles": {
@@ -1451,6 +1577,22 @@
     "sendNotice": {
       "effect": "write",
       "description": "Tells everyone of a legal entity once a year of their right to pay information and keeps the day and how many. HR (compensation)."
+    },
+    "letterTemplateOptions": {
+      "effect": "read",
+      "description": "Whether the workspace has a template app (holder of signature-request@1), its templates with value keys and signer roles, and the chosen template per legal entity and language. HR (compensation)."
+    },
+    "saveLetterTemplate": {
+      "effect": "write",
+      "description": "The reward letter of a legal entity for a language or every language: a template or the base letter, the personnel-file category, signing for receipt. HR (compensation)."
+    },
+    "previewLetter": {
+      "effect": "write",
+      "description": "One letter filled from the chosen template to look at, with the needed values it leaves empty; nothing is sent. HR (compensation)."
+    },
+    "sendForReceipt": {
+      "effect": "write",
+      "description": "Sends letters made from a template to the person to sign for receipt, once. HR (compensation)."
     }
   },
   "contracts": {
@@ -1493,6 +1635,9 @@
       },
       "personal-details@1": {
         "for": "gender, read as the HR person drafting an answer to a pay information request, for the figures by sex; never stored (C4)"
+      },
+      "signature-request@1": {
+        "for": "reward letter templates: the templates HR may use, a filled PDF to keep as the letter (preview, nothing sent) and signing for receipt (request); the signed copy is filed"
       }
     },
     "holds": {
@@ -1746,6 +1891,18 @@
         "transparencyData",
         "ownBands.access",
         "ownBands.band"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "A legal entity may give its reward letters a template, per language or for every language (Till, 2026-12-10): a template of the workspace's template app, found as the holder of signature-request@1, never by name. The letter is then that template filled with Compensation's values in the person's language (names, cycle, dates, base pay before and after, raise in percent and amount, new job, target bonus, one-time payment), kept as a PDF on the row; HR previews one first and sees needed values left empty. With no template, a template gone or no template app, the base letter is made and the cycle says why. Where the setting asks for it and the template has a signer, the person signs for receipt and the signed copy is filed; letters go into the personnel-file category HR chose.",
+      "enforcedBy": [
+        "saveLetterTemplate",
+        "letterTemplateOptions",
+        "previewLetter",
+        "makeLetters",
+        "sendForReceipt",
+        "fileLetters"
       ]
     }
   ],
@@ -2201,6 +2358,65 @@
       "given": "Erik's job changed in HR Core without an event",
       "when": "the nightly reconcile runs",
       "then": "his copy shows the new band"
+    },
+    {
+      "id": "S39",
+      "rule": "R26",
+      "covers": [
+        "makeLetters",
+        "letterTemplateOptions",
+        "saveLetterTemplate"
+      ],
+      "expect": "refused",
+      "given": "a completed cycle with Erik's raise, no template app",
+      "when": "HR makes letters, names an unknown legal entity; a manager asks for the options",
+      "then": "Erik's letter is the base letter; the unknown legal entity and the manager are refused"
+    },
+    {
+      "id": "S40",
+      "rule": "R26",
+      "covers": [
+        "saveLetterTemplate",
+        "makeLetters",
+        "fileLetters"
+      ],
+      "expect": "allowed",
+      "given": "a template app with the template Briefbogen Acme",
+      "when": "HR chooses it for Acme GmbH with the category payroll and makes letters",
+      "then": "Erik's letter comes from the template with his values in Polish (5300,00); it is filed as payroll"
+    },
+    {
+      "id": "S41",
+      "rule": "R26",
+      "covers": [
+        "previewLetter"
+      ],
+      "given": "the template marks the new job as needed and asks for a cost centre",
+      "when": "HR previews Erik's letter",
+      "then": "the preview is ready, says job.new is missing for Erik and that custom.costCentre is not Compensation's"
+    },
+    {
+      "id": "S42",
+      "rule": "R26",
+      "covers": [
+        "makeLetters",
+        "saveLetterTemplate"
+      ],
+      "expect": "refused",
+      "given": "the chosen template",
+      "when": "the template app no longer has it and HR makes letters, then chooses it again",
+      "then": "the base letter is made, the cycle and settings say the template is gone; choosing it is refused"
+    },
+    {
+      "id": "S43",
+      "rule": "R26",
+      "covers": [
+        "sendForReceipt",
+        "fileLetters"
+      ],
+      "given": "the template with a signer and signing for receipt on",
+      "when": "HR sends Erik's letter for receipt, files letters, Erik signs, HR files again",
+      "then": "the request names Erik; filing waits; once signed the signed copy is filed"
     }
   ],
   "answers": {},

@@ -8,6 +8,7 @@ import { CSV_TYPE, csvDayName, csvFileName, tableCsv, type CsvColumn } from '../
 import type { Key } from '../../shared/strings'
 import { amountText, currencySymbol, readNumber } from '../../shared/amounts'
 import { Help } from '../help'
+import { LetterPreviewDialog } from './letter-settings'
 import { attempt, useT } from '../i18n'
 import type { BandData } from '../views'
 import { CycleDialog, type CycleSettings } from './cycle-dialog'
@@ -37,12 +38,13 @@ type Row = {
   note: string | null
   written: Record<string, string> | null
   problem: string | null
-  letter: 'ready' | 'filed' | null
+  letter: 'ready' | 'filed' | 'pending' | 'sent' | 'signed' | 'declined' | null
+  letterFrom: 'base' | 'template' | null
   editable: boolean
 }
 type Budget = { currency: string; budget: string; spent: string; left: string; unconverted: number; people: number }
 type Guide = { id: string; legalEntity: string | null; location: string | null; team: string | null; standing: string | null; rating: string | null; percent: number }
-type Sheet = { cycle: CycleSettings & { snapshotOn: string | null; writtenAt: string | null; secondNeeded: boolean }; manages: boolean; views: boolean; soleProposer: boolean; guidelines: Guide[]; rows: Row[]; budget: Budget; mine: { count: number; budget: Budget } }
+type Sheet = { cycle: CycleSettings & { snapshotOn: string | null; writtenAt: string | null; secondNeeded: boolean; letterHint: 'templateGone' | 'noTemplateApp' | null }; manages: boolean; templates: boolean; views: boolean; soleProposer: boolean; guidelines: Guide[]; rows: Row[]; budget: Budget; mine: { count: number; budget: Budget } }
 
 const ANY = 'any'
 
@@ -54,6 +56,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   const [row, setRow] = useState<Row | null>(null)
   const [guide, setGuide] = useState<Guide | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const client = useClient(app)
   const run = {
     launch: useAction(app, 'launchCycle'),
@@ -62,6 +65,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
     write: useAction<{ written: number; problems: number }>(app, 'writeBack'),
     letters: useAction(app, 'makeLetters'),
     file: useAction(app, 'fileLetters'),
+    receipt: useAction(app, 'sendForReceipt'),
     submit: useAction(app, 'submitWorksheet'),
     removeGuide: useAction(app, 'deleteGuideline'),
   }
@@ -90,8 +94,10 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
       {c.state === 'draft' ? <Button variant="primary" icon="play" loading={run.launch.loading} onPress={() => go('launch')}>{t('launch')}</Button> : null}
       {c.state === 'open' ? <Button variant="primary" icon="lock" loading={run.close.loading} onPress={() => go('close')}>{t('closeCycle')}</Button> : null}
       {c.state === 'closed' ? <Button variant="primary" icon="check" loading={run.complete.loading} onPress={() => go('complete')}>{t('completeCycle')}</Button> : null}
+      {c.state === 'completed' && s.templates ? <Button variant="secondary" icon="eye" onPress={() => setPreviewing(true)}>{t('previewLetter')}</Button> : null}
       {c.state === 'completed' ? <Button variant="secondary" icon="file-text" loading={run.letters.loading} onPress={() => go('letters')}>{t('makeLetters')}</Button> : null}
-      {c.state === 'completed' && s.rows.some((r) => r.letter === 'ready') ? <Button variant="secondary" icon="folder" loading={run.file.loading} onPress={() => go('file')}>{t('fileLetters')}</Button> : null}
+      {c.state === 'completed' && s.rows.some((r) => r.letter === 'ready' && r.letterFrom === 'template') ? <Button variant="secondary" icon="edit" loading={run.receipt.loading} onPress={() => go('receipt')}>{t('sendForReceipt')}</Button> : null}
+      {c.state === 'completed' && s.rows.some((r) => r.letter === 'ready' || r.letter === 'signed') ? <Button variant="secondary" icon="folder" loading={run.file.loading} onPress={() => go('file')}>{t('fileLetters')}</Button> : null}
       {c.state === 'completed' && !c.writtenAt ? <Button variant="primary" icon="upload" loading={run.write.loading} onPress={() => go('write')}>{t('writeBack')}</Button> : null}
     </Stack>
   ) : (
@@ -121,6 +127,8 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
           ) : null}
           {b.unconverted ? <Banner tone="warning" title={t('noRateTitle')}>{t('noRateHint', { n: b.unconverted })}</Banner> : null}
           {c.state === 'closed' && (s.soleProposer || c.secondNeeded) ? <Banner tone="info" title={t('secondTitle')}>{t('secondHint')}</Banner> : null}
+          {c.state === 'completed' && c.letterHint ? <Banner tone="warning" title={t('letterHintTitle')}>{t(c.letterHint === 'templateGone' ? 'letterHintGone' : 'letterHintNoApp')}</Banner> : null}
+          {s.rows.some((r) => r.letter === 'pending') ? <Banner tone="info" title={t('lettersPendingTitle')}>{t('lettersPendingHint')}</Banner> : null}
           {c.writtenAt ? <Banner tone="success" title={t('writtenTitle')}>{t('writtenHint', { date: date(c.writtenAt.slice(0, 10)) })}</Banner> : null}
           {problems ? <Banner tone="warning" title={t('problemsTitle', { n: problems })}>{t('problemsHint')}</Banner> : null}
         </Section>
@@ -166,7 +174,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
                 newBase: r.newBase && r.base && r.fullTime && cents(r.base.amount) > 0 ? amount({ amount: fromCents(Math.round((cents(r.fullTime.amount) * cents(r.newBase.amount)) / cents(r.base.amount))), currency: r.fullTime.currency }) : '',
                 extra: [r.newJob ? t('promotion') : null, r.newTargetBonus ? t('targetBonusShort', { amount: amount(r.newTargetBonus) }) : null, r.oneTime ? t('oneTimeShort', { amount: amount(r.oneTime) }) : null].filter(Boolean).join(' · '),
                 holder: r.holder ?? '',
-                letter: r.letter ? t(r.letter === 'filed' ? 'letterFiledState' : 'letterReady') : '',
+                letter: r.letter ? t(`letterState_${r.letter}` as Key) : '',
                 state: r.state === 'ineligible' ? t(`reason_${r.reason ?? 'noPay'}` as Key) : r.problem ? t(`problem_${r.problem}` as Key) : t(`rowState_${r.state}` as Key),
               }))}
               onRowPress={(id) => setRow(s.rows.find((r) => r.id === id) ?? null)}
@@ -179,6 +187,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
       <CycleDialog open={editing} cycle={c} onClose={() => setEditing(false)} />
       <ProposalDialog row={row} effective={c.effectiveDate} onClose={() => setRow(null)} />
       <GuidelineDialog guide={guide} cycle={c.id} onClose={() => setGuide(null)} />
+      <LetterPreviewDialog open={previewing} cycle={c.id} onClose={() => setPreviewing(false)} />
       <RatingsDialog open={importing} cycle={c.id} onClose={() => setImporting(false)} />
     </Page>
   )
