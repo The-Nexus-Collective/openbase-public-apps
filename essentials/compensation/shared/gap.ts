@@ -1,0 +1,118 @@
+/**
+ * The indicators of the gender pay gap report (C15, Art. 9(1) Directive 2023/970), computed in memory from pay and
+ * gender HR reads (C4); only these figures are kept. Pay is in cents a year at full time: `base` the base pay,
+ * `extra` the complementary or variable components (everything but base pay). A gap is the difference of the men's
+ * and the women's figure in percent of the men's; positive when women earn less. Not legal advice.
+ */
+
+export type GapMember = { sex: 'female' | 'male' | 'diverse' | 'not-stated' | null; base: number; extra: number; category: string | null }
+
+/** A gap figure, or null when a sex has fewer people than the minimum, so no one's pay can be read from it. */
+export type Gap = number | null
+
+export type Indicators = {
+  women: number
+  men: number
+  /** (a) mean gap of all pay, (c) median gap of all pay. */
+  meanGap: Gap
+  medianGap: Gap
+  /** (b), (d) the same for complementary or variable components, among those who receive them. */
+  meanGapExtra: Gap
+  medianGapExtra: Gap
+  /** (e) share of women and of men receiving complementary or variable components, in percent. */
+  extraShareWomen: number | null
+  extraShareMen: number | null
+  /** (f) per pay quartile from the lowest, the share of women and of men in percent. */
+  quartiles: { women: number; men: number }[] | null
+}
+
+export type CategoryFigures = { category: string; women: number; men: number; gapBase: Gap; gapExtra: Gap; hidden: boolean }
+
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b)
+  const m = Math.floor(s.length / 2)
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2
+}
+const pct = (x: number) => Math.round(x * 10) / 10
+
+/** The gap of two groups' figures in percent of the men's, or null when either group is below the minimum or the men's figure is 0. */
+export function gapOf(women: number[], men: number[], f: (xs: number[]) => number, min: number): Gap {
+  if (women.length < min || men.length < min || !women.length || !men.length) return null
+  const m = f(men)
+  return m > 0 ? pct(((m - f(women)) / m) * 100) : null
+}
+
+/** Indicators (a)–(f) of a legal entity for a year. Only women and men count; other genders and unknown are left out, as the Directive compares those two. */
+export function indicatorsOf(members: readonly GapMember[], min: number): Indicators {
+  const w = members.filter((m) => m.sex === 'female')
+  const m = members.filter((x) => x.sex === 'male')
+  const total = (x: GapMember) => x.base + x.extra
+  const ok = w.length >= min && m.length >= min
+  const wExtra = w.filter((x) => x.extra > 0)
+  const mExtra = m.filter((x) => x.extra > 0)
+  let quartiles: Indicators['quartiles'] = null
+  if (ok) {
+    const both = [...w, ...m].sort((a, b) => total(a) - total(b))
+    quartiles = [0, 1, 2, 3].map((q) => {
+      const part = both.slice(Math.floor((both.length * q) / 4), Math.floor((both.length * (q + 1)) / 4))
+      const women = part.filter((x) => x.sex === 'female').length
+      return part.length ? { women: pct((women / part.length) * 100), men: pct(((part.length - women) / part.length) * 100) } : { women: 0, men: 0 }
+    })
+  }
+  return {
+    women: w.length,
+    men: m.length,
+    meanGap: gapOf(w.map(total), m.map(total), mean, min),
+    medianGap: gapOf(w.map(total), m.map(total), median, min),
+    meanGapExtra: gapOf(wExtra.map((x) => x.extra), mExtra.map((x) => x.extra), mean, min),
+    medianGapExtra: gapOf(wExtra.map((x) => x.extra), mExtra.map((x) => x.extra), median, min),
+    extraShareWomen: ok ? pct((wExtra.length / w.length) * 100) : null,
+    extraShareMen: ok ? pct((mExtra.length / m.length) * 100) : null,
+    quartiles,
+  }
+}
+
+/** Indicator (g): the mean gap per category of workers, base and complementary apart; a category with too few of either sex is hidden. */
+export function categoriesOf(members: readonly GapMember[], min: number): CategoryFigures[] {
+  const names = [...new Set(members.map((m) => m.category).filter((c): c is string => Boolean(c)))].sort((a, b) => a.localeCompare(b))
+  return names.map((category) => {
+    const of = members.filter((m) => m.category === category)
+    const w = of.filter((m) => m.sex === 'female')
+    const m = of.filter((x) => x.sex === 'male')
+    const hidden = w.length < min || m.length < min
+    return {
+      category,
+      women: hidden ? 0 : w.length,
+      men: hidden ? 0 : m.length,
+      gapBase: hidden ? null : gapOf(w.map((x) => x.base), m.map((x) => x.base), mean, min),
+      gapExtra: hidden ? null : gapOf(w.map((x) => x.extra), m.map((x) => x.extra), mean, min),
+      hidden,
+    }
+  })
+}
+
+/** The categories whose gap reaches the threshold (5 % under the Directive) in either direction: each needs a justification or a remedy. */
+export function flagged(categories: readonly CategoryFigures[], threshold: number): CategoryFigures[] {
+  return categories.filter((c) => !c.hidden && ((c.gapBase !== null && Math.abs(c.gapBase) >= threshold) || (c.gapExtra !== null && Math.abs(c.gapExtra) >= threshold)))
+}
+
+export type Component = { kind: string; amount: { amount: string; currency: string }; recurrence: string; validFrom: string; validTo?: string | null }
+
+const TIMES: Record<string, number> = { monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1 }
+
+/**
+ * The complementary or variable pay of a year in cents, in one currency: every recurring component in force on `day`
+ * for a whole year, and every one-time payment paid in the year. A target bonus is a promise, not pay, so it is left out.
+ */
+export function extraOfYear(components: readonly Component[], year: number, day: string, currency: string): number {
+  let total = 0
+  for (const c of components) {
+    if (c.kind === 'target-bonus' || c.amount.currency !== currency) continue
+    const cents = Math.round(Number(c.amount.amount) * 100)
+    if (c.recurrence === 'once') {
+      if (c.validFrom.startsWith(`${year}-`)) total += cents
+    } else if (c.validFrom <= day && (!c.validTo || c.validTo >= day)) total += cents * (TIMES[c.recurrence] ?? 0)
+  }
+  return total
+}

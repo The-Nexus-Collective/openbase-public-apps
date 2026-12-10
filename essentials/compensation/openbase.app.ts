@@ -392,6 +392,73 @@ const letterTemplates = defineCollection({
   guarantees: { revision: true },
 })
 
+/**
+ * The gender pay gap report of a legal entity for a year (C15, Art. 9 Directive 2023/970): indicators (a)–(g),
+ * computed by HR from pay and gender read in HR Core and kept only as figures (C4); groups too small stay hidden.
+ * HR confirms it after consulting the workers' representatives, records when it went to the monitoring body and
+ * shares it with every member, who then read it.
+ */
+const gapReports = defineCollection({
+  label: 'Gender pay gap reports',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'members:shared'], write: [...HR] },
+  unique: [['legalEntity', 'year']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref.' }),
+    legalEntityName: f.string({ maxLength: 300, label: 'Legal entity (name)', description: 'The name when the report was made, for members without HR Core.' }),
+    year: f.number({ required: true, integer: true, min: 2020, max: 2100, label: 'Year' }),
+    day: f.date({ required: true, label: 'Counted on', description: 'The day pay was counted: the last day of the year, or today while the year runs.' }),
+    currency: f.string({ maxLength: 3, label: 'Currency' }),
+    min: f.number({ integer: true, min: 1, label: 'Smallest group shown' }),
+    threshold: f.number({ min: 0, label: 'Gap that needs a reason', description: 'In percent; 5 under the Directive.' }),
+    indicators: f.json<Record<string, unknown>>({ label: 'Indicators (a)–(f)' }),
+    categories: f.json<Record<string, unknown>[]>({ label: 'Indicator (g) per category' }),
+    people: f.number({ integer: true, min: 0, label: 'People counted' }),
+    left: f.number({ integer: true, min: 0, label: 'People not counted', description: 'Without pay HR reads, another currency or neither women nor men.' }),
+    state: f.enum(['draft', 'confirmed'] as const, { required: true, label: 'State' }),
+    computedOn: f.date({ label: 'Computed on' }),
+    computedBy: f.person({ label: 'Computed by' }),
+    consultedWith: f.string({ maxLength: 300, label: 'Representatives consulted', description: 'e.g. the works council (Art. 9(6)).' }),
+    confirmedOn: f.date({ label: 'Confirmed on' }),
+    confirmedBy: f.person({ label: 'Confirmed by' }),
+    submittedOn: f.date({ label: 'Sent to the monitoring body on' }),
+    shared: f.boolean({ label: 'Shared with every member' }),
+  },
+  guarantees: { revision: true },
+})
+
+/**
+ * A category of a confirmed gap report whose gap reaches the threshold (C15, Art. 9(10), Art. 10): HR justifies it by
+ * objective, gender-neutral criteria or remedies it by a day. Not justified and not remedied six months after the
+ * report went to the monitoring body, HR and the representatives make a joint pay assessment, recorded here.
+ */
+const gapFindings = defineCollection({
+  label: 'Gaps to justify or remedy',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  unique: [['report', 'category']],
+  fields: {
+    report: f.ref('gapReports', { required: true, onDelete: 'restrict', label: 'Report' }),
+    category: f.string({ required: true, maxLength: 200, label: 'Category' }),
+    gapBase: f.number({ label: 'Gap in base pay (%)' }),
+    gapExtra: f.number({ label: 'Gap in other pay (%)' }),
+    state: f.enum(['open', 'justified', 'remedied'] as const, { required: true, label: 'State' }),
+    justification: f.text({ maxLength: 4000, label: 'Objective, gender-neutral reason' }),
+    remedy: f.text({ maxLength: 4000, label: 'Remedy' }),
+    remedyBy: f.date({ label: 'Remedied by' }),
+    assessmentDue: f.date({ label: 'Joint assessment due', description: 'Six months after the report went to the monitoring body, while neither justified nor remedied.' }),
+    assessmentOn: f.date({ label: 'Joint assessment made on' }),
+    representatives: f.string({ maxLength: 300, label: 'With the representatives' }),
+    reasons: f.text({ maxLength: 4000, label: 'Reasons agreed' }),
+    measures: f.text({ maxLength: 4000, label: 'Measures' }),
+    leaveReturn: f.text({ maxLength: 1000, label: 'Raises after returning from leave', description: 'Share of women and men with a raise after maternity, paternity, parental or carers’ leave (Art. 10(2)(e)), as HR finds it.' }),
+    evaluation: f.text({ maxLength: 4000, label: 'Evaluation of earlier measures' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -407,7 +474,7 @@ export default defineApp({
       default: 'admin',
     },
   },
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings },
   contracts: {
     defines: CONTRACTS,
     holds: {

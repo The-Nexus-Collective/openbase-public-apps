@@ -8,6 +8,7 @@ import { fileLetters, letterMade, makeLetters } from './letters'
 import { personPositions, positions } from './positions'
 import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOnBandSaved, ownBandsOnEmployment, ownBandsOnEnd, ownBandsOnErased, ownBandsOnLeft, ownBandsOnNewSetting, ownBandsOnReduced, ownBandsOnSetting, ownBandsOnStart } from './ownbands'
 import { letterTemplateOptions, previewLetter, receiptCancelled, receiptDeclined, receiptSigned, saveLetterTemplate, sendForReceipt } from './letter-templates'
+import { confirmGapReport, gapData, runGapReport, saveGapFinding, saveGapReport } from './gap'
 import { askPayInfo, draftAnswer, requestList, sendAnswer, sendNotice, withdrawRequest } from './requests'
 import { savePolicy, saveRangeApps, transparencyData } from './transparency'
 import { finishSetup, myAccess, setupState } from './setup'
@@ -52,6 +53,11 @@ export default createWorker(app, {
     savePolicy,
     saveRangeApps,
     askPayInfo,
+    gapData,
+    runGapReport,
+    confirmGapReport,
+    saveGapReport,
+    saveGapFinding,
     requestList,
     draftAnswer,
     sendAnswer,

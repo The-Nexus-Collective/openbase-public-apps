@@ -227,6 +227,19 @@ Not yet built:
 - the reminder before a due day;
 - a PDF of the answer.
 
+**Gender pay gap report** (C15, page Entgeltgefälle). HR sees which legal entities must report and when, according to the country packs.
+
+- **Computing.** HR computes a report for a legal entity and a year, as themselves:
+  - Who counts: everyone employed on the last day of the year (or today, while the year runs) whose pay HR reads in HR Core, in the legal entity's currency.
+  - What counts: base pay for a year at full time, plus other pay of the year. Other pay is recurring components counted for a year and one-time payments made in the year, without the target bonus, scaled to full time.
+  - Gender is read from HR Core and never kept (C4).
+- **Indicators.** (a)–(f), and (g) per category: the confirmed pay category, else the grade, else the job. A group with fewer women or men than the pack's minimum shows no figure.
+- **Confirming.** HR confirms the report after consulting the representatives; it then stays as it is. Every category whose gap reaches 5 % must be justified with an objective, gender-neutral reason (never "negotiated better") or remedied by a date.
+- **Joint assessment.** The day the report goes to the monitoring body starts a six-month clock for open gaps. After that, HR records the joint pay assessment with the representatives.
+- **Sharing.** Once HR shares the report, every member reads it, including (g). Reports export as CSV.
+
+The national submission format is not built yet. Neither are the pay list for the works council committee (§ 13 EntgTranspG) nor a check of proposals during a cycle.
+
 Compensation defines and holds **`pay-range@1`** (`contract.ts`, C13): the job, the legal entity or location, the minimum, the maximum and the first day of each band, with no person's data. HR names, in Settings, the apps that may read it as themselves, for example Recruiting for job postings.
 
 ## Setup
