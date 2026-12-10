@@ -121,14 +121,12 @@ const placesAnswer = (places: unknown[], nextPageToken?: string) => ({
 
 async function connect(budget: number) {
   const adm = admin()
-  await Promise.all([
-    adm.action('configureLeadSourcing', {
-      dailyLookupBudget: budget,
-    }),
-    adm.http.decide(PLACES, 'approved'),
-    adm.http.decide(MILLIONVERIFIER, 'approved'),
-    adm.http.decide(APOLLO, 'approved'),
-  ])
+  await adm.action('configureLeadSourcing', {
+    dailyLookupBudget: budget,
+  })
+  await adm.http.decide(PLACES, 'approved')
+  await adm.http.decide(MILLIONVERIFIER, 'approved')
+  await adm.http.decide(APOLLO, 'approved')
   return adm
 }
 
@@ -174,7 +172,7 @@ async function holders(
             },
           },
         }
-  const messagesHolder = fakeHolder(
+  const messages = await fakeHolder(
     'message@1',
     {
       records: [
@@ -207,7 +205,7 @@ async function holders(
       result: mode === 'eligible' ? { eligible: true, reason: null } : { eligible: false, reason: mode },
     }
   }
-  const leadsHolder = fakeHolder(
+  const leads = await fakeHolder(
     'lead@1',
     {
       records: opts.knownEmail ? [{ email: opts.knownEmail, name: 'Known Lead', basis: 'opt_out', suppressionState: 'active' }] : [],
@@ -215,18 +213,14 @@ async function holders(
     },
     adm,
   )
-  const [messages, leads, accounts] = await Promise.all([
-    messagesHolder,
-    leadsHolder,
-    fakeHolder(
-      'account@1',
-      {
-        records: [{ id: ACCOUNT_ID, name: 'Nord Logistik', domain: 'nordlogistik.de' }],
-        answers: { upsert: { result: { id: ACCOUNT_ID, created: true } } },
-      },
-      adm,
-    ),
-  ])
+  const accounts = await fakeHolder(
+    'account@1',
+    {
+      records: [{ id: ACCOUNT_ID, name: 'Nord Logistik', domain: 'nordlogistik.de' }],
+      answers: { upsert: { result: { id: ACCOUNT_ID, created: true } } },
+    },
+    adm,
+  )
   return { marketRef, messageRef: messages.refs[0]!, secondMessageRef: messages.refs[1]!, leads, accounts }
 }
 
