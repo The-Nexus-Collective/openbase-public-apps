@@ -459,6 +459,45 @@ const gapFindings = defineCollection({
   guarantees: { revision: true },
 })
 
+/** One thing the employer adds on top of pay in a legal entity's yearly statements (C11), as HR enters it: never computed as payroll would. */
+const contributions = defineCollection({
+  label: 'Employer contributions',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+    label: f.string({ required: true, maxLength: 100, label: 'What', description: 'In HR’s words, e.g. company pension.' }),
+    kind: f.enum(['percent', 'amount'] as const, { required: true, label: 'As', description: 'percent: of the pay in the statement; amount: a year, in the legal entity’s currency.' }),
+    value: f.number({ required: true, min: 0, label: 'Value' }),
+    position: f.number({ integer: true, min: 0, label: 'Order' }),
+  },
+  guarantees: { revision: true },
+})
+
+/**
+ * A person's yearly total compensation statement (C11): a PDF in their language with base pay, components, one-time
+ * payments, the target bonus and the employer contributions, and the notice of their right to pay information (CE13).
+ * The person and HR read it.
+ */
+const statements = defineCollection({
+  label: 'Total compensation statements',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:person'], write: [...HR] },
+  unique: [['employment', 'year']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    employee: f.string({ required: true, maxLength: 300, label: 'Employee' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }),
+    legalEntityName: f.string({ maxLength: 300, label: 'Legal entity (name)' }),
+    year: f.number({ required: true, integer: true, min: 2020, max: 2100, label: 'Year' }),
+    file: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Statement' }),
+    madeOn: f.date({ label: 'Made on' }),
+  },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -474,7 +513,7 @@ export default defineApp({
       default: 'admin',
     },
   },
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, contributions, statements },
   contracts: {
     defines: CONTRACTS,
     holds: {

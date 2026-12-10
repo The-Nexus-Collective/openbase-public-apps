@@ -1633,6 +1633,132 @@
       "guarantees": {
         "revision": true
       }
+    },
+    "contributions": {
+      "label": "Employer contributions",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "label": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "What",
+          "description": "In HR’s words, e.g. company pension."
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "percent",
+            "amount"
+          ],
+          "required": true,
+          "label": "As",
+          "description": "percent: of the pay in the statement; amount: a year, in the legal entity’s currency."
+        },
+        "value": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "label": "Value"
+        },
+        "position": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Order"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "statements": {
+      "label": "Total compensation statements",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:person"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "employment",
+          "year"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employee"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "legalEntityName": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity (name)"
+        },
+        "year": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 2020,
+          "max": 2100,
+          "label": "Year"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 10,
+          "label": "Statement"
+        },
+        "madeOn": {
+          "type": "date",
+          "label": "Made on"
+        }
+      }
     }
   },
   "roles": {
@@ -1850,6 +1976,22 @@
     "saveGapFinding": {
       "effect": "write",
       "description": "Justifies or remedies a gap and records the joint pay assessment. HR (compensation)."
+    },
+    "statementData": {
+      "effect": "read",
+      "description": "The caller's own yearly statements with links; for HR each legal entity's contributions and statements made per year."
+    },
+    "makeStatements": {
+      "effect": "write",
+      "description": "Makes a year's total compensation statements of a legal entity, one PDF per person in their language with the notice of the right to pay information. HR (compensation)."
+    },
+    "saveContribution": {
+      "effect": "write",
+      "description": "Adds or changes one employer contribution of a legal entity's statements: label, percent of pay or yearly amount. HR (compensation)."
+    },
+    "deleteContribution": {
+      "effect": "write",
+      "description": "Removes one employer contribution. HR (compensation)."
     }
   },
   "contracts": {
@@ -2180,6 +2322,17 @@
         "saveGapFinding",
         "gapData",
         "gapReports.access"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "Once a year HR makes each person of a legal entity a total compensation statement (C11) as themselves: base pay of the year as paid, recurring components for a year, one-time payments of the year, the target bonus apart, and the employer contributions HR entered per legal entity (a percent of the pay or a yearly amount; nothing computed as payroll would), with the total. It is a PDF in the person's language with the notice of the right to pay information, so the year's notice counts as sent (CE13); the person is told and reads only theirs. People without an account or pay HR reads are left out and counted.",
+      "enforcedBy": [
+        "makeStatements",
+        "saveContribution",
+        "deleteContribution",
+        "statementData",
+        "statements.access"
       ]
     }
   ],
@@ -2739,6 +2892,62 @@
       "given": "an open gap",
       "when": "HR justifies it without a reason, remedies it without a day, a member saves it, HR remedies it by April with the joint assessment",
       "then": "the first three are refused; the remedy and the reasons agreed are kept"
+    },
+    {
+      "id": "S48",
+      "rule": "R29",
+      "covers": [
+        "makeStatements"
+      ],
+      "given": "base pay 60,000 EUR, an allowance of 100 a month, a bonus of 1,000 this year and one last year, a target bonus, a PLN component, 9.3 % pension and a 600 EUR job ticket",
+      "when": "the statement is counted",
+      "then": "base, 1,200 allowance, 1,000 once, the target bonus apart, 5,784.60 pension and 600 ticket; pay 62,200, total 68,584.60"
+    },
+    {
+      "id": "S49",
+      "rule": "R29",
+      "covers": [
+        "saveContribution",
+        "makeStatements",
+        "statementData"
+      ],
+      "expect": "allowed",
+      "given": "Erik with an account and Ada without at Acme GmbH, 4 % pension and a job ticket",
+      "when": "HR saves contributions with an empty label or 120 %, a member saves; HR makes 2026; Erik and a colleague look; a member makes; HR makes 2099",
+      "then": "the bad contributions and the member are refused; one statement made, Ada left out; Erik reads his, the colleague none; the notice counts as sent to one person; 2099 is refused"
+    },
+    {
+      "id": "S50",
+      "rule": "R29",
+      "covers": [
+        "makeStatements"
+      ],
+      "given": "Erik's figures",
+      "when": "the German statement is written",
+      "then": "'Ihre Gesamtvergütung 2026', 61.000,00 pay, 63.400,00 total, 'Bonus (einmalig)', the notice of the right to information, dated 15. Dezember 2026; names are escaped"
+    },
+    {
+      "id": "S51",
+      "rule": "R29",
+      "covers": [
+        "statementData"
+      ],
+      "expect": "refused",
+      "given": "Erik's statement for 2026",
+      "when": "a colleague looks for statements",
+      "then": "the colleague reads none of Erik's"
+    },
+    {
+      "id": "S52",
+      "rule": "R29",
+      "covers": [
+        "saveContribution",
+        "deleteContribution"
+      ],
+      "expect": "refused",
+      "given": "Acme GmbH",
+      "when": "HR saves a contribution with no label, 120 %, for an unknown legal entity; a member saves and deletes one; HR adds and removes one",
+      "then": "the first five are refused; HR's is added and removed"
     }
   ],
   "answers": {},

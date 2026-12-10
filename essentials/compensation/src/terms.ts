@@ -1,7 +1,7 @@
 import type { Key } from '../shared/strings'
 
 /** The terms an HR person may not know, each explained where it is used instead of in a manual. */
-export const TERMS = ['band', 'fullTime', 'position', 'compaRatio', 'evaluation', 'weights', 'category', 'payRead', 'cycle', 'budget', 'guideline', 'suggestion', 'change', 'duties', 'payRange', 'payInfo', 'letter', 'gapReport'] as const
+export const TERMS = ['band', 'fullTime', 'position', 'compaRatio', 'evaluation', 'weights', 'category', 'payRead', 'cycle', 'budget', 'guideline', 'suggestion', 'change', 'duties', 'payRange', 'payInfo', 'letter', 'gapReport', 'statement'] as const
 export type Term = (typeof TERMS)[number]
 
 /** The strings a term needs in every language: its name, what it is and when it is needed or not, and an example. */

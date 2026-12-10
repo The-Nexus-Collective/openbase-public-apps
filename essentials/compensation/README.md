@@ -240,6 +240,17 @@ Not yet built:
 
 The national submission format is not built yet. Neither are the pay list for the works council committee (§ 13 EntgTranspG) nor a check of proposals during a cycle.
 
+**Yearly total compensation statement** (C11). On Pay transparency, HR enters what each legal entity adds on top of pay: a label, plus a percent of pay or a yearly amount. Nothing is computed the way payroll would.
+
+Once a year, HR makes the statements for a legal entity. Each person with an account gets a PDF in their language, showing:
+- base pay of the year as paid;
+- recurring components counted for a year, and one-time payments made in the year;
+- the target bonus, listed apart;
+- the employer contributions and the total;
+- the notice of their right to pay information, so the year's notice counts as sent.
+
+Each person is told, and opens their own statement on the same page.
+
 Compensation defines and holds **`pay-range@1`** (`contract.ts`, C13): the job, the legal entity or location, the minimum, the maximum and the first day of each band, with no person's data. HR names, in Settings, the apps that may read it as themselves, for example Recruiting for job postings.
 
 ## Setup
