@@ -78,7 +78,9 @@ export async function searchPages(ctx: Ctx, input: { query: string; limit?: numb
     ctx.access.me(),
   ])
   if (within && place?.status !== 'active') throw notFound('Page')
-  const atAddress = addressed && !found.some((f) => f.record.id === addressed) ? await col.get(addressed) : null
+  const ranked = found.findIndex((f) => f.record.id === addressed)
+  if (ranked > 0) found.unshift(...found.splice(ranked, 1))
+  const atAddress = addressed && ranked < 0 ? await col.get(addressed) : null
   if (atAddress?.status === 'active') found.unshift({ record: atAddress, snippets: [] })
   if (sort !== 'best') found.sort((a, b) => (sort === 'created' ? b.record.createdAt.localeCompare(a.record.createdAt) : b.record.updatedAt.localeCompare(a.record.updatedAt)))
   const candidates = found.filter(({ record }) => (!by || record.createdBy === by) && (!phrases.length || holdsPhrases(input.titleOnly ? record.title : `${record.title}\n${record.body ?? ''}`, phrases)))

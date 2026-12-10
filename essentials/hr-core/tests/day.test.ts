@@ -84,8 +84,9 @@ describe('which time zone counts a day', () => {
   })
 
   it('names each legal entity’s zone and the default legal entity for other apps (legal-entity@1)', async () => {
-    const [oldest] = await hr.collection('legalEntities').list({ orderBy: { field: 'createdAt', direction: 'asc' }, limit: 1 })
-    const hq = await hr.action<{ id: string }>('saveLocation', { name: unique('Zentrale'), country: 'DE', legalEntity: oldest!.id, timeZone: 'Europe/Berlin' })
+    const [first] = await hr.collection('legalEntities').list({ orderBy: { field: 'createdAt', direction: 'asc' }, limit: 1 })
+    const oldest = first ?? (await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Acme GmbH'), country: 'DE' }))
+    const hq = await hr.action<{ id: string }>('saveLocation', { name: unique('Zentrale'), country: 'DE', legalEntity: oldest.id, timeZone: 'Europe/Berlin' })
     const inc = await hr.action<{ id: string; timeZone: string | null; isDefault: boolean }>('saveLegalEntity', { name: unique('Acme Inc'), country: 'US' })
     expect(inc).toMatchObject({ isDefault: false })
     const nyc = await hr.action<{ id: string; timeZone: string | null }>('saveLocation', { name: unique('New York'), country: 'US', legalEntity: inc.id, timeZone: 'America/New_York' })
@@ -94,8 +95,8 @@ describe('which time zone counts a day', () => {
     await settle()
     const read = async (id: string) => hr.collection('legalEntities').get(id)
     expect(await read(inc.id)).toMatchObject({ timeZone: 'America/New_York', isDefault: false })
-    expect(await read(oldest!.id)).toMatchObject({ isDefault: true })
-    expect((await read(oldest!.id))?.timeZone).toBeTruthy()
+    expect(await read(oldest.id)).toMatchObject({ isDefault: true })
+    expect((await read(oldest.id))?.timeZone).toBeTruthy()
     for (const id of [unnamed.id, nyc.id, hq.id]) await hr.action('deleteLocation', { location: id })
     await hr.action('deleteLegalEntity', { legalEntity: inc.id })
   })

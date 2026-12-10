@@ -61,8 +61,11 @@ DATABASE_URL=postgres://... npx tsx scripts/essentials/test.ts [app...]
 
 `scripts/essentials/test.ts` bundles each app's backend as the builder does,
 serves it in place of the runtime, and sends its platform calls to the
-platform's own capability code against a fresh test environment in Postgres,
-with scripted model answers and the fixture embedder. Then it runs the app's
+platform's own capability code against fresh test environments in Postgres,
+with scripted model answers and the fixture embedder. As on the platform,
+every test file gets an empty environment of its own, served at its own
+address and named in `OPENBASE_TEST_FILES`, so an app's upkeep over its records
+sees only that file's; trigger runs go to the environment they belong to. Then it runs the app's
 `tests/` with vitest, as `openbase test` does. CI runs it in the
 `Essential apps (Postgres)` job, after typechecking every app.
 
