@@ -83,6 +83,52 @@ Until HR confirms categories, jobs count by their grade (C3).
 
 The legal reading behind this has not been reviewed by a lawyer.
 
+## Review cycles
+
+A review cycle collects proposals from the managers, up HR Core's reporting line, within a budget (C6, OPEN-282).
+
+1. **Draft.** HR sets up:
+   - a unique name;
+   - the legal entities (none means all);
+   - the cycle's currency, with a rate HR types for every other currency (C9; nothing is fetched);
+   - the budget, in percent of base pay, counted at full time or as paid;
+   - the default effective date;
+   - whether a sign-off in the Approvals app is needed;
+   - the cycle managers.
+
+   HR also adds **guidelines**: a raise in percent for people who meet the conditions (legal entity, location, team, position in band). A person's suggestion is the sum of the guidelines they meet.
+2. **Launch** (HR with HR Core's pay right). Compensation reads everyone running in the legal entities, as HR Core shows them to that HR person, and keeps this as the cycle's snapshot:
+   - pay and hours;
+   - the current target bonus;
+   - the job and the band.
+
+   Each person goes onto the worksheet of their nearest manager who has an account. Some people take no part, and the worksheet shows why:
+   - no such manager;
+   - no pay HR could read;
+   - an hourly wage without weekly hours.
+
+   The managers get a notification.
+3. **Open.** Everyone in a person's manager chain reads the person's row, pay included. The manager holding the row, and those above them, propose (C6, C18):
+   - a new base pay, as a percent or an amount;
+   - a promotion to another job of the catalog;
+   - a new target bonus;
+   - a one-time payment;
+   - the effective date;
+   - a note.
+
+   A proposal never lowers base pay. Each manager sees the budget for the people below them and what the proposals spend of it. **Submitting** hands the manager's rows to the next manager up; from the top of the chain they go to HR.
+4. **Close** (HR or a cycle manager). Rows not yet submitted go to HR, and the managers no longer read the cycle's pay (C7).
+5. **Complete** (HR). Every proposal is locked. If the cycle needs a sign-off, the Approvals app is asked first (`approval@1`, kind `compensation-cycle`): approval completes the cycle, rejection opens it again for changes. Without the Approvals app, the cycle completes at once.
+6. **Write back** (HR with the pay right). Compensation calls HR Core's keyed actions as that HR person (C5), from the row's effective date, in this order:
+   1. `org-assignment@1 changeJob` for a promotion;
+   2. `compensation@1 adjust` for the new base pay, with the reason `promotion` or `raise`;
+   3. `pay-component@1 add` for a new target bonus, replacing the current one;
+   4. `pay-component@1 add` for a one-time payment, as a bonus paid once.
+
+   A row is not written if HR Core's base pay changed since the snapshot; the row says so. Writing back again writes nothing twice.
+
+Reward letters, off-cycle changes through Approvals, cycle viewers and a CSV of ratings follow in the next step.
+
 ## Setup
 
 Settings shows HR a setup checklist until HR marks it done:

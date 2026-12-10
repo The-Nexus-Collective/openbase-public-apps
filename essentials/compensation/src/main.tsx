@@ -1,6 +1,8 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { strings } from '../shared/strings'
 import { BandsPage } from './pages/bands'
+import { CyclePage } from './pages/cycle'
+import { CyclesPage } from './pages/cycles'
 import { EvaluationPage } from './pages/evaluation'
 import { PositionsPage } from './pages/positions'
 import { SettingsPage } from './pages/settings'
@@ -10,6 +12,8 @@ mountApp({
   pages: {
     '/': { title: 'Positions in band', titles: strings.byLanguage('positions'), icon: 'scale', component: PositionsPage },
     '/bands': { title: 'Salary bands', titles: strings.byLanguage('bands'), icon: 'sliders', component: BandsPage },
+    '/cycles': { title: 'Review cycles', titles: strings.byLanguage('cycles'), icon: 'calendar', component: CyclesPage },
+    '/cycles/:id': { title: 'Review cycle', titles: strings.byLanguage('cycle'), icon: 'calendar', component: CyclePage, nav: false },
     '/evaluation': { title: 'Job evaluation', titles: strings.byLanguage('evaluation'), icon: 'clipboard-check', component: EvaluationPage },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage },
   },

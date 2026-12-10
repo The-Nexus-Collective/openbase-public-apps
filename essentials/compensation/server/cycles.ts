@@ -1,0 +1,688 @@
+import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { f, type Money } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { BUDGET_BASES, budgetOf, difference, mayEdit, nextHolder, percentOf, rateIssues, suggestionOf, type BudgetBasis, type Ineligible, type Rates } from '../shared/cycles'
+import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
+import { strings, type Key } from '../shared/strings'
+import { companyDay, everyOf, formats, inEffect, nameOf, num, quietly, text, type Item } from './hr'
+import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
+
+const STANDINGS = ['below', 'within', 'above'] as const
+
+/** Whether the caller manages this cycle: HR (compensation) or a cycle manager HR named on it. */
+async function managesCycle(ctx: Ctx, c: Rec<'cycles'>): Promise<boolean> {
+  return (await isHr(ctx)) || (isPerson(ctx) && (c.managers ?? []).includes(ctx.user.id))
+}
+
+async function cycleOf(ctx: Ctx, id: string): Promise<Rec<'cycles'>> {
+  const c = await ctx.db.collection('cycles').get(id)
+  if (!c) throw notFound('Cycle')
+  return c
+}
+
+const money = (v: unknown): Money | null => {
+  const m = v as Money | null | undefined
+  return m && typeof m.amount === 'string' && typeof m.currency === 'string' ? { amount: m.amount, currency: m.currency } : null
+}
+
+function checkAmount(m: Money | null | undefined, currency: string, field: string): Money | null {
+  if (!m) return null
+  const issue = amountIssue(m.amount, field)
+  if (issue) throw invalid('An amount is not right', [issue])
+  if (m.currency !== currency) throw invalid('Proposals are in the person’s pay currency', [`${field}: in ${currency}`])
+  return { amount: fromCents(cents(m.amount)), currency }
+}
+
+/** Every language's text of a string, for a notification in each reader's language. */
+function everyLanguage(key: Key, vars: Record<string, string | number> = {}): { title: string; translations: Record<string, { title: string }> } {
+  const all = Object.fromEntries(strings.languages.map((l) => [l, strings.for(l)(key, vars)]))
+  const { [strings.source]: title, ...rest } = all
+  return { title: title ?? '', translations: Object.fromEntries(Object.entries(rest).map(([l, t]) => [l, { title: t }])) }
+}
+
+export const cycleList = defineAction(
+  app,
+  {
+    description: 'The review cycles the caller takes part in: every cycle for HR (compensation), the cycles they manage, and for supervisors the open cycles with people of theirs. With state, dates, currency and budget percent.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => {
+    const cycles = await listAll(ctx, 'cycles')
+    return {
+      hr: await isHr(ctx),
+      cycles: cycles
+        .filter((c) => c.state !== 'archived')
+        .map((c) => ({ id: c.id, name: c.name, state: c.state, currency: c.currency, budgetPercent: c.budgetPercent ?? 0, effectiveDate: c.effectiveDate ?? null, snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null }))
+        .sort((a, b) => (b.snapshotOn ?? '9999').localeCompare(a.snapshotOn ?? '9999') || a.name.localeCompare(b.name)),
+    }
+  },
+)
+
+export const saveCycle = defineAction(
+  app,
+  {
+    title: 'Save a review cycle',
+    description:
+      'Adds a compensation review cycle as a draft, or changes one: its name (unique), the legal entities it covers (empty: all), its currency and the rates HR types for other currencies (C9), the budget as a percent of base pay counted at full time or as paid, the default effective date, whether the result needs a sign-off in the Approvals app, and the cycle managers who may edit every proposal. Rates and the effective date may change until the cycle is completed; the rest only while it is a draft. HR (compensation).',
+    effect: 'write',
+    api: true,
+    input: {
+      cycle: f.ref('cycles', { label: 'Cycle', description: 'Empty adds one.' }),
+      name: f.string({ required: true, maxLength: 120, label: 'Name' }),
+      legalEntities: f.json<string[]>({ label: 'Legal entities', description: 'legal-entity@1 refs; empty: all.' }),
+      currency: f.string({ required: true, maxLength: 3, label: 'Currency' }),
+      rates: f.json<Record<string, string>>({ label: 'Rates', description: '{ "PLN": "0.23" }: one unit of that currency in the cycle’s currency.' }),
+      budgetPercent: f.number({ required: true, min: 0, max: 50, label: 'Budget in percent' }),
+      budgetBasis: f.enum(BUDGET_BASES, { required: true, label: 'Budget counted on' }),
+      effectiveDate: f.date({ required: true, label: 'Effective from' }),
+      signOff: f.boolean({ label: 'Sign-off in the Approvals app' }),
+      managers: f.people({ label: 'Cycle managers' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const name = trimmed(input.name)
+    const currency = input.currency.trim().toUpperCase()
+    const rates = (input.rates ?? {}) as Record<string, unknown>
+    const issues = [...(name ? [] : ['name: required']), ...(/^[A-Z]{3}$/.test(currency) ? [] : ['currency: its three-letter code']), ...rateIssues(rates, currency)]
+    if (!Array.isArray(input.legalEntities ?? []) || (input.legalEntities ?? []).some((x) => typeof x !== 'string')) issues.push('legalEntities: a list of legal-entity@1 refs')
+    if (issues.length) throw invalid('The cycle is not right', issues)
+    const [same] = await ctx.db.collection('cycles').list({ where: { name: name! }, limit: 1 })
+    if (same && same.id !== input.cycle) throw conflict(`A cycle named ${name} exists already`)
+    const late = { rates: rates as Rates, effectiveDate: input.effectiveDate }
+    const all = { ...late, name: name!, legalEntities: input.legalEntities ?? [], currency, budgetPercent: input.budgetPercent, budgetBasis: input.budgetBasis, signOff: input.signOff ?? false, managers: input.managers ?? [] }
+    if (!input.cycle) return ctx.db.collection('cycles').insert({ ...all, state: 'draft' })
+    const have = await cycleOf(ctx, input.cycle)
+    if (have.state === 'draft') return ctx.db.collection('cycles').update(have.id, all)
+    if (have.state === 'completed' || have.state === 'archived') throw conflict('A completed cycle stays as it was decided')
+    if (all.name !== have.name || all.currency !== have.currency || all.budgetPercent !== have.budgetPercent || all.budgetBasis !== have.budgetBasis) throw conflict('Once launched, only the rates and the effective date change')
+    return ctx.db.collection('cycles').update(have.id, late)
+  },
+)
+
+export const deleteCycle = defineAction(
+  app,
+  {
+    title: 'Delete or archive a review cycle',
+    description: 'Deletes a draft cycle with its guidelines; a cycle that was launched is archived instead, so its decisions stay. HR (compensation).',
+    effect: 'write',
+    api: true,
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await cycleOf(ctx, input.cycle)
+    if (c.state === 'draft') {
+      for (const g of await listAll(ctx, 'guidelines', { cycle: c.id })) await ctx.db.collection('guidelines').delete(g.id)
+      await ctx.db.collection('cycles').delete(c.id)
+      return { removed: c.id }
+    }
+    if (c.state === 'open' || c.state === 'inApproval') throw conflict('Close the cycle or wait for its sign-off before archiving it')
+    await ctx.db.collection('cycles').update(c.id, { state: 'archived' })
+    return { archived: c.id }
+  },
+)
+
+export const saveGuideline = defineAction(
+  app,
+  {
+    title: 'Save a guideline',
+    description:
+      'Adds or changes a guideline of a cycle: a raise in percent (−50 to 50) for everyone who meets its conditions, each optional: a legal entity, a location, a team, and where pay sits in the band (below, within, above). The suggestion for a person is the sum of the guidelines they meet. While the cycle is a draft or open. HR (compensation).',
+    effect: 'write',
+    api: true,
+    input: {
+      guideline: f.ref('guidelines', { label: 'Guideline', description: 'Empty adds one.' }),
+      cycle: f.ref('cycles', { required: true, label: 'Cycle' }),
+      legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }),
+      location: f.string({ maxLength: 300, label: 'Location' }),
+      team: f.string({ maxLength: 300, label: 'Team' }),
+      standing: f.enum(STANDINGS, { label: 'Where pay sits in the band' }),
+      percent: f.number({ required: true, min: -50, max: 50, label: 'Raise in percent' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await cycleOf(ctx, input.cycle)
+    if (c.state !== 'draft' && c.state !== 'open') throw conflict('Guidelines change only while the cycle is a draft or open')
+    const values = { cycle: c.id, legalEntity: input.legalEntity || null, location: input.location || null, team: input.team || null, standing: input.standing ?? null, percent: Math.round(input.percent * 100) / 100 }
+    const saved = input.guideline ? await ctx.db.collection('guidelines').update(input.guideline, values) : await ctx.db.collection('guidelines').insert(values)
+    if (c.state === 'open') await refreshSuggestions(ctx, c.id)
+    return saved
+  },
+)
+
+export const deleteGuideline = defineAction(
+  app,
+  {
+    title: 'Delete a guideline',
+    description: 'Removes a guideline while its cycle is a draft or open; the suggestions follow. HR (compensation).',
+    effect: 'write',
+    api: true,
+    input: { guideline: f.ref('guidelines', { required: true, label: 'Guideline' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const g = await ctx.db.collection('guidelines').get(input.guideline)
+    if (!g) throw notFound('Guideline')
+    const c = await cycleOf(ctx, g.cycle)
+    if (c.state !== 'draft' && c.state !== 'open') throw conflict('Guidelines change only while the cycle is a draft or open')
+    await ctx.db.collection('guidelines').delete(g.id)
+    if (c.state === 'open') await refreshSuggestions(ctx, c.id)
+    return { removed: g.id }
+  },
+)
+
+async function refreshSuggestions(ctx: Ctx, cycle: string): Promise<void> {
+  const guides = await listAll(ctx, 'guidelines', { cycle })
+  for (const r of await listAll(ctx, 'participants', { cycle })) {
+    const suggestion = suggestionOf({ legalEntity: r.legalEntity ?? null, location: r.location ?? null, team: r.team ?? null, standing: (r.standing as Standing | null) ?? null }, guides)
+    if (suggestion !== (r.suggestion ?? 0)) await ctx.db.collection('participants').update(r.id, { suggestion })
+  }
+}
+
+const runsOn = (e: Item, day: string) => (text(e.startDate) ?? '9999') <= day && (!text(e.exitDate) || (text(e.exitDate) as string) >= day)
+
+/**
+ * The accounts above an employment in HR Core's reporting line, nearest first: the manager's account, their
+ * manager's, and so on, through each manager's running employment; people without an account are passed over and a
+ * loop ends the line.
+ */
+function chainOf(e: Item, byEmployee: Map<string, Item>, account: Map<string, string | null>): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  let next = text(e.manager)
+  while (next && !seen.has(next) && seen.size < 12) {
+    seen.add(next)
+    const acc = account.get(next)
+    if (acc && !out.includes(acc)) out.push(acc)
+    next = text(byEmployee.get(next)?.manager)
+  }
+  return out
+}
+
+export const launchCycle = defineAction(
+  app,
+  {
+    title: 'Launch a review cycle',
+    description:
+      'Opens a draft cycle: takes a snapshot of everyone running in its legal entities today as HR Core shows them to the caller (base pay, working time, target bonus, job, band), works out each person’s manager chain, puts each one on their manager’s worksheet with the guidelines’ suggestion, and tells the managers. Who has no manager with an account, no pay the caller reads or an hourly wage without hours takes no part, with the reason. Supervisors see the pay of their people in the worksheet while the cycle is open (C7). HR (compensation) with HR Core’s pay right.',
+    effect: 'write',
+    api: true,
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await cycleOf(ctx, input.cycle)
+    if (c.state !== 'draft') throw conflict('Only a draft cycle is launched')
+    const [entities, employments, people, pay, time, components, bands, guides] = await Promise.all([
+      everyOf(ctx, 'legal-entity@1'),
+      everyOf(ctx, 'employment@1'),
+      everyOf(ctx, 'employee@1'),
+      everyOf(ctx, 'compensation@1'),
+      everyOf(ctx, 'working-time@1'),
+      everyOf(ctx, 'pay-component@1'),
+      listAll(ctx, 'bands'),
+      listAll(ctx, 'guidelines', { cycle: c.id }),
+    ])
+    const day = companyDay(entities.map((e) => ({ ref: e.ref, name: '', legalEntity: null, timeZone: text(e.timeZone), isDefault: e.isDefault === true, country: null, fullTimeHours: null, currency: null })))
+    const scope = new Set(c.legalEntities ?? [])
+    const running = employments.filter((e) => runsOn(e, day))
+    const byEmployee = new Map(running.map((e) => [text(e.employee) ?? '', e]))
+    const person = new Map(people.map((p) => [p.ref, p]))
+    const account = new Map(people.map((p) => [p.ref, text(p.account)]))
+    const group = (items: Item[]) => {
+      const by = new Map<string, Item[]>()
+      for (const i of items) {
+        const e = text(i.employment)
+        if (e) by.set(e, [...(by.get(e) ?? []), i])
+      }
+      return by
+    }
+    const payBy = group(pay)
+    const timeBy = group(time)
+    const parts = group(components)
+    const supervisors = new Set<string>()
+    let eligible = 0
+    for (const e of running.filter((x) => !scope.size || scope.has(text(x.legalEntity) ?? ''))) {
+      const chain = chainOf(e, byEmployee, account)
+      const base = inEffect(payBy.get(e.ref) ?? [], day)
+      const hours = inEffect(timeBy.get(e.ref) ?? [], day)
+      const amount = money(base?.amount)
+      const interval = text(base?.interval) as PayInterval | null
+      const paymentsPerYear = num(base?.paymentsPerYear)
+      const h = { weeklyHours: num(hours?.weeklyHours), fullTimeHours: num(hours?.fullTimeHours) }
+      const fullTime = amount && interval ? fullTimeYearly({ amount, interval, paymentsPerYear }, h) : null
+      const effective = amount && interval ? effectiveYearly({ amount, interval, paymentsPerYear }, h) : null
+      const reason: Ineligible | null = !chain.length ? 'noManager' : !amount || !interval ? 'noPay' : !fullTime || !effective ? 'noHours' : null
+      const job = text(e.job)
+      const band = job ? bandFor(bands, job, { legalEntity: text(e.legalEntity), location: text(e.location) }, day) : null
+      const place = band && fullTime && fullTime.currency === band.min.currency ? positionIn(fullTime, band) : null
+      const target = (parts.get(e.ref) ?? []).find((p) => text(p.kind) === 'target-bonus' && text(p.recurrence) !== 'once' && (text(p.validFrom) ?? '') <= day && (!text(p.validTo) || (text(p.validTo) as string) >= day))
+      const row = {
+        cycle: c.id,
+        employment: e.ref,
+        employee: text(e.employee) ?? '',
+        name: nameOf(person.get(text(e.employee) ?? '')),
+        jobTitle: text(e.jobTitle),
+        job,
+        legalEntity: text(e.legalEntity),
+        location: text(e.location),
+        team: text(e.team),
+        chain,
+        reviewers: reason ? [] : chain,
+        holder: reason ? null : chain[0]!,
+        state: reason ? 'ineligible' : 'proposing',
+        reason,
+        base: amount,
+        interval,
+        paymentsPerYear,
+        weeklyHours: h.weeklyHours,
+        fullTimeHours: h.fullTimeHours,
+        fullTime,
+        effective,
+        payFrom: text(base?.validFrom),
+        targetBonus: money(target?.amount),
+        targetBonusRef: target?.ref ?? null,
+        targetRecurrence: text(target?.recurrence),
+        bandMin: band?.min ?? null,
+        bandMax: band?.max ?? null,
+        position: place?.position ?? null,
+        standing: place?.standing ?? null,
+        suggestion: reason ? 0 : suggestionOf({ legalEntity: text(e.legalEntity), location: text(e.location), team: text(e.team), standing: place?.standing ?? null }, guides),
+        effectiveDate: c.effectiveDate,
+        cycleTeam: c.managers ?? [],
+      }
+      await ctx.db.collection('participants').insert(row as never)
+      if (!reason) {
+        eligible++
+        for (const s of chain) supervisors.add(s)
+      }
+    }
+    const opened = await ctx.db.collection('cycles').update(c.id, { state: 'open', snapshotOn: day, launchedBy: ctx.user.id, supervisors: [...supervisors].slice(0, 500) })
+    const holders = new Set((await listAll(ctx, 'participants', { cycle: c.id })).flatMap((r) => (r.holder ? [r.holder] : [])))
+    if (holders.size) {
+      const words = everyLanguage('notifyWorksheet', { name: c.name })
+      await quietly(() => ctx.notify({ to: [...holders].slice(0, 500), title: words.title, translations: words.translations, path: `/cycles/${c.id}`, key: `launch:${c.id}`, record: { collection: 'cycles', id: c.id } }), null)
+    }
+    return { id: opened.id, state: opened.state, eligible }
+  },
+)
+
+/**
+ * Whether someone may change a row: its manager chain from the holder up while the cycle is open and the row with a
+ * manager (C6); HR and the cycle managers any row that is not approved, until the cycle is completed.
+ */
+function mayPropose(c: Rec<'cycles'>, r: Rec<'participants'>, me: string, manages: boolean): boolean {
+  if (manages) return (c.state === 'open' || c.state === 'closed') && (r.state === 'proposing' || r.state === 'submitted')
+  return c.state === 'open' && r.state === 'proposing' && mayEdit(r.chain ?? [], r.holder ?? null, me)
+}
+
+function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: boolean) {
+  const base = money(r.base)
+  const newBase = money(r.newBase)
+  const proposed = newBase && base ? percentOf(base, newBase) : null
+  const newFullTime = newBase && r.interval ? fullTimeYearly({ amount: newBase, interval: r.interval as PayInterval, paymentsPerYear: r.paymentsPerYear ?? null }, { weeklyHours: r.weeklyHours ?? null, fullTimeHours: r.fullTimeHours ?? null }) : null
+  const editable = mayPropose(c, r, me, manages)
+  return {
+    id: r.id,
+    employment: r.employment,
+    name: r.name ?? '',
+    jobTitle: r.jobTitle ?? null,
+    job: r.job ?? null,
+    legalEntity: r.legalEntity ?? null,
+    state: r.state,
+    reason: r.reason ?? null,
+    holder: r.holder ?? null,
+    chain: r.chain ?? [],
+    base,
+    interval: r.interval ?? null,
+    fullTime: money(r.fullTime),
+    position: r.position ?? null,
+    standing: r.standing ?? null,
+    bandMin: money(r.bandMin),
+    bandMax: money(r.bandMax),
+    suggestion: r.suggestion ?? 0,
+    newBase,
+    raisePercent: proposed,
+    newFullTime,
+    newJob: r.newJob ?? null,
+    targetBonus: money(r.targetBonus),
+    newTargetBonus: money(r.newTargetBonus),
+    oneTime: money(r.oneTime),
+    effectiveDate: r.effectiveDate ?? c.effectiveDate ?? null,
+    note: r.note ?? null,
+    written: (r.written as Record<string, string> | null) ?? null,
+    problem: r.problem ?? null,
+    editable,
+  }
+}
+
+/** What a set of rows spends of their budget, in the cycle's currency. */
+function budgetView(rows: readonly Rec<'participants'>[], c: Rec<'cycles'>) {
+  const basis = (c.budgetBasis ?? 'fullTime') as BudgetBasis
+  const counted = rows
+    .filter((r) => r.state !== 'ineligible')
+    .flatMap((r) => {
+      const base = money(basis === 'fullTime' ? r.fullTime : r.effective)
+      if (!base) return []
+      const newBase = money(r.newBase)
+      const hours = { weeklyHours: r.weeklyHours ?? null, fullTimeHours: r.fullTimeHours ?? null }
+      const yearly = newBase && r.interval ? (basis === 'fullTime' ? fullTimeYearly : effectiveYearly)({ amount: newBase, interval: r.interval as PayInterval, paymentsPerYear: r.paymentsPerYear ?? null }, hours) : null
+      return [{ base, increase: yearly ? difference(base, yearly) : null }]
+    })
+  const b = budgetOf(counted, c.budgetPercent ?? 0, c.currency, (c.rates ?? {}) as Rates)
+  return { currency: c.currency, budget: fromCents(b.budget), spent: fromCents(b.spent), left: fromCents(b.left), unconverted: b.unconverted, people: counted.length }
+}
+
+export const worksheet = defineAction(
+  app,
+  {
+    description:
+      'A cycle as the caller sees it: the cycle, the rows they may read (HR and cycle managers all, a supervisor the people below them while the cycle is open), each with current pay, band position, suggestion, proposal and whether the caller may change it, and the budget of those rows and of the rows the caller holds. Read without reading HR Core again.',
+    effect: 'read',
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    const c = await cycleOf(ctx, input.cycle)
+    const manages = await managesCycle(ctx, c)
+    const rows = await listAll(ctx, 'participants', { cycle: c.id })
+    const visible = manages ? rows : rows.filter((r) => (r.reviewers ?? []).includes(ctx.user.id))
+    if (!manages && !visible.length) throw forbidden('This cycle has nobody of yours')
+    const mine = visible.filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
+    const guides = manages ? await listAll(ctx, 'guidelines', { cycle: c.id }) : []
+    return {
+      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded) },
+      manages,
+      soleProposer: manages && c.state === 'closed' ? await soleProposer(ctx, c.id, ctx.user.id) : false,
+      guidelines: guides.map((g) => ({ id: g.id, legalEntity: g.legalEntity ?? null, location: g.location ?? null, team: g.team ?? null, standing: g.standing ?? null, percent: g.percent })),
+      rows: visible.map((r) => rowView(r, c, ctx.user.id, manages)).sort((a, b) => a.name.localeCompare(b.name)),
+      budget: budgetView(visible, c),
+      mine: { count: mine.length, budget: budgetView(mine, c) },
+    }
+  },
+)
+
+export const propose = defineAction(
+  app,
+  {
+    title: 'Propose a change',
+    description:
+      'Sets the proposal for one person: the new base pay per the same interval as today (or null), a new job of HR Core’s catalog for a promotion (C18), a new target bonus, a one-time payment, the effective date and a note. While the cycle is open, anyone in the person’s manager chain from the one holding the row upwards; HR and the cycle managers until the cycle is completed. Amounts are in the person’s pay currency.',
+    effect: 'write',
+    api: true,
+    input: {
+      participant: f.ref('participants', { required: true, label: 'Person in the cycle' }),
+      newBase: f.money({ label: 'New base pay' }),
+      newJob: f.string({ maxLength: 300, label: 'New job', description: 'A job@1 ref; null: no promotion.' }),
+      newTargetBonus: f.money({ label: 'New target bonus' }),
+      oneTime: f.money({ label: 'One-time payment' }),
+      effectiveDate: f.date({ label: 'Effective from' }),
+      note: f.text({ maxLength: 2000, label: 'Note' }),
+    },
+  },
+  async (input, ctx) => {
+    const r = await ctx.db.collection('participants').get(input.participant)
+    if (!r) throw notFound('Person in the cycle')
+    const c = await cycleOf(ctx, r.cycle)
+    const manages = await managesCycle(ctx, c)
+    if (!['open', 'closed'].includes(c.state) || !['proposing', 'submitted'].includes(r.state)) throw conflict('Proposals change only until the cycle is completed')
+    if (!mayPropose(c, r, ctx.user.id, manages)) throw forbidden('Only the manager holding this person’s row, those above them, HR and the cycle managers change it')
+    const currency = money(r.base)?.currency ?? c.currency
+    const patch: Record<string, unknown> = {}
+    if (input.newBase !== undefined) {
+      const m = checkAmount(input.newBase as Money | null, currency, 'newBase')
+      const base = money(r.base)
+      if (m && base && cents(m.amount) < cents(base.amount)) throw invalid('A review does not lower base pay', ['newBase: at least the current base pay'])
+      patch.newBase = m
+    }
+    if (input.newJob !== undefined) {
+      if (input.newJob) {
+        const job = await quietly(() => formats(ctx).get(input.newJob!), null)
+        if (!job || (job.format && job.format !== 'job@1')) throw invalid('That is no job of HR Core’s catalog', ['newJob: a job@1 ref'])
+        if (input.newJob === r.job) throw invalid('That is the person’s job already', ['newJob: another job'])
+        patch.newJobName = text(job.name)
+      } else patch.newJobName = null
+      patch.newJob = input.newJob || null
+    }
+    if (input.newTargetBonus !== undefined) patch.newTargetBonus = checkAmount(input.newTargetBonus as Money | null, currency, 'newTargetBonus')
+    if (input.oneTime !== undefined) patch.oneTime = checkAmount(input.oneTime as Money | null, currency, 'oneTime')
+    if (input.effectiveDate !== undefined) patch.effectiveDate = input.effectiveDate ?? c.effectiveDate
+    if (input.note !== undefined) patch.note = trimmed(input.note)
+    const saved = await ctx.db.collection('participants').update(r.id, { ...patch, proposedBy: ctx.user.id })
+    return rowView(saved, c, ctx.user.id, manages)
+  },
+)
+
+export const submitWorksheet = defineAction(
+  app,
+  {
+    title: 'Submit my worksheet',
+    description:
+      'Hands the rows the caller holds in an open cycle to the next manager up, who reviews and may change them; from the top of the chain they go to HR. The caller then reads them but changes them no more. The next managers are told.',
+    effect: 'write',
+    api: true,
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    const c = await cycleOf(ctx, input.cycle)
+    if (c.state !== 'open') throw conflict('Worksheets are submitted while the cycle is open')
+    const mine = (await listAll(ctx, 'participants', { cycle: c.id })).filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
+    if (!mine.length) throw conflict('You hold no rows in this cycle')
+    const next = new Set<string>()
+    for (const r of mine) {
+      const up = nextHolder(r.chain ?? [], ctx.user.id)
+      await ctx.db.collection('participants').update(r.id, up ? { holder: up } : { holder: null, state: 'submitted' })
+      if (up) next.add(up)
+    }
+    if (next.size) {
+      const words = everyLanguage('notifyReview', { name: c.name })
+      await quietly(() => ctx.notify({ to: [...next], title: words.title, translations: words.translations, path: `/cycles/${c.id}`, key: `review:${c.id}:${ctx.user.id}:${Date.now()}`, record: { collection: 'cycles', id: c.id } }), null)
+    }
+    return { submitted: mine.length, to: next.size ? [...next] : null }
+  },
+)
+
+export const closeCycle = defineAction(
+  app,
+  {
+    title: 'Close a review cycle',
+    description:
+      'Closes an open cycle to supervisors: rows not submitted yet go to HR as they are, and supervisors no longer read the cycle’s pay (C7). HR and the cycle managers check the result before completing it. HR (compensation) or a cycle manager.',
+    effect: 'write',
+    api: true,
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    const c = await cycleOf(ctx, input.cycle)
+    if (!(await managesCycle(ctx, c))) throw forbidden('Only HR and the cycle managers close a cycle')
+    if (c.state !== 'open') throw conflict('Only an open cycle is closed')
+    for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
+      await ctx.db.collection('participants').update(r.id, { reviewers: [], ...(r.state === 'proposing' ? { holder: null, state: 'submitted' } : {}) })
+    }
+    return ctx.db.collection('cycles').update(c.id, { state: 'closed' })
+  },
+)
+
+type Approvals = {
+  call(format: 'approval@1', action: 'request', input: Record<string, unknown>, options: { idempotencyKey: string }): Promise<{ status: 'ok'; result: { id: string; state: string } } | { status: 'none' }>
+  get(ref: string): Promise<Record<string, unknown> | null>
+}
+
+async function approveRows(ctx: Ctx, cycle: string): Promise<void> {
+  for (const r of await listAll(ctx, 'participants', { cycle })) if (r.state === 'submitted') await ctx.db.collection('participants').update(r.id, { state: 'approved' })
+}
+
+export const completeCycle = defineAction(
+  app,
+  {
+    title: 'Complete a review cycle',
+    description:
+      'Locks every proposal of a closed cycle. Where the cycle needs a sign-off, it waits for the Approvals app (approval@1, kind compensation-cycle), which Compensation asks as itself, and completes once approved; rejected, it is closed again for changes. Without the Approvals app it completes at once. HR (compensation).',
+    effect: 'write',
+    api: true,
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await cycleOf(ctx, input.cycle)
+    if (c.state !== 'closed') throw conflict('Only a closed cycle is completed')
+    // The request goes out from askSignOff, as the app: Approvals learns which app asks only from a call as itself.
+    if (c.signOff) return ctx.db.collection('cycles').update(c.id, { state: 'inApproval', approval: null, completedBy: ctx.user.id, secondNeeded: false })
+    if (await soleProposer(ctx, c.id, ctx.user.id)) throw forbidden('A second person in HR completes this cycle: every proposal in it is yours')
+    return complete(ctx, c.id)
+  },
+)
+
+/** Four eyes: whether `person` made every proposal of a cycle, so completing it alone would approve only their own. */
+async function soleProposer(ctx: Ctx, cycle: string, person: string): Promise<boolean> {
+  const proposers = new Set((await listAll(ctx, 'participants', { cycle })).filter((r) => r.newBase || r.newJob || r.newTargetBonus || r.oneTime).map((r) => r.proposedBy ?? null))
+  return proposers.size === 1 && proposers.has(person)
+}
+
+async function complete(ctx: Ctx, cycle: string) {
+  await approveRows(ctx, cycle)
+  return ctx.db.collection('cycles').update(cycle, { state: 'completed', completedAt: new Date().toISOString() })
+}
+
+export const askSignOff = defineTrigger(
+  app,
+  { on: { collection: 'cycles', event: 'updated' }, as: 'app', description: 'Asks the Approvals app to sign off a cycle that waits for it; without the Approvals app the cycle completes at once' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const c = await ctx.db.collection('cycles').get(event.recordId)
+    if (!c || c.state !== 'inApproval' || c.approval) return
+    const rows = await listAll(ctx, 'participants', { cycle: c.id })
+    const b = budgetView(rows, c)
+    const title = everyLanguage('approvalTitle', { name: c.name })
+    const line = (key: Key, value: string) => ({ label: strings.for(strings.source)(key), labels: strings.byLanguage(key), value })
+    const by = c.completedBy ?? c.launchedBy ?? null
+    if (!by) return complete(ctx, c.id).then(() => undefined)
+    let asked: Awaited<ReturnType<Approvals['call']>>
+    try {
+      asked = await (ctx.formats as unknown as Approvals).call(
+        'approval@1',
+        'request',
+        {
+          subject: by,
+          requestedBy: by,
+          kind: 'compensation-cycle',
+          target: `cycle:${c.id}`,
+          title: title.title.slice(0, 200),
+          titles: Object.fromEntries(Object.entries(title.translations).map(([l, t]) => [l, t.title.slice(0, 200)])),
+          summary: [line('people', String(b.people)), line('budget', `${b.budget} ${b.currency}`), line('spent', `${b.spent} ${b.currency}`)],
+        },
+        { idempotencyKey: `cycle:${c.id}:${c.version}` },
+      )
+    } catch {
+      // The same request still running, or Approvals refusing it: the cycle keeps waiting, never completes unsigned.
+      return
+    }
+    if (asked.status === 'ok') await ctx.db.collection('cycles').update(c.id, { approval: asked.result.id })
+    // Without the Approvals app the sign-off is a second person: whoever made every proposal does not complete it alone.
+    else if (await soleProposer(ctx, c.id, by)) await ctx.db.collection('cycles').update(c.id, { state: 'closed', completedBy: null, secondNeeded: true })
+    else await complete(ctx, c.id)
+  },
+)
+
+async function cycleOfApproval(ctx: Ctx, ref: string): Promise<Rec<'cycles'> | null> {
+  const [c] = await ctx.db.collection('cycles').list({ where: { approval: ref }, limit: 1 })
+  return c && c.state === 'inApproval' ? c : null
+}
+
+export const cycleApproved = defineTrigger(
+  app,
+  { on: { contract: 'approval@1', event: 'approved' }, as: 'app', description: 'Completes a cycle once its sign-off is approved in the Approvals app' },
+  async (event, ctx) => {
+    if (event.kind !== 'contract') return
+    const c = await cycleOfApproval(ctx, event.ref)
+    if (c) await complete(ctx, c.id)
+  },
+)
+
+export const cycleRejected = defineTrigger(
+  app,
+  { on: { contract: 'approval@1', event: 'rejected' }, as: 'app', description: 'Closes a cycle again for changes when its sign-off is rejected in the Approvals app' },
+  async (event, ctx) => {
+    if (event.kind !== 'contract') return
+    const c = await cycleOfApproval(ctx, event.ref)
+    if (c) await ctx.db.collection('cycles').update(c.id, { state: 'closed', approval: null })
+  },
+)
+
+type Called = { status: 'ok'; result: { id: string; repeated: boolean } } | { status: 'none' }
+type Writer = { call(format: string, action: string, input: Record<string, unknown>, options: { idempotencyKey: string }): Promise<Called> }
+
+/** The base pay entry in effect today is still the one the snapshot read; otherwise HR changed it since and HR decides first. */
+async function payMoved(ctx: Ctx, r: Rec<'participants'>): Promise<boolean> {
+  const entries = await everyOf(ctx, 'compensation@1', { employment: r.employment })
+  return entries.some((e) => (text(e.validFrom) ?? '') > (r.payFrom ?? ''))
+}
+
+export const writeBack = defineAction(
+  app,
+  {
+    title: 'Write the cycle back to HR Core',
+    description:
+      'Writes every approved change of a completed cycle into HR Core as the caller, through its keyed contract actions (C5): a promotion as org-assignment@1 changeJob, the new base pay as compensation@1 adjust (reason promotion or raise), a new target bonus as pay-component@1 add replacing the current one, a one-time payment as a bonus paid once; each from the row’s effective date. A row whose base pay HR changed in HR Core since the snapshot is not written and says so. Sent again it writes nothing twice. HR (compensation) with HR Core’s pay right.',
+    effect: 'write',
+    api: true,
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await cycleOf(ctx, input.cycle)
+    if (c.state !== 'completed') throw conflict('Only a completed cycle is written back')
+    const writer = ctx.formats as unknown as Writer
+    let written = 0
+    let problems = 0
+    for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
+      if (r.state !== 'approved') continue
+      const done = { ...((r.written as Record<string, string> | null) ?? {}) }
+      const changes = [r.newJob && !done.job, r.newBase && !done.base, r.newTargetBonus && !done.target, r.oneTime && !done.oneTime].some(Boolean)
+      if (!changes) continue
+      const from = r.effectiveDate ?? c.effectiveDate
+      const key = (part: string) => `cycle:${c.id}:${r.id}:${part}`
+      try {
+        if (!done.base && r.newBase && (await payMoved(ctx, r))) throw new Error('payChanged')
+        const call = async (format: string, action: string, part: string, body: Record<string, unknown>) => {
+          const res = await writer.call(format, action, { ...body, key: key(part) }, { idempotencyKey: key(part) })
+          if (res.status !== 'ok') throw new Error('noHrCore')
+          done[part] = res.result.id
+        }
+        if (r.newJob && !done.job) await call('org-assignment@1', 'changeJob', 'job', { employment: r.employment, validFrom: from, job: r.newJob })
+        if (r.newBase && !done.base) {
+          await call('compensation@1', 'adjust', 'base', {
+            employment: r.employment,
+            validFrom: from,
+            amount: r.newBase,
+            interval: r.interval,
+            ...(r.interval === 'month' && r.paymentsPerYear ? { paymentsPerYear: r.paymentsPerYear } : {}),
+            reason: r.newJob ? 'promotion' : 'raise',
+            note: c.name.slice(0, 1000),
+          })
+        }
+        if (r.newTargetBonus && !done.target) {
+          await call('pay-component@1', 'add', 'target', {
+            employment: r.employment,
+            kind: 'target-bonus',
+            amount: r.newTargetBonus,
+            recurrence: r.targetRecurrence && r.targetRecurrence !== 'once' ? r.targetRecurrence : 'yearly',
+            validFrom: from,
+            ...(r.targetBonusRef ? { replaces: r.targetBonusRef } : {}),
+          })
+        }
+        if (r.oneTime && !done.oneTime) await call('pay-component@1', 'add', 'oneTime', { employment: r.employment, kind: 'bonus', amount: r.oneTime, recurrence: 'once', validFrom: from, name: c.name.slice(0, 100) })
+        await ctx.db.collection('participants').update(r.id, { written: done, problem: null })
+        written++
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'failed'
+        await ctx.db.collection('participants').update(r.id, { written: done, problem: message === 'payChanged' || message === 'noHrCore' ? message : 'refused' })
+        problems++
+      }
+    }
+    if (!problems) await ctx.db.collection('cycles').update(c.id, { writtenAt: new Date().toISOString() })
+    return { written, problems }
+  },
+)

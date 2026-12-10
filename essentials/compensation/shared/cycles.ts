@@ -1,0 +1,98 @@
+/**
+ * Review cycles without the platform, so the arithmetic is tested on its own: converting into the cycle's currency
+ * with the rates HR typed (C9), the budget and what proposals spend of it, guideline suggestions, and who holds a
+ * worksheet row on its way up the manager chain (C6).
+ */
+import { cents, fromCents, type Money, type Standing } from './pay'
+
+export const CYCLE_STATES = ['draft', 'open', 'closed', 'inApproval', 'completed', 'archived'] as const
+export type CycleState = (typeof CYCLE_STATES)[number]
+
+/** Full time compares everyone as a year at full time (C17); effective counts what people are actually paid. */
+export const BUDGET_BASES = ['fullTime', 'effective'] as const
+export type BudgetBasis = (typeof BUDGET_BASES)[number]
+
+export const ROW_STATES = ['proposing', 'submitted', 'approved', 'ineligible'] as const
+export type RowState = (typeof ROW_STATES)[number]
+
+/** Why someone takes no part in a cycle. */
+export const INELIGIBLE = ['noManager', 'noPay', 'noHours'] as const
+export type Ineligible = (typeof INELIGIBLE)[number]
+
+/** Rates as HR typed them: how much of the cycle's currency one unit of another currency is, e.g. { PLN: "0.23" } in a EUR cycle. */
+export type Rates = Record<string, string>
+
+const RATE = /^\d{1,6}(\.\d{1,6})?$/
+
+export function rateIssues(rates: Record<string, unknown>, main: string): string[] {
+  const issues: string[] = []
+  for (const [currency, rate] of Object.entries(rates)) {
+    if (!/^[A-Z]{3}$/.test(currency)) issues.push(`rates.${currency}: a three-letter currency code`)
+    else if (currency === main) issues.push(`rates.${currency}: the cycle's own currency needs no rate`)
+    else if (typeof rate !== 'string' || !RATE.test(rate) || Number(rate) <= 0) issues.push(`rates.${currency}: a positive rate, e.g. "0.23"`)
+  }
+  return issues
+}
+
+/** An amount in cents of the cycle's currency, or null when HR typed no rate for its currency. */
+export function toMain(m: Money, main: string, rates: Rates): number | null {
+  if (m.currency === main) return cents(m.amount)
+  const rate = rates[m.currency]
+  return rate ? Math.round(cents(m.amount) * Number(rate)) : null
+}
+
+export type BudgetRow = { base: Money; increase: Money | null }
+
+/**
+ * The budget of some rows, in cents of the cycle's currency: `percent` of their base, and what their proposals spend.
+ * Rows in a currency without a rate are left out and counted, so the page can say how many.
+ */
+export function budgetOf(rows: readonly BudgetRow[], percent: number, main: string, rates: Rates): { budget: number; spent: number; left: number; unconverted: number } {
+  let base = 0
+  let spent = 0
+  let unconverted = 0
+  for (const r of rows) {
+    const b = toMain(r.base, main, rates)
+    if (b === null) {
+      unconverted++
+      continue
+    }
+    base += b
+    if (r.increase) spent += toMain(r.increase, main, rates) ?? 0
+  }
+  const budget = Math.round((base * percent) / 100)
+  return { budget, spent, left: budget - spent, unconverted }
+}
+
+export type Guideline = { legalEntity?: string | null; location?: string | null; team?: string | null; standing?: Standing | null; percent: number }
+export type GuidedRow = { legalEntity: string | null; location: string | null; team: string | null; standing: Standing | null }
+
+/** The suggested raise in percent: every guideline whose conditions the row meets adds its percent (an empty condition meets everyone). */
+export function suggestionOf(row: GuidedRow, guidelines: readonly Guideline[]): number {
+  const meets = (g: Guideline) =>
+    (!g.legalEntity || g.legalEntity === row.legalEntity) && (!g.location || g.location === row.location) && (!g.team || g.team === row.team) && (!g.standing || g.standing === row.standing)
+  return Math.round(guidelines.filter(meets).reduce((s, g) => s + g.percent, 0) * 100) / 100
+}
+
+/** A raise in percent of the current base, with one decimal. */
+export const percentOf = (from: Money, to: Money): number => Math.round(((cents(to.amount) - cents(from.amount)) / cents(from.amount)) * 1000) / 10
+
+/** The difference of two amounts of one currency. */
+export const difference = (from: Money, to: Money): Money => ({ amount: fromCents(cents(to.amount) - cents(from.amount)), currency: to.currency })
+
+/**
+ * Who may change a row while it is proposed: everyone in its manager chain from the one holding it upwards (the
+ * holder and those above them review and edit what is below them, C6). `chain` lists accounts nearest first.
+ */
+export function mayEdit(chain: readonly string[], holder: string | null, person: string): boolean {
+  if (!holder) return false
+  const at = chain.indexOf(holder)
+  const me = chain.indexOf(person)
+  return at >= 0 && me >= at
+}
+
+/** Where a row goes when `person` submits it: to the next one up the chain, or to HR (null) from the top. */
+export function nextHolder(chain: readonly string[], person: string): string | null {
+  const me = chain.indexOf(person)
+  return me >= 0 && me + 1 < chain.length ? chain[me + 1]! : null
+}

@@ -102,6 +102,15 @@ export function fullTimeYearly(pay: BasePay, hours: Hours = {}): Money | null {
   return { amount: fromCents(Math.round(yearly)), currency: pay.amount.currency }
 }
 
+/** A base pay as a year as it is paid: a yearly salary as it is, a monthly one times its salaries, an hourly wage times the weekly hours times 52. Null for an hourly wage without weekly hours. */
+export function effectiveYearly(pay: BasePay, hours: Hours = {}): Money | null {
+  const amount = cents(pay.amount.amount)
+  if (pay.interval === 'year') return { amount: fromCents(amount), currency: pay.amount.currency }
+  if (pay.interval === 'month') return { amount: fromCents(amount * (pay.paymentsPerYear ?? 12)), currency: pay.amount.currency }
+  const weekly = hours.weeklyHours && hours.weeklyHours > 0 ? hours.weeklyHours : null
+  return weekly ? { amount: fromCents(Math.round(amount * weekly * WEEKS_A_YEAR)), currency: pay.amount.currency } : null
+}
+
 export type Band = { min: Money; mid?: Money | null; max: Money }
 
 /** The midpoint of a band: the one HR gave, else halfway between minimum and maximum. */

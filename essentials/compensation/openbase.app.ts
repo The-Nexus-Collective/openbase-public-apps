@@ -1,6 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { strings } from './shared/strings'
 import { CATEGORY_BASES } from './shared/categories'
+import { BUDGET_BASES, CYCLE_STATES, INELIGIBLE, ROW_STATES } from './shared/cycles'
 
 /** Compensation admins: HR with the pay right in HR Core sees pay through it (C7); workspace admins by default. */
 const HR = ['role:hr', 'app'] as const
@@ -96,11 +97,118 @@ const setup = defineCollection({
   fields: { doneAt: f.datetime({ label: 'Done at', description: 'When HR marked the setup done; empty while the checklist shows.' }) },
 })
 
+/**
+ * A compensation review cycle (C6): a draft HR prepares, open while supervisors propose, closed for HR's check,
+ * waiting for a sign-off in the Approvals app where it needs one, completed once locked, archived when done with.
+ * Its currency and the rates HR typed convert the budget (C9).
+ */
+const cycles = defineCollection({
+  label: 'Review cycles',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:managers', 'field:supervisors'], write: [...HR, 'field:managers'] },
+  unique: [['name']],
+  fields: {
+    name: f.string({ required: true, maxLength: 120, search: true, label: 'Name' }),
+    state: f.enum(CYCLE_STATES, { required: true, label: 'State' }),
+    legalEntities: f.json<string[]>({ label: 'Legal entities', description: 'legal-entity@1 refs; empty: every legal entity.' }),
+    currency: f.string({ required: true, maxLength: 3, label: 'Currency' }),
+    rates: f.json<Record<string, string>>({ label: 'Rates', description: '{ "PLN": "0.23" }: one unit of that currency in the cycle’s currency, as HR typed it.' }),
+    budgetPercent: f.number({ min: 0, max: 50, label: 'Budget in percent' }),
+    budgetBasis: f.enum(BUDGET_BASES, { label: 'Budget counted on', description: 'fullTime: base pay as a year at full time; effective: as a year as paid.' }),
+    effectiveDate: f.date({ label: 'Effective from' }),
+    signOff: f.boolean({ label: 'Sign-off in the Approvals app' }),
+    managers: f.people({ label: 'Cycle managers', description: 'Edit every proposal and close the cycle, besides HR.' }),
+    supervisors: f.people({ label: 'Supervisors', description: 'Everyone in a participant’s manager chain at launch; they read the cycle.' }),
+    snapshotOn: f.date({ label: 'Snapshot of', description: 'The day pay was read from HR Core at launch.' }),
+    launchedBy: f.person({ label: 'Launched by' }),
+    completedBy: f.person({ label: 'Completed by', description: 'Who asked for the sign-off.' }),
+    approval: f.string({ maxLength: 300, label: 'Sign-off', description: 'The approval@1 ref of the sign-off request.' }),
+    secondNeeded: f.boolean({ label: 'Needs a second person', description: 'Set when a cycle without the Approvals app was to be completed by the only person who proposed in it.' }),
+    completedAt: f.datetime({ label: 'Completed at' }),
+    writtenAt: f.datetime({ label: 'Written to HR Core at' }),
+  },
+  guarantees: { revision: true },
+})
+
+/** A guideline of a cycle: a raise in percent for everyone meeting its conditions; a person's suggestion adds up the ones they meet. */
+const guidelines = defineCollection({
+  label: 'Guidelines',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:managers'], write: [...HR] },
+  fields: {
+    cycle: f.ref('cycles', { required: true, label: 'Cycle' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }),
+    location: f.string({ maxLength: 300, label: 'Location' }),
+    team: f.string({ maxLength: 300, label: 'Team' }),
+    standing: f.enum(['below', 'within', 'above'] as const, { label: 'Where pay sits in the band' }),
+    percent: f.number({ required: true, min: -50, max: 50, label: 'Raise in percent' }),
+    managers: f.people({ label: 'Cycle managers', description: 'A copy of the cycle’s, so they read its guidelines.' }),
+  },
+})
+
+/**
+ * One person in a cycle, a row of a worksheet: what HR Core held for them on the snapshot day, read as HR at launch
+ * (pay, working time, target bonus, job, band), their manager chain, who holds the row now and the proposal. The chain
+ * reads the row while the cycle is open; closing the cycle takes that away (C7).
+ */
+const participants = defineCollection({
+  label: 'People in cycles',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:reviewers', 'field:cycleTeam'], write: [...HR, 'field:reviewers', 'field:cycleTeam'] },
+  fields: {
+    cycle: f.ref('cycles', { required: true, label: 'Cycle' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref.' }),
+    employee: f.string({ maxLength: 300, label: 'Person', description: 'The employee@1 ref.' }),
+    name: f.string({ maxLength: 300, search: true, label: 'Name' }),
+    jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
+    job: f.string({ maxLength: 300, label: 'Job', description: 'The job@1 ref on the snapshot day.' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }),
+    location: f.string({ maxLength: 300, label: 'Location' }),
+    team: f.string({ maxLength: 300, label: 'Team' }),
+    chain: f.json<string[]>({ label: 'Manager chain', description: 'Accounts above the person, nearest first, at launch.' }),
+    reviewers: f.people({ label: 'Reviewers', description: 'The manager chain while the cycle is open; empty once it is closed.' }),
+    cycleTeam: f.people({ label: 'Cycle managers' }),
+    holder: f.person({ label: 'Held by', description: 'The manager whose worksheet the row is on; empty once it went to HR.' }),
+    state: f.enum(ROW_STATES, { required: true, label: 'State' }),
+    reason: f.enum(INELIGIBLE, { label: 'Not taking part because' }),
+    base: f.money({ label: 'Base pay', description: 'Per interval, as HR Core held it on the snapshot day.' }),
+    interval: f.enum(['month', 'year', 'hour'] as const, { label: 'Per' }),
+    paymentsPerYear: f.number({ label: 'Salaries a year' }),
+    weeklyHours: f.number({ label: 'Weekly hours' }),
+    fullTimeHours: f.number({ label: 'Full-time week' }),
+    fullTime: f.money({ label: 'A year at full time' }),
+    effective: f.money({ label: 'A year as paid' }),
+    payFrom: f.date({ label: 'Base pay from', description: 'The day the base pay read at launch started; a later entry in HR Core is a change since.' }),
+    targetBonus: f.money({ label: 'Target bonus' }),
+    targetBonusRef: f.string({ maxLength: 300, label: 'Target bonus record', description: 'The pay-component@1 ref a new target bonus replaces.' }),
+    targetRecurrence: f.string({ maxLength: 20, label: 'Target bonus paid' }),
+    bandMin: f.money({ label: 'Band minimum' }),
+    bandMax: f.money({ label: 'Band maximum' }),
+    position: f.number({ label: 'Position in band' }),
+    standing: f.enum(['below', 'within', 'above'] as const, { label: 'Where pay sits in the band' }),
+    suggestion: f.number({ label: 'Suggested raise in percent' }),
+    newBase: f.money({ label: 'New base pay' }),
+    proposedBy: f.person({ label: 'Last proposed by', description: 'Who last changed the proposal; for the four-eyes check when a cycle completes without a sign-off.' }),
+    newJob: f.string({ maxLength: 300, label: 'New job', description: 'The job@1 ref of a promotion.' }),
+    newJobName: f.string({ maxLength: 200, label: 'New job (name)' }),
+    newTargetBonus: f.money({ label: 'New target bonus' }),
+    oneTime: f.money({ label: 'One-time payment' }),
+    effectiveDate: f.date({ label: 'Effective from' }),
+    note: f.text({ maxLength: 2000, label: 'Note' }),
+    written: f.json<Record<string, string>>({ label: 'Written to HR Core', description: '{ job, base, target, oneTime }: the HR Core records written back.' }),
+    problem: f.string({ maxLength: 40, label: 'Not written because', description: 'payChanged, noHrCore or refused.' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
     'Salary bands per job of HR Core’s job catalog, where each person’s pay sits in the band and the compa-ratio, compared at full time, and the gender-neutral evaluation of jobs into pay categories of equal value that the EU pay transparency rules ask for. Reads pay from HR Core as the HR person using it.',
-  subtitle: 'Salary bands, positions in band and job evaluation',
+  subtitle: 'Salary bands, job evaluation and review cycles',
   icon: 'scale',
   color: 'teal',
   category: 'hr',
@@ -111,9 +219,9 @@ export default defineApp({
       default: 'admin',
     },
   },
-  collections: { bands, evaluations, categories, settings, setup },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants },
   contracts: {
-    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'working-time@1', 'legal-entity@1', 'location@1'],
+    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'approval@1'],
   },
   surfaces: { 'record:employee@1': { title: 'Salary band', titles: strings.byLanguage('surfaceTitle') } },
 })

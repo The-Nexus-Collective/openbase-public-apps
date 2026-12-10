@@ -51,3 +51,21 @@ describe('pay arithmetic', () => {
     expect(groups.map((g) => [g.from, g.to, g.jobs.length])).toEqual([[60.1, 70, 1], [50.1, 60, 2], [20.1, 30, 1]])
   })
 })
+
+describe('amounts in the reader’s language', () => {
+  it('writes and reads amounts in German, Polish, Norwegian and English, and names the currency by its short symbol', async () => {
+    const { amountText, currencySymbol, readNumber } = await import('../shared/amounts')
+    expect(amountText('3900', 'de')).toBe('3.900,00')
+    expect(amountText('3900.5', 'en')).toBe('3,900.50')
+    expect(readNumber('3.900,50', 'de')).toBe('3900.50')
+    expect(readNumber('3 900,50', 'pl')).toBe('3900.50')
+    expect(readNumber('3 900,50', 'nb')).toBe('3900.50')
+    expect(readNumber('3,900.50', 'en')).toBe('3900.50')
+    expect(readNumber('2,5', 'de')).toBe('2.5')
+    expect(readNumber('abc', 'de')).toBeNull()
+    expect(readNumber('', 'de')).toBeNull()
+    expect(currencySymbol('EUR', 'de')).toBe('€')
+    expect(currencySymbol('PLN', 'pl')).toBe('zł')
+    expect(currencySymbol('CHF', 'de')).toBeNull()
+  })
+})

@@ -1,0 +1,206 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { fakeHolder } from '@openbase/app-sdk/testing'
+import { budgetOf, mayEdit, nextHolder, percentOf, rateIssues, suggestionOf, toMain } from '../shared/cycles'
+import { effectiveYearly } from '../shared/pay'
+import { as, clean, eur, hr, people } from './helpers'
+
+type Row = { id: string; name: string; state: string; reason: string | null; holder: string | null; editable: boolean; suggestion: number; fullTime: { amount: string } | null; raisePercent: number | null; written: Record<string, string> | null; problem: string | null; newBase: { amount: string } | null }
+type Sheet = { cycle: { id: string; state: string; writtenAt: string | null }; manages: boolean; rows: Row[]; budget: { budget: string; spent: string; left: string; people: number; unconverted: number }; mine: { count: number } }
+
+const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
+const sheet = (id: string, client = hr) => client.action<Sheet>('worksheet', { cycle: id })
+const rowOf = (s: Sheet, name: string) => s.rows.find((r) => r.name === name)!
+
+/**
+ * HR Core as fake holders for a cycle: Mara (the manager persona) reports to Cora (the colleague persona); Erik (the
+ * employee persona) and Ada report to Mara; Ben has no manager; Pia is paid in PLN; Tom earns an hourly wage without
+ * hours. Erik has a target bonus. The write actions answer as HR Core would.
+ */
+async function company() {
+  const job = await fakeHolder('job@1', { records: [{ name: 'Software Engineer' }, { name: 'Senior Software Engineer' }] })
+  await fakeHolder('job-family@1', { records: [] })
+  await fakeHolder('job-level@1', { records: [] })
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', currency: 'EUR', isDefault: true, timeZone: 'Europe/Berlin' }, { name: 'Acme Sp. z o.o.', currency: 'PLN' }] })
+  await fakeHolder('location@1', { records: [] })
+  const ids = { cora: crypto.randomUUID(), mara: crypto.randomUUID(), erik: crypto.randomUUID(), ada: crypto.randomUUID(), ben: crypto.randomUUID(), pia: crypto.randomUUID(), tom: crypto.randomUUID() }
+  const employees = await fakeHolder('employee@1', {
+    records: [
+      { id: ids.cora, firstName: 'Cora', lastName: 'Chief', account: people.colleague.id },
+      { id: ids.mara, firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
+      { id: ids.erik, firstName: 'Erik', lastName: 'Example', account: people.employee.id },
+      { id: ids.ada, firstName: 'Ada', lastName: 'Analyst' },
+      { id: ids.ben, firstName: 'Ben', lastName: 'Boss' },
+      { id: ids.pia, firstName: 'Pia', lastName: 'Polska' },
+      { id: ids.tom, firstName: 'Tom', lastName: 'Hourly' },
+    ],
+  })
+  const ref = (k: keyof typeof ids) => employees.refs[Object.keys(ids).indexOf(k)]!
+  const e = (k: keyof typeof ids, manager: keyof typeof ids | null, entity = 0) => ({ id: crypto.randomUUID(), employee: ref(k), legalEntity: entities.refs[entity], startDate: '2024-01-01', exitDate: null, manager: manager ? ref(manager) : null, job: job.refs[0], jobTitle: 'Software Engineer' })
+  const employments = await fakeHolder('employment@1', { records: [e('cora', null), e('mara', 'cora'), e('erik', 'mara'), e('ada', 'mara'), e('ben', null), e('pia', 'mara', 1), e('tom', 'mara')] })
+  const emp = (i: number) => employments.refs[i]!
+  const pay = (i: number, amount: string, currency = 'EUR', interval = 'month') => ({ employment: emp(i), validFrom: '2025-01-01', validTo: null, amount: { amount, currency }, interval, paymentsPerYear: interval === 'month' ? 12 : null })
+  // A write action answers a record of its own contract: set the records first, then again with answers naming one of them.
+  const answering = async (contract: string, records: Record<string, unknown>[], action: string) => {
+    const fixed = records.map((r) => ({ id: crypto.randomUUID(), ...r }))
+    const first = await fakeHolder(contract, { records: fixed })
+    await fakeHolder(contract, { records: fixed, answers: { [action]: { result: { id: first.refs[0]!, repeated: false } } } })
+  }
+  await answering('compensation@1', [pay(0, '9000'), pay(1, '7000'), pay(2, '5000'), pay(3, '4000'), pay(4, '8000'), pay(5, '20000', 'PLN'), pay(6, '20', 'EUR', 'hour')], 'adjust')
+  await fakeHolder('working-time@1', { records: [0, 1, 2, 3, 4, 5].map((i) => ({ employment: emp(i), validFrom: '2024-01-01', validTo: null, weeklyHours: 40, fullTimeHours: 40 })) })
+  await answering('pay-component@1', [{ employment: emp(2), kind: 'target-bonus', amount: eur('6000'), recurrence: 'yearly', validFrom: '2025-01-01', validTo: null }], 'add')
+  await answering('org-assignment@1', [{ employment: emp(2), validFrom: '2024-01-01', validTo: null, jobTitle: 'Software Engineer' }], 'changeJob')
+  return { jobs: job.refs as string[], entities: entities.refs as string[] }
+}
+
+async function launched(extra: Record<string, unknown> = {}) {
+  const core = await company()
+  const name = `Review ${crypto.randomUUID().slice(0, 8)}`
+  const c = await hr.action<{ id: string }>('saveCycle', { name, currency: 'EUR', rates: {}, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01', ...extra })
+  await hr.action('saveGuideline', { cycle: c.id, percent: 2 })
+  await hr.action('saveGuideline', { cycle: c.id, percent: 1, legalEntity: core.entities[0] })
+  await hr.action('launchCycle', { cycle: c.id })
+  return { core, cycle: c.id, name }
+}
+
+beforeEach(async () => {
+  await clean()
+  for (const c of await hr.collection('cycles').list({ limit: 500 })) await hr.action('deleteCycle', { cycle: c.id }).catch(() => undefined)
+})
+
+describe('cycle arithmetic', () => {
+  it('[S9] converts with the rates HR typed, counts the budget and what proposals spend, adds up guidelines and moves rows up the chain', () => {
+    expect(rateIssues({ PLN: '0.23' }, 'EUR')).toEqual([])
+    expect(rateIssues({ EUR: '1', pln: 'x' }, 'EUR')).toHaveLength(2)
+    expect(toMain({ amount: '1000', currency: 'PLN' }, 'EUR', { PLN: '0.23' })).toBe(23000)
+    expect(toMain({ amount: '1000', currency: 'CHF' }, 'EUR', {})).toBeNull()
+    expect(budgetOf([{ base: eur('60000'), increase: eur('1800') }, { base: { amount: '100000', currency: 'PLN' }, increase: null }, { base: { amount: '1', currency: 'CHF' }, increase: null }], 3, 'EUR', { PLN: '0.25' })).toEqual({ budget: 255000, spent: 180000, left: 75000, unconverted: 1 })
+    expect(suggestionOf({ legalEntity: 'de', location: null, team: null, standing: 'below' }, [{ percent: 2 }, { percent: 1, legalEntity: 'de' }, { percent: 2, standing: 'below' }, { percent: 5, legalEntity: 'pl' }])).toBe(5)
+    expect(percentOf(eur('5000'), eur('5150'))).toBe(3)
+    expect(effectiveYearly({ amount: eur('20'), interval: 'hour' }, { weeklyHours: 20 })).toEqual(eur('20800.00'))
+    expect(mayEdit(['m', 'c'], 'm', 'c')).toBe(true)
+    expect(mayEdit(['m', 'c'], 'c', 'm')).toBe(false)
+    expect(nextHolder(['m', 'c'], 'm')).toBe('c')
+    expect(nextHolder(['m', 'c'], 'c')).toBeNull()
+  })
+})
+
+describe('review cycles', () => {
+  it('[S10] HR prepares a cycle as a draft; a launched cycle changes only its rates and effective date; only HR prepares one', async () => {
+    const c = await hr.action<{ id: string; state: string }>('saveCycle', { name: 'Review A', currency: 'EUR', rates: { PLN: '0.23' }, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' })
+    expect(c.state).toBe('draft')
+    expect((await hr.action<{ cycles: { id: string }[] }>('cycleList', {})).cycles.map((x) => x.id)).toContain(c.id)
+    expect((await as('manager').action<{ cycles: { id: string }[] }>('cycleList', {})).cycles).toEqual([])
+    const scrap = await hr.action<{ id: string }>('saveCycle', { name: 'Scrap', currency: 'EUR', budgetPercent: 1, budgetBasis: 'effective', effectiveDate: '2027-04-01' })
+    expect(await hr.action('deleteCycle', { cycle: scrap.id })).toEqual({ removed: scrap.id })
+    expect(await status(hr.action('saveCycle', { name: 'Review A', currency: 'EUR', budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' }))).toBe(409)
+    expect(await status(hr.action('saveCycle', { name: 'Review B', currency: 'EUR', rates: { EUR: '1' }, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' }))).toBe(400)
+    expect(await status(as('manager').action('saveCycle', { name: 'Mine', currency: 'EUR', budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' }))).toBe(403)
+    await company()
+    await hr.action('launchCycle', { cycle: c.id })
+    await hr.action('saveCycle', { cycle: c.id, name: 'Review A', currency: 'EUR', rates: { PLN: '0.25' }, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-05-01' })
+    expect(await status(hr.action('saveCycle', { cycle: c.id, name: 'Review A', currency: 'EUR', budgetPercent: 5, budgetBasis: 'fullTime', effectiveDate: '2027-05-01' }))).toBe(409)
+  })
+
+  it('[S11] launching reads pay as HR, puts each person on their manager’s worksheet with the guidelines’ suggestion, says who takes no part and why, and tells the managers', async () => {
+    const { cycle, name } = await launched()
+    const s = await sheet(cycle)
+    expect(rowOf(s, 'Erik Example')).toMatchObject({ state: 'proposing', holder: people.manager.id, suggestion: 3, fullTime: { amount: '60000.00' } })
+    expect(rowOf(s, 'Pia Polska')).toMatchObject({ state: 'proposing', suggestion: 2 })
+    // A guideline taken away while the cycle is open counts every suggestion again.
+    const extra = await hr.action<{ id: string }>('saveGuideline', { cycle, percent: 1.5, standing: 'below' })
+    await hr.action('deleteGuideline', { guideline: extra.id })
+    expect(rowOf(await sheet(cycle), 'Erik Example').suggestion).toBe(3)
+    expect(rowOf(s, 'Ben Boss')).toMatchObject({ state: 'ineligible', reason: 'noManager' })
+    expect(rowOf(s, 'Cora Chief')).toMatchObject({ state: 'ineligible', reason: 'noManager' })
+    expect(rowOf(s, 'Tom Hourly')).toMatchObject({ state: 'ineligible', reason: 'noHours' })
+    // Pia is paid in PLN and the cycle has no rate yet: her pay is not counted.
+    expect(s.budget.unconverted).toBe(1)
+    const titles = (await as('manager').notifications.list()).items.map((n) => (n as { title: string }).title)
+    expect(titles.some((x) => x.includes(name))).toBe(true)
+  })
+
+  it('[S12] a manager proposes for the people below them within the budget, sees no one else and changes no row above their place; a colleague of nobody reads nothing', async () => {
+    const { cycle } = await launched()
+    const mine = await sheet(cycle, as('manager'))
+    expect(mine.manages).toBe(false)
+    expect(mine.rows.map((r) => r.name).sort()).toEqual(['Ada Analyst', 'Erik Example', 'Pia Polska'])
+    expect(mine.mine.count).toBe(3)
+    const erik = rowOf(mine, 'Erik Example')
+    const after = await as('manager').action<Row>('propose', { participant: erik.id, newBase: eur('5150'), newTargetBonus: eur('7000') })
+    expect(after.raisePercent).toBe(3)
+    const spent = await sheet(cycle, as('manager'))
+    expect(spent.budget.spent).toBe('1800.00')
+    expect(await status(as('manager').action('propose', { participant: erik.id, newBase: eur('4000') }))).toBe(400)
+    expect(await status(as('manager').action('propose', { participant: erik.id, newBase: { amount: '5150', currency: 'PLN' } }))).toBe(400)
+    expect(await status(as('employee').action('worksheet', { cycle }))).toBe(404)
+    expect(await status(as('employee').action('propose', { participant: erik.id, newBase: eur('9000') }))).toBe(404)
+  })
+
+  it('[S13] submitting hands the rows to the next manager up, who may change them, and from the top to HR; the one who submitted only reads them', async () => {
+    const { cycle } = await launched()
+    const erik = rowOf(await sheet(cycle, as('manager')), 'Erik Example')
+    await as('manager').action('submitWorksheet', { cycle })
+    expect(rowOf(await sheet(cycle, as('manager')), 'Erik Example')).toMatchObject({ holder: people.colleague.id, editable: false })
+    expect(await status(as('manager').action('propose', { participant: erik.id, newBase: eur('5200') }))).toBe(403)
+    const top = await sheet(cycle, as('colleague'))
+    expect(top.rows.map((r) => r.name).sort()).toEqual(['Ada Analyst', 'Erik Example', 'Mara Manager', 'Pia Polska'])
+    await as('colleague').action('propose', { participant: erik.id, newBase: eur('5250') })
+    await as('colleague').action('submitWorksheet', { cycle })
+    expect(rowOf(await sheet(cycle), 'Erik Example')).toMatchObject({ state: 'submitted', holder: null })
+    expect(await status(as('manager').action('submitWorksheet', { cycle }))).toBe(409)
+  })
+
+  it('[S14][S32] closing sends what is left to HR and takes the pay away from the managers; completing locks it; writing back calls HR Core once per change with a key, and again writes nothing twice', async () => {
+    const { core, cycle } = await launched()
+    const erik = rowOf(await sheet(cycle), 'Erik Example')
+    await hr.action('propose', { participant: erik.id, newBase: eur('5300'), newJob: core.jobs[1], newTargetBonus: eur('7000'), oneTime: eur('1000') })
+    expect(await status(as('manager').action('closeCycle', { cycle }))).toBe(403)
+    await hr.action('closeCycle', { cycle })
+    expect(rowOf(await sheet(cycle), 'Ada Analyst').state).toBe('submitted')
+    expect(await status(as('manager').action('worksheet', { cycle }))).toBe(403)
+    expect(await status(as('manager').action('propose', { participant: erik.id, newBase: eur('5400') }))).toBe(404)
+    // HR still adjusts what reached it until the cycle is completed.
+    await hr.action('propose', { participant: erik.id, newBase: eur('5300') })
+    expect(await status(hr.action('writeBack', { cycle }))).toBe(409)
+    // Four eyes: every proposal is HR's own, so without a sign-off a second person in HR completes the cycle.
+    expect((await sheet(cycle) as unknown as { soleProposer: boolean }).soleProposer).toBe(true)
+    expect(await status(hr.action('completeCycle', { cycle }))).toBe(403)
+    await hr.assignRole('hr', people.member.id)
+    try {
+      await as('member').action('completeCycle', { cycle })
+    } finally {
+      await hr.revokeRole('hr', people.member.id)
+    }
+    expect(await status(hr.action('propose', { participant: erik.id, newBase: eur('5400') }))).toBe(409)
+    expect((await sheet(cycle)).cycle.state).toBe('completed')
+    const first = await hr.action<{ written: number; problems: number }>('writeBack', { cycle })
+    expect(first).toEqual({ written: 1, problems: 0 })
+    expect(rowOf(await sheet(cycle), 'Erik Example').written).toMatchObject({ job: expect.any(String), base: expect.any(String), target: expect.any(String), oneTime: expect.any(String) })
+    const again = await hr.action<{ written: number }>('writeBack', { cycle })
+    expect(again.written).toBe(0)
+  })
+
+  it('[S15] a sign-off in the Approvals app holds the cycle until approved', async () => {
+    const { cycle } = await launched({ signOff: true })
+    await hr.action('closeCycle', { cycle })
+    // A record with a fixed id gets the same ref in both holders; the first only tells the ref and goes away again.
+    const asked = { id: crypto.randomUUID(), subject: people.admin.id, kind: 'compensation-cycle', title: 'Review' }
+    const first = await fakeHolder('approval@1', { records: [asked] })
+    const ref = first.refs[0]!
+    await first.remove()
+    const approvals = await fakeHolder('approval@1', { records: [asked], answers: { request: { result: { id: ref, state: 'pending' } } } })
+    await hr.action('completeCycle', { cycle })
+    await hr.triggers.settle()
+    expect((await approvals.calls()).filter((x) => x.action === 'request').length).toBeGreaterThan(0)
+    expect((await sheet(cycle)).cycle.state).toBe('inApproval')
+    await approvals.remove()
+  })
+
+  it('[S15] without the Approvals app a cycle that needs a sign-off completes at once', async () => {
+    const other = await launched({ signOff: true })
+    await hr.action('closeCycle', { cycle: other.cycle })
+    await hr.action('completeCycle', { cycle: other.cycle })
+    await hr.triggers.settle()
+    expect((await sheet(other.cycle)).cycle.state).toBe('completed')
+  })
+})

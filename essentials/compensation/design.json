@@ -1,5 +1,5 @@
 {
-  "summary": "HR Compensation (M4, OPEN-281; decisions C1–C18 of docs/designs/hr-bundle/compensation/checklist.md, Till 2026-12-10) keeps salary bands per job of HR Core's job catalog (job@1) and shows where each person's pay sits in the band, and evaluates jobs on the four gender-neutral criteria of Art. 4(4) Directive 2023/970 into pay categories of equal value. It never stores pay: it reads base pay and working time from HR Core as the HR person using it, so it shows exactly the pay HR Core lets them read (C7). Pay is compared as a year at full time (C17); a band in another currency is not converted (C9). Review cycles, statements and the pay transparency duties follow in later steps (OPEN-282, OPEN-283).",
+  "summary": "HR Compensation (M4, OPEN-281; decisions C1–C18 of docs/designs/hr-bundle/compensation/checklist.md, Till 2026-12-10) keeps salary bands per job of HR Core's job catalog (job@1) and shows where each person's pay sits in the band, and evaluates jobs on the four gender-neutral criteria of Art. 4(4) Directive 2023/970 into pay categories of equal value. It never stores pay: it reads base pay and working time from HR Core as the HR person using it, so it shows exactly the pay HR Core lets them read (C7). Pay is compared as a year at full time (C17); a band in another currency is not converted (C9). Review cycles (OPEN-282) collect proposals up HR Core's manager chain within a budget, are signed off in the Approvals app where wanted and written back to HR Core through its keyed write actions (C5, C6, C18). Statements and the pay transparency duties follow (OPEN-283).",
   "collections": {
     "bands": {
       "label": "Salary bands",
@@ -266,6 +266,427 @@
           "description": "When HR marked the setup done; empty while the checklist shows."
         }
       }
+    },
+    "cycles": {
+      "label": "Review cycles",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:managers",
+          "field:supervisors"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:managers"
+        ]
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ],
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "search": true,
+          "label": "Name"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "open",
+            "closed",
+            "inApproval",
+            "completed",
+            "archived"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "legalEntities": {
+          "type": "json",
+          "label": "Legal entities",
+          "description": "legal-entity@1 refs; empty: every legal entity."
+        },
+        "currency": {
+          "type": "string",
+          "required": true,
+          "maxLength": 3,
+          "label": "Currency"
+        },
+        "rates": {
+          "type": "json",
+          "label": "Rates",
+          "description": "{ \"PLN\": \"0.23\" }: one unit of that currency in the cycle’s currency, as HR typed it."
+        },
+        "budgetPercent": {
+          "type": "number",
+          "min": 0,
+          "max": 50,
+          "label": "Budget in percent"
+        },
+        "budgetBasis": {
+          "type": "enum",
+          "values": [
+            "fullTime",
+            "effective"
+          ],
+          "label": "Budget counted on",
+          "description": "fullTime: base pay as a year at full time; effective: as a year as paid."
+        },
+        "effectiveDate": {
+          "type": "date",
+          "label": "Effective from"
+        },
+        "signOff": {
+          "type": "boolean",
+          "label": "Sign-off in the Approvals app"
+        },
+        "managers": {
+          "type": "people",
+          "label": "Cycle managers",
+          "description": "Edit every proposal and close the cycle, besides HR."
+        },
+        "supervisors": {
+          "type": "people",
+          "label": "Supervisors",
+          "description": "Everyone in a participant’s manager chain at launch; they read the cycle."
+        },
+        "snapshotOn": {
+          "type": "date",
+          "label": "Snapshot of",
+          "description": "The day pay was read from HR Core at launch."
+        },
+        "launchedBy": {
+          "type": "person",
+          "label": "Launched by"
+        },
+        "completedBy": {
+          "type": "person",
+          "label": "Completed by",
+          "description": "Who asked for the sign-off."
+        },
+        "approval": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Sign-off",
+          "description": "The approval@1 ref of the sign-off request."
+        },
+        "completedAt": {
+          "type": "datetime",
+          "label": "Completed at"
+        },
+        "writtenAt": {
+          "type": "datetime",
+          "label": "Written to HR Core at"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "guidelines": {
+      "label": "Guidelines",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:managers"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "fields": {
+        "cycle": {
+          "type": "ref",
+          "collection": "cycles",
+          "required": true,
+          "label": "Cycle"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Location"
+        },
+        "team": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Team"
+        },
+        "standing": {
+          "type": "enum",
+          "values": [
+            "below",
+            "within",
+            "above"
+          ],
+          "label": "Where pay sits in the band"
+        },
+        "percent": {
+          "type": "number",
+          "required": true,
+          "min": -50,
+          "max": 50,
+          "label": "Raise in percent"
+        },
+        "managers": {
+          "type": "people",
+          "label": "Cycle managers",
+          "description": "A copy of the cycle’s, so they read its guidelines."
+        }
+      }
+    },
+    "participants": {
+      "label": "People in cycles",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:reviewers",
+          "field:cycleTeam"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:reviewers",
+          "field:cycleTeam"
+        ]
+      },
+      "fields": {
+        "cycle": {
+          "type": "ref",
+          "collection": "cycles",
+          "required": true,
+          "label": "Cycle"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "employee": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Person",
+          "description": "The employee@1 ref."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300,
+          "search": true,
+          "label": "Name"
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Job title"
+        },
+        "job": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Job",
+          "description": "The job@1 ref on the snapshot day."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Location"
+        },
+        "team": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Team"
+        },
+        "chain": {
+          "type": "json",
+          "label": "Manager chain",
+          "description": "Accounts above the person, nearest first, at launch."
+        },
+        "reviewers": {
+          "type": "people",
+          "label": "Reviewers",
+          "description": "The manager chain while the cycle is open; empty once it is closed."
+        },
+        "cycleTeam": {
+          "type": "people",
+          "label": "Cycle managers"
+        },
+        "holder": {
+          "type": "person",
+          "label": "Held by",
+          "description": "The manager whose worksheet the row is on; empty once it went to HR."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "proposing",
+            "submitted",
+            "approved",
+            "ineligible"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "reason": {
+          "type": "enum",
+          "values": [
+            "noManager",
+            "noPay",
+            "noHours"
+          ],
+          "label": "Not taking part because"
+        },
+        "base": {
+          "type": "money",
+          "label": "Base pay",
+          "description": "Per interval, as HR Core held it on the snapshot day."
+        },
+        "interval": {
+          "type": "enum",
+          "values": [
+            "month",
+            "year",
+            "hour"
+          ],
+          "label": "Per"
+        },
+        "paymentsPerYear": {
+          "type": "number",
+          "label": "Salaries a year"
+        },
+        "weeklyHours": {
+          "type": "number",
+          "label": "Weekly hours"
+        },
+        "fullTimeHours": {
+          "type": "number",
+          "label": "Full-time week"
+        },
+        "fullTime": {
+          "type": "money",
+          "label": "A year at full time"
+        },
+        "effective": {
+          "type": "money",
+          "label": "A year as paid"
+        },
+        "payFrom": {
+          "type": "date",
+          "label": "Base pay from",
+          "description": "The day the base pay read at launch started; a later entry in HR Core is a change since."
+        },
+        "targetBonus": {
+          "type": "money",
+          "label": "Target bonus"
+        },
+        "targetBonusRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Target bonus record",
+          "description": "The pay-component@1 ref a new target bonus replaces."
+        },
+        "targetRecurrence": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Target bonus paid"
+        },
+        "bandMin": {
+          "type": "money",
+          "label": "Band minimum"
+        },
+        "bandMax": {
+          "type": "money",
+          "label": "Band maximum"
+        },
+        "position": {
+          "type": "number",
+          "label": "Position in band"
+        },
+        "standing": {
+          "type": "enum",
+          "values": [
+            "below",
+            "within",
+            "above"
+          ],
+          "label": "Where pay sits in the band"
+        },
+        "suggestion": {
+          "type": "number",
+          "label": "Suggested raise in percent"
+        },
+        "newBase": {
+          "type": "money",
+          "label": "New base pay"
+        },
+        "newJob": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "New job",
+          "description": "The job@1 ref of a promotion."
+        },
+        "newJobName": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "New job (name)"
+        },
+        "newTargetBonus": {
+          "type": "money",
+          "label": "New target bonus"
+        },
+        "oneTime": {
+          "type": "money",
+          "label": "One-time payment"
+        },
+        "effectiveDate": {
+          "type": "date",
+          "label": "Effective from"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note"
+        },
+        "written": {
+          "type": "json",
+          "label": "Written to HR Core",
+          "description": "{ job, base, target, oneTime }: the HR Core records written back."
+        },
+        "problem": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Not written because",
+          "description": "payChanged, noHrCore or refused."
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
     }
   },
   "roles": {
@@ -331,6 +752,54 @@
     "deleteCategory": {
       "effect": "write",
       "description": "Removes a category; its jobs belong to none until HR puts them into another. HR (compensation)."
+    },
+    "cycleList": {
+      "effect": "read",
+      "description": "The cycles the caller takes part in: all for HR, the ones they manage, the open ones with people of theirs for supervisors."
+    },
+    "saveCycle": {
+      "effect": "write",
+      "description": "A draft cycle: name, legal entities, currency and rates, budget percent and basis, effective date, sign-off, cycle managers; once launched only rates and the effective date. HR (compensation)."
+    },
+    "deleteCycle": {
+      "effect": "write",
+      "description": "Deletes a draft, archives a closed or completed cycle. HR (compensation)."
+    },
+    "saveGuideline": {
+      "effect": "write",
+      "description": "A raise in percent for people meeting its conditions (legal entity, location, team, position in band), while the cycle is a draft or open. HR (compensation)."
+    },
+    "deleteGuideline": {
+      "effect": "write",
+      "description": "Removes a guideline while the cycle is a draft or open. HR (compensation)."
+    },
+    "launchCycle": {
+      "effect": "write",
+      "description": "Opens a draft: a snapshot of everyone running as HR Core shows them to the caller, each on their manager's worksheet with the suggestion; who takes no part says why; managers are told. HR with the pay right."
+    },
+    "worksheet": {
+      "effect": "read",
+      "description": "The cycle and the rows the caller may read with proposals, what they may change and the budget."
+    },
+    "propose": {
+      "effect": "write",
+      "description": "A proposal for one person: new base pay, promotion, target bonus, one-time payment, effective date, note; by the manager chain from the holder up, HR and cycle managers."
+    },
+    "submitWorksheet": {
+      "effect": "write",
+      "description": "Hands the rows the caller holds to the next manager up, from the top to HR."
+    },
+    "closeCycle": {
+      "effect": "write",
+      "description": "Closes an open cycle: rows left go to HR, managers no longer read it. HR or a cycle manager."
+    },
+    "completeCycle": {
+      "effect": "write",
+      "description": "Locks a closed cycle, through a sign-off in the Approvals app where it needs one. HR (compensation)."
+    },
+    "writeBack": {
+      "effect": "write",
+      "description": "Writes every approved change into HR Core through its keyed contract actions, never twice; a row whose pay changed since says so. HR with the pay right."
     }
   },
   "contracts": {
@@ -351,7 +820,7 @@
         "for": "who works on a day, in which job, legal entity and location"
       },
       "compensation@1": {
-        "for": "the base pay in effect today, read as the caller so only HR with the pay right sees it"
+        "for": "the base pay in effect today, read as the caller so only HR with the pay right sees it; adjust writes a cycle's raises back (C5)"
       },
       "working-time@1": {
         "for": "weekly hours and the full-time week, to compare pay as a year at full time"
@@ -361,6 +830,15 @@
       },
       "location@1": {
         "for": "the locations bands apply to"
+      },
+      "pay-component@1": {
+        "for": "the current target bonus at launch; add writes new target bonuses and one-time payments back (C5, C10)"
+      },
+      "org-assignment@1": {
+        "for": "changeJob writes a promotion of a cycle back (C5, C18)"
+      },
+      "approval@1": {
+        "for": "the sign-off of a cycle where it needs one (C6); approved completes it, rejected closes it again"
       }
     }
   },
@@ -443,6 +921,60 @@
         "setupState",
         "finishSetup",
         "setup.doneAt"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "HR prepares a review cycle as a draft: a unique name, its legal entities (none: all), a currency with the rates HR types for other currencies (C9), a budget in percent of base pay counted at full time or as paid, an effective date, whether it needs a sign-off and its cycle managers. Once launched only the rates and the effective date change; a draft is deleted, anything later archived.",
+      "enforcedBy": [
+        "saveCycle",
+        "deleteCycle",
+        "cycles.state"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Launching reads everyone running in the cycle's legal entities as HR Core shows them to the HR person launching (pay, hours, target bonus, job, band) and keeps it as the cycle's snapshot. Each person goes on the worksheet of their nearest manager with an account, with the sum of the guidelines they meet as a suggestion; who has no such manager, no pay HR reads or an hourly wage without hours takes no part, with the reason. The managers are told.",
+      "enforcedBy": [
+        "launchCycle",
+        "saveGuideline",
+        "deleteGuideline",
+        "participants.state"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "While a cycle is open, everyone in a person's manager chain reads their row with its pay; the manager holding the row and those above them change the proposal (C6); HR and the cycle managers change any row not yet approved until the cycle is completed. A proposal never lowers base pay and is in the person's pay currency; a promotion names another job of HR Core's catalog (C18). The budget each one sees counts the rows they read in the cycle's currency.",
+      "enforcedBy": [
+        "worksheet",
+        "propose",
+        "participants.access"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Submitting hands the rows a manager holds to the next manager up, from the top of the chain to HR; the manager who submitted reads them but changes them no more, and the next one is told.",
+      "enforcedBy": [
+        "submitWorksheet",
+        "participants.holder"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Closing a cycle sends the rows left to HR and takes the pay away from the managers (C7); completing locks every proposal, after a sign-off in the Approvals app where the cycle needs one, which a rejection opens again for changes; without the Approvals app it completes at once. Four eyes: without a sign-off in the Approvals app, the HR person who made every proposal of a cycle does not complete it alone; a second person in HR does.",
+      "enforcedBy": [
+        "closeCycle",
+        "completeCycle",
+        "cycles.approval",
+        "cycles.state"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Writing a completed cycle back to HR Core runs as the HR person and calls HR Core's keyed actions once per change (C5): a promotion first, then the new base pay with the reason promotion or raise, a new target bonus replacing the current one, a one-time payment as a bonus paid once, each from the row's effective date. A row whose base pay changed in HR Core since the snapshot is not written and says so; written again, nothing is written twice.",
+      "enforcedBy": [
+        "writeBack",
+        "participants.written"
       ]
     }
   ],
@@ -545,6 +1077,103 @@
       "given": "bands, positions and evaluations exist",
       "when": "a member and an employee open the band data, positions, the evaluation and the setup, and another app calls as itself",
       "then": "every one of them is refused; only HR (compensation) sees them"
+    },
+    {
+      "id": "S9",
+      "rule": "R11",
+      "covers": [
+        "worksheet",
+        "propose"
+      ],
+      "given": "rates, budgets, guidelines and manager chains",
+      "when": "the cycle counts",
+      "then": "PLN at 0.25 converts, a currency without a rate is left out and counted, guidelines met add up, a row moves to the next manager up and from the top to HR"
+    },
+    {
+      "id": "S10",
+      "rule": "R9",
+      "covers": [
+        "saveCycle",
+        "launchCycle",
+        "cycleList",
+        "deleteCycle"
+      ],
+      "expect": "refused",
+      "given": "no cycle",
+      "when": "HR adds Review A, adds it again, gives a rate for the cycle's own currency, a manager adds one, HR launches it and changes the rates and then the budget",
+      "then": "a draft; the second name, the rate and the manager are refused; after launch the rates change, the budget is refused"
+    },
+    {
+      "id": "S11",
+      "rule": "R10",
+      "covers": [
+        "launchCycle",
+        "saveGuideline",
+        "deleteGuideline",
+        "worksheet"
+      ],
+      "given": "Mara reports to Cora, Erik and Ada to Mara, Ben and Cora to nobody, Pia is paid in PLN, Tom hourly without hours; guidelines of 2 % for everyone and 1 % for Acme GmbH",
+      "when": "HR launches the cycle",
+      "then": "Erik is on Mara's worksheet at 60,000 EUR a year with 3 % suggested, Pia with 2 %; Ben and Cora take no part without a manager, Tom without hours; Pia's PLN is not counted without a rate; Mara is told"
+    },
+    {
+      "id": "S12",
+      "rule": "R11",
+      "covers": [
+        "worksheet",
+        "propose"
+      ],
+      "expect": "refused",
+      "given": "the launched cycle",
+      "when": "Mara proposes 5,150 EUR and a target bonus for Erik, then 4,000 EUR and an amount in PLN; Erik opens the cycle and proposes for himself",
+      "then": "Mara sees Ada, Erik and Pia, the raise is 3 % and spends 1,800 EUR; the lower pay and the PLN amount are refused; Erik reads nothing and changes nothing"
+    },
+    {
+      "id": "S13",
+      "rule": "R12",
+      "covers": [
+        "submitWorksheet",
+        "propose"
+      ],
+      "expect": "refused",
+      "given": "Mara's proposals",
+      "when": "Mara submits, tries to change Erik's row, Cora changes it and submits, Mara submits again",
+      "then": "Cora holds the rows and sees Mara's too; Mara's change is refused; after Cora they are with HR; Mara has nothing left to submit"
+    },
+    {
+      "id": "S14",
+      "rule": "R14",
+      "covers": [
+        "closeCycle",
+        "completeCycle",
+        "writeBack"
+      ],
+      "expect": "refused",
+      "given": "HR proposes a promotion, a raise, a target bonus and a one-time payment for Erik",
+      "when": "Mara tries to close, HR closes, Mara opens the cycle and proposes, HR adjusts Erik's raise and writes back too early, completes, proposes again and writes back twice",
+      "then": "Mara's close, reading and proposal are refused; HR's adjustment counts; the early write-back and the proposal after completion are refused; Erik's four changes are written to HR Core once, the second write-back writes nothing"
+    },
+    {
+      "id": "S15",
+      "rule": "R13",
+      "covers": [
+        "completeCycle"
+      ],
+      "given": "a cycle that needs a sign-off",
+      "when": "HR completes it with the Approvals app installed, and another one without it",
+      "then": "the first waits for the sign-off, the second completes at once"
+    },
+    {
+      "id": "S32",
+      "rule": "R13",
+      "covers": [
+        "completeCycle",
+        "propose"
+      ],
+      "expect": "refused",
+      "given": "a closed cycle in which HR made every proposal, without a sign-off",
+      "when": "that HR person completes it, then a second HR person does",
+      "then": "the first is refused and told a second person completes it; the second completes it"
     }
   ],
   "answers": {},
