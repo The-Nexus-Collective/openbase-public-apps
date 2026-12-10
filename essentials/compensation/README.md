@@ -127,7 +127,9 @@ A review cycle collects proposals from the managers, up HR Core's reporting line
 
    A row is not written if HR Core's base pay changed since the snapshot; the row says so. Writing back again writes nothing twice.
 
-Reward letters, off-cycle changes through Approvals, cycle viewers and a CSV of ratings follow in the next step.
+Cycle **viewers** HR names (for example the management) read every row and the budget and change nothing, until HR takes them off. While a cycle is open HR pastes **performance ratings**, one line per person by personnel number or name; a guideline may name a rating. Everyone who reads a worksheet **exports** what they read as a CSV file in their language (`shared/table-csv.ts`, a copy kept identical across the HR apps by `scripts/essentials/shared-copies.mjs`).
+
+Reward letters and off-cycle changes through Approvals follow in the next step.
 
 ## Setup
 

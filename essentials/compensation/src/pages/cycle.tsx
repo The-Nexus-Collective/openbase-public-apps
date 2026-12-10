@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Section, Select, Skeleton, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Section, Select, Skeleton, Stack, Stat, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { Money } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { cents, fromCents } from '../../shared/pay'
+import { CSV_TYPE, csvDayName, csvFileName, tableCsv, type CsvColumn } from '../../shared/table-csv'
 import type { Key } from '../../shared/strings'
 import { amountText, currencySymbol, readNumber } from '../../shared/amounts'
 import { Help } from '../help'
@@ -14,6 +15,8 @@ import { CycleDialog, type CycleSettings } from './cycle-dialog'
 type Row = {
   id: string
   name: string
+  personnelNumber: string | null
+  rating: string | null
   jobTitle: string | null
   job: string | null
   state: string
@@ -37,8 +40,8 @@ type Row = {
   editable: boolean
 }
 type Budget = { currency: string; budget: string; spent: string; left: string; unconverted: number; people: number }
-type Guide = { id: string; legalEntity: string | null; location: string | null; team: string | null; standing: string | null; percent: number }
-type Sheet = { cycle: CycleSettings & { snapshotOn: string | null; writtenAt: string | null; secondNeeded: boolean }; manages: boolean; soleProposer: boolean; guidelines: Guide[]; rows: Row[]; budget: Budget; mine: { count: number; budget: Budget } }
+type Guide = { id: string; legalEntity: string | null; location: string | null; team: string | null; standing: string | null; rating: string | null; percent: number }
+type Sheet = { cycle: CycleSettings & { snapshotOn: string | null; writtenAt: string | null; secondNeeded: boolean }; manages: boolean; views: boolean; soleProposer: boolean; guidelines: Guide[]; rows: Row[]; budget: Budget; mine: { count: number; budget: Budget } }
 
 const ANY = 'any'
 
@@ -49,6 +52,8 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   const [editing, setEditing] = useState(false)
   const [row, setRow] = useState<Row | null>(null)
   const [guide, setGuide] = useState<Guide | 'new' | null>(null)
+  const [importing, setImporting] = useState(false)
+  const client = useClient(app)
   const run = {
     launch: useAction(app, 'launchCycle'),
     close: useAction(app, 'closeCycle'),
@@ -64,17 +69,32 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   const state = t(`cycleState_${c.state}` as Key)
   const amount = (m: { amount: string; currency: string } | null | undefined) => money(m)
   const go = (name: keyof typeof run, body: Record<string, unknown> = { cycle: c.id }) => void attempt(t, () => run[name].run(body))
+  const exportButton = c.state !== 'draft' && s.rows.length ? <Button variant="secondary" icon="download" onPress={() => void exportCsv()}>{t('export')}</Button> : null
+  async function exportCsv() {
+    if (!s) return
+    const target = await saveFileDialog({ name: csvFileName(s.cycle.name, csvDayName(s.cycle.snapshotOn ?? s.cycle.effectiveDate ?? '', locale)) })
+    if (!target) return
+    await attempt(t, async () => {
+      await client.files.save(new Blob([tableCsv(worksheetColumns(t), s.rows, locale)], { type: CSV_TYPE }), target)
+      void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
+    })
+  }
   const actions = s.manages ? (
     <Stack direction="horizontal" gap="sm" wrap>
+      {exportButton}
+      {c.state === 'open' ? <Button variant="secondary" icon="upload" onPress={() => setImporting(true)}>{t('importRatings')}</Button> : null}
       {c.state !== 'completed' && c.state !== 'archived' ? <Button variant="secondary" icon="edit" onPress={() => setEditing(true)}>{t('cycleSettings')}</Button> : null}
       {c.state === 'draft' ? <Button variant="primary" icon="play" loading={run.launch.loading} onPress={() => go('launch')}>{t('launch')}</Button> : null}
       {c.state === 'open' ? <Button variant="primary" icon="lock" loading={run.close.loading} onPress={() => go('close')}>{t('closeCycle')}</Button> : null}
       {c.state === 'closed' ? <Button variant="primary" icon="check" loading={run.complete.loading} onPress={() => go('complete')}>{t('completeCycle')}</Button> : null}
       {c.state === 'completed' && !c.writtenAt ? <Button variant="primary" icon="upload" loading={run.write.loading} onPress={() => go('write')}>{t('writeBack')}</Button> : null}
     </Stack>
-  ) : s.mine.count ? (
-    <Button variant="primary" icon="send" loading={run.submit.loading} onPress={() => go('submit')}>{t('submitWorksheet', { n: s.mine.count })}</Button>
-  ) : undefined
+  ) : (
+    <Stack direction="horizontal" gap="sm" wrap>
+      {exportButton}
+      {s.mine.count ? <Button variant="primary" icon="send" loading={run.submit.loading} onPress={() => go('submit')}>{t('submitWorksheet', { n: s.mine.count })}</Button> : null}
+    </Stack>
+  )
   const b = s.manages ? s.budget : s.mine.count ? s.mine.budget : s.budget
   const asMoney = (x: string) => money({ amount: x, currency: b.currency })
   const problems = s.rows.filter((r) => r.problem).length
@@ -108,7 +128,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
             )}
           </Section>
         ) : null}
-        <Section title={t('worksheetTitle')} description={t(s.manages ? 'worksheetHint' : 'worksheetHintSupervisor')} actions={<Help terms={['suggestion', 'fullTime']} />}>
+        <Section title={t('worksheetTitle')} description={t(s.manages ? 'worksheetHint' : s.views ? 'worksheetHintViewer' : 'worksheetHintSupervisor')} actions={<Help terms={['suggestion', 'fullTime']} />}>
           {c.state === 'draft' ? (
             <EmptyState icon="users" title={t('worksheetDraftTitle')} description={t('worksheetDraftHint')} />
           ) : s.rows.length ? (
@@ -116,6 +136,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
               columns={[
                 { key: 'name', label: t('person') },
                 { key: 'job', label: t('job'), type: 'subtitle' },
+                ...(s.rows.some((r) => r.rating) ? [{ key: 'rating', label: t('rating'), width: 'sm' as const }] : []),
                 { key: 'current', label: t('payFullTime'), type: 'number' },
                 { key: 'position', label: t('position'), type: 'number' },
                 { key: 'suggestion', label: t('suggestion'), type: 'number' },
@@ -130,6 +151,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
                 id: r.id,
                 name: r.name,
                 job: r.jobTitle ?? '',
+                rating: r.rating ?? '',
                 current: amount(r.fullTime),
                 position: percent(r.position),
                 suggestion: r.state === 'ineligible' ? '' : percent(r.suggestion),
@@ -150,6 +172,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
       <CycleDialog open={editing} cycle={c} onClose={() => setEditing(false)} />
       <ProposalDialog row={row} effective={c.effectiveDate} onClose={() => setRow(null)} />
       <GuidelineDialog guide={guide} cycle={c.id} onClose={() => setGuide(null)} />
+      <RatingsDialog open={importing} cycle={c.id} onClose={() => setImporting(false)} />
     </Page>
   )
 }
@@ -159,7 +182,7 @@ function GuidelineTable({ guides, onPress, onDelete }: { guides: Guide[]; onPres
   const places = useReadAction<BandData>(app, 'bandData', {}, { collections: [] })
   const name = new Map([...(places.data?.legalEntities ?? []), ...(places.data?.locations ?? [])].map((p) => [p.ref, p.name]))
   const cond = (g: Guide) =>
-    [g.legalEntity ? name.get(g.legalEntity) : null, g.location ? name.get(g.location) : null, g.standing ? t(`standing_${g.standing}` as Key) : null].filter(Boolean).join(' · ') || t('everyone')
+    [g.legalEntity ? name.get(g.legalEntity) : null, g.location ? name.get(g.location) : null, g.standing ? t(`standing_${g.standing}` as Key) : null, g.rating ? t('ratingIs', { rating: g.rating }) : null].filter(Boolean).join(' · ') || t('everyone')
   return (
     <Table
       columns={[
@@ -182,14 +205,14 @@ function GuidelineDialog({ guide, cycle, onClose }: { guide: Guide | 'new' | nul
   const save = useAction(app, 'saveGuideline')
   const places = useReadAction<BandData>(app, 'bandData', guide === null ? null : {}, { collections: [] })
   const existing = guide && guide !== 'new' ? guide : null
-  const [form, setForm] = useState({ legalEntity: ANY, location: ANY, standing: ANY, percent: '3' })
+  const [form, setForm] = useState({ legalEntity: ANY, location: ANY, standing: ANY, rating: '', percent: '3' })
   useEffect(() => {
-    setForm(existing ? { legalEntity: existing.legalEntity ?? ANY, location: existing.location ?? ANY, standing: existing.standing ?? ANY, percent: String(existing.percent) } : { legalEntity: ANY, location: ANY, standing: ANY, percent: '3' })
+    setForm(existing ? { legalEntity: existing.legalEntity ?? ANY, location: existing.location ?? ANY, standing: existing.standing ?? ANY, rating: existing.rating ?? '', percent: String(existing.percent) } : { legalEntity: ANY, location: ANY, standing: ANY, rating: '', percent: '3' })
     // Filled when another guideline is opened.
   }, [guide === null ? null : (existing?.id ?? 'new')])
   const pick = (v: string) => (v === ANY ? null : v)
   async function submit() {
-    const ok = await attempt(t, () => save.run({ ...(existing ? { guideline: existing.id } : {}), cycle, legalEntity: pick(form.legalEntity), location: pick(form.location), standing: pick(form.standing), percent: Number(form.percent.replace(',', '.')) }))
+    const ok = await attempt(t, () => save.run({ ...(existing ? { guideline: existing.id } : {}), cycle, legalEntity: pick(form.legalEntity), location: pick(form.location), standing: pick(form.standing), rating: form.rating.trim() || null, percent: Number(form.percent.replace(',', '.')) }))
     if (ok) onClose()
   }
   return (
@@ -211,6 +234,7 @@ function GuidelineDialog({ guide, cycle, onClose }: { guide: Guide | 'new' | nul
           <Select label={t('legalEntity')} value={form.legalEntity} options={[{ value: ANY, label: t('everyone') }, ...(places.data?.legalEntities ?? []).map((e) => ({ value: e.ref, label: e.name }))]} onChange={(v) => setForm((f) => ({ ...f, legalEntity: v }))} />
           <Select label={t('location')} value={form.location} options={[{ value: ANY, label: t('everyone') }, ...(places.data?.locations ?? []).map((l) => ({ value: l.ref, label: l.name }))]} onChange={(v) => setForm((f) => ({ ...f, location: v }))} />
           <Select label={t('standingInBand')} value={form.standing} options={[{ value: ANY, label: t('everyone') }, ...(['below', 'within', 'above'] as const).map((x) => ({ value: x, label: t(`standing_${x}` as Key) }))]} onChange={(v) => setForm((f) => ({ ...f, standing: v }))} />
+          <TextField label={t('rating')} description={t('ratingConditionHint')} value={form.rating} onChange={(v) => setForm((f) => ({ ...f, rating: v }))} />
           <TextField label={t('raise')} type="number" min="-50" max="50" step="0.5" suffix="%" value={form.percent} onChange={(v) => setForm((f) => ({ ...f, percent: v }))} required />
         </Stack>
       </Form>
@@ -284,6 +308,67 @@ function ProposalDialog({ row, effective, onClose }: { row: Row | null; effectiv
           <TextField label={t('note')} multiline value={form.note} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, note: v }))} />
         </Stack>
       </Form>
+    </Dialog>
+  )
+}
+
+/** The worksheet as a CSV file in the reader's language: what the page shows, amounts as numbers with their currency. */
+function worksheetColumns(t: ReturnType<typeof useT>['t']): CsvColumn<Row>[] {
+  const num = (m: Money | null) => (m ? Number(m.amount) : null)
+  return [
+    { header: t('person'), value: (r) => r.name },
+    { header: t('personnelNumber'), value: (r) => r.personnelNumber },
+    { header: t('job'), value: (r) => r.jobTitle },
+    { header: t('rating'), value: (r) => r.rating },
+    { header: t('currency'), value: (r) => r.base?.currency ?? null },
+    { header: t('payFullTime'), value: (r) => num(r.fullTime) },
+    { header: t('position'), value: (r) => r.position },
+    { header: t('suggestion'), value: (r) => r.suggestion },
+    { header: t('raise'), value: (r) => r.raisePercent },
+    { header: t('newBase'), value: (r) => num(r.newBase) },
+    { header: t('per'), value: (r) => (r.interval ? t(`per_${r.interval}` as Key) : null) },
+    { header: t('promotion'), value: (r) => (r.newJob ? t('yes') : null) },
+    { header: t('newTargetBonus'), value: (r) => num(r.newTargetBonus) },
+    { header: t('oneTime'), value: (r) => num(r.oneTime) },
+    { header: t('effectiveFrom'), value: (r) => (r.effectiveDate ? { day: r.effectiveDate } : null) },
+    { header: t('state'), value: (r) => (r.state === 'ineligible' ? t(`reason_${r.reason ?? 'noPay'}` as Key) : t(`rowState_${r.state}` as Key)) },
+    { header: t('note'), value: (r) => r.note },
+  ]
+}
+
+/** Ratings pasted from a list or a performance tool, one person per line. */
+function RatingsDialog({ open, cycle, onClose }: { open: boolean; cycle: string; onClose: () => void }) {
+  const { t } = useT()
+  const run = useAction<{ rated: number; unmatched: string[] }>(app, 'importRatings')
+  const [text, setText] = useState('')
+  const [result, setResult] = useState<{ rated: number; unmatched: string[] } | null>(null)
+  useEffect(() => {
+    if (open) {
+      setText('')
+      setResult(null)
+    }
+  }, [open])
+  async function submit() {
+    await attempt(t, async () => setResult((await run.run({ cycle, text })) ?? null))
+  }
+  return (
+    <Dialog
+      open={open}
+      size="md"
+      title={t('importRatings')}
+      description={t('importRatingsHint')}
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm" justify="end">
+          <Button variant="secondary" onPress={onClose}>{t(result ? 'close' : 'cancel')}</Button>
+          {result ? null : <Button variant="primary" disabled={!text.trim()} loading={run.loading} onPress={() => void submit()}>{t('import')}</Button>}
+        </Stack>
+      }
+    >
+      <Stack gap="md">
+        <TextField label={t('ratings')} multiline placeholder={'1001;Exceeds\n1002;Meets'} value={text} onChange={setText} />
+        {result ? <Banner tone={result.unmatched.length ? 'warning' : 'success'} title={t('ratingsImported', { n: result.rated })}>{result.unmatched.length ? t('ratingsUnmatched', { names: result.unmatched.join(', ') }) : t('ratingsAllMatched')}</Banner> : null}
+      </Stack>
     </Dialog>
   )
 }

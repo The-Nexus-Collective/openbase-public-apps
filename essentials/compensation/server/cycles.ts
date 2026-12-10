@@ -1,7 +1,7 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { BUDGET_BASES, budgetOf, difference, mayEdit, nextHolder, percentOf, rateIssues, suggestionOf, type BudgetBasis, type Ineligible, type Rates } from '../shared/cycles'
+import { BUDGET_BASES, budgetOf, difference, mayEdit, nextHolder, percentOf, rateIssues, ratingLines, suggestionOf, type BudgetBasis, type Ineligible, type Rates } from '../shared/cycles'
 import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, nameOf, num, quietly, text, type Item } from './hr'
@@ -64,7 +64,7 @@ export const saveCycle = defineAction(
   {
     title: 'Save a review cycle',
     description:
-      'Adds a compensation review cycle as a draft, or changes one: its name (unique), the legal entities it covers (empty: all), its currency and the rates HR types for other currencies (C9), the budget as a percent of base pay counted at full time or as paid, the default effective date, whether the result needs a sign-off in the Approvals app, and the cycle managers who may edit every proposal. Rates and the effective date may change until the cycle is completed; the rest only while it is a draft. HR (compensation).',
+      'Adds a compensation review cycle as a draft, or changes one: its name (unique), the legal entities it covers (empty: all), its currency and the rates HR types for other currencies (C9), the budget as a percent of base pay counted at full time or as paid, the default effective date, whether the result needs a sign-off in the Approvals app, the cycle managers who may edit every proposal and the viewers who read every row. Rates, the effective date and the viewers may change until the cycle is completed; the rest only while it is a draft. HR (compensation).',
     effect: 'write',
     api: true,
     input: {
@@ -78,6 +78,7 @@ export const saveCycle = defineAction(
       effectiveDate: f.date({ required: true, label: 'Effective from' }),
       signOff: f.boolean({ label: 'Sign-off in the Approvals app' }),
       managers: f.people({ label: 'Cycle managers' }),
+      viewers: f.people({ label: 'Cycle viewers', description: 'Read every row, pay included, and change nothing.' }),
     },
   },
   async (input, ctx) => {
@@ -90,14 +91,20 @@ export const saveCycle = defineAction(
     if (issues.length) throw invalid('The cycle is not right', issues)
     const [same] = await ctx.db.collection('cycles').list({ where: { name: name! }, limit: 1 })
     if (same && same.id !== input.cycle) throw conflict(`A cycle named ${name} exists already`)
-    const late = { rates: rates as Rates, effectiveDate: input.effectiveDate }
+    const late = { rates: rates as Rates, effectiveDate: input.effectiveDate, viewers: input.viewers ?? [] }
     const all = { ...late, name: name!, legalEntities: input.legalEntities ?? [], currency, budgetPercent: input.budgetPercent, budgetBasis: input.budgetBasis, signOff: input.signOff ?? false, managers: input.managers ?? [] }
     if (!input.cycle) return ctx.db.collection('cycles').insert({ ...all, state: 'draft' })
     const have = await cycleOf(ctx, input.cycle)
     if (have.state === 'draft') return ctx.db.collection('cycles').update(have.id, all)
     if (have.state === 'completed' || have.state === 'archived') throw conflict('A completed cycle stays as it was decided')
     if (all.name !== have.name || all.currency !== have.currency || all.budgetPercent !== have.budgetPercent || all.budgetBasis !== have.budgetBasis) throw conflict('Once launched, only the rates and the effective date change')
-    return ctx.db.collection('cycles').update(have.id, late)
+    const saved = await ctx.db.collection('cycles').update(have.id, late)
+    // Viewers read the rows through the copy on each row, so a change reaches them at once.
+    for (const r of await listAll(ctx, 'participants', { cycle: have.id })) {
+      const readers = readersOf(r.reviewers ?? [], late.viewers)
+      if ([...(r.readers ?? [])].sort().join() !== [...readers].sort().join()) await ctx.db.collection('participants').update(r.id, { readers })
+    }
+    return saved
   },
 )
 
@@ -139,6 +146,7 @@ export const saveGuideline = defineAction(
       location: f.string({ maxLength: 300, label: 'Location' }),
       team: f.string({ maxLength: 300, label: 'Team' }),
       standing: f.enum(STANDINGS, { label: 'Where pay sits in the band' }),
+      rating: f.string({ maxLength: 60, label: 'Rating', description: 'A performance rating as HR imports it, e.g. Exceeds.' }),
       percent: f.number({ required: true, min: -50, max: 50, label: 'Raise in percent' }),
     },
   },
@@ -146,7 +154,7 @@ export const saveGuideline = defineAction(
     await requireHr(ctx)
     const c = await cycleOf(ctx, input.cycle)
     if (c.state !== 'draft' && c.state !== 'open') throw conflict('Guidelines change only while the cycle is a draft or open')
-    const values = { cycle: c.id, legalEntity: input.legalEntity || null, location: input.location || null, team: input.team || null, standing: input.standing ?? null, percent: Math.round(input.percent * 100) / 100 }
+    const values = { cycle: c.id, legalEntity: input.legalEntity || null, location: input.location || null, team: input.team || null, standing: input.standing ?? null, rating: trimmed(input.rating), percent: Math.round(input.percent * 100) / 100, managers: c.managers ?? [] }
     const saved = input.guideline ? await ctx.db.collection('guidelines').update(input.guideline, values) : await ctx.db.collection('guidelines').insert(values)
     if (c.state === 'open') await refreshSuggestions(ctx, c.id)
     return saved
@@ -177,10 +185,14 @@ export const deleteGuideline = defineAction(
 async function refreshSuggestions(ctx: Ctx, cycle: string): Promise<void> {
   const guides = await listAll(ctx, 'guidelines', { cycle })
   for (const r of await listAll(ctx, 'participants', { cycle })) {
-    const suggestion = suggestionOf({ legalEntity: r.legalEntity ?? null, location: r.location ?? null, team: r.team ?? null, standing: (r.standing as Standing | null) ?? null }, guides)
+    if (r.state === 'ineligible') continue
+    const suggestion = suggestionOf({ legalEntity: r.legalEntity ?? null, location: r.location ?? null, team: r.team ?? null, standing: (r.standing as Standing | null) ?? null, rating: r.rating ?? null }, guides)
     if (suggestion !== (r.suggestion ?? 0)) await ctx.db.collection('participants').update(r.id, { suggestion })
   }
 }
+
+/** Who reads a row besides HR and the cycle managers: its manager chain while that may read it, and the cycle's viewers. */
+const readersOf = (chain: readonly string[], viewers: readonly string[]): string[] => [...new Set([...chain, ...viewers])].slice(0, 500)
 
 const runsOn = (e: Item, day: string) => (text(e.startDate) ?? '9999') <= day && (!text(e.exitDate) || (text(e.exitDate) as string) >= day)
 
@@ -293,6 +305,8 @@ export const launchCycle = defineAction(
         suggestion: reason ? 0 : suggestionOf({ legalEntity: text(e.legalEntity), location: text(e.location), team: text(e.team), standing: place?.standing ?? null }, guides),
         effectiveDate: c.effectiveDate,
         cycleTeam: c.managers ?? [],
+        readers: readersOf(reason ? [] : chain, c.viewers ?? []),
+        personnelNumber: text(e.personnelNumber),
       }
       await ctx.db.collection('participants').insert(row as never)
       if (!reason) {
@@ -329,6 +343,8 @@ function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: 
     id: r.id,
     employment: r.employment,
     name: r.name ?? '',
+    personnelNumber: r.personnelNumber ?? null,
+    rating: r.rating ?? null,
     jobTitle: r.jobTitle ?? null,
     job: r.job ?? null,
     legalEntity: r.legalEntity ?? null,
@@ -388,15 +404,17 @@ export const worksheet = defineAction(
     const c = await cycleOf(ctx, input.cycle)
     const manages = await managesCycle(ctx, c)
     const rows = await listAll(ctx, 'participants', { cycle: c.id })
-    const visible = manages ? rows : rows.filter((r) => (r.reviewers ?? []).includes(ctx.user.id))
+    const views = !manages && (c.viewers ?? []).includes(ctx.user.id) && c.state !== 'draft'
+    const visible = manages || views ? rows : rows.filter((r) => (r.reviewers ?? []).includes(ctx.user.id))
     if (!manages && !visible.length) throw forbidden('This cycle has nobody of yours')
     const mine = visible.filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
     const guides = manages ? await listAll(ctx, 'guidelines', { cycle: c.id }) : []
     return {
-      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded) },
+      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded) },
       manages,
+      views,
       soleProposer: manages && c.state === 'closed' ? await soleProposer(ctx, c.id, ctx.user.id) : false,
-      guidelines: guides.map((g) => ({ id: g.id, legalEntity: g.legalEntity ?? null, location: g.location ?? null, team: g.team ?? null, standing: g.standing ?? null, percent: g.percent })),
+      guidelines: guides.map((g) => ({ id: g.id, legalEntity: g.legalEntity ?? null, location: g.location ?? null, team: g.team ?? null, standing: g.standing ?? null, rating: g.rating ?? null, percent: g.percent })),
       rows: visible.map((r) => rowView(r, c, ctx.user.id, manages)).sort((a, b) => a.name.localeCompare(b.name)),
       budget: budgetView(visible, c),
       mine: { count: mine.length, budget: budgetView(mine, c) },
@@ -484,6 +502,43 @@ export const submitWorksheet = defineAction(
   },
 )
 
+export const importRatings = defineAction(
+  app,
+  {
+    title: 'Import performance ratings',
+    description:
+      'Gives the people of a cycle their performance rating from a list HR pastes or exports from a performance tool: one line per person, the personnel number (or the full name) and the rating, split by a semicolon, a comma or a tab. Ratings feed the guidelines that name one. Lines that match nobody come back by their first value. While the cycle is a draft or open (ratings land on rows once launched). HR (compensation).',
+    effect: 'write',
+    api: true,
+    input: {
+      cycle: f.ref('cycles', { required: true, label: 'Cycle' }),
+      text: f.text({ required: true, maxLength: 100000, label: 'Ratings', description: 'e.g. "1001;Exceeds" per line; a header line that matches nobody is ignored.' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await cycleOf(ctx, input.cycle)
+    if (c.state !== 'open') throw conflict('Ratings are imported while the cycle is open, once its people are on the worksheets')
+    const rows = (await listAll(ctx, 'participants', { cycle: c.id })).filter((r) => r.state !== 'ineligible')
+    const key = (v: string) => v.trim().toLowerCase()
+    const byNumber = new Map(rows.filter((r) => r.personnelNumber).map((r) => [key(r.personnelNumber!), r]))
+    const byName = new Map(rows.map((r) => [key(r.name ?? ''), r]))
+    const unmatched: string[] = []
+    let rated = 0
+    for (const line of ratingLines(input.text)) {
+      const r = byNumber.get(key(line.person)) ?? byName.get(key(line.person))
+      if (!r) {
+        unmatched.push(line.person.slice(0, 80))
+        continue
+      }
+      if (r.rating !== line.rating) await ctx.db.collection('participants').update(r.id, { rating: line.rating.slice(0, 60) })
+      rated++
+    }
+    await refreshSuggestions(ctx, c.id)
+    return { rated, unmatched: unmatched.slice(0, 50) }
+  },
+)
+
 export const closeCycle = defineAction(
   app,
   {
@@ -499,7 +554,7 @@ export const closeCycle = defineAction(
     if (!(await managesCycle(ctx, c))) throw forbidden('Only HR and the cycle managers close a cycle')
     if (c.state !== 'open') throw conflict('Only an open cycle is closed')
     for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
-      await ctx.db.collection('participants').update(r.id, { reviewers: [], ...(r.state === 'proposing' ? { holder: null, state: 'submitted' } : {}) })
+      await ctx.db.collection('participants').update(r.id, { reviewers: [], readers: readersOf([], c.viewers ?? []), ...(r.state === 'proposing' ? { holder: null, state: 'submitted' } : {}) })
     }
     return ctx.db.collection('cycles').update(c.id, { state: 'closed' })
   },

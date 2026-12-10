@@ -4,8 +4,8 @@ import { budgetOf, mayEdit, nextHolder, percentOf, rateIssues, suggestionOf, toM
 import { effectiveYearly } from '../shared/pay'
 import { as, clean, eur, hr, people } from './helpers'
 
-type Row = { id: string; name: string; state: string; reason: string | null; holder: string | null; editable: boolean; suggestion: number; fullTime: { amount: string } | null; raisePercent: number | null; written: Record<string, string> | null; problem: string | null; newBase: { amount: string } | null }
-type Sheet = { cycle: { id: string; state: string; writtenAt: string | null }; manages: boolean; rows: Row[]; budget: { budget: string; spent: string; left: string; people: number; unconverted: number }; mine: { count: number } }
+type Row = { id: string; name: string; rating: string | null; state: string; reason: string | null; holder: string | null; editable: boolean; suggestion: number; fullTime: { amount: string } | null; raisePercent: number | null; written: Record<string, string> | null; problem: string | null; newBase: { amount: string } | null }
+type Sheet = { cycle: { id: string; state: string; writtenAt: string | null }; manages: boolean; views: boolean; rows: Row[]; budget: { budget: string; spent: string; left: string; people: number; unconverted: number }; mine: { count: number } }
 
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
 const sheet = (id: string, client = hr) => client.action<Sheet>('worksheet', { cycle: id })
@@ -35,7 +35,7 @@ async function company() {
     ],
   })
   const ref = (k: keyof typeof ids) => employees.refs[Object.keys(ids).indexOf(k)]!
-  const e = (k: keyof typeof ids, manager: keyof typeof ids | null, entity = 0) => ({ id: crypto.randomUUID(), employee: ref(k), legalEntity: entities.refs[entity], startDate: '2024-01-01', exitDate: null, manager: manager ? ref(manager) : null, job: job.refs[0], jobTitle: 'Software Engineer' })
+  const e = (k: keyof typeof ids, manager: keyof typeof ids | null, entity = 0) => ({ id: crypto.randomUUID(), employee: ref(k), legalEntity: entities.refs[entity], startDate: '2024-01-01', exitDate: null, manager: manager ? ref(manager) : null, job: job.refs[0], jobTitle: 'Software Engineer', personnelNumber: String(1000 + Object.keys(ids).indexOf(k)) })
   const employments = await fakeHolder('employment@1', { records: [e('cora', null), e('mara', 'cora'), e('erik', 'mara'), e('ada', 'mara'), e('ben', null), e('pia', 'mara', 1), e('tom', 'mara')] })
   const emp = (i: number) => employments.refs[i]!
   const pay = (i: number, amount: string, currency = 'EUR', interval = 'month') => ({ employment: emp(i), validFrom: '2025-01-01', validTo: null, amount: { amount, currency }, interval, paymentsPerYear: interval === 'month' ? 12 : null })
@@ -202,5 +202,28 @@ describe('review cycles', () => {
     await hr.action('completeCycle', { cycle: other.cycle })
     await hr.triggers.settle()
     expect((await sheet(other.cycle)).cycle.state).toBe('completed')
+  })
+
+  it('[S16] a cycle viewer reads every row and the budget and changes nothing; taken off the cycle, they read nothing', async () => {
+    const { cycle } = await launched({ viewers: [people.member.id] })
+    const seen = await sheet(cycle, as('member'))
+    expect(seen).toMatchObject({ manages: false, views: true })
+    expect(seen.rows.map((r) => r.name)).toContain('Ben Boss')
+    const erik = rowOf(seen, 'Erik Example')
+    expect(erik.editable).toBe(false)
+    expect(await status(as('member').action('propose', { participant: erik.id, newBase: eur('9000') }))).toBe(403)
+    await hr.action('saveCycle', { cycle, name: (await hr.collection('cycles').get(cycle))!.name, currency: 'EUR', rates: {}, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01', viewers: [] })
+    expect(await status(as('member').action('worksheet', { cycle }))).toBe(404)
+  })
+
+  it('[S17] HR imports ratings by personnel number or name; a guideline naming a rating adds its percent; lines matching nobody come back', async () => {
+    const { cycle } = await launched()
+    await hr.action('saveGuideline', { cycle, percent: 1, rating: 'exceeds' })
+    const res = await hr.action<{ rated: number; unmatched: string[] }>('importRatings', { cycle, text: 'Personnel number;Rating\n1002;Exceeds\nAda Analyst , Meets\n9999;Exceeds' })
+    expect(res).toEqual({ rated: 2, unmatched: ['Personnel number', '9999'] })
+    const s = await sheet(cycle)
+    expect(rowOf(s, 'Erik Example')).toMatchObject({ rating: 'Exceeds', suggestion: 4 })
+    expect(rowOf(s, 'Ada Analyst')).toMatchObject({ rating: 'Meets', suggestion: 3 })
+    expect(await status(as('manager').action('importRatings', { cycle, text: '1002;Meets' }))).toBe(403)
   })
 })

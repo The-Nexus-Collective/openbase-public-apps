@@ -276,7 +276,8 @@
           "role:hr",
           "app",
           "field:managers",
-          "field:supervisors"
+          "field:supervisors",
+          "field:viewers"
         ],
         "write": [
           "role:hr",
@@ -354,6 +355,11 @@
           "label": "Cycle managers",
           "description": "Edit every proposal and close the cycle, besides HR."
         },
+        "viewers": {
+          "type": "people",
+          "label": "Cycle viewers",
+          "description": "Read every row of the cycle, pay included, and change nothing, e.g. the management."
+        },
         "supervisors": {
           "type": "people",
           "label": "Supervisors",
@@ -378,6 +384,11 @@
           "maxLength": 300,
           "label": "Sign-off",
           "description": "The approval@1 ref of the sign-off request."
+        },
+        "secondNeeded": {
+          "type": "boolean",
+          "label": "Needs a second person",
+          "description": "Set when a cycle without the Approvals app was to be completed by the only person who proposed in it."
         },
         "completedAt": {
           "type": "datetime",
@@ -438,6 +449,12 @@
           ],
           "label": "Where pay sits in the band"
         },
+        "rating": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Rating",
+          "description": "A performance rating as HR imported it, e.g. Exceeds."
+        },
         "percent": {
           "type": "number",
           "required": true,
@@ -460,7 +477,7 @@
         "read": [
           "role:hr",
           "app",
-          "field:reviewers",
+          "field:readers",
           "field:cycleTeam"
         ],
         "write": [
@@ -530,11 +547,29 @@
         "reviewers": {
           "type": "people",
           "label": "Reviewers",
-          "description": "The manager chain while the cycle is open; empty once it is closed."
+          "description": "The manager chain while the cycle is open, who change the row as it comes to them; empty once it is closed."
         },
         "cycleTeam": {
           "type": "people",
           "label": "Cycle managers"
+        },
+        "readers": {
+          "type": "people",
+          "label": "Readers",
+          "description": "Everyone who reads the row besides HR and the cycle managers: the manager chain while the cycle is open, and the cycle’s viewers."
+        },
+        "personnelNumber": {
+          "type": "string",
+          "maxLength": 40,
+          "search": true,
+          "label": "Personnel number",
+          "description": "As HR Core had it at launch; ratings are matched by it."
+        },
+        "rating": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Rating",
+          "description": "A performance rating HR imported for this cycle."
         },
         "holder": {
           "type": "person",
@@ -643,6 +678,11 @@
         "newBase": {
           "type": "money",
           "label": "New base pay"
+        },
+        "proposedBy": {
+          "type": "person",
+          "label": "Last proposed by",
+          "description": "Who last changed the proposal; for the four-eyes check when a cycle completes without a sign-off."
         },
         "newJob": {
           "type": "string",
@@ -759,7 +799,7 @@
     },
     "saveCycle": {
       "effect": "write",
-      "description": "A draft cycle: name, legal entities, currency and rates, budget percent and basis, effective date, sign-off, cycle managers; once launched only rates and the effective date. HR (compensation)."
+      "description": "A draft cycle: name, legal entities, currency and rates, budget percent and basis, effective date, sign-off, cycle managers and viewers; once launched only rates, the effective date and the viewers. HR (compensation)."
     },
     "deleteCycle": {
       "effect": "write",
@@ -800,6 +840,10 @@
     "writeBack": {
       "effect": "write",
       "description": "Writes every approved change into HR Core through its keyed contract actions, never twice; a row whose pay changed since says so. HR with the pay right."
+    },
+    "importRatings": {
+      "effect": "write",
+      "description": "Performance ratings for the people of an open cycle from a pasted list, by personnel number or name; guidelines naming a rating use them; lines matching nobody come back. HR (compensation)."
     }
   },
   "contracts": {
@@ -925,7 +969,7 @@
     },
     {
       "id": "R9",
-      "text": "HR prepares a review cycle as a draft: a unique name, its legal entities (none: all), a currency with the rates HR types for other currencies (C9), a budget in percent of base pay counted at full time or as paid, an effective date, whether it needs a sign-off and its cycle managers. Once launched only the rates and the effective date change; a draft is deleted, anything later archived.",
+      "text": "HR prepares a review cycle as a draft: a unique name, its legal entities (none: all), a currency with the rates HR types for other currencies (C9), a budget in percent of base pay counted at full time or as paid, an effective date, whether it needs a sign-off, its cycle managers and its viewers, who read every row and change nothing. Once launched only the rates, the effective date and the viewers change; a draft is deleted, anything later archived.",
       "enforcedBy": [
         "saveCycle",
         "deleteCycle",
@@ -934,7 +978,7 @@
     },
     {
       "id": "R10",
-      "text": "Launching reads everyone running in the cycle's legal entities as HR Core shows them to the HR person launching (pay, hours, target bonus, job, band) and keeps it as the cycle's snapshot. Each person goes on the worksheet of their nearest manager with an account, with the sum of the guidelines they meet as a suggestion; who has no such manager, no pay HR reads or an hourly wage without hours takes no part, with the reason. The managers are told.",
+      "text": "Launching reads everyone running in the cycle's legal entities as HR Core shows them to the HR person launching (pay, hours, target bonus, job, band, personnel number) and keeps it as the cycle's snapshot. Each person goes on the worksheet of their nearest manager with an account, with the sum of the guidelines they meet as a suggestion; who has no such manager, no pay HR reads or an hourly wage without hours takes no part, with the reason. The managers are told.",
       "enforcedBy": [
         "launchCycle",
         "saveGuideline",
@@ -975,6 +1019,16 @@
       "enforcedBy": [
         "writeBack",
         "participants.written"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "HR gives the people of an open cycle their performance ratings from a pasted list, one line per person by personnel number or full name; a guideline that names a rating adds its percent to those rated so, compared without case; lines that match nobody come back. Everyone who reads a worksheet exports what they read as a CSV file in their language.",
+      "enforcedBy": [
+        "importRatings",
+        "saveGuideline",
+        "participants.rating",
+        "guidelines.rating"
       ]
     }
   ],
@@ -1162,6 +1216,31 @@
       "given": "a cycle that needs a sign-off",
       "when": "HR completes it with the Approvals app installed, and another one without it",
       "then": "the first waits for the sign-off, the second completes at once"
+    },
+    {
+      "id": "S16",
+      "rule": "R9",
+      "covers": [
+        "saveCycle",
+        "worksheet",
+        "propose"
+      ],
+      "expect": "refused",
+      "given": "a launched cycle with a member as viewer",
+      "when": "the viewer opens it and proposes for Erik, then HR takes them off the cycle",
+      "then": "the viewer reads every row, Ben's too, may change none, and the proposal is refused; taken off, they read nothing"
+    },
+    {
+      "id": "S17",
+      "rule": "R15",
+      "covers": [
+        "importRatings",
+        "saveGuideline"
+      ],
+      "expect": "refused",
+      "given": "a launched cycle with a guideline of 1 % for exceeds",
+      "when": "HR pastes a header, Erik as 1002 Exceeds, Ada by name Meets and 9999; Mara imports too",
+      "then": "two people rated, the header and 9999 come back; Erik is suggested 4 %, Ada 3 %; Mara is refused"
     },
     {
       "id": "S32",

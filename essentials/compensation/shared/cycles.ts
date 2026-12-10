@@ -64,13 +64,25 @@ export function budgetOf(rows: readonly BudgetRow[], percent: number, main: stri
   return { budget, spent, left: budget - spent, unconverted }
 }
 
-export type Guideline = { legalEntity?: string | null; location?: string | null; team?: string | null; standing?: Standing | null; percent: number }
-export type GuidedRow = { legalEntity: string | null; location: string | null; team: string | null; standing: Standing | null }
+export type Guideline = { legalEntity?: string | null; location?: string | null; team?: string | null; standing?: Standing | null; rating?: string | null; percent: number }
+export type GuidedRow = { legalEntity: string | null; location: string | null; team: string | null; standing: Standing | null; rating?: string | null }
+
+/** Ratings compare as written, ignoring case and spaces around them: "Exceeds" meets " exceeds". */
+export const sameRating = (a: string | null | undefined, b: string | null | undefined): boolean => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase())
+
+/** One line of a ratings list as HR pastes it: a personnel number or a name, then the rating, split by ; , or a tab. */
+export function ratingLines(text: string): { person: string; rating: string }[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.split(/[;\t,]/).map((x) => x.trim()))
+    .filter((p) => p.length >= 2 && p[0] && p[p.length - 1])
+    .map((p) => ({ person: p[0]!, rating: p[p.length - 1]! }))
+}
 
 /** The suggested raise in percent: every guideline whose conditions the row meets adds its percent (an empty condition meets everyone). */
 export function suggestionOf(row: GuidedRow, guidelines: readonly Guideline[]): number {
   const meets = (g: Guideline) =>
-    (!g.legalEntity || g.legalEntity === row.legalEntity) && (!g.location || g.location === row.location) && (!g.team || g.team === row.team) && (!g.standing || g.standing === row.standing)
+    (!g.legalEntity || g.legalEntity === row.legalEntity) && (!g.location || g.location === row.location) && (!g.team || g.team === row.team) && (!g.standing || g.standing === row.standing) && (!g.rating || sameRating(g.rating, row.rating))
   return Math.round(guidelines.filter(meets).reduce((s, g) => s + g.percent, 0) * 100) / 100
 }
 

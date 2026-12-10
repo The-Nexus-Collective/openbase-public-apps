@@ -19,6 +19,7 @@ export type CycleSettings = {
   signOff: boolean
   legalEntities: string[]
   managers: string[]
+  viewers: string[]
 }
 
 /** Rates as one line per currency, "PLN = 0.23", read back into { PLN: "0.23" }. */
@@ -38,13 +39,13 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
   const save = useAction<{ id: string }>(app, 'saveCycle')
   const places = useReadAction<BandData>(app, 'bandData', open ? {} : null, { collections: [] })
   const draft = !cycle || cycle.state === 'draft'
-  const empty = { name: '', currency: 'EUR', rates: '', percent: '3', basis: 'fullTime', effective: '', signOff: false, entities: [] as string[], managers: [] as string[] }
+  const empty = { name: '', currency: 'EUR', rates: '', percent: '3', basis: 'fullTime', effective: '', signOff: false, entities: [] as string[], managers: [] as string[], viewers: [] as string[] }
   const [form, setForm] = useState(empty)
   useEffect(() => {
     if (!open) return
     setForm(
       cycle
-        ? { name: cycle.name, currency: cycle.currency, rates: ratesText(cycle.rates), percent: String(cycle.budgetPercent), basis: cycle.budgetBasis, effective: cycle.effectiveDate ?? '', signOff: cycle.signOff, entities: [...cycle.legalEntities], managers: [...cycle.managers] }
+        ? { name: cycle.name, currency: cycle.currency, rates: ratesText(cycle.rates), percent: String(cycle.budgetPercent), basis: cycle.budgetBasis, effective: cycle.effectiveDate ?? '', signOff: cycle.signOff, entities: [...cycle.legalEntities], managers: [...cycle.managers], viewers: [...(cycle.viewers ?? [])] }
         : { ...empty, effective: places.data?.today ?? '', currency: places.data?.legalEntities.find((e) => e.currency)?.currency ?? 'EUR' },
     )
     // Filled when the dialog opens, not on every live update.
@@ -64,6 +65,7 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
         effectiveDate: form.effective,
         signOff: form.signOff,
         managers: form.managers,
+        viewers: form.viewers,
       })
       id = saved?.id ?? id
     })
@@ -106,6 +108,7 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
           <TextField label={t('effectiveFrom')} description={t('effectiveHint')} type="date" value={form.effective} onChange={(v) => setForm((f) => ({ ...f, effective: v }))} required />
           <Switch label={t('signOff')} description={t('signOffHint')} checked={form.signOff} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, signOff: v }))} />
           <PeopleField label={t('cycleManagers')} description={t('cycleManagersHint')} value={form.managers} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, managers: v }))} />
+          <PeopleField label={t('cycleViewers')} description={t('cycleViewersHint')} value={form.viewers} onChange={(v) => setForm((f) => ({ ...f, viewers: v }))} />
         </Stack>
       </Form>
     </Dialog>
