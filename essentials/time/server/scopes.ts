@@ -1,4 +1,4 @@
-import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { legalEntities } from '../shared/hr'
@@ -30,12 +30,17 @@ export const saveHrScope = defineAction(
     // An ended scope stays as a row without legal entities, so its history shows who was HR where.
     if (had) await rows.update(had.id, { legalEntities: wanted }, { expectedVersion: had.version })
     else if (wanted.length) await rows.insert({ person: input.person, legalEntities: wanted })
+    if (had || wanted.length) await ctx.timers.set({ trigger: 'continueRun', key: 'restamp', at: new Date(), data: { run: 'restamp' } })
     return { legalEntities: wanted.length }
   },
 )
 
-/** Stamps who is HR for each record's legal entity again, after a scope changed (§17). Account bookings are a journal and keep their stamp. */
-async function restamp(ctx: Ctx): Promise<void> {
+/**
+ * Stamps who is HR for each record's legal entity again, after a scope changed (§17), as the app on its
+ * `continueRun` timer: a record trigger per event would take two of the 30 triggers an app has, which the import's
+ * step needs. Account bookings are a journal and keep their stamp.
+ */
+export async function restamp(ctx: Ctx): Promise<void> {
   const scopes = await ctx.db.collection('hrScopes').list({ limit: 500 })
   const teamOf = (le: string | null | undefined) => (le ? scopes.filter((s) => Array.isArray(s.legalEntities) && (s.legalEntities as string[]).includes(le)).map((s) => s.person).sort() : [])
   for (const name of STAMPED) {
@@ -51,5 +56,3 @@ async function restamp(ctx: Ctx): Promise<void> {
   }
 }
 
-export const scopeCreated = defineTrigger(app, { on: { collection: 'hrScopes', event: 'created' }, as: 'app', description: 'Lets someone made HR for legal entities read their records (§17).' }, async (_e, ctx) => restamp(ctx))
-export const scopeUpdated = defineTrigger(app, { on: { collection: 'hrScopes', event: 'updated' }, as: 'app', description: 'Applies a changed HR scope to the records (§17).' }, async (_e, ctx) => restamp(ctx))

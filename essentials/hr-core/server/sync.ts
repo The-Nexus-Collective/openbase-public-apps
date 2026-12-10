@@ -5,7 +5,7 @@ import { addDays, dateIn } from '../shared/dates'
 import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
 import { hrOfDocument, readersOf, writeAccess } from './documents'
 import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
-import { conflict, covers, grantOf, listAll, nextPersonnelNumber, patchAll, placeOf, readerGrant, type Check, type Ctx, type Patch, type Rec } from './model'
+import { forgetHrTeams, conflict, covers, grantOf, listAll, nextPersonnelNumber, patchAll, placeOf, readerGrant, type Check, type Ctx, type Patch, type Rec } from './model'
 import { sendWorkspaceOrg } from './workspace-groups'
 import { dayOf, personDaysOf, zoneRecords, type Days } from './zones'
 
@@ -637,6 +637,7 @@ export async function refreshCoveredTeams(ctx: Ctx): Promise<number> {
     const next = [...coveredTeams(teams, h.teams ?? [])].sort().slice(0, 500)
     if (same(next, [...(h.teamsCovered ?? [])].sort())) continue
     await ctx.db.collection('hrTeams').update(h.id, { teamsCovered: next })
+    forgetHrTeams(ctx)
     changed++
   }
   return changed

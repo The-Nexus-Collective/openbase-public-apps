@@ -4193,6 +4193,34 @@
       "given": "a Polish employment still running, one that ended in June 2015 and one that ended in June 2016",
       "when": "the nightly run asks whether the leave year 2014 is still kept (PL32: ten years after the end of the year the employment ended)",
       "then": "it is kept while the employment runs and for the one that ended in 2016; for the one that ended in 2015 it is past, and that year gets no new notice or reduction"
+    },
+    {
+      "id": "S123",
+      "rule": "R19",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "A synthetic Personio absence export in German: types by Personio’s names (Urlaub, Krankheit, Elternzeit, Home Office, Sonderurlaub), half days as two yes/no columns, a status per row, someone without an Openbase account and a type of the customer’s own (Bildungsurlaub)",
+      "when": "HR for leave checks it without changing the mapping and runs it",
+      "then": "Every known column maps on its own and the name columns are listed as not imported; approved absences come over with their HR Leave types and half days, pending and rejected ones are skipped with the reason, and the row of someone without an account and the unknown type fail with theirs"
+    },
+    {
+      "id": "S124",
+      "rule": "R19",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "The absences of S121 imported, and Personio’s balances per person and type for 2026 (entitlement, carry-over, taken, remaining), in German and in English",
+      "when": "HR for leave imports the German balances and then checks both English files",
+      "then": "The remaining days of the year are reached by adjustments across the parts and a balance of another type is skipped; the English files map to the same fields and would bring nothing twice"
     }
   ],
   "confirmed": true

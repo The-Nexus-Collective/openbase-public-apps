@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { importCollections } from '@openbase/app-sdk/import'
 import { ASKED_CONTRACTS } from './shared/hr'
 import { LIMITS } from './shared/settings'
 import { SETTING_BASES } from './rules/core'
@@ -523,7 +524,7 @@ export default defineApp({
     timeSetup: { label: 'HR Time setup', titles: strings.byLanguage('role_timeSetup'), description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
     timePayroll: { label: 'HR Time payroll', titles: strings.byLanguage('role_timePayroll'), description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
   },
-  collections: { settings, entries, clocks, flags, days, weeks, account, connections, setup, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures },
+  collections: { settings, entries, clocks, flags, days, weeks, account, connections, setup, months, payrollMonths, exports, holds, policies, assignments, hrScopes, leavers, erasures, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1', 'payroll-facts@1'],

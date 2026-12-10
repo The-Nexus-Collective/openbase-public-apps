@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
 import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, dueDayOf, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, monthlyBaseOf, PAY_INTERVALS, PAY_REASONS, percentOf, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
-import { conflict, covers, forbidden, grantOf, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
+import { hrTeamsOf, conflict, covers, forbidden, grantOf, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
 import { noteTermChange } from './term-changes'
 import { dayOf, daysOf } from './zones'
 
@@ -125,7 +125,7 @@ export async function payHrOf(ctx: Ctx, e: Rec<'employments'>): Promise<string[]
 
 /** The readers of an employment's pay as of now, for a record written before the next refresh. */
 async function readersOf(ctx: Ctx, e: Rec<'employments'>): Promise<PayReaders> {
-  const [person, teams, entity] = await Promise.all([ctx.db.collection('employees').get(e.employee), listAll(ctx, 'hrTeams'), ctx.db.collection('legalEntities').get(e.legalEntity)])
+  const [person, teams, entity] = await Promise.all([ctx.db.collection('employees').get(e.employee), hrTeamsOf(ctx), ctx.db.collection('legalEntities').get(e.legalEntity)])
   const withPay = teams.filter((t) => t.pay)
   const places = await ownPlaces(ctx, withPay.filter((t) => (t.own ?? []).length).flatMap((t) => [...(t.people ?? [])]))
   const payHr = new Set(withPay.flatMap((t) => [...(t.people ?? [])].filter((m) => covers(t, e, (t.own ?? []).length ? (places.get(m) ?? null) : null))))

@@ -1,0 +1,13 @@
+﻿Vorname;Nachname;E-Mail;Abwesenheitsart;Startdatum;Enddatum;Halber Tag am Anfang;Halber Tag am Ende;Tage;Status
+Jürgen;Weiß;juergen.weiss@lindenhof-demo.test;Urlaub;03.08.2026;14.08.2026;nein;nein;10;genehmigt
+Jürgen;Weiß;juergen.weiss@lindenhof-demo.test;Urlaub;23.12.2026;24.12.2026;nein;ja;"1,5";genehmigt
+Zoë;Łukasiewicz;zoe.lukasiewicz@lindenhof-demo.test;Krankheit;02.11.2026;04.11.2026;nein;nein;3;genehmigt
+Zoë;Łukasiewicz;zoe.lukasiewicz@lindenhof-demo.test;Urlaub;07.01.2027;07.01.2027;ja;nein;"0,5";genehmigt
+Małgorzata;Wiśniewska;malgorzata.wisniewska@lindenhof-demo.test;Urlaub;06.07.2026;17.07.2026;nein;nein;10;genehmigt
+Kai;Neumann;kai.neumann@lindenhof-demo.test;Elternzeit;01.10.2026;31.03.2027;nein;nein;130;genehmigt
+Ana-Sofía;Núñez;ana-sofia.nunez@lindenhof-demo.test;Home Office;20.11.2026;20.11.2026;nein;nein;1;genehmigt
+Ana-Sofía;Núñez;ana-sofia.nunez@lindenhof-demo.test;Urlaub;01.02.2027;05.02.2027;nein;nein;5;beantragt
+Ewa;Kowalczyk;ewa.kowalczyk@lindenhof-demo.test;Urlaub;28.12.2026;30.12.2026;nein;nein;3;abgelehnt
+Lena;Kröger;lena.kroeger@lindenhof-demo.test;Sonderurlaub;12.06.2026;12.06.2026;nein;nein;1;genehmigt
+Tobias;Brandt;tobias.brandt@lindenhof-demo.test;Urlaub;14.09.2026;18.09.2026;nein;nein;5;genehmigt
+Lena;Kröger;lena.kroeger@lindenhof-demo.test;Bildungsurlaub;12.10.2026;16.10.2026;nein;nein;5;genehmigt

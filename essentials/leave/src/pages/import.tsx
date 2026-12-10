@@ -3,6 +3,7 @@ import { EmptyState, Page, SegmentedControl, Stack, Text, useNavigate } from '@o
 import app from '../../openbase.app'
 import { useAccess, useT } from '../i18n'
 import { EzlaImport } from './ezla'
+import { ImportLeft } from './import-left'
 
 const TARGETS = ['absences', 'balances', 'ezla'] as const
 type Target = (typeof TARGETS)[number]
@@ -34,7 +35,10 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
       {target === 'ezla' ? (
         health ? <EzlaImport /> : <EmptyState icon="lock" title={t('errorForbidden')} description={t('ezlaHealthOnly')} />
       ) : (
-        <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} />
+        <>
+          {run ? <ImportLeft run={run} /> : null}
+          <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} />
+        </>
       )}
     </Page>
   )

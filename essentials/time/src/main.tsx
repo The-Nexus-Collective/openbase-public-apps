@@ -4,6 +4,7 @@ import { useAccess, useT } from './i18n'
 import { AccountPage } from './pages/account'
 import { FlagsPage } from './pages/flags'
 import { HomePage } from './pages/home'
+import { ImportPage } from './pages/import'
 import { MonthsPage } from './pages/months'
 import { PoliciesPage } from './pages/policies'
 import { SettingsPage } from './pages/settings'
@@ -20,6 +21,7 @@ function useNavigation(): AppNavigation {
     ...(payroll || scoped ? [{ title: t('months'), path: '/months', icon: 'calendar' }] : []),
     ...(setup ? [{ title: t('policies'), path: '/policies', icon: 'list' }] : []),
     ...(admin ? [{ title: t('flags'), path: '/flags', icon: 'flag' }] : []),
+    ...(payroll ? [{ title: t('import'), path: '/import', icon: 'upload' }] : []),
     ...(setup ? [{ title: t('settings'), path: '/settings', icon: 'settings' }] : []),
   ]
   return {
@@ -38,6 +40,8 @@ mountApp({
     '/flags': { title: 'Flags', titles: strings.byLanguage('flags'), icon: 'flag', nav: false, component: FlagsPage },
     // No menu item: the information opens from My time and Settings; old links to /about open it on My time.
     '/about': { title: 'What is recorded', titles: strings.byLanguage('about'), icon: 'eye', nav: false, component: () => <HomePage about /> },
+    '/import': { title: 'Import', titles: strings.byLanguage('import'), icon: 'upload', nav: false, component: ImportPage },
+    '/import/:run': { title: 'Import', titles: strings.byLanguage('import'), icon: 'upload', nav: false, component: ImportPage },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', nav: false, component: SettingsPage },
     '/settings/:area': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', nav: false, component: SettingsPage },
   },

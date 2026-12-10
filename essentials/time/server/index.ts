@@ -8,7 +8,8 @@ import { endFlag, setFlag } from './flags'
 import { remindClock, remindMissing } from './reminders'
 import { absenceApproved, absenceCancelled, absenceChanged, recompute, recomputeOne } from './recalc'
 import { assignPolicy, endAssignment, savePolicy } from './policies'
-import { saveHrScope, scopeCreated, scopeUpdated } from './scopes'
+import { saveHrScope } from './scopes'
+import { timeImport } from './import'
 import { continueRun, employeeErased, employeeReduced } from './erase'
 import { closeMonth, closeMonths, exportMonth, holdRecords, reopenMonth, retention } from './months'
 import { allowMonthReader, closedThrough, monthChanged, monthCreated, monthMoved, monthReaderApps, readersChanged, readersMade, syncPayrollMonths } from './payroll'
@@ -19,6 +20,6 @@ import { dayZones } from './zones'
 import { askApprovals, decideWeek, expireWeek, weekApproved, weekDecided, weekRejected, weekWithdrawn } from './weeks'
 
 export default createWorker(app, {
-  actions: { saveSettings, legalEntityList, clockIn, clockOut, saveEntry, withdrawEntry, myEmployments, setFlag, endFlag, decideWeek, accountBalance, drawTimeOff, releaseTimeOff, bookAccount, reverseBooking, myBalances, allowApp, drawingApps, closeMonth, reopenMonth, exportMonth, holdRecords, listEntries, exportTimesheet, workingTimeRules, collectPdf, timesheetDays, monthHistory, savePolicy, assignPolicy, endAssignment, saveHrScope, allowMonthReader, monthReaderApps, closedThrough, legalEntityValues, allowSettingsReader, settingsReaderApps, dayZones, finishSetup },
-  triggers: { entryCreated, entryUpdated, flagCreated, flagChanged, remindMissing, remindClock, askApprovals, weekApproved, weekRejected, weekWithdrawn, weekDecided, closeMonths, retention, continueRun, employeeReduced, employeeErased, expireWeek, absenceApproved, absenceCancelled, absenceChanged, recompute, recomputeOne, scopeCreated, scopeUpdated, monthCreated, monthChanged, monthMoved, readersChanged, readersMade, syncPayrollMonths },
+  actions: { saveSettings, legalEntityList, clockIn, clockOut, saveEntry, withdrawEntry, myEmployments, setFlag, endFlag, decideWeek, accountBalance, drawTimeOff, releaseTimeOff, bookAccount, reverseBooking, myBalances, allowApp, drawingApps, closeMonth, reopenMonth, exportMonth, holdRecords, listEntries, exportTimesheet, workingTimeRules, collectPdf, timesheetDays, monthHistory, savePolicy, assignPolicy, endAssignment, saveHrScope, allowMonthReader, monthReaderApps, closedThrough, legalEntityValues, allowSettingsReader, settingsReaderApps, dayZones, finishSetup, ...timeImport.actions },
+  triggers: { entryCreated, entryUpdated, flagCreated, flagChanged, remindMissing, remindClock, askApprovals, weekApproved, weekRejected, weekWithdrawn, weekDecided, closeMonths, retention, continueRun, employeeReduced, employeeErased, expireWeek, absenceApproved, absenceCancelled, absenceChanged, recompute, recomputeOne, monthCreated, monthChanged, monthMoved, readersChanged, readersMade, syncPayrollMonths, ...timeImport.triggers },
 })

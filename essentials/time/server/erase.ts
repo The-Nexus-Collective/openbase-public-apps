@@ -6,6 +6,7 @@ import { today } from '../shared/day'
 import { polishRetentionOf } from './facts'
 import { reader, stable, type Ctx, type Rec } from './model'
 import { dueCheck, SWEPT, sweep } from './months'
+import { restamp } from './scopes'
 import { zonesOf } from './zones'
 
 /** Records one erasure run looks at; the rest follow in further runs right after it. */
@@ -294,9 +295,13 @@ export const employeeErased = defineTrigger(app, { on: { contract: 'employee@1',
 })
 
 /** A long run goes on from where its last page stopped, as a run of its own: the nightly retention (OPEN-236) or an erasure (OPEN-263). */
-export const continueRun = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Goes on with the night’s retention or an erasure from where the last page stopped (T17, PQ8, OPEN-263).' }, async (event, ctx) => {
+export const continueRun = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Goes on with the night’s retention or an erasure from where the last page stopped (T17, PQ8, OPEN-263), and stamps the records again after an HR scope changed (§17).' }, async (event, ctx) => {
   if (event.kind !== 'timer') return
   const d = (event.data ?? {}) as Record<string, unknown>
+  if (d.run === 'restamp') {
+    await restamp(ctx)
+    return
+  }
   if (d.run === 'sweep') {
     const collection = SWEPT.find((c) => c === d.collection)
     if (!collection || typeof d.cutoff !== 'string' || typeof d.after !== 'string') return

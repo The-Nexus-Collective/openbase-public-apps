@@ -125,11 +125,16 @@ const jobOf = (data: unknown): Job | null => {
   return typeof d.person === 'string' ? { person: d.person, employment: text(d.employment), legalEntity: text(d.legalEntity) } : null
 }
 
-/** One employment's open days of the last weeks, computed again for the nightly run. */
-export const recomputeOne = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Computes one employment’s open days again for the nightly run (T14).' }, async (event, ctx) => {
+/** One employment's open days of the last weeks, computed again for the nightly run; or one day, a Sunday after an entered one (laterSundays). */
+export const recomputeOne = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Computes one employment’s open days again for the nightly run (T14), or one Sunday again after an earlier Sunday was entered, changed or withdrawn.' }, async (event, ctx) => {
   if (event.kind !== 'timer') return
   const job = jobOf(event.data)
   if (!job) return
+  const day = text((event.data as Record<string, unknown> | null)?.day)
+  if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    await computeDays(ctx, job.person, job.employment, job.legalEntity, day, day)
+    return
+  }
   const theirs = today(await zoneOfEmployment(ctx, job.employment, job.legalEntity))
   await computeDays(ctx, job.person, job.employment, job.legalEntity, addDays(theirs, -OPEN_DAYS), addDays(theirs, -1))
 })

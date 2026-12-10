@@ -3,6 +3,7 @@ import { ImportFlow } from '@openbase/app-sdk/import/ui'
 import { List, ListItem, Page, Section, SegmentedControl, Stack, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { ImportInvite } from '../components/import-invite'
+import { ImportLeft } from '../components/import-left'
 import { useT, type Key } from '../i18n'
 
 /** The imports of HR Core (ADR 0014): the people first, then their history, pay and documents; teams and locations on their own. */
@@ -39,7 +40,9 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
             <SegmentedControl value={target} options={TARGETS.map((v) => ({ value: v, label: t(TARGET_LABEL[v]) }))} onChange={(v) => navigate(`/import/${v}`)} />
             <Text tone="muted">{t(TARGET_HINT[target])}</Text>
           </Stack>
-        ) : null}
+        ) : (
+          <ImportLeft run={run} />
+        )}
         <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} attachments={target === 'documents' ? { collection: 'personnelDocuments', field: 'file' } : undefined} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)}>
           {target === 'people' && run ? <ImportInvite run={run} /> : null}
         </ImportFlow>

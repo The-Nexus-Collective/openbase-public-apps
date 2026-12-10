@@ -9564,6 +9564,32 @@
       "given": "Werk Nord with a works council of Ada and Ben in office",
       "when": "Ben's employment ends; HR puts Nord into a second establishment, records an overlapping term, adds someone not employed there, switches the legal entity's works council off by hand, deletes Werk Nord; a member saves an establishment or a works council",
       "then": "Ben drops out of the works council; the six changes are refused; deleting the works council leaves Werk Nord deletable"
+    },
+    {
+      "id": "S306",
+      "rule": "R71",
+      "given": "A synthetic Personio people list in German (semicolons, 31.12.2026 dates, 4.200,00 amounts): fifteen people of a GmbH and a sp. z o.o. with supervisors named by name and listed before them, part time, a cost centre split of 60 % and 40 %, a leaver, someone starting next month, an external consultant, a rehire with a first entry date, a custom attribute, and someone inactive without an exit date",
+      "when": "HR checks the file without changing the mapping, ticks the departments, offices, job titles and cost centres listed and runs it",
+      "then": "Every known column maps on its own; Personio’s id, the second team column, the custom attribute and the change date are listed as not imported; the inactive person fails with the reason; the run brings fourteen people with their supervisor chain, relationship, weekly hours, base pay from the start in the legal entity’s currency, gender and birth date, the split, the exit, the later start, the contractor and the seniority date",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ]
+    },
+    {
+      "id": "S307",
+      "rule": "R71",
+      "given": "The people of S296 in HR Core and the same Personio export with English column names, ISO dates and English values",
+      "when": "HR checks and runs it",
+      "then": "It maps to the same fields, finds everyone by work email and changes nothing; someone not started yet is not given a second org entry on their start day",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ]
     }
   ],
   "answers": {},

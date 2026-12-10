@@ -1665,6 +1665,211 @@
       "guarantees": {
         "revision": true
       }
+    },
+    "importRuns": {
+      "label": "Imports",
+      "access": {
+        "read": [
+          "field:startedBy"
+        ],
+        "write": [
+          "field:startedBy"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "target": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Into"
+        },
+        "profile": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Profile"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "ready",
+            "checking",
+            "checked",
+            "running",
+            "stopped",
+            "done",
+            "undoing",
+            "undone"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "phase": {
+          "type": "enum",
+          "values": [
+            "check",
+            "run",
+            "undo"
+          ],
+          "label": "Step"
+        },
+        "source": {
+          "type": "file",
+          "required": true,
+          "maxSizeMb": 25,
+          "label": "File"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "File name"
+        },
+        "attachments": {
+          "type": "json",
+          "label": "Files uploaded with the list"
+        },
+        "columns": {
+          "type": "json",
+          "label": "Columns"
+        },
+        "mapping": {
+          "type": "json",
+          "label": "Mapping",
+          "description": "Column index by field."
+        },
+        "options": {
+          "type": "json",
+          "label": "Options"
+        },
+        "total": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Rows"
+        },
+        "cursor": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Done"
+        },
+        "step": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps"
+        },
+        "counts": {
+          "type": "json",
+          "label": "Counts"
+        },
+        "missing": {
+          "type": "json",
+          "label": "Missing values",
+          "description": "Values no record has yet, found by the dry run."
+        },
+        "stopRequested": {
+          "type": "boolean",
+          "label": "Stop requested"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Why it stopped"
+        },
+        "report": {
+          "type": "file",
+          "maxSizeMb": 25,
+          "label": "Report"
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Language"
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "label": "Checked"
+        },
+        "finishedAt": {
+          "type": "datetime",
+          "label": "Finished"
+        },
+        "undoUntil": {
+          "type": "datetime",
+          "label": "Undo until"
+        },
+        "undoFrom": {
+          "type": "datetime",
+          "label": "Undo started"
+        }
+      },
+      "trash": {
+        "purgeAfterDays": 30
+      }
+    },
+    "importChunks": {
+      "label": "Import rows",
+      "access": {
+        "read": [
+          "field:startedBy"
+        ],
+        "write": [
+          "field:startedBy"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "importRuns",
+          "required": true,
+          "label": "Import"
+        },
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "phase": {
+          "type": "enum",
+          "values": [
+            "check",
+            "run",
+            "undo"
+          ],
+          "required": true,
+          "label": "Step"
+        },
+        "seq": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Order"
+        },
+        "rows": {
+          "type": "json",
+          "label": "Rows"
+        }
+      },
+      "unique": [
+        [
+          "run",
+          "phase",
+          "seq"
+        ]
+      ],
+      "trash": {
+        "purgeAfterDays": 30
+      }
     }
   },
   "roles": {
@@ -1842,6 +2047,38 @@
     "workingTimeRules": {
       "effect": "read",
       "description": "The working-time rules of an employment on a day for its written terms and documents (G15): break rules, paid or deducted, daily maximum and rest, the overtime model (running account or settlement period) with its span, from the country rules of its legal entity. The person, their manager or HR."
+    },
+    "importDescribe": {
+      "effect": "read",
+      "description": "The columns an import into a target takes, with their labels in the person’s language, the groups of which one must be mapped, and whether files go with the list and an undo exists."
+    },
+    "importStart": {
+      "effect": "write",
+      "description": "Reads an uploaded CSV or Excel file (upload it for importRuns.source first; at most 10000 rows and 25 MB) and proposes which column fills which field. Files that go with the list (upload them for the target's attachments field) are named in attachments. Returns the run with its columns, the proposed mapping and the first rows. Nothing is written into the target yet."
+    },
+    "importCheck": {
+      "effect": "write",
+      "description": "Starts the dry run of an import with a mapping (column index by field key): every row is read, checked by the app’s rules without writing anything, and given what it would do. Runs in steps in the background; read importStatus. The run can start only after a dry run of the same file and mapping."
+    },
+    "importRun": {
+      "effect": "write",
+      "description": "Runs an import whose dry run is done: each row through the app’s own actions, as the person, in steps in the background. create names the missing values the dry run listed that should be created, as lookup:value. Rows that fail do not stop the others. Read importStatus for progress and the report."
+    },
+    "importStop": {
+      "effect": "write",
+      "description": "Stops a dry run, run or undo after the row it is on; what was done stays done. Continue it with importContinue."
+    },
+    "importContinue": {
+      "effect": "write",
+      "description": "Continues a stopped dry run, run or undo from the row it stopped at. Rows already written match and are not written twice."
+    },
+    "importUndo": {
+      "effect": "write",
+      "description": "Within 7 days of a run, removes what its rows created, newest first, through the app’s reverse, for records nobody changed since. Updated rows are listed with their earlier values, not reverted; what other apps did with the records is not undone."
+    },
+    "importStatus": {
+      "effect": "read",
+      "description": "An import’s state, progress, counts, the values its dry run found missing, its report file, and its rows of the latest step with their status and reason (failed ones first with only: problems)."
     }
   },
   "contracts": {
@@ -2349,6 +2586,18 @@
       "enforcedBy": [
         "days.findings",
         "saveEntry"
+      ]
+    },
+    {
+      "id": "R56",
+      "text": "At go-live HR Time payroll imports the overtime balances the earlier tool shows (T11, ADR 0014): one row per person with the balance in hours (decimal or hours and minutes) and the day it stands at, today when the file gives none; each becomes the account’s opening balance with its note. A dry run comes first; someone without an Openbase account waits with the reason, a balance already booked is skipped, another one is refused until HR reverses the first; a run can be stopped, continued and undone within 7 days by reversing the bookings. The time records themselves stay in the earlier tool (T1).",
+      "enforcedBy": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importUndo",
+        "importRuns.access",
+        "importChunks.access"
       ]
     }
   ],
@@ -4015,6 +4264,49 @@
       "given": "an employee of the Polish company and four Sundays in a row, more than two weeks apart from the first to the last",
       "when": "HR enters the latest Sunday first and the three before it afterwards, then withdraws the earliest",
       "then": "the latest Sunday warns that one Sunday in four weeks must stay free (art. 151¹² KP) once the earlier ones are in, and no longer once one of them is withdrawn"
+    },
+    {
+      "id": "S152",
+      "rule": "R56",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun",
+        "importUndo"
+      ],
+      "expect": "allowed",
+      "given": "A synthetic Personio report of confirmed overtime in German, without a date column: 12,5 hours, -3,25 hours and a person who has no Openbase account yet",
+      "when": "HR Time payroll checks it without changing the mapping, runs it and undoes it",
+      "then": "The person and hours columns map on their own; the dry run books nothing and fails the person without an account with the reason; the run books two opening balances for today, and the undo reverses them"
+    },
+    {
+      "id": "S153",
+      "rule": "R56",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun",
+        "importDescribe",
+        "importStop",
+        "importContinue"
+      ],
+      "expect": "allowed",
+      "given": "The same balances exported in English with an end date, and an employee without HR Time payroll",
+      "when": "HR imports the file twice and the employee tries",
+      "then": "The first run books the balances on the end date, the second dry run skips them; the employee is refused"
+    },
+    {
+      "id": "S154",
+      "rule": "R56",
+      "covers": [
+        "importStatus"
+      ],
+      "expect": "refused",
+      "given": "an import HR Time payroll started",
+      "when": "a colleague asks for its state or lists the imports",
+      "then": "it is not found for them: only the person who started a run reads it"
     }
   ],
   "answers": {},

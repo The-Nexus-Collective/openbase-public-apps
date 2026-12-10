@@ -199,9 +199,20 @@ export async function ownPlaces(ctx: Ctx, accounts: readonly string[]): Promise<
  */
 export type HrScope = { all: boolean; teams: readonly Rec<'hrTeams'>[]; mine?: Place | null }
 
+const hrTeamLists = new WeakMap<object, Promise<Rec<'hrTeams'>[]>>()
+
+/** Every HR team, read once per run; saving or deleting one forgets them (forgetHrTeams). */
+export function hrTeamsOf(ctx: Ctx): Promise<Rec<'hrTeams'>[]> {
+  let teams = hrTeamLists.get(ctx)
+  if (!teams) hrTeamLists.set(ctx, (teams = listAll(ctx, 'hrTeams')))
+  return teams
+}
+
+export const forgetHrTeams = (ctx: Ctx) => void hrTeamLists.delete(ctx)
+
 export async function hrScope(ctx: Ctx): Promise<HrScope> {
   if (await isHr(ctx)) return { all: true, teams: [] }
-  const teams = (await listAll(ctx, 'hrTeams')).filter((t) => (t.people ?? []).includes(ctx.user.id))
+  const teams = (await hrTeamsOf(ctx)).filter((t) => (t.people ?? []).includes(ctx.user.id))
   const mine = teams.some((t) => (t.own ?? []).length) ? ((await ownPlaces(ctx, [ctx.user.id])).get(ctx.user.id) ?? null) : null
   return { all: false, teams, mine }
 }
@@ -256,7 +267,7 @@ export async function requireHrOfPerson(ctx: Ctx, employee: string, right?: HrRi
  * made; the app's refresh then names every covering team.
  */
 export async function teamMembers(ctx: Ctx, at: readonly Place[]): Promise<{ team: string[]; exits: string[]; private: string[]; notes: string[] }> {
-  const all = await listAll(ctx, 'hrTeams')
+  const all = await hrTeamsOf(ctx)
   const places = await ownPlaces(ctx, all.filter((t) => (t.own ?? []).length).flatMap((t) => [...(t.people ?? [])]))
   // Per member: a team covers a place for all its people, or through `own` for the members whose own place matches.
   const covering = all.flatMap((t) => (t.people ?? []).filter((m) => at.some((p) => covers(t, p, places.get(m)))).map((m) => ({ t, m })))
@@ -383,10 +394,23 @@ export function trimmed(value: string | null | undefined): string | null {
  * list that applies is empty, any text goes. A team belongs to no legal
  * entity, so only the cost centres for every legal entity apply to it.
  */
+const costCenterLists = new WeakMap<object, Map<string, Promise<Rec<'costCenters'>[]>>>()
+
+/** The cost centres of a legal entity, or those for every legal entity (null), read once per run; saving one forgets them (forgetCostCenters). */
+function costCentersOf(ctx: Ctx, legalEntity: string | null): Promise<Rec<'costCenters'>[]> {
+  let lists = costCenterLists.get(ctx)
+  if (!lists) costCenterLists.set(ctx, (lists = new Map()))
+  let list = lists.get(legalEntity ?? '')
+  if (!list) lists.set(legalEntity ?? '', (list = ctx.db.collection('costCenters').list({ where: { legalEntity }, limit: 500 })))
+  return list
+}
+
+export const forgetCostCenters = (ctx: Ctx) => void costCenterLists.delete(ctx)
+
 export async function checkCostCenter(ctx: Ctx, code: string | null | undefined, legalEntity: string | null = null): Promise<void> {
   if (!code) return
-  const shared = await ctx.db.collection('costCenters').list({ where: { legalEntity: null }, limit: 500 })
-  const own = legalEntity ? await ctx.db.collection('costCenters').list({ where: { legalEntity }, limit: 500 }) : []
+  const shared = await costCentersOf(ctx, null)
+  const own = legalEntity ? await costCentersOf(ctx, legalEntity) : []
   const scope = [...shared, ...own]
   if (!scope.length || scope.some((c) => c.code === code)) return
   const [elsewhere] = await ctx.db.collection('costCenters').list({ where: { code }, limit: 1 })

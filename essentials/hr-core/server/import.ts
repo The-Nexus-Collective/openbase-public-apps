@@ -1,18 +1,20 @@
 import { f } from '@openbase/app-sdk'
-import { defineImport, type ImportField, type ImportLookup, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
+import { defineImport, parseNumber, readTable, type ImportField, type ImportLookup, type ImportRow, type ImportTarget, type ImportWritten, type WrittenRecord } from '@openbase/app-sdk/import'
 import app from '../openbase.app'
 import { inEffect } from '../shared/dates'
-import { RELATIONSHIPS, TEAM_KINDS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES } from '../shared/hr'
+import { GENDERS, RELATIONSHIPS, TEAM_KINDS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES } from '../shared/hr'
+import { PERSONIO_COLUMNS as P, PERSONIO_EMPLOYMENT_TYPES, PERSONIO_GENDERS, PERSONIO_INTERVALS, PERSONIO_RELATIONSHIPS, PERSONIO_STATUSES, folded } from '../shared/personio'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from '../shared/pay'
 import { FILE_PARTS, SYSTEM_CATEGORIES } from '../shared/documents'
 import { customFieldOptions, type CustomField } from '@openbase/app-sdk'
 import { IMPORT_LABELS as L } from '../shared/import-labels'
+import { importMessage, type ImportMessage } from '../shared/import-messages'
 import { conflict, forbidden, hrOf, hrScope, invalid, isHr, listAll, meOf, notFound, trimmed, type Collections, type Ctx, type HrRight, type HrScope, type Place, type Rec } from './model'
-import { assign, planHire, updateEmployment, updatePerson, writeHire, type HireInput } from './people'
+import { assign, planHire, updateEmployment, updatePerson, writeDetails, writeHire, type HireInput, type HirePlan } from './people'
 import { deleteLocation, deleteTeam, saveCostCenter, saveJobTitle, saveLocation, saveTeam } from './org'
 import { removeEverything } from './retention'
-import { setWorkingTime } from './time'
-import { removePayComponent, savePayComponent, setPay } from './pay'
+import { setWorkingTime, writeWorkingTime } from './time'
+import { checkPayChange, removePayComponent, savePayComponent, setPay, writePay } from './pay'
 import { addDocument, removeDocument } from './documents'
 import { applyAssignments } from './sync'
 import { dayOf, daysOf } from './zones'
@@ -37,6 +39,29 @@ function requireImportOf(scope: HrScope, place: Place): void {
 
 const lower = (v: string) => v.trim().toLowerCase()
 
+const runLanguages = new Map<string, string>()
+
+/** The language of the person who runs an import: the dry run and the report speak it. */
+async function languageOfRun(ctx: Ctx, run: string): Promise<string> {
+  let lang = runLanguages.get(run)
+  if (!lang) {
+    const r = await ctx.db.collection('importRuns').get(run).catch(() => null)
+    lang = r?.language ?? 'en'
+    if (runLanguages.size > 100) runLanguages.clear()
+    runLanguages.set(run, lang)
+  }
+  return lang
+}
+
+/** The language of the person acting, where no row names the run (an undo). */
+async function languageOfUser(ctx: Ctx): Promise<string> {
+  const me = await ctx.people.get(ctx.user.id).catch(() => null)
+  return me?.language ?? me?.locale ?? 'en'
+}
+
+/** A row's message in the language of the run. */
+const say = async (ctx: Ctx, row: ImportRow, key: ImportMessage, value?: string | number) => importMessage(await languageOfRun(ctx, row.run), key, value)
+
 /** Records found by one of their text fields, compared without case: names of teams, locations and legal entities, codes. */
 function byText<K extends keyof Collections & string>(name: K, fields: readonly string[]): Lookup['find'] {
   return async (values, ctx) => {
@@ -50,15 +75,45 @@ function byText<K extends keyof Collections & string>(name: K, fields: readonly 
   }
 }
 
-/** People by work email or personnel number, up to 50 values a step. */
+/** The names a person is known by in another tool's export: "First Last", "Last, First" and the name they go by. */
+export function namesOf(p: { firstName?: string | null; lastName?: string | null; displayName?: string | null }): string[] {
+  const first = (p.firstName ?? '').trim()
+  const last = (p.lastName ?? '').trim()
+  const called = (p.displayName ?? '').trim()
+  if (!last) return called ? [folded(called)] : []
+  return [...new Set([`${first} ${last}`, `${last}, ${first}`, `${last} ${first}`, ...(called ? [called, `${called} ${last}`] : [])].map(folded).filter(Boolean))]
+}
+
+/** People by work email or personnel number, up to 50 values a step; a supervisor also by name, when only one person has it. */
 const findPeople: Lookup['find'] = async (values, ctx) => {
   const out = new Map<string, string>()
   const emails = values.filter((v) => v.includes('@'))
   if (emails.length) for (const p of await ctx.db.collection('employees').list({ where: { workEmail: { in: emails.map(lower) } }, limit: 50 })) for (const v of emails) if (lower(v) === p.workEmail) out.set(v, p.id)
   const numbers = values.filter((v) => !v.includes('@'))
   if (numbers.length) for (const e of await ctx.db.collection('employments').list({ where: { personnelNumber: { in: numbers.map((n) => n.trim()) } }, limit: 50 })) for (const v of numbers) if (v.trim() === e.personnelNumber && !out.has(v)) out.set(v, e.employee)
+  const names = numbers.filter((v) => !out.has(v) && /\p{L}/u.test(v))
+  if (names.length) {
+    const all = await listAll(ctx as Ctx, 'employees')
+    for (const v of names) {
+      const hits = all.filter((p) => namesOf(p).includes(folded(v)))
+      if (hits.length === 1) out.set(v, hits[0]!.id)
+    }
+  }
   return out
 }
+
+/**
+ * Cost centres as a cell names them: one code, or a split with shares as Personio writes several
+ * (`Engineering (60%), Sales (40%)`). A lone share of 100 % is one cost centre.
+ */
+export function costSharesOf(cell: string): { code: string; share: number }[] {
+  const out: { code: string; share: number }[] = []
+  for (const m of cell.matchAll(/([^,;|()%]+?)\s*\(?\s*(\d{1,3}(?:[.,]\d+)?)\s*%\s*\)?/g)) out.push({ code: m[1]!.trim(), share: Number(m[2]!.replace(',', '.')) })
+  return out.length ? out : [{ code: cell.trim(), share: 100 }]
+}
+
+/** The cost centre a cell makes the employment's: the one named, or the largest share of a split. */
+const mainCostCenter = (cell: string) => [...costSharesOf(cell)].sort((a, b) => b.share - a.share)[0]!.code
 
 /** Creates a value the person ticked, when they may: HR of the whole company. For an HR team it stays missing, and its rows say so. */
 const createAs = (make: (value: string, ctx: Ctx) => unknown): Lookup['create'] => async (value, ctx) => {
@@ -70,38 +125,70 @@ const lookups = {
   team: { labels: L.team, find: byText('teams', ['name', 'code']), create: createAs((name, ctx) => saveTeam({ name }, ctx)) },
   location: { labels: L.location, find: byText('locations', ['name']), create: createAs((name, ctx) => saveLocation({ name }, ctx)) },
   person: { labels: L.person, rows: true, find: findPeople },
+  // A supervisor may be named by name, as Personio's export may write it: a name of another row is set once that row is written (supervisorsOf).
+  supervisor: { labels: L.manager, rows: true, free: true, find: findPeople },
   jobTitle: { labels: L.jobTitle, free: true, find: byText('jobTitles', ['name']), create: createAs((name, ctx) => saveJobTitle({ name }, ctx)) },
-  costCenter: { labels: L.costCenter, free: true, find: byText('costCenters', ['code']), create: createAs((code, ctx) => saveCostCenter({ code }, ctx)) },
+  costCenter: {
+    labels: L.costCenter,
+    free: true,
+    // A split is found when every cost centre of it is; ticking it creates those missing.
+    find: async (values, ctx) => {
+      const codes = [...new Set(values.flatMap((v) => costSharesOf(v).map((c) => c.code)))]
+      const found = await byText('costCenters', ['code'])(codes, ctx)
+      return new Map(values.flatMap((v) => (costSharesOf(v).every((c) => found.has(c.code)) ? [[v, found.get(mainCostCenter(v))!] as const] : [])))
+    },
+    create: createAs(async (cell, ctx) => {
+      const had = await byText('costCenters', ['code'])(costSharesOf(cell).map((c) => c.code), ctx)
+      for (const c of costSharesOf(cell)) if (!had.has(c.code)) await saveCostCenter({ code: c.code }, ctx)
+    }),
+  },
   template: { labels: L.template, find: byText('workingTimeTemplates', ['name']) },
 } satisfies Record<string, Lookup>
 
 const text = (labels: ImportField['labels'], max = 200, extra: Partial<ImportField> = {}): ImportField => ({ input: f.string({ maxLength: max }), labels, ...extra })
+/**
+ * An enum value's labels with further spellings other tools write (Personio's "Werkstudierende", "männlich"): keys
+ * beyond the languages are only matched when a file is read, never shown.
+ */
+const spelled = (labels: ImportField['labels'], words: readonly string[]): ImportField['labels'] => ({ ...labels, ...Object.fromEntries(words.map((w, i) => [`spelling${i}`, w])) })
+const spellingsOf = <V extends string>(map: Readonly<Record<string, V>>, value: V) => Object.entries(map).filter(([, v]) => v === value).map(([k]) => k)
 const date = (labels: ImportField['labels']): ImportField => ({ input: f.date(), labels })
-const relationshipValues = Object.fromEntries(RELATIONSHIPS.map((r) => [r, L[`rel_${r}`]]))
+const relationshipValues = Object.fromEntries(RELATIONSHIPS.map((r) => [r, spelled(L[`rel_${r}`], PERSONIO_RELATIONSHIPS[r])]))
+const genderValues = Object.fromEntries(GENDERS.map((g) => [g, spelled(L[`gender_${g}`], spellingsOf(PERSONIO_GENDERS, g))]))
+const intervalValues = { month: spelled(L.pay_interval_month, spellingsOf(PERSONIO_INTERVALS, 'month')), year: spelled(L.pay_interval_year, spellingsOf(PERSONIO_INTERVALS, 'year')), hour: spelled(L.pay_interval_hour, spellingsOf(PERSONIO_INTERVALS, 'hour')) }
 const workModeValues = Object.fromEntries(WORK_MODES.map((m) => [m, L[`workMode_${m}`]]))
 
 const personFields = {
-  firstName: text(L.firstName, 100),
-  lastName: text(L.lastName, 100),
-  displayName: text(L.displayName),
-  workEmail: text(L.workEmail, 320, { aliases: ['Email', 'E-Mail', 'Mail'] }),
+  firstName: text(L.firstName, 100, { aliases: [...P.firstName] }),
+  lastName: text(L.lastName, 100, { aliases: [...P.lastName] }),
+  displayName: text(L.displayName, 200, { aliases: [...P.displayName] }),
+  workEmail: text(L.workEmail, 320, { aliases: ['Email', 'E-Mail', 'Mail', ...P.workEmail] }),
   workPhone: text(L.workPhone, 40),
-  personnelNumber: text(L.personnelNumber, 40, { aliases: ['Employee number', 'Employee ID', 'Personalnr', 'Pers.-Nr.'] }),
-  legalEntity: text(L.legalEntity, 200, { lookup: 'legalEntity', hints: L.legalEntityHint, aliases: ['Company', 'Firma', 'Unternehmen'] }),
-  relationship: { input: f.enum(RELATIONSHIPS), labels: L.relationship, values: relationshipValues },
-  startDate: { ...date(L.startDate), aliases: ['Start date', 'Hire date', 'Eintrittsdatum'] },
-  seniorityDate: date(L.seniorityDate),
-  probationEndDate: date(L.probationEndDate),
-  contractEndDate: date(L.contractEndDate),
+  personnelNumber: text(L.personnelNumber, 40, { aliases: ['Employee number', 'Employee ID', 'Personalnr', 'Pers.-Nr.', ...P.personnelNumber] }),
+  legalEntity: text(L.legalEntity, 200, { lookup: 'legalEntity', hints: L.legalEntityHint, aliases: ['Company', 'Firma', 'Unternehmen', ...P.legalEntity] }),
+  relationship: { input: f.enum(RELATIONSHIPS), labels: L.relationship, values: relationshipValues, aliases: [...P.relationship] },
+  employmentType: text(L.employmentType, 40, { hints: L.employmentTypeHint, aliases: [...P.employmentType] }),
+  startDate: { ...date(L.startDate), aliases: ['Start date', 'Hire date', 'Eintrittsdatum', ...P.startDate] },
+  seniorityDate: { ...date(L.seniorityDate), aliases: [...P.seniorityDate] },
+  probationEndDate: { ...date(L.probationEndDate), aliases: [...P.probationEndDate] },
+  contractEndDate: { ...date(L.contractEndDate), aliases: [...P.contractEndDate] },
+  exitDate: { ...date(L.exitDate), hints: L.exitHint, aliases: [...P.exitDate] },
   fixedTermWithReason: { input: f.boolean(), labels: L.fixedTermWithReason },
-  team: text(L.team, 200, { lookup: 'team', aliases: ['Department', 'Abteilung'] }),
-  manager: text(L.manager, 320, { lookup: 'person', hints: L.managerHint, aliases: ['Supervisor', 'Vorgesetzte', 'Vorgesetzter'] }),
-  dottedLineManager: text(L.dottedLineManager, 320, { lookup: 'person', hints: L.managerHint }),
-  location: text(L.location, 200, { lookup: 'location', aliases: ['Office', 'Büro'] }),
+  team: text(L.team, 200, { lookup: 'team', aliases: ['Department', 'Abteilung', ...P.team] }),
+  manager: text(L.manager, 320, { lookup: 'supervisor', hints: L.managerHint, aliases: ['Supervisor', 'Vorgesetzte', 'Vorgesetzter', ...P.manager] }),
+  dottedLineManager: text(L.dottedLineManager, 320, { lookup: 'supervisor', hints: L.managerHint }),
+  location: text(L.location, 200, { lookup: 'location', aliases: ['Office', 'Büro', ...P.location] }),
   workMode: { input: f.enum(WORK_MODES), labels: L.workMode, values: workModeValues },
-  jobTitle: text(L.jobTitle, 200, { lookup: 'jobTitle', aliases: ['Position', 'Role'] }),
-  costCenter: text(L.costCenter, 40, { lookup: 'costCenter' }),
+  jobTitle: text(L.jobTitle, 200, { lookup: 'jobTitle', aliases: ['Position', 'Role', ...P.jobTitle] }),
+  costCenter: text(L.costCenter, 40, { lookup: 'costCenter', aliases: [...P.costCenter] }),
   template: text(L.template, 200, { lookup: 'template', hints: L.templateHint }),
+  weeklyHours: { input: f.number({ min: 0, max: 80 }), labels: L.weeklyHours, hints: L.weeklyHoursHint, aliases: [...P.weeklyHours] },
+  salary: text(L.salary, 40, { hints: L.salaryHint, aliases: [...P.salary] }),
+  salaryInterval: { input: f.enum(['month', 'year', 'hour'] as const), labels: L.payInterval, values: intervalValues, aliases: [...P.salaryInterval] },
+  hourlyPay: text(L.pay_interval_hour, 40, { aliases: [...P.hourlyPay] }),
+  gender: { input: f.enum(GENDERS), labels: L.gender, values: genderValues, aliases: [...P.gender] },
+  dateOfBirth: { ...date(L.dateOfBirth), aliases: [...P.dateOfBirth] },
+  status: text(L.sourceStatus, 40, { hints: L.sourceStatusHint, aliases: [...P.status] }),
   jobDescription: { input: f.text({ maxLength: 4000 }), labels: L.jobDescription },
   collectiveAgreement: text(L.collectiveAgreement),
 } satisfies Record<string, ImportField>
@@ -153,19 +240,20 @@ async function hireInputOf(ctx: Ctx, row: ImportRow): Promise<HireInput> {
     workPhone: str(v.workPhone),
     personnelNumber: str(v.personnelNumber),
     legalEntity: (await entityOf(ctx, row)) ?? undefined,
-    relationship: v.relationship as HireInput['relationship'],
+    relationship: relationshipOf(row, await languageOfRun(ctx, row.run)),
     startDate: str(v.startDate)!,
+    exitDate: str(v.exitDate),
     seniorityDate: str(v.seniorityDate),
     probationEndDate: str(v.probationEndDate),
     contractEndDate: str(v.contractEndDate),
     fixedTermWithReason: typeof v.fixedTermWithReason === 'boolean' ? v.fixedTermWithReason : undefined,
     team: ref('team'),
-    manager: ref('manager'),
-    dottedLineManager: ref('dottedLineManager'),
+    manager: ref('manager') ?? (await supervisorNow(ctx, row, 'manager')),
+    dottedLineManager: ref('dottedLineManager') ?? (await supervisorNow(ctx, row, 'dottedLineManager')),
     location: ref('location'),
     workMode: v.workMode as HireInput['workMode'],
     jobTitle: freeText('jobTitle'),
-    costCenter: freeText('costCenter'),
+    costCenter: freeText('costCenter') === undefined ? undefined : mainCostCenter(freeText('costCenter')!),
     template: ref('template'),
     jobDescription: str(v.jobDescription),
     collectiveAgreement: str(v.collectiveAgreement),
@@ -173,10 +261,267 @@ async function hireInputOf(ctx: Ctx, row: ImportRow): Promise<HireInput> {
   return Object.fromEntries(Object.entries(input).filter(([, x]) => x !== undefined)) as HireInput
 }
 
-function needsForNew(row: ImportRow): void {
+/** The relationship a row names, else what Personio's internal or external says: external people are contractors. */
+function relationshipOf(row: ImportRow, lang: string): HireInput['relationship'] {
+  if (row.values.relationship) return row.values.relationship as HireInput['relationship']
+  const type = str(row.values.employmentType)
+  if (!type) return undefined
+  const known = PERSONIO_EMPLOYMENT_TYPES[folded(type)]
+  if (!known) throw invalid(importMessage(lang, 'unclearType', type))
+  return known === 'contractor' ? 'contractor' : undefined
+}
+
+/**
+ * The status the earlier tool gives (Personio: active, inactive, onboarding, leave) is only checked: someone
+ * inactive left, so the row needs the day they left; otherwise HR Core would show them working.
+ */
+function checkStatus(row: ImportRow, lang: string): void {
+  const cell = str(row.values.status)
+  if (!cell) return
+  const status = PERSONIO_STATUSES[folded(cell)]
+  if (!status) throw invalid(importMessage(lang, 'unknownStatus', cell))
+  if (status === 'inactive' && !row.values.exitDate) throw invalid(importMessage(lang, 'inactiveNoExit'))
+}
+
+/** An amount as other tools write it: `4500`, `4.500,00`, `4,500.00 €`, `62 000 PLN`; a lone separator before three digits groups thousands. */
+export function amountOf(cell: string): { amount: number; currency: string | null } | null {
+  let text = cell.trim()
+  let currency: string | null = null
+  const code = /\b([A-Z]{3})\b/.exec(text)
+  if (code) currency = code[1]!
+  else if (text.includes('€')) currency = 'EUR'
+  else if (/zł/i.test(text)) currency = 'PLN'
+  else if (text.includes('£')) currency = 'GBP'
+  else if (text.includes('$')) currency = 'USD'
+  text = text.replace(/\b[A-Z]{3}\b|€|zł|£|\$/gi, '').trim()
+  const lone = /^-?\d{1,3}([.,])\d{3}$/.exec(text.replace(/[\s  ']/g, ''))
+  const n = lone ? Number(text.replace(/[\s  '.,]/g, '')) : parseNumber(text, text.lastIndexOf(',') > text.lastIndexOf('.') ? ',' : '.')
+  return n === null || !Number.isFinite(n) ? null : { amount: n, currency }
+}
+
+/** The base pay a row gives: a salary per its interval (default a month), else an hourly wage. Null without either. */
+function payOfRow(row: ImportRow, currency: string, lang: string): { amount: { amount: string; currency: string }; interval: 'month' | 'year' | 'hour' } | null {
+  const salary = str(row.values.salary)
+  const hourly = str(row.values.hourlyPay)
+  const cell = salary ?? hourly
+  if (!cell) return null
+  const parsed = amountOf(cell)
+  if (!parsed || parsed.amount <= 0) throw invalid(importMessage(lang, 'notAnAmount', cell))
+  const interval = salary ? ((row.values.salaryInterval as 'month' | 'year' | 'hour' | undefined) ?? 'month') : 'hour'
+  return { amount: { amount: parsed.amount.toFixed(2), currency: parsed.currency ?? currency }, interval }
+}
+
+/** The weekly hours of a working-time template's first week, or null without one. */
+function templateWeek(template: HirePlan['template']): number | null {
+  if (!template) return null
+  return Math.round(WEEKDAYS.reduce((sum, d) => sum + (Number((template as Record<string, unknown>)[d]) || 0), 0) * 100) / 100
+}
+
+/** The weekday hours a weekly figure gives: the same on Monday to Friday. */
+function weekOf(weekly: number): Record<(typeof WEEKDAYS)[number], number> {
+  const day = Math.round((weekly / 5) * 100) / 100
+  return Object.fromEntries(WEEKDAYS.map((d, i) => [d, i < 5 ? day : 0])) as Record<(typeof WEEKDAYS)[number], number>
+}
+
+const hasPersonal = (row: ImportRow) => row.values.gender !== undefined || row.values.dateOfBirth !== undefined
+
+/** What a row brings beyond the hire, checked before anything is written: personal details and pay need their rights. */
+async function checkExtras(ctx: Ctx, scope: HrScope, row: ImportRow, place: Place, currency: string): Promise<void> {
+  const lang = await languageOfRun(ctx, row.run)
+  checkStatus(row, lang)
+  if (hasPersonal(row) && !hrOf(scope, place, 'personalDetails')) throw forbidden(importMessage(lang, 'personalRight'))
+  const born = str(row.values.dateOfBirth)
+  if (born && (born < '1900-01-01' || born > new Date().toISOString().slice(0, 10))) throw invalid(importMessage(lang, 'birthDate', born))
+  if ((row.values.salary !== undefined || row.values.hourlyPay !== undefined) && !hrOf(scope, place, 'pay')) throw forbidden(importMessage(lang, 'payRight'))
+  payOfRow(row, currency, lang)
+  const split = row.texts.costCenter ? costSharesOf(row.texts.costCenter) : []
+  if (split.length > 1 && Math.abs(split.reduce((sum, c) => sum + c.share, 0) - 100) > 0.01) throw invalid(importMessage(lang, 'sharesNot100', row.texts.costCenter))
+}
+
+/**
+ * Writes what a row brings beyond the hire or the person's update: personal details, the weekly hours as the
+ * working time and the salary as base pay. A new employment gets them from its start; an employment HR Core knew
+ * has the entry in effect today corrected, as the file says how things are now.
+ */
+async function writeExtras(ctx: Ctx, e: Rec<'employments'>, row: ImportRow, isNew: boolean, plan?: HirePlan): Promise<Record<string, unknown>> {
+  const before: Record<string, unknown> = {}
+  if (hasPersonal(row)) {
+    // Someone new has no personal details yet; anyone else may.
+    const [had] = isNew && !plan?.person ? [] : await ctx.db.collection('personalDetails').list({ where: { employee: e.employee }, limit: 1 })
+    const patch = Object.fromEntries((['gender', 'dateOfBirth'] as const).filter((k) => row.values[k] !== undefined && row.values[k] !== had?.[k]).map((k) => [k, row.values[k]]))
+    if (Object.keys(patch).length) {
+      for (const k of Object.keys(patch)) if (had) before[k] = had[k as 'gender'] ?? null
+      // The rights were checked with the row (checkExtras); an import tells nobody (ADR 0014 decided 7).
+      const person = plan?.person ?? (isNew ? null : await ctx.db.collection('employees').get(e.employee))
+      await writeDetails(ctx, (person ?? { id: e.employee, account: plan?.employment.account ?? null }) as Rec<'employees'>, patch, null, false)
+    }
+  }
+  // Someone who has not started yet is compared with the entries of their start day.
+  const now = await dayOf(ctx, e)
+  const today = now > e.startDate ? now : e.startDate
+  const from = (entries: readonly { validFrom: string }[]) => (isNew ? e.startDate : (inEffect(entries as { validFrom: string; validTo?: string | null }[], today)?.validFrom ?? e.startDate))
+  // A new employment's only working time is the template's of its hire: its hours are known without reading them.
+  const templateHours = isNew && plan ? templateWeek(plan.template) : null
+  if (typeof row.values.weeklyHours === 'number' && !(templateHours !== null && Math.abs(templateHours - row.values.weeklyHours) <= 0.01)) {
+    const entries = await listAll(ctx, 'workingTimes', { employment: e.id })
+    const current = inEffect(entries, isNew ? e.startDate : today)
+    if (!current || Math.abs((current.weeklyHours ?? 0) - row.values.weeklyHours) > 0.01) {
+      if (current && !isNew) before.weeklyHours = current.weeklyHours ?? null
+      await writeWorkingTime(ctx, e, null, { validFrom: from(entries), ...weekOf(row.values.weeklyHours) }, false)
+    }
+  }
+  const split = row.texts.costCenter ? costSharesOf(row.texts.costCenter) : []
+  // An employment that has ended takes no org change any more; its split stays in the earlier tool.
+  if (split.length > 1 && e.state !== 'left') {
+    const entries = await listAll(ctx, 'orgAssignments', { employment: e.id })
+    const current = inEffect(entries, isNew ? e.startDate : today)
+    const had = current ? (await listAll(ctx, 'costShares', { assignment: current.id })).map((c) => `${c.code}:${c.share}`).sort().join() : ''
+    if (had !== split.map((c) => `${c.code}:${c.share}`).sort().join()) {
+      await assign({ employment: e.id, validFrom: current?.validFrom ?? e.startDate, costShares: Object.fromEntries(split.map((c) => [c.code, c.share])) } as Parameters<typeof assign>[0], ctx)
+    }
+  }
+  const entity = plan?.legalEntity.id === e.legalEntity ? plan.legalEntity : await ctx.db.collection('legalEntities').get(e.legalEntity)
+  const pay = payOfRow(row, entity?.currency ?? 'EUR', await languageOfRun(ctx, row.run))
+  if (pay) {
+    // A new employment has no pay yet.
+    const entries = isNew ? [] : await listAll(ctx, 'payEntries', { employment: e.id })
+    const current = inEffect(entries, isNew ? e.startDate : today)
+    if (!current || current.amount.amount !== pay.amount.amount || current.amount.currency !== pay.amount.currency || current.interval !== pay.interval) {
+      if (current && !isNew) before.salary = `${current.amount.amount} ${current.amount.currency} / ${current.interval}`
+      const validFrom = from(entries)
+      // A new employment's first pay starts with it and has nothing to refuse or replace; any other is checked as setPay checks it.
+      await writePay(ctx, e, validFrom, isNew && !entries.length && /^[A-Z]{3}$/.test(pay.amount.currency) ? { ...pay, reason: 'hire' } : await checkPayChange(ctx, e, validFrom, { ...pay, reason: isNew ? 'hire' : 'correction' }))
+    }
+  }
+  return before
+}
+
+/**
+ * The rows of the file, as far as supervisors named by name need them: who each row is and whom it names. A
+ * supervisor whose row comes later in the file is set once that row is written. Read once per run and mapping.
+ */
+type FileRow = { line: number; key: string | null; names: string[]; manager: string | null; dotted: string | null }
+const fileRows = new Map<string, Promise<FileRow[]>>()
+const runsRead = new WeakMap<object, Map<string, Promise<Rec<'importRuns'> | null>>>()
+
+/** The run record, read once per step: its mapping does not change while a step runs. */
+function runOf(ctx: Ctx, run: string): Promise<Rec<'importRuns'> | null> {
+  let read = runsRead.get(ctx)
+  if (!read) runsRead.set(ctx, (read = new Map()))
+  let r = read.get(run)
+  if (!r) read.set(run, (r = ctx.db.collection('importRuns').get(run)))
+  return r
+}
+
+async function rowsOfFile(ctx: Ctx, run: string): Promise<FileRow[]> {
+  const r = await runOf(ctx, run)
+  if (!r) return []
+  const mapping = (r.mapping ?? {}) as Record<string, number>
+  const id = `${run}:${JSON.stringify(mapping)}`
+  let rows = fileRows.get(id)
+  if (!rows) {
+    rows = (async () => {
+      const { bytes } = await ctx.files.read((r.source as { id: string }).id)
+      const sheet = readTable(bytes)
+      const cell = (cells: string[], k: string) => (mapping[k] !== undefined && mapping[k]! >= 0 ? (cells[mapping[k]!] ?? '').trim() || null : null)
+      return sheet.rows.map((cells, i) => ({
+        line: i + 2,
+        key: (cell(cells, 'workEmail') ?? cell(cells, 'personnelNumber'))?.toLowerCase() ?? null,
+        names: namesOf({ firstName: cell(cells, 'firstName'), lastName: cell(cells, 'lastName'), displayName: cell(cells, 'displayName') }),
+        manager: cell(cells, 'manager'),
+        dotted: cell(cells, 'dottedLineManager'),
+      }))
+    })()
+    if (fileRows.size > 20) fileRows.clear()
+    fileRows.set(id, rows)
+  }
+  return rows
+}
+
+/** Rows of the file a supervisor cell names by name, other than the row itself. */
+async function rowsNamed(ctx: Ctx, row: ImportRow, value: string): Promise<FileRow[]> {
+  const n = folded(value)
+  return (await rowsOfFile(ctx, row.run)).filter((r) => r.line !== row.line && r.names.includes(n))
+}
+
+/** A supervisor cell the lookup did not resolve: a name of another row is fine (set later); anything else refuses the row. */
+async function checkSupervisors(ctx: Ctx, row: ImportRow): Promise<void> {
+  for (const k of ['manager', 'dottedLineManager'] as const) {
+    const value = row.texts[k]
+    if (!value || row.refs[k] || row.planned.includes(k)) continue
+    const named = await rowsNamed(ctx, row, value)
+    if (named.length > 1) throw invalid(await say(ctx, row, 'supervisorSeveral', value))
+    if (!named.length) throw invalid(await say(ctx, row, 'supervisorNobody', value))
+  }
+}
+
+/** A supervisor named by name who is in HR Core by now (written earlier in this run). */
+async function supervisorNow(ctx: Ctx, row: ImportRow, k: 'manager' | 'dottedLineManager'): Promise<string | undefined> {
+  const value = row.texts[k]
+  if (!value || row.planned.includes(k)) return undefined
+  return (await findPeople([value], ctx)).get(value)
+}
+
+/**
+ * Once a person's row is written, the rows written before it that name them as supervisor by name get them: the
+ * file's order need not follow the hierarchy. Answers how many.
+ */
+async function supervisorsOf(ctx: Ctx, row: ImportRow, person: Pick<Rec<'employees'>, 'id' | 'firstName' | 'lastName' | 'displayName' | 'workEmail'>): Promise<number> {
+  const names = new Set(namesOf(person))
+  const email = person.workEmail ?? null
+  const names_ = (v: string | null) => Boolean(v && (names.has(folded(v)) || (email && v.toLowerCase() === email)))
+  const wanting = (await rowsOfFile(ctx, row.run)).filter((r) => r.line !== row.line && r.key && (names_(r.manager) || names_(r.dotted)))
+  if (!wanting.length) return 0
+  // The reports written before this row, found at once: by work email, else by personnel number.
+  const keys = wanting.map((r) => r.key!)
+  const found = await findPeople(keys, ctx)
+  const employees = [...new Set([...found.values()].filter((id) => id !== person.id))]
+  if (!employees.length) return 0
+  const jobs = (await ctx.db.collection('employments').list({ where: { employee: { in: employees } }, limit: 200 })).filter((e) => e.state !== 'left')
+  if (!jobs.length) return 0
+  const entries = await ctx.db.collection('orgAssignments').list({ where: { employment: { in: jobs.map((j) => j.id) } }, limit: 500 })
+  const today = await dayOf(ctx, jobs[0]!)
+  let set = 0
+  for (const r of wanting) {
+    const employee = found.get(r.key!)
+    const job = jobs.filter((e) => e.employee === employee).sort((a, b) => b.startDate.localeCompare(a.startDate))[0]
+    if (!employee || employee === person.id || !job) continue
+    const patch: Record<string, string> = {}
+    if (names_(r.manager) && !job.manager) patch.manager = person.id
+    if (names_(r.dotted) && !job.dottedLineManager) patch.dottedLineManager = person.id
+    if (!Object.keys(patch).length) continue
+    // The entry in effect today is corrected, or the first one of someone who starts later.
+    const current = inEffect(entries.filter((x) => x.employment === job.id), today)
+    // The supervisor's own row stays written when a report's org change is refused (an approval it waits for, a closed day).
+    try {
+      await assign({ employment: job.id, validFrom: current?.validFrom ?? job.startDate, ...patch } as Parameters<typeof assign>[0], ctx)
+      set++
+    } catch {
+      continue
+    }
+  }
+  return set
+}
+
+async function needsForNew(ctx: Ctx, row: ImportRow): Promise<void> {
   const missing = (['firstName', 'lastName', 'startDate'] as const).filter((k) => row.values[k] === undefined)
-  if (!row.values.workEmail && !row.values.personnelNumber) throw invalid('A new person needs a work email or a personnel number, so a later import finds them again', ['workEmail or personnelNumber: required for someone new'])
-  if (missing.length) throw invalid('A new person needs a first name, a last name and a start', missing.map((k) => `${k}: required for someone new`))
+  if (!row.values.workEmail && !row.values.personnelNumber) throw invalid(await say(ctx, row, 'needsKey'), ['workEmail or personnelNumber: required for someone new'])
+  if (missing.length) throw invalid(await say(ctx, row, 'needsNames'), missing.map((k) => `${k}: required for someone new`))
+}
+
+/** Whether a row brings back someone whose employments all ended: a start after the last exit. */
+async function rehireOf(ctx: Ctx, row: ImportRow, m: Match): Promise<boolean> {
+  const start = str(row.values.startDate)
+  if (!start) return false
+  const ended = await listAll(ctx, 'employments', { employee: m.person.id })
+  const last = ended.map((e) => e.exitDate ?? '').sort().pop()
+  return Boolean(last) && start > last!
+}
+
+/** A hire input for someone HR Core knows: the person by id, not by name. */
+function asRehire(input: HireInput, employee: string): HireInput {
+  const { firstName: _f, lastName: _l, displayName: _d, workEmail: _w, workPhone: _p, ...rest } = input
+  return { ...rest, employee }
 }
 
 const placeOfRow = (e: Pick<Rec<'employments'>, 'legalEntity' | 'location' | 'team' | 'relationship'>): Place => ({ legalEntity: e.legalEntity, location: e.location ?? null, team: e.team ?? null, relationship: e.relationship ?? null })
@@ -193,7 +538,14 @@ const EMPLOYMENT_KEYS = ['seniorityDate', 'probationEndDate', 'contractEndDate',
 const ORG_KEYS = ['team', 'manager', 'dottedLineManager', 'location', 'workMode', 'jobTitle', 'costCenter'] as const
 
 /** What an update row changes, by the field: values that differ from the record's. */
-function changesOf(row: ImportRow, m: Match) {
+/** The org values an employment has on a day: its entry in effect then, else the employment's own copy. */
+async function orgOn(ctx: Ctx, e: Rec<'employments'>): Promise<Record<string, unknown>> {
+  const day = await dayOf(ctx, e)
+  const entry = inEffect(await listAll(ctx, 'orgAssignments', { employment: e.id }), day > e.startDate ? day : e.startDate)
+  return { ...e, ...(entry ? Object.fromEntries(ORG_KEYS.map((k) => [k, (entry as Record<string, unknown>)[k] ?? null])) : {}) }
+}
+
+function changesOf(row: ImportRow, m: Match, org0?: Record<string, unknown>) {
   const differs = (a: unknown, b: unknown) => (a ?? null) !== (b ?? null) && !(typeof a === 'string' && typeof b === 'string' && a.trim() === b.trim())
   const person: Record<string, unknown> = {}
   const before: Record<string, unknown> = {}
@@ -208,8 +560,9 @@ function changesOf(row: ImportRow, m: Match) {
     const number = trimmed(str(row.values.personnelNumber))
     if (number && number !== e.personnelNumber) ((employment.personnelNumber = number), (before.personnelNumber = e.personnelNumber ?? null))
     for (const k of ORG_KEYS) {
-      const value = k === 'workMode' ? row.values.workMode : k === 'jobTitle' || k === 'costCenter' ? row.texts[k] : row.refs[k]
-      if (value !== undefined && differs(value, e[k])) ((org[k] = value), (before[k] = e[k] ?? null))
+      const value = k === 'workMode' ? row.values.workMode : k === 'costCenter' ? (row.texts[k] === undefined ? undefined : mainCostCenter(row.texts[k]!)) : k === 'jobTitle' ? row.texts[k] : row.refs[k]
+      const had = org0 ? org0[k] : e[k]
+      if (value !== undefined && differs(value, had)) ((org[k] = value), (before[k] = had ?? null))
     }
   }
   return { person, employment, org, before }
@@ -228,12 +581,25 @@ const record = async (ctx: Ctx, collection: 'employees' | 'employments' | 'teams
  */
 async function removeImportedPerson(records: readonly WrittenRecord[], ctx: Ctx): Promise<void> {
   const person = records.find((r) => r.collection === 'employees')
-  if (!person) return
+  if (!person) {
+    if (records.some((r) => r.collection === 'employments')) throw conflict(importMessage(await languageOfUser(ctx), 'rehireStays'))
+    return
+  }
   const scope = await hrScope(ctx)
   const employments = await listAll(ctx, 'employments', { employee: person.id })
   if (!scope.all && !employments.every((e) => hrOf(scope, e, 'deletion'))) throw forbidden('Only HR with the deletion right undoes an import of people')
   await removeEverything(ctx, person.id, employments)
 }
+
+/**
+ * What the check of a row worked out, for the write right after it: the run checks every row again before writing it
+ * (ADR 0014, decided 4), and the two run on the same row in one step, so the write takes the match and the plan
+ * instead of reading them a second time.
+ */
+type Checked = { m: Match | null; input?: HireInput; plan?: HirePlan }
+const checkedRows = new WeakMap<ImportRow, Checked>()
+
+const placeOfPlan = (plan: HirePlan): Place => ({ legalEntity: plan.legalEntity.id, location: plan.location?.id ?? null, team: plan.team?.id ?? null, relationship: plan.employment.relationship })
 
 export const people: Target = {
   labels: L.people,
@@ -245,55 +611,103 @@ export const people: Target = {
   async check(row, c) {
     const ctx = c as Ctx
     const scope = await importScope(ctx)
+    await checkSupervisors(ctx, row)
     const m = await matchPerson(ctx, row)
+    checkedRows.set(row, { m })
+    if (m && !m.employment && (await rehireOf(ctx, row, m))) {
+      const input = asRehire(await hireInputOf(ctx, row), m.person.id)
+      const plan = await planHire(ctx, input)
+      requireImportOf(scope, placeOfPlan(plan))
+      await checkExtras(ctx, scope, row, placeOfPlan(plan), plan.legalEntity.currency ?? 'EUR')
+      checkedRows.set(row, { m, input, plan })
+      return 'create'
+    }
     if (m) {
       if (m.employment) requireImportOf(scope, placeOfRow(m.employment))
       else if (!scope.all) throw forbidden('Only HR of the whole company changes someone without a running employment')
       if (row.existing === 'skip') return 'skip'
+      if (m.employment) await checkExtras(ctx, scope, row, placeOfRow(m.employment), (await ctx.db.collection('legalEntities').get(m.employment.legalEntity))?.currency ?? 'EUR')
       const { person, employment } = changesOf(row, m)
       if (person.workEmail) {
         const [other] = await ctx.db.collection('employees').list({ where: { workEmail: lower(String(person.workEmail)) }, limit: 1 })
-        if (other && other.id !== m.person.id) throw conflict(`This work email already belongs to ${other.firstName} ${other.lastName}`)
+        if (other && other.id !== m.person.id) throw conflict(await say(ctx, row, 'emailTaken', `${other.firstName} ${other.lastName}`))
       }
-      if (employment.personnelNumber && m.employment && (await numberTaken(ctx, m.employment.legalEntity, String(employment.personnelNumber), m.person.id))) throw conflict(`The personnel number ${employment.personnelNumber} is taken in this legal entity`)
+      if (employment.personnelNumber && m.employment && (await numberTaken(ctx, m.employment.legalEntity, String(employment.personnelNumber), m.person.id))) throw conflict(await say(ctx, row, 'numberTaken', String(employment.personnelNumber)))
       return 'update'
     }
-    needsForNew(row)
+    await needsForNew(ctx, row)
     const input = await hireInputOf(ctx, row)
-    if (!input.legalEntity && !row.refs.legalEntity && row.values.personnelNumber && (await ctx.db.collection('legalEntities').count()) > 1) throw invalid('Name the legal entity: the personnel number counts within one', ['legalEntity: required with a personnel number when there are several'])
+    if (!input.legalEntity && !row.refs.legalEntity && row.values.personnelNumber && (await ctx.db.collection('legalEntities').count()) > 1) throw invalid(await say(ctx, row, 'nameEntity'), ['legalEntity: required with a personnel number when there are several'])
     const plan = await planHire(ctx, input, { emailFree: true })
-    requireImportOf(scope, { legalEntity: plan.legalEntity.id, location: plan.location?.id ?? null, team: plan.team?.id ?? null, relationship: plan.employment.relationship })
-    if (await numberTaken(ctx, plan.legalEntity.id, input.personnelNumber)) throw conflict(`The personnel number ${input.personnelNumber} is taken in ${plan.legalEntity.name}`)
-    if (row.planned.some((k) => k === 'team' || k === 'location') && !scope.all) throw forbidden('Only HR of the whole company creates teams and locations; create them first, or leave the column out')
+    const place = placeOfPlan(plan)
+    requireImportOf(scope, place)
+    await checkExtras(ctx, scope, row, place, plan.legalEntity.currency ?? 'EUR')
+    if (await numberTaken(ctx, plan.legalEntity.id, input.personnelNumber)) throw conflict(await say(ctx, row, 'numberTaken', String(input.personnelNumber)))
+    if (row.planned.some((k) => k === 'team' || k === 'location') && !scope.all) throw forbidden(await say(ctx, row, 'onlyHrCreates'))
+    // The dry run plans with what other rows will create; only the run's own check is taken over by its write.
+    if (!row.dryRun) checkedRows.set(row, { m: null, input, plan })
     return 'create'
   },
   async write(row, c): Promise<ImportWritten> {
     const ctx = c as Ctx
     const scope = await importScope(ctx)
-    const m = await matchPerson(ctx, row)
+    const checked = checkedRows.get(row)
+    checkedRows.delete(row)
+    const m = checked ? checked.m : await matchPerson(ctx, row)
+    if (m && !m.employment && (checked?.plan || (await rehireOf(ctx, row, m)))) {
+      const input = checked?.input ?? asRehire(await hireInputOf(ctx, row), m.person.id)
+      const plan = checked?.plan ?? (await planHire(ctx, input))
+      requireImportOf(scope, placeOfPlan(plan))
+      const made = await writeHire(ctx, input, plan)
+      const e = await ctx.db.collection('employments').get(made.id)
+      if (e) await writeExtras(ctx, e, row, true, plan)
+      const reports = await supervisorsOf(ctx, row, m.person)
+      // The person stays: undo takes back the new employment only through HR Core's own end of it, so the row names the employment alone.
+      return { status: 'created', records: e ? [{ collection: 'employments', id: e.id, version: e.version }] : [], message: [await say(ctx, row, 'rehired'), ...(reports ? [await say(ctx, row, 'supervisorOf', reports)] : [])].join(' · ') }
+    }
     if (!m) {
-      needsForNew(row)
-      const input = await hireInputOf(ctx, row)
+      await needsForNew(ctx, row)
+      const input = checked?.input ?? (await hireInputOf(ctx, row))
+      let plan = checked?.plan ?? null
       // People who already sign in with their work email are linked; only workspace admins may match addresses, and nobody is invited (decided 7).
       if (input.workEmail && (await meOf(ctx)).isAdmin) {
         const [hit] = await ctx.people.byEmail([lower(input.workEmail)]).catch(() => [])
-        if (hit && !(await ctx.db.collection('employees').count({ account: hit.person.id }))) input.account = hit.person.id
+        if (hit && !(await ctx.db.collection('employees').count({ account: hit.person.id }))) {
+          input.account = hit.person.id
+          if (plan) plan = { ...plan, employment: { ...plan.employment, account: hit.person.id } }
+        }
       }
-      const plan = await planHire(ctx, input, { emailFree: true })
-      requireImportOf(scope, { legalEntity: plan.legalEntity.id, location: plan.location?.id ?? null, team: plan.team?.id ?? null, relationship: plan.employment.relationship })
+      plan ??= await planHire(ctx, input, { emailFree: true })
+      requireImportOf(scope, placeOfPlan(plan))
       const made = await writeHire(ctx, input, plan)
-      return { status: 'created', records: [await record(ctx, 'employees', made.employee), await record(ctx, 'employments', made.id)] }
+      const e = await ctx.db.collection('employments').get(made.id)
+      if (e) await writeExtras(ctx, e, row, true, plan)
+      const reports = await supervisorsOf(ctx, row, { id: made.employee, firstName: input.firstName ?? '', lastName: input.lastName ?? '', displayName: input.displayName ?? undefined, workEmail: input.workEmail?.toLowerCase() })
+      // The person was inserted by this hire (version 1); what the app or this run changed since does not keep an undo from them.
+      const records: WrittenRecord[] = [{ collection: 'employees', id: made.employee, version: 1 }, ...(e ? [{ collection: 'employments', id: e.id, version: e.version }] : [])]
+      return { status: 'created', records, ...(reports ? { message: await say(ctx, row, 'supervisorOf', reports) } : {}) }
     }
     if (m.employment) requireImportOf(scope, placeOfRow(m.employment))
     else if (!scope.all) throw forbidden('Only HR of the whole company changes someone without a running employment')
     // A matched row names its person too, so "Invite these people" after the run finds them; undo removes only created rows.
     const matched = { collection: 'employees', id: m.person.id, version: m.person.version }
     if (row.existing === 'skip') return { status: 'skipped', records: [matched] }
-    const { person, employment, org, before } = changesOf(row, m)
-    if (!Object.keys(person).length && !Object.keys(employment).length && !Object.keys(org).length) return { status: 'skipped', records: [matched] }
+    for (const k of ['manager', 'dottedLineManager'] as const) {
+      const now = row.refs[k] ? undefined : await supervisorNow(ctx, row, k)
+      if (now) row.refs[k] = now
+    }
+    const { person, employment, org, before } = changesOf(row, m, m.employment ? await orgOn(ctx, m.employment) : undefined)
+    // Someone who has not started yet has the org entry of the start day; an import does not plan a second one there.
+    const notStarted = Boolean(m.employment && m.employment.startDate > (await dayOf(ctx, m.employment)))
+    const orgLeft = notStarted && Object.keys(org).length > 0
+    if (orgLeft) for (const k of Object.keys(org)) delete org[k]
+    const extras = m.employment ? await writeExtras(ctx, m.employment, row, false) : {}
+    const reports = await supervisorsOf(ctx, row, m.person)
+    if (!Object.keys(person).length && !Object.keys(employment).length && !Object.keys(org).length && !Object.keys(extras).length) return { status: 'skipped', records: [matched], ...(reports ? { message: await say(ctx, row, 'supervisorOf', reports) } : {}) }
+    Object.assign(before, extras)
     if (Object.keys(person).length) await updatePerson({ employee: m.person.id, ...person } as Parameters<typeof updatePerson>[0], ctx)
     if (m.employment && Object.keys(employment).length) await updateEmployment({ employment: m.employment.id, ...employment } as Parameters<typeof updateEmployment>[0], ctx)
-    let message: string | undefined
+    let message: string | undefined = orgLeft ? await say(ctx, row, 'notStarted') : undefined
     if (m.employment && Object.keys(org).length) {
       // The file says how things are now: the entry in effect today is corrected; history comes with dated rows of their own.
       const current = inEffect(await listAll(ctx, 'orgAssignments', { employment: m.employment.id }), await dayOf(ctx, m.employment))
@@ -607,7 +1021,8 @@ export const orgHistory = dated({
   labels: L.orgChanges,
   collection: 'orgAssignments',
   fields: Object.fromEntries(ORG_FIELDS.map((k) => [k, personFields[k]])),
-  lookups: { team: lookups.team, location: lookups.location, person: lookups.person, jobTitle: lookups.jobTitle, costCenter: lookups.costCenter },
+  // Dated rows name supervisors strictly: by work email, personnel number or a name only one person has.
+  lookups: { team: lookups.team, location: lookups.location, person: lookups.person, supervisor: lookups.person, jobTitle: lookups.jobTitle, costCenter: lookups.costCenter },
   keys: ORG_FIELDS,
   async write(row, e, ctx) {
     const values = Object.fromEntries(

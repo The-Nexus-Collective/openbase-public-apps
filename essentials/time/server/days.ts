@@ -243,9 +243,14 @@ async function laterSundays(ctx: Ctx, entry: Rec<'entries'>): Promise<void> {
   const to = reach < now ? reach : now
   const from = addDays(entry.workday, 3)
   if (from > to) return
-  const later = await ctx.db.collection('days').list({ where: { person: entry.person, employment, date: { gte: from, lte: to }, workedMinutes: { gt: 0 } }, orderBy: { field: 'date', direction: 'asc' }, limit: 60 })
+  const later = await ctx.db.collection('days').list({ where: { person: entry.person, employment, date: { gte: from, lte: to }, workedMinutes: { gt: 0 } }, orderBy: { field: 'date', direction: 'asc' }, limit: 500 })
   const sundays = later.filter((d) => weekday(d.date) === 7).map((d) => d.date)
-  if (sundays.length) await computeDays(ctx, entry.person, employment, entry.legalEntity ?? null, sundays[0]!, sundays[sundays.length - 1]!)
+  // Each is counted in a run of its own (recomputeOne): the entry's run stays small, and several entries saved in a
+  // row count a Sunday once, as their timers share its key. A timer key takes no `@`: the record id stands for the ref.
+  const at = new Date()
+  for (const day of sundays) {
+    await ctx.timers.set({ trigger: 'recomputeOne', key: `sunday:${entry.person}:${employment?.split(':').pop() ?? '-'}:${day}`, at, data: { person: entry.person, employment, legalEntity: entry.legalEntity ?? null, day } })
+  }
 }
 
 export const entryCreated = defineTrigger(app, { on: { collection: 'entries', event: 'created' }, as: 'app', description: 'Computes the workday of a new entry with the country rules: breaks, limits, premium windows.' }, async (event, ctx) => {

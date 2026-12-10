@@ -14,7 +14,7 @@ const OWN = ['legalEntity', 'location', 'team']
 import { holidayBook } from './holidays'
 import { payGrant } from './pay'
 import { coveredTeams, grantedApps, insertGranted, refreshCoveredTeams, refreshReaderApps, refreshTeamHr } from './sync'
-import { checkCostCenter, conflict, existing, forbidden, invalid, isHr, listAll, notFound, patchOf, requireHr, trimmed, type Ctx, type Rec } from './model'
+import { forgetCostCenters, forgetHrTeams, checkCostCenter, conflict, existing, forbidden, invalid, isHr, listAll, notFound, patchOf, requireHr, trimmed, type Ctx, type Rec } from './model'
 import { healthGrant } from './payroll-details'
 import { refreshZones } from './zones'
 
@@ -381,6 +381,7 @@ export const saveHrTeam = defineAction(
     if (unknown.length) throw invalid('Unknown relationship', [`relationships: of ${RELATIONSHIPS.join(', ')}`])
     // Deleting a person deletes their personal details too, so whoever may delete must be able to reach them.
     if (next.deletion && !next.personalDetails) throw invalid('Deletion needs the personal-details right', ['personalDetails: true when deletion is true'])
+    forgetHrTeams(ctx)
     if (before) return ctx.db.collection('hrTeams').update(before.id, patch as Partial<Rec<'hrTeams'>>)
     return ctx.db.collection('hrTeams').insert({ everywhere: false, exits: false, personalDetails: false, pay: false, deletion: false, notes: false, export: false, people: [], legalEntities: [], locations: [], teams: [], teamsCovered: [], relationships: [], own: [], ...patch, name: next.name } as Rec<'hrTeams'>)
   },
@@ -398,6 +399,7 @@ export const deleteHrTeam = defineAction(
     await requireHr(ctx)
     const t = await ctx.db.collection('hrTeams').get(input.team)
     if (!t) throw notFound('HR team')
+    forgetHrTeams(ctx)
     await ctx.db.collection('hrTeams').delete(t.id)
     return { removed: t.id }
   },
@@ -539,9 +541,11 @@ export const saveCostCenter = defineAction(
     if (input.costCenter) {
       const c = await ctx.db.collection('costCenters').get(input.costCenter)
       if (!c) throw notFound('Cost centre')
+      forgetCostCenters(ctx)
       return ctx.db.collection('costCenters').update(c.id, values)
     }
     if (!code) throw invalid('A cost centre needs a code', ['code: required'])
+    forgetCostCenters(ctx)
     return ctx.db.collection('costCenters').insert({ ...values, code })
   },
 )
@@ -558,6 +562,7 @@ export const deleteCostCenter = defineAction(
     await requireHr(ctx)
     const c = await ctx.db.collection('costCenters').get(input.costCenter)
     if (!c) throw notFound('Cost centre')
+    forgetCostCenters(ctx)
     await ctx.db.collection('costCenters').delete(c.id)
     return { removed: c.id }
   },

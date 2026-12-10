@@ -1,0 +1,5 @@
+﻿Vorname;Nachname;E-Mail;Abwesenheitsart;Jahr;Anspruch;Übertrag;Genommen;Verbleibend
+Jürgen;Weiß;juergen.weiss@lindenhof-demo.test;Urlaub;2026;30;3;"24,5";"8,5"
+Zoë;Łukasiewicz;zoe.lukasiewicz@lindenhof-demo.test;Urlaub;2026;24;0;14;10
+Małgorzata;Wiśniewska;malgorzata.wisniewska@lindenhof-demo.test;Urlaub;2026;26;4;20;10
+Jürgen;Weiß;juergen.weiss@lindenhof-demo.test;Überstundenausgleich;2026;0;0;0;2

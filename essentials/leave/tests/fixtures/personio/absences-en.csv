@@ -1,0 +1,13 @@
+First name,Last name,Email,Time-off type,Start date,End date,Half day start,Half day end,Days,Status
+Jürgen,Weiß,juergen.weiss@lindenhof-demo.test,Paid vacation,2026-08-03,2026-08-14,false,false,10,approved
+Jürgen,Weiß,juergen.weiss@lindenhof-demo.test,Paid vacation,2026-12-23,2026-12-24,false,true,1.5,approved
+Zoë,Łukasiewicz,zoe.lukasiewicz@lindenhof-demo.test,Sick leave,2026-11-02,2026-11-04,false,false,3,approved
+Zoë,Łukasiewicz,zoe.lukasiewicz@lindenhof-demo.test,Paid vacation,2027-01-07,2027-01-07,true,false,0.5,approved
+Małgorzata,Wiśniewska,malgorzata.wisniewska@lindenhof-demo.test,Paid vacation,2026-07-06,2026-07-17,false,false,10,approved
+Kai,Neumann,kai.neumann@lindenhof-demo.test,Parental leave,2026-10-01,2027-03-31,false,false,130,approved
+Ana-Sofía,Núñez,ana-sofia.nunez@lindenhof-demo.test,Home office,2026-11-20,2026-11-20,false,false,1,approved
+Ana-Sofía,Núñez,ana-sofia.nunez@lindenhof-demo.test,Paid vacation,2027-02-01,2027-02-05,false,false,5,pending
+Ewa,Kowalczyk,ewa.kowalczyk@lindenhof-demo.test,Paid vacation,2026-12-28,2026-12-30,false,false,3,rejected
+Lena,Kröger,lena.kroeger@lindenhof-demo.test,Special leave,2026-06-12,2026-06-12,false,false,1,approved
+Tobias,Brandt,tobias.brandt@lindenhof-demo.test,Paid vacation,2026-09-14,2026-09-18,false,false,5,approved
+Lena,Kröger,lena.kroeger@lindenhof-demo.test,Educational leave,2026-10-12,2026-10-16,false,false,5,approved

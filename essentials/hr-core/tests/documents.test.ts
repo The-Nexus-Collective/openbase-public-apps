@@ -31,6 +31,9 @@ beforeAll(async () => {
 })
 
 describe('the personnel file', () => {
+  // Each test file starts in an empty environment: the first hire pays for setting it up, outside any test's time.
+  beforeAll(() => personOf('colleague'), 60_000)
+
   it('[S108] every workspace starts with the system categories; HR files a document and its SHA-256 is kept', async () => {
     const dev = await personOf('colleague')
     const own = await hr.action<File>('personnelFile', { employee: dev.employee })
