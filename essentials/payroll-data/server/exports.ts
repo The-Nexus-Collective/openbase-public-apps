@@ -8,6 +8,7 @@ import { AREA_FILES, areaCsv, exportFileName, lodasFile, MAPPING_TABLES, monthHt
 import type { Values } from '../rules/fields'
 import { closeOf, liveMonth } from './close'
 import { exportWords } from '../shared/export-words'
+import { hrNamesOf } from './hr-names'
 import { legalEntityByRef } from './master'
 import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, requireAdmin, requirePayrollFor, scopeOf, type Ctx } from './model'
 
@@ -71,6 +72,7 @@ export const makeExport = defineAction(
     const me = await ctx.people.get(ctx.user.id).catch(() => null)
     const t = strings.for(input.language ?? me?.locale ?? null)
     const { people, status, close } = await peopleOf(ctx, entity.ref, input.month)
+    const names = input.kind === 'readable' || input.kind === 'month-file' ? await hrNamesOf(ctx) : {}
     const settings = settingsOn(await ctx.db.collection('settings').list({ where: { legalEntity: entity.ref }, limit: 200 }), entity.ref, firstOf(input.month))
     const earlier = await ctx.db.collection('exports').list({ where: { legalEntity: entity.ref, month: input.month, kind: input.kind }, limit: 100 })
     const final = status === 'final' ? (earlier.some((e) => e.status === 'final' || e.status === 'updated') ? 'updated' : 'final') : 'draft'
@@ -79,7 +81,7 @@ export const makeExport = defineAction(
     let report: ReportLine[] = []
     if (input.kind === 'readable') {
       const header = ['personnelNumber', 'name', 'part', 'field', 'value', 'currency', 'month', 'source'].map((k) => t(`col_${k}` as Key))
-      body = readableCsv(people, input.month, header, exportWords(t), settings.exportColumns.length ? settings.exportColumns : READABLE_PARTS)
+      body = readableCsv(people, input.month, header, exportWords(t, names), settings.exportColumns.length ? settings.exportColumns : READABLE_PARTS)
     } else if (input.kind === 'month-file') {
       const money = (amount: number, currency: string) => new Intl.NumberFormat(t.language, { style: 'currency', currency }).format(amount)
       body = monthHtml(
@@ -90,7 +92,7 @@ export const makeExport = defineAction(
           status: t(`exportStatus_${final}` as Key),
           labels: { person: t('name'), number: t('personnelNumber'), master: t('masterData'), pay: t('part_pay'), absences: t('part_absences'), hours: t('part_time'), corrections: t('corrections'), heldBack: t('heldBack'), notes: t('checklist'), leaveBalance: t('leaveBalance') },
           money,
-          words: exportWords(t),
+          words: exportWords(t, names),
         },
         t.language,
       )

@@ -1170,6 +1170,10 @@
     "finishSetup": {
       "effect": "write",
       "description": "HR (offboarding) marks the setup done, so the setup checklist on Settings no longer shows, or shows it again."
+    },
+    "hrNames": {
+      "effect": "read",
+      "description": "HR Core’s names for the values of employment@1 in its languages (employment@1 names, OPEN-267 #32), so a template’s rule names the relationship as HR Core does; empty while HR Core names none."
     }
   },
   "contracts": {
@@ -2408,6 +2412,16 @@
       "given": "a workspace whose HR has not finished setting up HR Offboarding",
       "when": "an employee or a manager marks the setup done",
       "then": "it is refused: only HR (offboarding) marks it"
+    },
+    {
+      "id": "S71",
+      "covers": [
+        "hrNames"
+      ],
+      "expect": "allowed",
+      "given": "HR Offboarding reads employment@1 from HR Core, which names its relationships in every language",
+      "when": "HR picks the relationship of a template’s rule",
+      "then": "the choices read HR Core’s words in HR’s language (“Praktykant” in Polish); without HR Core’s names Offboarding’s own words stand"
     }
   ],
   "answers": {},

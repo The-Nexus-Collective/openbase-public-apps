@@ -8,6 +8,7 @@ import { recordConsent, recordDismissal, recordHearing, stopChecks } from './dis
 import { countryRules, seedCountryPack } from './packs'
 import { askReference, onReferenceCancelled, onReferenceIssued } from './reference'
 import { onEmployeeErased, onEmployeeReduced } from './retention'
+import { hrNames } from './hr-names'
 import { onSignCancelled, onSignDeclined, onSigned, onSignExpired, sendForSigning, signTemplates } from './sign'
 import { documentDrawn, documentsOf, draftDocument, fileExitDocument, issueDocument, recordDelivery, saveDocument, seedDocuments } from './documents'
 import { exportRuns, getRun, getStep, listRuns, myTasks, runsOf } from './reads'
@@ -19,6 +20,7 @@ import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep
 
 export default createWorker(app, {
   actions: {
+    hrNames,
     saveStep,
     archiveStep,
     saveGroup,

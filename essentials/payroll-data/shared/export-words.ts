@@ -1,6 +1,10 @@
 import { areaKey, fieldKey, monthText, optionKey, personalKey, ruleKey, strings, type Key } from './strings'
 import type { Check, Correction } from './close'
 import type { ExportWords, ExportSource, ReadablePart } from './exports'
+import { hrName, type HrNames } from './hr-names'
+
+/** HR Core's names (OPEN-267 #32) of the contracts whose values Payroll data shows: employment@1, compensation@1, pay-component@1. */
+export type PayrollNames = { employment?: HrNames; compensation?: HrNames; payComponent?: HrNames }
 
 type T = ReturnType<typeof strings.for>
 const SOURCE = strings.table('en') ?? {}
@@ -8,10 +12,11 @@ const known = (key: string): key is Key => key in SOURCE
 
 /**
  * How the files people read (the readable file, the month file) name things, in the reader's language: parts, fields,
- * sources by the app they come from, never a key or a contract name (UI rule 8). A key another app gives that this
- * app has no name for (an absence type of HR Leave) stays as it came.
+ * sources by the app they come from, never a key or a contract name (UI rule 8). HR Core's values (a relationship, an
+ * exit type, a pay interval, a kind of pay component) take HR Core's names where it gives them. A key another app
+ * gives that this app has no name for (an absence type of HR Leave) stays as it came.
  */
-export function exportWords(t: T): ExportWords {
+export function exportWords(t: T, names: PayrollNames = {}): ExportWords {
   const language = t.language
   const day = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`)) : iso)
   const number = (n: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(n)
@@ -25,7 +30,7 @@ export function exportWords(t: T): ExportWords {
   }
   const kindName = (kind: string) => {
     const k = `componentKind_${kind === 'other' ? 'otherValue' : kind.replace(/-/g, '_')}`
-    return known(k) ? t(k) : kind
+    return hrName(names.payComponent, 'kind', kind, language, known(k) ? t(k) : kind)
   }
   const value = (key: string, v: unknown): string => {
     if (v === null || v === undefined) return ''
@@ -36,7 +41,7 @@ export function exportWords(t: T): ExportWords {
     const s = String(v)
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return day(s)
     const option = optionKey(key, s)
-    return known(option) ? t(option) : s
+    return hrName(names.employment, key, s, language, known(option) ? t(option) : s)
   }
   return {
     part: (part: ReadablePart) => t(`part_${part}` as Key),
@@ -44,7 +49,7 @@ export function exportWords(t: T): ExportWords {
     value,
     day,
     month: (m: string) => monthText(m, language),
-    base: (interval: string) => `${t('basePay')} (${known(`interval_${interval}`) ? t(`interval_${interval}` as Key) : interval})`,
+    base: (interval: string) => `${t('basePay')} (${hrName(names.compensation, 'interval', interval, language, known(`interval_${interval}`) ? t(`interval_${interval}` as Key) : interval)})`,
     prorated: (method: string) => `${t('proRataForChecking')} (${known(`proration_${method.replace(/-/g, '_')}`) ? t(`proration_${method.replace(/-/g, '_')}` as Key) : method})`,
     component: (kind: string, name: string) => [kindName(kind), name].filter(Boolean).join(': '),
     absence: (type: string, from: string, to: string) => `${type}, ${day(from)} – ${day(to)}`,

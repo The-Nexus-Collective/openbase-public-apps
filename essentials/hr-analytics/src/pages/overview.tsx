@@ -6,6 +6,7 @@ import type { Filter, overview } from '../../shared/analytics'
 import { isDate } from '../../shared/dates'
 import { Filters, filterInput } from '../filters'
 import { numbers, relationshipLabel, valueLabel } from '../format'
+import { useHrNames } from '../hr-names'
 import { Help } from '../help'
 import { useT } from '../i18n'
 import { useToday } from '../today'
@@ -13,6 +14,7 @@ import { useToday } from '../today'
 type Overview = ReturnType<typeof overview> & { readable: number; onlySelf: boolean }
 
 export function OverviewPage() {
+  const named = useHrNames()
   const { t, locale } = useT()
   const f = numbers(locale)
   const today = useToday()
@@ -99,7 +101,7 @@ export function OverviewPage() {
               { key: 'headcount', label: t('headcount'), align: 'end' },
               { key: 'fte', label: t('fte'), align: 'end' },
             ]}
-            rows={data.byTeam.map((g) => ({ id: g.key || 'none', group: valueLabel(t, 'team', g.key, g.label), headcount: f.n(g.headcount), fte: f.n(g.fte) }))}
+            rows={data.byTeam.map((g) => ({ id: g.key || 'none', group: valueLabel(t, 'team', g.key, g.label, named), headcount: f.n(g.headcount), fte: f.n(g.fte) }))}
           />
         </Section>
         <Section title={t('byRelationship')} description={t('byRelationshipHint')}>
@@ -108,7 +110,7 @@ export function OverviewPage() {
               { key: 'group', label: t('relationship') },
               { key: 'headcount', label: t('headcount'), align: 'end' },
             ]}
-            rows={data.byRelationship.map((g) => ({ id: g.key || 'none', group: relationshipLabel(t, g.key), headcount: f.n(g.headcount) }))}
+            rows={data.byRelationship.map((g) => ({ id: g.key || 'none', group: relationshipLabel(t, g.key, named), headcount: f.n(g.headcount) }))}
           />
         </Section>
       </Grid>

@@ -1,7 +1,7 @@
 import type { changes, Dimension, snapshot, trend } from '../shared/analytics'
 import type { upcomingBirthdays } from '../shared/birthdays'
 import type { genderReport } from '../shared/gender'
-import { birthdayLabel, changeLabel, costSplit, exitLabel, numbers, reasonLabel, relationshipLabel, valueLabel } from './format'
+import { birthdayLabel, changeLabel, costSplit, exitLabel, numbers, ownWords, reasonLabel, relationshipLabel, valueLabel, type NameOf } from './format'
 import type { T } from './i18n'
 
 export type SnapshotResult = ReturnType<typeof snapshot> & { payReadable?: boolean }
@@ -35,7 +35,7 @@ export function exportFileName(title: string, day: string): string {
 /** Pay columns only when the reader may read pay; the others never see that there could be any. */
 export const hasPay = (r: SnapshotResult) => r.people.some((p) => p.pay)
 
-export function snapshotCsv(r: SnapshotResult, t: T, locale: string): string {
+export function snapshotCsv(r: SnapshotResult, t: T, locale: string, n: NameOf = ownWords): string {
   const f = numbers(locale)
   const pay = hasPay(r)
   return csv([
@@ -45,7 +45,7 @@ export function snapshotCsv(r: SnapshotResult, t: T, locale: string): string {
       p.teamName,
       p.locationName,
       p.legalEntityName,
-      relationshipLabel(t, p.relationship),
+      relationshipLabel(t, p.relationship, n),
       p.jobTitle,
       costSplit(locale, p.costShares),
       p.managerName,
@@ -57,7 +57,7 @@ export function snapshotCsv(r: SnapshotResult, t: T, locale: string): string {
   ])
 }
 
-export function groupsCsv(r: SnapshotResult, dimension: Dimension, t: T, locale: string): string {
+export function groupsCsv(r: SnapshotResult, dimension: Dimension, t: T, locale: string, n: NameOf = ownWords): string {
   const f = numbers(locale)
   const pay = hasPay(r)
   const median = (g: SnapshotResult['groups'][number]) => (!g.pay ? '' : g.pay.median ? f.yearly(g.pay.median) : t('payMixed'))
@@ -65,7 +65,7 @@ export function groupsCsv(r: SnapshotResult, dimension: Dimension, t: T, locale:
   const costOf = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.yearly(g.cost.total) : t('payMixed'))
   return csv([
     [t(dimension), t('headcount'), t('fte'), ...(pay ? [t('payMedian'), t('payCount')] : []), ...(cost ? [t('payCost')] : [])],
-    ...r.groups.map((g) => [valueLabel(t, dimension, g.key, g.label), f.n(g.headcount), f.n(g.fte), ...(pay ? [median(g), g.pay ? f.n(g.pay.count) : ''] : []), ...(cost ? [costOf(g)] : [])]),
+    ...r.groups.map((g) => [valueLabel(t, dimension, g.key, g.label, n), f.n(g.headcount), f.n(g.fte), ...(pay ? [median(g), g.pay ? f.n(g.pay.count) : ''] : []), ...(cost ? [costOf(g)] : [])]),
   ])
 }
 
@@ -74,7 +74,7 @@ export function trendCsv(r: TrendResult, t: T, locale: string): string {
   return csv([[t('month'), t('headcount'), t('fte'), t('hires'), t('exits')], ...r.months.map((m) => [f.monthLong(m.month), f.n(m.headcount), f.n(m.fte), f.n(m.hires), f.n(m.exits)])])
 }
 
-export function changesCsv(r: ChangesResult, t: T, locale: string, describe: (row: ChangesResult['changes'][number], side: 'from' | 'to') => string): string {
+export function changesCsv(r: ChangesResult, t: T, locale: string, describe: (row: ChangesResult['changes'][number], side: 'from' | 'to') => string, n: NameOf = ownWords): string {
   const f = numbers(locale)
   const pay = r.changes.some((c) => c.kind === 'pay')
   const exits = r.changes.some((c) => c.kind === 'left')
@@ -86,8 +86,8 @@ export function changesCsv(r: ChangesResult, t: T, locale: string, describe: (ro
       changeLabel(t, c.kind),
       describe(c, 'from'),
       describe(c, 'to'),
-      ...(exits ? [c.kind === 'left' ? exitLabel(t, c.exitType) : ''] : []),
-      ...(pay ? [c.percent === null || c.percent === undefined ? '' : f.change(c.percent), c.kind === 'pay' ? reasonLabel(t, c.reason) : ''] : []),
+      ...(exits ? [c.kind === 'left' ? exitLabel(t, c.exitType, n) : ''] : []),
+      ...(pay ? [c.percent === null || c.percent === undefined ? '' : f.change(c.percent), c.kind === 'pay' ? reasonLabel(t, c.reason, n) : ''] : []),
     ]),
   ])
 }
@@ -99,9 +99,9 @@ export function birthdaysCsv(r: BirthdaysResult, t: T, locale: string): string {
 }
 
 /** Hidden counts and figures stay empty, as HR Core shares them. */
-export function genderCsv(r: GenderResult, t: T, locale: string): string {
+export function genderCsv(r: GenderResult, t: T, locale: string, named: NameOf = ownWords): string {
   const f = numbers(locale)
-  const name = (key: string, label: string | null) => (key === 'all' ? t('wholeCompany') : r.groupBy ? valueLabel(t, r.groupBy, key, label) : t('wholeCompany'))
+  const name = (key: string, label: string | null) => (key === 'all' ? t('wholeCompany') : r.groupBy ? valueLabel(t, r.groupBy, key, label, named) : t('wholeCompany'))
   const n = (v: number | null) => (v === null ? '' : f.n(v))
   const money = (v: { amount: string; currency: string } | null) => (v ? f.yearly(v) : '')
   const gap = (v: number | null) => (v === null ? '' : f.change(v))

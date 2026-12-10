@@ -8,7 +8,7 @@ import { SIGN_DOCUMENTS } from '../../rules/offboarding'
 import { problemKey, type Key } from '../../shared/strings'
 import { setupChecklist, type ChecklistStep } from '../checklist'
 import { Help } from '../help'
-import { attempt, useAccess, useT } from '../i18n'
+import { attempt, useAccess, useHrNames, useT } from '../i18n'
 import { legalBasis, legalCountry } from '../legal'
 
 type Lang = (typeof LOCALES)[number]
@@ -143,6 +143,7 @@ type TemplateDraft = { id?: string; name: Texts; rules: TemplateRule[]; steps: T
 
 function TemplateDialog({ draft, onClose }: { draft: TemplateDraft; onClose: () => void }) {
   const { t, tx } = useT()
+  const relName = useHrNames()
   const save = useAction<{ problems: Problem[] }>(app, 'saveTemplate')
   const library = useCollection(app, 'library', { limit: 500 })
   const responsibles = useResponsibles()
@@ -169,7 +170,7 @@ function TemplateDialog({ draft, onClose }: { draft: TemplateDraft; onClose: () 
         <TextField label={t('name')} value={d.name[lang] ?? ''} onChange={(v) => setD({ ...d, name: setText(d.name, lang, v) })} />
         <Stack direction="horizontal" gap="sm" wrap>
           <TextField label={t('ruleCountry')} description={t('ruleCountryHint')} value={rule.country ?? ''} onChange={(v) => setD({ ...d, rules: v.trim() || rule.relationship ? [{ ...rule, country: v.trim().toUpperCase() || null }] : [] })} />
-          <Select label={t('ruleRelationship')} value={rule.relationship ?? ''} options={[{ value: '', label: t('any') }, ...['employee', 'managing-director', 'apprentice', 'intern', 'working-student', 'contractor'].map((r) => ({ value: r, label: t(`rel_${r.replace('-', '_')}` as Key) }))]} onChange={(v) => setD({ ...d, rules: v || rule.country ? [{ ...rule, relationship: v || null }] : [] })} />
+          <Select label={t('ruleRelationship')} value={rule.relationship ?? ''} options={[{ value: '', label: t('any') }, ...['employee', 'managing-director', 'apprentice', 'intern', 'working-student', 'contractor'].map((r) => ({ value: r, label: relName('relationship', r, t(`rel_${r.replace('-', '_')}` as Key)) }))]} onChange={(v) => setD({ ...d, rules: v || rule.country ? [{ ...rule, relationship: v || null }] : [] })} />
           <Help terms={['rules']} />
         </Stack>
         <Section title={t('stepsHeading')} description={t('templateStepsHint')} actions={<Help terms={['responsible', 'deadline', 'blocksDismissal']} />}>

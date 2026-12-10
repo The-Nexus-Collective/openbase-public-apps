@@ -10,7 +10,7 @@ import { setupChecklist, type ChecklistStep } from '../checklist'
 import { Help } from '../help'
 import { legalBasis, legalCountry } from '../legal'
 import { ANY, picked } from '../select'
-import { attempt, useAccess, useT } from '../i18n'
+import { attempt, useAccess, useHrNames, useT } from '../i18n'
 import { PreviewDialog } from './step'
 
 type Lang = (typeof LOCALES)[number]
@@ -298,6 +298,7 @@ type TemplateDraft = { id?: string; name: Texts; rules: TemplateRule[]; steps: T
 
 function TemplateDialog({ draft, countries, onClose }: { draft: TemplateDraft; countries: string[]; onClose: () => void }) {
   const { t, tx, locale, country } = useT()
+  const relName = useHrNames()
   const save = useAction<{ problems: Problem[] }>(app, 'saveTemplate')
   const library = useCollection(app, 'library', { limit: 500 })
   const responsibles = useResponsibles()
@@ -335,7 +336,7 @@ function TemplateDialog({ draft, countries, onClose }: { draft: TemplateDraft; c
             options={[{ value: ANY, label: t('anyCountry') }, ...[...new Set([...countries, ...(rule.country ? [rule.country] : [])])].map((c) => ({ value: c, label: country(c) })).sort((a, b) => a.label.localeCompare(b.label, locale))]}
             onChange={(v) => setD({ ...d, rules: picked(v) || rule.relationship ? [{ ...rule, country: picked(v) }] : [] })}
           />
-          <Select label={t('ruleRelationship')} value={rule.relationship ?? ANY} options={[{ value: ANY, label: t('any') }, ...['employee', 'managing-director', 'apprentice', 'intern', 'working-student', 'contractor'].map((r) => ({ value: r, label: t(`rel_${r.replace('-', '_')}` as Key) }))]} onChange={(v) => setD({ ...d, rules: picked(v) || rule.country ? [{ ...rule, relationship: picked(v) }] : [] })} />
+          <Select label={t('ruleRelationship')} value={rule.relationship ?? ANY} options={[{ value: ANY, label: t('any') }, ...['employee', 'managing-director', 'apprentice', 'intern', 'working-student', 'contractor'].map((r) => ({ value: r, label: relName('relationship', r, t(`rel_${r.replace('-', '_')}` as Key)) }))]} onChange={(v) => setD({ ...d, rules: picked(v) || rule.country ? [{ ...rule, relationship: picked(v) }] : [] })} />
           <Help terms={['rules']} />
         </Stack>
         <Section title={t('stepsHeading')} description={t('templateStepsHint')} actions={<Help terms={['responsible', 'deadline', 'blocksStart']} />}>
@@ -621,6 +622,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 export function SetupPage({ params }: { params?: Record<string, string> }) {
   const { t, tx, country } = useT()
+  const relName = useHrNames()
   const navigate = useNavigate()
   const { hr, loading } = useAccess()
   const templates = useCollection(app, 'templates', { limit: 200 })
@@ -666,7 +668,7 @@ export function SetupPage({ params }: { params?: Record<string, string> }) {
     const x = templates.items.find((y) => y.id === id)
     if (x) setTemplate({ id: x.id, name: (x.name ?? {}) as Texts, rules: (x.rules ?? []) as TemplateRule[], steps: (x.steps ?? []) as TemplateStep[], reminders: (x.reminders ?? undefined) as Reminders | undefined })
   }
-  const rules = (list: TemplateRule[]) => list.map((r) => [r.country ? country(r.country) : null, r.relationship ? t(`rel_${r.relationship.replace('-', '_')}` as Key) : null].filter(Boolean).join(' · ')).join('; ')
+  const rules = (list: TemplateRule[]) => list.map((r) => [r.country ? country(r.country) : null, r.relationship ? relName('relationship', r.relationship, t(`rel_${r.relationship.replace('-', '_')}` as Key)) : null].filter(Boolean).join(' · ')).join('; ')
   const templatesSection = (
     <Section title={t('templates')} description={t('templatesHint')} actions={<Stack direction="horizontal" gap="xs" align="center"><Help terms={['template', 'version']} />{addExamples}{newTemplate}</Stack>}>
       {sorted.length ? (

@@ -9,7 +9,7 @@ import type { Key } from '../../shared/strings'
 import type { Values } from '../../rules/fields'
 import { changedOf, FieldsForm } from '../fields'
 import { Help, PayrollOnly } from '../help'
-import { attempt, countryName, formatDate, RULES_TEXT, useRoles, useT } from '../i18n'
+import { attempt, countryName, formatDate, RULES_TEXT, useHrNames, useRoles, useT, type HrNameOf } from '../i18n'
 import { missingEmployer, SetupChecklist } from '../setup'
 import { ReviewBanner, type Entity } from './home'
 import { RulesButton } from './rules'
@@ -26,25 +26,26 @@ const kindKey = (k: string) => `componentKind_${k === 'other' ? 'otherValue' : k
  * nationality, a cost centre. A key HR Leave, HR Time or HR Core gives (an absence type, a Time field, an exit type)
  * stays as the export report names it, after its kind in words.
  */
-export function mappingSourceText(t: ReturnType<typeof useT>['t'], source: string, locale: string): string {
+export function mappingSourceText(t: ReturnType<typeof useT>['t'], source: string, locale: string, hr: HrNameOf): string {
   const [kind, ...rest] = source.split(':')
   const value = rest.join(':')
-  if (kind === 'base') return value ? `${t('basePay')} (${t(`interval_${value}` as Key)})` : t('basePay')
+  if (kind === 'base') return value ? `${t('basePay')} (${hr('compensation', 'interval', value, t(`interval_${value}` as Key))})` : t('basePay')
   if (kind === 'hours') return t('mappedHours')
   if (kind === 'component') {
     const [k, ...name] = value.split(':')
-    return `${t('mappedComponent')}: ${t(kindKey(k ?? ''))}${name.length ? `, ${name.join(':')}` : ''}`
+    return `${t('mappedComponent')}: ${hr('payComponent', 'kind', k ?? '', t(kindKey(k ?? '')))}${name.length ? `, ${name.join(':')}` : ''}`
   }
   if (kind === 'nationality') return `${t('mappedNationality')}: ${countryName(value, locale)}`
   if (kind === 'cost') return `${t('table_cost_centre')} ${value}`
   if (kind === 'absence') return `${t('mappedAbsence')}: ${value}`
   if (kind === 'time') return `${t('source_time')}: ${value}`
-  if (kind === 'exit') return `${t('mappedExit')}: ${value}`
+  if (kind === 'exit') return `${t('mappedExit')}: ${hr('employment', 'exitType', value, value)}`
   return source
 }
 
 function SettingsDialog({ entity, current, onClose }: { entity: Entity; current: Settings; onClose: () => void }) {
   const { t } = useT()
+  const hr = useHrNames()
   const save = useAction(app, 'saveSettings')
   const [validFrom, setValidFrom] = useState(() => localDay(entity.timeZone))
   const [notOnPayroll, setNotOnPayroll] = useState<string[]>(current.notOnPayroll)
@@ -100,7 +101,7 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
           <Text weight="medium">{t('notOnPayroll')}</Text>
           <Text tone="muted">{t('notOnPayrollHint')}</Text>
           {RELATIONSHIPS.map((r) => (
-            <Checkbox key={r} label={t(relKey(r))} checked={notOnPayroll.includes(r)} onChange={(on) => setNotOnPayroll((all) => (on ? [...all, r] : all.filter((x) => x !== r)))} />
+            <Checkbox key={r} label={hr('employment', 'relationship', r, t(relKey(r)))} checked={notOnPayroll.includes(r)} onChange={(on) => setNotOnPayroll((all) => (on ? [...all, r] : all.filter((x) => x !== r)))} />
           ))}
         </Stack>
         <TextField label={t('note')} description={t('settingsNoteHint')} multiline value={note} onChange={setNote} />
@@ -192,6 +193,7 @@ function TeamDialog({ entity, onClose }: { entity: Entity; onClose: () => void }
 /** What a legal entity's files carry: the parts of the readable file (payroll admins) and the advisor's numbers (payroll roles). */
 function ExportDialog({ entity, current, admin, onClose }: { entity: Entity; current: Settings; admin: boolean; onClose: () => void }) {
   const { t, locale } = useT()
+  const hr = useHrNames()
   const saveMapping = useAction(app, 'saveMapping')
   const saveParts = useAction(app, 'exportColumns')
   const { items } = useCollection(app, 'mappings', { where: { legalEntity: entity.ref }, limit: 500 })
@@ -211,7 +213,7 @@ function ExportDialog({ entity, current, admin, onClose }: { entity: Entity; cur
                   { key: 'source', label: t('mappingSource') },
                   { key: 'target', label: t('mappingTarget'), width: 'sm' },
                 ]}
-                rows={items.map((m) => ({ id: m.id, table: t(tableKey(m.table)), source: mappingSourceText(t, m.source, locale), target: m.target }))}
+                rows={items.map((m) => ({ id: m.id, table: t(tableKey(m.table)), source: mappingSourceText(t, m.source, locale, hr), target: m.target }))}
                 rowActions={[{ id: 'remove', label: t('remove'), icon: 'trash' }]}
                 onRowAction={(d) => {
                   const m = items.find((x) => x.id === d.rowId)

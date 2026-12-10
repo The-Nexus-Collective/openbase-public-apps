@@ -1951,6 +1951,10 @@
     "finishSetup": {
       "effect": "write",
       "description": "A payroll admin marks the setup of HR Payroll data done (done: true), so the setup checklist on Settings no longer shows, or shows it again (false). Payroll admins only."
+    },
+    "hrNames": {
+      "effect": "read",
+      "description": "HR Core’s names for the values of employment@1, compensation@1 and pay-component@1 in its languages (their names action, OPEN-267 #32): relationships, exit types, pay intervals, kinds and recurrences of pay components, as Payroll data shows them on its pages and in the files people read; empty where HR Core names none."
     }
   },
   "contracts": {
@@ -3277,6 +3281,16 @@
       "given": "a payroll admin and someone with the role Payroll",
       "when": "the payroll admin marks the setup done and shows it again",
       "then": "the setup is done for everyone and open again; the role Payroll may not mark it"
+    },
+    {
+      "id": "S87",
+      "covers": [
+        "hrNames"
+      ],
+      "expect": "allowed",
+      "given": "Payroll data reads employments, base pay and pay components from HR Core, which names their values in every language",
+      "when": "the payroll team opens a person’s month, the export settings and the readable file of a Polish legal entity",
+      "then": "kinds and recurrences of pay components, pay intervals, relationships and exit types read HR Core’s words in the reader’s language (a company car is “Samochód służbowy” in Polish); without HR Core’s names Payroll data’s own words stand"
     }
   ],
   "answers": {},

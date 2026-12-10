@@ -1339,6 +1339,10 @@
     "finishSetup": {
       "effect": "write",
       "description": "HR (onboarding) marks the setup done, so the setup checklist on Settings no longer shows, or shows it again."
+    },
+    "hrNames": {
+      "effect": "read",
+      "description": "HR Core’s names for the values of employment@1 in its languages (employment@1 names, OPEN-267 #32), so a template’s rule names the relationship as HR Core does; empty while HR Core names none."
     }
   },
   "contracts": {
@@ -2951,6 +2955,16 @@
       "given": "a workspace whose HR has not finished setting up HR Onboarding",
       "when": "an employee or a manager marks the setup done",
       "then": "it is refused: only HR (onboarding) marks it"
+    },
+    {
+      "id": "S99",
+      "covers": [
+        "hrNames"
+      ],
+      "expect": "allowed",
+      "given": "HR Onboarding reads employment@1 from HR Core, which names its relationships in every language",
+      "when": "HR opens a template whose rule names the relationship intern",
+      "then": "the rule reads HR Core’s word for it in HR’s language (“Praktykant” in Polish); without HR Core’s names Onboarding’s own word stands"
     }
   ],
   "answers": {},

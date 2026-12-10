@@ -2,6 +2,10 @@ import type { Money } from '@openbase/app-sdk'
 import type { ChangeKind, ChangeValue, Dimension, PayValue } from '../shared/analytics'
 import type { Key, T } from './i18n'
 
+/** HR Core's word for a value of one of its fields (OPEN-267 #32), or `own` while HR Core names none. */
+export type NameOf = (field: string, value: string, own: string) => string
+export const ownWords: NameOf = (_field, _value, own) => own
+
 const camel = (value: string) => value.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase())
 
 const KNOWN_EXITS = ['resignation', 'dismissal', 'mutual-agreement', 'fixed-term-end', 'retirement', 'death', 'new-employment', 'unknown']
@@ -10,24 +14,24 @@ const KNOWN_MODES = ['office', 'hybrid', 'remote']
 const KNOWN_REASONS = ['hire', 'raise', 'promotion', 'pay-scale', 'working-time', 'correction', 'other']
 
 /** HR Core may add values to its lists; one this version does not know shows as HR Core wrote it. */
-export function exitLabel(t: T, value: string | null | undefined): string {
+export function exitLabel(t: T, value: string | null | undefined, n: NameOf = ownWords): string {
   const v = value ?? 'unknown'
-  return KNOWN_EXITS.includes(v) ? t(`exit_${camel(v)}` as Key) : v
+  return v === 'unknown' ? t('exit_unknown') : n('exitType', v, KNOWN_EXITS.includes(v) ? t(`exit_${camel(v)}` as Key) : v)
 }
 
-export function relationshipLabel(t: T, value: string | null | undefined): string {
+export function relationshipLabel(t: T, value: string | null | undefined, n: NameOf = ownWords): string {
   if (!value) return t('none')
-  return KNOWN_RELATIONSHIPS.includes(value) ? t(`rel_${camel(value)}` as Key) : value
+  return n('relationship', value, KNOWN_RELATIONSHIPS.includes(value) ? t(`rel_${camel(value)}` as Key) : value)
 }
 
-export function modeLabel(t: T, value: string | null | undefined): string {
+export function modeLabel(t: T, value: string | null | undefined, n: NameOf = ownWords): string {
   if (!value) return t('none')
-  return KNOWN_MODES.includes(value) ? t(`mode_${value}` as Key) : value
+  return n('workMode', value, KNOWN_MODES.includes(value) ? t(`mode_${value}` as Key) : value)
 }
 
-export function reasonLabel(t: T, value: string | null | undefined): string {
+export function reasonLabel(t: T, value: string | null | undefined, n: NameOf = ownWords): string {
   if (!value) return ''
-  return KNOWN_REASONS.includes(value) ? t(`reason_${camel(value)}` as Key) : value
+  return n('reason', value, KNOWN_REASONS.includes(value) ? t(`reason_${camel(value)}` as Key) : value)
 }
 
 /** A base pay as recorded: the amount with its interval, and for a monthly salary paid more than twelve times how often. */
@@ -44,17 +48,17 @@ export const dimensionLabel = (t: T, d: Dimension) => t(d)
 export const changeLabel = (t: T, kind: ChangeKind) => t(`change_${kind}` as Key)
 
 /** A value of one dimension as people read it: a name HR Core keeps, a translated value, or "None". */
-export function valueLabel(t: T, dimension: Dimension, key: string | null, label: string | null): string {
+export function valueLabel(t: T, dimension: Dimension, key: string | null, label: string | null, n: NameOf = ownWords): string {
   if (!key) return t('none')
-  if (dimension === 'relationship') return relationshipLabel(t, key)
-  if (dimension === 'workMode') return modeLabel(t, key)
+  if (dimension === 'relationship') return relationshipLabel(t, key, n)
+  if (dimension === 'workMode') return modeLabel(t, key, n)
   return label ?? key
 }
 
 type ChangeRow = { kind: ChangeKind; from: ChangeValue | null; to: ChangeValue | null }
 
 /** One side of a change as people read it: for working time the FTE and weekly hours, for pay the amount and interval, else the value of what changed. */
-export function describeChange(t: T, locale: string, row: ChangeRow, side: 'from' | 'to'): string {
+export function describeChange(t: T, locale: string, row: ChangeRow, side: 'from' | 'to', n: NameOf = ownWords): string {
   const v = row[side]
   if (!v) return ''
   if (row.kind === 'workingTime') {
@@ -65,7 +69,7 @@ export function describeChange(t: T, locale: string, row: ChangeRow, side: 'from
   }
   if (row.kind === 'pay') return v.pay ? payLabel(t, locale, v.pay) : t('none')
   const dimension: Dimension = row.kind === 'hired' || row.kind === 'left' ? 'legalEntity' : row.kind
-  return valueLabel(t, dimension, v.key, v.label)
+  return valueLabel(t, dimension, v.key, v.label, n)
 }
 
 /** A person's cost centres: the code alone without a split, else each code with its share, e.g. "4100 (60 %), 4200 (40 %)". */

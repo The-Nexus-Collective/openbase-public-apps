@@ -4,6 +4,8 @@ import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { moneyOf, type Value } from '../rules/core'
 import { listItemKey, monthText, strings, type Key } from '../shared/strings'
+import { hrName } from '../shared/hr-names'
+import type { PayrollNames } from '../shared/export-words'
 
 export function useT() {
   const { t, locale } = useStrings(strings)
@@ -11,6 +13,15 @@ export function useT() {
 }
 
 export type T = ReturnType<typeof useT>['t']
+
+/** HR Core's word for a value of one of its contracts in the reader's language, Payroll data's own (`own`) while HR Core names none (OPEN-267 #32). */
+export function useHrNames() {
+  const { language } = useStrings(strings)
+  const { data } = useReadAction<Required<PayrollNames>>(app, 'hrNames', {}, { collections: [] })
+  return (contract: keyof PayrollNames, field: string, value: string, own: string) => hrName(data?.[contract], field, value, language, own)
+}
+
+export type HrNameOf = ReturnType<typeof useHrNames>
 
 /** Runs an action and tells the person in their language when it fails. */
 export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolean> {

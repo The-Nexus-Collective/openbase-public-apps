@@ -7,7 +7,7 @@ import type { FieldDef, Values } from '../../rules/fields'
 import { FieldsForm, areaKey } from '../fields'
 import { personalKey, ruleKey, type Key } from '../../shared/strings'
 import { Help, PayrollOnly } from '../help'
-import { attempt, formatDate, formatMoney, formatMonth, startEntity, useRoles, useT, type T } from '../i18n'
+import { attempt, formatDate, formatMoney, formatMonth, startEntity, useHrNames, useRoles, useT, type T } from '../i18n'
 import type { Entity } from './home'
 import { RulesButton } from './rules'
 import { Confirm } from '../confirm'
@@ -23,11 +23,12 @@ const kindKey = (k: string) => `componentKind_${k === 'other' ? 'otherValue' : k
 
 /** The pay of one person in the month as HR Core gives it: base pay, the pro rata hint, the components due and Leave's balance. */
 function PayTable({ t, f, locale }: { t: T; f: Figures; locale: string }) {
+  const hr = useHrNames()
   const money = (m: { amount: number; currency: string }) => formatMoney(m.amount, m.currency, locale)
   const rows: { id: string; what: string; amount: string }[] = []
   if (f.base) rows.push({ id: 'base', what: t('basePay'), amount: t(f.base.interval === 'hour' ? 'perHour' : f.base.interval === 'year' ? 'perYear' : 'perMonth', { amount: money(f.base.amount) }) })
   if (f.prorated) rows.push({ id: 'prorated', what: t('proRataForChecking'), amount: money(f.prorated.amount) })
-  f.components.forEach((c, i) => rows.push({ id: `c${i}`, what: `${t(kindKey(c.kind))}${c.name ? `: ${c.name}` : ''} (${t(`recurrence_${c.recurrence.replace(/-/g, '_')}` as Key)})`, amount: money(c.amount) }))
+  f.components.forEach((c, i) => rows.push({ id: `c${i}`, what: `${hr('payComponent', 'kind', c.kind, t(kindKey(c.kind)))}${c.name ? `: ${c.name}` : ''} (${hr('payComponent', 'recurrence', c.recurrence, t(`recurrence_${c.recurrence.replace(/-/g, '_')}` as Key))})`, amount: money(c.amount) }))
   if (f.balance) rows.push({ id: 'balance', what: `${t('leaveBalance')} (${formatDate(f.balance.on, locale)})`, amount: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(f.balance.available)} ${t(f.balance.unit === 'hours' ? 'unit_hours' : 'unit_days', { count: f.balance.available })}` })
   return (
     <Section title={t('payThisMonth')} description={t('payThisMonthHint')} actions={<Help terms={['payComponents', 'proRata']} />}>

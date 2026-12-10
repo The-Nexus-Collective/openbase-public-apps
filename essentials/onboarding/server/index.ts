@@ -10,6 +10,7 @@ import { previewWelcome, sendWelcome, welcomeTimer } from './welcome'
 import { attachLibraryFile, mailSenders } from './extras'
 import { hiresWithoutRun, overview, stepReport } from './reports'
 import { seedExamples } from './examples'
+import { hrNames } from './hr-names'
 import { onSignCancelled, onSignDeclined, onSigned, onSignExpired, sendForSigning, signTemplates } from './sign'
 import { allowStepReader, stepReaderApps } from './step-events'
 import { daily, digest, mailTimer } from './notices'
@@ -25,6 +26,7 @@ import { attachUpload, completeStep, reopenStep, saveAnswers, sendMail, skipStep
 
 export default createWorker(app, {
   actions: {
+    hrNames,
     signTemplates,
     sendForSigning,
     saveStep,

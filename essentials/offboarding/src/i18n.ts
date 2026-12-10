@@ -4,6 +4,7 @@ import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { textFor, type Texts } from '../engine'
 import { strings, type Key } from '../shared/strings'
+import { hrName, type HrNames } from '../shared/hr-names'
 
 export function useT() {
   const { t, locale } = useStrings(strings)
@@ -19,6 +20,13 @@ export function useT() {
 }
 
 export type T = ReturnType<typeof useT>['t']
+
+/** HR Core's word for a value of employment@1 in the reader's language, Offboarding's own (`own`) while HR Core names none (OPEN-267 #32). */
+export function useHrNames() {
+  const { language } = useStrings(strings)
+  const { data } = useReadAction<{ fields: HrNames }>(app, 'hrNames', {}, { collections: [] })
+  return (field: string, value: string, own: string) => hrName(data?.fields, field, value, language, own)
+}
 
 /** Runs an action and tells the person in their language when it fails. */
 export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolean> {

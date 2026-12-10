@@ -103,6 +103,10 @@
     "deleteReport": {
       "effect": "write",
       "description": "Deletes one of the caller’s saved reports, for everyone it was shared with too."
+    },
+    "hrNames": {
+      "effect": "read",
+      "description": "HR Core’s names for the values of employment@1, org-assignment@1 and compensation@1 in its languages (their names action, OPEN-267 #32): relationships, exit types, work modes and reasons for a pay change, as HR Analytics shows them on its pages and in its CSV files; empty where HR Core names none."
     }
   },
   "contracts": {
@@ -674,6 +678,16 @@
       "given": "HR with the pay right, HR Core's minimum of 3, on 1 October 2025: Ada in Platform, Bo in Engineering, Eli and Dee (GBP) in Sales, all at the GmbH but Dee at the Ltd",
       "when": "HR asks for pay by team and by legal entity and exports the groups",
       "then": "every team's pay is held back; the summary shows EUR from three people and holds back GBP; the GmbH shows its median of 75,000 EUR, the Ltd none; Dee's own row keeps her pay; the export leaves the held-back cells empty"
+    },
+    {
+      "id": "S37",
+      "covers": [
+        "hrNames"
+      ],
+      "expect": "allowed",
+      "given": "HR Analytics reads employments, org entries and base pay from HR Core, which names their values in every language",
+      "when": "HR opens the overview, a report of exits and a report of pay changes in Polish, and exports them as CSV",
+      "then": "relationships, exit types, work modes and reasons read HR Core’s words (an intern is “Praktykant”, a mutual agreement “Porozumienie stron”); without HR Core’s names HR Analytics’ own words stand"
     }
   ],
   "answers": {},
