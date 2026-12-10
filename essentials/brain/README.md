@@ -94,10 +94,10 @@ openbase publish    # the next App Store version; it stays official
 
 ## Parity with the Company Brain in the shell
 
-The old Brain lived in `apps/web` and was removed when the assistant switched
+The old Brain lived in `apps/workspace-portal` and was removed when the assistant switched
 over to this app (the old code is the state before that switch). Each feature
 below names the old code (`file:function`) and where it lives now. `[x]` is ported, `[ ]` is not (with the reason). Paths
-are relative to `apps/web/src/` for the old code and to this folder for the new.
+are relative to `apps/workspace-portal/src/` for the old code and to this folder for the new.
 
 ### Capture
 
@@ -106,7 +106,7 @@ are relative to `apps/web/src/` for the old code and to this folder for the new.
 - [x] Contribution title fallback — `engine.ts:renderContributionTitle` → `server/wiki.ts:contributionTitle`
 - [x] Capture policy (empty, raw connector context, secrets, too short unless an explicit knowledge event) — `engine.ts:evaluateBrainCapture`, `engine.ts:shouldCaptureAssistantMessage` → `server/wiki.ts:evaluateCapture`
 - [x] Capture with dedupe — `engine.ts:captureBrainContribution`, `engine.ts:hashContent` → `server/engine.ts:capture`, action `contribute`. Changed: the hash covers source, person and content (the old one tenant-wide per source), because a contribution is only visible to the person who handed it in
-- [x] Capture scopes and listening mode — `engine.ts:getBrainScope`, `ensureBrainScope`, `setBrainScopeMode`, `isProjectConversation`, `replayBrainScope`, `api/company-brain/scopes/route.ts` → stay with the assistant (`apps/web/src/lib/knowledge/capture.ts`, table `capture_modes`): whether a conversation is listened to is the assistant's decision, it then calls `contribute` as the person
+- [x] Capture scopes and listening mode — `engine.ts:getBrainScope`, `ensureBrainScope`, `setBrainScopeMode`, `isProjectConversation`, `replayBrainScope`, `api/company-brain/scopes/route.ts` → stay with the assistant (`apps/workspace-portal/src/lib/knowledge/capture.ts`, table `capture_modes`): whether a conversation is listened to is the assistant's decision, it then calls `contribute` as the person
 - [x] Manual note — `components/knowledge/knowledge-upload-card.tsx` (summary form) → action `note`, screen Add knowledge
 
 ### Ingest
@@ -156,7 +156,7 @@ are relative to `apps/web/src/` for the old code and to this folder for the new.
 - [x] Job status and scheduler health — `api/wiki/jobs/route.ts`, `lib/queue.ts:isSchedulerHealthy` → action `jobs`, screen Status (the platform runs triggers; there is no separate scheduler)
 - [x] Ingest audit for debugging — `api/wiki/debug/contributions/route.ts` → `audit` on each contribution (admins read every contribution); the Status screen shows why one failed
 - [x] Reprocess a failed contribution — re-run by the worker → action `reprocess`
-- [x] Raw source ingest and wiki query — `lib/wiki-engine.ts:ingestSource` (already a no-op, nothing to port), `queryWiki`, `listWikiPages` → the assistant's `search_company_knowledge` and `read_workspace_item` over the workspace index, which covers `pages` (`apps/web/src/lib/chat/workspace-knowledge.ts`)
+- [x] Raw source ingest and wiki query — `lib/wiki-engine.ts:ingestSource` (already a no-op, nothing to port), `queryWiki`, `listWikiPages` → the assistant's `search_company_knowledge` and `read_workspace_item` over the workspace index, which covers `pages` (`apps/workspace-portal/src/lib/chat/workspace-knowledge.ts`)
 
 ### Tests
 

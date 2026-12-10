@@ -16,7 +16,7 @@ const BROWSER_TUNNEL_PATH: &str = "/api/experimental/browser/tunnel";
 const BROWSER_TUNNEL_TICKET: &str = "x-opencode-browser-ticket";
 
 /// The small model OpenCode asks for side tasks (titles, summaries); the gateway allows it next
-/// to the session's model (`SMALL_BUILD_MODEL` in apps/web/src/lib/build-sessions/models.ts).
+/// to the session's model (`SMALL_BUILD_MODEL` in apps/workspace-portal/src/lib/build-sessions/models.ts).
 pub const SMALL_MODEL: &str = "claude-haiku-5-5";
 /// The two models OpenCode knows (config.rs); which model each is, the platform decides per turn.
 pub const MODEL: &str = "openbuild";

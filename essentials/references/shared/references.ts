@@ -1,4 +1,4 @@
-/** Every language the platform speaks (`LOCALES` in apps/web/src/i18n/config.ts); English is the source. */
+/** Every language the platform speaks (`LOCALES` in apps/workspace-portal/src/i18n/config.ts); English is the source. */
 export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
 
 /** The languages a reference's own text can be written in (O23): German and English to start. */

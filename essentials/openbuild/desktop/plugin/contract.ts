@@ -45,7 +45,7 @@ export const Directory = Schema.Struct({ directory: Schema.String })
 
 export const AppColor = Schema.Literals(["blue", "green", "orange", "red", "purple", "teal", "amber", "pink", "slate"])
 
-/** An app the person may build in the workspace (apps/web/src/lib/openbuild/apps.server.ts), with its folder here once it has one. */
+/** An app the person may build in the workspace (apps/workspace-portal/src/lib/openbuild/apps.server.ts), with its folder here once it has one. */
 export const BuildableApp = Schema.Struct({
   slug: Schema.String,
   name: Schema.String,

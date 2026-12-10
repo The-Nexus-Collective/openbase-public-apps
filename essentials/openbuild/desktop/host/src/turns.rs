@@ -1,4 +1,4 @@
-//! The platform's side of a turn (apps/web/src/app/api/openbuild/turns): each message the person
+//! The platform's side of a turn (apps/workspace-portal/src/app/api/openbuild/turns): each message the person
 //! sends starts or continues their build session of the app and claims that turn for this
 //! computer, which then holds its session key and model token until the turn ends. Heartbeats
 //! keep the claim and ask whether the person may still build; a lost claim fails the turn.
@@ -59,7 +59,7 @@ pub fn refusal(e: &ApiError) -> String {
             "Denne appen finnes ikke (lenger) i dette arbeidsområdet.",
         )
         .to_string(),
-        // The platform's reasons (apps/web/src/lib/openbuild/errors.ts).
+        // The platform's reasons (apps/workspace-portal/src/lib/openbuild/errors.ts).
         ApiError::Status(409, msg) if msg.starts_with("This app was installed from the App Store") => t(
             "This app comes from the App Store. To change it, make your own copy first: open it in OpenBase.one and choose Customize on its store page.",
             "Ta aplikacja pochodzi z App Store. Aby ją zmienić, najpierw utwórz własną kopię: otwórz ją w OpenBase.one i wybierz Dostosuj na jej stronie w sklepie.",

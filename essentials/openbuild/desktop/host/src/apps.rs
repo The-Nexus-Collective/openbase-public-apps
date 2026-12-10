@@ -1,5 +1,5 @@
 //! The workspace's apps as OpenBuild lists them: the ones the person may build on the platform
-//! (apps/web/src/app/api/openbuild/apps), each with its folder on this computer once it has one,
+//! (apps/workspace-portal/src/app/api/openbuild/apps), each with its folder on this computer once it has one,
 //! and the new apps whose first message has not been sent yet.
 
 use std::collections::HashMap;
