@@ -67,6 +67,8 @@ describe('import at go-live (L23, ADR 0014)', () => {
     if (stopped.state === 'stopped') {
       await hr.action('importContinue', { run: checked.id })
       await settle()
+    } else {
+      await expect(hr.action('importContinue', { run: checked.id })).rejects.toMatchObject({ status: 409 })
     }
     expect((await hr.action<Run>('importStatus', { run: checked.id })).state).toBe('done')
   })

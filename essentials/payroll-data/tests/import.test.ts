@@ -82,7 +82,7 @@ describe('import at go-live (ADR 0014)', () => {
     await expect(as('colleague').action('importContinue', { run: checked.id })).rejects.toMatchObject({ status: expect.any(Number) })
     expect((await hr.action<Run>('importStatus', { run: checked.id })).state).toBe('stopped')
     await hr.action('importContinue', { run: checked.id })
-    await settle()
+    await settle(2)
     const done = await hr.action<Run & { done: number }>('importStatus', { run: checked.id })
     expect(done).toMatchObject({ state: 'done', done: count, counts: expect.objectContaining({ created: count }) })
     // Every row once: what the first step wrote is not written twice.

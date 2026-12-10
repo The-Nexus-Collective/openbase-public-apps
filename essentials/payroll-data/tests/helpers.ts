@@ -51,9 +51,14 @@ export async function hrCore() {
   return { de, pl, nl, employee, colleague, member, employeeJob, colleagueJob, memberJob, employeeRecords, employmentRecords: records }
 }
 
-export async function settle(): Promise<void> {
-  const res = await hr.triggers.settle()
-  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+export async function settle(rounds = 1): Promise<void> {
+  let open = 0
+  for (let round = 0; round < rounds; round++) {
+    const res = await hr.triggers.settle()
+    if (res.settled) return
+    open = res.open
+  }
+  throw new Error(`${open} trigger run(s) still open`)
 }
 
 let n = 0
