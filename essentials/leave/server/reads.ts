@@ -2,12 +2,13 @@ import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, isDay, rulesState } from '../rules/core'
-import { offeredIn } from '../shared/catalog'
+import { inCountry, offeredIn } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import type { Team } from '../shared/teams'
 import { typesOf } from './absences'
 import { accountLines, isNoCountry, stateOf } from './account'
 import { employmentsOf, formats, plannedDays } from './hr'
+import { usesPlan } from './plan'
 import { holidaysOf, keptHolidays, windowOf } from './holidays'
 import { forbidden, invalid, isHr, isPerson, listAll, manages, notFound, type Absence, type Ctx } from './model'
 import { runningEmployment, zonesOf } from './zones'
@@ -29,7 +30,7 @@ export const account = defineAction(
   app,
   {
     description:
-      'The leave account of a person (the caller when left out; the manager reads their reports’, HR everyone’s): per leave year and part (statutory, contractual, company) what is granted, taken, expired and left, when it expires, what open requests hold and what is available today, in the account’s unit (days or hours, by the country pack). Also the country rules that apply and the types the person may ask for.',
+      'The leave account of a person (the caller when left out; the manager reads their reports’, HR everyone’s): per leave year and part (statutory, contractual, company) what is granted, taken, expired and left, when it expires, what open requests hold and what is available today, in the account’s unit (days or hours, by the country pack). Also the country rules that apply, the types the person may ask for and whether their legal entity keeps a leave plan.',
     effect: 'read',
     api: true,
     input: {
@@ -41,6 +42,7 @@ export const account = defineAction(
       unit: f.string(),
       rules: f.string(),
       country: f.string(),
+      plan: f.boolean({ description: 'Whether the legal entity keeps a leave plan, so a request may be marked as part of it.' }),
       lines: f.json(),
       pending: f.number(),
       available: f.number(),
@@ -53,22 +55,23 @@ export const account = defineAction(
     if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR for leave read a leave account')
     const list = await employmentsOf(ctx, person)
     const employment = input.employment ? list.find((e) => e.ref === input.employment) : ((await runningEmployment(ctx, list)) ?? list[list.length - 1])
-    if (!employment) return { employment: null, unit: null, rules: 'no-employment', country: null, lines: [], pending: 0, available: 0, types: [], timeZone: (await zonesOf(ctx)).company }
+    if (!employment) return { employment: null, unit: null, rules: 'no-employment', country: null, plan: false, lines: [], pending: 0, available: 0, types: [], timeZone: (await zonesOf(ctx)).company }
     let state: Awaited<ReturnType<typeof stateOf>>
     try {
       state = await stateOf(ctx, employment)
     } catch (err) {
       // Without the legal entity's country nothing is counted: the screen says so instead of showing numbers.
       if (!isNoCountry(err)) throw err
-      return { employment: employment.ref, unit: null, rules: 'no-country', country: null, lines: [], pending: 0, available: 0, types: [], timeZone: (await zonesOf(ctx)).ofEmployment(employment) }
+      return { employment: employment.ref, unit: null, rules: 'no-country', country: null, plan: false, lines: [], pending: 0, available: 0, types: [], timeZone: (await zonesOf(ctx)).ofEmployment(employment) }
     }
     const { lines, pending, available } = accountLines(state)
-    const types = (await typesOf(ctx, state.facts.country)).filter((t) => t.active && offeredIn(t, employment.legalEntity)).map((t) => ({ key: t.key, name: t.name, counts: t.counts, approval: t.approval, away: t.away, halfDays: t.halfDays, health: t.health, source: t.source, ...(t.bookedBy ? { bookedBy: t.bookedBy } : {}), ...(t.limit?.per === 'child' ? { perChild: true } : {}), ...(t.limit?.choose ? { inHours: true } : {}) }))
+    const types = (await typesOf(ctx, state.facts.country)).filter((t) => t.active && offeredIn(t, employment.legalEntity) && inCountry(t, state.facts.country)).map((t) => ({ key: t.key, name: t.name, counts: t.counts, approval: t.approval, away: t.away, halfDays: t.halfDays, health: t.health, source: t.source, ...(t.bookedBy ? { bookedBy: t.bookedBy } : {}), ...(t.limit?.per === 'child' ? { perChild: true } : {}), ...(t.limit?.choose ? { inHours: true } : {}) }))
     return {
       employment: employment.ref,
       unit: state.unit.unit,
       rules: rulesState(state.pack, state.facts.country),
       country: state.facts.country,
+      plan: usesPlan(state.facts, state.today),
       lines,
       pending,
       available,

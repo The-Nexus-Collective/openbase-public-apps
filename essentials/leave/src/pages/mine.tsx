@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Calendar, Checkbox, Dialog, EmptyState, Form, Grid, Page, Section, Select, Stat, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, Calendar, Checkbox, Dialog, EmptyState, Form, Grid, Page, Section, Select, Stack, Stat, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
-import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
+import { attempt, countryName, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
 
 type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr'; perChild?: boolean; inHours?: boolean }
 type Line = { year: number; part: string; granted: number; taken: number; expired?: number; paidOut?: number; left: number; expiresOn: string | null }
-export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; lines: Line[]; pending: number; available: number; types: TypeInfo[]; timeZone?: string }
+export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; plan?: boolean; lines: Line[]; pending: number; available: number; types: TypeInfo[]; timeZone?: string }
 
 const TONE = { requested: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'neutral', cancelled: 'neutral' } as const
 
@@ -40,7 +40,7 @@ export function RequestDialog({ open, account, person, editing, onClose }: { ope
       ...(open_ ? { openEnd: true } : { endDate: until || from }),
       half,
       comment,
-      planned,
+      planned: Boolean(account.plan) && planned,
       ...(chosen?.perChild ? { child: Number(child) } : {}),
       ...(chosen?.inHours && hours ? { hours: Number(hours) } : {}),
     }
@@ -84,18 +84,24 @@ export function RequestDialog({ open, account, person, editing, onClose }: { ope
         {chosen?.inHours && <TextField label={t('hoursInstead')} type="number" value={hours} onChange={setHours} />}
         {chosen?.perChild && <TextField label={t('child')} type="number" value={child} onChange={setChild} />}
         <TextField label={t('comment')} value={comment} multiline onChange={setComment} />
-        <Checkbox label={t('planned')} checked={planned} onChange={setPlanned} />
-        <Text tone="muted" size="sm">{t('plannedHint')}</Text>
+        {account.plan && (
+          <Stack gap="xs">
+            <Checkbox label={t('planned')} checked={planned} onChange={setPlanned} />
+            <Text tone="muted" size="sm">{t('plannedHint')}</Text>
+          </Stack>
+        )}
       </Form>
     </Dialog>
   )
 }
 
 export function RulesBanner({ account }: { account: Account }) {
-  const { t } = useT()
-  if (account.rules === 'reviewed') return null
+  const { t, locale } = useT()
+  const { hr } = useAccess()
+  // Whether a lawyer reviewed the rules is HR's to know; an employee cannot act on it.
+  if (account.rules === 'reviewed' || (account.rules === 'not-reviewed' && !hr)) return null
   const tone = account.rules === 'not-reviewed' ? 'info' : 'warning'
-  return <Banner tone={tone} title={t(`rules_${account.rules}` as Key, { country: account.country ?? '' })} />
+  return <Banner tone={tone} title={t(`rules_${account.rules}` as Key, { country: countryName(account.country, locale) })} />
 }
 
 type FreeDay = { date: string; kind: 'holiday' | 'company-day'; name: string | null; half: boolean }
@@ -128,7 +134,7 @@ function Holidays({ person }: { person: string }) {
     <Section title={t('holidays')} description={t('holidaysHint')}>
       <Table
         columns={[
-          { key: 'date', label: t('on'), width: 'sm' },
+          { key: 'date', label: t('date') },
           { key: 'name', label: t('name') },
         ]}
         rows={list.map((d) => ({
@@ -143,7 +149,7 @@ function Holidays({ person }: { person: string }) {
 
 export function MinePage() {
   const { t, locale } = useT()
-  const { me } = useAccess()
+  const { me, hr } = useAccess()
   const [open, setOpen] = useState(false)
   const account = useReadAction<Account>(app, 'account', me ? {} : null, { collections: ['ledger', 'absences', 'policies', 'types'] })
   const mine = useCollection(app, 'absences', { where: { person: me ?? '' }, orderBy: { field: 'startDate', direction: 'desc' }, limit: 200 })
@@ -152,7 +158,7 @@ export function MinePage() {
   if (!data.employment) {
     return (
       <Page title={t('myLeave')} icon="calendar">
-        <EmptyState icon="calendar" title={t('rules_no-employment')} description={t('noEmploymentHint')} />
+        <EmptyState icon="calendar" title={t('rules_no-employment')} description={t(hr ? 'noEmploymentHrHint' : 'noEmploymentHint')} />
       </Page>
     )
   }
@@ -209,7 +215,7 @@ export function MinePage() {
               taken: formatNumber(l.taken, locale),
               expired: formatNumber(l.expired ?? 0, locale),
               paidOut: formatNumber(l.paidOut ?? 0, locale),
-              left: formatNumber(l.left, locale),
+              left: amount(l.left),
               expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never'),
             }))}
           />
@@ -221,7 +227,7 @@ export function MinePage() {
         {mine.items.length ? (
           <Table
             columns={[
-              { key: 'period', label: t('from') },
+              { key: 'period', label: t('period') },
               { key: 'type', label: t('type') },
               { key: 'takes', label: t('takes'), align: 'end', width: 'sm' },
               { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: Object.fromEntries(Object.entries(TONE).map(([s, tone]) => [t(`state_${s}` as Key), tone])) },

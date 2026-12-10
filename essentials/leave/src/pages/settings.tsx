@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useAction, useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section, Select, Stack, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section, Select, Stack, Table, Text, TextField, notify, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CATEGORIES } from '../../rules/leave'
 import { COLOURS, type TypeDef } from '../../shared/catalog'
 import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
-import { Help, SetupChecklist, useChecklistHidden, type SetupStep } from '../help'
-import { attempt, formatNumber, typeName, useAccess, useT, useZones } from '../i18n'
+import { Help, SetupChecklist, type SetupStep } from '../help'
+import { attempt, countryName, formatNumber, typeName, useAccess, useT, useZones } from '../i18n'
 
 type Entity = { ref: string; name: string }
 
@@ -80,7 +80,7 @@ function Types() {
   const all = listed.data?.types ?? []
   const types = all.filter((x) => showArchived || !x.archived)
   const set = (key: string, patch: Record<string, unknown>) => void attempt(t, () => save.run({ key, ...patch }))
-  const colours = [{ value: '', label: t('colourNone') }, ...COLOURS.map((c) => ({ value: c, label: t(`colour_${c}`) }))]
+  const colours = [{ value: NONE, label: t('colourNone') }, ...COLOURS.map((c) => ({ value: c, label: t(`colour_${c}`) }))]
   return (
     <Section
       title={t('types')}
@@ -125,24 +125,26 @@ function Types() {
           on: x.active,
           shown: x.shown,
           half: x.halfDays,
-          color: x.color ?? '',
+          color: x.color ?? NONE,
           entities: x.legalEntities ? [...x.legalEntities] : [],
         }))}
         rowActions={[
           { id: 'archive', label: t('archive'), icon: 'archive' },
-          { id: 'restore', label: t('restore'), icon: 'undo' },
+          // Archived rows show only with the tick; only they can be restored.
+          ...(showArchived ? [{ id: 'restore', label: t('restore'), icon: 'undo' as const }] : []),
         ]}
         onRowAction={(d) => {
           const row = all.find((x) => x.key === d.rowId)
           if (!row) return
-          if (d.actionId === 'restore') return row.archived ? set(row.key, { archived: false }) : undefined
+          if (d.actionId === 'restore') return row.archived ? set(row.key, { archived: false }) : void notify({ message: t('notArchived') })
+          if (row.archived) return void notify({ message: t('archivedAlready') })
           if (row.source === 'company') set(row.key, { archived: true })
           else set(row.key, { active: false })
         }}
         onCellChange={(c) => {
           const row = all.find((x) => x.key === c.rowId)
           if (!row) return
-          if (c.key === 'color') return set(row.key, { color: typeof c.value === 'string' && c.value ? c.value : null })
+          if (c.key === 'color') return set(row.key, { color: typeof c.value === 'string' && c.value && c.value !== NONE ? c.value : null })
           if (c.key === 'entities') return set(row.key, { legalEntities: Array.isArray(c.value) ? c.value : [] })
           if (typeof c.value !== 'boolean' || (c.key === 'shown' && row.health)) return
           set(row.key, c.key === 'on' ? { active: c.value } : c.key === 'half' ? { halfDays: c.value } : { shown: c.value })
@@ -174,11 +176,22 @@ type PolicyRow = {
 }
 
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v))
+const SAME = 'same'
+const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'] as const
+const monthName = (m: string, locale: string) => new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2001, Number(m) - 1, 1)))
+// 29 February never: the day must exist every year.
+const daysOf = (m: string) => Array.from({ length: new Date(Date.UTC(2001, Number(m), 0)).getUTCDate() }, (_, i) => String(i + 1).padStart(2, '0'))
+/** A day of the year (MM-DD) as the reader's language writes it: "31 March", "31. März". */
+const dayOfYear = (mmdd: string, locale: string) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2001, Number(mmdd.slice(0, 2)) - 1, Number(mmdd.slice(3, 5)))))
 const ROUNDINGS = ['up-half', 'nearest-half', 'none'] as const
+/** The shell's plain Select shows "Choose…" for the value '', so "none" and "all" options get a value of their own. */
+const INHERIT = 'inherit'
+const ALL = 'all'
+const NONE = 'none'
 
 /** One policy: new, changed, or copied to another scope or year (L1, L7, L20). */
 function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; policy: PolicyRow | null; copy: boolean; types: TypeDef[]; onClose: () => void }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const save = useAction(app, 'savePolicy')
   const duplicate = useAction(app, 'copyPolicy')
   const list = useEntities(open)
@@ -195,7 +208,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
   const [fallbackDays, setFallbackDays] = useState(policy?.defaultDays != null ? String(policy.defaultDays) : '')
   const [negative, setNegative] = useState(policy?.negativeDays != null ? String(policy.negativeDays) : '')
   // A person's policy takes the legal entity's rounding unless it names its own.
-  const [rounding, setRounding] = useState<string>(policy ? (policy.rounding ?? '') : 'up-half')
+  const [rounding, setRounding] = useState<string>(policy ? (policy.rounding ?? INHERIT) : 'up-half')
   const [expires, setExpires] = useState(policy?.contractualExpires ?? '')
   const [cap, setCap] = useState(policy?.carryCap != null ? String(policy.carryCap) : '')
   const [order, setOrder] = useState<string>(policy?.drawOrder ?? 'statutory')
@@ -205,7 +218,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
   const where =
     scope === 'person' ? { employment: account.data?.employment ?? undefined } : scope === 'entity' ? { legalEntity: entity || list[0]?.ref } : { legalEntity: '*' }
   const own = types.filter((x) => x.source === 'company' && x.counts === 'own' && !x.archived)
-  const roundings = [...(scope === 'person' ? [{ value: '', label: t('roundingInherit') }] : []), ...ROUNDINGS.map((r) => ({ value: r, label: t(`rounding_${r}`) }))]
+  const roundings = [...(scope === 'person' ? [{ value: INHERIT, label: t('roundingInherit') }] : []), ...ROUNDINGS.map((r) => ({ value: r, label: t(`rounding_${r}`) }))]
   async function submit() {
     const ok = await attempt(t, () =>
       copy && policy
@@ -223,7 +236,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
                   extraDays: num(extra),
                   defaultDays: num(fallbackDays),
                   negativeDays: num(negative),
-                  ...(rounding ? { rounding: rounding as (typeof ROUNDINGS)[number] } : {}),
+                  ...(rounding !== INHERIT ? { rounding: rounding as (typeof ROUNDINGS)[number] } : {}),
                   contractualExpires: expires || undefined,
                   carryCap: num(cap),
                   drawOrder: order === 'contractual' ? ('contractual' as const) : ('statutory' as const),
@@ -282,10 +295,21 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
             <Select
               label={t('rounding')}
               value={rounding}
-              options={roundings.map((r) => (r.value ? { ...r, description: t(`rounding_${r.value as (typeof ROUNDINGS)[number]}_hint`) } : r))}
+              options={roundings.map((r) => (r.value !== INHERIT ? { ...r, description: t(`rounding_${r.value as (typeof ROUNDINGS)[number]}_hint`) } : r))}
               onChange={setRounding}
             />
-            <TextField label={t('contractualExpires')} description={t('contractualExpiresHint')} value={expires} placeholder="03-31" onChange={setExpires} />
+            <Stack direction="horizontal" gap="sm" wrap>
+              <Select
+                label={t('contractualExpires')}
+                value={expires ? expires.slice(0, 2) : SAME}
+                options={[{ value: SAME, label: t('expiresLikeStatutory') }, ...MONTHS.map((m) => ({ value: m, label: monthName(m, locale) }))]}
+                onChange={(m) => setExpires(m === SAME ? '' : `${m}-${expires.slice(3, 5) || '31'}`)}
+              />
+              {expires ? (
+                <Select label={t('dayOfMonth')} value={expires.slice(3, 5)} options={daysOf(expires.slice(0, 2)).map((d) => ({ value: d, label: String(Number(d)) }))} onChange={(d) => setExpires(`${expires.slice(0, 2)}-${d}`)} />
+              ) : null}
+            </Stack>
+            <Text tone="muted" size="sm">{t('contractualExpiresHint')}</Text>
             <TextField label={t('carryCap')} description={t('carryCapHint')} type="number" value={cap} onChange={setCap} />
             <Select
               label={t('drawOrder')}
@@ -316,6 +340,7 @@ function Policies() {
   const remove = useAction(app, 'deletePolicy')
   const [showArchived, setShowArchived] = useState(false)
   const [dialog, setDialog] = useState<{ policy: PolicyRow | null; copy: boolean } | null>(null)
+  const [deleting, setDeleting] = useState<PolicyRow | null>(null)
   const all = policies.items as unknown as PolicyRow[]
   const rows = all.filter((p) => showArchived || !p.archived)
   const { name: personName } = usePeople(app, { ids: [...new Set(rows.map((p) => p.person).filter((x): x is string => !!x))] })
@@ -329,7 +354,7 @@ function Policies() {
           p.negativeDays ? `${t('negativeDays')}: ${formatNumber(p.negativeDays, locale)}` : '',
           p.rounding ? `${t('rounding')}: ${t(`rounding_${p.rounding}`)}` : '',
           p.carryCap != null ? `${t('carryCap')}: ${formatNumber(p.carryCap, locale)}` : '',
-          p.contractualExpires ? `${t('contractualExpires')}: ${p.contractualExpires}` : '',
+          p.contractualExpires ? `${t('contractualExpires')}: ${dayOfYear(p.contractualExpires, locale)}` : '',
           p.drawOrder === 'contractual' ? t('drawOrder_contractual') : '',
         ]
           .filter(Boolean)
@@ -374,14 +399,16 @@ function Policies() {
             { id: 'edit', label: t('edit'), icon: 'edit' },
             { id: 'copy', label: t('copy'), icon: 'copy' },
             { id: 'archive', label: t('archive'), icon: 'archive' },
-            { id: 'restore', label: t('restore'), icon: 'undo' },
-            { id: 'delete', label: t('delete'), icon: 'trash' },
+            // Archived rows show only with the tick; only they can be restored.
+            ...(showArchived ? [{ id: 'restore', label: t('restore'), icon: 'undo' as const }] : []),
+            { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' as const },
           ]}
           onRowAction={(d) => {
             const p = rows.find((x) => x.id === d.rowId)
             if (!p) return
             if (d.actionId === 'edit' || d.actionId === 'copy') setDialog({ policy: p, copy: d.actionId === 'copy' })
-            else if (d.actionId === 'delete') void attempt(t, () => remove.run({ policy: p.id }))
+            else if (d.actionId === 'delete') setDeleting(p)
+            else if ((d.actionId === 'archive') === Boolean(p.archived)) void notify({ message: t(p.archived ? 'archivedAlready' : 'notArchived') })
             else void attempt(t, () => archive.run({ policy: p.id, archived: d.actionId === 'archive' }))
           }}
         />
@@ -389,6 +416,24 @@ function Policies() {
         <EmptyState icon="list" title={t('noPolicies')} description={t('noPoliciesHint')} />
       )}
       {dialog && <PolicyDialog open policy={dialog.policy} copy={dialog.copy} types={types} onClose={() => setDialog(null)} />}
+      <Dialog
+        open={deleting !== null}
+        title={t('deletePolicy')}
+        description={t('deletePolicyHint')}
+        onClose={() => setDeleting(null)}
+        actions={
+          <>
+            <Button variant="secondary" onPress={() => setDeleting(null)}>
+              {t('cancel')}
+            </Button>
+            <Button variant="danger" loading={remove.loading} onPress={() => void attempt(t, () => remove.run({ policy: deleting!.id })).then((ok) => ok && setDeleting(null))}>
+              {t('delete')}
+            </Button>
+          </>
+        }
+      >
+        <Text>{deleting?.name || ''}</Text>
+      </Dialog>
     </Section>
   )
 }
@@ -523,8 +568,8 @@ function PayrollApps() {
         }
       >
         <Form onSubmit={() => void submit()}>
-          <Select label={t('payrollApp')} value={picked} options={[{ value: '', label: '' }, ...(listed.data?.apps ?? []).map((x) => ({ value: x.id, label: x.name }))]} onChange={setPicked} />
-          <Select label={t('legalEntity')} value={entity} options={[{ value: '', label: t('allEntities') }, ...entities.map((e) => ({ value: e.ref, label: e.name }))]} onChange={setEntity} />
+          <Select label={t('payrollApp')} value={picked} placeholder={t('choosePayrollApp')} options={(listed.data?.apps ?? []).map((x) => ({ value: x.id, label: x.name }))} onChange={setPicked} />
+          <Select label={t('legalEntity')} value={entity || ALL} options={[{ value: ALL, label: t('allEntities') }, ...entities.map((e) => ({ value: e.ref, label: e.name }))]} onChange={(v) => setEntity(v === ALL ? '' : v)} />
           {health && <Checkbox label={t('sickDetails')} checked={sickDetails} onChange={setSickDetails} />}
           <Text tone="muted">{t(health ? 'sickDetailsHint' : 'sickDetailsHealthOnly')}</Text>
         </Form>
@@ -547,7 +592,37 @@ function Connections() {
   )
 }
 
-const AREAS = ['types', 'policies', 'hr', 'connections'] as const
+type PlanEntity = { ref: string; name: string; country: string | null; plan?: boolean }
+
+/**
+ * Which legal entities keep a leave plan (Till, 2026-12-10): in Poland the law's plan (art. 163 KP), on until HR
+ * switches it off; elsewhere the company's own practice, off until HR switches it on.
+ */
+function LeavePlans() {
+  const { t, locale } = useT()
+  const entities = useReadAction<{ entities: PlanEntity[] }>(app, 'legalEntities', {}, { collections: ['settings'] })
+  const save = useAction(app, 'setLeavePlan')
+  const list = entities.data?.entities ?? []
+  return (
+    <Section title={t('leavePlanSetting')} description={t('leavePlanSettingHint')} actions={<Help topic={t('plan')} terms={[{ term: 'plan', text: 'term_plan' }, { term: 'planned', text: 'term_planned' }]} />}>
+      {list.length ? (
+        <Table
+          columns={[{ key: 'name', label: t('legalEntity') }, { key: 'country', label: t('country'), width: 'sm' }, { key: 'plan', label: t('leavePlanSetting'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } }]}
+          rows={list.map((e) => ({ id: e.ref, name: e.name, country: e.country ? countryName(e.country, locale) : '', plan: Boolean(e.plan) }))}
+          onCellChange={(c) => {
+            if (c.key !== 'plan' || typeof c.value !== 'boolean') return
+            const on = c.value
+            void attempt(t, () => save.run({ legalEntity: c.rowId, on }))
+          }}
+        />
+      ) : (
+        !entities.loading && <EmptyState icon="list" title={t('noLegalEntities')} description={t('noLegalEntitiesHint')} />
+      )}
+    </Section>
+  )
+}
+
+const AREAS = ['types', 'policies', 'plan', 'hr', 'connections'] as const
 type Area = (typeof AREAS)[number]
 const isArea = (v: string | undefined): v is Area => (AREAS as readonly string[]).includes(v ?? '')
 
@@ -559,31 +634,34 @@ function useSetupSteps(scopes: Scopes | undefined, hr: boolean): SetupStep[] {
   const imports = useCollection(app, 'importRuns', { where: { state: 'done' }, limit: 1 })
   const asking = useReadAction<{ apps: AbsenceApp[] }>(app, 'absenceApps', hr ? {} : null, { collections: ['connections'] }).data?.apps ?? []
   const payroll = useReadAction<{ grants: unknown[] }>(app, 'payrollApps', hr ? {} : null, { collections: ['payrollReaders'] }).data?.grants ?? []
+  const plans = useCollection(app, 'settings', { where: { key: { in: ['leave.plan', 'pl.leave.plan'] } }, limit: 1 })
   const several = entities.length > 1
+  const step = (id: string, path: string, done: boolean): SetupStep => ({ id, title: `setup_${id}` as Key, need: `setup_${id}_need` as Key, skip: `setup_${id}_skip` as Key, done, path })
   return [
-    { id: 'hrCore', title: 'setup_hrCore', why: 'setup_hrCore_why', done: entities.length > 0, optional: false, path: '/settings/connections' },
-    { id: 'types', title: 'setup_types', why: 'setup_types_why', done: choices.items.length > 0, optional: true, path: '/settings/types' },
-    { id: 'policies', title: 'setup_policies', why: 'setup_policies_why', done: policies.items.length > 0, optional: true, path: '/settings/policies' },
-    ...(several ? [{ id: 'hr', title: 'setup_hr' as const, why: 'setup_hr_why' as const, done: Boolean(scopes?.people.some((p) => p.legalEntities.length)), optional: true, path: '/settings/hr' }] : []),
-    { id: 'import', title: 'setup_import', why: 'setup_import_why', done: imports.items.length > 0, optional: true, path: '/import' },
-    { id: 'apps', title: 'setup_apps', why: 'setup_apps_why', done: asking.some((a) => a.allowed), optional: true, path: '/settings/connections' },
-    { id: 'payroll', title: 'setup_payroll', why: 'setup_payroll_why', done: payroll.length > 0, optional: true, path: '/settings/connections' },
+    step('hrCore', '/settings/connections', entities.length > 0),
+    step('types', '/settings/types', choices.items.length > 0),
+    step('policies', '/settings/policies', policies.items.length > 0),
+    step('plan', '/settings/plan', plans.items.length > 0),
+    ...(several ? [step('hr', '/settings/hr', Boolean(scopes?.people.some((p) => p.legalEntities.length)))] : []),
+    step('import', '/import', imports.items.length > 0),
+    step('apps', '/settings/connections', asking.some((a) => a.allowed)),
+    step('payroll', '/settings/connections', payroll.length > 0),
   ]
 }
 
-/** HR for leave: the app's own settings first (types, policies, HR per legal entity), the connections to other apps last. */
+/** HR for leave: the app's own settings first (types, policies, leave plan, HR per legal entity), the connections to other apps last. */
 export function SettingsPage({ params }: { params?: Record<string, string> }) {
   const { t } = useT()
   const { hr } = useAccess()
   const navigate = useNavigate()
   const scopes = useReadAction<Scopes>(app, 'listHrScopes', hr ? {} : null, { collections: ['hrScopes'] }).data ?? undefined
   const steps = useSetupSteps(scopes, hr)
-  const checklist = useChecklistHidden()
+  const setup = useCollection(app, 'setup', { limit: 1 })
   if (!hr) return <Page title={t('settings')} icon="settings"><EmptyState icon="lock" title={t('errorForbidden')} description={t('hrOnlyHint')} /></Page>
   const several = (scopes?.legalEntities.length ?? 0) > 1
   const areas = AREAS.filter((a) => a !== 'hr' || several)
   const area: Area = isArea(params?.area) && areas.includes(params.area) ? params.area : 'types'
-  const open = steps.some((s) => !s.done)
+  const setupDone = Boolean(setup.items[0]?.doneAt)
   return (
     <Page
       title={t('settings')}
@@ -592,17 +670,11 @@ export function SettingsPage({ params }: { params?: Record<string, string> }) {
       views={areas.map((a) => ({ value: a, label: t(`area_${a}`) }))}
       view={area}
       onViewChange={(v) => navigate(`/settings/${v}`)}
-      actions={
-        checklist.ready && checklist.hidden && open ? (
-          <Button variant="ghost" icon="list" onPress={() => void checklist.setHidden(false)}>
-            {t('setupShow')}
-          </Button>
-        ) : undefined
-      }
     >
-      {checklist.ready && !checklist.hidden && open && <SetupChecklist steps={steps} onOpen={navigate} onHide={() => void checklist.setHidden(true)} />}
+      {!setup.loading && !setupDone && <SetupChecklist steps={steps} onOpen={navigate} />}
       {area === 'types' && <Types />}
       {area === 'policies' && <Policies />}
+      {area === 'plan' && <LeavePlans />}
       {area === 'hr' && scopes && <HrScopes scopes={scopes} />}
       {area === 'connections' && <Connections />}
     </Page>

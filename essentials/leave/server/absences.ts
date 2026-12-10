@@ -5,13 +5,14 @@ import app from '../openbase.app'
 import { addDays, isDay, maxDay, minDay, overlaps, round, type Day, type Facts, type PlannedDay } from '../rules/core'
 import type { AccountUnit } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
-import { approvalKind, typeKey, healthTypeOf, offeredIn, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
+import { approvalKind, typeKey, healthTypeOf, inCountry, offeredIn, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, countFrom, totalOf, type CountedDay, type Half } from '../shared/counting'
 import { inEveryLanguage, inPeriod, strings, type Key, type Localized } from '../shared/strings'
 import { accountLines, isNoCountry, policyIn, shortfall, stateOf, syncAccount } from './account'
 import { runDuties, tellNoCountry } from './duties'
 import { keepHolidays } from './holidays'
 import { hrPeople } from './scopes'
+import { usesPlan } from './plan'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, payrollChildren, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
 import { dayOf } from './zones'
@@ -211,7 +212,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
 
     const country = await countryOf(ctx, employment.legalEntity)
     const type = (await typesOf(ctx, country)).find((t) => t.key === input.type && t.active)
-    if (!type || !offeredIn(type, employment.legalEntity)) throw invalid('Unknown type', [`type: not a type of this legal entity, or switched off`])
+    if (!type || !offeredIn(type, employment.legalEntity) || !inCountry(type, country)) throw invalid('Unknown type', [`type: not a type of this legal entity, or switched off`])
     if (half !== 'none' && !type.halfDays) throw invalid('This type takes whole days', ['half: none'])
     // Statutory types HR records (maternity, long leave) are booked by HR; a person asks for the others.
     if (!forOther && type.bookedBy === 'hr') throw forbidden('HR for leave books this type')
@@ -332,7 +333,8 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
       comment: input.comment?.trim() || null,
       bookedBy: forOther ? self : null,
       partTimeWork: hr && input.partTimeWork ? true : null,
-      planned: input.planned ? true : null,
+      // Only a legal entity that keeps a leave plan collects one; elsewhere the tick is not offered and not kept.
+      planned: input.planned && usesPlan(state.facts, input.startDate) ? true : null,
       child: type.limit?.per === 'child' || type.namesChild ? (input.child ?? null) : null,
       inHours: inHours ? true : null,
       openEnd: input.openEnd ? true : null,
@@ -405,7 +407,7 @@ export const decideAbsence = defineAction(
   {
     title: 'Decide absence',
     description:
-      'Approves or rejects a requested absence in HR Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in. The person is told.',
+      'Approves or rejects a requested absence in HR Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in: a request still waiting in Approvals is withdrawn there. The person is told.',
     effect: 'write',
     api: true,
     input: {
@@ -422,6 +424,11 @@ export const decideAbsence = defineAction(
     const done = await ctx.db.collection('absences').transition(a.id, input.decision, {
       data: { decidedBy: ctx.user.id, decidedAt: new Date().toISOString(), note: input.note?.trim() || null },
     })
+    // HR stepped in while Approvals still waits: its request goes, so no approver decides a second time.
+    if (a.approval) {
+      const approval = await formats(ctx).get(a.approval)
+      if (approval && !['approved', 'rejected', 'withdrawn'].includes(String(approval.state))) await formats(ctx).call('approval@1', 'withdraw', { approval: a.approval }, { idempotencyKey: `decided:${a.id}:${a.version}` })
+    }
     return { id: done.id, state: done.state }
   },
 )

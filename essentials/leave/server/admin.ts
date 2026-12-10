@@ -4,11 +4,12 @@ import app from '../openbase.app'
 import { checkSetting, createValues, isDay, round, SETTING_BASES, yearOf, type Value } from '../rules/core'
 import { CATEGORIES } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
-import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, DRAW_ORDERS, isCompanyKey, PARTS, ROUNDINGS, type DrawOrder } from '../shared/catalog'
+import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, DRAW_ORDERS, inCountry, isCompanyKey, PARTS, ROUNDINGS, type DrawOrder } from '../shared/catalog'
 import { queueSync, typesOf } from './absences'
 import { accountLines, stateOf } from './account'
 import { accountOf, countryOf, factsOf, formats, getEmployment } from './hr'
 import { conflict, invalid, listAll, notFound, requireHr, type Ctx } from './model'
+import { planKeyOf, plansOf } from './plan'
 import { dayOf, entityDay } from './zones'
 
 /** Figures about a person Leave reads: how many children (§ 45 SGB V; children themselves stay in Payroll data). */
@@ -483,13 +484,38 @@ export const listTypes = defineAction(
     input: { country: f.string({ maxLength: 10, label: 'Country' }) },
     output: { types: f.json({ required: true }) },
   },
-  async (input, ctx) => ({ types: await typesOf(ctx, input.country ?? null) }),
+  async (input, ctx) => ({ types: (await typesOf(ctx, input.country ?? null)).filter((t) => inCountry(t, input.country ?? null)) }),
+)
+
+export const setLeavePlan = defineAction(
+  app,
+  {
+    title: 'Use a leave plan',
+    description:
+      'Switches the leave plan of a legal entity on or off from its today on. In Poland the law asks for one (art. 163 KP) unless the union agreed otherwise or there is none, so it is on until HR switches it off. Elsewhere it is the company’s own practice, off until HR switches it on: people then mark requests as part of the year’s plan, and HR sees the plan on the leave plan page. HR for leave.',
+    effect: 'write',
+    input: {
+      legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+      on: f.boolean({ required: true, label: 'Use a leave plan' }),
+    },
+    output: { plan: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const country = await countryOf(ctx, input.legalEntity)
+    const data = { legalEntity: input.legalEntity, key: planKeyOf(country), value: input.on, validFrom: await entityDay(ctx, input.legalEntity), basis: 'company' as const, reference: null }
+    const settings = ctx.db.collection('settings')
+    const [row] = await settings.list({ where: { legalEntity: data.legalEntity, key: data.key, validFrom: data.validFrom }, limit: 1 })
+    if (row) await settings.update(row.id, data)
+    else await settings.insert(data)
+    return { plan: input.on }
+  },
 )
 
 export const legalEntities = defineAction(
   app,
   {
-    description: 'The legal entities HR Core lets the caller read, with their name and country, for HR’s forms (company leave, policies). HR for leave.',
+    description: 'The legal entities HR Core lets the caller read, with their name, country and whether each keeps a leave plan (`plan`), for HR’s forms (company leave, policies, the leave plan). HR for leave.',
     effect: 'read',
     api: true,
     input: {},
@@ -499,6 +525,7 @@ export const legalEntities = defineAction(
     await requireHr(ctx)
     const page = await formats(ctx).list('legal-entity@1', { limit: 100 })
     const entities = page.items.map((e) => ({ ref: e.ref, name: typeof e.name === 'string' ? e.name : e.ref, country: typeof e.country === 'string' ? e.country : null }))
-    return { entities: entities.sort((a, b) => a.name.localeCompare(b.name)) }
+    const plans = await plansOf(ctx, entities)
+    return { entities: entities.map((e) => ({ ...e, plan: plans.get(e.ref) ?? false })).sort((a, b) => a.name.localeCompare(b.name)) }
   },
 )

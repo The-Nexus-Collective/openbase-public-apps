@@ -30,8 +30,12 @@ Till releases it. What it does and why is in
 - **Calendar** (`/calendar`): who is away over three months, sorted by name
   in the reader's language, for everyone, the manager's team or one person,
   and by a department or team of HR Core with the teams below it.
-- **Leave plan** (`/plan`, HR for leave): the year's requests people marked as planned
-  (PL11, PQ5), with a CSV export.
+- **Leave plan** (`/plan`, HR for leave): the year's requests people marked as planned,
+  with a CSV export. Any legal entity may keep a plan (Settings → Leave plan,
+  `setLeavePlan`): a Polish one by law (PL11, PQ5, `pl.leave.plan`, on until HR
+  switches it off), any other as the company's practice (`leave.plan`, off until HR
+  switches it on). The request dialog offers the tick only where the legal entity
+  keeps a plan.
 - **Team** (`/team`, managers and HR): the reports' requests and cancellations waiting for a
   decision in HR Leave, for workspaces without Approvals (HR sees everyone's).
 - **Import** (`/import`, HR for leave): at go-live, the absences and then the
@@ -54,9 +58,10 @@ Till releases it. What it does and why is in
   place, `shared/ezla.ts`; it was built from ZUS's published description and
   samples, and a real export has not been checked against it yet.
 - **Settings** (`/settings`, HR for leave; `/setup` still opens it): a
-  setup checklist at the top while steps are open (each step shows done or
-  open, says whether it may be skipped and opens its place; each HR person
-  can hide it, kept in `prefs`), then four areas, the app's own first:
+  setup checklist at the top until HR marks the setup done for everyone
+  (`finishSetup`, kept in `setup`); each step shows done or to do, says when
+  one needs it and when to skip it, and has "Open" to its place. Then four
+  areas, the app's own first:
   - **Absence types** (`/settings/types`): types on or off, shown to
     colleagues, half days, their colour in calendars and the legal entities
     they are offered in; company types, archived instead of deleted (their
@@ -79,12 +84,14 @@ Till releases it. What it does and why is in
 - **HR desk** (`/hr`, HR for leave): findings, sick notes to mark,
   reductions; one person's account with every entry, adjustments with a
   reason (an amount, or what is left, from a day; HR takes its own back) and
-  booking for them; company leave per legal entity; births; the
+  booking for them; company leave per legal entity in Germany (HR of
+  Polish legal entities reads why there is none); births; the
   month's export (with the sick note's state for HR (leave, health)) and a
   balance export.
 
 The navigation shows Team only to managers and HR, and HR's pages (HR desk,
-Leave plan, Import, Settings) only to HR for leave, together under "HR".
+Leave plan, Import, Settings) only to HR for leave, together under "HR"; the
+Leave plan only while one of HR's legal entities keeps one.
 Every page and section says in one sentence what it is for; empty states say
 what the thing is, when one needs it and that one can do without it.
 
@@ -206,8 +213,9 @@ what the thing is, when one needs it and that one can do without it.
 Built-in types every country has: vacation, sick, unpaid, special,
 business trip, training, the home-office day (off until HR switches it
 on, never an absence; L26), company leave (L22: `bookCompanyLeave` books it
-for everyone of a legal entity a shutdown covers, resting on a named works
-agreement; it takes annual leave; leave a person already asked for on those
+for everyone of a legal entity in Germany a shutdown covers, resting on a
+named works agreement, and refuses every other country: Polish law sets
+leave per person and pays a stoppage; it takes annual leave; leave a person already asked for on those
 days gives way, so the days count once: it is shortened, split in two or
 withdrawn, and the person is told) and time off in lieu (L27, off until HR switches
 it on): its hours come from HR Time's overtime account (`overtime-account@1`),

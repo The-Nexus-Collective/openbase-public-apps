@@ -13,8 +13,8 @@ const cell = (v: string) => {
 }
 
 /**
- * The year's leave plan (PL11, PQ5): the requests people marked as planned, for HR to see and export. A legal
- * entity that has no plan (waived by the union, or no union) turns it off in its settings.
+ * The year's leave plan: the requests people marked as planned, for HR to see and export, in any country. A Polish
+ * legal entity keeps one by law (PL11, PQ5) unless waived; any other switches it on in Settings (Till, 2026-12-10).
  */
 export function PlanPage() {
   const { t, locale } = useT()
@@ -29,7 +29,7 @@ export function PlanPage() {
   async function exportCsv() {
     const rows = [[t('person'), t('type'), t('from'), t('until'), t('state')], ...items.map((a) => [name(a.person) || '', typeName(t, a.healthType || a.type), formatDate(a.startDate, locale), formatDate(a.endDate, locale), t(`state_${a.state}` as Key)])]
     const text = `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`
-    const target = await saveFileDialog({ name: `leave-plan-${year}.csv` })
+    const target = await saveFileDialog({ name: `${t('filePlan', { year })}.csv` })
     if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
   }
   return (
@@ -48,7 +48,7 @@ export function PlanPage() {
       </Stack>
       {items.length ? (
         <Table
-          columns={[{ key: 'person', label: t('person'), type: 'person' }, { key: 'type', label: t('type') }, { key: 'period', label: t('from') }, { key: 'state', label: t('state'), width: 'sm' }]}
+          columns={[{ key: 'person', label: t('person'), type: 'person' }, { key: 'type', label: t('type') }, { key: 'period', label: t('period') }, { key: 'state', label: t('state'), width: 'sm' }]}
           rows={items.map((a) => ({ id: a.id, person: a.person, type: typeName(t, a.healthType || a.type), period: periodText(a, locale), state: t(`state_${a.state}` as Key) }))}
           rowPath="/absences/{id}"
         />

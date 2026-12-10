@@ -4,10 +4,10 @@ import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { typeKey } from '../shared/catalog'
 import { FALLBACK_ZONE } from '../shared/day'
-import { formatDate, formatNumber } from '../shared/format'
+import { countryName, formatDate, formatNumber } from '../shared/format'
 import { strings, type Key } from '../shared/strings'
 
-export { formatDate, formatNumber }
+export { countryName, formatDate, formatNumber }
 
 export function useT() {
   const { t, locale } = useStrings(strings)
@@ -58,3 +58,4 @@ export function typeName(t: T, key: string | null | undefined, own?: string | nu
 export function periodText(a: { startDate: string; endDate: string }, locale: string): string {
   return a.startDate === a.endDate ? formatDate(a.startDate, locale) : `${formatDate(a.startDate, locale)} – ${formatDate(a.endDate, locale)}`
 }
+

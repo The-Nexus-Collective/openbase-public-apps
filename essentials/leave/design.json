@@ -1963,35 +1963,27 @@
         }
       }
     },
-    "prefs": {
-      "label": "My preferences",
+    "setup": {
+      "label": "Setup",
+      "classification": "internal",
+      "writes": "actions",
       "access": {
-        "owner": "person",
         "read": [
-          "owner"
+          "role:leaveAdmin",
+          "admin"
         ],
         "write": [
-          "owner"
+          "role:leaveAdmin",
+          "admin"
         ]
       },
-      "writes": "direct",
-      "classification": "internal",
       "fields": {
-        "person": {
-          "type": "person",
-          "required": true,
-          "label": "Person"
-        },
-        "setupHidden": {
-          "type": "boolean",
-          "label": "Setup checklist hidden"
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When HR marked the setup done; empty while Settings shows the setup checklist."
         }
-      },
-      "unique": [
-        [
-          "person"
-        ]
-      ]
+      }
     }
   },
   "roles": {
@@ -2024,7 +2016,7 @@
     },
     "decideAbsence": {
       "effect": "write",
-      "description": "Approves or rejects a requested absence in Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in. The person is told."
+      "description": "Approves or rejects a requested absence in HR Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in: a request still waiting in Approvals is withdrawn there. The person is told."
     },
     "cancelAbsence": {
       "effect": "write",
@@ -2104,7 +2096,11 @@
     },
     "legalEntities": {
       "effect": "read",
-      "description": "The legal entities HR Core lets the caller read, with their name and country, for HR’s forms (company leave, policies). HR for leave."
+      "description": "The legal entities HR Core lets the caller read, with their name, country and whether each keeps a leave plan (`plan`), for HR’s forms (company leave, policies, the leave plan). HR for leave."
+    },
+    "setLeavePlan": {
+      "effect": "write",
+      "description": "Switches the leave plan of a legal entity on or off from its today on. In Poland the law asks for one (art. 163 KP) unless the union agreed otherwise or there is none, so it is on until HR switches it off; elsewhere it is the company’s own practice, off until HR switches it on. HR for leave."
     },
     "markCertificate": {
       "effect": "write",
@@ -2168,7 +2164,7 @@
     },
     "bookCompanyLeave": {
       "effect": "write",
-      "description": "Books company leave (Betriebsferien, L22) for everyone of a legal entity whose employment covers the days: each person gets an absence of the type company leave that takes annual leave, booked by HR and approved at once. Rests on a works agreement, named in `reference` (§ 87 (1) no. 5 BetrVG). Leave a person already asked for on those days gives way: those days count once, as company leave; the rest stays, shortened or split in two, and the person is told (`split`). People with another absence o"
+      "description": "Books company leave (Betriebsferien, L22) for everyone of a legal entity in Germany whose employment covers the days: an absence of the type company leave that takes annual leave, booked by HR and approved at once, resting on a works agreement named in `reference` (§ 87 (1) no. 5 BetrVG). Refused for other countries. Own leave on those days gives way (`split`); people with another absence or no account are listed (`skipped`). HR for leave."
     },
     "importDescribe": {
       "effect": "read",
@@ -2249,6 +2245,10 @@
     "absenceApps": {
       "effect": "read",
       "description": "The other apps of the workspace, whether each asks for absence@1 and whether HR allowed it to ask who is absent. HR for leave."
+    },
+    "finishSetup": {
+      "effect": "write",
+      "description": "HR for leave marks the setup of HR Leave done (done: true), so the setup checklist on Settings no longer shows for anyone, or shows it again (false)."
     }
   },
   "contracts": {
@@ -2313,7 +2313,7 @@
     },
     {
       "id": "R3",
-      "text": "A type that needs approval goes to Approvals as the app; without Approvals the person's manager or HR decides in Leave. The person never decides their own. Sickness, types booked at once and bookings by HR or the manager are approved by the app at once. Approvals gets the type's name and every label in each language Leave speaks, with the period and the dates and numbers typed, so each approver reads it in their language (OPEN-226); the days left after are what the person's page shows. A decision Approvals makes is told to the person by Approvals alone.",
+      "text": "A type that needs approval goes to Approvals as the app; without Approvals the person's manager or HR decides in Leave. HR may also step in and decide in Leave a request still waiting in Approvals; it is then withdrawn there, so nobody decides it twice. The person never decides their own. Sickness, types booked at once and bookings by HR or the manager are approved by the app at once. Approvals gets the type's name and every label in each language Leave speaks, with the period and the dates and numbers typed, so each approver reads it in their language (OPEN-226); the days left after are what the person's page shows. A decision Approvals makes is told to the person by Approvals alone.",
       "enforcedBy": [
         "decideAbsence",
         "absences.approve",
@@ -2522,7 +2522,7 @@
     },
     {
       "id": "R26",
-      "text": "HR books company leave for everyone of a legal entity a shutdown covers, resting on a named works agreement; it takes annual leave like vacation. Leave the person already asked for on those days gives way, so the days count once, as company leave: what lies before or after stays, split in two where it lies on both sides with the second part keeping the first's decision, a request not decided yet is asked again, and the person is told. People with another absence then (sickness, a release) are listed, not booked.",
+      "text": "HR books company leave for everyone of a legal entity in Germany a shutdown covers, resting on a named works agreement (§ 87 (1) no. 5 BetrVG); for a legal entity in another country it is refused and not offered, because Polish law sets leave per person (leave plan or agreement, art. 161–163 KP) and pays a stoppage (art. 81 KP), and HR of Polish legal entities reads why (Till, 2026-12-10). it takes annual leave like vacation. Leave the person already asked for on those days gives way, so the days count once, as company leave: what lies before or after stays, split in two where it lies on both sides with the second part keeping the first's decision, a request not decided yet is asked again, and the person is told. People with another absence then (sickness, a release) are listed, not booked.",
       "enforcedBy": [
         "bookCompanyLeave"
       ]
@@ -2739,6 +2739,24 @@
       "text": "When HR Core reduces or erases a person after the retention period, Leave removes what it keeps about them: absences, sick notes, births, notices, reductions, facts, their own policies, the account's sync record and the holidays kept ahead. What HR marked as kept stays. Once HR Core erases the person, the account's journal entries go too, as a whole per employment (ADR 0093); after a reduction they stay. Every purge is in the platform's audit log.",
       "enforcedBy": [
         "accountSyncs.employee"
+      ]
+    },
+    {
+      "id": "R53",
+      "text": "Until HR for leave marks the setup done, Settings shows HR a setup checklist in order (HR Core connected, types, policies, the leave plan, HR per legal entity when there are several, import, apps that may read absences, payroll), each step done or open, with when it is needed and when to skip it. Marked done, it is gone for every HR person; HR can show it again. Nobody else reads or marks it (Till, 2026-12-09).",
+      "enforcedBy": [
+        "finishSetup",
+        "setup.access"
+      ]
+    },
+    {
+      "id": "R54",
+      "text": "Every legal entity may keep a leave plan: the year’s leave planned up front, which people mark their requests as part of and HR sees on the leave plan page. In Poland it is the law’s plan (art. 163 KP, `pl.leave.plan`), on until HR switches it off when the union agreed or there is none, and its hint when nothing is planned stays Polish law. Elsewhere it is the company’s own practice (`leave.plan`), off until HR switches it on, with no legal duty. The request dialog offers the tick, and a request keeps it, only where the legal entity keeps a plan; HR’s sidebar shows the leave plan page only while one of HR’s legal entities keeps one (Till, 2026-12-10).",
+      "enforcedBy": [
+        "setLeavePlan",
+        "legalEntities",
+        "account",
+        "requestAbsence"
       ]
     }
   ],
@@ -4075,6 +4093,70 @@
       "given": "a person with two absences, one HR marked as kept, and a leave account",
       "when": "HR Core reduces, then erases the person",
       "then": "after the reduction the account stays; after the erasure the other absence, the notices, the account's sync record and the account's entries are gone; the kept absence stays; another person's account is untouched"
+    },
+    {
+      "id": "S115",
+      "rule": "R53",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "allowed",
+      "given": "a workspace whose HR has not finished setting up HR Leave",
+      "when": "an employee marks the setup done, then HR marks it done and later shows the checklist again",
+      "then": "the employee is refused; HR's mark records when, once for all of HR; showing it again clears that"
+    },
+    {
+      "id": "S116",
+      "rule": "R3",
+      "covers": [
+        "decideAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a request that waits in Approvals",
+      "when": "HR steps in and approves it in Leave",
+      "then": "the absence is approved and Approvals' request is withdrawn, so nobody decides it twice"
+    },
+    {
+      "id": "S117",
+      "rule": "R26",
+      "covers": [
+        "bookCompanyLeave",
+        "requestAbsence",
+        "listTypes",
+        "account"
+      ],
+      "expect": "refused",
+      "given": "a legal entity in Poland and one in France",
+      "when": "HR books company leave for either, and an employee there asks for it",
+      "then": "both are refused and nothing is booked; neither the employee's types nor the country's types list company leave: it is for legal entities in Germany only"
+    },
+    {
+      "id": "S118",
+      "rule": "R54",
+      "covers": [
+        "setLeavePlan",
+        "legalEntities",
+        "account",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a legal entity in Germany",
+      "when": "an employee marks a request as planned, an employee tries to switch the plan on, HR switches it on, the employee marks another request as planned, and HR switches it off again",
+      "then": "without the plan the mark is not kept and the account offers no tick; the employee is refused; with it the legal entity and the account say it keeps a plan and the second request is planned; switched off, neither says so"
+    },
+    {
+      "id": "S119",
+      "rule": "R54",
+      "covers": [
+        "setLeavePlan",
+        "legalEntities",
+        "account",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a legal entity in Poland",
+      "when": "HR looks before setting anything, then switches the plan off and an employee marks a request as planned",
+      "then": "the plan is on by law at first; switched off, the account offers no tick and the request is not kept as planned"
     }
   ],
   "confirmed": true

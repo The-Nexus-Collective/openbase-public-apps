@@ -458,16 +458,17 @@ const payrollReaders = defineCollection({
   },
 })
 
-/** What one person chose about Leave's pages for themselves: for HR, whether the setup checklist is hidden. */
-const prefs = defineCollection({
-  label: 'My preferences',
+/**
+ * Whether HR finished setting the app up: while `doneAt` is empty, Settings shows HR the setup checklist (Till,
+ * 2026-12-09). One row for the workspace, so the checklist is gone for every HR person once one marks it done.
+ */
+const setup = defineCollection({
+  label: 'Setup',
   classification: 'internal',
-  writes: 'direct',
-  access: { owner: 'person', read: ['owner'], write: ['owner'] },
-  unique: [['person']],
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
   fields: {
-    person: f.person({ required: true, label: 'Person' }),
-    setupHidden: f.boolean({ label: 'Setup checklist hidden' }),
+    doneAt: f.datetime({ label: 'Done at', description: 'When HR marked the setup done; empty while Settings shows the setup checklist.' }),
   },
 })
 
@@ -483,7 +484,9 @@ export default defineApp({
     leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
     leaveHealth: { label: 'HR (leave, health)', description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
   },
-  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, hrScopes, connections, payrollReaders, prefs, ...importCollections() },
+  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, hrScopes, connections, payrollReaders, setup, ...importCollections() },
+  // Each HR person's own "checklist hidden"; HR now marks the setup done for everyone (`setup`).
+  removedCollections: ['prefs'],
   contracts: {
     defines: CONTRACTS,
     asks: [...READS],

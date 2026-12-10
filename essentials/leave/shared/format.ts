@@ -7,3 +7,13 @@ export function formatDate(iso: string | null | undefined, locale: string): stri
 export function formatNumber(n: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n)
 }
+
+/** A country by its name in the reader's language ("Polen", "Poland"), never its two letters. */
+export function countryName(code: string | null | undefined, locale: string): string {
+  if (!code) return ''
+  try {
+    return new Intl.DisplayNames([locale], { type: 'region' }).of(code.toUpperCase()) ?? code
+  } catch {
+    return code
+  }
+}

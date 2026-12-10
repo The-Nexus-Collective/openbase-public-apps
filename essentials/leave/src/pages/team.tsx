@@ -14,12 +14,12 @@ export function TeamPage() {
   // What Approvals decides is not decided here.
   const rows = [...open.items.filter((a) => !a.approval), ...cancelling.items.filter((a) => !a.cancelApproval)]
   return (
-    <Page title={t('team')} subtitle={t('teamHint')} icon="users">
+    <Page title={t('team')} subtitle={t('teamHint')} icon="inbox">
       {rows.length ? (
         <Table
           columns={[
             { key: 'person', label: t('person'), type: 'person' },
-            { key: 'period', label: t('from') },
+            { key: 'period', label: t('period') },
             { key: 'type', label: t('type') },
             { key: 'takes', label: t('takes'), align: 'end', width: 'sm' },
           ]}

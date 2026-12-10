@@ -53,6 +53,13 @@ describe('setup by HR', () => {
     await hr.action('saveFact', { employment: c.eEmployee, kind: 'previous', key: 'onDemandDays', value: 2 })
   })
 
+  it('[S115] HR marks the setup done for all of HR, and can show the checklist again; an employee cannot', async () => {
+    await expect(as('employee').action('finishSetup', { done: true })).rejects.toMatchObject({ status: 403 })
+    expect(await hr.action('finishSetup', { done: true })).toEqual({ done: true })
+    expect((await hr.collection('setup').list({ limit: 5 })) as unknown[]).toHaveLength(1)
+    expect(await hr.action('finishSetup', { done: false })).toEqual({ done: false })
+  })
+
   it('[S17] an employment HR Core changes brings its leave account in line', async () => {
     await c.jobs.raise('changed', c.eEmployee)
     await settle()

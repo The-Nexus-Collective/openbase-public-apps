@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, FileField, FileLink, Page, Properties, Property, Section, Stack, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, FileField, FileLink, Page, Properties, Property, Section, Stack, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
@@ -58,9 +58,12 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
   const [lastDay, setLastDay] = useState('')
   const a = items[0]
   const account = useReadAction<Account>(app, 'account', editing && a ? { person: a.person, employment: a.employment } : null, { collections: [] })
-  if (!a) return <Page title={t('absence')} icon="calendar">{loading ? null : <EmptyState icon="lock" title={t('absence')} />}</Page>
+  if (!a) return <Page title={t('absence')} icon="calendar">{loading ? null : <EmptyState icon="lock" title={t('absenceGone')} description={t('absenceGoneHint')} />}</Page>
   const own = a.person === me
   const lead = hr || reports.includes(a.person)
+  // A request Approvals holds is decided there; in Leave only HR steps in (decideAbsence).
+  const inApprovals = Boolean(a.state === 'requested' ? a.approval : a.cancelAsked && a.cancelApproval)
+  const decides = lead && !own && (!inApprovals || hr)
   const label = a.healthType || a.type || a.shownAs || null
   const unit = t(a.unit === 'hours' ? 'unit_hours' : 'unit_days')
   async function run() {
@@ -95,12 +98,13 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
         {a.decidedBy ? <Property label={t('decidedBy')} type="person" value={a.decidedBy} /> : null}
         {a.note ? <Property label={t('note')} value={a.note} /> : null}
         {a.openEnd ? <Property label={t('openEnd')} value={t('openEndHint')} /> : null}
-        {a.cancelAsked ? <Property label={t('state')} value={t('cancelAsked')} /> : null}
+        {a.cancelAsked ? <Property label={t('cancellation')} value={t('cancelAsked')} /> : null}
         {a.companyLeave ? <Property label={t('type_company-leave')} value={t(a.splitFrom ? 'splitByCompanyLeave' : 'gaveWayToCompanyLeave')} /> : null}
       </Properties>
+      {inApprovals && lead && !own ? <Banner tone="info" title={t(hr ? 'inApprovalsHr' : 'inApprovals')} /> : null}
       {a.type === 'sick' && a.state === 'approved' ? <SickNote absence={a.id} own={own} /> : null}
       <Stack direction="horizontal" gap="sm" wrap>
-        {a.state === 'requested' && lead && !own && (
+        {a.state === 'requested' && decides && (
           <>
             <Button variant="primary" onPress={() => setStep('approve')}>
               {t('approve')}
@@ -130,7 +134,7 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
             {t('askCancel')}
           </Button>
         )}
-        {a.state === 'approved' && a.cancelAsked && lead && !own && (
+        {a.state === 'approved' && a.cancelAsked && decides && (
           <>
             <Button variant="danger" onPress={() => setStep('approveCancel')}>
               {t('approveCancel')}
@@ -180,6 +184,7 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
       <Dialog
         open={step !== null}
         title={step ? t(step === 'cancel' ? 'cancelApproved' : step) : ''}
+        {...(step ? { description: t(`stepHint_${step}`) } : {})}
         onClose={() => setStep(null)}
         actions={
           <>
@@ -192,7 +197,7 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
           </>
         }
       >
-        <TextField label={t('note')} value={note} multiline onChange={setNote} />
+        <TextField label={t('note')} description={t('noteHint')} value={note} multiline onChange={setNote} />
       </Dialog>
     </Page>
   )

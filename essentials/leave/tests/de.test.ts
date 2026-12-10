@@ -21,7 +21,9 @@ describe('Germany', () => {
     await hr.action('recalculate', { employment: c.eEmployee })
     await settle()
     expect(await hr.collection('notices').list({ where: { employment: c.eEmployee, rule: 'de.LD6.notice', year: 2026 }, limit: 5 })).toHaveLength(1)
-    expect(await as('colleague').collection('notices').list({ limit: 5 })).toEqual([])
+    // The colleague cannot read the employee's notice. Only the employee's: the test files share one workspace and its
+    // people, and a notice another file left about the colleague (no-country's to HR, say) is theirs to read.
+    expect(await as('colleague').collection('notices').list({ where: { employment: c.eEmployee }, limit: 5 })).toEqual([])
     const found = await hr.action<{ findings: { rule: string }[] }>('findings', { employment: c.eEmployee })
     expect(found.findings.map((f) => f.rule)).toContain('core.rules.not-reviewed')
   })

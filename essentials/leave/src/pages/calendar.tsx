@@ -42,8 +42,8 @@ export function CalendarPage() {
     const half = a.half && a.half !== 'none' ? ` · ${t('halfDay')}` : ''
     return {
       id: a.id,
-      title: name(a.person) || '',
-      caption: `${label}${half}`,
+      // The person's name heads their group; each row is one absence, by what it is.
+      title: `${label}${half}`,
       person: a.person,
       start: a.startDate,
       end: a.endDate,

@@ -80,7 +80,7 @@ export const bookCompanyLeave = defineAction(
   {
     title: 'Book company leave',
     description:
-      'Books company leave (Betriebsferien, L22) for everyone of a legal entity whose employment covers the days: each person gets an absence of the type company leave that takes annual leave, booked by HR and approved at once. Rests on a works agreement, named in `reference` (§ 87 (1) no. 5 BetrVG). Leave a person already asked for on those days gives way: those days count once, as company leave; the rest stays, shortened or split in two, and the person is told (`split`). People with another absence on those days (sickness, a release), or without an account, are left out and listed (`skipped`). HR Core’s company days stay paid closures that take no leave. HR for leave.',
+      'Books company leave (Betriebsferien, L22) for everyone of a legal entity whose employment covers the days: each person gets an absence of the type company leave that takes annual leave, booked by HR and approved at once. Only for a legal entity in Germany: it rests on a works agreement, named in `reference` (§ 87 (1) no. 5 BetrVG); Polish law has no such leave. Leave a person already asked for on those days gives way: those days count once, as company leave; the rest stays, shortened or split in two, and the person is told (`split`). People with another absence on those days (sickness, a release), or without an account, are left out and listed (`skipped`). HR Core’s company days stay paid closures that take no leave. HR for leave.',
     effect: 'write',
     input: {
       legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
@@ -94,6 +94,9 @@ export const bookCompanyLeave = defineAction(
     await requireHr(ctx)
     if (!isDay(input.startDate) || !isDay(input.endDate) || input.endDate < input.startDate) throw invalid('Not a period', ['startDate, endDate: days, endDate on or after startDate'])
     if (!input.reference.trim()) throw invalid('Name the works agreement', ['reference'])
+    // German law only (§ 87 (1) no. 5 BetrVG). Polish law knows no leave the employer sets for everyone: leave is set per
+    // person by the leave plan or by agreement (art. 161–163 KP), and a stoppage is paid, not leave (art. 81 KP) (Till, 2026-12-10).
+    if ((await countryOf(ctx, input.legalEntity)) !== 'DE') throw invalid('Company leave is for legal entities in Germany only', ['legalEntity: a legal entity in Germany'])
     const skipped: { employment: string; reason: string }[] = []
     const split: { employment: string; absence: string; outcome: Outcome }[] = []
     let booked = 0

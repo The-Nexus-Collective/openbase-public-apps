@@ -32,7 +32,7 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
         </Stack>
       ) : null}
       {target === 'ezla' ? (
-        health ? <EzlaImport /> : <EmptyState icon="lock" title={t('errorForbidden')} />
+        health ? <EzlaImport /> : <EmptyState icon="lock" title={t('errorForbidden')} description={t('ezlaHealthOnly')} />
       ) : (
         <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} />
       )}

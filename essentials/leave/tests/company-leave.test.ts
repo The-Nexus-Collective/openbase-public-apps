@@ -4,8 +4,9 @@ import { partsOutside, type CountedDay } from '../shared/counting'
 import { as, company, hr, people, settle, type Company, type Made } from './helpers'
 
 let c: Company
+// Company leave is German law (§ 87 (1) no. 5 BetrVG): the legal entity is in Germany.
 beforeAll(async () => {
-  c = await company()
+  c = await company('DE')
 })
 
 type Row = { id: string; state: string; startDate: string; endDate: string; amount: number; half: string | null; companyLeave: string | null; splitFrom: string | null; approval: string | null; decidedBy: string | null }
@@ -92,5 +93,20 @@ describe('company leave (L22)', () => {
     expect(told.some((n) => n.record.id === inside.id)).toBe(true)
     // Later files expect no Approvals app.
     await hr.fakeHolders.remove('approval@1')
+  })
+})
+
+describe('company leave outside Germany', () => {
+  it('[S117] company leave is neither booked nor offered for a legal entity in Poland or another country outside Germany', async () => {
+    for (const country of ['PL', 'FR']) {
+      const other = await company(country)
+      await expect(hr.action('bookCompanyLeave', { legalEntity: other.entity, startDate: '2036-12-27', endDate: '2036-12-30', reference: 'Agreement of 1 March 2036' })).rejects.toMatchObject({ status: 400 })
+      expect((await hr.collection('absences').list({ where: { type: 'company-leave', startDate: '2036-12-27' }, limit: 5 })) as unknown[]).toHaveLength(0)
+      await expect(as('employee').action('requestAbsence', { type: 'company-leave', startDate: '2036-12-29', endDate: '2036-12-29' })).rejects.toMatchObject({ status: 400 })
+      const account = await as('employee').action<{ types: { key: string }[] }>('account', {})
+      expect(account.types.map((x) => x.key)).not.toContain('company-leave')
+      const listed = await hr.action<{ types: { key: string }[] }>('listTypes', { country })
+      expect(listed.types.map((x) => x.key)).not.toContain('company-leave')
+    }
   })
 })

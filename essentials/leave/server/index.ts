@@ -18,7 +18,7 @@ import {
   syncTimer,
   withdrawAbsence,
 } from './absences'
-import { absenceApps, adjustAccount, allowApp, archivePolicy, copyPolicy, deletePolicy, legalEntities, listTypes, recalculate, saveFact, savePolicy, saveSetting, saveType, undoAdjustment } from './admin'
+import { absenceApps, adjustAccount, allowApp, archivePolicy, copyPolicy, deletePolicy, legalEntities, listTypes, recalculate, saveFact, savePolicy, saveSetting, saveType, setLeavePlan, undoAdjustment } from './admin'
 import { balanceExport, decideReduction, exitFigures, findings, keepRecord, markCertificate, monthExport, undoGiveBack } from './hr-desk'
 import { sendCertificate } from './certificates'
 import { saveBirth } from './births'
@@ -31,6 +31,7 @@ import { onEmployeeErased, onEmployeeReduced } from './forget'
 import { listHrScopes, saveHrScope } from './scopes'
 import { absentDays, absentOn, account, dayZones, getAbsence, holidays, listAbsences, teams } from './reads'
 import { daily } from './schedule'
+import { finishSetup } from './setup'
 
 export default createWorker(app, {
   actions: {
@@ -60,8 +61,10 @@ export default createWorker(app, {
     recalculate,
     absenceApps,
     allowApp,
+    finishSetup,
     listTypes,
     legalEntities,
+    setLeavePlan,
     markCertificate,
     undoGiveBack,
     decideReduction,

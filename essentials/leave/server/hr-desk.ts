@@ -172,13 +172,13 @@ export const exitFigures = defineAction(
   },
 )
 
-type Row = { personnelNumber: string; person: string; category: string; type: string; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
+type Row = { personnelNumber: string; person: string; category: string; type: string; name: string | null; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
 
 export const monthExport = defineAction(
   app,
   {
     description:
-      'The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type, first and last day in the month, what it takes in the month and the calendar days. For HR (leave, health) also the sick note’s state of a sick period (expected, received, none; empty for others). Approved absences only. HR for leave.',
+      'The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type (its key, and a company type’s own name in name), first and last day in the month, what it takes in the month and the calendar days. For HR (leave, health) also the sick note’s state of a sick period (expected, received, none; empty for others). Approved absences only. HR for leave.',
     effect: 'read',
     api: true,
     input: { month: f.string({ required: true, maxLength: 7, label: 'Month', description: 'YYYY-MM.' }), legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }) },
@@ -192,7 +192,8 @@ export const monthExport = defineAction(
       personnelNumber: l.personnelNumber,
       person: l.person,
       category: l.category,
-      type: l.name ?? l.type,
+      type: l.type,
+      name: l.name ?? null,
       from: l.from,
       to: l.to,
       amount: l.amount,
@@ -279,6 +280,7 @@ export const findings = defineAction(
     const health = await isHealth(ctx)
     const certificates = health ? await listAll(ctx, 'certificates', { state: 'expected' }) : []
     const open = await listAll(ctx, 'reductions', { state: 'open' })
+    const rulesSaid = new Set<string>()
     for (const e of employments) {
       const person = await personOf(ctx, e)
       let state: AccountState
@@ -290,7 +292,12 @@ export const findings = defineAction(
         continue
       }
       const rules = rulesState(state.pack, state.facts.country)
-      if (rules !== 'reviewed') add(e, person, [{ rule: `core.rules.${rules}`, severity: rules === 'not-reviewed' ? 'info' : 'warning', to: 'hr', data: { country: state.facts.country ?? '' } }])
+      // On the whole desk, a country's rules are said once, not once per person of that country.
+      const said = `${rules}:${state.facts.country ?? ''}`
+      if (rules !== 'reviewed' && (input.employment || !rulesSaid.has(said))) {
+        rulesSaid.add(said)
+        add(e, input.employment ? person : { account: null, name: '' }, [{ rule: `core.rules.${rules}`, severity: rules === 'not-reviewed' ? 'info' : 'warning', to: 'hr', data: { country: state.facts.country ?? '' } }])
+      }
       for (const c of certificates.filter((x) => x.employment === e.ref && x.dueFrom && x.dueFrom <= state.today)) add(e, person, [{ rule: 'core.L10.certificate-missing', severity: 'warning', to: 'hr', on: c.dueFrom!, data: { absence: c.absence } }])
       for (const r of open.filter((x) => x.employment === e.ref)) add(e, person, [{ rule: 'core.L17.reduction-open', severity: 'info', to: 'hr', data: { year: r.year, amount: r.amount, reduction: r.id } }])
       const { lines } = accountLines(state)
@@ -302,7 +309,9 @@ export const findings = defineAction(
           .filter((a) => a.state === 'approved' && (a.amount ?? 0) > 0 && yearOf(a.startDate) === year)
           .map((a) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, amount: a.amount ?? 0, days: ((a.days ?? []) as CountedDay[]).map((d) => ({ date: d.date, amount: d.amount })) }))
         // The planned days of a whole year are many calls to HR Core; the checks that need them run on the leave plan page.
-        add(e, person, state.pack.yearChecks({ facts: state.facts, year, bookings, plan: [] }))
+        // A leave plan is made for a year still to come or running, and only while the person is employed in it.
+        const planned = year >= yearOf(state.today) && (!e.exit || e.exit >= `${year}-01-01`)
+        add(e, person, state.pack.yearChecks({ facts: state.facts, year, bookings, plan: [] }).filter((f) => planned || !f.rule.endsWith('.no-plan')))
       }
       if (health) add(e, person, state.pack.sickness({ facts: state.facts, sick: state.sick, on: state.today }).findings)
       // Sick during approved leave: the days go back once HR marks the sick note received (L8, OPEN-232).

@@ -135,6 +135,21 @@ describe('Approvals (L13)', () => {
     expect(await hr.collection('absences').get(other.id)).toMatchObject({ state: 'rejected', note: 'Busy week' })
     await hr.fakeHolders.remove('approval@1')
   })
+
+  it('[S116] HR steps in and decides in Leave a request that waits in Approvals; Approvals’ request is withdrawn', async () => {
+    const record = { id: '5a1e5116-0000-4000-8000-000000000116', subject: people.employee.id, kind: 'vacation', title: 'x' }
+    const waiting = await fakeHolder('approval@1', { records: [record] })
+    const holder = await fakeHolder('approval@1', { records: [record], answers: { request: { result: { id: waiting.refs[0], state: 'pending' } }, withdraw: { result: { id: waiting.refs[0], state: 'withdrawn' } } } })
+    const made = await employee().action<Made>('requestAbsence', { type: 'vacation', startDate: day(44), endDate: day(44) })
+    await settle()
+    const asked = (await hr.collection('absences').get(made.id))?.approval
+    expect(asked).toBe(holder.refs[0])
+    await hr.action('decideAbsence', { absence: made.id, decision: 'approve' })
+    await settle()
+    expect((await hr.collection('absences').get(made.id))?.state).toBe('approved')
+    expect((await holder.calls()).some((c) => c.action === 'withdraw' && c.input.approval === asked)).toBe(true)
+    await hr.fakeHolders.remove('approval@1')
+  })
 })
 
 describe('absence@1', () => {

@@ -93,7 +93,7 @@ export function EzlaImport() {
           {t('ezlaAnother')}
         </Button>
       </Stack>
-      <Section title={t('ezla')}>
+      <Section title={t('ezlaRows')} description={t('ezlaRowsHint')}>
         <Table
           columns={[
             { key: 'line', label: t('ezlaLine'), type: 'number', width: 'sm' },

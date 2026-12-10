@@ -103,6 +103,13 @@ const entitiesOf = (v: unknown): string[] | null => (Array.isArray(v) && v.lengt
 /** Whether a type may be asked for in a legal entity: every one unless HR named some. */
 export const offeredIn = (t: Pick<TypeDef, 'legalEntities'>, legalEntity: string) => !t.legalEntities || t.legalEntities.includes(legalEntity)
 
+/**
+ * Whether a type exists in a country's law. Company leave is German law only (§ 87 (1) no. 5 BetrVG): Polish law sets
+ * leave per person and pays a stoppage, so no legal entity outside Germany offers it (Till, 2026-12-10). Without a
+ * country (HR's settings for every legal entity) every type is listed.
+ */
+export const inCountry = (t: Pick<TypeDef, 'key'>, country: string | null) => t.key !== 'company-leave' || country === null || country === 'DE'
+
 /** Whether a key names a company type. */
 export const isCompanyKey = (key: string) => /^c-[a-z0-9-]{1,56}$/.test(key)
 
