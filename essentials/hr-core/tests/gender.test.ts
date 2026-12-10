@@ -58,7 +58,7 @@ const headcountOf = async (client: typeof hr, team: string) => (await rowsOf(cli
 const repeat = (n: number, gender: string) => Array.from({ length: n }, () => gender)
 
 let hiding: Promise<unknown> | null = null
-const hiddenElsewhere = () => (hiding ??= personOf('manager').then(() => Promise.all([team(['female', 'male']), team(['female', 'male'])])))
+const hiddenElsewhere = () => (hiding ??= Promise.all([team(['female', 'male']), team(['female', 'male'])]))
 
 async function countAt(minGroupSize: number): Promise<void> {
   await hiddenElsewhere()

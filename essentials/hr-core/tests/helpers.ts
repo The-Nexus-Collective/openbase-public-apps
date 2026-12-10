@@ -53,13 +53,22 @@ export async function stateOf(employment: string): Promise<{ employment: string 
 /** The person record of a persona's account, hired once per run of the whole suite. */
 export async function personOf(persona: TestPersona, extra: Record<string, unknown> = {}): Promise<Hired> {
   const account = TEST_PEOPLE[persona].id
-  const [p] = await hr.collection('employees').list({ where: { account }, limit: 1 })
-  if (p) {
+  const known = async (): Promise<Hired | null> => {
+    const [p] = await hr.collection('employees').list({ where: { account }, limit: 1 })
+    if (!p) return null
     const [e] = await hr.collection('employments').list({ where: { employee: p.id }, orderBy: { field: 'startDate', direction: 'desc' }, limit: 1 })
     return { id: e!.id, employee: p.id }
   }
+  const found = await known()
+  if (found) return found
   const [first, ...rest] = TEST_PEOPLE[persona].name.split(' ')
-  return hire({ firstName: first, lastName: rest.join(' '), account, startDate: day(-400), ...extra })
+  try {
+    return await hire({ firstName: first, lastName: rest.join(' '), account, startDate: day(-400), ...extra })
+  } catch (err) {
+    const hiredMeanwhile = await known()
+    if (hiredMeanwhile) return hiredMeanwhile
+    throw err
+  }
 }
 
 export const week = (h: number, weekend = 0) => ({ hoursMon: h, hoursTue: h, hoursWed: h, hoursThu: h, hoursFri: h, hoursSat: weekend, hoursSun: weekend })
