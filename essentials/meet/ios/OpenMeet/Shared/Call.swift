@@ -538,3 +538,15 @@ struct ChatPanel: View {
         text = ""
     }
 }
+
+extension MeetingView {
+    /// What everyone in the call is told is being kept: the video, the transcript or both; nil when nothing is.
+    var captureLabel: String? {
+        switch (recording == .on, transcript) {
+        case (true, true): return L("Recording and transcript")
+        case (true, false): return L("Recording")
+        case (false, true): return L("Transcript")
+        case (false, false): return nil
+        }
+    }
+}

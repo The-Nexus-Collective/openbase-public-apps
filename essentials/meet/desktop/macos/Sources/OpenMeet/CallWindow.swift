@@ -94,8 +94,8 @@ private struct CallToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 10) {
-                if meeting.recording == .on {
-                    Label(L("Recording"), systemImage: "record.circle")
+                if let capture = meeting.captureLabel {
+                    Label(capture, systemImage: meeting.recording == .on ? "record.circle" : "waveform")
                         .labelStyle(.titleAndIcon)
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(.red)
@@ -281,8 +281,8 @@ private struct MacPrejoin: View {
                 }
                 .formStyle(.columns)
                 .frame(maxWidth: 360)
-                if meeting.recording == .on {
-                    Label(L("Recording"), systemImage: "record.circle").foregroundStyle(.red).font(.callout)
+                if let capture = meeting.captureLabel {
+                    Label(capture, systemImage: meeting.recording == .on ? "record.circle" : "waveform").foregroundStyle(.red).font(.callout)
                 }
                 HStack(spacing: 10) {
                     Button(action: join) {

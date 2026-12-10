@@ -738,7 +738,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     ])
     const callAnalysis = (await ae.action('analyzeCallTranscript', {
       callId: call1.id,
-      transcriptText: 'Clara: Does EU data residency cover transcripts? AE: Yes, stored in workspace R2.',
+      transcriptText: 'Meeting 2026-12-10 10:00 UTC\n\n[00:00:05] Clara: Does EU data residency cover transcripts?\n[00:00:12] AE: Yes, stored in workspace R2.\n',
     })) as { meddicSummary: string }
     expect(callAnalysis.meddicSummary).toContain('Clara')
     const kbCalls = await kb.calls()

@@ -63,8 +63,10 @@ struct CallScreen: View {
         }
         if meeting.phase == .live || meeting.phase == .reconnecting {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if meeting.recording == .on {
-                    Image(systemName: "record.circle").foregroundStyle(.red).accessibilityLabel(L("Recording"))
+                if let capture = meeting.captureLabel {
+                    Image(systemName: meeting.recording == .on ? "record.circle" : "waveform")
+                        .foregroundStyle(.red)
+                        .accessibilityLabel(capture)
                 }
                 Button { showsChat = true } label: {
                     Image(systemName: "bubble.left.and.bubble.right")

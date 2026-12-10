@@ -1127,4 +1127,11 @@ mod tests {
         assert!(m.closed);
         assert_eq!(m.notice.as_deref(), Some(lang::t().meeting_browser_not_found));
     }
+
+    #[test]
+    fn audio_only_transcript_metadata_does_not_imply_video_recording() {
+        assert_eq!(recording_of(r#"{"recording":"off","transcript":true}"#), (Recording::Off, true));
+        assert_eq!(recording_of(r#"{"recording":"on","transcript":true}"#), (Recording::On, true));
+        assert_eq!(recording_of(r#"{"recording":"allowed","transcript":false}"#), (Recording::Allowed, false));
+    }
 }
