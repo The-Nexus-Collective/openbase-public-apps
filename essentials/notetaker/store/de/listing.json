@@ -1,0 +1,6 @@
+{
+  "name": "Notetaker",
+  "subtitle": "Besprechungsnotizen und Aufgaben aus deinen Meetings",
+  "description": "Notetaker erweitert OpenMeet und macht aus dem nach Sprechern getrennten Transkript jedes aufgenommenen Meetings strukturierte Notizen in der gesprochenen Sprache: Zusammenfassung, Entscheidungen, Aufgaben mit Verantwortlichen und Fälligkeitsdaten sowie offene Fragen. Admins legen fest, ob Notizen aus, auf Wunsch des Gastgebers oder immer aktiv sind und wie weit sie geteilt werden dürfen. Gastgeber bearbeiten, regenerieren und teilen Notizen samt Zusammenfassungs-Mail.",
+  "releaseNotes": "Notetaker als experimentelle App: automatische oder optionale Notizen für OpenMeet-Besprechungen, Zusammenfassungen, Entscheidungen, Aufgaben mit Verantwortlichen und Terminen, offene Fragen, Bearbeitung, Neugenerierung und kontrolliertes Teilen."
+}

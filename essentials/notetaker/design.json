@@ -1,0 +1,290 @@
+{
+  "summary": "Notetaker is an OpenMeet plugin that asks for meeting@1 and turns speaker-labelled call transcripts into structured notes (summary, decisions, action items with owners and due dates, and open questions) in the language spoken in the meeting. Workspace admins control whether capture is off, host opt-in or always on, set the maximum sharing limit (host only, meeting participants, or workspace members) and may add a default instruction. In always-on mode, meeting@1 started triggers an audio-only capture unless the host opted out for that session; hosts and co-hosts can also start or stop capture manually. When a meeting ends, Notetaker polls meeting@1 occurrence with backoff, stores its own copy of the transcript and speaker passages, and generates notes under a generation token that drops stale results if edited or regenerated meanwhile. Access comes strictly from each note's host and explicit viewer list, never from the meeting room. Hosts edit, regenerate from the stored transcript and share within the admin limit; tightening the limit removes viewers above it. Action-item owners who can read the note may tick their own items. Notifications and recap mails are sent once per recipient in their language with a link to /n/<id> and never the transcript.",
+  "collections": {
+    "notes": {
+      "label": "Meeting notes",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "host",
+        "read": ["owner", "field:viewers", "app"],
+        "write": ["owner", "app"]
+      },
+      "unique": [["capture"]],
+      "opens": "/n/:id",
+      "fields": {
+        "meeting": { "type": "string", "required": true, "maxLength": 300, "label": "Meeting" },
+        "meetingTitle": { "type": "string", "maxLength": 200, "search": true, "label": "Meeting title" },
+        "session": { "type": "string", "required": true, "maxLength": 64, "label": "Call session" },
+        "capture": { "type": "string", "required": true, "maxLength": 64, "label": "Capture id" },
+        "host": { "type": "person", "required": true, "label": "Host" },
+        "status": { "type": "enum", "values": ["waiting", "writing", "ready", "skipped", "failed"], "required": true, "label": "Status" },
+        "reason": { "type": "enum", "values": ["budget", "residency", "not_allowed", "error"], "label": "Reason" },
+        "startedAt": { "type": "datetime", "required": true, "label": "Started at" },
+        "endedAt": { "type": "datetime", "label": "Ended at" },
+        "language": { "type": "string", "maxLength": 35, "label": "Spoken language" },
+        "summary": { "type": "text", "maxLength": 20000, "search": true, "label": "Summary" },
+        "decisions": { "type": "json", "label": "Decisions" },
+        "questions": { "type": "json", "label": "Open questions" },
+        "transcript": { "type": "file", "accept": ["text/plain"], "maxSizeMb": 50, "label": "Transcript" },
+        "passages": { "type": "file", "accept": ["application/json"], "maxSizeMb": 50, "label": "Speaker passages" },
+        "participants": { "type": "json", "label": "Call participants" },
+        "partial": { "type": "boolean", "label": "Partial capture" },
+        "generation": { "type": "string", "required": true, "maxLength": 64, "label": "Generation token" },
+        "instruction": { "type": "text", "maxLength": 2000, "label": "Last regenerate instruction" },
+        "editedAt": { "type": "datetime", "label": "Edited at" },
+        "viewers": { "type": "people", "label": "Shared with" },
+        "recapSent": { "type": "people", "label": "Recap mailed to" }
+      }
+    },
+    "noteActions": {
+      "label": "Action items",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": ["app"],
+        "write": ["field:ownerId", "app"],
+        "inherit": ["note"]
+      },
+      "fields": {
+        "note": { "type": "ref", "collection": "notes", "required": true, "label": "Note" },
+        "text": { "type": "string", "required": true, "maxLength": 1000, "label": "Action item" },
+        "ownerId": { "type": "person", "label": "Owner" },
+        "ownerName": { "type": "string", "maxLength": 200, "label": "Owner name" },
+        "due": { "type": "date", "label": "Due date" },
+        "done": { "type": "boolean", "required": true, "label": "Done" },
+        "position": { "type": "number", "required": true, "integer": true, "min": 0, "label": "Position" }
+      }
+    },
+    "settings": {
+      "label": "Settings",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": ["members", "app"],
+        "write": ["admin", "app"]
+      },
+      "unique": [["scope"]],
+      "fields": {
+        "scope": { "type": "enum", "values": ["workspace"], "required": true, "label": "Scope" },
+        "mode": { "type": "enum", "values": ["off", "optIn", "always"], "required": true, "label": "When notes are taken" },
+        "limit": { "type": "enum", "values": ["host", "participants", "workspace"], "required": true, "label": "Maximum sharing scope" },
+        "instruction": { "type": "text", "maxLength": 2000, "label": "Additional instruction for notes" }
+      }
+    },
+    "callStates": {
+      "label": "Meeting call states",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": ["members", "app"],
+        "write": ["members", "app"]
+      },
+      "unique": [["meeting"]],
+      "fields": {
+        "meeting": { "type": "string", "required": true, "maxLength": 300, "label": "Meeting" },
+        "live": { "type": "boolean", "label": "Call is running" },
+        "capturing": { "type": "boolean", "label": "Notes are being taken for the running call" },
+        "captureSession": { "type": "string", "maxLength": 64, "label": "Session currently captured" },
+        "optedOut": { "type": "boolean", "label": "Host switched notes off for the running call" },
+        "optOutSession": { "type": "string", "maxLength": 64, "label": "Session the host opted out of" }
+      }
+    }
+  },
+  "actions": {
+    "panel": { "effect": "read", "description": "Returns the Notetaker panel state and readable notes for one meeting" },
+    "takeNotes": { "effect": "write", "description": "Starts or stops taking notes for the meeting's running call" },
+    "note": { "effect": "read", "description": "Reads one meeting note with its sections, action items, transcript and viewers" },
+    "myNotes": { "effect": "read", "description": "Lists meeting notes the signed-in member may read, newest first" },
+    "editNote": { "effect": "write", "description": "Edits a note's summary, decisions, open questions and action items (host only)" },
+    "regenerate": { "effect": "write", "description": "Rebuilds a note from its stored transcript with an optional instruction (host only)" },
+    "tickAction": { "effect": "write", "description": "Marks an action item done or not done (host or the item's owner)" },
+    "shareOptions": { "effect": "read", "description": "Lists who the host may share this note with under the workspace sharing limit" },
+    "share": { "effect": "write", "description": "Sets who may read a meeting note within the workspace sharing limit (host only)" },
+    "settings": { "effect": "read", "description": "Reads the workspace Notetaker settings and whether the caller is a workspace admin" },
+    "saveSettings": { "effect": "write", "description": "Updates workspace Notetaker mode, sharing limit and default instruction (workspace admins only)" }
+  },
+  "contracts": {
+    "asks": {
+      "meeting@1": {
+        "for": "Reads meeting titles, hosts and live state, starts or stops audio-only captures and reads speaker-labelled call transcripts"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Any workspace member may read workspace Notetaker settings, but only workspace admins may change them.",
+      "enforcedBy": ["settings", "saveSettings", "settings.access"]
+    },
+    {
+      "id": "R2",
+      "text": "Automatic capture runs only in always-on mode when the host has not opted out for the session, and manual takeNotes is allowed only when mode is optIn or always.",
+      "enforcedBy": ["takeNotes", "panel"]
+    },
+    {
+      "id": "R3",
+      "text": "Notes and their action items are readable only by the note's host and explicit viewers, never derived from meeting room access.",
+      "enforcedBy": ["notes.access", "noteActions.access", "note", "myNotes"]
+    },
+    {
+      "id": "R4",
+      "text": "Only the note's host may edit, regenerate from the stored transcript, inspect share options or share the note.",
+      "enforcedBy": ["editNote", "regenerate", "shareOptions", "share"]
+    },
+    {
+      "id": "R5",
+      "text": "An action item may be ticked only by the note's host or the item's member owner when they can read the note.",
+      "enforcedBy": ["tickAction", "noteActions.access"]
+    },
+    {
+      "id": "R6",
+      "text": "Sharing stays within the workspace sharing limit, sends notifications and recap mail once per recipient, and tightening the limit removes viewers above it.",
+      "enforcedBy": ["share", "saveSettings"]
+    },
+    {
+      "id": "R7",
+      "text": "Generation results whose generation token no longer matches after an edit or newer regeneration are dropped without overwriting the note.",
+      "enforcedBy": ["editNote", "regenerate"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": ["settings", "saveSettings"],
+      "expect": "allowed",
+      "given": "A workspace admin and a regular member in a fresh workspace",
+      "when": "The admin saves mode, limit and instruction and the member reads settings",
+      "then": "The saved settings are returned with isAdmin true for the admin and false for the member"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": ["saveSettings"],
+      "expect": "refused",
+      "given": "A non-admin workspace member",
+      "when": "The member calls saveSettings",
+      "then": "The platform refuses with forbidden"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": ["panel", "takeNotes"],
+      "expect": "allowed",
+      "given": "Mode is always and a meeting@1 record exists",
+      "when": "meeting@1 raises started and later the host opts out for the session",
+      "then": "started triggers capture and creates a waiting note, while a reconnect after opt-out does not restart capture"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": ["takeNotes"],
+      "expect": "refused",
+      "given": "Workspace mode is off",
+      "when": "The host calls takeNotes",
+      "then": "The action refuses with forbidden"
+    },
+    {
+      "id": "S5",
+      "rule": "R2",
+      "covers": ["takeNotes", "panel"],
+      "expect": "allowed",
+      "given": "Workspace mode is optIn and a meeting is running",
+      "when": "The host calls takeNotes with on true",
+      "then": "capture is called as the host, a waiting note is created owned by the host and panel shows capturing"
+    },
+    {
+      "id": "S6",
+      "rule": "R3",
+      "covers": ["note", "myNotes"],
+      "expect": "allowed",
+      "given": "A meeting ends and occurrence transitions from processing to done",
+      "when": "poll reschedules on processing and then generates notes once done",
+      "then": "The host reads the generated summary, decisions, questions, action items and stored transcript"
+    },
+    {
+      "id": "S7",
+      "rule": "R3",
+      "covers": ["note", "myNotes", "panel"],
+      "expect": "refused",
+      "given": "A colleague can read the meeting in Meet but is not a viewer of its note",
+      "when": "The colleague tries to read the note, its action items, or lists myNotes and panel",
+      "then": "Access is refused and the note does not appear for the colleague"
+    },
+    {
+      "id": "S8",
+      "rule": "R3",
+      "covers": ["note"],
+      "expect": "allowed",
+      "given": "A waiting note whose occurrence answers skipped budget or 403 forbidden",
+      "when": "The poll timer runs",
+      "then": "The note is marked skipped with reason budget or failed with reason not_allowed"
+    },
+    {
+      "id": "S9",
+      "rule": "R4",
+      "covers": ["editNote", "regenerate"],
+      "expect": "allowed",
+      "given": "A ready note with a stored transcript and ticked action items",
+      "when": "The host edits the note and later regenerates with an instruction",
+      "then": "Manual edits update editedAt and regenerate rebuilds from the stored transcript while preserving done state on matching items"
+    },
+    {
+      "id": "S10",
+      "rule": "R4",
+      "covers": ["editNote", "regenerate", "shareOptions", "share"],
+      "expect": "refused",
+      "given": "A note shared with a viewer who is not the host",
+      "when": "The viewer calls editNote, regenerate, shareOptions or share",
+      "then": "Every call is refused with forbidden"
+    },
+    {
+      "id": "S11",
+      "rule": "R5",
+      "covers": ["tickAction"],
+      "expect": "allowed",
+      "given": "A ready note shared with the member who owns an action item",
+      "when": "The action item owner ticks the item done",
+      "then": "The item's done state updates to true"
+    },
+    {
+      "id": "S12",
+      "rule": "R5",
+      "covers": ["tickAction"],
+      "expect": "refused",
+      "given": "A ready note shared with a viewer who does not own the action item",
+      "when": "That viewer calls tickAction on someone else's item",
+      "then": "The call is refused with forbidden"
+    },
+    {
+      "id": "S13",
+      "rule": "R6",
+      "covers": ["shareOptions", "share", "saveSettings"],
+      "expect": "allowed",
+      "given": "Workspace limit is participants and a ready note has member participants",
+      "when": "The host shares with a participant, re-shares, and then the admin tightens limit to host",
+      "then": "The participant receives notifications and one recap mail, and tightening the limit removes the viewer's access"
+    },
+    {
+      "id": "S14",
+      "rule": "R6",
+      "covers": ["share"],
+      "expect": "refused",
+      "given": "Workspace limit is participants",
+      "when": "The host tries to share the note with a workspace member who was not in the call",
+      "then": "The call is refused with forbidden"
+    },
+    {
+      "id": "S15",
+      "rule": "R7",
+      "covers": ["editNote", "regenerate"],
+      "expect": "allowed",
+      "given": "A generation run is in flight when the host edits the note",
+      "when": "The stale AI result finishes after the generation token changed",
+      "then": "The stale result is dropped and the host's edit remains intact"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

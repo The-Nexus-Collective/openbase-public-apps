@@ -1,0 +1,6 @@
+{
+  "name": "Notetaker",
+  "subtitle": "Meeting notes and action items from your calls",
+  "description": "Notetaker plugs into OpenMeet and turns each captured call's speaker-labelled transcript into clear notes in the language spoken in the meeting: summary, decisions, action items with owners and due dates, and open questions. Workspace admins choose whether notes are off, host opt-in or always on, and set how widely hosts may share them. Hosts can edit, regenerate from the stored transcript and share notes with recap mail and notifications.",
+  "releaseNotes": "Notetaker as an experimental app: automatic or opt-in notes for OpenMeet calls, structured summaries, decisions, action items with owners and due dates, open questions, editing, regeneration and controlled sharing."
+}
