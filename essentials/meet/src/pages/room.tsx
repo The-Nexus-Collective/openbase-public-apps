@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Meeting, Menu, notify, Page, Progress, Stack, Text, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Extensions, Meeting, Menu, notify, Page, Pane, Progress, Split, Stack, Text, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { InCall, RoomDetail } from '../../shared/meet'
 import { DetailsDialog, RequestItem, type DetailsTab } from '../components/details'
@@ -26,8 +26,11 @@ export function RoomPage({ params }: { params: Record<string, string> }) {
   const [inCall, setInCall] = useState<InCall[] | null>(null)
   const [dialog, setDialog] = useState<'share' | 'details' | 'plan' | 'end' | 'delete' | null>(null)
   const [tab, setTab] = useState<DetailsTab>('people')
+  // Decided once per page: switching the layout later would remount <Meeting> and drop the call.
+  const [withApps, setWithApps] = useState<boolean | null>(null)
 
   const r = room.data
+  if (r && withApps === null) setWithApps(r.addons)
   if (room.error && !r)
     return (
       <Page title={t('notFound')} icon="video">
@@ -99,6 +102,43 @@ export function RoomPage({ params }: { params: Record<string, string> }) {
     setInCall(null)
   }
 
+  const call =
+    phase === 'left' || phase === 'ended' ? (
+      <EmptyState icon="video-off" title={phase === 'ended' ? t('endedTitle') : t('leftTitle')} description={r.title}>
+        <Stack direction="horizontal" gap="sm" justify="center">
+          <Button variant="secondary" icon="video" onPress={rejoin}>
+            {t('joinAgain')}
+          </Button>
+          <Button variant="primary" icon="arrow-left" onPress={() => navigate('/')}>
+            {t('backHome')}
+          </Button>
+        </Stack>
+      </EmptyState>
+    ) : (
+      <Stack gap="sm" grow>
+        {phase === 'before' ? (
+          <Text tone="muted" size="sm">
+            {hereText(r.inCall, user?.id, t)}
+          </Text>
+        ) : null}
+        <Meeting
+          key={attempt}
+          collection="rooms"
+          record={r.id}
+          title={r.title}
+          fill
+          layout={prefs.layout}
+          camera={prefs.camera}
+          microphone={prefs.microphone}
+          prejoin={!prefs.skipPreview}
+          onJoined={() => setPhase('in')}
+          onLeft={() => setPhase((p) => (p === 'ended' ? p : 'left'))}
+          onEnded={() => setPhase('ended')}
+          onParticipants={(list) => setInCall(list.map((p) => ({ ...p, joinedAt: '' })))}
+        />
+      </Stack>
+    )
+
   return (
     <Page
       width="full"
@@ -144,40 +184,18 @@ export function RoomPage({ params }: { params: Record<string, string> }) {
         </Banner>
       ) : null}
 
-      {phase === 'left' || phase === 'ended' ? (
-        <EmptyState icon="video-off" title={phase === 'ended' ? t('endedTitle') : t('leftTitle')} description={r.title}>
-          <Stack direction="horizontal" gap="sm" justify="center">
-            <Button variant="secondary" icon="video" onPress={rejoin}>
-              {t('joinAgain')}
-            </Button>
-            <Button variant="primary" icon="arrow-left" onPress={() => navigate('/')}>
-              {t('backHome')}
-            </Button>
-          </Stack>
-        </EmptyState>
+      {withApps ? (
+        <Split direction="horizontal" sizes={[68, 32]} resizable fill>
+          <Pane minSize={45} label={r.title}>
+            {call}
+          </Pane>
+          <Pane minSize={20} label={t('addons')}>
+            {/* Every app's view stays mounted for the whole call, also while it is out of sight. */}
+            <Extensions collection="rooms" id={r.id} />
+          </Pane>
+        </Split>
       ) : (
-        <Stack gap="sm" grow>
-          {phase === 'before' ? (
-            <Text tone="muted" size="sm">
-              {hereText(r.inCall, user?.id, t)}
-            </Text>
-          ) : null}
-          <Meeting
-            key={attempt}
-            collection="rooms"
-            record={r.id}
-            title={r.title}
-            fill
-            layout={prefs.layout}
-            camera={prefs.camera}
-            microphone={prefs.microphone}
-            prejoin={!prefs.skipPreview}
-            onJoined={() => setPhase('in')}
-            onLeft={() => setPhase((p) => (p === 'ended' ? p : 'left'))}
-            onEnded={() => setPhase('ended')}
-            onParticipants={(list) => setInCall(list.map((p) => ({ ...p, joinedAt: '' })))}
-          />
-        </Stack>
+        call
       )}
 
       {dialog === 'share' ? <ShareDialog room={r} onClose={() => setDialog(null)} /> : null}

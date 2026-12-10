@@ -41,6 +41,33 @@ export type Person = { id: string; name: string }
 
 export type InCall = { identity: string; kind: 'member' | 'guest' | 'phone'; id: string | null; name: string; role: 'moderator' | 'participant'; joinedAt: string; microphone: boolean; camera: boolean; screen: boolean; hand: boolean }
 
+export type CaptureTranscriptStatus = 'none' | 'recording' | 'processing' | 'done' | 'failed' | 'skipped'
+
+export type CaptureSummary = {
+  id: string
+  session: string
+  startedAt: string
+  endedAt: string | null
+  transcriptStatus: CaptureTranscriptStatus
+  partial: boolean
+}
+
+export type TranscriberApp = {
+  id: string
+  name: string
+  asks: boolean
+  allowed: boolean
+}
+
+export type Transcribers = {
+  items: TranscriberApp[]
+  soundDays: number
+}
+
+export type CaptureSettings = Transcribers
+
+export const SOUND_RETENTION_DAYS = [0, 7, 30, 90, 365] as const
+
 export type RoomDetail = {
   id: string
   title: string
@@ -69,6 +96,9 @@ export type RoomDetail = {
   recordingNow: boolean
   dialIn: { numbers: string[]; pin: string } | null
   recording: { file: { id: string; name: string; size: number; contentType: string }; at: string | null } | null
+  captures: CaptureSummary[]
+  isAdmin: boolean
+  addons: boolean
 }
 
 export type SessionRow = { id: string; startedAt: string; endedAt: string | null; peak: number; people: { kind: 'member' | 'guest' | 'phone'; name: string; joinedAt: string; leftAt: string | null }[] }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import { createTestClient, TEST_APPS, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { CODE, codeFrom, newCode, type Enter, type Joined, type RoomDetail, type RoomRow, type SessionRow } from '../shared/meet'
+import { CODE, codeFrom, newCode, type Enter, type Joined, type RoomDetail, type RoomRow, type SessionRow, type Transcribers } from '../shared/meet'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -291,5 +291,54 @@ describe('meet', () => {
 
   it('a program joining a meeting nobody keeps yet is asked to wait', async () => {
     expect((await colleague().action<Joined>('joinMeeting', { meeting: crypto.randomUUID() })).state).toBe('asking')
+  })
+
+  it('admins manage transcriber allowlist, retention days, and room plugins stay in sync', async () => {
+    const a = admin()
+    const c = colleague()
+    const rAdmin = await newRoom('Admin Room')
+    const rColleague = await c.action<{ id: string; code: string }>('create', { title: 'Colleague Room' })
+
+    expect((await failure(c.action('transcribers', {}))).status).toBe(403)
+    expect((await failure(c.action('allowTranscriber', { app: TEST_APPS.caller.id, allowed: true }))).status).toBe(403)
+    expect((await failure(c.action('saveCaptureSettings', { soundDays: 7 }))).status).toBe(403)
+
+    const initial = await a.action<Transcribers>('transcribers', {})
+    expect(initial.soundDays).toBe(30)
+    expect(initial.items.some((i) => i.id === TEST_APPS.caller.id)).toBe(true)
+
+    expect((await failure(a.action('saveCaptureSettings', { soundDays: 14 }))).status).toBe(400)
+    expect(await a.action<{ soundDays: number }>('saveCaptureSettings', { soundDays: 7 })).toEqual({ soundDays: 7 })
+    expect((await a.action<Transcribers>('transcribers', {})).soundDays).toBe(7)
+
+    expect(await a.action<{ apps: string[] }>('allowTranscriber', { app: TEST_APPS.caller.id, allowed: true })).toEqual({ apps: [TEST_APPS.caller.id] })
+    await a.triggers.settle()
+    expect((await a.collection('rooms').get(rAdmin.id))?.plugins).toEqual([TEST_APPS.caller.id])
+    expect((await c.collection('rooms').get(rColleague.id))?.plugins).toEqual([TEST_APPS.caller.id])
+
+    // Capture and occurrence actions enforce caller permissions
+    const appClient = createTestClient(app, { app: 'caller' })
+    expect(await a.action('captureMeeting', { meeting: rAdmin.id, on: true })).toEqual({ status: 'none', session: null, capture: null })
+    expect(await appClient.action('captureMeeting', { meeting: rAdmin.id, on: true })).toEqual({ status: 'none', session: null, capture: null })
+    expect((await failure(c.action('captureMeeting', { meeting: rAdmin.id, on: true }))).status).toBe(404)
+    expect((await failure(c.action('meetingOccurrence', { meeting: rAdmin.id }))).status).toBe(404)
+    expect((await failure(appClient.action('meetingOccurrence', { meeting: rAdmin.id }))).status).toBe(404)
+
+    // Revoking app removes it from rooms.plugins and blocks app calls
+    expect(await a.action<{ apps: string[] }>('allowTranscriber', { app: TEST_APPS.caller.id, allowed: false })).toEqual({ apps: [] })
+    await a.triggers.settle()
+    expect((await a.collection('rooms').get(rAdmin.id))?.plugins).toEqual([])
+    expect((await c.collection('rooms').get(rColleague.id))?.plugins).toEqual([])
+    expect((await failure(appClient.action('captureMeeting', { meeting: rAdmin.id, on: true }))).status).toBe(403)
+    expect((await failure(appClient.action('meetingOccurrence', { meeting: rAdmin.id }))).status).toBe(403)
+
+    // Room detail exposes captures, isAdmin, addons; daily retention trigger runs cleanly
+    const detail = await a.action<RoomDetail>('room', { id: rAdmin.id })
+    expect(detail.isAdmin).toBe(true)
+    expect(detail.captures).toEqual([])
+    expect(typeof detail.addons).toBe('boolean')
+    await a.triggers.fire('purgeOldSound')
+    await a.triggers.settle()
+    await a.action('saveCaptureSettings', { soundDays: 30 })
   })
 })

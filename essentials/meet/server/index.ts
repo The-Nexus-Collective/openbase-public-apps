@@ -20,6 +20,21 @@ import {
   type Suggestion,
   type Upcoming,
 } from '../shared/meet'
+import {
+  allowTranscriber,
+  captureMeeting,
+  latestRoomCaptures,
+  meetingOccurrence,
+  purgeOldSound,
+  roomAddonFlags,
+  saveCaptureSettings,
+  transcribed,
+  transcribers,
+  transcribersCreated,
+  transcribersUpdated,
+  transcriberSettings,
+  type CaptureRecord,
+} from './captures'
 
 type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
 type Room = {
@@ -45,6 +60,9 @@ type Room = {
   notes?: string | null
   lastUsed?: string | null
   inCall?: number | null
+  phase?: 'new' | 'idle' | 'live' | null
+  plugins?: string[] | null
+  optOutSession?: string | null
   recording?: { id: string; name: string; size: number; contentType: string } | null
   recordedAt?: string | null
 }
@@ -229,6 +247,7 @@ async function newGuestLink(ctx: Ctx, r: Room): Promise<Room> {
 
 async function createRoom(ctx: Ctx, data: { title: string; start?: string; end?: string; notes?: string }): Promise<Room> {
   const rooms = ctx.db.collection('rooms')
+  const { apps: plugins } = await transcriberSettings(ctx).catch(() => ({ apps: [] as string[] }))
   let created: Room | null = null
   for (let attempt = 0; attempt < 4 && !created; attempt++) {
     const code = newCode((n) => crypto.getRandomValues(new Uint8Array(n)))
@@ -241,6 +260,7 @@ async function createRoom(ctx: Ctx, data: { title: string; start?: string; end?:
         lobby: false,
         guests: true,
         recordable: true,
+        ...(plugins.length ? { plugins } : {}),
         ...(data.start ? { start: data.start } : {}),
         ...(data.end ? { end: data.end } : {}),
         ...(data.notes ? { notes: data.notes } : {}),
@@ -407,6 +427,8 @@ const room = defineAction(
     const memberRows = await ctx.db.collection('members').list({ where: { room: r.id }, limit: 500 })
     const requestRows = await ctx.db.collection('requests').list({ where: { room: r.id }, limit: 200 })
     const invites = await ctx.meetings.invites(target(r.id)).catch(() => [])
+    const captures = await latestRoomCaptures(ctx, r.id)
+    const { isAdmin, addons } = await roomAddonFlags(ctx)
     const byId = await names(ctx, [r.host, ...cohostsOf(r), ...memberRows.map((m) => m.person as string), ...requestRows.map((q) => q.person as string)])
     const invite = invites.find((i) => i.id === r.guestInvite && !i.revokedAt) ?? null
     const inCall: InCall[] = (status?.participants ?? []).map((p) => ({ ...p }))
@@ -442,6 +464,9 @@ const room = defineAction(
       recordingNow: Boolean(status?.recording && ['starting', 'recording'].includes(status.recording.status)),
       dialIn: status?.dialIn ? { numbers: status.dialIn.numbers, pin: status.dialIn.pin } : null,
       recording: r.recording ? { file: r.recording, at: r.recordedAt ?? null } : null,
+      captures,
+      isAdmin,
+      addons,
     }
   },
 )
@@ -851,9 +876,40 @@ const history = defineAction(
 async function keepOccupancy(e: TriggerEvent, ctx: Ctx) {
   if (e.kind !== 'meeting') return
   const status = e.event === 'ended' ? null : await ctx.meetings.status(target(e.recordId)).catch(() => null)
-  const patch: Record<string, unknown> = { inCall: status?.participants.length ?? 0 }
-  if (e.event === 'started') patch.lastUsed = e.at
-  await ctx.db.collection('rooms').update(e.recordId, patch).catch(() => undefined)
+  const inCall = status?.participants.length ?? 0
+  if (e.event === 'started') {
+    const r = (await ctx.db.collection('rooms').get(e.recordId).catch(() => null)) as unknown as Room | null
+    if (!r) return
+    if (r.phase === 'live') {
+      await ctx.db.collection('rooms').update(e.recordId, { inCall, lastUsed: e.at }).catch(() => undefined)
+    } else {
+      await ctx.db.collection('rooms').transition(e.recordId, 'goLive', { data: { inCall, lastUsed: e.at } }).catch(() => undefined)
+    }
+    return
+  }
+  if (e.event === 'ended') {
+    const r = (await ctx.db.collection('rooms').get(e.recordId).catch(() => null)) as unknown as Room | null
+    if (!r) return
+    if (r.phase === 'live') {
+      await ctx.db.collection('rooms').transition(e.recordId, 'goIdle', { data: { inCall: 0 } }).catch(() => undefined)
+    } else {
+      await ctx.db.collection('rooms').update(e.recordId, { inCall: 0 }).catch(() => undefined)
+    }
+    const liveCaps = (await ctx.db.collection('captures').list({ where: { room: r.id, status: 'live' }, limit: 20 }).catch(() => [])) as unknown as CaptureRecord[]
+    for (const cap of liveCaps) {
+      if (e.session && cap.session !== e.session) continue
+      await ctx.db
+        .collection('captures')
+        .update(cap.id, {
+          status: 'ended',
+          endedAt: e.at,
+          ...(cap.transcriptStatus === 'recording' ? { transcriptStatus: 'processing' } : {}),
+        })
+        .catch(() => undefined)
+    }
+    return
+  }
+  await ctx.db.collection('rooms').update(e.recordId, { inCall }).catch(() => undefined)
 }
 
 const occupancy = (event: 'started' | 'joined' | 'left' | 'ended') =>
@@ -878,6 +934,46 @@ const recorded = defineTrigger(
 )
 
 export default createWorker(app, {
-  actions: { home, create, scheduleMeeting, rescheduleMeeting, cancelMeeting, joinMeeting, room, update, invite, uninvite, answer, guestLink, dialIn, end, sendInvites, calendars, plan, planned, suggest, remove, restore, enter, history },
-  triggers: { [ENTER_TRIGGER]: enterTrigger, started: occupancy('started'), joined: occupancy('joined'), left: occupancy('left'), ended: occupancy('ended'), recorded },
+  actions: {
+    home,
+    create,
+    scheduleMeeting,
+    rescheduleMeeting,
+    cancelMeeting,
+    joinMeeting,
+    captureMeeting,
+    meetingOccurrence,
+    transcribers,
+    allowTranscriber,
+    saveCaptureSettings,
+    room,
+    update,
+    invite,
+    uninvite,
+    answer,
+    guestLink,
+    dialIn,
+    end,
+    sendInvites,
+    calendars,
+    plan,
+    planned,
+    suggest,
+    remove,
+    restore,
+    enter,
+    history,
+  },
+  triggers: {
+    [ENTER_TRIGGER]: enterTrigger,
+    started: occupancy('started'),
+    joined: occupancy('joined'),
+    left: occupancy('left'),
+    ended: occupancy('ended'),
+    recorded,
+    transcribed,
+    transcribersCreated,
+    transcribersUpdated,
+    purgeOldSound,
+  },
 })
