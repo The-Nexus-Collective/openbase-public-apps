@@ -113,7 +113,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       flush()
       const { end, after } = closeOf('pre', i)
       const code = decodeEntities(html.slice(i, end < 0 ? html.length : end).replace(/<[^>]*>/g, ''))
-      out.push('```', ...code.replace(/\n+$/, '').split('\n'), '```', '')
+      out.push('```' + codeLanguage(tag.attrs), ...code.replace(/\n+$/, '').split('\n'), '```', '')
       i = after
       continue
     }
@@ -126,6 +126,20 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     if (name === 'br') {
       if (cell !== null) cell += ' '
       else flush()
+      continue
+    }
+    if (name === 'details') {
+      flush()
+      if (close && out.at(-1) !== '') out.push('')
+      out.push(close ? '</details>' : '<details>')
+      if (close) out.push('')
+      continue
+    }
+    if (name === 'summary') {
+      if (close) {
+        out.push(`<summary>${line.replace(/\s+/g, ' ').trim()}</summary>`, '')
+        line = ''
+      }
       continue
     }
     if (name === 'hr') {
@@ -223,6 +237,99 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
 export const confluenceTitle = (title: string) => {
   const at = title.indexOf(' : ')
   return at > 0 && at < 200 ? title.slice(at + 3).trim() || title : title
+}
+
+const BRUSHES: Record<string, string> = { js: 'javascript', py: 'python', text: '', none: '' }
+const PANEL_EMOJI: Record<string, string> = { information: 'ℹ️', info: 'ℹ️', note: '📝', warning: '⚠️', tip: '💡' }
+const DIV_TAG = /<(\/?)div\b[^>]*>/gi
+
+function codeLanguage(attrs: string): string {
+  const brush = /brush:\s*([\w+#-]{1,30})/.exec(attrOf(attrs, 'data-syntaxhighlighter-params') ?? '')?.[1]?.toLowerCase()
+  return brush ? (BRUSHES[brush] ?? brush) : ''
+}
+
+function divEnd(html: string, from: number): { close: number; after: number } {
+  const tags = new RegExp(DIV_TAG.source, 'gi')
+  tags.lastIndex = from
+  let depth = 1
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    depth += m[1] ? -1 : 1
+    if (depth === 0) return { close: m.index, after: tags.lastIndex }
+  }
+  return { close: html.length, after: html.length }
+}
+
+function mapDivs(html: string, pick: (classes: string) => ((inner: string) => string) | null): string {
+  const tags = new RegExp(DIV_TAG.source, 'gi')
+  let out = ''
+  let from = 0
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    const map = m[1] ? null : pick(attrOf(m[0].slice(4), 'class') ?? '')
+    if (!map) continue
+    const { close, after } = divEnd(html, tags.lastIndex)
+    out += html.slice(from, m.index) + map(html.slice(tags.lastIndex, close))
+    from = after
+    tags.lastIndex = after
+  }
+  return out + html.slice(from)
+}
+
+const hasClass = (classes: string, name: string) => classes.split(/\s+/).includes(name)
+
+function divInner(html: string, open: RegExp): string | null {
+  const m = open.exec(html)
+  if (!m) return null
+  const start = m.index + m[0].length
+  return html.slice(start, divEnd(html, start).close)
+}
+
+function confluenceMacros(html: string): string {
+  return mapDivs(html, (classes) => {
+    const panel = /\bconfluence-information-macro-(\w+)/.exec(classes)?.[1]
+    if (panel && hasClass(classes, 'confluence-information-macro')) {
+      const emoji = PANEL_EMOJI[panel] ?? ''
+      return (inner) => {
+        const body = confluenceMacros(inner)
+        return `<blockquote>${/<p\b[^>]*>/i.test(body) ? body.replace(/<p\b[^>]*>/i, (p) => `${p}${emoji} `) : `${emoji} ${body}`}</blockquote>`
+      }
+    }
+    if (!hasClass(classes, 'expand-container')) return null
+    return (inner) => {
+      const summary = /class\s*=\s*["'][^"']*\bexpand-control-text\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(inner)?.[1] ?? ''
+      const content = mapDivs(inner, (c) => (hasClass(c, 'expand-control') ? () => '' : null))
+      return `<details><summary>${summary}</summary>${confluenceMacros(content)}</details>`
+    }
+  })
+}
+
+function confluenceInline(html: string): string {
+  return html
+    .replace(/<a\b[^>]*\bclass\s*=\s*["'][^"']*\bconfluence-userlink\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi, '$1')
+    .replace(/<span\b[^>]*\bclass\s*=\s*["'][^"']*\baui-lozenge\b[^"']*["'][^>]*>([^<]*)<\/span>/gi, '<strong>$1</strong>')
+    .replace(/<li\b([^>]*\bdata-inline-task-id\b[^>]*)>/gi, (_, attrs: string) => `<li${attrs}>${hasClass(attrOf(attrs, 'class') ?? '', 'checked') ? '[x]' : '[ ]'} `)
+    .replace(/<img\b([^>]*)>/gi, (img, attrs: string) => {
+      const classes = attrOf(attrs, 'class') ?? ''
+      if (hasClass(classes, 'emoticon')) return attrOf(attrs, 'data-emoji-fallback') ?? ''
+      return hasClass(classes, 'icon') ? '' : img
+    })
+}
+
+function confluenceAttachments(html: string): string {
+  const heading = /<h2\b[^>]*\bid\s*=\s*["']attachments["'][^>]*>([\s\S]*?)<\/h2>/i.exec(html)
+  if (!heading) return ''
+  const box = divInner(html.slice(heading.index), /<div\b[^>]*\bclass\s*=\s*["'][^"']*\bgreybox\b[^"']*["'][^>]*>/i) ?? ''
+  const links = box.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? []
+  if (!links.length) return ''
+  return `<h2>${heading[1]!.replace(/<[^>]*>/g, '').trim().replace(/:$/, '')}</h2><ul>${links.map((a) => `<li>${a}</li>`).join('')}</ul>`
+}
+
+export function confluencePage(html: string): string | null {
+  const main = divInner(html, /<div\b[^>]*\bid\s*=\s*["']main-content["'][^>]*>/i)
+  if (main === null) return null
+  const title = /<title[^>]*>[\s\S]*?<\/title>/i.exec(html)?.[0] ?? ''
+  const meta = divInner(html, /<div\b[^>]*\bclass\s*=\s*["'][^"']*\bpage-metadata\b[^"']*["'][^>]*>/i)
+  const metaLine = meta?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim()
+  return `<html><head>${title}</head><body>${metaLine ? `<p><em>${metaLine}</em></p>` : ''}${confluenceInline(confluenceMacros(main))}${confluenceAttachments(html)}</body></html>`
 }
 
 export type Note = { title: string; html: string }

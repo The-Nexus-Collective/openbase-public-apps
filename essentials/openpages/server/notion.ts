@@ -1,6 +1,6 @@
 import type { FileRef } from '@openbase/app-sdk'
 import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
-import { confluenceParent, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
+import { confluencePage, confluenceParent, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
@@ -153,7 +153,8 @@ const headed = (title: string | null, markdown: string) => (title ? `# ${title.r
 
 export function markdownOfFile(path: string, bytes: Uint8Array, budget: Budget, note: number | null = null): string {
   if (/\.html?$/i.test(path)) {
-    const { title, markdown } = htmlToMarkdown(textOf(bytes))
+    const html = textOf(bytes)
+    const { title, markdown } = htmlToMarkdown(confluencePage(html) ?? html)
     return headed(title ? confluenceTitle(title) : null, markdown)
   }
   if (/\.opml$/i.test(path)) {
