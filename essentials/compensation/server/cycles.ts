@@ -5,6 +5,8 @@ import { BUDGET_BASES, budgetOf, difference, mayEdit, nextHolder, percentOf, rat
 import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, nameOf, num, quietly, text, type Item } from './hr'
+import { pending, writeAgreed, type Agreed, type Written } from './writeback'
+import { changeOfApproval } from './changes'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 
 const STANDINGS = ['below', 'within', 'above'] as const
@@ -648,32 +650,27 @@ async function cycleOfApproval(ctx: Ctx, ref: string): Promise<Rec<'cycles'> | n
 
 export const cycleApproved = defineTrigger(
   app,
-  { on: { contract: 'approval@1', event: 'approved' }, as: 'app', description: 'Completes a cycle once its sign-off is approved in the Approvals app' },
+  { on: { contract: 'approval@1', event: 'approved' }, as: 'app', description: 'Completes a cycle once its sign-off is approved in the Approvals app, or approves a pay change outside a cycle' },
   async (event, ctx) => {
     if (event.kind !== 'contract') return
     const c = await cycleOfApproval(ctx, event.ref)
     if (c) await complete(ctx, c.id)
+    const change = c ? null : await changeOfApproval(ctx, event.ref)
+    if (change) await ctx.db.collection('changes').update(change.id, { state: 'approved' })
   },
 )
 
 export const cycleRejected = defineTrigger(
   app,
-  { on: { contract: 'approval@1', event: 'rejected' }, as: 'app', description: 'Closes a cycle again for changes when its sign-off is rejected in the Approvals app' },
+  { on: { contract: 'approval@1', event: 'rejected' }, as: 'app', description: 'Closes a cycle again for changes when its sign-off is rejected in the Approvals app, or rejects a pay change outside a cycle' },
   async (event, ctx) => {
     if (event.kind !== 'contract') return
     const c = await cycleOfApproval(ctx, event.ref)
     if (c) await ctx.db.collection('cycles').update(c.id, { state: 'closed', approval: null })
+    const change = c ? null : await changeOfApproval(ctx, event.ref)
+    if (change) await ctx.db.collection('changes').update(change.id, { state: 'rejected' })
   },
 )
-
-type Called = { status: 'ok'; result: { id: string; repeated: boolean } } | { status: 'none' }
-type Writer = { call(format: string, action: string, input: Record<string, unknown>, options: { idempotencyKey: string }): Promise<Called> }
-
-/** The base pay entry in effect today is still the one the snapshot read; otherwise HR changed it since and HR decides first. */
-async function payMoved(ctx: Ctx, r: Rec<'participants'>): Promise<boolean> {
-  const entries = await everyOf(ctx, 'compensation@1', { employment: r.employment })
-  return entries.some((e) => (text(e.validFrom) ?? '') > (r.payFrom ?? ''))
-}
 
 export const writeBack = defineAction(
   app,
@@ -689,53 +686,29 @@ export const writeBack = defineAction(
     await requireHr(ctx)
     const c = await cycleOf(ctx, input.cycle)
     if (c.state !== 'completed') throw conflict('Only a completed cycle is written back')
-    const writer = ctx.formats as unknown as Writer
     let written = 0
     let problems = 0
     for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
       if (r.state !== 'approved') continue
-      const done = { ...((r.written as Record<string, string> | null) ?? {}) }
-      const changes = [r.newJob && !done.job, r.newBase && !done.base, r.newTargetBonus && !done.target, r.oneTime && !done.oneTime].some(Boolean)
-      if (!changes) continue
-      const from = r.effectiveDate ?? c.effectiveDate
-      const key = (part: string) => `cycle:${c.id}:${r.id}:${part}`
-      try {
-        if (!done.base && r.newBase && (await payMoved(ctx, r))) throw new Error('payChanged')
-        const call = async (format: string, action: string, part: string, body: Record<string, unknown>) => {
-          const res = await writer.call(format, action, { ...body, key: key(part) }, { idempotencyKey: key(part) })
-          if (res.status !== 'ok') throw new Error('noHrCore')
-          done[part] = res.result.id
-        }
-        if (r.newJob && !done.job) await call('org-assignment@1', 'changeJob', 'job', { employment: r.employment, validFrom: from, job: r.newJob })
-        if (r.newBase && !done.base) {
-          await call('compensation@1', 'adjust', 'base', {
-            employment: r.employment,
-            validFrom: from,
-            amount: r.newBase,
-            interval: r.interval,
-            ...(r.interval === 'month' && r.paymentsPerYear ? { paymentsPerYear: r.paymentsPerYear } : {}),
-            reason: r.newJob ? 'promotion' : 'raise',
-            note: c.name.slice(0, 1000),
-          })
-        }
-        if (r.newTargetBonus && !done.target) {
-          await call('pay-component@1', 'add', 'target', {
-            employment: r.employment,
-            kind: 'target-bonus',
-            amount: r.newTargetBonus,
-            recurrence: r.targetRecurrence && r.targetRecurrence !== 'once' ? r.targetRecurrence : 'yearly',
-            validFrom: from,
-            ...(r.targetBonusRef ? { replaces: r.targetBonusRef } : {}),
-          })
-        }
-        if (r.oneTime && !done.oneTime) await call('pay-component@1', 'add', 'oneTime', { employment: r.employment, kind: 'bonus', amount: r.oneTime, recurrence: 'once', validFrom: from, name: c.name.slice(0, 100) })
-        await ctx.db.collection('participants').update(r.id, { written: done, problem: null })
-        written++
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'failed'
-        await ctx.db.collection('participants').update(r.id, { written: done, problem: message === 'payChanged' || message === 'noHrCore' ? message : 'refused' })
-        problems++
+      const agreed: Agreed = {
+        employment: r.employment,
+        payFrom: r.payFrom ?? null,
+        interval: r.interval ?? null,
+        paymentsPerYear: r.paymentsPerYear ?? null,
+        newBase: money(r.newBase),
+        newJob: r.newJob ?? null,
+        newTargetBonus: money(r.newTargetBonus),
+        targetBonusRef: r.targetBonusRef ?? null,
+        targetRecurrence: r.targetRecurrence ?? null,
+        oneTime: money(r.oneTime),
+        effectiveDate: r.effectiveDate ?? c.effectiveDate ?? '',
       }
+      const before = (r.written as Written | null) ?? {}
+      if (!pending(agreed, before)) continue
+      const { done, problem } = await writeAgreed(ctx, agreed, `cycle:${c.id}:${r.id}`, c.name, before)
+      await ctx.db.collection('participants').update(r.id, { written: done, problem })
+      if (problem) problems++
+      else written++
     }
     if (!problems) await ctx.db.collection('cycles').update(c.id, { writtenAt: new Date().toISOString() })
     return { written, problems }

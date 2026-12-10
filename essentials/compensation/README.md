@@ -129,7 +129,13 @@ A review cycle collects proposals from the managers, up HR Core's reporting line
 
 Cycle **viewers** HR names (for example the management) read every row and the budget and change nothing, until HR takes them off. While a cycle is open HR pastes **performance ratings**, one line per person by personnel number or name; a guideline may name a rating. Everyone who reads a worksheet **exports** what they read as a CSV file in their language (`shared/table-csv.ts`, a copy kept identical across the HR apps by `scripts/essentials/shared-copies.mjs`).
 
-Reward letters and off-cycle changes through Approvals follow in the next step.
+## Pay changes outside a cycle
+
+Between reviews, HR or a manager above a person in HR Core's reporting line asks for one person's raise, promotion, target bonus or one-time payment, from a day (C8). A manager can do so only if they read the person's pay in HR Core: the legal entity decides that. Compensation keeps today's pay as the asker reads it, and asks the Approvals app as itself (`approval@1`, kind `compensation-change`, with the raise in percent, whether it is a promotion and whether the pay is outside the band as attributes). Without the Approvals app, the change waits for a second person in HR. That person checks it by writing it to HR Core.
+
+In both cases, whoever asked never writes their own change (four eyes). This holds even if they are HR themselves. HR writes the change into HR Core through the same keyed actions as a cycle, and never writes it twice. Whoever asked, or HR, can withdraw the change while it is open.
+
+Reward letters follow in the next step.
 
 ## Setup
 

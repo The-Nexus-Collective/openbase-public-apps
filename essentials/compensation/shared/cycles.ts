@@ -15,6 +15,11 @@ export type BudgetBasis = (typeof BUDGET_BASES)[number]
 export const ROW_STATES = ['proposing', 'submitted', 'approved', 'ineligible'] as const
 export type RowState = (typeof ROW_STATES)[number]
 
+/** A pay change outside a cycle (C8): waiting for the Approvals app, approved, rejected, withdrawn, written to HR Core. */
+// toCheck: no Approvals app signed it off; a second person in HR checks it by writing it (four eyes).
+export const CHANGE_STATES = ['inApproval', 'toCheck', 'approved', 'rejected', 'withdrawn', 'written'] as const
+export type ChangeState = (typeof CHANGE_STATES)[number]
+
 /** Why someone takes no part in a cycle. */
 export const INELIGIBLE = ['noManager', 'noPay', 'noHours'] as const
 export type Ineligible = (typeof INELIGIBLE)[number]

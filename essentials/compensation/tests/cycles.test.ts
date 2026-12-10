@@ -227,3 +227,88 @@ describe('review cycles', () => {
     expect(await status(as('manager').action('importRatings', { cycle, text: '1002;Meets' }))).toBe(403)
   })
 })
+
+type Change = { id: string; state: string; raisePercent: number | null; mayWrite: boolean; problem: string | null }
+const employmentOf = async (name: string) => (await hr.action<{ people: { employment: string; name: string; payVisible: boolean }[] }>('changeCandidates', {})).people.find((p) => p.name === name)!.employment
+
+describe('pay changes outside a cycle (C8)', () => {
+  it('[S18] a manager asks for a raise of a person below them; without the Approvals app it waits for a second person, HR writes it to HR Core once; others and lower pay are refused', async () => {
+    await company()
+    const erik = await employmentOf('Erik Example')
+    const mine = await as('manager').action<{ people: { name: string }[] }>('changeCandidates', {})
+    expect(mine.people.map((p) => p.name).sort()).toEqual(['Ada Analyst', 'Erik Example', 'Pia Polska', 'Tom Hourly'])
+    expect(await status(as('employee').action('requestChange', { employment: await employmentOf('Ada Analyst'), newBase: eur('4200'), effectiveDate: '2027-03-01' }))).toBe(403)
+    expect(await status(as('manager').action('requestChange', { employment: erik, newBase: eur('4000'), effectiveDate: '2027-03-01' }))).toBe(400)
+    expect(await status(as('manager').action('requestChange', { employment: erik, effectiveDate: '2027-03-01' }))).toBe(400)
+    const asked = await as('manager').action<Change>('requestChange', { employment: erik, newBase: eur('5200'), oneTime: eur('500'), effectiveDate: '2027-03-01', note: 'Took over the on-call rota' })
+    expect(asked).toMatchObject({ state: 'inApproval', raisePercent: 4 })
+    await hr.triggers.settle()
+    const listed = (await hr.action<{ changes: Change[] }>('changeList', {})).changes.find((c) => c.id === asked.id)!
+    expect(listed).toMatchObject({ state: 'toCheck', mayWrite: true })
+    expect(await status(as('manager').action('writeChange', { change: asked.id }))).toBe(403)
+    expect(await hr.action<Change>('writeChange', { change: asked.id })).toMatchObject({ state: 'written', problem: null })
+    expect(await status(hr.action('writeChange', { change: asked.id }))).toBe(409)
+    expect((await as('manager').action<{ changes: Change[] }>('changeList', {})).changes.map((c) => c.id)).toContain(asked.id)
+    expect((await as('colleague').action<{ changes: Change[] }>('changeList', {})).changes.map((c) => c.id)).not.toContain(asked.id)
+  })
+
+  it('[S19] with the Approvals app the change waits; approved it can be written, rejected not; whoever asked withdraws an open one', async () => {
+    await company()
+    const asked = { id: crypto.randomUUID(), subject: people.admin.id, kind: 'compensation-change', title: 'Change' }
+    const first = await fakeHolder('approval@1', { records: [asked] })
+    const ref = first.refs[0]!
+    const approvals = await fakeHolder('approval@1', { records: [asked], answers: { request: { result: { id: ref, state: 'pending' } }, withdraw: { result: { id: ref, state: 'withdrawn' } } } })
+    expect(approvals.refs[0]).toBe(ref)
+    const erik = await employmentOf('Erik Example')
+    const one = await as('manager').action<Change>('requestChange', { employment: erik, newBase: eur('5100'), effectiveDate: '2027-03-01' })
+    await hr.triggers.settle()
+    expect((await hr.action<{ changes: Change[] }>('changeList', {})).changes.find((c) => c.id === one.id)).toMatchObject({ state: 'inApproval', mayWrite: false })
+    expect(await status(hr.action('writeChange', { change: one.id }))).toBe(409)
+    await approvals.raise('rejected', ref)
+    await hr.triggers.settle()
+    expect((await hr.action<{ changes: Change[] }>('changeList', {})).changes.find((c) => c.id === one.id)?.state).toBe('rejected')
+    const two = await as('manager').action<Change>('requestChange', { employment: erik, newBase: eur('5150'), effectiveDate: '2027-04-01' })
+    await hr.triggers.settle()
+    expect(await as('manager').action<Change>('withdrawChange', { change: two.id })).toMatchObject({ state: 'withdrawn' })
+    await approvals.remove()
+  })
+
+  it('[S30] without the Approvals app HR’s own change waits for a second person in HR: whoever asked cannot write it, another HR person can', async () => {
+    await company()
+    const erik = await employmentOf('Erik Example')
+    const asked = await hr.action<Change>('requestChange', { employment: erik, newBase: eur('5300'), effectiveDate: '2027-05-01' })
+    await hr.triggers.settle()
+    expect((await hr.action<{ changes: Change[] }>('changeList', {})).changes.find((c) => c.id === asked.id)).toMatchObject({ state: 'toCheck', mayWrite: false })
+    expect(await status(hr.action('writeChange', { change: asked.id }))).toBe(403)
+    await hr.assignRole('hr', people.member.id)
+    try {
+      expect((await as('member').action<{ changes: Change[] }>('changeList', {})).changes.find((c) => c.id === asked.id)).toMatchObject({ mayWrite: true })
+      expect(await as('member').action<Change>('writeChange', { change: asked.id })).toMatchObject({ state: 'written', problem: null })
+    } finally {
+      await hr.revokeRole('hr', people.member.id)
+    }
+  })
+
+  it('[S31] with the Approvals app an approved change of HR’s own is still written by a second person in HR, never by whoever asked', async () => {
+    await company()
+    const asked0 = { id: crypto.randomUUID(), subject: people.admin.id, kind: 'compensation-change', title: 'Change' }
+    const first = await fakeHolder('approval@1', { records: [asked0] })
+    const ref = first.refs[0]!
+    const approvals = await fakeHolder('approval@1', { records: [asked0], answers: { request: { result: { id: ref, state: 'pending' } } } })
+    const erik = await employmentOf('Erik Example')
+    const asked = await hr.action<Change>('requestChange', { employment: erik, newBase: eur('5400'), effectiveDate: '2027-06-01' })
+    await hr.triggers.settle()
+    await approvals.raise('approved', ref)
+    await hr.triggers.settle()
+    expect((await hr.action<{ changes: Change[] }>('changeList', {})).changes.find((c) => c.id === asked.id)).toMatchObject({ state: 'approved', mayWrite: false })
+    expect(await status(hr.action('writeChange', { change: asked.id }))).toBe(403)
+    await hr.assignRole('hr', people.member.id)
+    try {
+      expect(await as('member').action<Change>('writeChange', { change: asked.id })).toMatchObject({ state: 'written' })
+    } finally {
+      await hr.revokeRole('hr', people.member.id)
+      await approvals.remove()
+    }
+  })
+})
+

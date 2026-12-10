@@ -727,6 +727,185 @@
       "guarantees": {
         "revision": true
       }
+    },
+    "changes": {
+      "label": "Pay changes",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:readers"
+        ]
+      },
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "employee": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Person",
+          "description": "The employee@1 ref."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300,
+          "search": true,
+          "label": "Name"
+        },
+        "subject": {
+          "type": "person",
+          "label": "Account of the person",
+          "description": "Never approves the change."
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Job title"
+        },
+        "job": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Job",
+          "description": "The job@1 ref when asked."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Legal entity"
+        },
+        "requestedBy": {
+          "type": "person",
+          "label": "Asked by"
+        },
+        "readers": {
+          "type": "people",
+          "label": "Readers",
+          "description": "Whoever asked; HR reads every change."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "inApproval",
+            "toCheck",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "written"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "base": {
+          "type": "money",
+          "label": "Base pay",
+          "description": "Per interval, as HR Core showed it to whoever asked."
+        },
+        "interval": {
+          "type": "enum",
+          "values": [
+            "month",
+            "year",
+            "hour"
+          ],
+          "label": "Per"
+        },
+        "paymentsPerYear": {
+          "type": "number",
+          "label": "Salaries a year"
+        },
+        "fullTime": {
+          "type": "money",
+          "label": "A year at full time"
+        },
+        "payFrom": {
+          "type": "date",
+          "label": "Base pay from"
+        },
+        "position": {
+          "type": "number",
+          "label": "Position in band"
+        },
+        "outsideBand": {
+          "type": "boolean",
+          "label": "Outside the band"
+        },
+        "targetBonus": {
+          "type": "money",
+          "label": "Target bonus"
+        },
+        "targetBonusRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Target bonus record"
+        },
+        "targetRecurrence": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Target bonus paid"
+        },
+        "newBase": {
+          "type": "money",
+          "label": "New base pay"
+        },
+        "newJob": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "New job"
+        },
+        "newJobName": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "New job (name)"
+        },
+        "newTargetBonus": {
+          "type": "money",
+          "label": "New target bonus"
+        },
+        "oneTime": {
+          "type": "money",
+          "label": "One-time payment"
+        },
+        "effectiveDate": {
+          "type": "date",
+          "required": true,
+          "label": "Effective from"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Why"
+        },
+        "approval": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Approval",
+          "description": "The approval@1 ref."
+        },
+        "written": {
+          "type": "json",
+          "label": "Written to HR Core"
+        },
+        "problem": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Not written because"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
     }
   },
   "roles": {
@@ -844,6 +1023,26 @@
     "importRatings": {
       "effect": "write",
       "description": "Performance ratings for the people of an open cycle from a pasted list, by personnel number or name; guidelines naming a rating use them; lines matching nobody come back. HR (compensation)."
+    },
+    "changeList": {
+      "effect": "read",
+      "description": "Pay changes outside a cycle: all for HR, their own for whoever asked."
+    },
+    "changeCandidates": {
+      "effect": "read",
+      "description": "Whom the caller may ask a change for (HR: everyone running; a manager: the people below them) and whether they read their pay; the job catalog."
+    },
+    "requestChange": {
+      "effect": "write",
+      "description": "Asks for one person's raise, promotion, target bonus or one-time payment between cycles, keeping today's pay as the caller reads it; HR or a manager above who reads the pay."
+    },
+    "withdrawChange": {
+      "effect": "write",
+      "description": "Takes back a change waiting for approval or approved, with its request in the Approvals app; whoever asked or HR."
+    },
+    "writeChange": {
+      "effect": "write",
+      "description": "Writes an approved change into HR Core through its keyed actions, never twice; a base pay changed since stops it. HR with the pay right."
     }
   },
   "contracts": {
@@ -882,7 +1081,7 @@
         "for": "changeJob writes a promotion of a cycle back (C5, C18)"
       },
       "approval@1": {
-        "for": "the sign-off of a cycle where it needs one (C6); approved completes it, rejected closes it again"
+        "for": "the sign-off of a cycle where it needs one (C6) and every pay change outside a cycle (C8); approved completes or approves, rejected closes again or rejects"
       }
     }
   },
@@ -1029,6 +1228,19 @@
         "saveGuideline",
         "participants.rating",
         "guidelines.rating"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "A pay change of one person outside a cycle (C8) is asked by HR or by a manager above the person in HR Core's reporting line who reads their pay there: a new base pay never lower than today's, a promotion to another job of the catalog, a target bonus or a one-time payment, from a day, in the person's pay currency. Compensation keeps the pay as it was when asked and asks the Approvals app as itself (kind compensation-change, with the raise in percent, promotion and outside the band as attributes); without it the change waits for a second person in HR. HR writes it to HR Core through its keyed actions, as a cycle is written, once, never whoever asked for it (four eyes); rejected or withdrawn by whoever asked or HR, it is not. Whoever asked and HR read it.",
+      "enforcedBy": [
+        "requestChange",
+        "withdrawChange",
+        "writeChange",
+        "changeList",
+        "changeCandidates",
+        "changes.state",
+        "changes.access"
       ]
     }
   ],
@@ -1241,6 +1453,58 @@
       "given": "a launched cycle with a guideline of 1 % for exceeds",
       "when": "HR pastes a header, Erik as 1002 Exceeds, Ada by name Meets and 9999; Mara imports too",
       "then": "two people rated, the header and 9999 come back; Erik is suggested 4 %, Ada 3 %; Mara is refused"
+    },
+    {
+      "id": "S18",
+      "rule": "R16",
+      "covers": [
+        "changeCandidates",
+        "requestChange",
+        "changeList",
+        "writeChange"
+      ],
+      "expect": "allowed",
+      "given": "Mara leads Erik, Ada, Pia and Tom; no Approvals app",
+      "when": "Erik asks for Ada; Mara asks for less pay and for nothing; Mara asks Erik 5,200 EUR and 500 EUR once; Mara writes it; HR writes it twice",
+      "then": "Mara may ask for her four people; Erik, the lower pay and the empty change are refused; the change is a 4 % raise, approved at once, and only HR writes it, once; Mara reads it, Cora does not"
+    },
+    {
+      "id": "S19",
+      "rule": "R16",
+      "covers": [
+        "requestChange",
+        "withdrawChange",
+        "writeChange"
+      ],
+      "expect": "refused",
+      "given": "the Approvals app is installed",
+      "when": "Mara asks a raise for Erik, HR tries to write it, Approvals rejects it, Mara asks again and withdraws",
+      "then": "the change waits, cannot be written, is rejected; the second one is withdrawn"
+    },
+    {
+      "id": "S30",
+      "rule": "R16",
+      "covers": [
+        "requestChange",
+        "writeChange",
+        "changeList"
+      ],
+      "expect": "refused",
+      "given": "no Approvals app; HR asks for a raise of Erik",
+      "when": "the same HR person writes it, then a second HR person does",
+      "then": "it waits for a second person; the asker is refused; the second person writes it"
+    },
+    {
+      "id": "S31",
+      "rule": "R16",
+      "covers": [
+        "requestChange",
+        "writeChange"
+      ],
+      "expect": "allowed",
+      "given": "the Approvals app; HR asks for a raise of Erik and Approvals approves it",
+      "when": "the same HR person writes it, then a second HR person does",
+      "then": "the asker is refused; the second person writes it"
     },
     {
       "id": "S32",

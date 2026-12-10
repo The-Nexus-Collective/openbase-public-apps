@@ -1,7 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { strings } from './shared/strings'
 import { CATEGORY_BASES } from './shared/categories'
-import { BUDGET_BASES, CYCLE_STATES, INELIGIBLE, ROW_STATES } from './shared/cycles'
+import { BUDGET_BASES, CHANGE_STATES, CYCLE_STATES, INELIGIBLE, ROW_STATES } from './shared/cycles'
 
 /** Compensation admins: HR with the pay right in HR Core sees pay through it (C7); workspace admins by default. */
 const HR = ['role:hr', 'app'] as const
@@ -209,6 +209,50 @@ const participants = defineCollection({
   guarantees: { revision: true },
 })
 
+/**
+ * A pay change of one person outside a review cycle (C8): the pay as it was when asked (read as whoever asked), the
+ * change, and its way through the Approvals app until HR writes it to HR Core. Read by HR and whoever asked.
+ */
+const changes = defineCollection({
+  label: 'Pay changes',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:readers'], write: [...HR, 'field:readers'] },
+  fields: {
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref.' }),
+    employee: f.string({ maxLength: 300, label: 'Person', description: 'The employee@1 ref.' }),
+    name: f.string({ maxLength: 300, search: true, label: 'Name' }),
+    subject: f.person({ label: 'Account of the person', description: 'Never approves the change.' }),
+    jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
+    job: f.string({ maxLength: 300, label: 'Job', description: 'The job@1 ref when asked.' }),
+    legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }),
+    requestedBy: f.person({ label: 'Asked by' }),
+    readers: f.people({ label: 'Readers', description: 'Whoever asked; HR reads every change.' }),
+    state: f.enum(CHANGE_STATES, { required: true, label: 'State' }),
+    base: f.money({ label: 'Base pay', description: 'Per interval, as HR Core showed it to whoever asked.' }),
+    interval: f.enum(['month', 'year', 'hour'] as const, { label: 'Per' }),
+    paymentsPerYear: f.number({ label: 'Salaries a year' }),
+    fullTime: f.money({ label: 'A year at full time' }),
+    payFrom: f.date({ label: 'Base pay from' }),
+    position: f.number({ label: 'Position in band' }),
+    outsideBand: f.boolean({ label: 'Outside the band' }),
+    targetBonus: f.money({ label: 'Target bonus' }),
+    targetBonusRef: f.string({ maxLength: 300, label: 'Target bonus record' }),
+    targetRecurrence: f.string({ maxLength: 20, label: 'Target bonus paid' }),
+    newBase: f.money({ label: 'New base pay' }),
+    newJob: f.string({ maxLength: 300, label: 'New job' }),
+    newJobName: f.string({ maxLength: 200, label: 'New job (name)' }),
+    newTargetBonus: f.money({ label: 'New target bonus' }),
+    oneTime: f.money({ label: 'One-time payment' }),
+    effectiveDate: f.date({ required: true, label: 'Effective from' }),
+    note: f.text({ maxLength: 2000, label: 'Why' }),
+    approval: f.string({ maxLength: 300, label: 'Approval', description: 'The approval@1 ref.' }),
+    written: f.json<Record<string, string>>({ label: 'Written to HR Core' }),
+    problem: f.string({ maxLength: 40, label: 'Not written because' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'HR Compensation',
   description:
@@ -224,7 +268,7 @@ export default defineApp({
       default: 'admin',
     },
   },
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes },
   contracts: {
     asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'approval@1'],
   },
