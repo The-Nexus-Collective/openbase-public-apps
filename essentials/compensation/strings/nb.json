@@ -339,5 +339,19 @@
   "term_change": "Lønnsendring utenfor oppgjør",
   "help_change": "Én persons lønnsøkning, opprykk, målbonus eller engangsutbetaling mellom oppgjørene. Du trenger den når lønnen endres av en grunn som ikke kan vente til neste oppgjør; HR kan fortsatt endre lønn direkte i HR Core.",
   "help_change_example": "En teamleder ber om opprykk til Senior med 4 % mer fra 1. mars.",
-  "changeState_toCheck": "Venter på en annen person i HR"
+  "changeState_toCheck": "Venter på en annen person i HR",
+  "makeLetters": "Lag brev",
+  "fileLetters": "Arkiver brevene i personalmappene",
+  "letter": "Brev",
+  "letterReady": "Klart",
+  "letterFiledState": "I personalmappen",
+  "letterHeading": "Lønnen din fra {date}",
+  "letterHello": "Hei {name},",
+  "letterIntro": "etter {cycle} endres lønnen din fra {date}:",
+  "letterBase": "Grunnlønn: {from} blir {to} ({percent} mer)",
+  "letterJob": "Ny stilling: {job}",
+  "letterTarget": "Målbonus: {amount} i året",
+  "letterOneTime": "Engangsutbetaling: {amount}",
+  "letterRest": "Alle andre vilkår i arbeidsforholdet ditt forblir som de er.",
+  "letterBye": "Vennlig hilsen"
 }

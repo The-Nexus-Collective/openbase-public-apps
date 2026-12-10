@@ -339,5 +339,19 @@
   "term_change": "Gehaltsänderung außerhalb einer Runde",
   "help_change": "Erhöhung, Beförderung, Zielbonus oder Einmalzahlung einer Person zwischen den Runden. Du brauchst sie, wenn sich ein Gehalt aus einem Grund ändert, der nicht bis zur nächsten Runde warten kann; HR kann Gehälter weiter direkt in HR Core ändern.",
   "help_change_example": "Eine Teamleitung beantragt eine Beförderung zu Senior mit 4 % mehr ab 1. März.",
-  "changeState_toCheck": "Wartet auf eine zweite Person in HR"
+  "changeState_toCheck": "Wartet auf eine zweite Person in HR",
+  "makeLetters": "Mitteilungen erstellen",
+  "fileLetters": "Mitteilungen in die Personalakten legen",
+  "letter": "Mitteilung",
+  "letterReady": "Erstellt",
+  "letterFiledState": "In der Personalakte",
+  "letterHeading": "Ihre Vergütung ab {date}",
+  "letterHello": "Guten Tag {name},",
+  "letterIntro": "nach der {cycle} ändert sich Ihre Vergütung ab {date}:",
+  "letterBase": "Grundvergütung: aus {from} werden {to} ({percent} mehr)",
+  "letterJob": "Neue Stelle: {job}",
+  "letterTarget": "Zielbonus: {amount} im Jahr",
+  "letterOneTime": "Einmalzahlung: {amount}",
+  "letterRest": "Alle anderen Bedingungen Ihrer Beschäftigung bleiben, wie sie sind.",
+  "letterBye": "Mit freundlichen Grüßen"
 }

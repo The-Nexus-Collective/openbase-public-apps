@@ -722,6 +722,21 @@
           "maxLength": 40,
           "label": "Not written because",
           "description": "payChanged, noHrCore or refused."
+        },
+        "letter": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 10,
+          "label": "Reward letter",
+          "description": "The letter of the person’s change, in their language, made once the cycle is completed."
+        },
+        "letterFiled": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Letter filed as",
+          "description": "The document in HR Core’s personnel file."
         }
       },
       "guarantees": {
@@ -1043,6 +1058,14 @@
     "writeChange": {
       "effect": "write",
       "description": "Writes an approved change into HR Core through its keyed actions, never twice; a base pay changed since stops it. HR with the pay right."
+    },
+    "makeLetters": {
+      "effect": "write",
+      "description": "A reward letter for each approved change of a completed cycle, in the person's language, as a PDF on the row. HR (compensation)."
+    },
+    "fileLetters": {
+      "effect": "write",
+      "description": "Files the letters not filed yet into HR Core's personnel files (employee@1 file, correspondence), telling the person. HR (compensation)."
     }
   },
   "contracts": {
@@ -1057,7 +1080,7 @@
         "for": "each job's career track, level, order and grade: grades group jobs not evaluated yet"
       },
       "employee@1": {
-        "for": "the person's name next to their position"
+        "for": "the person's name, account and language next to their position, and filing reward letters into the personnel file (file)"
       },
       "employment@1": {
         "for": "who works on a day, in which job, legal entity and location"
@@ -1241,6 +1264,16 @@
         "changeCandidates",
         "changes.state",
         "changes.access"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "Once a cycle is completed HR makes a reward letter for everyone whose change it approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment) and that all else stays, in the person's own language, else their legal entity's, else English, with amounts and days in it; nothing else about them. HR files the letters into HR Core's personnel file as correspondence, telling the person; a letter made again is filed again.",
+      "enforcedBy": [
+        "makeLetters",
+        "fileLetters",
+        "participants.letter",
+        "participants.letterFiled"
       ]
     }
   ],
@@ -1480,6 +1513,18 @@
       "given": "the Approvals app is installed",
       "when": "Mara asks a raise for Erik, HR tries to write it, Approvals rejects it, Mara asks again and withdraws",
       "then": "the change waits, cannot be written, is rejected; the second one is withdrawn"
+    },
+    {
+      "id": "S20",
+      "rule": "R17",
+      "covers": [
+        "makeLetters",
+        "fileLetters"
+      ],
+      "expect": "refused",
+      "given": "Erik's raise to 5,300 EUR and 1,000 EUR once in a cycle",
+      "when": "HR makes letters before completion, Mara makes them, HR makes them after completion and files them",
+      "then": "too early and Mara are refused; one letter for Erik, none for Ada; it is filed as correspondence; in German it says 'Ihre Vergütung ab 1. April 2027' with 5.300,00 € and 6 %"
     },
     {
       "id": "S30",

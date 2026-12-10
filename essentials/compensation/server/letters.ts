@@ -1,0 +1,141 @@
+import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { f, type Money } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { percentOf } from '../shared/cycles'
+import { strings } from '../shared/strings'
+import { formats, quietly, text } from './hr'
+import { conflict, listAll, notFound, requireHr, type Ctx, type Rec } from './model'
+
+const money = (v: unknown): Money | null => {
+  const m = v as Money | null | undefined
+  return m && typeof m.amount === 'string' && typeof m.currency === 'string' ? { amount: m.amount, currency: m.currency } : null
+}
+
+const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+
+/** The language a letter is written in: the person's own, else the one of their legal entity's country, else English. */
+async function languageOf(ctx: Ctx, r: Rec<'participants'>): Promise<string> {
+  const person = r.employee ? await quietly(() => formats(ctx).get(r.employee!), null) : null
+  const account = text(person?.account)
+  const own = account ? await quietly(() => ctx.people.get(account), null) : null
+  const chosen = own?.language ?? own?.locale
+  if (chosen && strings.languages.includes(chosen)) return chosen
+  const entity = r.legalEntity ? await quietly(() => formats(ctx).get(r.legalEntity!), null) : null
+  const byCountry: Record<string, string> = { DE: 'de', AT: 'de', PL: 'pl', NO: 'nb' }
+  return byCountry[text(entity?.country) ?? ''] ?? strings.source
+}
+
+/** A reward letter as a page: what changes from which day, in the reader's language and number format; nothing else about the person. */
+export type LetterRow = { name?: string | null; base?: Money | null; interval?: string | null; newBase?: Money | null; newJobName?: string | null; newTargetBonus?: Money | null; oneTime?: Money | null; effectiveDate?: string | null }
+
+export function letterHtml(r: LetterRow, cycle: string, employer: string, language: string): string {
+  const t = strings.for(language)
+  const amount = (m: Money) => new Intl.NumberFormat(language, { style: 'currency', currency: m.currency }).format(Number(m.amount))
+  const day = (d: string) => new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
+  const per = (i: string | null | undefined) => t(`per_${i ?? 'month'}` as 'per_month')
+  const base = money(r.base)
+  const newBase = money(r.newBase)
+  const from = r.effectiveDate ? day(r.effectiveDate) : ''
+  const lines = [
+    newBase && base ? t('letterBase', { from: `${amount(base)} ${per(r.interval)}`, to: `${amount(newBase)} ${per(r.interval)}`, percent: new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(percentOf(base, newBase)) + ' %' }) : null,
+    r.newJobName ? t('letterJob', { job: r.newJobName }) : null,
+    money(r.newTargetBonus) ? t('letterTarget', { amount: amount(money(r.newTargetBonus)!) }) : null,
+    money(r.oneTime) ? t('letterOneTime', { amount: amount(money(r.oneTime)!) }) : null,
+  ].filter((x): x is string => Boolean(x))
+  return `<!doctype html><html lang="${escape(language)}"><head><meta charset="utf-8"><style>
+body{font-family:Helvetica,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111}h1{font-size:15pt;margin:0 0 18pt}ul{padding-left:16pt}p{margin:0 0 10pt}.from{color:#555;margin-bottom:28pt}
+</style></head><body>
+<p class="from">${escape(employer)}</p>
+<h1>${escape(t('letterHeading', { date: from }))}</h1>
+<p>${escape(t('letterHello', { name: r.name ?? '' }))}</p>
+<p>${escape(t('letterIntro', { cycle, date: from }))}</p>
+<ul>${lines.map((l) => `<li>${escape(l)}</li>`).join('')}</ul>
+<p>${escape(t('letterRest'))}</p>
+<p>${escape(t('letterBye'))}<br>${escape(employer)}</p>
+</body></html>`
+}
+
+const changed = (r: Rec<'participants'>) => r.state === 'approved' && Boolean(r.newBase || r.newJob || r.newTargetBonus || r.oneTime)
+
+export const makeLetters = defineAction(
+  app,
+  {
+    title: 'Make reward letters',
+    description:
+      'Makes a reward letter for everyone whose change a completed cycle approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment), in the person’s language, as a PDF on their row. HR (compensation). Letters already made are made again with the current values.',
+    effect: 'write',
+    api: true,
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await ctx.db.collection('cycles').get(input.cycle)
+    if (!c) throw notFound('Cycle')
+    if (c.state !== 'completed') throw conflict('Reward letters are made once the cycle is completed')
+    let made = 0
+    for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
+      if (!changed(r)) continue
+      const entity = r.legalEntity ? await quietly(() => formats(ctx).get(r.legalEntity!), null) : null
+      const language = await languageOf(ctx, r)
+      await ctx.files.renderPdf({
+        html: letterHtml(r, c.name, text(entity?.name) ?? '', language),
+        page: { size: 'A4', margin: '25mm' },
+        name: `${c.name} – ${r.name ?? ''}`.slice(0, 150),
+        into: { collection: 'participants', field: 'letter' },
+        trigger: 'letterMade',
+        data: { row: r.id },
+      })
+      made++
+    }
+    return { made }
+  },
+)
+
+export const letterMade = defineTrigger(app, { on: { files: true }, as: 'actor', description: 'Keeps a reward letter on its row' }, async (event, ctx) => {
+  if (event.kind !== 'files' || event.status !== 'done' || !event.file) return
+  const { row } = (event.data ?? {}) as { row?: string }
+  const r = row ? await ctx.db.collection('participants').get(row) : null
+  if (!r) return
+  await ctx.db.collection('participants').update(r.id, { letter: event.file as never, letterFiled: null })
+})
+
+export const fileLetters = defineAction(
+  app,
+  {
+    title: 'File reward letters',
+    description:
+      'Files every reward letter of a cycle not filed yet into the person’s personnel file in HR Core (employee@1 file, category correspondence), as the caller, and tells the person. HR (compensation) who may file documents for these people in HR Core.',
+    effect: 'write',
+    api: true,
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await ctx.db.collection('cycles').get(input.cycle)
+    if (!c) throw notFound('Cycle')
+    let filed = 0
+    let refused = 0
+    for (const r of await listAll(ctx, 'participants', { cycle: c.id })) {
+      if (!r.letter || r.letterFiled || !r.employee) continue
+      const document = await quietly(() => ctx.files.grant({ collection: 'participants', id: r.id, field: 'letter' }), null)
+      const res = document
+        ? await quietly(
+            () =>
+              (formats(ctx) as unknown as { call(format: string, action: string, input: Record<string, unknown>, options: { idempotencyKey: string }): Promise<{ status: string; result?: { id?: string } }> }).call(
+                'employee@1',
+                'file',
+                { employee: r.employee, document, category: 'correspondence', title: `${c.name} – ${r.name ?? ''}`.slice(0, 200), ...(r.effectiveDate ? { date: r.effectiveDate } : {}), notify: true },
+                { idempotencyKey: `letter:${r.id}:${r.version}` },
+              ),
+            null,
+          )
+        : null
+      const id = res?.status === 'ok' ? res.result?.id : null
+      if (id) {
+        await ctx.db.collection('participants').update(r.id, { letterFiled: String(id).slice(0, 100) })
+        filed++
+      } else refused++
+    }
+    return { filed, refused }
+  },
+)

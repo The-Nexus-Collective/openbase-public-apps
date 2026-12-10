@@ -339,5 +339,19 @@
   "term_change": "Pay change outside a cycle",
   "help_change": "One person's raise, promotion, target bonus or one-time payment between reviews. You need it when pay changes for a reason that cannot wait for the next cycle; HR can still change pay directly in HR Core.",
   "help_change_example": "A team lead asks for a promotion to Senior with 4 % more from 1 March.",
-  "changeState_toCheck": "Waits for a second person in HR"
+  "changeState_toCheck": "Waits for a second person in HR",
+  "makeLetters": "Make reward letters",
+  "fileLetters": "File letters in the personnel files",
+  "letter": "Letter",
+  "letterReady": "Ready",
+  "letterFiledState": "In the personnel file",
+  "letterHeading": "Your pay from {date}",
+  "letterHello": "Dear {name},",
+  "letterIntro": "following the {cycle}, your pay changes from {date}:",
+  "letterBase": "Base pay: {from} becomes {to} ({percent} more)",
+  "letterJob": "New job: {job}",
+  "letterTarget": "Target bonus: {amount} a year",
+  "letterOneTime": "One-time payment: {amount}",
+  "letterRest": "All other terms of your employment stay as they are.",
+  "letterBye": "Kind regards"
 }

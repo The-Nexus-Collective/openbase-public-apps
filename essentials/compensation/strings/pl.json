@@ -339,5 +339,19 @@
   "term_change": "Zmiana poza przeglądem",
   "help_change": "Podwyżka, awans, premia docelowa lub wypłata jednorazowa jednej osoby między przeglądami. Potrzebujesz jej, gdy wynagrodzenie zmienia się z powodu, który nie może czekać do następnego przeglądu; HR nadal może zmieniać wynagrodzenia bezpośrednio w HR Core.",
   "help_change_example": "Kierownik zespołu wnioskuje o awans na Seniora z podwyżką 4 % od 1 marca.",
-  "changeState_toCheck": "Czeka na drugą osobę w HR"
+  "changeState_toCheck": "Czeka na drugą osobę w HR",
+  "makeLetters": "Utwórz pisma",
+  "fileLetters": "Złóż pisma do akt osobowych",
+  "letter": "Pismo",
+  "letterReady": "Gotowe",
+  "letterFiledState": "W aktach osobowych",
+  "letterHeading": "Twoje wynagrodzenie od {date}",
+  "letterHello": "Dzień dobry {name},",
+  "letterIntro": "w wyniku przeglądu „{cycle}” Twoje wynagrodzenie zmienia się od {date}:",
+  "letterBase": "Wynagrodzenie zasadnicze: z {from} na {to} (o {percent} więcej)",
+  "letterJob": "Nowe stanowisko: {job}",
+  "letterTarget": "Premia docelowa: {amount} rocznie",
+  "letterOneTime": "Wypłata jednorazowa: {amount}",
+  "letterRest": "Pozostałe warunki zatrudnienia pozostają bez zmian.",
+  "letterBye": "Z wyrazami szacunku"
 }

@@ -135,7 +135,15 @@ Between reviews, HR or a manager above a person in HR Core's reporting line asks
 
 In both cases, whoever asked never writes their own change (four eyes). This holds even if they are HR themselves. HR writes the change into HR Core through the same keyed actions as a cycle, and never writes it twice. Whoever asked, or HR, can withdraw the change while it is open.
 
-Reward letters follow in the next step.
+## Reward letters
+
+Once a cycle is completed, HR makes a reward letter for everyone whose change it approved. The letter says what changes from which day:
+- base pay, with the raise in percent;
+- a new job;
+- a target bonus;
+- a one-time payment.
+
+It also says that everything else stays as it is. The letter is written in the person's own language; failing that, in their legal entity's language; failing that, in English. It is a PDF on the person's row. HR then files the letters into HR Core's personnel files (`employee@1 file`, category correspondence), and each person is told. A letter made again replaces the one on the row and is filed again.
 
 ## Setup
 

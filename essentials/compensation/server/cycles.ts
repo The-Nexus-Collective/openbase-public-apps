@@ -373,6 +373,7 @@ function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: 
     note: r.note ?? null,
     written: (r.written as Record<string, string> | null) ?? null,
     problem: r.problem ?? null,
+    letter: r.letterFiled ? 'filed' : r.letter ? 'ready' : null,
     editable,
   }
 }

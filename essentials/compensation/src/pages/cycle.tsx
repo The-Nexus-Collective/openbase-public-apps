@@ -37,6 +37,7 @@ type Row = {
   note: string | null
   written: Record<string, string> | null
   problem: string | null
+  letter: 'ready' | 'filed' | null
   editable: boolean
 }
 type Budget = { currency: string; budget: string; spent: string; left: string; unconverted: number; people: number }
@@ -59,6 +60,8 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
     close: useAction(app, 'closeCycle'),
     complete: useAction(app, 'completeCycle'),
     write: useAction<{ written: number; problems: number }>(app, 'writeBack'),
+    letters: useAction(app, 'makeLetters'),
+    file: useAction(app, 'fileLetters'),
     submit: useAction(app, 'submitWorksheet'),
     removeGuide: useAction(app, 'deleteGuideline'),
   }
@@ -87,6 +90,8 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
       {c.state === 'draft' ? <Button variant="primary" icon="play" loading={run.launch.loading} onPress={() => go('launch')}>{t('launch')}</Button> : null}
       {c.state === 'open' ? <Button variant="primary" icon="lock" loading={run.close.loading} onPress={() => go('close')}>{t('closeCycle')}</Button> : null}
       {c.state === 'closed' ? <Button variant="primary" icon="check" loading={run.complete.loading} onPress={() => go('complete')}>{t('completeCycle')}</Button> : null}
+      {c.state === 'completed' ? <Button variant="secondary" icon="file-text" loading={run.letters.loading} onPress={() => go('letters')}>{t('makeLetters')}</Button> : null}
+      {c.state === 'completed' && s.rows.some((r) => r.letter === 'ready') ? <Button variant="secondary" icon="folder" loading={run.file.loading} onPress={() => go('file')}>{t('fileLetters')}</Button> : null}
       {c.state === 'completed' && !c.writtenAt ? <Button variant="primary" icon="upload" loading={run.write.loading} onPress={() => go('write')}>{t('writeBack')}</Button> : null}
     </Stack>
   ) : (
@@ -146,6 +151,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
                 { key: 'extra', label: t('alsoProposed'), type: 'subtitle' },
                 { key: 'holder', label: t('heldBy'), type: 'person' },
                 { key: 'state', label: t('state'), type: 'subtitle', wrap: true },
+                ...(s.rows.some((r) => r.letter) ? [{ key: 'letter', label: t('letter'), width: 'sm' as const }] : []),
               ]}
               rows={s.rows.map((r) => ({
                 id: r.id,
@@ -160,6 +166,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
                 newBase: r.newBase && r.base && r.fullTime && cents(r.base.amount) > 0 ? amount({ amount: fromCents(Math.round((cents(r.fullTime.amount) * cents(r.newBase.amount)) / cents(r.base.amount))), currency: r.fullTime.currency }) : '',
                 extra: [r.newJob ? t('promotion') : null, r.newTargetBonus ? t('targetBonusShort', { amount: amount(r.newTargetBonus) }) : null, r.oneTime ? t('oneTimeShort', { amount: amount(r.oneTime) }) : null].filter(Boolean).join(' · '),
                 holder: r.holder ?? '',
+                letter: r.letter ? t(r.letter === 'filed' ? 'letterFiledState' : 'letterReady') : '',
                 state: r.state === 'ineligible' ? t(`reason_${r.reason ?? 'noPay'}` as Key) : r.problem ? t(`problem_${r.problem}` as Key) : t(`rowState_${r.state}` as Key),
               }))}
               onRowPress={(id) => setRow(s.rows.find((r) => r.id === id) ?? null)}

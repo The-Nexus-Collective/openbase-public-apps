@@ -205,6 +205,8 @@ const participants = defineCollection({
     note: f.text({ maxLength: 2000, label: 'Note' }),
     written: f.json<Record<string, string>>({ label: 'Written to HR Core', description: '{ job, base, target, oneTime }: the HR Core records written back.' }),
     problem: f.string({ maxLength: 40, label: 'Not written because', description: 'payChanged, noHrCore or refused.' }),
+    letter: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Reward letter', description: 'The letter of the person’s change, in their language, made once the cycle is completed.' }),
+    letterFiled: f.string({ maxLength: 100, label: 'Letter filed as', description: 'The document in HR Core’s personnel file.' }),
   },
   guarantees: { revision: true },
 })

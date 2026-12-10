@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { budgetOf, mayEdit, nextHolder, percentOf, rateIssues, suggestionOf, toMain } from '../shared/cycles'
 import { effectiveYearly } from '../shared/pay'
+import { letterHtml } from '../server/letters'
 import { as, clean, eur, hr, people } from './helpers'
 
-type Row = { id: string; name: string; rating: string | null; state: string; reason: string | null; holder: string | null; editable: boolean; suggestion: number; fullTime: { amount: string } | null; raisePercent: number | null; written: Record<string, string> | null; problem: string | null; newBase: { amount: string } | null }
+type Row = { id: string; name: string; rating: string | null; letter: string | null; state: string; reason: string | null; holder: string | null; editable: boolean; suggestion: number; fullTime: { amount: string } | null; raisePercent: number | null; written: Record<string, string> | null; problem: string | null; newBase: { amount: string } | null }
 type Sheet = { cycle: { id: string; state: string; writtenAt: string | null }; manages: boolean; views: boolean; rows: Row[]; budget: { budget: string; spent: string; left: string; people: number; unconverted: number }; mine: { count: number } }
 
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
@@ -309,6 +310,37 @@ describe('pay changes outside a cycle (C8)', () => {
       await hr.revokeRole('hr', people.member.id)
       await approvals.remove()
     }
+  })
+})
+
+describe('reward letters', () => {
+  it('[S20] once a cycle is completed HR makes a letter for each approved change in the person’s language and files it into HR Core’s personnel file; before, and for others, nothing', async () => {
+    const { cycle } = await launched()
+    const erik = rowOf(await sheet(cycle), 'Erik Example')
+    // Erik's manager proposes and HR completes: four eyes.
+    await as('manager').action('propose', { participant: erik.id, newBase: eur('5300'), oneTime: eur('1000') })
+    expect(await status(hr.action('makeLetters', { cycle }))).toBe(409)
+    await hr.action('closeCycle', { cycle })
+    await hr.action('completeCycle', { cycle })
+    expect(await status(as('manager').action('makeLetters', { cycle }))).toBe(403)
+    expect(await hr.action('makeLetters', { cycle })).toEqual({ made: 1 })
+    await hr.triggers.settle()
+    expect(rowOf(await sheet(cycle), 'Erik Example').letter).toBe('ready')
+    expect(rowOf(await sheet(cycle), 'Ada Analyst').letter).toBeNull()
+    const filed = await fakeHolder('employee@1', { records: [], answers: { file: { result: { id: 'hr-core-letter-1' } } } })
+    expect(await hr.action('fileLetters', { cycle })).toEqual({ filed: 1, refused: 0 })
+    expect(JSON.stringify(await filed.calls())).toContain('"category":"correspondence"')
+    expect(rowOf(await sheet(cycle), 'Erik Example').letter).toBe('filed')
+  })
+
+  it('[S20] a letter says what changes from which day in the reader’s words and numbers, and nothing else', () => {
+    const row = { name: 'Erik Example', base: eur('5000'), interval: 'month', newBase: eur('5300'), newJobName: 'Senior Software Engineer', newTargetBonus: null, oneTime: eur('1000'), effectiveDate: '2027-04-01' }
+    const de = letterHtml(row, 'Gehaltsrunde 2027', 'Acme GmbH', 'de')
+    expect(de).toContain('Ihre Vergütung ab 1. April 2027')
+    expect(de).toContain('5.300,00')
+    expect(de).toContain('6 %')
+    expect(de).toContain('Senior Software Engineer')
+    expect(letterHtml({ ...row, name: '<b>x</b>' }, 'R', 'A', 'en')).toContain('&lt;b&gt;x&lt;/b&gt;')
   })
 })
 
