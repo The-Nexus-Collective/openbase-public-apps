@@ -20,7 +20,10 @@ describe('checks over longer windows and the protected groups (legal review 2026
     const last = sundayBefore(daysAgo(70))
     const sundays = [21, 14, 7, 0].map((n) => addDays(last, -n))
     // In the order they were worked: a day saved before an earlier one is counted again by the nightly run of the last 45 days.
-    for (const day of sundays) await hr.action('saveEntry', { person: people.colleague.id, start: warsaw(day, '08:00'), end: warsaw(day, '12:00'), reason: 'From the paper sheet' })
+    const save = (day: string) => hr.action('saveEntry', { person: people.colleague.id, start: warsaw(day, '08:00'), end: warsaw(day, '12:00'), reason: 'From the paper sheet' })
+    for (const day of sundays.slice(0, 3)) await save(day)
+    await settle()
+    await save(last)
     await settle()
     expect((await dayOf('admin', people.colleague.id, last))?.findings.map((f) => f.rule)).toContain('pl.PL38.free-sunday')
     expect((await dayOf('admin', people.colleague.id, sundays[2]!))?.findings.map((f) => f.rule)).not.toContain('pl.PL38.free-sunday')
