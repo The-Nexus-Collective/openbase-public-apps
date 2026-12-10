@@ -1,4 +1,4 @@
-import { moneyOf, type Day, type Facts, type Finding, type Money, type PackBase, type Values } from './core'
+import { createValues, moneyOf, type Day, type Facts, type Finding, type Money, type PackBase, type Value, type Values } from './core'
 import type { FieldDef, Fields, Values as FieldValues } from './fields'
 
 /**
@@ -92,6 +92,18 @@ export const PAYROLL_FUNCTIONS = ['minimumWage', 'payBand', 'suggest', 'question
 /** The record classes Payroll data keeps, each with its own retention (PD45–PD49, PL32, PL91). */
 export const RECORD_CLASSES = ['master-data', 'statement', 'close', 'export'] as const
 export type RecordClass = (typeof RECORD_CLASSES)[number]
+
+/**
+ * A value of a pack's table on a day, as the rules dialog shows it: the checks read the law only through this (or the
+ * pack's own `values`), never a number of their own. A day before the table's first row reads that row, which the law
+ * had before too (the rows say "in force earlier"). Throws when no row of the key exists: a bug in the table.
+ */
+export function lawValue<T extends Value>(pack: Pick<PackBase, 'values'>, key: string, on: Day): T {
+  const rows = pack.values.filter((v) => v.key === key)
+  if (!rows.length) throw new Error(`no row of ${key} in the pack`)
+  const first = rows.map((v) => v.validFrom).sort()[0]!
+  return createValues(rows).get<T>(key, on < first ? first : on)
+}
 
 /** A money value of a pack's table. Throws when the row is not money: a bug in the table, never a default. */
 export function money(values: Values, key: string, on: Day): Money {

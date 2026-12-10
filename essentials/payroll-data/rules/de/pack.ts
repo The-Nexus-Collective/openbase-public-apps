@@ -1,6 +1,6 @@
 import { addDays, addMonths, createValues, daysBetween, eachDay, firstOfMonth, lastOfMonth, weekday, yearOf, type DatedValue, type Day, type Facts, type Finding, type Money } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
-import { cents, finding, missingDetails, money, monthlyHours, type Band, type Category, type MonthCheckInput, type PayrollPack, type RecordClass, type TimeRecords, type TimeRecordsReason } from '../payroll'
+import { cents, finding, lawValue, missingDetails, money, monthlyHours, type Band, type Category, type MonthCheckInput, type PayrollPack, type RecordClass, type TimeRecords, type TimeRecordsReason } from '../payroll'
 import table from './values.json'
 
 /**
@@ -17,6 +17,9 @@ const yearsFor = (key: string, date: Day): number => {
   const first = VALUES.filter((v) => v.key === key).map((v) => v.validFrom).sort()[0] ?? date
   return values.get<number>(key, date < first ? first : date)
 }
+
+/** A value of the table on a day; before the table its first row (see lawValue). */
+const law = <T extends number | string>(key: string, on: Day): T => lawValue<T>({ values: VALUES }, key, on)
 
 const RULES = ['de.PD16.limit-exceeded', 'de.PD16.below-limit', 'de.PD17.minimum-wage', 'de.PD21.outside-zone', 'de.PD21.in-zone', 'de.PD20.short-term-limit', 'de.PD43.above-threshold', 'de.PD11.minijob-sick', 'de.PD37.letter-u', 'de.PD4.hourly-sick', 'de.PD19.ask', 'de.PD19.renew', 'de.PD30.personal-missing'] as const
 
@@ -214,12 +217,15 @@ function monthChecks({ facts, month, category, insurance, regular, hourly, absen
   const sick = absences.filter((a) => a.category === 'sick')
   if (category === 'de.mini-job' && sick.length) out.push(finding('de.PD11.minijob-sick', month, { from: sick[0]!.from, to: sick[sick.length - 1]!.to }))
   const unpaid = absences.filter((a) => a.category === 'unpaid')
-  for (const a of unpaid) if (workdaysIn(a.startDate, a.endDate) >= 5 && daysBetween(a.startDate, a.endDate) >= 4) out.push(finding('de.PD37.letter-u', month, { from: a.startDate, to: a.endDate }, 'info'))
+  for (const a of unpaid) {
+    const days = law<number>('de.tax.letterUWorkdays', a.startDate)
+    if (workdaysIn(a.startDate, a.endDate) >= days && daysBetween(a.startDate, a.endDate) >= days - 1) out.push(finding('de.PD37.letter-u', month, { from: a.startDate, to: a.endDate }, 'info'))
+  }
   if (hourly && sick.length) out.push(finding('de.PD4.hourly-sick', month, { hours: cents(sick.reduce((s, a) => s + a.hours, 0)) }, 'info'))
   if (category === 'de.mini-job' || category === 'de.short-term') {
     const on = typeof insurance.multipleEmploymentOn === 'string' ? insurance.multipleEmploymentOn : null
     if (typeof insurance.multipleEmployment !== 'boolean') out.push(finding('de.PD19.ask', month))
-    else if (insurance.multipleEmployment && (!on || addMonths(on, 12) <= last)) out.push(finding('de.PD19.renew', month, { on: on ?? '' }))
+    else if (insurance.multipleEmployment && (!on || addMonths(on, law<number>('de.minijob.declarationRenewMonths', last)) <= last)) out.push(finding('de.PD19.renew', month, { on: on ?? '' }))
   }
   return out
 }
@@ -238,10 +244,11 @@ function retention({ record, facts, date }: { record: string; facts: Facts; date
   if (kind === 'export') return endOfYear(yearOf(date) + yearsFor('de.records.taxVouchersYears', date))
   if (kind === 'close') {
     const lohnkonto = endOfYear(yearOf(date) + yearsFor('de.records.lohnkontoYears', date))
-    // § 28f SGB IV: payroll records stay until the end of the year after the audit that covered them; an audit comes every
-    // four years (§ 28p SGB IV), so a month no audit covered yet stays at least five years past its year.
+    // § 28f SGB IV: payroll records stay until the end of the year after the audit that covered them; an audit comes at
+    // the latest after the pack's audit interval (§ 28p SGB IV), so a month no audit covered yet stays that long and the
+    // years after the audit past its year.
     const audit = facts.settings.get<string>('de.lastAuditOn', date)
-    const afterAudit = audit && audit >= date ? endOfYear(yearOf(audit) + yearsFor('de.records.payrollAfterAuditYears', audit)) : endOfYear(yearOf(date) + 5)
+    const afterAudit = audit && audit >= date ? endOfYear(yearOf(audit) + yearsFor('de.records.payrollAfterAuditYears', audit)) : endOfYear(yearOf(date) + yearsFor('de.ss.auditIntervalYears', date) + yearsFor('de.records.payrollAfterAuditYears', date))
     return lohnkonto > afterAudit ? lohnkonto : afterAudit
   }
   if (!facts.exit) return null

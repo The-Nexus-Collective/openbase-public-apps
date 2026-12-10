@@ -87,8 +87,9 @@ describe('country packs', () => {
   })
 
   it('the rows a lawyer must look at first are listed', () => {
-    expect(unverified(PACKS.DE!).map((r) => r.key)).toEqual(['de.records.taxVouchersYears'])
-    expect(unverified(PACKS.PL!).map((r) => r.key)).toEqual(['pl.sick.employerDaysOver50'])
+    // The yearly declaration on other jobs is practice, not law; the FP and FGŚP ages may have moved to the 2025 labour market act.
+    expect(unverified(PACKS.DE!).map((r) => r.key).sort()).toEqual(['de.minijob.declarationRenewMonths', 'de.records.taxVouchersYears'])
+    expect(unverified(PACKS.PL!).map((r) => r.key).sort()).toEqual(['pl.funds.exemptAgeMen', 'pl.funds.exemptAgeWomen', 'pl.sick.employerDaysOver50'])
   })
 
   it('a value read on a day outside every row is an error, never a default', () => {

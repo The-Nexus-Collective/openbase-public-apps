@@ -506,6 +506,44 @@
       "checked": "secondary",
       "url": "https://www.gesetze-im-internet.de/milodokv_2015/__1.html",
       "note": "Amounts from the official text read 2026-12-07; validFrom 2025-01-01 is inferred (the amounts are the 2025 minimum wage × 8 h × 29 days, × 1.5 for the higher one); no later change found"
+    },
+    {
+      "key": "de.minijob.declarationRenewMonths",
+      "value": 12,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Practice: a mini or short-term job’s declaration on other jobs is asked again every year",
+      "country": "DE",
+      "basis": "default",
+      "checked": "not-verified",
+      "note": "not a deadline of the law; the interval waits for the lawyer"
+    },
+    {
+      "key": "de.ss.auditIntervalYears",
+      "value": 4,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 28p (1) SGB IV: an audit at least every four years",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__28p.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.tax.letterUWorkdays",
+      "value": 5,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 41 (1) EStG: the letter U where pay stopped for at least five working days in a row",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/estg/__41.html",
+      "note": "in force earlier, start not checked"
     }
   ]
 }

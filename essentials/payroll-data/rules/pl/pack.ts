@@ -1,6 +1,6 @@
 import { addDays, addMonths, createValues, yearOf, type DatedValue, type Day, type Facts, type Finding, type Flag } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
-import { cents, finding, fteOn, missingDetails, money, noTimeRecords, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
+import { cents, finding, fteOn, lawValue, missingDetails, money, noTimeRecords, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
 import table from './values.json'
 
 /**
@@ -17,6 +17,9 @@ const yearsFor = (key: string, date: Day): number => {
   const first = VALUES.filter((v) => v.key === key).map((v) => v.validFrom).sort()[0] ?? date
   return values.get<number>(key, date < first ? first : date)
 }
+
+/** A value of the table on a day; before the table its first row (see lawValue). */
+const law = <T extends number | string>(key: string, on: Day): T => lawValue<T>({ values: VALUES }, key, on)
 
 const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly', 'pl.PL74.re-enrolment', 'pl.PL55.exemption-ended', 'pl.PL55.after-leave', 'pl.PL55.age', 'pl.PL45.personal-missing', 'pl.PL68.turns-26'] as const
 
@@ -84,7 +87,7 @@ function questions(category: string): readonly FieldDef[] {
 }
 
 /**
- * PL74: PPK re-enrolment every four years (next on 1 April 2027): someone who
+ * PL74: PPK re-enrolment every `pl.ppk.reEnrolmentYears` (next on 1 April 2027): someone who
  * opted out is enrolled again unless they decline anew; the employer tells
  * them by the end of February. A hint in the months before.
  */
@@ -104,18 +107,19 @@ function monthChecks({ month, insurance, absences, personal }: MonthCheckInput) 
     if (missing.length) out.push(finding('pl.PL45.personal-missing', month, { fields: missing.join(',') }))
     const born = typeof personal.dateOfBirth === 'string' ? personal.dateOfBirth : null
     if (born) {
-      // The relief for people under 26 covers pay up to the day before the 26th birthday (art. 21 (1) 148 PIT).
-      const turns26 = addMonths(born, 26 * 12)
-      if (turns26 >= month && turns26 <= last) out.push(finding('pl.PL68.turns-26', month, { day: turns26 }, 'info'))
-      // FP and FGŚP stop from the month after a woman turns 55 or a man 60 (art. 104b promotion of employment act).
-      const age = personal.gender === 'female' ? 55 : personal.gender === 'male' ? 60 : null
+      // The relief for young people covers pay up to the day before the birthday of the pack's age (art. 21 (1) 148 PIT).
+      const turns = addMonths(born, law<number>('pl.tax.youthReliefAgeUnder', month) * 12)
+      if (turns >= month && turns <= last) out.push(finding('pl.PL68.turns-26', month, { day: turns }, 'info'))
+      // FP and FGŚP stop from the month after a woman or a man reaches the pack's age.
+      const age = personal.gender === 'female' ? law<number>('pl.funds.exemptAgeWomen', month) : personal.gender === 'male' ? law<number>('pl.funds.exemptAgeMen', month) : null
       if (age && addMonths(born, age * 12) <= last && insurance.fundsExemption !== 'age') out.push(finding('pl.PL55.age', month, { from: addMonths(`${addMonths(born, age * 12).slice(0, 7)}-01`, 1) }, 'info'))
     }
   }
   if (insurance.ppk === 'opted-out') {
-    const restart = `${month.slice(0, 4)}-04-01`
-    const fourYears = (Number(month.slice(0, 4)) - 2023) % 4 === 0
-    if (fourYears && month <= restart) out.push(finding('pl.PL74.re-enrolment', month, { day: restart }, 'info'))
+    const restart = `${month.slice(0, 4)}-${law<string>('pl.ppk.reEnrolmentDay', month)}`
+    // Counted from the first re-enrolment, 1 April 2023 (art. 27 ust. 6 ustawy o PPK: every four years from the start in 2019).
+    const due = (Number(month.slice(0, 4)) - 2023) % law<number>('pl.ppk.reEnrolmentYears', month) === 0
+    if (due && month <= restart) out.push(finding('pl.PL74.re-enrolment', month, { day: restart }, 'info'))
   }
   const until = typeof insurance.fundsExemptionUntil === 'string' ? insurance.fundsExemptionUntil : null
   if (until && until < last && insurance.fundsExemption !== 'none' && insurance.fundsExemption !== 'age') out.push(finding('pl.PL55.exemption-ended', month, { until }))

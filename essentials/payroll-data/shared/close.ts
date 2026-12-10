@@ -1,6 +1,6 @@
 import { addDays, addMonths, daysBetween, eachDay, weekday, type Day, type Facts } from '../rules/core'
 import { missing as missingIn, type Area, type FieldDef, type Values } from '../rules/fields'
-import type { PayrollPack } from '../rules/payroll'
+import { lawValue, type PayrollPack } from '../rules/payroll'
 import type { Proration } from './settings'
 
 /**
@@ -230,13 +230,13 @@ export function checklist(p: PersonMonth, input: CloseInput): Check[] {
     if (pack.questions(a.category).length && !p.answers[a.absence]) out.push(at('core.questions-open', 'warning', { from: a.from, to: a.to, absence: a.absence }))
     // Leave's counters: the end of continued pay per illness (DE) and of the employer-paid days of the year (PL); then sickness benefit.
     for (const c of a.counters) if (c.endsOn && c.endsOn >= from && c.endsOn <= to) out.push(at(`${c.rule}-end`, 'warning', { day: c.endsOn }))
-    if (country === 'DE' && a.category === 'sick' && p.startDate && a.startDate < addDays(p.startDate, 28)) out.push(at('de.PD2.waiting', 'warning', { day: a.startDate }))
+    if (country === 'DE' && a.category === 'sick' && p.startDate && a.startDate < addDays(p.startDate, 7 * lawValue<number>(pack, 'de.sick.waitingWeeks', a.startDate))) out.push(at('de.PD2.waiting', 'warning', { day: a.startDate }))
     if (country === 'PL' && a.category === 'sick') {
       const since = (p.master.insurance?.insuredSince as string | undefined) ?? p.startDate
-      if (since && a.startDate < addDays(since, 30)) out.push(at('pl.PL60.waiting', 'warning', { day: a.startDate }))
+      if (since && a.startDate < addDays(since, lawValue<number>(pack, 'pl.sick.waitingDays', a.startDate))) out.push(at('pl.PL60.waiting', 'warning', { day: a.startDate }))
     }
-    // A full calendar month without pay ends the insurance and needs an interruption report (PD28, PD56).
-    if (country === 'DE' && a.category === 'unpaid' && a.from === from && a.to === to) out.push(at('de.PD56.unpaid-month', 'warning', { from: a.startDate, to: a.endDate }))
+    // Full calendar months without pay end the insurance and need an interruption report (PD28, PD56): this month and the ones before it the pack counts.
+    if (country === 'DE' && a.category === 'unpaid' && a.to === to && a.startDate <= addMonths(from, 1 - lawValue<number>(pack, 'de.ss.interruptionAfterFullMonths', from))) out.push(at('de.PD56.unpaid-month', 'warning', { from: a.startDate, to: a.endDate }))
   }
   // Country checks of the pack: the minimum wage and the pay band, hints only.
   const base = baseOn(p.basePay, to)
@@ -251,10 +251,33 @@ export function checklist(p: PersonMonth, input: CloseInput): Check[] {
   }
   // Declarations that age (PD19) and PPK enrolment (PL72).
   const declared = p.master.insurance?.multipleEmploymentOn
-  if (country === 'DE' && typeof declared === 'string' && declared < addMonths(to, -12)) out.push(at('de.PD19.declaration-old', 'warning', { day: declared }))
+  if (country === 'DE' && typeof declared === 'string' && declared < addMonths(to, -lawValue<number>(pack, 'de.minijob.declarationRenewMonths', to))) out.push(at('de.PD19.declaration-old', 'warning', { day: declared }))
   if (country === 'PL' && p.startDate && !p.master.insurance?.ppk) {
-    const due = addMonths(p.startDate, 3)
+    const due = addMonths(p.startDate, lawValue<number>(pack, 'pl.ppk.enrolmentAfterMonths', p.startDate))
     if (due <= to) out.push(at('pl.PL72.ppk-due', 'warning', { day: due }))
+  }
+  return out
+}
+
+/** Who counts for a legal entity's own checks: their days, the relationship and the FTE HR Core gives. */
+export type EntityPerson = { startDate: Day | null; exitDate: Day | null; relationship: string | null; fte: number }
+
+/**
+ * Checks of the legal entity as a whole, hints from the pack's values: in Germany whether it takes part in the U1 levy
+ * (at most `de.sick.u1MaxEmployees`, apprentices left out, PD10), in Poland in December whether it pays sickness
+ * benefit itself next year (at least `pl.sick.selfPayerMinInsured` insured on `pl.sick.selfPayerCountingDate`, PL61).
+ */
+export function entityChecks(pack: Pick<PayrollPack, 'country' | 'values'>, people: readonly EntityPerson[], employer: Values, month: Month): Check[] {
+  const out: Check[] = []
+  const from = firstOf(month)
+  if (pack.country === 'DE') {
+    const fte = Math.round(people.reduce((s, p) => s + (p.relationship === 'apprentice' ? 0 : p.fte), 0) * 100) / 100
+    if (fte <= lawValue<number>(pack, 'de.sick.u1MaxEmployees', from) && employer.u1 !== true) out.push(at('de.PD10.u1', 'info', { fte }))
+  }
+  if (pack.country === 'PL' && month.endsWith('-12')) {
+    const counted = `${month.slice(0, 4)}-${lawValue<string>(pack, 'pl.sick.selfPayerCountingDate', from)}`
+    const insured = people.filter((p) => (!p.startDate || p.startDate <= counted) && (!p.exitDate || p.exitDate >= counted)).length
+    if (insured >= lawValue<number>(pack, 'pl.sick.selfPayerMinInsured', counted)) out.push(at('pl.PL61.self-payer', 'info', { insured, year: Number(month.slice(0, 4)) + 1 }))
   }
   return out
 }

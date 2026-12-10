@@ -1,6 +1,30 @@
 {
   "values": [
     {
+      "key": "pl.funds.exemptAgeMen",
+      "value": 60,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 104b ustawy o promocji zatrudnienia i instytucjach rynku pracy: no FP and FGŚP for a man from 60",
+      "country": "PL",
+      "basis": "law",
+      "checked": "not-verified",
+      "note": "as the check had it; whether the labour market act of 2025 moved it is not checked"
+    },
+    {
+      "key": "pl.funds.exemptAgeWomen",
+      "value": 55,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 104b ustawy o promocji zatrudnienia i instytucjach rynku pracy: no FP and FGŚP for a woman from 55",
+      "country": "PL",
+      "basis": "law",
+      "checked": "not-verified",
+      "note": "as the check had it; whether the labour market act of 2025 moved it is not checked"
+    },
+    {
       "key": "pl.pay.minimumExcluded",
       "value": [
         "jubilee-award",
@@ -135,6 +159,30 @@
       "country": "PL",
       "basis": "law",
       "checked": "primary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "pl.ppk.reEnrolmentDay",
+      "value": "04-01",
+      "unit": "month-day",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 27 ust. 6 ustawy o PPK: contributions again from 1 April",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "pl.ppk.reEnrolmentYears",
+      "value": 4,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 27 ust. 6 ustawy o PPK: enrolled again every four years",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
       "note": "in force earlier, start not checked"
     },
     {

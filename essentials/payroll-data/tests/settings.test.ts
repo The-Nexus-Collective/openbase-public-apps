@@ -84,7 +84,7 @@ describe('legal entities and country rules', () => {
     const wage = (o: Out) => o.items.find((i) => i.key === 'de.pay.minimumWage')
     expect(wage(y2026)).toMatchObject({ value: { amount: 13.9, currency: 'EUR' }, source: expect.stringContaining('MiLoV5'), checked: 'primary' })
     expect(wage(y2027)).toMatchObject({ value: { amount: 14.6, currency: 'EUR' } })
-    expect(y2026).toMatchObject({ reviewed: false, unverified: 1 })
+    expect(y2026).toMatchObject({ reviewed: false, unverified: 2 })
     const pl = await hr.action<Out>('lawValues', { country: 'PL', on: '2027-01-01' })
     expect(pl.items.find((i) => i.key === 'pl.pay.minimumWage')).toMatchObject({ value: { amount: 4950, currency: 'PLN' } })
   })

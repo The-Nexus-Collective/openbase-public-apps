@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { employmentByRef, quietly, type LegalEntity } from '../shared/hr'
 import { settingsOn, type ApprovalIssue } from '../shared/settings'
 import { inEveryLanguage, monthText, strings, type Key } from '../shared/strings'
-import { blocked, checklist, corrections, figuresOf, firstOf, isMonth, lastOf, shiftMonth, type Check, type Correction, type Figures, type Month, type PersonMonth } from '../shared/close'
+import { blocked, checklist, corrections, entityChecks, figuresOf, firstOf, isMonth, lastOf, shiftMonth, type Check, type Correction, type Figures, type Month, type PersonMonth } from '../shared/close'
 import { addDays } from '../rules/core'
 import { checkValues, type Values } from '../rules/fields'
 import { payrollPackFor } from '../rules/registry'
@@ -75,27 +75,7 @@ async function live(ctx: Ctx, entity: LegalEntity, month: Month, withCorrections
       else people.push({ ...now, checks: [{ rule: 'core.correction-only', level: 'info', data: { month: k.month } }], blocked: false, note: null, corrections: found })
     }
   }
-  return { entity, month, timeMonth, people, sources: collected.sources, entityChecks: entityChecks(pack.country, collected, (employerRow?.values ?? {}) as Values, month) }
-}
-
-/**
- * Checks of the legal entity as a whole: in Germany whether it takes part in
- * the U1 levy (at most 30 employees, PD10), in Poland whether it pays
- * sickness benefit itself (more than 20 insured on 30 November, PL61). Hints.
- */
-function entityChecks(country: string | null, collected: Collected, employer: Values, month: Month): Check[] {
-  const out: Check[] = []
-  const people = collected.people.map((p) => p.person)
-  if (country === 'DE') {
-    const fte = Math.round(collected.people.reduce((s, p) => s + (p.person.relationship === 'apprentice' ? 0 : (p.facts.workingTime[0]?.fte ?? 1)), 0) * 100) / 100
-    if (fte <= 30 && employer.u1 !== true) out.push({ rule: 'de.PD10.u1', level: 'info', data: { fte } })
-  }
-  if (country === 'PL' && month.endsWith('-12')) {
-    const counted = `${month.slice(0, 4)}-11-30`
-    const insured = people.filter((p) => (!p.startDate || p.startDate <= counted) && (!p.exitDate || p.exitDate >= counted)).length
-    if (insured > 20) out.push({ rule: 'pl.PL61.self-payer', level: 'info', data: { insured, year: Number(month.slice(0, 4)) + 1 } })
-  }
-  return out
+  return { entity, month, timeMonth, people, sources: collected.sources, entityChecks: entityChecks(pack, collected.people.map(({ person: p, facts }) => ({ startDate: p.startDate, exitDate: p.exitDate, relationship: p.relationship, fte: facts.workingTime[0]?.fte ?? 1 })), (employerRow?.values ?? {}) as Values, month) }
 }
 
 /** The closed months of a legal entity before `month`, at most three back: changes to them go with the next export. */
@@ -275,7 +255,9 @@ export const answerAbsence = defineAction(
     if (checked.issues.length) throw invalid('Some answers are not valid', checked.issues)
     const answers = ctx.db.collection('answers')
     const [row] = await answers.list({ where: { legalEntity: input.legalEntity, absence: input.absence }, limit: 1 })
-    const data = { legalEntity: input.legalEntity, employment: input.employment, absence: input.absence, category: a.category, values: { ...((row?.values ?? {}) as Values), ...checked.values }, team: (await scopeOf(ctx, input.legalEntity)).team }
+    // The retention counts from the last month the answers were given for (section 13).
+    const answered = row?.month && row.month > month ? row.month : month
+    const data = { legalEntity: input.legalEntity, employment: input.employment, absence: input.absence, category: a.category, month: answered, values: { ...((row?.values ?? {}) as Values), ...checked.values }, team: (await scopeOf(ctx, input.legalEntity)).team }
     const saved = row ? await answers.update(row.id, data, { expectedVersion: row.version }) : await answers.insert(data)
     return { id: saved.id }
   },

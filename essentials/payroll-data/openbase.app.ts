@@ -235,7 +235,7 @@ const figures = defineCollection({
   guarantees: { reads: 'logged', retention: { years: 5 } },
 })
 
-/** What HR noted about a person in a month before the close: warnings passed with a reason, and a note (section 9). */
+/** What HR noted about a person in a month before the close: warnings passed with a reason, and a note (section 9). Kept like the month's figures, then deleted for good (section 13). */
 const reviews = defineCollection({
   label: 'Reviews',
   classification: 'personal',
@@ -262,7 +262,8 @@ const reviews = defineCollection({
  * HR's answers to the questions payroll asks about one of Leave's absences
  * (sections 6, 8): accident and third party in Germany, the sick pay rate and
  * controls in Poland. Health data: only the payroll roles read them, every
- * read is logged.
+ * read is logged. Kept like the month's figures they go into, from the last
+ * month they were answered for, and deleted for good after (section 13).
  */
 const answers = defineCollection({
   label: 'Absence answers',
@@ -276,6 +277,7 @@ const answers = defineCollection({
     employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
     absence: f.string({ required: true, maxLength: 200, label: 'Absence', description: 'HR Leave’s absence id.' }),
     category: f.string({ maxLength: 40, label: 'Category' }),
+    month: f.string({ maxLength: 7, label: 'Answered for', description: 'YYYY-MM: the last month the answers were given for; their retention counts from it.' }),
     values: f.json({ sensitive: 'health', label: 'Answers' }),
   },
 })
@@ -390,6 +392,31 @@ const holds = defineCollection({
   },
 })
 
+/**
+ * What the retention of an ended employment needs once HR Core no longer
+ * answers for it (after `employee@1` `erased`): its legal entity, its days and
+ * HR Core's Polish retention answer, kept every night while HR Core still has
+ * them. Never the person's name; `employee` goes when HR Core erases them.
+ * Deleted once nothing of the employment is left.
+ */
+const leavers = defineCollection({
+  label: 'Ended employments',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['role:payrollAdmin', 'app'], write: ['app'] },
+  unique: [['employment']],
+  fields: {
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
+    employee: f.string({ maxLength: 200, label: 'Employee', description: 'The employee@1 ref; empty once HR Core erased the person.' }),
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    startDate: f.date({ label: 'Start' }),
+    exitDate: f.date({ required: true, label: 'Exit' }),
+    polishYears: f.number({ min: 1, max: 100, integer: true, label: 'Kept for (years)', description: 'HR Core’s employment@1 polishRetention: 10 or 50.' }),
+    deleteFrom: f.date({ label: 'Not deleted before', description: 'HR Core’s first day of destruction of the employee documentation.' }),
+    erasedOn: f.date({ label: 'Erased on', description: 'When HR Core reduced or erased the person.' }),
+  },
+})
+
 /** The apps a payroll admin lets call as themselves: payroll-facts@1 (`apps`), payroll-exit@1 (`exitReaders`) and payroll-proposal@1 (`proposers`), each its own list. */
 const connections = defineCollection({
   label: 'Connected apps',
@@ -429,7 +456,7 @@ export default defineApp({
     payrollAdmin: { label: 'Payroll admin', titles: strings.byLanguage('role_payrollAdmin'), description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
     payroll: { label: 'Payroll', titles: strings.byLanguage('role_payroll'), description: 'Keeps payroll master data, closes months and makes the exports, for every legal entity. Payroll admins also name people for one legal entity only, and its tax advisor or accounting office.' },
   },
-  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, setup, ...importCollections() },
+  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, leavers, setup, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'pay-component@1', 'personal-details@1', 'absence-payroll@1', 'time-month@1'],

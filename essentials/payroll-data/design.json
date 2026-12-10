@@ -1119,6 +1119,12 @@
           "maxLength": 40,
           "label": "Category"
         },
+        "month": {
+          "type": "string",
+          "maxLength": 7,
+          "label": "Answered for",
+          "description": "YYYY-MM: the last month the answers were given for; their retention counts from it."
+        },
         "values": {
           "type": "json",
           "sensitive": "health",
@@ -1507,6 +1513,72 @@
           "description": "Empty while it lasts."
         }
       }
+    },
+    "leavers": {
+      "label": "Ended employments",
+      "access": {
+        "read": [
+          "role:payrollAdmin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "employee": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Employee",
+          "description": "The employee@1 ref; empty once HR Core erased the person."
+        },
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "startDate": {
+          "type": "date",
+          "label": "Start"
+        },
+        "exitDate": {
+          "type": "date",
+          "required": true,
+          "label": "Exit"
+        },
+        "polishYears": {
+          "type": "number",
+          "min": 1,
+          "max": 100,
+          "integer": true,
+          "label": "Kept for (years)",
+          "description": "HR Core’s employment@1 polishRetention: 10 or 50."
+        },
+        "deleteFrom": {
+          "type": "date",
+          "label": "Not deleted before",
+          "description": "HR Core’s first day of destruction of the employee documentation."
+        },
+        "erasedOn": {
+          "type": "date",
+          "label": "Erased on",
+          "description": "When HR Core reduced or erased the person."
+        }
+      },
+      "unique": [
+        [
+          "employment"
+        ]
+      ]
     },
     "importRuns": {
       "label": "Imports",
@@ -2037,9 +2109,10 @@
     },
     {
       "id": "R5",
-      "text": "The law's values are read from the country pack by day, each with its source and whether it was checked; never stored per company.",
+      "text": "The law's values are read from the country pack by day, each with its source and whether it was checked; never stored per company. Every check reads the value the rules dialog shows, never a number of its own.",
       "enforcedBy": [
-        "lawValues"
+        "lawValues",
+        "closeMonth"
       ]
     },
     {
@@ -2217,11 +2290,13 @@
     },
     {
       "id": "R25",
-      "text": "Each record class is kept as long as the country pack says from the day it concerns (master data and statements after the exit, a month's figures, exports as tax vouchers) and deleted nightly after; never under a hold; never without country rules. Figures and exports are kept five years at least by the platform. In Poland HR Core's employment@1 polishRetention decides how long the employee documentation is kept: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's records50Years still forces 50; exports keep the tax period.",
+      "text": "Each record class is kept as long as the country pack says from the day it concerns (master data and statements after the exit; a month's figures, HR's notes on it and HR's answers to payroll's questions, health data among them, from the month; exports as tax vouchers) and deleted for good nightly after; a month's close goes like its exports once none of its figures is left, an ended hold once nothing of its employment is left; never under a hold; never without country rules. Figures and exports are kept five years at least by the platform. In Poland HR Core's employment@1 polishRetention decides how long the employee documentation is kept: 50 years where it answers 50, and nothing goes before its first day of destruction (OP34); HR's records50Years still forces 50; exports keep the tax period.",
       "enforcedBy": [
         "holdRecords",
         "holds.access",
-        "figures.access"
+        "figures.access",
+        "answers.access",
+        "reviews.access"
       ]
     },
     {
@@ -2300,6 +2375,14 @@
       "text": "Settings shows payroll admins a setup checklist in order (legal entities in HR Core, payroll settings, employer numbers, export settings, payroll team and advisors, import, connections), each step with when it is needed and when to skip it, until a payroll admin marks the setup done for everyone; they can show it again (Till, 2026-12-09).",
       "enforcedBy": [
         "finishSetup"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "What the retention needs of an ended employment (legal entity, days, HR Core's Polish answer) is kept while HR Core has it, so its period still runs out after HR Core erased it. When HR Core reduces or erases a person (employee@1), what of them is past its period goes at once, proposals never applied go with the person, and what stays for its period no longer names them.",
+      "enforcedBy": [
+        "leavers.access",
+        "holdRecords"
       ]
     }
   ],
@@ -3309,6 +3392,228 @@
       "given": "HR Core holds a yearly target bonus of 6,000 EUR and a one-time bonus for an employment",
       "when": "Payroll data reads the month's pay components",
       "then": "the one-time bonus is counted, the target bonus is not: it is an agreed term, what is paid out comes as a bonus"
+    },
+    {
+      "id": "S90",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a German employee sick 20 days after the start; the rules dialog shows de.sick.waitingWeeks",
+      "when": "the pack’s waiting period is 4 weeks, then 2",
+      "then": "the close warns of the waiting period (PD2), then no longer"
+    },
+    {
+      "id": "S91",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a German legal entity with 25 full-time employees, not in the U1 levy; the rules dialog shows de.sick.u1MaxEmployees",
+      "when": "the pack’s limit is 30, then 20",
+      "then": "the close hints at the U1 levy (PD10), then no longer; never once the legal entity takes part"
+    },
+    {
+      "id": "S92",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish legal entity with 21 or 20 insured on 30 November; the rules dialog shows pl.sick.selfPayerMinInsured",
+      "when": "December closes with the pack’s minimum of 21, 30 and 20",
+      "then": "the self-payer hint (PL61) shows at 21 insured, not at 30; at 20 only where the pack says 20"
+    },
+    {
+      "id": "S93",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish legal entity with 21 insured until 15 November, 20 after; the rules dialog shows pl.sick.selfPayerCountingDate",
+      "when": "December closes with the pack’s counting day 30 November, then 10 November",
+      "then": "no hint on 30 November; the hint on 10 November"
+    },
+    {
+      "id": "S94",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employee insured from 20 September and sick from 5 October; the rules dialog shows pl.sick.waitingDays",
+      "when": "the pack’s waiting period is 30 days, then 10",
+      "then": "the close warns of the waiting period (PL60), then no longer"
+    },
+    {
+      "id": "S95",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a German employee without pay from 1 September to 31 October; the rules dialog shows de.ss.interruptionAfterFullMonths",
+      "when": "October closes with the pack’s 1, 3 and 2 full months",
+      "then": "the interruption report is due (PD56) with 1 and 2 full months, not with 3"
+    },
+    {
+      "id": "S96",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employee since 1 July without PPK; the rules dialog shows pl.ppk.enrolmentAfterMonths",
+      "when": "October closes with the pack’s 3 months, then 6",
+      "then": "PPK is due (PL72), then not yet"
+    },
+    {
+      "id": "S97",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a German mini job whose declaration on other jobs is of 1 August 2025; the rules dialog shows de.minijob.declarationRenewMonths",
+      "when": "October 2026 closes with the pack’s 12 months, then 18",
+      "then": "the declaration is old and asked again (PD19), then not yet"
+    },
+    {
+      "id": "S98",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a German employee without pay Monday to Friday; the rules dialog shows de.tax.letterUWorkdays",
+      "when": "the pack’s letter U needs 5 working days, then 6",
+      "then": "the letter U is noted (PD37), then not"
+    },
+    {
+      "id": "S99",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employee turning 26 in October; the rules dialog shows pl.tax.youthReliefAgeUnder",
+      "when": "the pack’s age is 26, then 27",
+      "then": "the relief ends this month (PL68), then not"
+    },
+    {
+      "id": "S100",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish woman who turned 55 in May; the rules dialog shows pl.funds.exemptAgeWomen",
+      "when": "the pack’s age is 55, then 60",
+      "then": "FP and FGŚP stop (PL55), then not yet"
+    },
+    {
+      "id": "S101",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish man who turned 60 in May; the rules dialog shows pl.funds.exemptAgeMen",
+      "when": "the pack’s age is 60, then 65",
+      "then": "FP and FGŚP stop (PL55), then not yet"
+    },
+    {
+      "id": "S102",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employee who opted out of PPK; the rules dialog shows pl.ppk.reEnrolmentYears",
+      "when": "February 2027 closes with re-enrolment every 4 years, then every 3",
+      "then": "the re-enrolment hint shows (PL74), then not"
+    },
+    {
+      "id": "S103",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employee who opted out of PPK; the rules dialog shows pl.ppk.reEnrolmentDay",
+      "when": "February 2027 closes with re-enrolment on 1 April, then on 15 January",
+      "then": "the re-enrolment hint shows (PL74), then not: the day has passed"
+    },
+    {
+      "id": "S104",
+      "rule": "R5",
+      "covers": [
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "a German month of March 2026 no audit covered yet; the rules dialog shows de.ss.auditIntervalYears",
+      "when": "the pack’s audit interval is 4 years, then 8",
+      "then": "the month is kept to the end of 2032 (the Lohnkonto’s six years), then to the end of 2035"
+    },
+    {
+      "id": "S105",
+      "rule": "R25",
+      "covers": [
+        "holdRecords"
+      ],
+      "expect": "allowed",
+      "given": "HR’s answers on an absence and HR’s notes on a person’s month of March 2018 and March 2026, and an answer without its month written in April 2018",
+      "when": "the retention looks at them in Germany at the start of 2025 and the end of 2024, under a hold, and in Poland for an employment that ended in 2018",
+      "then": "in Germany those of 2018 go from 2025 like the month’s figures, none before and none under a hold; in Poland they go ten years after the exit year"
+    },
+    {
+      "id": "S106",
+      "rule": "R25",
+      "covers": [
+        "holdRecords"
+      ],
+      "expect": "allowed",
+      "given": "a German employment that ended in 2015 with answers, a review, figures, master data, a payslip, its close and a hold that ended in 2016; one running; one ended under a running hold",
+      "when": "the night runs",
+      "then": "what of 2015 is past goes for good, nothing of it can be restored: answers, reviews, figures, master data, the payslip, the close none of whose figures is left and the ended hold; the running and the held employment keep theirs, and what retention needs of the held one is kept"
+    },
+    {
+      "id": "S107",
+      "rule": "R34",
+      "covers": [
+        "holdRecords"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employment of 2015 HR Core erased, of which a night kept the legal entity and days; one HR Core erased without anything kept; a Polish employment that ended in 2025 with an open and an applied proposal",
+      "when": "the night runs, HR Core erases the second person, and HR Core lists the employment again later",
+      "then": "the answer of 2015 goes with what was kept for it; without anything kept the row stays; the open proposal goes with the person, the applied one and the answer stay their period; what was kept no longer names the person, not even when HR Core lists the employment again"
+    },
+    {
+      "id": "S108",
+      "rule": "R25",
+      "covers": [
+        "answerAbsence",
+        "reviewPerson",
+        "saveTeam"
+      ],
+      "expect": "allowed",
+      "given": "HR’s answers to payroll’s questions on a German sick absence of November 2026 and HR’s note on the month, of an employment that ended on 30 November",
+      "when": "the person, their manager, someone of another legal entity’s team and someone named for this legal entity’s payroll read them; the night runs; HR Core erases the person",
+      "then": "only payroll and the named team read them; both stay through their period after the night and after HR Core erased the person; what was kept for the retention no longer names the person"
+    },
+    {
+      "id": "S109",
+      "rule": "R34",
+      "covers": [
+        "holdRecords"
+      ],
+      "expect": "refused",
+      "given": "what the night kept of an ended employment for its retention",
+      "when": "the person, their manager and someone with the role Payroll read it",
+      "then": "none of them gets it; payroll admins and the app read it"
     }
   ],
   "answers": {},

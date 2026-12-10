@@ -4,7 +4,7 @@ import { answerAbsence, closeApproved, closeList, closeMonth, closeRejected, clo
 import { exportColumns, listExports, makeExport, saveMapping } from './exports'
 import { releasePayslips, uploadPayslip } from './payslips'
 import { fileDocuments } from './personnel-file'
-import { holdRecords, purge } from './retention'
+import { employeeErased, employeeReduced, holdRecords, purge } from './retention'
 import { payrollImport } from './import'
 import { inviteAdvisor, myAccess, saveTeam, teamChanged } from './teams'
 import { allowApp, askingApps, childrenFact, insuranceFact, minimumWageRecords } from './facts'
@@ -17,5 +17,5 @@ import { hrNames } from './hr-names'
 
 export default createWorker(app, {
   actions: { hrNames, saveSettings, legalEntityList, lawValues, masterData, saveMasterData, payrollPeople, myPayrollData, saveEmployer, proposeChange, decideProposal, withdrawProposal, openProposals, insuranceFact, childrenFact, minimumWageRecords, allowApp, askingApps, exitMonth, allowExitReader, exitReaderApps, proposalFields, proposeFor, allowProposer, proposerApps, monthOverview, personMonth, answerAbsence, reviewPerson, closeMonth, withdrawClose, reopenMonth, closeList, makeExport, listExports, saveMapping, exportColumns, uploadPayslip, fileDocuments, saveTeam, inviteAdvisor, myAccess, holdRecords, finishSetup, ...payrollImport.actions },
-  triggers: { proposalCreated, proposalWithdrawn, approvalApproved, approvalRejected, approvalWithdrawn, closeApproved, closeRejected, closeSubmitted, closeWithdrawn, remindClose, releasePayslips, teamChanged, purge, ...payrollImport.triggers },
+  triggers: { proposalCreated, proposalWithdrawn, approvalApproved, approvalRejected, approvalWithdrawn, closeApproved, closeRejected, closeSubmitted, closeWithdrawn, remindClose, releasePayslips, teamChanged, purge, employeeReduced, employeeErased, ...payrollImport.triggers },
 })

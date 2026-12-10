@@ -184,6 +184,21 @@ does not fit its row says why instead of failing (OPEN-267 #19).
   (`scripts/essentials/rules-core.mjs`); keys two apps read (the continued
   pay weeks, the Polish employer sick days and retention years) have the
   same rows.
+  The checks read every legal number from the pack's table through
+  `lawValue` (`rules/payroll.ts`), never a number of their own, so the rules
+  dialog (`lawValues`) shows what they use; `tests/pack-values.test.ts`
+  changes each row and sees its check follow.
+- **Retention** (`server/retention.ts`, section 13): every night each record
+  class is kept as the pack says and then deleted for good (`delete`, then
+  `purge`; where the platform refuses, the record stays for a later night):
+  master data, statements and payslips after the exit; a month's figures,
+  `reviews` and `answers` (health data) from the month; exports as tax
+  vouchers, a close with them once none of its figures is left; an ended hold
+  once nothing of its employment is left. Never under a hold, never without
+  country rules. `leavers` keeps an ended employment's legal entity, days and
+  HR Core's Polish answer, so the period still runs out after HR Core erased
+  it. On `employee@1` `reduced` or `erased` what is past goes at once,
+  proposals never applied go, and `leavers` stops naming the person.
 
 ## The documented CSV files
 
