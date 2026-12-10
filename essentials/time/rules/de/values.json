@@ -179,6 +179,19 @@
       "note": "in force earlier, start not checked"
     },
     {
+      "key": "de.time.minor.daysPerWeek",
+      "value": 5,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 15 JArbSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/__15.html",
+      "note": "read on gesetze-im-internet.de on 10 December 2026; in force earlier, start not checked"
+    },
+    {
       "key": "de.time.minor.breaks",
       "value": [
         {
@@ -264,6 +277,58 @@
       "checked": "secondary",
       "url": "https://www.gesetze-im-internet.de/muschg_2018/",
       "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.maternity.nightApproved",
+      "value": "22:00-06:00",
+      "unit": "time-span",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 28 (1) MuSchG: 20:00 to 22:00 only with her express consent and the authority not refusing it",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/muschg_2018/__28.html",
+      "note": "read on gesetze-im-internet.de on 10 December 2026; in force earlier, start not checked; HR sets the flag maternity-evening-approval once the authority approved it (or did not refuse within six weeks, § 28 (3)), with her consent and the doctor's certificate"
+    },
+    {
+      "key": "de.time.maternity.minorDoubleWeekMax",
+      "value": 80,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 (1) sentence 2 MuSchG (under 18)",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/muschg_2018/__4.html",
+      "note": "read on gesetze-im-internet.de on 10 December 2026; in force earlier, start not checked; a double week is two calendar weeks in a row"
+    },
+    {
+      "key": "de.time.maternity.minorDailyMax",
+      "value": 8,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 (1) sentence 2 MuSchG (under 18)",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/muschg_2018/__4.html",
+      "note": "read on gesetze-im-internet.de on 10 December 2026; in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.maternity.rest",
+      "value": 11,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 (2) MuSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/muschg_2018/__4.html",
+      "note": "read on gesetze-im-internet.de on 10 December 2026; in force earlier, start not checked"
     },
     {
       "key": "de.time.minimumWageAccountShare",

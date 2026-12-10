@@ -1,0 +1,54 @@
+{
+  "id": "de-27",
+  "obligations": [
+    "G14"
+  ],
+  "title": "Work until 19:30 and again from 6:00 under maternity protection warns HR: 10.5 hours of rest, at least 11 (§ 4 (2) MuSchG)",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "maternity-protection",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T11:00",
+        "end": "2026-03-02T19:30",
+        "breakMinutes": 30
+      },
+      {
+        "start": "2026-03-03T06:00",
+        "end": "2026-03-03T12:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-03"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G3.rest",
+      "on": "2026-03-03",
+      "to": "manager",
+      "data": {
+        "hours": 10.5,
+        "limit": 11
+      }
+    },
+    {
+      "rule": "de.G14.rest",
+      "on": "2026-03-03",
+      "to": "hr",
+      "data": {
+        "hours": 10.5,
+        "limit": 11
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { addDays, type Finding, type PlannedDay } from '../rules/core'
-import { breakNeed, dailyWindowsHours, type Entry, type Workday } from '../rules/time'
+import { addDays, weekday, type Finding, type PlannedDay } from '../rules/core'
+import { breakNeed, dailyWindowsHours, type Entry, type Workday, type WorkedDay } from '../rules/time'
 import { today } from '../shared/day'
 import { settle, type OwedDay } from '../shared/owed'
 import { COUNTING } from '../shared/states'
@@ -76,9 +76,10 @@ const stored = (f: Finding): StoredFinding => ({ rule: f.rule, severity: f.sever
 function breakOf(c: Context, day: Workday): { deducted: number; finding: Finding | null } {
   const rules = c.pack.breaks({ facts: c.facts, day })
   const { needed, taken } = breakNeed(day, rules)
-  if (rules.paid) return { deducted: rules.deductMax > 0 && day.workedMinutes >= 360 ? Math.max(0, rules.deductMax - taken) : 0, finding: null }
+  const finding: Finding | null = rules.rule && needed > taken ? { rule: rules.rule, severity: 'warning', to: rules.to ?? 'manager', on: day.date, data: { needed, taken } } : null
+  // A paid break is never deducted beyond the unpaid one a company may set; a pack warns of a missing one only where it names a rule (a young worker's in Poland).
+  if (rules.paid) return { deducted: rules.deductMax > 0 && day.workedMinutes >= 360 ? Math.max(0, rules.deductMax - taken) : 0, finding }
   if (needed <= taken) return { deducted: 0, finding: null }
-  const finding: Finding | null = rules.rule ? { rule: rules.rule, severity: 'warning', to: rules.to ?? 'manager', on: day.date, data: { needed, taken } } : null
   // A deduction makes the record right, not the day: a protected person's missing break (under 18) still reaches HR.
   if (rules.deductMax > 0) return { deducted: Math.min(needed - taken, rules.deductMax), finding: rules.to === 'hr' ? finding : null }
   return { deducted: 0, finding }
@@ -95,9 +96,24 @@ export function computeDays(ctx: Ctx, person: string, employment: string | null,
   return untilSettled(() => computeDaysOnce(ctx, person, employment, legalEntity, from, to))
 }
 
+/**
+ * The worked minutes of a person's stored workdays of one employment from `from` to `to`: a window of at most a
+ * settlement period or a year, read a page at a time.
+ */
+async function workedOf(ctx: Ctx, person: string, employment: string | null, from: string, to: string): Promise<WorkedDay[]> {
+  const out: WorkedDay[] = []
+  const page = 500
+  for (let offset = 0; ; offset += page) {
+    const rows = await ctx.db.collection('days').list({ where: { person, employment, date: { gte: from, lte: to }, workedMinutes: { gt: 0 } }, orderBy: { field: 'date', direction: 'asc' }, limit: page, offset })
+    for (const d of rows) out.push({ date: d.date, workedMinutes: d.workedMinutes ?? 0 })
+    if (rows.length < page) return out
+  }
+}
+
 async function computeDaysOnce(ctx: Ctx, person: string, employment: string | null, legalEntity: string | null, from: string, to: string): Promise<void> {
-  // Two weeks back: a double week under maternity protection (§ 4 MuSchG) needs the week before.
-  const look = { from: addDays(from, -13), to: addDays(to, 1) }
+  // Entries from two weeks back (a double week under maternity protection, § 4 MuSchG, needs the week before) to the end
+  // of the last week (a week's rest, art. 133 KP, needs all of it); longer windows read the stored days (`history`).
+  const look = { from: addDays(from, -13), to: addDays(to, 8 - weekday(to)) }
   const store = ctx.db.collection('days')
   // The stored days are read before the entries: a run that wrote them after this read saw entries at least as new, and this run's writes then fail on the version and start again.
   const existing = await store.list({ where: { person, date: { gte: from, lte: to } }, limit: 500 })
@@ -107,11 +123,17 @@ async function computeDaysOnce(ctx: Ctx, person: string, employment: string | nu
     limit: 500,
   })).filter((e) => (e.employment ?? null) === employment)
   const c = await contextOf(ctx, reader(ctx), person, employment, legalEntity)
-  const plan: PlannedDay[] = (await planOf(ctx, employment, look.from, look.to)) ?? []
+  const near: PlannedDay[] = (await planOf(ctx, employment, look.from, look.to)) ?? []
   const entries: Entry[] = rows.map((e) => ({ id: e.id, start: localTime(e.start, e.timeZone), end: localTime(e.end, e.timeZone), breakMinutes: e.breakMinutes ?? 0 }))
-  const workdays = c.pack.workdays({ facts: c.facts, entries, plan })
+  const workdays = c.pack.workdays({ facts: c.facts, entries, plan: near })
+  // An average, a year's Sundays or a settlement period reach further back than the entries: the stored days count there,
+  // and the plan of those days tells their holidays.
+  const reach = c.pack.history?.({ facts: c.facts, days: workdays, span: { from, to } }) ?? look.from
+  const back = reach < look.from ? { from: reach, to: addDays(look.from, -1) } : null
+  const earlier = back ? await workedOf(ctx, person, employment, back.from, back.to) : []
+  const plan: PlannedDay[] = back ? [...((await planOf(ctx, employment, back.from, back.to)) ?? []), ...near] : near
   // People whose hours are only offered (§ 18 ArbZG, PQ14) record what they choose; the pack decides which rules still apply.
-  const limits = c.pack.limits({ facts: c.facts, days: workdays, plan, span: { from, to } })
+  const limits = c.pack.limits({ facts: c.facts, days: workdays, plan, span: { from, to }, earlier })
   // A company day the law owes for a Saturday holiday (PQ10) is HR's in HR Core; the overtime findings carry it.
   const owedNow = c.pack.daysOff({ facts: c.facts, days: workdays, plan, span: { from, to } }).filter((o) => o.kind !== 'company-day')
   const planOn = new Map(plan.map((p) => [p.date, p]))

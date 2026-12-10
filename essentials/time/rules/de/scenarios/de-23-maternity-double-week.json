@@ -3,7 +3,7 @@
   "obligations": [
     "G14"
   ],
-  "title": "Twelve days of 8.5 hours in two weeks under maternity protection pass the 90-hour double week",
+  "title": "Twelve days of 8.5 hours in two weeks under maternity protection pass the 90-hour double week on the day the hours passed 90 (§ 4 (1) MuSchG)",
   "fn": "limits",
   "facts": {
     "flags": [
@@ -73,7 +73,7 @@
   "expect": [
     {
       "rule": "de.G14.double-week",
-      "on": "2026-03-15",
+      "on": "2026-03-13",
       "to": "hr",
       "data": {
         "hours": 102,

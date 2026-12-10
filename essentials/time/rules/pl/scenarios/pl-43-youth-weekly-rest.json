@@ -1,0 +1,48 @@
+{
+  "id": "pl-43",
+  "obligations": [
+    "PL39"
+  ],
+  "title": "Eight hours Monday to Saturday for a young worker warn HR on the Saturday: 33 hours of weekly rest, at least 48 (art. 203 § 3 KP)",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "repeat": {
+      "from": "2026-03-02",
+      "to": "2026-03-07",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "start": "07:00",
+      "end": "15:00"
+    },
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-08"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL39.youth-weekly-rest",
+      "on": "2026-03-07",
+      "to": "hr",
+      "data": {
+        "hours": 33,
+        "limit": 48
+      }
+    }
+  ]
+}

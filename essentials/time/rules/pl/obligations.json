@@ -72,6 +72,7 @@
     "carriedBy": "pack",
     "functions": [
       "overtime",
+      "history",
       "limits",
       "daysOff"
     ]
@@ -90,6 +91,7 @@
     "title": "Sundays and holidays: from 6:00; a day off within ±6 days, else in the period, else 100 %; a free Sunday every four weeks",
     "carriedBy": "pack",
     "functions": [
+      "history",
       "limits",
       "daysOff",
       "windows"

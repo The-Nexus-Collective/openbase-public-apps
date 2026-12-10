@@ -1,0 +1,44 @@
+{
+  "id": "pl-40",
+  "obligations": [
+    "PL38"
+  ],
+  "title": "Sundays worked before the entries count: the fourth Sunday in a row warns though the three before are stored days (art. 151¹² KP)",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "earlier": [
+      {
+        "date": "2026-03-01",
+        "workedMinutes": 240
+      },
+      {
+        "date": "2026-03-08",
+        "workedMinutes": 240
+      },
+      {
+        "date": "2026-03-15",
+        "workedMinutes": 240
+      }
+    ],
+    "entries": [
+      {
+        "start": "2026-03-22T08:00",
+        "end": "2026-03-22T12:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-20",
+      "to": "2026-03-24"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL38.free-sunday",
+      "on": "2026-03-22",
+      "data": {
+        "weeks": 4
+      }
+    }
+  ]
+}

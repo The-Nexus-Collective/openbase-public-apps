@@ -329,6 +329,51 @@
       "note": "start not checked; in force on the pack's first day"
     },
     {
+      "key": "pl.time.youth.weeklyRest",
+      "value": 48,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 203 § 3 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "not-verified",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "added 10 December 2026 for the legal review; the consolidated Kodeks pracy could not be read that day, a Polish lawyer confirms it (PQ16)"
+    },
+    {
+      "key": "pl.time.youth.dailyRest",
+      "value": 14,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 203 § 2 KP: the rest that takes in the night time",
+      "country": "PL",
+      "basis": "law",
+      "checked": "not-verified",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "added 10 December 2026 for the legal review; the consolidated Kodeks pracy could not be read that day, a Polish lawyer confirms it (PQ16)"
+    },
+    {
+      "key": "pl.time.youth.breaks",
+      "value": [
+        {
+          "after": 270,
+          "inclusive": false,
+          "min": 30
+        }
+      ],
+      "unit": "list",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 202 § 3 KP: more than 4.5 hours a day, 30 minutes in one piece, counted as working time",
+      "country": "PL",
+      "basis": "law",
+      "checked": "not-verified",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "added 10 December 2026 for the legal review; the consolidated Kodeks pracy could not be read that day, a Polish lawyer confirms it (PQ16)"
+    },
+    {
       "key": "pl.records.retentionYears",
       "value": 10,
       "unit": "years",

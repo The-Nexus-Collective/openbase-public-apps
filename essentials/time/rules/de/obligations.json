@@ -4,6 +4,7 @@
     "title": "ArbZG § 3: 8 hours a workday, 10 if the average stays at 8 over 24 weeks",
     "carriedBy": "pack",
     "functions": [
+      "history",
       "limits"
     ]
   },
@@ -28,6 +29,7 @@
     "title": "ArbZG § 6: night workers average 8 hours within a month",
     "carriedBy": "pack",
     "functions": [
+      "history",
       "limits",
       "windows"
     ]
@@ -37,6 +39,7 @@
     "title": "ArbZG §§ 9–11: 15 free Sundays a year, a substitute rest day within two or eight weeks",
     "carriedBy": "pack",
     "functions": [
+      "history",
       "limits",
       "daysOff"
     ]

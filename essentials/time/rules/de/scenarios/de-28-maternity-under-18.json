@@ -1,0 +1,54 @@
+{
+  "id": "de-28",
+  "obligations": [
+    "G13",
+    "G14"
+  ],
+  "title": "8.5 hours under maternity protection at 17 warn HR: at most 8 a day under 18 (§ 4 (1) sentence 2 MuSchG)",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-01-01",
+        "to": null
+      },
+      {
+        "kind": "maternity-protection",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T08:00",
+        "end": "2026-03-02T17:00",
+        "breakMinutes": 30
+      }
+    ],
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-02"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G13.minor-daily",
+      "to": "hr",
+      "data": {
+        "hours": 8.5,
+        "limit": 8
+      }
+    },
+    {
+      "rule": "de.G14.daily",
+      "to": "hr",
+      "data": {
+        "hours": 8.5,
+        "limit": 8
+      }
+    }
+  ]
+}

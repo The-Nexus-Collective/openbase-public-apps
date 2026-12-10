@@ -1,0 +1,39 @@
+{
+  "id": "pl-41",
+  "obligations": [
+    "PL39"
+  ],
+  "title": "A young worker needs 30 minutes in one piece after more than 4.5 hours, counted as working time; a missing one reaches HR (art. 202 § 3 KP)",
+  "fn": "breaks",
+  "facts": {
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T08:00",
+        "end": "2026-03-02T13:00"
+      }
+    ]
+  },
+  "expect": {
+    "rule": "pl.PL39.youth-break",
+    "to": "hr",
+    "rules": [
+      {
+        "afterMinutes": 270,
+        "inclusive": false,
+        "minutes": 30
+      }
+    ],
+    "minPart": 30,
+    "paid": true,
+    "deductMax": 0
+  }
+}

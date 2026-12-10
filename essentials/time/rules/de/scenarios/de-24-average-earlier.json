@@ -1,0 +1,54 @@
+{
+  "id": "de-24",
+  "obligations": [
+    "G1"
+  ],
+  "title": "The 24-week average counts the stored days before the entries: nine hours every workday since January warn on 13 June (§ 3 ArbZG)",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "earlier": {
+      "from": "2025-12-29",
+      "to": "2026-05-30",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "minutes": 540
+    },
+    "repeat": {
+      "from": "2026-06-01",
+      "to": "2026-06-13",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "start": "07:00",
+      "end": "16:30",
+      "breakMinutes": 30
+    },
+    "span": {
+      "from": "2026-06-11",
+      "to": "2026-06-15"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G1.average",
+      "on": "2026-06-13",
+      "data": {
+        "hours": 9,
+        "limit": 8,
+        "weeks": 24
+      }
+    }
+  ]
+}

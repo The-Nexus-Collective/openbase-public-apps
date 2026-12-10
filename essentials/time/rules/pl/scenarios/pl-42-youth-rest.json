@@ -1,0 +1,44 @@
+{
+  "id": "pl-42",
+  "obligations": [
+    "PL39"
+  ],
+  "title": "Work until 18:00 and again from 7:00 for a young worker warns HR: 13 hours of rest, at least 14 (art. 203 § 2 KP)",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T10:00",
+        "end": "2026-03-02T18:00"
+      },
+      {
+        "start": "2026-03-03T07:00",
+        "end": "2026-03-03T12:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-03"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL39.youth-rest",
+      "on": "2026-03-03",
+      "to": "hr",
+      "data": {
+        "hours": 13,
+        "limit": 14
+      }
+    }
+  ]
+}

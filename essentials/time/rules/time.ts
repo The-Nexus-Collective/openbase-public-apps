@@ -17,6 +17,9 @@ export type Entry = { id: string; start: LocalTime; end: LocalTime; breakMinutes
 /** A day the law counts work in: the workday of T4, or the Polish doba. */
 export type Workday = { date: Day; start: LocalTime; end: LocalTime; entries: readonly string[]; workedMinutes: number; breakMinutes: number; parts: readonly Entry[] }
 
+/** The minutes a stored workday counts, for checks whose window reaches back past the entries the core reads. */
+export type WorkedDay = { date: Day; workedMinutes: number }
+
 /** Absent hours of a day, from `absence@1.days`. */
 export type AbsentDay = { date: Day; hours: number }
 
@@ -68,8 +71,20 @@ export type TimePack = PackBase & {
   workdays(input: { facts: Facts; entries: readonly Entry[]; plan: readonly PlannedDay[] }): readonly Workday[]
   /** The break rules of a workday. */
   breaks(input: { facts: Facts; day: Workday }): Breaks
-  /** Limits on working and rest time over a span. Warnings only. */
-  limits(input: { facts: Facts; days: readonly Workday[]; plan: readonly PlannedDay[]; span: Span }): readonly Finding[]
+  /**
+   * The first day the limits of a span read: the start of an average's
+   * weeks, of the year a Sunday counts in, of a settlement period. The core
+   * reads the entries of the two weeks before the span; from this day up to
+   * them it passes the stored workdays as `earlier` to `limits`.
+   */
+  history?(input: { facts: Facts; days: readonly Workday[]; span: Span }): Day
+  /**
+   * Limits on working and rest time over a span. Warnings only. `earlier`:
+   * the worked minutes of the days before `days`, back to `history`.
+   * A finding falls on a day with work, the day the limit was passed, so it
+   * stays on that day however the span around it is computed again.
+   */
+  limits(input: { facts: Facts; days: readonly Workday[]; plan: readonly PlannedDay[]; span: Span; earlier?: readonly WorkedDay[] }): readonly Finding[]
   /** The settlement period containing a day; null for a running account. */
   period(input: { facts: Facts; on: Day }): Span | null
   /** Overtime of a period (for a running account, of the month the core asks about); `usedThisYear` the overtime hours already counted against a yearly cap. */
@@ -87,7 +102,7 @@ export type TimePack = PackBase & {
   daysOff(input: { facts: Facts; days: readonly Workday[]; plan: readonly PlannedDay[]; span: Span }): readonly Owed[]
 }
 
-export const TIME_FUNCTIONS = ['recording', 'workdays', 'breaks', 'limits', 'period', 'overtime', 'windows', 'daysOff', 'reportAbsence', 'retention'] as const
+export const TIME_FUNCTIONS = ['recording', 'workdays', 'breaks', 'history', 'limits', 'period', 'overtime', 'windows', 'daysOff', 'reportAbsence', 'retention'] as const
 
 // ---------------------------------------------------------------------------
 // Local time arithmetic, shared by the packs
@@ -111,6 +126,48 @@ export function dailyWindow(day: Day, from: string, to: string): { start: LocalT
 }
 
 export const hours = (minutes: number): number => Math.round((minutes / 60) * 100) / 100
+
+/** Minutes worked per day: the stored days before the entries, then the workdays of the entries. */
+export function workedByDate(days: readonly Workday[], earlier: readonly WorkedDay[] = []): Map<Day, number> {
+  const out = new Map<Day, number>()
+  const first = days.map((d) => d.date).sort()[0]
+  for (const e of earlier) if (!first || e.date < first) out.set(e.date, (out.get(e.date) ?? 0) + e.workedMinutes)
+  for (const d of days) out.set(d.date, (out.get(d.date) ?? 0) + d.workedMinutes)
+  return out
+}
+
+/** Minutes worked from `from` to `to`, both included. */
+export function workedIn(worked: ReadonlyMap<Day, number>, from: Day, to: Day): number {
+  let total = 0
+  for (const [date, minutes] of worked) if (date >= from && date <= to) total += minutes
+  return total
+}
+
+/** The day work from `from` to `to` first passes `limit` minutes in total; null while it stays within. */
+export function dayPassing(worked: ReadonlyMap<Day, number>, from: Day, to: Day, limit: number): Day | null {
+  let total = 0
+  for (const date of [...worked.keys()].filter((d) => d >= from && d <= to).sort()) {
+    total += worked.get(date) ?? 0
+    if (total > limit) return date
+  }
+  return null
+}
+
+/** Minutes of the longest stretch without work from `from` to `to`, minutes of local time as `minutesOf` counts them. */
+export function longestRest(days: readonly Workday[], from: number, to: number): number {
+  const work = days
+    .flatMap((d) => d.parts)
+    .map((p) => ({ s: Math.max(from, minutesOf(p.start)), e: Math.min(to, minutesOf(p.end)) }))
+    .filter((p) => p.e > p.s)
+    .sort((a, b) => a.s - b.s)
+  let longest = 0
+  let at = from
+  for (const p of work) {
+    longest = Math.max(longest, p.s - at)
+    at = Math.max(at, p.e)
+  }
+  return Math.max(longest, to - at)
+}
 
 /** Whether a flag of `kind` is set on `day`. */
 export const flagged = (flags: readonly Flag[], kind: string, day: Day): boolean => flags.some((f) => f.kind === kind && f.from <= day && (f.to === null || day <= f.to))

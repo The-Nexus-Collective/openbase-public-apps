@@ -1,0 +1,54 @@
+{
+  "id": "de-29",
+  "obligations": [
+    "G14"
+  ],
+  "title": "88 hours in two weeks under maternity protection at 17 warn HR on the day they passed 80 (§ 4 (1) sentence 2 MuSchG)",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-01-01",
+        "to": null
+      },
+      {
+        "kind": "maternity-protection",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "repeat": {
+      "from": "2026-03-02",
+      "to": "2026-03-13",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "start": "08:00",
+      "end": "16:30",
+      "breakMinutes": 30
+    },
+    "span": {
+      "from": "2026-03-09",
+      "to": "2026-03-15"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G14.double-week",
+      "on": "2026-03-13",
+      "to": "hr",
+      "data": {
+        "hours": 88,
+        "limit": 80
+      }
+    }
+  ]
+}

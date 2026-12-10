@@ -1,0 +1,38 @@
+{
+  "id": "pl-38",
+  "obligations": [
+    "PL36"
+  ],
+  "title": "Twelve hours Monday to Friday through March pass 48 hours a week on average over the one-month settlement period on 25 March, the day the hours passed 48 for each of its weeks (art. 131 KP)",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "repeat": {
+      "from": "2026-03-02",
+      "to": "2026-03-31",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "start": "08:00",
+      "end": "20:00"
+    },
+    "span": {
+      "from": "2026-03-01",
+      "to": "2026-03-31"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL36.average-48",
+      "on": "2026-03-25",
+      "data": {
+        "hours": 59.61,
+        "limit": 48
+      }
+    }
+  ]
+}

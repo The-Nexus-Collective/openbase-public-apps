@@ -1,0 +1,47 @@
+{
+  "id": "de-30",
+  "obligations": [
+    "G14"
+  ],
+  "title": "With work until 22:00 approved (§ 28 MuSchG), work until 21:30 under maternity protection warns of nothing; work until 22:30 still does",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "maternity-protection",
+        "from": "2026-01-01",
+        "to": null
+      },
+      {
+        "kind": "maternity-evening-approval",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T13:00",
+        "end": "2026-03-02T21:30",
+        "breakMinutes": 30
+      },
+      {
+        "start": "2026-03-03T14:00",
+        "end": "2026-03-03T22:30",
+        "breakMinutes": 30
+      }
+    ],
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-03"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G14.night",
+      "on": "2026-03-03",
+      "to": "hr"
+    }
+  ]
+}

@@ -2342,6 +2342,14 @@
       "enforcedBy": [
         "finishSetup"
       ]
+    },
+    {
+      "id": "R55",
+      "text": "A check over a longer window reads exactly the window the law gives it: the 24-week average and the free Sundays of a year (§§ 3, 11 ArbZG), the 48-hour average of a settlement period and one free Sunday in four (art. 131, 151¹² KP). Time reads the entries of the two weeks before the days it computes and the whole last week, and for longer windows the stored workdays, a page at a time and never further back than the pack asks; the warning falls on the day with work on which the limit was passed (legal review 2026-12-10).",
+      "enforcedBy": [
+        "days.findings",
+        "saveEntry"
+      ]
     }
   ],
   "scenarios": [
@@ -3972,6 +3980,29 @@
       "given": "an employee who reads OpenBase.one in Polish, with an entry from 08:00 to 12:00, and HR with the payroll right",
       "when": "the employee exports their timesheet and HR the month of a legal entity",
       "then": "both files open as tables in the reader’s language: headers in their words, split on what their spreadsheet expects, the workday as they write dates; every entry and every person goes in, however many pages"
+    },
+    {
+      "id": "S150",
+      "rule": "R55",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the Polish company who worked on three Sundays in a row, the first more than two weeks earlier",
+      "when": "HR records work on the fourth Sunday",
+      "then": "that Sunday warns that one Sunday in four weeks must stay free (art. 151¹² KP); the third Sunday does not"
+    },
+    {
+      "id": "S151",
+      "rule": "R16",
+      "covers": [
+        "setFlag",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the Polish company flagged as under 18 for one day",
+      "when": "HR records five hours without a break on that day",
+      "then": "the person and HR see that a young worker needs 30 minutes in one piece after 4.5 hours (art. 202 § 3 KP); nothing is deducted, the break being paid; the manager sees no warning"
     }
   ],
   "answers": {},

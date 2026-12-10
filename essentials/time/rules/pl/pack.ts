@@ -9,6 +9,10 @@ import {
   localAt,
   minutesOf,
   restBetween,
+  dayPassing,
+  longestRest,
+  workedByDate,
+  workedIn,
   workdayFrom,
   workIn,
   type Breaks,
@@ -56,6 +60,9 @@ const RULES = [
   'pl.PL39.pregnant-overtime',
   'pl.PL39.pregnant-night',
   'pl.PL39.youth-overtime',
+  'pl.PL39.youth-rest',
+  'pl.PL39.youth-weekly-rest',
+  'pl.PL39.youth-break',
 ] as const
 type Rule = (typeof RULES)[number]
 
@@ -140,51 +147,63 @@ function workdays({ facts, entries }: { facts: Facts; entries: readonly Entry[] 
   return groups.map((g) => workdayFrom(g.date, g.parts))
 }
 
+const mondayOf = (day: Day) => addDays(day, 1 - weekday(day))
+
+const isYouth = (facts: Facts, on: Day) => flagged(facts.flags, 'under-16', on) || flagged(facts.flags, 'under-18', on)
+
 function breaks({ facts, day }: { facts: Facts; day: Workday }): Breaks {
   const on = day.date
   const extra = flagged(facts.flags, 'disability-break', on) ? v<number>('pl.time.disabilityBreak', on) : 0
-  const rules = v<{ after: number; inclusive: boolean; min: number }[]>('pl.time.breaks', on).map((r) => ({ afterMinutes: r.after, inclusive: r.inclusive, minutes: r.min + extra }))
+  const youth = isYouth(facts, on)
+  const table = v<{ after: number; inclusive: boolean; min: number }[]>(youth ? 'pl.time.youth.breaks' : 'pl.time.breaks', on)
+  const rules = table.map((r) => ({ afterMinutes: r.after, inclusive: r.inclusive, minutes: r.min + extra }))
   const unpaid = facts.settings.get<number>('pl.time.unpaidBreak', on)
   const deductMax = typeof unpaid === 'number' ? Math.max(0, Math.min(unpaid, v<number>('pl.time.unpaidBreakMax', on))) : 0
-  // The statutory breaks count as working time (art. 134): never warned about, never deducted (PQ11).
+  // The statutory breaks count as working time (art. 134): never deducted (PQ11), and warned about only for a young worker,
+  // whose 30 minutes in one piece (art. 202 § 3) reach the person and HR.
+  if (youth) return { rule: 'pl.PL39.youth-break', to: 'hr', rules, minPart: Math.min(...table.map((r) => r.min)), paid: true, deductMax }
   return { rule: '', rules, minPart: 15, paid: true, deductMax }
 }
 
-function limits({ facts, days, plan, span }: Parameters<TimePack['limits']>[0]): Finding[] {
+/** The first day the limits read: the start of the settlement period (art. 131 KP) and the Sundays of the four weeks before the span (art. 151¹² KP). */
+function history({ facts, span }: Parameters<NonNullable<TimePack['history']>>[0]): Day {
+  const every = v<number>('pl.time.freeSundayEveryWeeks', span.from)
+  return [period({ facts, on: span.from }).from, addDays(span.from, -7 * every)].sort()[0]!
+}
+
+function limits({ facts, days, plan, span, earlier = [] }: Parameters<TimePack['limits']>[0]): Finding[] {
   const out: Finding[] = []
   const planOf = new Map(plan.map((p) => [p.date, p]))
   const inside = days.filter((d) => d.date >= span.from && d.date <= span.to)
+  const worked = workedByDate(days, earlier)
+  const isInside = (day: Day | null | undefined): day is Day => !!day && day >= span.from && day <= span.to
   for (const r of restBetween(days)) {
     const on = r.before.date
     if (on < span.from || on > span.to) continue
-    const rest = v<number>('pl.time.dailyRest', on)
-    if (r.minutes < rest * 60) out.push(finding('pl.PL35.daily-rest', on, { hours: hours(r.minutes), limit: rest }))
+    // A young worker's rest takes in the night and lasts 14 hours (art. 203 § 2); like every PL39 finding it reaches the person and HR only.
+    const youth = isYouth(facts, on)
+    const rest = v<number>(youth ? 'pl.time.youth.dailyRest' : 'pl.time.dailyRest', on)
+    if (r.minutes < rest * 60) out.push(finding(youth ? 'pl.PL39.youth-rest' : 'pl.PL35.daily-rest', on, { hours: hours(r.minutes), limit: rest }, youth ? 'hr' : 'manager'))
   }
-  // 35 hours of uninterrupted rest in each week (Monday 0:00 to Monday 0:00) the span covers completely.
-  for (let monday = addDays(span.from, (8 - weekday(span.from)) % 7); addDays(monday, 6) <= span.to; monday = addDays(monday, 7)) {
+  // 35 hours of uninterrupted rest in each week (Monday 0:00 to Monday 0:00), 48 for a young worker (art. 133, 203 § 3),
+  // for every week the span touches, on its last day of work. The core reads the entries of the whole week.
+  for (const monday of new Set(inside.map((d) => mondayOf(d.date)))) {
     const from = minutesOf(localAt(monday, '00:00'))
-    const to = from + 7 * 1440
-    const work = days
-      .flatMap((d) => d.parts)
-      .map((p) => ({ s: Math.max(from, minutesOf(p.start)), e: Math.min(to, minutesOf(p.end)) }))
-      .filter((p) => p.e > p.s)
-      .sort((a, b) => a.s - b.s)
-    let longest = 0
-    let at = from
-    for (const p of work) {
-      longest = Math.max(longest, p.s - at)
-      at = Math.max(at, p.e)
-    }
-    longest = Math.max(longest, to - at)
-    const limit = v<number>('pl.time.weeklyRest', monday)
-    if (longest < limit * 60) out.push(finding('pl.PL35.weekly-rest', addDays(monday, 6), { hours: hours(longest), limit }))
+    const longest = longestRest(days, from, from + 7 * 1440)
+    const on = days.filter((d) => d.date >= monday && d.date <= addDays(monday, 6) && d.workedMinutes > 0).map((d) => d.date).sort().pop()
+    if (!isInside(on)) continue
+    const youth = isYouth(facts, on)
+    const limit = v<number>(youth ? 'pl.time.youth.weeklyRest' : 'pl.time.weeklyRest', monday)
+    if (longest < limit * 60) out.push(finding(youth ? 'pl.PL39.youth-weekly-rest' : 'pl.PL35.weekly-rest', on, { hours: hours(longest), limit }, youth ? 'hr' : 'manager'))
   }
-  // 48 hours a week on average over the span, overtime included (art. 131).
-  const weeks = (daysBetween(span.from, span.to) + 1) / 7
-  if (weeks >= 1) {
-    const average = inside.reduce((s, d) => s + d.workedMinutes, 0) / 60 / weeks
-    const limit = v<number>('pl.time.weeklyMaxWithOvertime', span.to)
-    if (average > limit) out.push(finding('pl.PL36.average-48', span.to, { hours: Math.round(average * 100) / 100, limit }))
+  // 48 hours a week on average over the settlement period, overtime included (art. 131): once the period's hours pass
+  // 48 for each of its weeks the average cannot hold any more, on the day they did.
+  for (const p of new Set(inside.map((d) => JSON.stringify(period({ facts, on: d.date }))))) {
+    const { from, to } = JSON.parse(p) as Span
+    const weeks = (daysBetween(from, to) + 1) / 7
+    const limit = v<number>('pl.time.weeklyMaxWithOvertime', to)
+    const passed = dayPassing(worked, from, to, limit * weeks * 60)
+    if (isInside(passed)) out.push(finding('pl.PL36.average-48', passed, { hours: Math.round((workedIn(worked, from, to) / 60 / weeks) * 100) / 100, limit }))
   }
   // Night workers (art. 151⁷ § 2): at least 3 hours of night work on most workdays, or a quarter of the time at night.
   const nightPer = inside.map((d) => ({ d, night: nightMinutes(facts, d.parts, d.date) }))
@@ -200,32 +219,27 @@ function limits({ facts, days, plan, span }: Parameters<TimePack['limits']>[0]):
       if (x.night > 0 && flagged(facts.flags, 'dangerous-work', x.d.date) && x.d.workedMinutes > limit * 60) out.push(finding('pl.PL37.dangerous-night', x.d.date, { hours: hours(x.d.workedMinutes), limit }, 'hr'))
     }
   }
-  // One free Sunday in every four weeks (art. 151¹²).
-  const sundays = eachDay(span).filter(isSunday)
-  const workedOn = new Set(days.filter((d) => d.workedMinutes > 0).map((d) => d.date))
+  // One free Sunday in every four weeks (art. 151¹²): each Sunday worked that ends four worked in a row.
   const every = v<number>('pl.time.freeSundayEveryWeeks', span.to)
-  for (let i = 0; i + every <= sundays.length; i++) {
-    const run = sundays.slice(i, i + every)
-    if (run.every((s) => workedOn.has(s))) {
-      out.push(finding('pl.PL38.free-sunday', run[run.length - 1]!, { weeks: every }))
-      i += every - 1
-    }
+  for (const d of inside.filter((x) => isSunday(x.date) && x.workedMinutes > 0)) {
+    const run = Array.from({ length: every }, (_, i) => addDays(d.date, -7 * i))
+    if (run.every((sunday) => (worked.get(sunday) ?? 0) > 0)) out.push(finding('pl.PL38.free-sunday', d.date, { weeks: every }))
   }
   for (const d of inside) {
     const on = d.date
-    const worked = d.workedMinutes / 60
+    const hoursWorked = d.workedMinutes / 60
     const under16 = flagged(facts.flags, 'under-16', on)
     const youth = under16 || flagged(facts.flags, 'under-18', on)
     if (youth) {
       const limit = under16 ? v<number>('pl.time.youth.under16DailyMax', on) : v<number>('pl.time.youth.dailyMax', on)
-      if (worked > limit) out.push(finding('pl.PL39.youth-daily', on, { hours: hours(d.workedMinutes), limit }, 'hr'))
+      if (hoursWorked > limit) out.push(finding('pl.PL39.youth-daily', on, { hours: hours(d.workedMinutes), limit }, 'hr'))
       const [from, to] = split(v<string>('pl.time.youth.night', on))
       if (workIn(d.parts, dailyWindow(addDays(on, -1), from, to)) + workIn(d.parts, dailyWindow(on, from, to)) > 0) out.push(finding('pl.PL39.youth-night', on, {}, 'hr'))
     }
-    if (flagged(facts.flags, 'reduced-daily-norm', on) && worked > dailyNorm(facts, on)) out.push(finding('pl.PL39.reduced-norm', on, { hours: hours(d.workedMinutes), limit: dailyNorm(facts, on) }, 'hr'))
+    if (flagged(facts.flags, 'reduced-daily-norm', on) && hoursWorked > dailyNorm(facts, on)) out.push(finding('pl.PL39.reduced-norm', on, { hours: hours(d.workedMinutes), limit: dailyNorm(facts, on) }, 'hr'))
     // Pregnant workers never work overtime or at night (art. 178 § 1), young workers never overtime (art. 203 § 1; their night is youth-night),
     // parents of a child under 8 only with their consent (art. 178 § 2).
-    const overtime = worked > dailyNorm(facts, on) || (planOf.get(on)?.hours === 0 && worked > 0 && !isSunday(on))
+    const overtime = hoursWorked > dailyNorm(facts, on) || (planOf.get(on)?.hours === 0 && hoursWorked > 0 && !isSunday(on))
     const night = nightMinutes(facts, d.parts, on) > 0
     if (flagged(facts.flags, 'pregnant', on)) {
       if (overtime) out.push(finding('pl.PL39.pregnant-overtime', on, {}, 'hr'))
@@ -382,6 +396,7 @@ export const plPack: TimePack = {
   recording: ({ facts, on }) => (flagged(facts.flags, 'exempt-from-hour-records', on) ? 'offered' : 'start-end'),
   workdays,
   breaks,
+  history,
   limits,
   period,
   // § 2 of the regulation on absences (PL22): an absence is reported by its second day; Time's morning reminder names it

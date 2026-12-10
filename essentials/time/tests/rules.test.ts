@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addDays, addMonths, coverageProblems, createValues, eachDay, matches, MissingValue, scenarioFacts, tableProblems, unverified, weekday, type Facts, type Obligation, type PlannedDay, type Scenario } from '../rules/core'
 import { neutralPack } from '../rules/neutral'
 import { PACKS, timePackFor } from '../rules/registry'
-import { TIME_FUNCTIONS, type Entry, type TimePack } from '../rules/time'
+import { TIME_FUNCTIONS, type Entry, type TimePack, type WorkedDay } from '../rules/time'
 import { strings } from '../shared/strings'
 import { ruleKey } from '../shared/findings'
 import deObligations from '../rules/de/obligations.json'
@@ -33,6 +33,14 @@ function entriesOf(input: Record<string, unknown>): Entry[] {
   return out
 }
 
+/** The stored days before the entries a scenario names (`earlier`): given days, or minutes on the weekdays of a span. */
+function earlierOf(input: Record<string, unknown>): WorkedDay[] {
+  const e = input.earlier as WorkedDay[] | { from: string; to: string; weekdays: number[]; minutes: number } | undefined
+  if (!e) return []
+  if (Array.isArray(e)) return e
+  return eachDay({ from: e.from, to: e.to }).filter((day) => e.weekdays.includes(weekday(day))).map((date) => ({ date, workedMinutes: e.minutes }))
+}
+
 /** The plan a scenario names: given days, or a month of Monday to Friday with its holidays. */
 function planOf(input: Record<string, unknown>): PlannedDay[] {
   if (Array.isArray(input.plan)) return input.plan as PlannedDay[]
@@ -59,8 +67,10 @@ function run(pack: TimePack, s: Scenario): unknown {
       return days()
     case 'breaks':
       return pack.breaks({ facts, day: days()[0]! })
+    case 'history':
+      return pack.history?.({ facts, days: days(), span: input.span as { from: string; to: string } }) ?? null
     case 'limits':
-      return pack.limits({ facts, days: days(), plan, span: input.span as { from: string; to: string } })
+      return pack.limits({ facts, days: days(), plan, span: input.span as { from: string; to: string }, earlier: earlierOf(input) })
     case 'period':
       return pack.period({ facts, on: input.on as string })
     case 'overtime':

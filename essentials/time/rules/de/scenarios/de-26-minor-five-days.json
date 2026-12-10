@@ -1,0 +1,48 @@
+{
+  "id": "de-26",
+  "obligations": [
+    "G13"
+  ],
+  "title": "Six hours Monday to Saturday for someone under 18 warn HR on the Saturday: five days a week at most (§ 15 JArbSchG)",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "under-18",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "repeat": {
+      "from": "2026-03-02",
+      "to": "2026-03-07",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "start": "08:00",
+      "end": "14:00"
+    },
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-08"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G13.minor-five-days",
+      "on": "2026-03-07",
+      "to": "hr",
+      "data": {
+        "days": 6,
+        "limit": 5
+      }
+    }
+  ]
+}
