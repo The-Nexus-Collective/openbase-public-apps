@@ -226,6 +226,25 @@ async function onEntry(ctx: Ctx, id: string): Promise<void> {
   const entry = (await ctx.db.collection('entries').get(id)) as Rec<'entries'> | null
   if (!entry) return
   await computeDays(ctx, entry.person, entry.employment ?? null, entry.legalEntity ?? null, addDays(entry.workday, -2), addDays(entry.workday, 2))
+  if (weekday(entry.workday) === 7) await laterSundays(ctx, entry)
+}
+
+/**
+ * A Sunday entered, changed or withdrawn counts in the windows of the Sundays after it: one free Sunday in four
+ * weeks (PL, art. 151¹² KP) and 15 free Sundays a year (DE, § 11 (1) ArbZG). Those later Sundays read it from the
+ * stored days, so they are counted again once it is stored: HR backfilling a month out of order, or a Sunday
+ * withdrawn, changes their warnings at once, not only when the nightly run reaches them.
+ */
+async function laterSundays(ctx: Ctx, entry: Rec<'entries'>): Promise<void> {
+  const employment = entry.employment ?? null
+  const now = today(employment ? await zoneOfEmployment(ctx, employment, entry.legalEntity ?? null) : await zoneOfPerson(ctx, entry.person))
+  // Five weeks hold every four-week window; the rest of the year every count of the year's Sundays.
+  const reach = [addDays(entry.workday, 35), `${entry.workday.slice(0, 4)}-12-31`].sort().pop()!
+  const to = reach < now ? reach : now
+  const from = addDays(entry.workday, 3)
+  if (from > to) return
+  const later = await ctx.db.collection('days').list({ where: { person: entry.person, employment, date: { gte: from, lte: to }, workedMinutes: { gt: 0 } }, orderBy: { field: 'date', direction: 'asc' }, limit: 60 })
+  for (const d of later) if (weekday(d.date) === 7) await computeDays(ctx, entry.person, employment, entry.legalEntity ?? null, d.date, d.date)
 }
 
 export const entryCreated = defineTrigger(app, { on: { collection: 'entries', event: 'created' }, as: 'app', description: 'Computes the workday of a new entry with the country rules: breaks, limits, premium windows.' }, async (event, ctx) => {

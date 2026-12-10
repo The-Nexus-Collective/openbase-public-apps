@@ -44,3 +44,32 @@ describe('checks over longer windows and the protected groups (legal review 2026
     expect(seen?.hrFindings ?? null).toBeNull()
   })
 })
+
+describe('Sundays entered out of order (art. 151¹² KP)', () => {
+  // What the latest Sunday shows after each step; the steps run once, as HR would take them.
+  const seen: { alone: string[]; complete: string[]; withdrawn: string[] } = { alone: [], complete: [], withdrawn: [] }
+  beforeAll(async () => {
+    // Days 105–126 back are used by no other test of the colleague.
+    const last = sundayBefore(daysAgo(105))
+    const sundays = [21, 14, 7, 0].map((n) => addDays(last, -n))
+    const save = async (day: string) => (await hr.action<{ id: string }>('saveEntry', { person: people.colleague.id, start: warsaw(day, '08:00'), end: warsaw(day, '12:00'), reason: 'From the paper sheet' })).id
+    const rules = async () => (await dayOf('admin', people.colleague.id, last))?.findings.map((f) => f.rule) ?? []
+    // The latest Sunday first: when it is counted, the three before it are not in yet.
+    await save(last)
+    await settle()
+    seen.alone = await rules()
+    const earlier: string[] = []
+    for (const day of sundays.slice(0, 3)) earlier.push(await save(day))
+    await settle()
+    seen.complete = await rules()
+    await hr.action('withdrawEntry', { id: earlier[0]!, reason: 'Not worked after all' })
+    await settle()
+    seen.withdrawn = await rules()
+  }, 60_000)
+
+  it('[S155] as HR backfills a month, the latest Sunday warns once the three before it are in, and no longer once one of them is withdrawn', () => {
+    expect(seen.alone).not.toContain('pl.PL38.free-sunday')
+    expect(seen.complete).toContain('pl.PL38.free-sunday')
+    expect(seen.withdrawn).not.toContain('pl.PL38.free-sunday')
+  })
+})

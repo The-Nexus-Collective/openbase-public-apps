@@ -4003,6 +4003,18 @@
       "given": "an employee of the Polish company flagged as under 18 for one day",
       "when": "HR records five hours without a break on that day",
       "then": "the person and HR see that a young worker needs 30 minutes in one piece after 4.5 hours (art. 202 § 3 KP); nothing is deducted, the break being paid; the manager sees no warning"
+    },
+    {
+      "id": "S155",
+      "rule": "R55",
+      "covers": [
+        "saveEntry",
+        "withdrawEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the Polish company and four Sundays in a row, more than two weeks apart from the first to the last",
+      "when": "HR enters the latest Sunday first and the three before it afterwards, then withdraws the earliest",
+      "then": "the latest Sunday warns that one Sunday in four weeks must stay free (art. 151¹² KP) once the earlier ones are in, and no longer once one of them is withdrawn"
     }
   ],
   "answers": {},
