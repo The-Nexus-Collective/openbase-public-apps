@@ -8,19 +8,21 @@ const CELL_CHARS = 2_000
 const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 const BLOCKS = new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside', 'nav', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'address', 'en-note', 'center'])
 const SKIPPED = new Set(['script', 'style', 'head', 'noscript', 'template', 'iframe', 'object', 'svg', 'math', 'select', 'textarea', 'button'])
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', reg: '®', trade: '™', euro: '€', middot: '·', bull: '•' }
+const LATIN1 = 'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(' ')
+const NAMED: Record<string, string> = { ...Object.fromEntries(LATIN1.map((name, n) => [name, String.fromCharCode(160 + n)])), amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', reg: '®', trade: '™', euro: '€', middot: '·', bull: '•' }
+const CELL_BREAK = '<br>'
 
 export const PAGE_FILE = /\.(md|txt|html?|docx|opml|epub)$/i
 export const TABLE_FILE = /\.(csv|tsv|xlsx|ods)$/i
 export const NOTES_FILE = /\.enex$/i
 
 export function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});/gi, (all, code: string) => {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z][a-z0-9]{1,7});/gi, (all, code: string) => {
     if (code[0] === '#') {
       const n = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10)
       return Number.isFinite(n) && n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : ''
     }
-    return NAMED[code.toLowerCase()] ?? all
+    return NAMED[code] ?? NAMED[code.toLowerCase()] ?? all
   })
 }
 
@@ -37,6 +39,7 @@ export function attrOf(attrs: string, name: string): string | null {
 }
 
 const safeHref = (href: string) => (/^(javascript|data|vbscript):/i.test(href.trim()) ? '' : href.trim().replace(/[()\s]/g, (c) => encodeURIComponent(c)))
+const cellText = (cell: string) => cell.replace(/\s+/g, ' ').trim().replace(/(?:\s*<br>)+$/, '').slice(0, CELL_CHARS)
 const escapeCell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
 
 export function htmlToMarkdown(html: string): { title: string | null; markdown: string } {
@@ -72,11 +75,28 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     else if (cell !== null) cell += text
     else line += text
   }
+  let opened: string | null = null
+  const unopen = (text: string) => {
+    if (cell !== null) cell = `${cell.slice(0, -text.length)} ${text}`
+    else line = `${line.slice(0, -text.length)} ${text}`
+  }
+  const mark = (text: string, close: boolean) => {
+    if (!close) opened = titleText === null ? text : null
+    if (!close || titleText !== null) return write(text)
+    const trailing = (cell ?? line).match(/\s*$/)![0]
+    if (cell !== null) cell = `${cell.trimEnd()}${text}${trailing && ' '}`
+    else line = `${line.trimEnd()}${text}${trailing && ' '}`
+  }
   let i = 0
   while (i < html.length) {
     const lt = html.indexOf('<', i)
     const text = html.slice(i, lt < 0 ? html.length : lt)
-    if (text) write(decodeEntities(text.replace(/\s+/g, ' ')))
+    if (text) {
+      const decoded = decodeEntities(text.replace(/\s+/g, ' '))
+      if (opened && /^\s/.test(decoded)) unopen(opened)
+      write(opened ? decoded.trimStart() : decoded)
+    }
+    opened = null
     if (lt < 0) break
     if (html.startsWith('<!--', lt)) {
       const end = html.indexOf('-->', lt + 4)
@@ -120,6 +140,11 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       i = after
       continue
     }
+    if (cell !== null && (name === 'br' || name === 'ul' || name === 'ol' || name === 'li' || HEADINGS.has(name) || BLOCKS.has(name))) {
+      if (cell.trim() && !cell.trimEnd().endsWith(CELL_BREAK)) cell = `${cell.trimEnd()}${CELL_BREAK}`
+      if (name === 'li' && !close) cell += '• '
+      continue
+    }
     if (HEADINGS.has(name)) {
       flush()
       if (!close) prefix = `${'#'.repeat(Number(name[1]))} `
@@ -127,8 +152,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       continue
     }
     if (name === 'br') {
-      if (cell !== null) cell += ' '
-      else flush()
+      flush()
       continue
     }
     if (name === 'details') {
@@ -198,7 +222,7 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       if (!close) cell = ''
       else if (cell !== null) {
         const row = table.at(-1)
-        if (row && row.length < ARCHIVE_LIMITS.columns) row.push(cell.replace(/\s+/g, ' ').trim().slice(0, CELL_CHARS))
+        if (row && row.length < ARCHIVE_LIMITS.columns) row.push(cellText(cell))
         cell = null
       }
       continue
@@ -209,12 +233,14 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       continue
     }
     if (name === 'a') {
-      if (!close) links.push({ at: line.length, href: safeHref(attrOf(tag.attrs, 'href') ?? '') })
+      if (!close) links.push({ at: (cell ?? line).length, href: safeHref(attrOf(tag.attrs, 'href') ?? '') })
       else {
         const link = links.pop()
-        if (link && link.href && cell === null && link.at <= line.length) {
-          const inner = line.slice(link.at).trim()
-          line = `${line.slice(0, link.at)}[${inner || link.href}](${link.href})`
+        const text = cell ?? line
+        if (link && link.href && link.at <= text.length) {
+          const linked = `${text.slice(0, link.at)}[${text.slice(link.at).trim() || link.href}](${link.href})`
+          if (cell !== null) cell = linked
+          else line = linked
         }
       }
       continue
@@ -230,13 +256,13 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
       if (!prefix) prefix = '- '
       continue
     }
-    if (name === 'strong' || name === 'b') write('**')
-    else if (name === 'em' || name === 'i') write('*')
+    if (name === 'strong' || name === 'b') mark('**', close)
+    else if (name === 'em' || name === 'i') mark('*', close)
     else if (name === 'code') write('`')
-    else if (name === 's' || name === 'del' || name === 'strike') write('~~')
+    else if (name === 's' || name === 'del' || name === 'strike') mark('~~', close)
   }
   flush()
-  const markdown = out.join('\n').replace(/\*\*[ \t]*\*\*/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  const markdown = out.join('\n').replace(/\*\*([ \t]*)\*\*/g, '$1').replace(/\n{3,}/g, '\n\n').trim()
   return { title: title ?? heading, markdown }
 }
 

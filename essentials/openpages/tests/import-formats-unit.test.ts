@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, odsSheets, opmlMarkdown, tsvToCsv, xlsxSheets } from '../server/convert-import'
 import { markdownOfFile, planArchive } from '../server/notion'
+import { fromMarkdown } from '../shared/blocks/markdown'
 
 const workbook = (sheets: Record<string, string>, shared: string[]) =>
   zipSync({
@@ -163,5 +164,18 @@ describe('bringing in other formats', () => {
     expect(confluenceSpaceIndex(index)).toBe(true)
     expect(confluenceSpaceIndex('<html><body><div id="main-content" class="wiki-content group"><p>x</p></div></body></html>')).toBe(false)
     expect(confluenceSpaceIndex('<html><body><p>plain</p></body></html>')).toBe(false)
+  })
+  it('keeps the paragraphs and lists of a table cell on their own lines and decodes named letters', () => {
+    const { markdown } = htmlToMarkdown(
+      '<table><tr><td><p><strong>Data Protection Officer (DPO)</strong></p><p>Datenschutzbeauftragter<br/></p></td>' +
+        '<td><p>Name: Dennis L&ouml;ffka</p><p>Address: Stra&szlig;e 22</p><ul><li>one</li><li>two</li></ul></td></tr></table>',
+    )
+    expect(markdown).toBe('| **Data Protection Officer (DPO)**<br>Datenschutzbeauftragter | Name: Dennis Löffka<br>Address: Straße 22<br>• one<br>• two |\n| --- | --- |')
+    const [table] = fromMarkdown(markdown).blocks as { content: { rows: { cells: { content: { text: string }[] }[] }[] } }[]
+    expect(table!.content.rows[0]!.cells[1]!.content.map((c) => c.text).join('')).toBe('Name: Dennis Löffka\nAddress: Straße 22\n• one\n• two')
+    expect(htmlToMarkdown('<p>&Ouml;l, &eacute;t&eacute;, &frac12;, &bogus;</p>').markdown).toBe('Öl, été, ½, &bogus;')
+    expect(htmlToMarkdown('<table><tr><td><strong>Telefax: </strong>040 <a href="https://example.com">Site</a></td></tr></table>').markdown).toBe('| **Telefax:** 040 [Site](https://example.com) |\n| --- |')
+    expect(htmlToMarkdown('<p><em>Created by </em>Ann and <s>old</s></p>').markdown).toBe('*Created by* Ann and ~~old~~')
+    expect(htmlToMarkdown('<p>schon<strong> sinnvoll</strong> <strong>ist</strong>, <b> </b>gut</p>').markdown).toBe('schon **sinnvoll ist**, gut')
   })
 })
