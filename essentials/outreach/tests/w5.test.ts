@@ -70,12 +70,14 @@ async function approveAllOrigins(client: Client) {
 }
 
 async function isolatePool(adm: Client, keep: string[]) {
-  for (const m of await adm.collection('mailboxes').list({ where: { status: 'active' }, limit: 200 })) {
-    if (!keep.includes(m.address)) await adm.collection('mailboxes').transition(m.id, 'pauseMailbox')
-  }
-  for (const s of await adm.collection('sequences').list({ where: { status: 'active' }, limit: 200 })) {
-    await adm.collection('sequences').transition(s.id, 'pauseSequence')
-  }
+  const [mailboxes, sequences] = await Promise.all([
+    adm.collection('mailboxes').list({ where: { status: 'active' }, limit: 200 }),
+    adm.collection('sequences').list({ where: { status: 'active' }, limit: 200 }),
+  ])
+  await Promise.all([
+    ...mailboxes.filter((m) => !keep.includes(m.address)).map((m) => adm.collection('mailboxes').transition(m.id, 'pauseMailbox')),
+    ...sequences.map((s) => adm.collection('sequences').transition(s.id, 'pauseSequence')),
+  ])
 }
 
 async function setupMailbox(adm: Client, address: string, senderName: string, cap = 30) {
@@ -1077,15 +1079,11 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       stepBriefs: 'Step 1: share https://openops.example/try when requested.',
     })) as { sequence: { id: string } }
 
-    const enrPosAcc = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[0], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
-    const enrPosNoAcc = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[1], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
-    const enrNeutral = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[2], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
-    const enrNeg = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[3], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
-    const enrAuto = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[4], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
-    const enrBounce = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[5], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
-    const enrUnsub = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[6], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
-    const enrNotif = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[7], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
-    const enrCrash = ((await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[8], mailbox: mbx.id })) as { enrollment: { id: string } }).enrollment
+    const [enrPosAcc, enrPosNoAcc, enrNeutral, enrNeg, enrAuto, enrBounce, enrUnsub, enrNotif, enrCrash] = (
+      (await Promise.all(
+        leads.refs.map((leadRef) => op.action('enrollLead', { sequence: sequence.id, leadRef, mailbox: mbx.id })),
+      )) as Array<{ enrollment: { id: string } }>
+    ).map((r) => r.enrollment) as [{ id: string }, { id: string }, { id: string }, { id: string }, { id: string }, { id: string }, { id: string }, { id: string }, { id: string }]
 
     // Send outbound step 1 for each lead so every inbound reply correlates to a real outbound touch on this mailbox.
     const outboundEnrs: Array<[string, string]> = [
@@ -1105,9 +1103,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       })),
       { reset: true },
     )
-    for (const [enrId] of outboundEnrs) {
-      await op.action('draftStep', { enrollment: enrId })
-    }
+    await Promise.all(outboundEnrs.map(([enrId]) => op.action('draftStep', { enrollment: enrId })))
     await adm.http.script(
       outboundEnrs.flatMap(([, thr], idx) => [
         { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: `tok_out_${idx}` }) },

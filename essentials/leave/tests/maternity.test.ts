@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, company, hr, people, settle, type Company, type Made } from './helpers'
+import { as, company, hr, people, plannedEveryDay, settle, type Company, type Made } from './helpers'
 
 let c: Company
 beforeAll(async () => {
   c = await company('DE')
+  await plannedEveryDay(c, '2031-01-01', '2031-12-31')
 })
 
 type Saved = { id: string; absence: string; from: string; to: string; protectedUntil: string | null; notes: string[] }

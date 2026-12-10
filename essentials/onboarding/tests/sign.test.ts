@@ -70,8 +70,7 @@ describe('a document to sign (O11)', () => {
     const sig = await fakeHolder('signature-request@1', { records: [{ title: 'Contract' }] })
     const templates = { templates: [{ id: TEMPLATE, title: 'Contract', roles: ['Employee', 'HR'], values: [] }] }
     await fakeHolder('signature-request@1', { records: [{ id: sig.refs[0]!.split(':').pop(), title: 'Contract' }], answers: { templates: { result: templates }, request: { result: { id: sig.refs[0]! } } } })
-    await hr.action('seedCountryPack', { country: 'DE' })
-    await hr.action('seedCountryPack', { country: 'PL' })
+    await Promise.all([hr.action('seedCountryPack', { country: 'DE' }), hr.action('seedCountryPack', { country: 'PL' })])
     const library = await hr.collection('library').list({ limit: 500 })
     const de = library.find((s) => s.seed === 'de.sign.contract')!
     const pl = library.find((s) => s.seed === 'pl.sign.confirmations')!
@@ -84,14 +83,13 @@ describe('a document to sign (O11)', () => {
     expect((await hr.collection('library').get(de.id))?.items).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'template', target: TEMPLATE })]))
     const core = await hrCore([{ start: day(20), country: 'DE' }, { start: day(20), country: 'DE', contractEndDate: day(200) }])
     const t = await hr.action<{ id: string }>('saveTemplate', { name: all(unique('Contract to sign')), steps: [{ key: 'sign', step: de.id, responsible: [{ role: 'hr' }, { role: 'person' }], deadline: { anchor: 'start', offset: -7, unit: 'days' } }] })
-    const open = await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[0]!, template: t.id })
-    const step = (await hr.action<{ steps: Step[] }>('getRun', { run: open.run })).steps.find((s) => s.key === 'sign')!
+    const [open, fixed] = await Promise.all(core.refs.map((employment) => hr.action<{ run: string }>('startOnboarding', { employment, template: t.id })))
+    const step = (await hr.action<{ steps: Step[] }>('getRun', { run: open!.run })).steps.find((s) => s.key === 'sign')!
     expect(await as('employee').action('getStep', { step: step.id })).toMatchObject({ step: { signer: true } })
     expect(await hr.action('getStep', { step: step.id })).toMatchObject({ step: { signer: false } })
     await expect(as('employee').action('sendForSigning', { step: step.id })).rejects.toMatchObject({ status: 403 })
     expect(await hr.action('sendForSigning', { step: step.id })).toEqual({ request: sig.refs[0] })
-    const fixed = await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[1]!, template: t.id })
-    expect((await hr.action<{ steps: (Step & { reason: string | null })[] }>('getRun', { run: fixed.run })).steps.find((s) => s.key === 'sign')).toMatchObject({ state: 'skipped', reason: 'paper-form' })
+    expect((await hr.action<{ steps: (Step & { reason: string | null })[] }>('getRun', { run: fixed!.run })).steps.find((s) => s.key === 'sign')).toMatchObject({ state: 'skipped', reason: 'paper-form' })
     await settle()
   })
 })

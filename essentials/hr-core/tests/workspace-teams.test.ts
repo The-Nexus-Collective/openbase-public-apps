@@ -41,13 +41,13 @@ describe('the workspace’s departments', () => {
   })
 
   it('[S106] HR sends the teams to the workspace and sees them applied; members cannot', async () => {
-    const dept = await hr.action<{ id: string }>('saveTeam', { name: unique('Keep Dept'), kind: 'department' })
-    await hr.action('saveTeam', { name: unique('Keep Team'), kind: 'team', parent: dept.id })
-    const boss = await personOf('manager')
-    await hr.action('saveTeam', { team: dept.id, lead: boss.employee })
+    const [dept, boss] = await Promise.all([hr.action<{ id: string }>('saveTeam', { name: unique('Keep Dept'), kind: 'department' }), personOf('manager')])
+    await Promise.all([hr.action('saveTeam', { name: unique('Keep Team'), kind: 'team', parent: dept.id }), hr.action('saveTeam', { team: dept.id, lead: boss.employee })])
     await settle()
-    await expect(member.action('sendTeamsToWorkspace', {})).rejects.toMatchObject({ status: 403 })
-    await expect(member.action('workspaceTeams', {})).rejects.toMatchObject({ status: 403 })
+    await Promise.all([
+      expect(member.action('sendTeamsToWorkspace', {})).rejects.toMatchObject({ status: 403 }),
+      expect(member.action('workspaceTeams', {})).rejects.toMatchObject({ status: 403 }),
+    ])
     const sent = await hr.action<NonNullable<Last>>('sendTeamsToWorkspace', {})
     // On the platform an Essential's test workspace applies the write; the local runner installs HR Core as a fresh app, which the OS does not count as an Essential, so it refuses and HR Core says it is not chosen.
     expect(['applied', 'notChosen']).toContain(sent.status)

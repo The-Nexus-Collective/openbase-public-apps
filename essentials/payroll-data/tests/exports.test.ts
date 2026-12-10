@@ -33,7 +33,8 @@ describe('exports (P9, section 10)', () => {
     expect(row.report).toBeTruthy()
     const again = await hr.action<Made>('makeExport', { legalEntity: job.de, month: '2026-05', kind: 'datev-lodas' })
     expect(again.status).toBe('updated')
-    for (const kind of ['month-file', 'people', 'absences', 'hours', 'pay']) expect(await hr.action<Made>('makeExport', { legalEntity: job.pl, month: '2026-05', kind })).toMatchObject({ status: 'draft' })
+    const drafts = await Promise.all(['month-file', 'people', 'absences', 'hours', 'pay'].map((kind) => hr.action<Made>('makeExport', { legalEntity: job.pl, month: '2026-05', kind })))
+    for (const draft of drafts) expect(draft).toMatchObject({ status: 'draft' })
   })
 
   it('[S57] the advisor’s numbers are mapped per legal entity, checked, and removed with an empty number; only the payroll roles map', async () => {

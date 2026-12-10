@@ -1,5 +1,5 @@
 import { strFromU8, unzipSync } from 'fflate'
-import { defineAction, defineTrigger, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import { defineAction, defineTrigger, OpenBaseError, pageSize, type ActionContext } from '@openbase/app-sdk/server'
 import { f, type AppDefinition, type FileRef, type ImportedRecord } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import {
@@ -788,7 +788,7 @@ const runSlackImport = defineAction(
     let offset = row.stepMessages ?? 0
     let moved = 0
     const started = Date.now()
-    const full = () => moved >= MESSAGES_PER_CALL || (moved > 0 && Date.now() - started > TIME_PER_CALL_MS)
+    const full = () => moved >= pageSize(ctx, MESSAGES_PER_CALL) || (moved > 0 && Date.now() - started > TIME_PER_CALL_MS)
     while (step < conversations.length && !full()) {
       const c = conversations[step]!
       const built = await build(ctx, ex, c, names, row.id)
@@ -804,7 +804,7 @@ const runSlackImport = defineAction(
       }
       // Messages come in time order, so a thread's start is brought over before its replies.
       while (offset < built.messages.length && !full()) {
-        const batch = built.messages.slice(offset, offset + MESSAGE_BATCH)
+        const batch = built.messages.slice(offset, offset + pageSize(ctx, MESSAGE_BATCH))
         report.messages += await importAll(ctx, 'messages', batch)
         offset += batch.length
         moved += batch.length

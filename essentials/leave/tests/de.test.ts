@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, company, hr, people, settle, type Company, type Made } from './helpers'
+import { as, company, hr, people, plannedEveryDay, settle, type Company, type Made } from './helpers'
 
 let c: Company
 beforeAll(async () => {
   c = await company('DE')
+  await plannedEveryDay(c, '2027-01-01', '2027-12-31')
 })
 
 describe('Germany', () => {

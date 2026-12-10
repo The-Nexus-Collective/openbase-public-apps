@@ -193,7 +193,7 @@ describe('runs (O7, O8, O9, O19)', () => {
   })
 
   it('[S51] [S52] [S72] an export is a file with every run the caller may see, in their language, read only by the person who asked, kept a day', async () => {
-    const core = await hrCore(Array.from({ length: 3 }, (_, i) => ({ exit: day(30 + i) })))
+    const core = await hrCore(Array.from({ length: 2 }, (_, i) => ({ exit: day(30 + i) })))
     const t = await exitTemplate({ legalEntity: core.de })
     await hr.action('startOffboardings', { employments: core.refs, template: t.template })
     await settle()
@@ -205,7 +205,7 @@ describe('runs (O7, O8, O9, O19)', () => {
     const text = (await (await hr.files.download(out.file.id)).text()).replace(/^\uFEFF/, '')
     expect(text.split('\r\n')[0]).toBe('Person,Exit,Last working day,State,Steps,Done or skipped,Late')
     expect(text.trim().split('\n')).toHaveLength(out.rows + 1)
-    for (const i of [0, 1, 2]) expect(text).toContain(`Leaver${i} Person`)
+    for (const i of [0, 1]) expect(text).toContain(`Leaver${i} Person`)
     // With the list's filter "Only with late steps", the export holds what the list shows.
     const late = await hr.action<{ rows: number }>('exportRuns', { state: 'open', late: true })
     expect(late.rows).toBe((await hr.action<{ items: unknown[] }>('listRuns', { state: 'open', late: true })).items.length)

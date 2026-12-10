@@ -145,10 +145,14 @@ function inboxkitScript(opts: {
  * sequences (first steps stuck on a paused mailbox would otherwise move over).
  */
 async function isolatePool(adm: Client, keep: string[]) {
-  for (const m of await adm.collection('mailboxes').list({ where: { status: 'active' }, limit: 200 })) {
-    if (!keep.includes(m.address)) await adm.collection('mailboxes').transition(m.id, 'pauseMailbox')
-  }
-  for (const s of await adm.collection('sequences').list({ where: { status: 'active' }, limit: 200 })) await adm.collection('sequences').transition(s.id, 'pauseSequence')
+  const [mailboxes, sequences] = await Promise.all([
+    adm.collection('mailboxes').list({ where: { status: 'active' }, limit: 200 }),
+    adm.collection('sequences').list({ where: { status: 'active' }, limit: 200 }),
+  ])
+  await Promise.all([
+    ...mailboxes.filter((m) => !keep.includes(m.address)).map((m) => adm.collection('mailboxes').transition(m.id, 'pauseMailbox')),
+    ...sequences.map((s) => adm.collection('sequences').transition(s.id, 'pauseSequence')),
+  ])
 }
 
 /** Runs the waiting autopilot run now and everything it causes. */

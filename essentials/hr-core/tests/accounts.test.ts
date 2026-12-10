@@ -3,7 +3,7 @@ import { createTestClient, TEST_EMAILS } from '@openbase/app-sdk/testing'
 import { employeeContract } from '../contract'
 import app from '../openbase.app'
 import { namedForAccount, type Ctx, type Rec } from '../server/model'
-import { as, day, hire, hr, people, settle, unique } from './helpers'
+import { as, day, hire, hr, people, settle, unique, type Hired } from './helpers'
 
 type Invited = { results: { employee: string; status: string }[]; notChosen: boolean }
 
@@ -65,11 +65,15 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
   })
 
   it('[S208] inviting several people skips those with an account, without a work email or gone, and asks once', async () => {
-    const plain = await hire({ firstName: 'Ola', lastName: unique('Nord'), workEmail: `ola.${Date.now()}@example.org`, startDate: day(-5) })
-    const noMail = await hire({ firstName: 'Per', lastName: unique('Sand'), startDate: day(-5) })
-    const left = await hire({ firstName: 'Rut', lastName: unique('Berg'), workEmail: `rut.${Date.now()}@example.org`, startDate: day(-300), exitDate: day(-30) })
-    // Starts ahead, so it can be removed at the end and the shared test guest's account is free again (S259).
-    const linked = await hire({ firstName: 'Sam', lastName: unique('Lund'), workEmail: `sam.${Date.now()}@example.org`, account: people.guest.id, startDate: day(5) }).catch(() => null)
+    const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
+    const [plain, noMail, left, linked] = await Promise.all([
+      hireNow({ firstName: 'Ola', lastName: unique('Nord'), workEmail: `ola.${Date.now()}@example.org`, startDate: day(-5) }),
+      hireNow({ firstName: 'Per', lastName: unique('Sand'), startDate: day(-5) }),
+      hireNow({ firstName: 'Rut', lastName: unique('Berg'), workEmail: `rut.${Date.now()}@example.org`, startDate: day(-300), exitDate: day(-30) }),
+      // Starts ahead, so it can be removed at the end and the shared test guest's account is free again (S259).
+      hireNow({ firstName: 'Sam', lastName: unique('Lund'), workEmail: `sam.${Date.now()}@example.org`, account: people.guest.id, startDate: day(5) }).catch(() => null),
+    ])
+    await settle()
     const ids = [plain.employee, noMail.employee, left.employee, ...(linked ? [linked.employee] : [])]
     const first = await hr.action<Invited>('inviteAccounts', { employees: ids, language: 'nb' })
     expect(first.notChosen).toBe(false)
@@ -142,10 +146,13 @@ describe('Openbase accounts HR invites (ADR 0063)', () => {
 
   it('[S259][S260] HR turns the guest a future employee was into a member at the work email and gets the first code once; nobody else can', async () => {
     const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
-    const made = await hire({ firstName: 'Gina', lastName: unique('Gast'), workEmail: `gina.${Date.now()}@example.org`, startDate: day(3) })
+    const [made, named] = await Promise.all([
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Gina', lastName: unique('Gast'), workEmail: `gina.${Date.now()}@example.org`, startDate: day(3) }),
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Nele', lastName: unique('Genannt'), workEmail: `nele.${Date.now()}@example.org`, startDate: day(4) }),
+    ])
+    await settle()
     expect(await status(hr.action('turnIntoEmployee', { employee: made.employee, code: 'return' }))).toBe(400)
     // A guest the inviting app named (guestInvited) goes by their person id, with no private email in HR Core; removed after, so the guest is free again.
-    const named = await hire({ firstName: 'Nele', lastName: unique('Genannt'), workEmail: `nele.${Date.now()}@example.org`, startDate: day(4) })
     await hr.action('guestInvitedFor', { employee: named.employee, guest: people.guest.id })
     expect(await hr.action('turnIntoEmployee', { employee: named.employee, code: 'return' })).toMatchObject({ status: 'changed', person: people.guest.id })
     await settle()

@@ -60,11 +60,7 @@ export async function company(country = 'FR', employeeFields: Record<string, unk
     answers: employmentAnswers,
   })
   const [eEmployee, eManager, eColleague] = jobs.refs as [string, string, string]
-  await fakeHolder('working-time@1', {
-    records: [eEmployee, eManager, eColleague].map((employment) => ({ employment, validFrom: '2026-01-01', weeklyHours: 40, fullTimeHours: 40, fte: 1, daysPerWeek: 5, leaveEntitlement: 30 })),
-    // A fake answers one fixed result, which cannot follow a range: personDays answers "not here", so Leave asks day by day.
-    answers: { plannedHours: { result: { date: '2027-03-01', hours: 8, scheduled: 8, reason: 'working' } }, personDays: { error: { status: 404, message: 'Not in this fake' } } },
-  })
+  await plannedDayByDay({ eEmployee, eManager, eColleague })
   return { entity, employee, manager, colleague, eEmployee, eManager, eColleague, jobs, persons }
 }
 
@@ -77,3 +73,20 @@ export const day = (n: number) => {
 }
 
 export type Made = { id: string; state: string; amount: number; unit: string; warning: string | null }
+
+export async function plannedEveryDay(c: Pick<Company, 'eEmployee' | 'eManager' | 'eColleague'>, from: string, to: string): Promise<void> {
+  const days: Record<string, unknown>[] = []
+  for (let d = new Date(`${from}T00:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCDate(d.getUTCDate() + 1)) days.push({ date: d.toISOString().slice(0, 10), hours: 8, scheduled: 8, reason: 'working' })
+  await fakeHolder('working-time@1', {
+    records: [c.eEmployee, c.eManager, c.eColleague].map((employment) => ({ employment, validFrom: '2026-01-01', weeklyHours: 40, fullTimeHours: 40, fte: 1, daysPerWeek: 5, leaveEntitlement: 30 })),
+    answers: { plannedHours: { result: { date: from, hours: 8, scheduled: 8, reason: 'working' } }, personDays: { result: { employment: c.eEmployee, from, to, total: days.length * 8, days } } },
+  })
+}
+
+export async function plannedDayByDay(c: Pick<Company, 'eEmployee' | 'eManager' | 'eColleague'>): Promise<void> {
+  await fakeHolder('working-time@1', {
+    records: [c.eEmployee, c.eManager, c.eColleague].map((employment) => ({ employment, validFrom: '2026-01-01', weeklyHours: 40, fullTimeHours: 40, fte: 1, daysPerWeek: 5, leaveEntitlement: 30 })),
+    // A fake answers one fixed result, which cannot follow a range: personDays answers "not here", so Leave asks day by day.
+    answers: { plannedHours: { result: { date: '2027-03-01', hours: 8, scheduled: 8, reason: 'working' } }, personDays: { error: { status: 404, message: 'Not in this fake' } } },
+  })
+}

@@ -1,15 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { as, day, hr, hrCore, people } from './helpers'
+import { as, countryPack, day, hr, hrCore, packTemplate, people } from './helpers'
 
 type StepView = { id: string; key: string; state: string; legal: string | null; people: string[] }
 type Detail = { run: { id: string }; steps: StepView[] }
 
-const packs: Partial<Record<'DE' | 'PL', Promise<{ template: string }>>> = {}
-const pack = (country: 'DE' | 'PL') => (packs[country] ??= hr.action<{ template: string }>('seedCountryPack', { country }))
+beforeAll(async () => {
+  await countryPack('DE')
+  await countryPack('PL')
+})
 
-async function germanRun(opts: { fixedTerm?: boolean } = {}) {
-  const seeded = await pack('DE')
+async function germanRun(codes: string[], opts: { fixedTerm?: boolean } = {}) {
+  const seeded = await packTemplate('DE', [...codes, 'de.OD13.privacy'])
   const core = await hrCore([{ start: day(30) }])
   const records = opts.fixedTerm ? [{ ...core.records[0]!, contractEndDate: day(400) }] : core.records
   await fakeHolder('employment@1', { records })
@@ -24,7 +26,7 @@ const pdf = () => new Blob(['%PDF-1.4 signed'], { type: 'application/pdf' })
 
 describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
   it('[S31] when HR completes a step its uploads land in the personnel file in their category; uploads of others wait until HR files them', async () => {
-    const { step, hrFile } = await germanRun({ fixedTerm: true })
+    const { step, hrFile } = await germanRun(['de.OD4.fixedTerm'], { fixedTerm: true })
     const contract = step('de.OD4.fixedTerm')
     const file = await hr.files.upload(pdf(), { collection: 'uploads', field: 'file', name: 'contract.pdf' })
     await hr.action('attachUpload', { step: contract.id, item: 'scan', file })
@@ -38,7 +40,7 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
   })
 
   it('[S40] a Polish BHP card goes into part B of the personnel file; other uploads take their category’s default part', async () => {
-    const seeded = await pack('PL')
+    const seeded = await packTemplate('PL', ['pl.OP5.bhp', 'pl.OP1.contract', 'pl.OP14.language'])
     const core = await hrCore([{ start: day(20), country: 'PL' }])
     const hrFile = await fakeHolder('employee@1', { records: core.employeeRecords, answers: { file: { result: { id: 'hr-core-doc-pl' } } } })
     await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
@@ -57,7 +59,7 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
   })
 
   it('[S32] the previous employer’s leave goes to Leave: by itself when HR completes the German certificate step, or by hand; only HR', async () => {
-    const { step, run } = await germanRun()
+    const { step, run } = await germanRun(['de.OD16.leaveCertificate'])
     const leave = await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { result: { year: 2027, leaveGranted: 12 } } } })
     const certificate = step('de.OD16.leaveCertificate')
     await hr.action('completeStep', { step: certificate.id, answers: { received: true, days: '12' } })
@@ -71,7 +73,7 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
   })
 
   it('[S84] when HR Leave refuses the previous employer’s days, HR hears Leave’s reason and what to do, never that someone changed it', async () => {
-    const { step, run } = await germanRun()
+    const { step, run } = await germanRun(['de.OD16.leaveCertificate'])
     // Leave keeps leave per account: before the person has one it refuses with its own words.
     await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { error: { status: 409, message: 'This person has no Openbase account yet' } } } })
     const refused = hr.action('recordPreviousLeave', { run: run.id, leaveGranted: 22 })
@@ -86,7 +88,7 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
   })
 
   it('[S79] the previous employer’s Polish work certificate goes into part B, and its leave, on-demand and art. 188 days go to Leave', async () => {
-    const seeded = await pack('PL')
+    const seeded = await packTemplate('PL', ['pl.OP35.previousCertificate', 'pl.OP14.language'])
     const core = await hrCore([{ start: day(20), country: 'PL' }])
     const hrFile = await fakeHolder('employee@1', { records: core.employeeRecords, answers: { file: { result: { id: 'hr-core-doc-sp' } } } })
     const leave = await fakeHolder('absence-payroll@1', { records: [], answers: { previousEmployer: { result: { year: 2027, leaveGranted: 10.5, onDemandUsed: 2 } } } })
@@ -106,7 +108,7 @@ describe('hand-offs to HR Core, Leave and Payroll data (O4, O11, OD16)', () => {
   })
 
   it('[S33] the payroll hand-over: the new hire enters their payroll data in Payroll data and confirms it; HR confirms the registrations', async () => {
-    const { step } = await germanRun()
+    const { step } = await germanRun(['de.payroll.details', 'de.payroll.registrations'])
     const details = step('de.payroll.details')
     expect(details.people).toEqual([people.employee.id])
     const lib = await hr.collection('library').list({ where: { seed: 'de.payroll.details' }, limit: 1 })

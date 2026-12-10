@@ -72,8 +72,7 @@ describe('Slack events', () => {
   it('[S41] a message in a channel goes to the apps there that subscribed, and an app named in it gets app_mention', async () => {
     const [a, quiet, blind] = await Promise.all([addApp(), addApp({ events: ['app_mention'], scopes: ['app_mentions:read'] }), addApp({ scopes: ['chat:write'] })])
     const c = await channelWith(a.id)
-    await admin().action('inviteSlackApp', { channel: c.id, app: quiet.id })
-    await admin().action('inviteSlackApp', { channel: c.id, app: blind.id })
+    await Promise.all([quiet, blind].map((x) => admin().action('inviteSlackApp', { channel: c.id, app: x.id })))
     await admin().triggers.settle()
     await Promise.all([a, quiet, blind].map((x) => events(x.id, true)))
 
@@ -146,19 +145,18 @@ describe('Slack events', () => {
     expect(joinedSelf).toMatchObject({ user: a.botUser, channel: c.slackId, channel_type: 'C', inviter: await slackUserOf(TEST_PEOPLE.admin.id) })
 
     await colleague().action('joinChannel', { id: c.id })
-    const user = await slackUserOf(COLLEAGUE)
-    expect((await events(a.id)).find((e) => e.type === 'member_joined_channel')).toMatchObject({ user, channel: c.slackId })
-
     const sent = await admin().action<{ id: string }>('post', { channel: c.id, text: 'Reagiert mal' })
     await colleague().action('react', { id: sent.id, emoji: '👍' })
     await colleague().action('react', { id: sent.id, emoji: '👍' })
-    const reactions = (await events(a.id)).filter((e) => e.type.startsWith('reaction_'))
-    expect(reactions.map((e) => e.type).sort()).toEqual(['reaction_added', 'reaction_removed'])
-    expect(reactions[0]).toMatchObject({ user, reaction: '+1', item_user: await slackUserOf(TEST_PEOPLE.admin.id), item: { type: 'message', channel: c.slackId } })
-
     const fresh = await admin().action<{ id: string; name: string }>('createChannel', { name: unique('neu'), public: true, members: [] })
-    expect((await events(a.id)).find((e) => e.type === 'channel_created')).toMatchObject({ channel: { name: fresh.name, id: expect.stringMatching(/^C/) } })
     const hidden = await admin().action<{ id: string; name: string }>('createChannel', { name: unique('geheim'), public: false, members: [] })
-    expect((await events(a.id)).some((e) => (e.channel as { name?: string } | undefined)?.name === hidden.name)).toBe(false)
+    const got = await events(a.id)
+    const [user, author] = await Promise.all([slackUserOf(COLLEAGUE), slackUserOf(TEST_PEOPLE.admin.id)])
+    expect(got.find((e) => e.type === 'member_joined_channel')).toMatchObject({ user, channel: c.slackId })
+    const reactions = got.filter((e) => e.type.startsWith('reaction_'))
+    expect(reactions.map((e) => e.type).sort()).toEqual(['reaction_added', 'reaction_removed'])
+    expect(reactions[0]).toMatchObject({ user, reaction: '+1', item_user: author, item: { type: 'message', channel: c.slackId } })
+    expect(got.find((e) => e.type === 'channel_created')).toMatchObject({ channel: { name: fresh.name, id: expect.stringMatching(/^C/) } })
+    expect(got.some((e) => (e.channel as { name?: string } | undefined)?.name === hidden.name)).toBe(false)
   })
 })

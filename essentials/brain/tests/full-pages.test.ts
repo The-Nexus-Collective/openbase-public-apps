@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { bodyFits, continuedOn, MAX_PAGE_BODY_CHARS, splitBody, withContinuation } from '../server/wiki'
 import { client, contribute, fact, ingestAnswer, pageBySlug, revisionsOf, script, settle } from './helpers'
 
@@ -28,38 +28,43 @@ describe('full pages', () => {
     expect(continuedOn(withContinuation('## A\n\ntext', 'a-2'))).toBe('a-2')
   })
 
-  it('[S38] continues a full page on a linked page instead of growing it past one record', async () => {
-    const entries = section('', 3_990).replace(/^## \n\n/, '')
-    const stops = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ action: 'insert' as const, targetPageSlug: 'ferry-timetable', sectionHeading: `Stop ${from + i}`, markdown: entries }))
-    const hourly = fact('Ferries to the island leave hourly.')
-    await script([ingestAnswer(hourly, [{ action: 'insert', targetPageSlug: null, newPageTitle: 'Ferry Timetable', sectionHeading: 'Route 1', markdown: entries }])])
-    await contribute({ title: 'Ferry Timetable', content: hourly })
-    await settle()
-    for (const [from, count] of [[2, 4], [6, 4], [10, 3]] as const) {
-      const content = fact(`Ferries stop at stops ${from} to ${from + count - 1}.`)
-      await script([ingestAnswer(content, stops(from, count))])
-      await contribute({ title: 'Ferry Timetable', content })
+  describe('a full page', () => {
+    beforeAll(async () => {
+      const entries = section('', 3_990).replace(/^## \n\n/, '')
+      const stops = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ action: 'insert' as const, targetPageSlug: 'ferry-timetable', sectionHeading: `Stop ${from + i}`, markdown: entries }))
+      const hourly = fact('Ferries to the island leave hourly.')
+      await script([ingestAnswer(hourly, [{ action: 'insert', targetPageSlug: null, newPageTitle: 'Ferry Timetable', sectionHeading: 'Route 1', markdown: entries }])])
+      await contribute({ title: 'Ferry Timetable', content: hourly })
       await settle()
-    }
-    expect((await pageBySlug('ferry-timetable')).body?.length).toBeGreaterThan(48_000)
+      for (const [from, count] of [[2, 4], [6, 4], [10, 3]] as const) {
+        const content = fact(`Ferries stop at stops ${from} to ${from + count - 1}.`)
+        await script([ingestAnswer(content, stops(from, count))])
+        await contribute({ title: 'Ferry Timetable', content })
+        await settle()
+      }
+    })
 
-    const night = fact('Night ferries to the island leave at midnight.')
-    await script([ingestAnswer(night, [{ action: 'insert', targetPageSlug: 'ferry-timetable', sectionHeading: 'Route 3', markdown: `Night boats leave at midnight. ${'Extra detail. '.repeat(200)}` }])])
-    const c = await contribute({ title: 'Ferry Timetable', content: night })
-    await settle()
+    it('[S38] continues a full page on a linked page instead of growing it past one record', async () => {
+      expect((await pageBySlug('ferry-timetable')).body?.length).toBeGreaterThan(48_000)
 
-    const full = await pageBySlug('ferry-timetable')
-    expect(full.body).not.toContain('## Route 3')
-    expect(continuedOn(full.body ?? '')).toBe('ferry-timetable-2')
-    const next = await pageBySlug('ferry-timetable-2')
-    expect(next).toMatchObject({ title: 'Ferry Timetable (2)', status: 'active' })
-    expect(next.body).toContain('## Route 3')
-    expect(next.body).toContain(`<!-- contrib:${c.id} -->`)
-    expect((await revisionsOf(next.id)).map((r) => [r.number, r.kind])).toEqual([
-      [0, 'create'],
-      [1, 'ingest'],
-    ])
-    expect((await revisionsOf(full.id)).at(-1)).toMatchObject({ kind: 'ingest', contribution: c.id, changeSummary: 'Continued on ferry-timetable-2' })
-    expect((await client.collection('contributions').get(c.id))?.status).toBe('processed')
+      const night = fact('Night ferries to the island leave at midnight.')
+      await script([ingestAnswer(night, [{ action: 'insert', targetPageSlug: 'ferry-timetable', sectionHeading: 'Route 3', markdown: `Night boats leave at midnight. ${'Extra detail. '.repeat(200)}` }])])
+      const c = await contribute({ title: 'Ferry Timetable', content: night })
+      await settle()
+
+      const full = await pageBySlug('ferry-timetable')
+      expect(full.body).not.toContain('## Route 3')
+      expect(continuedOn(full.body ?? '')).toBe('ferry-timetable-2')
+      const next = await pageBySlug('ferry-timetable-2')
+      expect(next).toMatchObject({ title: 'Ferry Timetable (2)', status: 'active' })
+      expect(next.body).toContain('## Route 3')
+      expect(next.body).toContain(`<!-- contrib:${c.id} -->`)
+      expect((await revisionsOf(next.id)).map((r) => [r.number, r.kind])).toEqual([
+        [0, 'create'],
+        [1, 'ingest'],
+      ])
+      expect((await revisionsOf(full.id)).at(-1)).toMatchObject({ kind: 'ingest', contribution: c.id, changeSummary: 'Continued on ferry-timetable-2' })
+      expect((await client.collection('contributions').get(c.id))?.status).toBe('processed')
+    })
   })
 })

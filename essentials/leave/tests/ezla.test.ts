@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { decodeEzla, readEzla, validPesel } from '../shared/ezla'
-import { as, company, hr, memberAsHr, people, settle, type Company } from './helpers'
+import { as, company, hr, memberAsHr, people, plannedEveryDay, settle, type Company } from './helpers'
 
 /**
  * The e-ZLA import (PL63): synthetic files in the format ZUS publishes (https://www.zus.pl/ezla/eksport-e-zla-z-ezus).
@@ -64,6 +64,7 @@ const sickOf = async (startDate: string) => ((await hr.collection('absences').li
 
 beforeAll(async () => {
   c = await company('PL')
+  await plannedEveryDay(c, '2045-01-01', '2045-12-31')
   await fakeHolder('personal-details@1', {
     records: [
       { employee: c.employee, nationalIdType: 'pesel', nationalId: ANNA },

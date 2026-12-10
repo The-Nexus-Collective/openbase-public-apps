@@ -65,9 +65,8 @@ describe('a legal entity closes and exports month after month (OPEN-240, OPEN-24
       const sent = await closeWithFourEyes(month)
       // OPEN-242: the second pair of eyes is the legal entity's payroll team, not every payroll person of the company.
       expect(sent.fallback[0]?.sources.map((s) => s.person)).toEqual([people.manager.id])
-      for (const kind of ['readable', 'month-file'] as const) {
-        expect(await hr.action('makeExport', { legalEntity: job.pl, month, kind })).toMatchObject({ status: 'final' })
-      }
+      const made = await Promise.all((['readable', 'month-file'] as const).map((kind) => hr.action('makeExport', { legalEntity: job.pl, month, kind })))
+      for (const one of made) expect(one).toMatchObject({ status: 'final' })
       expect((await hr.action<{ data: { state: string } }>('monthOverview', { legalEntity: job.pl, month })).data.state).toBe('closed')
     }
     const months = (await hr.action<{ items: { month: string; state: string }[] }>('closeList', { legalEntity: job.pl })).items

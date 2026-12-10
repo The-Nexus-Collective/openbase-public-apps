@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder, TEST_APPS } from '@openbase/app-sdk/testing'
-import { as, caller, company, day, hr, people, settle, type Company, type Made } from './helpers'
+import { as, caller, company, day, hr, people, plannedDayByDay, plannedEveryDay, settle, type Company, type Made } from './helpers'
 
 let c: Company
 beforeAll(async () => {
@@ -58,6 +58,7 @@ describe('requests', () => {
   })
 
   it('[S7] more leave than the account holds is refused for the person; HR books it with a warning (L20)', async () => {
+    await plannedEveryDay(c, '2029-01-01', '2029-12-31')
     await expect(employee().action('requestAbsence', { type: 'vacation', startDate: '2029-01-01', endDate: '2029-03-05' })).rejects.toMatchObject({ status: 409 })
     const booked = await hr.action<Made>('requestAbsence', { type: 'vacation', startDate: '2029-01-01', endDate: '2029-03-05', person: people.employee.id })
     expect(booked.warning).toBe('below-zero')
@@ -66,6 +67,7 @@ describe('requests', () => {
     await hr.action('cancelAbsence', { absence: booked.id, note: 'Booked by mistake' })
     await settle()
     expect((await ledgerOf(booked.id)).reduce((s, e) => s + e.amount, 0)).toBe(0)
+    await plannedDayByDay(c)
   })
 
   it('[S8] a sick day is recorded without a reason and approved at once; colleagues see only that the person is away', async () => {

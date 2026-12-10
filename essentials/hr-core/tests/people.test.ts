@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { as, day, hire, hr, people, settle, stateOf, today, unique } from './helpers'
+import { as, day, hire, hr, people, settle, stateOf, today, unique, type Hired } from './helpers'
 import { accountStatusOf } from '../shared/accounts'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Overview = { person: { id: string; state: string }; employments: { id: string; state: string; previous: string | null; legalEntity: string; assignments: { id: string; validFrom: string; validTo: string | null; jobTitle: string | null; team: string | null }[] }[] }
 
@@ -205,8 +207,11 @@ describe('dated org assignments', () => {
 
 describe('the people list', () => {
   it('[S258] shows where each person’s Openbase account stands: not invited, invited or joined', async () => {
-    const fresh = await hire({ firstName: 'Kai', lastName: unique('Konto'), workEmail: `kai.${Date.now()}@example.org`, startDate: day(5) })
-    const later = await hire({ firstName: 'Lea', lastName: unique('Konto'), workEmail: `lea.${Date.now()}@example.org`, startDate: day(5) })
+    const [fresh, later] = await Promise.all([
+      hireNow({ firstName: 'Kai', lastName: unique('Konto'), workEmail: `kai.${Date.now()}@example.org`, startDate: day(5) }),
+      hireNow({ firstName: 'Lea', lastName: unique('Konto'), workEmail: `lea.${Date.now()}@example.org`, startDate: day(5) }),
+    ])
+    await settle()
     await hr.action('inviteAccounts', { employees: [later.employee], language: 'en' })
     const linked = await hire({ firstName: 'Max', lastName: unique('Konto'), account: people.member.id, startDate: day(-5) }).catch(() => null)
     const listed = await hr.action<{ people: { id: string; accountStatus: string }[] }>('listPeople', { query: 'Konto' })

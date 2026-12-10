@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
-import { createApiTestClient, createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import { createApiTestClient, createTestClient, TEST_PAGE_SIZE, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { earlierPeople, importAll, peopleRows, removeAll } from '../server/slack'
 import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
@@ -350,12 +350,20 @@ describe('teams', () => {
 
   it('[S21] a connected integration posts into its channel until it is disconnected', async () => {
     const c = await newChannel({ members: [COLLEAGUE] })
-    expect((await failure(colleague().action('createHook', { channel: c.id, name: 'CI' }))).status).toBe(403)
-    const made = await admin().action<{ url: string; hook: HookRow }>('createHook', { channel: c.id, name: 'CI' })
+    const [refused, made] = await Promise.all([
+      failure(colleague().action('createHook', { channel: c.id, name: 'CI' })),
+      admin().action<{ url: string; hook: HookRow }>('createHook', { channel: c.id, name: 'CI' }),
+    ])
+    expect(refused.status).toBe(403)
     expect(made.url).toMatch(/\/api\/v1\/_hooks\//)
-    expect((await colleague().action<HookRow[]>('hooks', { channel: c.id })).map((h) => h.name)).toEqual(['CI'])
-    expect((await failure(admin().action('incoming', { target: `${c.id}:${ADMIN}`, payload: { text: 'selbst' } }))).status).toBe(403)
-    expect(await employee().action<HookRow[]>('hooks', { channel: c.id })).toEqual([])
+    const [listed, self, hidden] = await Promise.all([
+      colleague().action<HookRow[]>('hooks', { channel: c.id }),
+      failure(admin().action('incoming', { target: `${c.id}:${ADMIN}`, payload: { text: 'selbst' } })),
+      employee().action<HookRow[]>('hooks', { channel: c.id }),
+    ])
+    expect(listed.map((h) => h.name)).toEqual(['CI'])
+    expect(self.status).toBe(403)
+    expect(hidden).toEqual([])
     const hook = createApiTestClient({ hook: made.url })
     const sent = await hook.deliver({ text: 'Build *grün* <https://ci.example.com/1|#1>' })
     expect(sent.status).toBe(200)
@@ -502,11 +510,16 @@ describe('teams', () => {
       })
     }
     const upload = async (tag: string) => admin().files.upload(new Blob([exportZip(tag)]), { collection: 'imports', field: 'file', name: 'slack.zip' })
+    const runToEnd = async (id: string) => {
+      let view = await admin().action<ImportView>('runSlackImport', { id })
+      while (view.status !== 'done') view = await admin().action<ImportView>('runSlackImport', { id })
+      return view
+    }
     const run = async (tag: string) => {
       const started = await admin().action<ImportView>('startSlackImport', { file: await upload(tag) })
       await admin().action('decideImportPerson', { id: started.id, key: 'U3', decision: 'keep' })
       await admin().action('setImportPerson', { id: started.id, key: 'U4', person: EMPLOYEE })
-      return admin().action<ImportView>('runSlackImport', { id: started.id })
+      return runToEnd(started.id)
     }
     const importedOnce = async () => {
       const tag = Math.random().toString(36).slice(2, 8)
@@ -534,7 +547,7 @@ describe('teams', () => {
       await admin().action('decideImportPerson', { id: started.id, key: 'U3', decision: 'keep' })
       expect((await admin().action<ImportView>('slackImport', { id: started.id })).undecided).toBe(0)
 
-      const done = await admin().action<ImportView>('runSlackImport', { id: started.id })
+      const done = await runToEnd(started.id)
       expect(done).toMatchObject({ status: 'done', step: 4, report: { channels: 2, direct: 1, messages: 6, files: 1, skipped: 1, dropped: 0 } })
 
       const found = await admin().action<{ items: BrowseRow[] }>('browse', { query: general })
@@ -731,7 +744,7 @@ describe('teams', () => {
       const tag = Math.random().toString(36).slice(2, 8)
       const name = `lang-${tag}`
       const ts = (i: number) => `${1709280000 + i}.000100`
-      const total = 1200
+      const total = TEST_PAGE_SIZE + 1
       // Every message after the first answers it, so the thread runs across every call.
       const day = Array.from({ length: total }, (_, i) => ({ type: 'message', user: 'U1', ts: ts(i), text: `Nachricht ${i}`, ...(i > 0 ? { thread_ts: ts(0) } : {}) }))
       const zip = zipSync({

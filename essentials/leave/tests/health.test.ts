@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { as, company, hr, memberAsHr, people, settle, type Company, type Made } from './helpers'
+import { as, company, hr, memberAsHr, people, plannedEveryDay, settle, type Company, type Made } from './helpers'
 
 let c: Company
 let sick: Made
 let child: Made
 beforeAll(async () => {
   c = await company('DE')
+  await plannedEveryDay(c, '2032-03-01', '2033-02-28')
   await hr.action('saveFact', { employment: c.eEmployee, kind: 'figure', key: 'children', value: 1 })
   await memberAsHr(false)
   child = await as('employee').action<Made>('requestAbsence', { type: 'de.child-sick', startDate: '2032-03-01', endDate: '2032-03-02', child: 1 })

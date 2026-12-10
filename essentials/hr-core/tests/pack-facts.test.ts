@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_APPS } from '@openbase/app-sdk/testing'
 import { CONTRACTS } from '../contract'
 import app from '../openbase.app'
-import { UPKEEP_MS, as, hire, hr, personOf, settle, unique } from './helpers'
+import { UPKEEP_MS, as, hire, hr, personOf, settle, unique, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
 
@@ -20,8 +22,11 @@ describe('facts for the country packs (O18)', () => {
   it('[S256][S257] work permit and severe disability as yes or no: the permit for apps HR lets read people, the disability only for HR', async () => {
     const caller = createTestClient(app, { app: 'caller' })
     const boss = await personOf('manager')
-    const made = await hire({ firstName: 'Ali', lastName: unique('Erlaubnis'), manager: boss.employee, startDate: '2026-01-01' })
-    const plain = await hire({ firstName: 'Bea', lastName: unique('Ohne'), startDate: '2026-01-01' })
+    const [made, plain] = await Promise.all([
+      hireNow({ firstName: 'Ali', lastName: unique('Erlaubnis'), manager: boss.employee, startDate: '2026-01-01' }),
+      hireNow({ firstName: 'Bea', lastName: unique('Ohne'), startDate: '2026-01-01' }),
+    ])
+    await settle()
     await hr.action('savePersonalDetails', { employee: made.employee, workPermit: 'Blue Card', workPermitValidUntil: '2026-12-31', disabilityDegree: 40, disabilityEqualStatus: true, disabilityValidUntil: '2027-06-30' })
     await settle()
     expect(await hr.action('workPermitOn', { employment: made.id, on: '2026-12-31' })).toEqual({ employment: made.id, on: '2026-12-31', needed: true, valid: true })
@@ -57,9 +62,12 @@ describe('facts of the job and the employer for the legal packs (OD9, OD11, OD14
     const clerk = unique('Sachbearbeitung')
     await hr.action('saveJobTitle', { name: cook, foodWork: true, checkups: [' Feuchtarbeit ', 'Lärm', 'lärm', ''] })
     await hr.action('saveJobTitle', { name: clerk, foodWork: false })
-    const kitchen = await hire({ firstName: 'Kai', lastName: unique('Küche'), jobTitle: cook.toUpperCase(), startDate: '2026-03-01' })
-    const office = await hire({ firstName: 'Olga', lastName: unique('Büro'), jobTitle: clerk, startDate: '2026-03-01' })
-    const other = await hire({ firstName: 'Uwe', lastName: unique('Frei'), jobTitle: unique('Nicht gelistet'), startDate: '2026-03-01' })
+    const [kitchen, office, other] = await Promise.all([
+      hireNow({ firstName: 'Kai', lastName: unique('Küche'), jobTitle: cook.toUpperCase(), startDate: '2026-03-01' }),
+      hireNow({ firstName: 'Olga', lastName: unique('Büro'), jobTitle: clerk, startDate: '2026-03-01' }),
+      hireNow({ firstName: 'Uwe', lastName: unique('Frei'), jobTitle: unique('Nicht gelistet'), startDate: '2026-03-01' }),
+    ])
+    await settle()
     expect(await hr.action('jobFactsFor', { employment: kitchen.id })).toEqual({ employment: kitchen.id, foodWork: true, checkupsSet: true, checkups: ['Feuchtarbeit', 'Lärm'] })
     expect(await hr.action('jobFactsFor', { employment: office.id })).toEqual({ employment: office.id, foodWork: false, checkupsSet: false, checkups: [] })
     expect(await hr.action('jobFactsFor', { employment: other.id })).toEqual({ employment: other.id, foodWork: null, checkupsSet: false, checkups: [] })

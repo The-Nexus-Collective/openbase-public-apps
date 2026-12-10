@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import { CONTRACTS } from '../contract'
 import app from '../openbase.app'
-import { as, hire, hr, personOf, settle, unique } from './helpers'
+import { as, hire, hr, personOf, settle, unique, type Hired } from './helpers'
 
 type Client = typeof hr
 type Doc = { id: string; title: string; sha256: string; source?: string; category: string }
@@ -64,10 +64,15 @@ describe('filing from another app (employee@1 file)', () => {
   })
 
   it('[S261] a Polish file keeps documents in parts A to E, by default their category’s; a German file has none', async () => {
-    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akta Sp. z o.o.'), country: 'PL' })
-    const german = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akte GmbH'), country: 'DE' })
-    const pl = await hire({ firstName: 'Ola', lastName: unique('Akta'), legalEntity: polish.id, startDate: '2026-01-01' })
-    const de = await hire({ firstName: 'Uwe', lastName: unique('Akte'), legalEntity: german.id, startDate: '2026-01-01' })
+    const [polish, german] = await Promise.all([
+      hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akta Sp. z o.o.'), country: 'PL' }),
+      hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akte GmbH'), country: 'DE' }),
+    ])
+    const [pl, de] = await Promise.all([
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Ola', lastName: unique('Akta'), legalEntity: polish.id, startDate: '2026-01-01' }),
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Uwe', lastName: unique('Akte'), legalEntity: german.id, startDate: '2026-01-01' }),
+    ])
+    await settle()
     const file = (await hr.action<File & { parts: boolean }>('personnelFile', { employee: pl.employee }))
     expect(file.parts).toBe(true)
     const of = (system: string) => file.categories.find((c) => c.system === system)!.id

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PDFDict, PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib'
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { CanvasTool, CanvasToolResult } from '@openbase/app-sdk/canvas'
 import { write } from '../server/pdf'
 import { FontCache, pageText } from '../src/canvas/agent/layout'
@@ -7,7 +8,6 @@ import { PdfAgent, REPLACES, versionOf, type PdfAgentHost } from '../src/canvas/
 
 /** The text of each page as pdf.js reads it: a reader independent of the one under test. */
 async function pdfjsText(bytes: Uint8Array): Promise<string[]> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const doc = await pdfjs.getDocument({ data: bytes.slice(), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise
   const pages: string[] = []
   for (let i = 1; i <= doc.numPages; i++) {

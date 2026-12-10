@@ -1,21 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { TEST_APPS } from '@openbase/app-sdk/testing'
-import { as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
+import { as, day, hire, hr, people, personOf, settle, unique, week, type Hired } from './helpers'
 
 const member = as('member')
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 describe('HR teams for their own place, and team leads', () => {
   it('[S101] an HR team may cover each member’s own location, and follows the member when they move', async () => {
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Filialen GmbH') })
-    const north = await hr.action<{ id: string }>('saveLocation', { name: unique('Nord'), country: 'DE', legalEntity: entity.id })
-    const south = await hr.action<{ id: string }>('saveLocation', { name: unique('Süd'), country: 'DE', legalEntity: entity.id })
-    const me = await personOf('member')
+    const [north, south, me] = await Promise.all([
+      hr.action<{ id: string }>('saveLocation', { name: unique('Nord'), country: 'DE', legalEntity: entity.id }),
+      hr.action<{ id: string }>('saveLocation', { name: unique('Süd'), country: 'DE', legalEntity: entity.id }),
+      personOf('member'),
+    ])
     await hr.action('assign', { employment: me.id, validFrom: day(0), location: north.id })
     await expect(hr.action('saveHrTeam', { name: 'Wrong', own: ['planet'] })).rejects.toMatchObject({ status: 400 })
     const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR vor Ort'), people: [people.member.id], own: ['location'] })
     try {
-      const here = await hire({ firstName: 'Nele', lastName: unique('Nord'), location: north.id, startDate: day(-20) })
-      const there = await hire({ firstName: 'Sven', lastName: unique('Süd'), location: south.id, startDate: day(-20) })
+      const [here, there] = await Promise.all([
+        hireNow({ firstName: 'Nele', lastName: unique('Nord'), location: north.id, startDate: day(-20) }),
+        hireNow({ firstName: 'Sven', lastName: unique('Süd'), location: south.id, startDate: day(-20) }),
+      ])
+      await settle()
       expect(await member.collection('employees').get(here.employee)).not.toBeNull()
       expect(await member.collection('employees').get(there.employee)).toBeNull()
       await member.action('updateEmployment', { employment: here.id, jobDescription: 'Runs the branch' })
@@ -32,9 +38,12 @@ describe('HR teams for their own place, and team leads', () => {
   })
 
   it('[S102] a team has up to three leads: lead, co-lead and deputy', async () => {
-    const a = await hire({ firstName: 'Lea', lastName: unique('Lead'), startDate: day(-10) })
-    const b = await hire({ firstName: 'Cora', lastName: unique('Co'), startDate: day(-10) })
-    const c = await hire({ firstName: 'Dirk', lastName: unique('Deputy'), startDate: day(-10) })
+    const [a, b, c] = await Promise.all([
+      hireNow({ firstName: 'Lea', lastName: unique('Lead'), startDate: day(-10) }),
+      hireNow({ firstName: 'Cora', lastName: unique('Co'), startDate: day(-10) }),
+      hireNow({ firstName: 'Dirk', lastName: unique('Deputy'), startDate: day(-10) }),
+    ])
+    await settle()
     const team = await hr.action<{ id: string }>('saveTeam', { name: unique('Drei Köpfe'), lead: a.employee, coLead: b.employee, deputyLead: c.employee })
     const org = await member.action<{ teams: { id: string; lead: string; coLead: string; deputyLead: string }[] }>('orgData', {})
     expect(org.teams.find((x) => x.id === team.id)).toMatchObject({ lead: a.employee, coLead: b.employee, deputyLead: c.employee })
@@ -63,10 +72,13 @@ describe('HR teams for their own place, and team leads', () => {
       expect((await hr.collection('legalEntities').get(before.id))?.readerApps ?? []).toEqual([])
       await hr.action('saveReaderApps', { apps: [TEST_APPS.caller.id] })
       await settle()
-      const made = await hire({ firstName: 'Ria', lastName: unique('Reader'), startDate: day(-5) })
-      const team = await hr.action<{ id: string }>('saveTeam', { name: unique('Gelesen') })
-      const entity = await hr.action<{ id: string; readerApps: string[] }>('saveLegalEntity', { name: unique('Leser GmbH'), country: 'DE' })
+      const [made, team, entity] = await Promise.all([
+        hireNow({ firstName: 'Ria', lastName: unique('Reader'), startDate: day(-5) }),
+        hr.action<{ id: string }>('saveTeam', { name: unique('Gelesen') }),
+        hr.action<{ id: string; readerApps: string[] }>('saveLegalEntity', { name: unique('Leser GmbH'), country: 'DE' }),
+      ])
       const site = await hr.action<{ id: string; readerApps: string[] }>('saveLocation', { name: unique('Leipzig'), country: 'DE', legalEntity: entity.id })
+      await settle()
       expect(entity.readerApps).toEqual([TEST_APPS.caller.id])
       expect(site.readerApps).toEqual([TEST_APPS.caller.id])
       expect((await hr.collection('employees').get(made.employee))?.readerApps).toEqual([TEST_APPS.caller.id])
@@ -88,8 +100,10 @@ describe('HR teams for their own place, and team leads', () => {
         expect((await hr.collection(collection).get(id))?.readerApps ?? []).toEqual([])
       }
     } finally {
-      if (!revoked) await hr.action('saveReaderApps', { apps: [] })
-      await settle()
+      if (!revoked) {
+        await hr.action('saveReaderApps', { apps: [] })
+        await settle()
+      }
     }
   })
 
@@ -125,9 +139,8 @@ describe('HR teams for their own place, and team leads', () => {
     const appsOn = async (collection: 'payEntries' | 'payComponents', id: string) => (await hr.collection(collection).get(id))?.payApps ?? []
     await expect(member.action('savePayApps', { apps: [caller] })).rejects.toMatchObject({ status: 403 })
     await expect(hr.action('savePayApps', { apps: ['0e5a7000-0000-4000-8000-0000000000ff'] })).rejects.toMatchObject({ status: 400 })
-    const made = await hire({ firstName: 'Lara', lastName: unique('Lohnlesen'), startDate: day(-30) })
+    const made = await hireNow({ firstName: 'Lara', lastName: unique('Lohnlesen'), startDate: day(-30) })
     const entry = await hr.action<{ id: string }>('setPay', { employment: made.id, validFrom: day(-30), amount: eur('3000'), interval: 'month' })
-    await settle()
     expect(await appsOn('payEntries', entry.id)).toEqual([])
     try {
       await hr.action('saveReaderApps', { apps: [caller] })
@@ -154,8 +167,7 @@ describe('HR teams for their own place, and team leads', () => {
       expect(await appsOn('payComponents', part.id)).toEqual([])
       expect((await hr.collection('employments').get(made.id))?.readerApps).toEqual([caller])
     } finally {
-      await hr.action('savePayApps', { apps: [] })
-      await hr.action('saveReaderApps', { apps: [] })
+      await Promise.all([hr.action('savePayApps', { apps: [] }), hr.action('saveReaderApps', { apps: [] })])
       await settle()
     }
   })

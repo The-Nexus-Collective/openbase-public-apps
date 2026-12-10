@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { carriedLeave, daysAfterChange } from '../shared/hr'
-import { day, hire, hr, unique, week } from './helpers'
+import { day, hire, hr, settle, unique, week, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Planned = { date: string; hours: number; scheduled: number; reason: string; holiday?: string; companyDay?: string }
 type Entry = { id: string; validFrom: string; validTo: string | null; weeklyHours: number; hoursMon: number; hoursSat: number; kind: string; model: string | null; template: string | null; leaveEntitlement: number | null }
@@ -64,8 +66,11 @@ describe('working time', () => {
   })
 
   it('[S12] a public holiday of the location’s state gives no planned hours; another state works that day', async () => {
-    const bavarian = await hire({ firstName: 'Konrad', lastName: unique('Zuse'), startDate: '2026-01-01', location: munich.id })
-    const berliner = await hire({ firstName: 'Melitta', lastName: unique('Bentz'), startDate: '2026-01-01', location: berlin.id })
+    const [bavarian, berliner] = await Promise.all([
+      hireNow({ firstName: 'Konrad', lastName: unique('Zuse'), startDate: '2026-01-01', location: munich.id }),
+      hireNow({ firstName: 'Melitta', lastName: unique('Bentz'), startDate: '2026-01-01', location: berlin.id }),
+    ])
+    await settle()
     for (const e of [bavarian, berliner]) await hr.action('setWorkingTime', { employment: e.id, validFrom: '2026-01-01', ...week(8) })
     expect(await planned(bavarian.id, '2026-06-04')).toMatchObject({ hours: 0, scheduled: 8, reason: 'holiday', holiday: 'Fronleichnam' })
     expect(await planned(berliner.id, '2026-06-04')).toMatchObject({ hours: 8, reason: 'working' })

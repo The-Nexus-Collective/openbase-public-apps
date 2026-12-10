@@ -87,14 +87,12 @@ export async function script(answers: Answer[]): Promise<void> {
 /** YouTube and Apify keys saved and approved, with generous limits unless given. */
 export async function sources(opts: { youtube?: boolean; apify?: boolean; dailyUnits?: number; monthlyUsd?: number } = {}): Promise<void> {
   const adm = admin()
-  if (opts.youtube !== false) {
-    await adm.action('saveProvider', { provider: 'youtube', key: 'test-youtube-key', dailyUnits: opts.dailyUnits ?? 100_000 })
-    await adm.http.decide(YT, 'approved')
-  }
-  if (opts.apify !== false) {
-    await adm.action('saveProvider', { provider: 'apify', key: 'test-apify-token', monthlyUsd: opts.monthlyUsd ?? 500 })
-    await adm.http.decide(APIFY, 'approved')
-  }
+  await Promise.all([
+    opts.youtube !== false &&
+      adm.action('saveProvider', { provider: 'youtube', key: 'test-youtube-key', dailyUnits: opts.dailyUnits ?? 100_000 }).then(() => adm.http.decide(YT, 'approved')),
+    opts.apify !== false &&
+      adm.action('saveProvider', { provider: 'apify', key: 'test-apify-token', monthlyUsd: opts.monthlyUsd ?? 500 }).then(() => adm.http.decide(APIFY, 'approved')),
+  ])
 }
 
 type TopicRow = { id: string; name: string; language: string; state: string }
@@ -102,9 +100,8 @@ type TopicRow = { id: string; name: string; language: string; state: string }
 /** A new active topic; every other topic is paused so runs of earlier tests do not follow it. */
 export async function topic(input: Record<string, unknown> = {}): Promise<TopicRow> {
   const adm = admin()
-  for (const t of (await adm.collection('topics').list({ where: { state: 'active' }, limit: 200 })) as unknown as TopicRow[]) {
-    await adm.action('saveTopic', { id: t.id, name: t.name, language: t.language, state: 'paused' })
-  }
+  const active = (await adm.collection('topics').list({ where: { state: 'active' }, limit: 200 })) as unknown as TopicRow[]
+  await Promise.all(active.map((t) => adm.action('saveTopic', { id: t.id, name: t.name, language: t.language, state: 'paused' })))
   return (await adm.action('saveTopic', { name: unique('Meal prep'), language: 'en', keywords: 'meal prep', platforms: ['youtube'], ideasPerRun: 0, ...input })) as TopicRow
 }
 

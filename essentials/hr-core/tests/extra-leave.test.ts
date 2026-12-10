@@ -3,7 +3,9 @@ import { createTestClient, TEST_APPS } from '@openbase/app-sdk/testing'
 import { CONTRACTS } from '../contract'
 import app from '../openbase.app'
 import { extraLeaveOf } from '../shared/disability'
-import { UPKEEP_MS, as, hire, hr, settle, unique } from './helpers'
+import { UPKEEP_MS, as, hire, hr, settle, unique, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Extra = { employment: string; entitled: boolean; since: string | null }
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
@@ -23,8 +25,11 @@ describe('extra leave for a disability, for Leave (LD20, PL17)', () => {
 
     const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Urlop Sp. z o.o.'), country: 'PL' })
     const german = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Urlaub GmbH'), country: 'DE' })
-    const ola = await hire({ firstName: 'Ola', lastName: unique('Urlop'), legalEntity: polish.id, startDate: '2024-01-01' })
-    const gerd = await hire({ firstName: 'Gerd', lastName: unique('Urlaub'), legalEntity: german.id, startDate: '2024-01-01' })
+    const [ola, gerd] = await Promise.all([
+      hireNow({ firstName: 'Ola', lastName: unique('Urlop'), legalEntity: polish.id, startDate: '2024-01-01' }),
+      hireNow({ firstName: 'Gerd', lastName: unique('Urlaub'), legalEntity: german.id, startDate: '2024-01-01' }),
+    ])
+    await settle()
     await settle()
     await hr.action('savePersonalDetails', { employee: ola.employee, disabilityClassPl: 'moderate', disabilitySince: '2025-06-01' })
     await hr.action('savePersonalDetails', { employee: gerd.employee, disabilityDegree: 30, disabilityEqualStatus: true, disabilitySince: '2025-03-01' })

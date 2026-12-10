@@ -1388,13 +1388,15 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
 
     const touchBaseMs = Date.now() - 2 * 3_600_000
     // 19 sends + 1 bounce (19 sends < 20 minimum) -> must NOT enter rehab
-    await logSends(caller, rehabLead.id, 19, touchBaseMs, 'Pre-threshold send')
-    const bounceTarget = (await caller.action('ingestLead', {
-      email: 'bounce1@rehab-bounce-1.io',
-      name: 'Bounce One',
-      market: marketRef,
-      basis: 'opt_out',
-    })) as { id: string }
+    const [, bounceTarget] = (await Promise.all([
+      logSends(caller, rehabLead.id, 19, touchBaseMs, 'Pre-threshold send'),
+      caller.action('ingestLead', {
+        email: 'bounce1@rehab-bounce-1.io',
+        name: 'Bounce One',
+        market: marketRef,
+        basis: 'opt_out',
+      }),
+    ])) as [unknown, { id: string }]
     await caller.action('logTouch', {
       lead: bounceTarget.id,
       channel: 'email',
@@ -1471,6 +1473,21 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     const [policyRecovered] = await adm.collection('policies').list({ where: { channel: 'email', kind: 'rehab_cold' } })
     expect(policyRecovered?.trustLevel).toBe('auto')
     expect(policyRecovered?.dailyCap).toBe(50)
+  })
+
+  it('[S25] moves leads on auto, neutral, positive and negative replies and stamps dossierRequestedAt on neutral and positive ones', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      { records: [{ code: 'REHAB', name: 'Rehab Market', language: 'en', contactBasis: 'opt_out' }] },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
 
     // New touch kinds + dossierRequestedAt + old touch kinds
     const touchLead = (await caller.action('ingestLead', {
@@ -1534,6 +1551,46 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       eligible: false,
       reason: 'cooldown',
     })
+  })
+
+  it('[S25] counts only human decisions in policyStats, not auto-approved or veto-expired proposals', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      { records: [{ code: 'REHAB', name: 'Rehab Market', language: 'en', contactBasis: 'opt_out' }] },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'rehab_cold',
+      trustLevel: 'manual',
+      dailyCap: 50,
+    })
+    const [rehabLead, bounceLead] = (await Promise.all([
+      caller.action('ingestLead', { email: 'ops@rehab-sender.io', name: 'Ops Sender', market: marketRef, basis: 'opt_out' }),
+      caller.action('ingestLead', { email: 'bounce1@rehab-bounce-1.io', name: 'Bounce One', market: marketRef, basis: 'opt_out' }),
+    ])) as [{ id: string }, { id: string }]
+    const rehabProp = (await caller.action('proposeTouch', {
+      lead: rehabLead.id,
+      channel: 'email',
+      kind: 'rehab_cold',
+      subject: 'Manual review',
+      body: 'Waits for a person',
+    })) as { proposalId: string; status: string }
+    expect(rehabProp.status).toBe('pending')
+    await Promise.all([
+      logSends(caller, rehabLead.id, 2, Date.now() - 3_600_000, 'Send'),
+      caller.action('logTouch', { lead: bounceLead.id, channel: 'email', direction: 'inbound', kind: 'bounced', summary: '550 hard bounce' }),
+      adm.action('setPolicy', { market: marketRef, channel: 'email', kind: 'rehab_cold', trustLevel: 'auto', dailyCap: 50 }),
+    ])
 
     // policyStats counts ONLY human decisions (auto-approved and veto-expired excluded)
     const autoProp = (await caller.action('proposeTouch', {
@@ -1582,7 +1639,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     })
     // veto-expired proposal must NOT appear as a human decision
     expect(stats.policies.find((p) => p.kind === 'rehab_veto_only')).toBeUndefined()
-    expect(stats.sends).toBe(50)
+    expect(stats.sends).toBe(2)
     expect(stats.bounces).toBe(1)
   })
 
@@ -1879,7 +1936,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(execUnreadable.reason).toContain('market_unavailable')
   })
 
-  it('enforces daily cap (both rehab cap and policy dailyCap) in getProposalStatus and markProposalExecuted by send/execution day (Finding 3)', async () => {
+  it('enforces policy dailyCap in getProposalStatus and markProposalExecuted by send/execution day (Finding 3)', async () => {
     const adm = admin()
     const ae = manager()
     const caller = callerApp()
@@ -1892,12 +1949,11 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       {
         records: [
           { code: 'CAP-NORM', name: 'Cap Normal Market', language: 'en', contactBasis: 'opt_out' },
-          { code: 'CAP-REHAB', name: 'Cap Rehab Market', language: 'en', contactBasis: 'opt_out' },
         ],
       },
       adm,
     )
-    const [normMarket, rehabMarket] = markets.refs as [string, string]
+    const normMarket = markets.refs[0]!
 
     // 1. Policy dailyCap = 2 (not in rehab): 1 sent touch today + 1 executed proposal today -> 3rd approved returns blocked (daily_cap)
     await adm.action('setPolicy', {
@@ -1967,6 +2023,26 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     }
     expect(atCap.status).toBe('blocked')
     expect(atCap.reason).toContain('daily_cap')
+  })
+
+  it('enforces daily cap (both rehab cap and policy dailyCap) in getProposalStatus and markProposalExecuted by send/execution day (Finding 3)', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+    const DAY_MS = 86_400_000
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { code: 'CAP-REHAB', name: 'Cap Rehab Market', language: 'en', contactBasis: 'opt_out' },
+        ],
+      },
+      adm,
+    )
+    const rehabMarket = markets.refs[0]!
 
     // 2. Rehab cap = 10/day overrides configured dailyCap = 100
     await adm.action('setPolicy', {
@@ -1976,30 +2052,34 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       trustLevel: 'auto',
       dailyCap: 100,
     })
-    const rehabLead = (await caller.action('ingestLead', {
-      email: 'send@rehab-cap-test.io',
-      name: 'Rehab Cap Sender',
-      market: rehabMarket,
-      basis: 'opt_out',
-    })) as { id: string }
-    const bounceLead = (await caller.action('ingestLead', {
-      email: 'bounce@rehab-cap-bounce.io',
-      name: 'Rehab Cap Bounce',
-      market: rehabMarket,
-      basis: 'opt_out',
-    })) as { id: string }
+    const [rehabLead, bounceLead] = (await Promise.all([
+      caller.action('ingestLead', {
+        email: 'send@rehab-cap-test.io',
+        name: 'Rehab Cap Sender',
+        market: rehabMarket,
+        basis: 'opt_out',
+      }),
+      caller.action('ingestLead', {
+        email: 'bounce@rehab-cap-bounce.io',
+        name: 'Rehab Cap Bounce',
+        market: rehabMarket,
+        basis: 'opt_out',
+      }),
+    ])) as [{ id: string }, { id: string }]
 
     // Trigger rehab using touches from 2 days ago (so today starts at 0 sends!)
     const twoDaysAgoMs = Date.now() - 2 * DAY_MS
-    await logSends(caller, rehabLead.id, 20, twoDaysAgoMs, 'Historical send')
-    await caller.action('logTouch', {
-      lead: bounceLead.id,
-      channel: 'email',
-      direction: 'inbound',
-      kind: 'bounced',
-      summary: '550 hard bounce',
-      occurredAt: new Date(twoDaysAgoMs + 30_000).toISOString(),
-    })
+    await Promise.all([
+      logSends(caller, rehabLead.id, 20, twoDaysAgoMs, 'Historical send'),
+      caller.action('logTouch', {
+        lead: bounceLead.id,
+        channel: 'email',
+        direction: 'inbound',
+        kind: 'bounced',
+        summary: '550 hard bounce',
+        occurredAt: new Date(twoDaysAgoMs + 30_000).toISOString(),
+      }),
+    ])
     await adm.triggers.fire('rehabDailySweep')
     await adm.triggers.settle()
 
@@ -2039,11 +2119,10 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(atTen.reason).toContain('daily_cap')
   })
 
-  it('keeps configured policy untouched during rehab, never clears rehab on policy edit, serializes concurrent evaluations, and updates/cancels pending veto timers (Findings 4 & 6)', async () => {
+  it('updates pending veto deadlines when the veto window changes and cancels their timers when the policy turns manual (Finding 6)', async () => {
     const adm = admin()
     const ae = manager()
     const caller = callerApp()
-    const DAY_MS = 86_400_000
 
     await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
 
@@ -2055,7 +2134,6 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       adm,
     )
     const marketRef = markets.refs[0]!
-    const marketKey = marketRef.split(':').pop()!
 
     // 1. Veto duration change reschedules pending veto proposal & policy -> manual cancels it (Finding 6)
     await adm.action('setPolicy', {
@@ -2111,16 +2189,49 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(firedCancelled.runId).toBeNull()
     await adm.triggers.settle()
     expect((await ae.collection('proposals').get(vProp.proposalId))?.status).toBe('pending')
+  })
+
+  it('keeps configured policy untouched during rehab, never clears rehab on policy edit, serializes concurrent evaluations, and updates/cancels pending veto timers (Findings 4 & 6)', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+    const DAY_MS = 86_400_000
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ code: 'EDIT-REHAB', name: 'Edit During Rehab Market', language: 'en', contactBasis: 'opt_out' }],
+      },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+    const marketKey = marketRef.split(':').pop()!
 
     // 2. Rehab entry pulls pending veto proposals back to manual and cancels their timers
-    await adm.action('setPolicy', {
-      market: marketRef,
-      channel: 'email',
-      kind: 'veto_reschedule',
-      trustLevel: 'veto_15m',
-      vetoMinutes: 30,
-      dailyCap: 40,
-    })
+    const [lead, bounceLead] = (await Promise.all([
+      caller.action('ingestLead', {
+        email: 'veto@rehab-edit-test.io',
+        name: 'Veto Reschedule Lead',
+        market: marketRef,
+        basis: 'opt_out',
+      }),
+      caller.action('ingestLead', {
+        email: 'bounce@rehab-edit-bounce.io',
+        name: 'Edit Bounce',
+        market: marketRef,
+        basis: 'opt_out',
+      }),
+      adm.action('setPolicy', {
+        market: marketRef,
+        channel: 'email',
+        kind: 'veto_reschedule',
+        trustLevel: 'veto_15m',
+        vetoMinutes: 30,
+        dailyCap: 40,
+      }),
+    ])) as [{ id: string }, { id: string }, unknown]
     const vPropRehab = (await caller.action('proposeTouch', {
       lead: lead.id,
       channel: 'email',
@@ -2130,12 +2241,6 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     })) as { proposalId: string }
     expect((await ae.collection('proposals').get(vPropRehab.proposalId))?.vetoDeadline).toBeTruthy()
 
-    const bounceLead = (await caller.action('ingestLead', {
-      email: 'bounce@rehab-edit-bounce.io',
-      name: 'Edit Bounce',
-      market: marketRef,
-      basis: 'opt_out',
-    })) as { id: string }
     const twoDaysAgoMs = Date.now() - 2 * DAY_MS
     await logSends(caller, lead.id, 20, twoDaysAgoMs, 'Pre-rehab send')
     // Race a bounce logTouch and daily sweep concurrently (serialized via expectedVersion)

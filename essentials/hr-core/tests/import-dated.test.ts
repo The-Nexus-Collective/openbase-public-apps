@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, day, hire, hr, people, settle, unique } from './helpers'
+import { as, day, hr, people, settle, unique, type Hired } from './helpers'
 
 type Run = {
   id: string
@@ -33,15 +33,21 @@ async function undo(client: Client, run: string): Promise<Run> {
   return client.action<Run>('importStatus', { run })
 }
 
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
+
 const byLine = (run: Run) => Object.fromEntries(run.rows.map((r) => [r.line, r]))
 
 describe('import of dated entries, pay, documents and added fields', () => {
   it('[S222] HR imports the org history valid since past dates; today’s values follow it, and an undo takes the new entries back', async () => {
     const email = `${unique('hist').replace(/\W/g, '').toLowerCase()}@x.de`
-    const [a, b] = [await hr.action<{ id: string }>('saveTeam', { name: unique('Alt') }), await hr.action<{ id: string }>('saveTeam', { name: unique('Neu') })]
-    const teamA = (await hr.collection('teams').get(a.id))!.name
-    const teamB = (await hr.collection('teams').get(b.id))!.name
-    const made = await hire({ firstName: 'Ina', lastName: unique('Historie'), workEmail: email, startDate: day(-400) })
+    const [a, b, made] = await Promise.all([
+      hr.action<{ id: string }>('saveTeam', { name: unique('Alt') }),
+      hr.action<{ id: string }>('saveTeam', { name: unique('Neu') }),
+      hireNow({ firstName: 'Ina', lastName: unique('Historie'), workEmail: email, startDate: day(-400) }),
+    ])
+    const [foundA, foundB] = await Promise.all([a, b].map((t) => hr.collection('teams').get(t.id)))
+    const teamA = foundA!.name
+    const teamB = foundB!.name
     const checked = await dryRun(hr, 'orgHistory', csv([
       ['E-Mail (Arbeit)', 'Gültig ab', 'Team', 'Stelle'],
       [email, day(-400), teamA, 'Junior'],
@@ -70,7 +76,7 @@ describe('import of dated entries, pay, documents and added fields', () => {
 
   it('[S253] pay components: fixed amounts and a percent of base pay, a row naming an existing one changes it, and an undo takes the new ones back', async () => {
     const email = `${unique('teile').replace(/\W/g, '').toLowerCase()}@x.de`
-    const made = await hire({ firstName: 'Tom', lastName: unique('Teile'), workEmail: email, startDate: day(-300) })
+    const made = await hireNow({ firstName: 'Tom', lastName: unique('Teile'), workEmail: email, startDate: day(-300) })
     await hr.action('setPay', { employment: made.id, validFrom: day(-300), amount: { amount: '4000', currency: 'EUR' }, interval: 'month' })
     const first = await dryRun(hr, 'payComponents', csv([
       ['Work email', 'Kind', 'Name', 'Amount', 'Percent', 'Paid', 'Valid from', 'Until'],
@@ -103,8 +109,10 @@ describe('import of dated entries, pay, documents and added fields', () => {
   it('[S223] working time and base pay valid since past dates; an HR team without the pay right imports the working time and no pay', async () => {
     const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Lohn GmbH') })
     const number = unique('PN').replace(/\W/g, '')
-    const made = await hire({ firstName: 'Jo', lastName: unique('Zeit'), personnelNumber: number, legalEntity: entity.id, startDate: day(-300) })
-    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Lohn'), people: [people.member.id], legalEntities: [entity.id], imports: true })
+    const [made, team] = await Promise.all([
+      hireNow({ firstName: 'Jo', lastName: unique('Zeit'), personnelNumber: number, legalEntity: entity.id, startDate: day(-300) }),
+      hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Lohn'), people: [people.member.id], legalEntities: [entity.id], imports: true }),
+    ])
     try {
       await settle()
       const member = as('member')
@@ -144,10 +152,13 @@ describe('import of dated entries, pay, documents and added fields', () => {
   it('[S224] HR files documents uploaded with a list into the personnel file without telling anyone; health documents need the personal-details right', async () => {
     const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Akte GmbH') })
     const email = `${unique('akte').replace(/\W/g, '').toLowerCase()}@x.de`
-    const made = await hire({ firstName: 'Kim', lastName: unique('Akte'), workEmail: email, legalEntity: entity.id, startDate: day(-100) })
-    const health = await hr.action<{ id: string; name: string }>('saveDocumentCategory', { name: unique('Atteste'), health: true })
     const upload = (name: string) => hr.files.upload(new Blob([`%PDF ${name}`], { type: 'application/pdf' }), { collection: 'personnelDocuments', field: 'file', name })
-    const files: FileRef[] = [await upload('vertrag.pdf'), await upload('attest.pdf')]
+    const [made, health, ...files] = await Promise.all([
+      hireNow({ firstName: 'Kim', lastName: unique('Akte'), workEmail: email, legalEntity: entity.id, startDate: day(-100) }),
+      hr.action<{ id: string; name: string }>('saveDocumentCategory', { name: unique('Atteste'), health: true }),
+      upload('vertrag.pdf'),
+      upload('attest.pdf'),
+    ] as const)
     const list = csv([
       ['E-Mail (Arbeit)', 'Datei', 'Kategorie', 'Titel', 'Datum'],
       [email, 'vertrag.pdf', 'Verträge und Nachträge', 'Arbeitsvertrag', day(-100)],

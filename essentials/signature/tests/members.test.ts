@@ -59,9 +59,11 @@ describe('members sign in the app', () => {
   it('[S14] a colleague signs in the app once it is their turn', async () => {
     const { id, signers } = await draft([{ person: people.colleague.id }, { person: people.employee.id }])
     await send(id)
-    const list = await colleague.action<{ items: Array<{ id: string; myTurn: string | null }> }>('listDocuments', { view: 'toSign' })
+    const [list, task] = await Promise.all([
+      colleague.action<{ items: Array<{ id: string; myTurn: string | null }> }>('listDocuments', { view: 'toSign' }),
+      colleague.action<Task>('signingTask', { signer: signers[0]!.id }),
+    ])
     expect(list.items.find((d) => d.id === id)?.myTurn).toBe(signers[0]!.id)
-    const task = await colleague.action<Task>('signingTask', { signer: signers[0]!.id })
     await colleague.action('signAsMember', { signer: signers[0]!.id, values: { [task.fields[0]!.id]: signature } })
     await settle()
     const next = await employee.action<Task>('signingTask', { signer: signers[1]!.id })

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { mainCostCenter, splitIssues } from '../shared/hr'
-import { as, day, hire, hr, people, settle, unique, week } from './helpers'
+import { as, day, hire, hr, people, settle, unique, week, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Entry = { validFrom: string; team: string | null; jobTitle: string | null; costCenter: string | null }
 
@@ -11,9 +13,12 @@ const entriesOf = async (employment: string) => (await hr.collection('orgAssignm
 describe('changing several people at once', () => {
   it('[S91] HR changes the org values of several people from a date; when one of them cannot be changed, nobody is', async () => {
     const team = await hr.action<{ id: string }>('saveTeam', { name: unique('Plattform') })
-    const a = await hire({ firstName: 'Ada', lastName: unique('Bulk'), startDate: day(-100) })
-    const b = await hire({ firstName: 'Bo', lastName: unique('Bulk'), startDate: day(-50) })
-    const late = await hire({ firstName: 'Cy', lastName: unique('Bulk'), startDate: day(30) })
+    const [a, b, late] = await Promise.all([
+      hireNow({ firstName: 'Ada', lastName: unique('Bulk'), startDate: day(-100) }),
+      hireNow({ firstName: 'Bo', lastName: unique('Bulk'), startDate: day(-50) }),
+      hireNow({ firstName: 'Cy', lastName: unique('Bulk'), startDate: day(30) }),
+    ])
+    await settle()
     await expect(hr.action('bulkAssign', { employments: [a.id, b.id, late.id], validFrom: day(0), team: team.id })).rejects.toMatchObject({ status: 400 })
     expect((await entriesOf(a.id)).some((e) => e.team === team.id)).toBe(false)
     const res = await hr.action<{ changed: number }>('bulkAssign', { employments: [a.id, b.id], validFrom: day(0), team: team.id, jobTitle: 'Engineer' })
@@ -26,8 +31,11 @@ describe('changing several people at once', () => {
   it('[S92] a bulk change can go back to each start, also for working time, and stays within the HR team’s people', async () => {
     // Cost centres of a legal entity of its own, so other legal entities keep taking any text.
     const lab = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Labor GmbH') })
-    const a = await hire({ firstName: 'Dee', lastName: unique('Backdated'), startDate: day(-300), template: null, legalEntity: lab.id })
-    const b = await hire({ firstName: 'Eli', lastName: unique('Backdated'), startDate: day(-20), template: null, legalEntity: lab.id })
+    const [a, b] = await Promise.all([
+      hireNow({ firstName: 'Dee', lastName: unique('Backdated'), startDate: day(-300), template: null, legalEntity: lab.id }),
+      hireNow({ firstName: 'Eli', lastName: unique('Backdated'), startDate: day(-20), template: null, legalEntity: lab.id }),
+    ])
+    await settle()
     const code = unique('K').replace(' ', '-')
     await hr.action('saveCostCenter', { code, name: 'Forschung', legalEntity: lab.id })
     await hr.action('bulkAssign', { employments: [a.id, b.id], fromStart: true, costCenter: code })

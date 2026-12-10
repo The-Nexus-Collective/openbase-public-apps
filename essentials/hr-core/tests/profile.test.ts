@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { as, day, hire, hr, settle, today, unique, week, type Hired } from './helpers'
 
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
+
 type Overview = { person: { id: string }; reports: { id: string | null; name: string }[]; peers: { id: string | null }[]; timeZone: string | null; employments: { id: string; workMode?: string | null }[] }
 type Row = { id: string }
 
@@ -47,8 +49,11 @@ describe('profile, organisation and working days', () => {
   })
 
   it('[S81] a team has a code, a deputy and a description, and filtering by it finds the people of its sub-teams', async () => {
-    const lead = await hire({ firstName: 'Lea', lastName: unique('Leitung'), startDate: day(-200) })
-    const deputy = await hire({ firstName: 'Dirk', lastName: unique('Vertretung'), startDate: day(-200) })
+    const [lead, deputy] = await Promise.all([
+      hireNow({ firstName: 'Lea', lastName: unique('Leitung'), startDate: day(-200) }),
+      hireNow({ firstName: 'Dirk', lastName: unique('Vertretung'), startDate: day(-200) }),
+    ])
+    await settle()
     const parent = await hr.action<{ id: string }>('saveTeam', { name: unique('Finanzen'), kind: 'department', code: 'fin', lead: lead.employee, deputyLead: deputy.employee, description: 'Books and pays.' })
     expect(await hr.collection('teams').get(parent.id)).toMatchObject({ code: 'FIN', deputyLead: deputy.employee, description: 'Books and pays.' })
     const child = await hr.action<{ id: string }>('saveTeam', { name: unique('Buchhaltung'), parent: parent.id })
@@ -72,8 +77,11 @@ describe('profile, organisation and working days', () => {
 
   it('[S83] a person page names who reports to them and their peers; every member reads the organisation', async () => {
     const boss = await hire({ firstName: 'Bo', lastName: unique('Chefin'), startDate: day(-300) })
-    const one = await hire({ firstName: 'Ein', lastName: unique('Bericht'), startDate: day(-100), manager: boss.employee })
-    const two = await hire({ firstName: 'Zwei', lastName: unique('Bericht'), startDate: day(-100), manager: boss.employee })
+    const [one, two] = await Promise.all([
+      hireNow({ firstName: 'Ein', lastName: unique('Bericht'), startDate: day(-100), manager: boss.employee }),
+      hireNow({ firstName: 'Zwei', lastName: unique('Bericht'), startDate: day(-100), manager: boss.employee }),
+    ])
+    await settle()
     const top = await hr.action<Overview>('personOverview', { employee: boss.employee })
     expect(top.reports.map((r) => r.id).sort()).toEqual([one.employee, two.employee].sort())
     const side = await hr.action<Overview>('personOverview', { employee: one.employee })

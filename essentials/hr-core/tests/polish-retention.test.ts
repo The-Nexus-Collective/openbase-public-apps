@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_APPS } from '@openbase/app-sdk/testing'
 import { CONTRACTS } from '../contract'
 import app from '../openbase.app'
-import { UPKEEP_MS, hire, hr, settle, unique } from './helpers'
+import { UPKEEP_MS, hr, settle, unique, type Hired } from './helpers'
 
 type Retention = { employment: string; years: number | null; deleteFrom: string | null }
 const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
@@ -10,10 +10,16 @@ const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?:
 describe('how long a Polish employment’s documentation is kept, for other apps (PL32)', () => {
   it('[S277] employment@1 polishRetention gives 10 or 50 years and the first day after the collection month, null outside Poland; apps HR lets read people ask it', async () => {
     expect(CONTRACTS['employment@1'].actions.polishRetention).toMatchObject({ optional: true, apps: true, target: 'employment' })
-    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Archiwum Sp. z o.o.'), country: 'PL' })
-    const old = await hire({ firstName: 'Jan', lastName: unique('Dawny'), legalEntity: polish.id, startDate: '2010-05-01', exitDate: '2026-03-31' })
-    const recent = await hire({ firstName: 'Ola', lastName: unique('Nowa'), legalEntity: polish.id, startDate: '2020-01-01' })
-    const german = await hire({ firstName: 'Gerd', lastName: unique('Akte'), legalEntity: (await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akte GmbH'), country: 'DE' })).id, startDate: '2020-01-01' })
+    const [polish, germany] = await Promise.all([
+      hr.action<{ id: string }>('saveLegalEntity', { name: unique('Archiwum Sp. z o.o.'), country: 'PL' }),
+      hr.action<{ id: string }>('saveLegalEntity', { name: unique('Akte GmbH'), country: 'DE' }),
+    ])
+    const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
+    const [old, recent, german] = await Promise.all([
+      hireNow({ firstName: 'Jan', lastName: unique('Dawny'), legalEntity: polish.id, startDate: '2010-05-01', exitDate: '2026-03-31' }),
+      hireNow({ firstName: 'Ola', lastName: unique('Nowa'), legalEntity: polish.id, startDate: '2020-01-01' }),
+      hireNow({ firstName: 'Gerd', lastName: unique('Akte'), legalEntity: germany.id, startDate: '2020-01-01' }),
+    ])
     await settle()
     expect(await hr.action<Retention>('polishRetentionFor', { employment: old.id })).toEqual({ employment: old.id, years: 50, deleteFrom: '2077-02-01' })
     await hr.action('updateEmployment', { employment: old.id, zusReported: true })

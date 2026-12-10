@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { repeatKey } from '../server/added'
 import { PACKS } from '../rules/registry'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { all, as, day, hr, hrCore, people, settle, unique } from './helpers'
+import { all, as, countryPack, day, hr, hrCore, packTemplate, people, settle, unique } from './helpers'
 
 type StepView = { id: string; key: string; state: string; reason: string | null; legal: string | null; blocks: boolean; due: string | null }
 type Detail = { run: { id: string; state: string }; steps: StepView[]; blocking: string[]; legal: string[]; readyToStart: boolean }
@@ -12,8 +12,13 @@ const legalOf = (d: Detail, code: string) => d.steps.find((s) => s.legal === cod
 const packs: Partial<Record<'DE' | 'PL', Promise<{ steps: number; template: string }>>> = {}
 const pack = (country: 'DE' | 'PL') => (packs[country] ??= hr.action<{ steps: number; template: string }>('seedCountryPack', { country }))
 
+beforeAll(async () => {
+  await countryPack('DE')
+  await countryPack('PL')
+})
+
 describe('legal steps from the country packs (O10, §13, §14)', () => {
-  it('[S27] HR adds the German pack: its legal steps join the library with a template for Germany; a fixed-term hire gets the paper contract step, conditions without a fact stay for HR', async () => {
+  it('[S27] HR adds the German pack: its legal steps join the library with a template for Germany', async () => {
     await expect(as('employee').action('seedCountryPack', { country: 'DE' })).rejects.toMatchObject({ status: 403 })
     await expect(hr.action('seedCountryPack', { country: 'NL' })).rejects.toMatchObject({ status: 400 })
     const seeded = await pack('DE')
@@ -26,6 +31,10 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
     expect(legal.find((s) => s.legal === 'de.OD8.instruction')).toMatchObject({ kind: 'legal', name: { en: 'Safety instruction before the first work', de: 'Sicherheitsunterweisung vor der ersten Arbeit' } })
     // The statement is written and filed in HR Core; the step says where (OD1, OD3, OP17).
     expect((legal.find((s) => s.legal === 'de.OD1.first')!.items as { key: string; type: string }[])[0]).toMatchObject({ key: 'how', type: 'text' })
+  })
+
+  it('[S27] a fixed-term hire under the German pack gets the paper contract step, conditions without a fact stay for HR', async () => {
+    const seeded = await packTemplate('DE', ['de.OD4.fixedTerm', 'de.OD7.idNotice', 'de.OD8.instruction', 'de.OD1.second'])
     const core = await hrCore([{ start: day(20) }])
     await fakeHolder('employment@1', { records: [{ ...core.records[0]!, contractEndDate: day(400) }] })
     await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
@@ -51,7 +60,7 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
   })
 
   it('[S29] a Polish run is ready to start only once the steps before admission to work are done; a run with open legal steps closes only with a reason', async () => {
-    const seeded = await pack('PL')
+    const seeded = await packTemplate('PL', (s) => !!s.blocks || ['pl-OP9-monitoring', 'pl-OP14-language', 'pl-OP17-conditions'].includes(s.key))
     const core = await hrCore([{ start: day(15), country: 'PL' }])
     await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
     const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
@@ -69,22 +78,22 @@ describe('legal steps from the country packs (O10, §13, §14)', () => {
 
   it('[S30] a step whose fact rules it out is skipped with the reason: no fixed term, an adult (HR Core’s age bands)', async () => {
     const seeded = await pack('DE')
+    const { template } = await packTemplate('DE', ['de.OD4.fixedTerm', 'de.OD10.minorExam', 'de.OD9.checkups'])
     const core = await hrCore([{ start: day(25) }])
     await fakeHolder('employment@1', { records: core.records, answers: { ageBands: { result: { employment: core.refs[0], from: day(25), to: day(25), bands: [{ from: day(25), to: day(25), under: null }] } } } })
-    await hr.action('startOnboarding', { employment: core.refs[0]!, template: seeded.template })
+    await hr.action('startOnboarding', { employment: core.refs[0]!, template })
     const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
     const d = await hr.action<Detail>('getRun', { run: run!.id })
     expect(legalOf(d, 'de.OD4.fixedTerm')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:fixedTerm' })
     expect(legalOf(d, 'de.OD10.minorExam')).toMatchObject({ state: 'skipped', reason: 'does-not-apply:minor' })
     expect(legalOf(d, 'de.OD9.checkups')).toMatchObject({ state: 'open' })
     const rules = await hr.action<{ items: { country: string; state: string; added: boolean; template: string | null; steps: number; documents: string[] }[] }>('countryRules', {})
-    const template = await hr.collection('templates').get(seeded.template)
-    expect(rules.items).toEqual(expect.arrayContaining([expect.objectContaining({ country: 'DE', state: 'not-reviewed', added: true, template: seeded.template, steps: (template!.steps as unknown[]).length })]))
+    expect(rules.items).toEqual(expect.arrayContaining([expect.objectContaining({ country: 'DE', state: 'not-reviewed', added: true, template: seeded.template, steps: (await countryPack('DE')).steps.length })]))
     await settle()
   })
 
   it('[S39] HR Core’s facts decide the steps: a fixed-term contract kind, no work permit needed, no § 2a sector', async () => {
-    const seeded = await pack('DE')
+    const seeded = await packTemplate('DE', ['de.OD4.fixedTerm', 'de.OD5.permit', 'de.OD7.idNotice'])
     const core = await hrCore([{ start: day(25) }], { entity: { undeclaredWorkSector: false } })
     const employment = core.refs[0]!
     const holder = await fakeHolder('employment@1', { records: [{ ...core.records[0]!, contractKind: 'fixed-term' }], answers: { workPermit: { result: { employment, on: day(25), needed: false, valid: null } } } })
@@ -104,7 +113,7 @@ describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD1
   const runOf = async (employment: string) => (await hr.collection('runs').list({ where: { employment }, limit: 5 }))[0]!
 
   it('[S48] in a § 2a sector the statement of terms is signed on paper before the first work; elsewhere that step does not apply', async () => {
-    const seeded = await pack('DE')
+    const seeded = await packTemplate('DE', ['de.OD2.paper'])
     const inSector = await hrCore([{ start: day(25) }], { entity: { undeclaredWorkSector: true } })
     await hr.action('startOnboarding', { employment: inSector.refs[0]!, template: seeded.template })
     const d = await hr.action<Detail>('getRun', { run: (await runOf(inSector.refs[0]!)).id })
@@ -118,7 +127,7 @@ describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD1
   })
 
   it('[S49] a term HR Core changes adds no step: HR Core’s person page shows the statement owed, and the first statement step says so', async () => {
-    const seeded = await pack('DE')
+    const seeded = await packTemplate('DE', ['de.OD1.first'])
     const core = await hrCore([{ start: day(25) }])
     const employment = core.refs[0]!
     await hr.action('startOnboarding', { employment, template: seeded.template })
@@ -139,7 +148,7 @@ describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD1
   })
 
   it('[S50] the yearly safety instruction falls due again a year after it was given: in the open run, or in a run of its own once the onboarding closed', async () => {
-    const seeded = await pack('DE')
+    const seeded = await packTemplate('DE', ['de.OD8.instruction', 'de.OD13.privacy'])
     const core = await hrCore([{ start: day(-340) }])
     const employment = core.refs[0]!
     await hr.action('startOnboarding', { employment, template: seeded.template })
@@ -176,7 +185,7 @@ describe('legal steps that follow the person after the start (OD2, OD3, OD8, OD1
   })
 
   it('[S51] a Polish fixed term beyond 33 months or three contracts needs the labour inspector notice; one within the limits does not', async () => {
-    const seeded = await pack('PL')
+    const seeded = await packTemplate('PL', ['pl.OP2.oip'])
     const start = async (contracts: number, days: number) => {
       const core = await hrCore([{ start: day(10), country: 'PL' }])
       const employment = core.refs[0]!
@@ -196,7 +205,7 @@ describe('HR Core’s job and employer facts decide and fill legal steps (OD9, O
   type Full = { id: string; legal: string | null; state: string; reason: string | null; answers: Record<string, unknown>; items: { key: string; body?: Record<string, string> }[] }
 
   it('[S64] a German job with check-ups and food work gets both steps, the occasions as the reason; the postings that apply and where they hang fill the postings step; a job without them skips them', async () => {
-    const seeded = await pack('DE')
+    const seeded = await packTemplate('DE', ['de.OD9.checkups', 'de.OD11.foodWork', 'de.OD14.postings'])
     const core = await hrCore([{ start: day(25) }], { entity: { postings: ['agg', 'arbzg'], postingsUrl: 'https://intranet.acme.test/aushang' } })
     const employment = core.refs[0]!
     await fakeHolder('employment@1', { records: core.records, answers: { jobFacts: { result: { employment, foodWork: true, checkupsSet: true, checkups: ['Bildschirmarbeit', 'Nachtarbeit'] } } } })
@@ -218,7 +227,7 @@ describe('HR Core’s job and employer facts decide and fill legal steps (OD9, O
   })
 
   it('[S65] a Polish employer with monitoring shows new hires its information before work; a sanitary job needs the certificate; without monitoring the step is skipped', async () => {
-    const seeded = await pack('PL')
+    const seeded = await packTemplate('PL', ['pl.OP9.monitoring', 'pl.OP4.sanitary'])
     const core = await hrCore([{ start: day(15), country: 'PL' }], { plEntity: { monitoring: true, monitoringTerms: 'Kamery w magazynie, bez nagrań dźwięku.' } })
     const employment = core.refs[0]!
     await fakeHolder('employment@1', { records: core.records, answers: { jobFacts: { result: { employment, foodWork: true, checkupsSet: false, checkups: [] } } } })
@@ -245,7 +254,7 @@ describe('working-time values from Time (OP17)', () => {
   }
 
   it('[S73] the Polish information on conditions shows the night time and settlement period Time counts with, and where each comes from; without Time’s answer it says where to let Onboarding ask', async () => {
-    const seeded = await pack('PL')
+    const seeded = await packTemplate('PL', ['pl.OP17.conditions'])
     const core = await hrCore([{ start: day(15), country: 'PL' }])
     const employment = core.refs[0]!
     await fakeHolder('time-settings@1', {

@@ -8,15 +8,21 @@ type Read = { id: string; shared: boolean }
 const employee = as('employee')
 const colleague = as('colleague')
 
-async function write(by: typeof employee, title: string, markdown: string, own = false): Promise<string> {
-  const content = fact(`${title}: ${markdown}`)
-  await script([ingestAnswer(content, [{ action: 'insert', targetPageSlug: null, newPageTitle: title, sectionHeading: 'Overview', markdown }])])
-  await contribute({ title, content, private: own }, by)
+async function writeAll(by: typeof employee, pages: [title: string, markdown: string][], own = false): Promise<string[]> {
+  const contents = pages.map(([title, markdown]) => fact(`${title}: ${markdown}`))
+  await script(pages.map(([title, markdown], i) => ingestAnswer(contents[i]!, [{ action: 'insert', targetPageSlug: null, newPageTitle: title, sectionHeading: 'Overview', markdown }])))
+  await Promise.all(pages.map(([title], i) => contribute({ title, content: contents[i]!, private: own }, by)))
   await settle()
-  const [page] = await by.collection('topics').list({ where: { title }, limit: 1 })
-  if (!page) throw new Error(`no page ${title}`)
-  return page.id
+  return Promise.all(
+    pages.map(async ([title]) => {
+      const [page] = await by.collection('topics').list({ where: { title }, limit: 1 })
+      if (!page) throw new Error(`no page ${title}`)
+      return page.id
+    }),
+  )
 }
+
+const write = async (by: typeof employee, title: string, markdown: string, own = false): Promise<string> => (await writeAll(by, [[title, markdown]], own))[0]!
 
 const titles = (res: Hits) => res.hits.map((h) => h.title)
 
@@ -25,10 +31,13 @@ describe('search', () => {
   let salary = ''
 
   it('[S79] finds pages by what they say, with the passage, inside one page when asked, and leaves deleted pages out', async () => {
-    parking = await write(employee, 'Visitor Bays', 'Guests park in the north lot behind the bakery.')
-    const night = await write(employee, 'Late Visitor Spots', 'Guests park at the gate when the north lot is closed.')
-    await write(employee, 'Tray Return', 'Guests park their trays on the left.')
-    const old = await write(employee, 'Old Bay Rules', 'Guests park on the street.')
+    const [bays, night, , old] = await writeAll(employee, [
+      ['Visitor Bays', 'Guests park in the north lot behind the bakery.'],
+      ['Late Visitor Spots', 'Guests park at the gate when the north lot is closed.'],
+      ['Tray Return', 'Guests park their trays on the left.'],
+      ['Old Bay Rules', 'Guests park on the street.'],
+    ])
+    parking = bays!
     await employee.action('archivePage', { id: old })
 
     const all = await colleague.action<Hits>('search', { query: 'guests park' })

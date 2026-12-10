@@ -94,7 +94,7 @@ describe('the welcome mail with the account invitation (§12.2, O2)', () => {
     await expect(hr.action('sendWelcome', { step: step.id, language: 'de' })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('[S55] HR schedules the welcome for a day and time: it goes out then, as that HR person; skipping the step stops it', async () => {
+  it('[S55] HR schedules the welcome for a day and time: it goes out then, as that HR person', async () => {
     const { holder, stepOf } = await welcomeRun()
     const step = await stepOf('welcome')
     const at = new Date(Date.now() + 5 * 86_400_000).toISOString()
@@ -104,6 +104,10 @@ describe('the welcome mail with the account invitation (§12.2, O2)', () => {
     await settle()
     expect(await stepOf('welcome')).toMatchObject({ state: 'done', answers: { invite: 'invited' } })
     expect(((await holder.calls()) as Call[]).filter((c) => c.action === 'invite').map((c) => c.input.language)).toEqual(['en'])
+  })
+
+  it('[S55] skipping a scheduled welcome step stops it', async () => {
+    const at = new Date(Date.now() + 5 * 86_400_000).toISOString()
     const other = await welcomeRun()
     const next = await other.stepOf('welcome')
     await hr.action('sendWelcome', { step: next.id, language: 'en', at })

@@ -7,9 +7,11 @@ describe('steps finished at the same moment', () => {
   it('[S46] steps done at once send the mail waiting for them once and close their run exactly once; no trigger run fails', async () => {
     const core = await hrCore([{ start: day(20), country: 'NL' }])
     const step = async (name: string) => (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique(name)), items: [{ key: 'ok', type: 'checkbox', label: all('Done'), required: true }] })).id
-    const ids = await Promise.all(['Laptop', 'Badge', 'Desk', 'Account'].map(step))
     // A mail that waits for every step before it: each finished step's trigger may try to send it.
-    const ready = (await hr.action<{ id: string }>('saveStep', { kind: 'mail', name: all(unique('All set')), mail: { mode: 'afterSteps', subject: all('All set'), body: all('Everything is ready'), to: [{ role: 'manager' }] } })).id
+    const [ready, ...ids] = await Promise.all([
+      hr.action<{ id: string }>('saveStep', { kind: 'mail', name: all(unique('All set')), mail: { mode: 'afterSteps', subject: all('All set'), body: all('Everything is ready'), to: [{ role: 'manager' }] } }).then((r) => r.id),
+      ...['Laptop', 'Badge', 'Desk', 'Account'].map(step),
+    ])
     const t = await hr.action<{ id: string }>('saveTemplate', {
       name: all(unique('All at once')),
       position: 0,
@@ -65,8 +67,7 @@ describe('steps finished at the same moment', () => {
       rules: [{ legalEntity: core.nl }],
       steps: ids.map((s, i) => ({ key: `p${i}`, step: s.id, responsible: [{ role: 'hr' }], deadline: { anchor: 'start', offset: -i, unit: 'days' } })),
     })
-    const runs: string[] = []
-    for (const ref of core.refs) runs.push((await hr.action<{ run: string }>('startOnboarding', { employment: ref, template: t.id })).run)
+    const runs = await Promise.all(core.refs.map(async (ref) => (await hr.action<{ run: string }>('startOnboarding', { employment: ref, template: t.id })).run))
     await settle()
     const since = new Date().toISOString()
     await Promise.all(
@@ -102,8 +103,7 @@ describe('steps finished at the same moment', () => {
       ],
     })
     const after = await hr.action<{ id: string }>('saveTemplate', { name: all(unique('After')), steps: [{ key: 'c', step: other, responsible: [{ role: 'hr' }], deadline }] })
-    const runs: string[] = []
-    for (const ref of core.refs) runs.push((await hr.action<{ run: string }>('startOnboarding', { employment: ref, template: before.id })).run)
+    const runs = await Promise.all(core.refs.map(async (ref) => (await hr.action<{ run: string }>('startOnboarding', { employment: ref, template: before.id })).run))
     await settle()
     const since = new Date().toISOString()
     const gone = new Map<string, string>()

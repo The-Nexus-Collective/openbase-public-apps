@@ -32,13 +32,16 @@ describe('Payroll data’s answers (payroll-facts@1)', () => {
     await as('employee').action('requestAbsence', { type: 'de.child-sick', startDate: '2029-06-04', endDate: '2029-06-05', child: 1 })
   })
 
-  it('[S68] the privately insured hand in paper and are reminded; the statutorily insured get an eAU and are not asked to upload', async () => {
+  it('[S68] the privately insured hand in paper and are reminded', async () => {
     await payroll({ insurance: 'private' })
     const privately = await as('employee').action<Made>('requestAbsence', { type: 'sick', startDate: '2026-08-10', endDate: '2026-08-14' })
     await settle()
     await hr.action('recalculate', { employment: c.eEmployee })
     await settle()
     expect(await noteOf(privately.id)).toMatchObject({ kind: 'paper', remindedOn: expect.any(String) })
+  })
+
+  it('[S68] the statutorily insured get an eAU and are not asked to upload', async () => {
     await payroll({ insurance: 'statutory' })
     const statutory = await as('employee').action<Made>('requestAbsence', { type: 'sick', startDate: '2026-09-07', endDate: '2026-09-11' })
     await settle()

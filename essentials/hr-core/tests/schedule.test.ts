@@ -3,7 +3,9 @@ import app from '../openbase.app'
 import type { Ctx } from '../server/model'
 import { runDaily } from '../server/sync'
 import { localDay, zonesFrom } from '../shared/zones'
-import { day, hire, hr, settle, stateOf, unique } from './helpers'
+import { day, hire, hr, settle, stateOf, unique, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Row = Record<string, unknown> & { id: string }
 
@@ -103,8 +105,11 @@ describe('the daily schedule', () => {
   })
 
   it('[S28] fired on the platform, it runs as the app and leaves every state as its dates say', async () => {
-    const future = await hire({ firstName: 'Ruth', lastName: unique('Teitelbaum'), startDate: day(5) })
-    const past = await hire({ firstName: 'Jean', lastName: unique('Bartik'), startDate: day(-50), exitDate: day(-2) })
+    const [future, past] = await Promise.all([
+      hireNow({ firstName: 'Ruth', lastName: unique('Teitelbaum'), startDate: day(5) }),
+      hireNow({ firstName: 'Jean', lastName: unique('Bartik'), startDate: day(-50), exitDate: day(-2) }),
+    ])
+    await settle()
     await hr.triggers.fire('daily')
     await settle()
     const [run] = await hr.triggers.runs({ trigger: 'daily' })

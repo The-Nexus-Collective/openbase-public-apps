@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CONTRACTS } from '../contract'
 import { componentYearly, dueDayOf, monthlyBaseOf, percentOf, RECURRENCES } from '../shared/pay'
-import { as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
+import { as, day, hire, hr, people, personOf, settle, unique, week, type Hired } from './helpers'
 
 type Money = { amount: string; currency: string }
 type Entry = { id: string; validFrom: string; validTo: string | null; amount: Money; interval: string; paymentsPerYear: number | null; reason: string | null }
@@ -22,6 +22,7 @@ type Overview = { payVisible: boolean; payChanges: { date: string; percent: numb
 const eur = (amount: string): Money => ({ amount, currency: 'EUR' })
 const payOf = (employee: string, client = hr) => client.action<PersonPay>('personPay', { employee })
 const member = as('member')
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 describe('pay', () => {
   it('[S122] base pay is dated: the first entry is the hire, a raise closes it, the same day is corrected and a second one ahead refused', async () => {
@@ -105,7 +106,7 @@ describe('pay', () => {
     await expect(hr.action('setPay', { employment: made.id, validFrom: day(-150), amount: eur('3000'), interval: 'month' })).rejects.toMatchObject({ status: 400 })
   })
 
-  it('[S124][S134] the person and HR with the pay right read pay; managers and HR without it do not', async () => {
+  it('[S124][S134] the person reads their own pay and may not change it', async () => {
     const self = await personOf('employee')
     const start = (await hr.collection('employments').get(self.id))!.startDate
     await hr.action('setPay', { employment: self.id, validFrom: start, amount: eur('3800'), interval: 'month' })
@@ -119,9 +120,11 @@ describe('pay', () => {
     expect(overview.payVisible).toBe(true)
     expect(overview.payChanges).toContainEqual({ date: day(-30), percent: 5, reason: 'raise' })
     await expect(as('employee').action('setPay', { employment: self.id, validFrom: day(-1), amount: eur('9999'), interval: 'month' })).rejects.toMatchObject({ status: 403 })
+  })
 
+  it('[S124][S134] a manager neither reads nor sets the pay of a report', async () => {
     const boss = await personOf('manager')
-    const report = await hire({ firstName: 'Rita', lastName: unique('Report'), manager: boss.employee, startDate: day(-90) })
+    const report = await hireNow({ firstName: 'Rita', lastName: unique('Report'), manager: boss.employee, startDate: day(-90) })
     await hr.action('setPay', { employment: report.id, validFrom: day(-90), amount: eur('3600'), interval: 'month' })
     await settle()
     const lead = as('manager')
@@ -130,11 +133,15 @@ describe('pay', () => {
     await expect(payOf(report.employee, lead)).rejects.toMatchObject({ status: 403 })
     await expect(lead.action('setPay', { employment: report.id, validFrom: day(-1), amount: eur('9999'), interval: 'month' })).rejects.toMatchObject({ status: 403 })
     expect(await lead.action<Overview>('personOverview', { employee: report.employee })).toMatchObject({ payVisible: false, payChanges: [] })
+  })
 
+  it('[S124][S134] HR reads and sets pay only with the pay right', async () => {
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Lohn GmbH'), currency: 'EUR' })
-    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Lohn'), people: [people.member.id], legalEntities: [entity.id] })
+    const [team, made] = await Promise.all([
+      hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Lohn'), people: [people.member.id], legalEntities: [entity.id] }),
+      hireNow({ firstName: 'Paula', lastName: unique('Pay'), legalEntity: entity.id, startDate: day(-60) }),
+    ])
     try {
-      const made = await hire({ firstName: 'Paula', lastName: unique('Pay'), legalEntity: entity.id, startDate: day(-60) })
       await hr.action('setPay', { employment: made.id, validFrom: day(-60), amount: eur('5000'), interval: 'month' })
       await settle()
       expect(await member.collection('employments').get(made.id)).not.toBeNull()
@@ -153,11 +160,10 @@ describe('pay', () => {
   })
 
   it('[S128] a legal entity lets the line manager or everyone above read the pay of its people, read only; off again, nobody', async () => {
-    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Offen GmbH'), payForManagers: 'line' })
-    const boss = await personOf('manager')
-    const mid = await hire({ firstName: 'Mila', lastName: unique('Mitte'), legalEntity: entity.id, manager: boss.employee, startDate: day(-100) })
-    const low = await hire({ firstName: 'Lars', lastName: unique('Unten'), legalEntity: entity.id, manager: mid.employee, startDate: day(-100) })
-    for (const e of [mid, low]) await hr.action('setPay', { employment: e.id, validFrom: day(-100), amount: eur('4000'), interval: 'month' })
+    const [entity, boss] = await Promise.all([hr.action<{ id: string }>('saveLegalEntity', { name: unique('Offen GmbH'), payForManagers: 'line' }), personOf('manager')])
+    const mid = await hireNow({ firstName: 'Mila', lastName: unique('Mitte'), legalEntity: entity.id, manager: boss.employee, startDate: day(-100) })
+    const low = await hireNow({ firstName: 'Lars', lastName: unique('Unten'), legalEntity: entity.id, manager: mid.employee, startDate: day(-100) })
+    await Promise.all([mid, low].map((e) => hr.action('setPay', { employment: e.id, validFrom: day(-100), amount: eur('4000'), interval: 'month' })))
     await settle()
     const lead = as('manager')
     expect((await payOf(mid.employee, lead)).employments[0]).toMatchObject({ canEdit: false, managersSee: 'line', current: { amount: eur('4000.00') } })
@@ -179,14 +185,20 @@ describe('pay', () => {
   })
 
   it('[S180] with the whole chain, a manager above someone with two running employments reads the pay below both of them', async () => {
-    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Kette GmbH'), payForManagers: 'chain' })
-    const other = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Zweit GmbH') })
-    const boss = await personOf('manager')
-    const elsewhere = await hire({ firstName: 'Olga', lastName: unique('Oben'), legalEntity: other.id, startDate: day(-300) })
-    const mid = await hire({ firstName: 'Max', lastName: unique('Mitte'), legalEntity: entity.id, manager: boss.employee, startDate: day(-200) })
+    const [entity, other, boss] = await Promise.all([
+      hr.action<{ id: string }>('saveLegalEntity', { name: unique('Kette GmbH'), payForManagers: 'chain' }),
+      hr.action<{ id: string }>('saveLegalEntity', { name: unique('Zweit GmbH') }),
+      personOf('manager'),
+    ])
+    const [elsewhere, mid] = await Promise.all([
+      hireNow({ firstName: 'Olga', lastName: unique('Oben'), legalEntity: other.id, startDate: day(-300) }),
+      hireNow({ firstName: 'Max', lastName: unique('Mitte'), legalEntity: entity.id, manager: boss.employee, startDate: day(-200) }),
+    ])
     // The newer running employment reports to someone else; the older one still reports to the boss.
-    await hire({ employee: mid.employee, legalEntity: other.id, manager: elsewhere.employee, startDate: day(-50) })
-    const low = await hire({ firstName: 'Lea', lastName: unique('Unten'), legalEntity: entity.id, manager: mid.employee, startDate: day(-100) })
+    const [, low] = await Promise.all([
+      hireNow({ employee: mid.employee, legalEntity: other.id, manager: elsewhere.employee, startDate: day(-50) }),
+      hireNow({ firstName: 'Lea', lastName: unique('Unten'), legalEntity: entity.id, manager: mid.employee, startDate: day(-100) }),
+    ])
     await hr.action('setPay', { employment: low.id, validFrom: day(-100), amount: eur('3900'), interval: 'month' })
     await settle()
     expect((await payOf(low.employee, as('manager'))).employments[0]?.current?.amount).toEqual(eur('3900.00'))

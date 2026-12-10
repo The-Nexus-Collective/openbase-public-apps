@@ -5,6 +5,8 @@ import app from '../openbase.app'
 import { missingOf, wholeMonthsIssue } from '../shared/payroll-details'
 import { UPKEEP_MS, as, day, hire, hr, people, personOf, settle, unique, type Hired } from './helpers'
 
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
+
 type Field = { type: string; sensitive?: string }
 type Details = Record<string, unknown> & { id: string }
 
@@ -62,8 +64,11 @@ describe('personal-details@1', () => {
     const caller = createTestClient(app, { app: 'caller' })
     const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
     const boss = await personOf('manager')
-    const made = await hire({ firstName: 'Jan', lastName: unique('Młody'), manager: boss.employee, startDate: '2025-01-01' })
-    const unknown = await hire({ firstName: 'Ewa', lastName: unique('Bezdaty'), startDate: '2025-01-01' })
+    const [made, unknown] = await Promise.all([
+      hireNow({ firstName: 'Jan', lastName: unique('Młody'), manager: boss.employee, startDate: '2025-01-01' }),
+      hireNow({ firstName: 'Ewa', lastName: unique('Bezdaty'), startDate: '2025-01-01' }),
+    ])
+    await settle()
     await hr.action('savePersonalDetails', { employee: made.employee, dateOfBirth: '2000-06-15', privateCity: 'Kraków' })
     await settle()
     const fields = ['dateOfBirth', 'city', 'street', 'nationality']

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { as, day, hire, hr, people, settle, unique, erased } from './helpers'
+import { as, day, hire, hr, people, settle, unique, erased, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Template = { id: string; title: string; roles: string[]; values: { key: string; required: boolean; value: string | null }[] }
 type Templates = { available: boolean; templates: Template[] }
@@ -182,8 +184,11 @@ describe('templates with the fields the workspace added, gender variants and man
 
   it('[S159] before sending to several people HR sees, per person, what is filled, what is missing and how they sign', async () => {
     await signingAppWith()
-    const withMail = await hire({ firstName: 'Ana', lastName: unique('Plan'), workEmail: `${unique('ana').replace(' ', '.')}@example.com`, startDate: day(-5) })
-    const without = await hire({ firstName: 'Ben', lastName: unique('Plan'), startDate: day(-5) })
+    const [withMail, without] = await Promise.all([
+      hireNow({ firstName: 'Ana', lastName: unique('Plan'), workEmail: `${unique('ana').replace(' ', '.')}@example.com`, startDate: day(-5) }),
+      hireNow({ firstName: 'Ben', lastName: unique('Plan'), startDate: day(-5) }),
+    ])
+    await settle()
     const category = await contractCategory(withMail.employee)
     const plan = await hr.action<{ people: { employment: string; allowed: boolean; values: Record<string, string | null>; missing: string[]; signsAs: string }[] }>('signingPlan', { employments: [withMail.id, without.id], template: WORD_TEMPLATE, category })
     const [a, b] = plan.people
@@ -200,9 +205,12 @@ describe('templates with the fields the workspace added, gender variants and man
     const other = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Andere GmbH') })
     const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Viele'), people: [people.member.id], legalEntities: [entity.id] })
     try {
-      const ana = await hire({ firstName: 'Ana', lastName: unique('Viele'), workEmail: `${unique('ana').replace(' ', '.')}@example.com`, legalEntity: entity.id, startDate: day(-5) })
-      const ben = await hire({ firstName: 'Ben', lastName: unique('Viele'), legalEntity: entity.id, startDate: day(-5) })
-      const cleo = await hire({ firstName: 'Cleo', lastName: unique('Fremd'), workEmail: `${unique('cleo').replace(' ', '.')}@example.com`, legalEntity: other.id, startDate: day(-5) })
+      const [ana, ben, cleo] = await Promise.all([
+        hireNow({ firstName: 'Ana', lastName: unique('Viele'), workEmail: `${unique('ana').replace(' ', '.')}@example.com`, legalEntity: entity.id, startDate: day(-5) }),
+        hireNow({ firstName: 'Ben', lastName: unique('Viele'), legalEntity: entity.id, startDate: day(-5) }),
+        hireNow({ firstName: 'Cleo', lastName: unique('Fremd'), workEmail: `${unique('cleo').replace(' ', '.')}@example.com`, legalEntity: other.id, startDate: day(-5) }),
+      ])
+      await settle()
       const category = await contractCategory(ana.employee)
       const before = ((await fake.calls()) as Call[]).filter((c) => c.action === 'request').length
       const res = await member.action<{ sent: number; failed: number; outcomes: { employment: string; status: string; code?: string; signing?: string }[] }>('sendToSignMany', {

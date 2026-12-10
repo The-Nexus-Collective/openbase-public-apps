@@ -1,10 +1,11 @@
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { OpenBaseError, type FileRef } from '@openbase/app-sdk'
+import { TEST_PAGE_SIZE } from '@openbase/app-sdk/testing'
 import { IMPORT_LIMITS } from '@openbase/app-sdk/import'
 import { IMPORT_INVITE_STEP, importInviteSlice, importInviteStep } from '../server/accounts'
 import type { Rec } from '../server/model'
-import { UPKEEP_MS, as, day, hire, hr, people, settle, unique } from './helpers'
+import { UPKEEP_MS, as, day, hr, people, settle, unique, type Hired } from './helpers'
 
 type Run = {
   id: string
@@ -192,13 +193,14 @@ describe('import', () => {
     expect((await hr.collection('locations').get(loc!.id))!.city).toBe('Altona')
   })
 
-  it('[S291] under a finished import HR invites the people it created or matched, once each; an undone or unfinished run invites nobody', async () => {
+  it('[S291] under a finished import HR invites the people it created or matched, once each; an unfinished run invites nobody', async () => {
     type Invited = { results: { employee: string; status: string; name: string }[]; total: number; next: number | null; notChosen: boolean; limited: boolean }
     const tag = unique('inv').replace(/\W/g, '').toLowerCase()
-    const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Invite GmbH') })
-    // Everyone starts ahead, so the test removes them again at the end (upkeep over every record, S104, grows with the suite).
-    const known = await hire({ firstName: 'Kai', lastName: unique('Known'), workEmail: `kai-${tag}@x.de`, startDate: day(30) })
-    const linked = await hire({ firstName: 'Lou', lastName: unique('Linked'), workEmail: `lou-${tag}@x.de`, account: people.guest.id, startDate: day(30) }).catch(() => null)
+    const [entity, known, linked] = await Promise.all([
+      hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Invite GmbH') }),
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Kai', lastName: unique('Known'), workEmail: `kai-${tag}@x.de`, startDate: day(30) }),
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Lou', lastName: unique('Linked'), workEmail: `lou-${tag}@x.de`, account: people.guest.id, startDate: day(30) }).catch(() => null),
+    ])
     const checked = await dryRun(hr, 'people', 'invite.csv', csv([
       ['First name', 'Last name', 'Work email', 'Personnel number', 'Legal entity', 'Start'],
       ['N0', `New ${tag}`, `n0-${tag}@x.de`, '', '', day(30)],
@@ -230,18 +232,15 @@ describe('import', () => {
     expect((await hr.collection('employees').get(n0!.id))!.accountInvite).toBe(n0!.accountInvite)
     // Only the person who ran the import sees it.
     await expect(as('member').action('inviteImported', { run: checked.id, language: 'pl' })).rejects.toMatchObject({ status: expect.any(Number) })
+  })
 
-    // An undone run invites nobody.
+  it('[S291] an undone import invites nobody', async () => {
+    const tag = unique('inv').replace(/\W/g, '').toLowerCase()
     const small = await dryRun(hr, 'people', 'undone.csv', csv([['First name', 'Last name', 'Work email', 'Start'], ['Una', `Undone ${tag}`, `una-${tag}@x.de`, day(30)]]))
     await runIt(hr, small.id)
     await hr.action('importUndo', { run: small.id })
     await settle()
     await expect(hr.action('inviteImported', { run: small.id, language: 'en' })).rejects.toMatchObject({ status: 409 })
-
-    for (const p of await hr.collection('employees').list({ where: { lastName: `New ${tag}` }, limit: 10 })) await hr.action('removeHire', { employee: p.id })
-    await hr.action('removeHire', { employee: known.employee })
-    if (linked) await hr.action('removeHire', { employee: linked.employee })
-    await settle()
   })
 
   it('[S291] one press asks at most 50 people of the run; the next goes on after them', async () => {
@@ -274,36 +273,37 @@ describe('import', () => {
     await expect(importInviteStep(batch, { from: 0, asked: 3, total: 3 }, async () => { throw new OpenBaseError(500, 'internal', 'down') })).rejects.toMatchObject({ status: 500 })
   })
 
-  it('[S221] an Excel workbook of 60 people stops at the end of a step, then runs in steps of at most 50 rows, and the time per hire row leaves room in a step', async () => {
+  it('[S221] an Excel workbook stops at the end of a step, then runs in steps of at most a page of rows, and the time per hire row leaves room in a step', async () => {
     const tag = unique('xl').replace(/\W/g, '').toLowerCase()
-    const rows = Array.from({ length: 60 }, (_, i) => [`P${i}`, `Person ${tag}`, `p${i}-${tag}@x.de`, String(45658 + i)])
+    const count = 2 * TEST_PAGE_SIZE + 1
+    const rows = Array.from({ length: count }, (_, i) => [`P${i}`, `Person ${tag}`, `p${i}-${tag}@x.de`, String(45658 + i)])
     const book = workbook([['First name', 'Last name', 'Work email', 'Start'], ...rows])
     const checked = await dryRun(hr, 'people', 'people.xlsx', book)
-    expect(checked.counts).toMatchObject({ create: 60 })
+    expect(checked.counts).toMatchObject({ create: count })
     await hr.action('importRun', { run: checked.id, create: [] })
     await hr.action('importStop', { run: checked.id })
     await settle()
     // The stop lands before the first step or while it runs (timers start at once on the platform): either way the run halts at a step's end,
-    // which is 50 rows or fewer when the step ran out of time first, as on a slow day.
+    // which is a page of rows or fewer when the step ran out of time first, as on a slow day.
     const stopped = await hr.action<Run & { done: number }>('importStatus', { run: checked.id })
     expect(stopped.state).toBe('stopped')
-    expect(stopped.done).toBeLessThanOrEqual(IMPORT_LIMITS.stepRows)
+    expect(stopped.done).toBeLessThanOrEqual(TEST_PAGE_SIZE)
     expect(await hr.collection('employees').list({ where: { lastName: `Person ${tag}` }, limit: 100 })).toHaveLength(stopped.done)
     await hr.action('importContinue', { run: checked.id })
     const started = Date.now()
     await settle()
     const ms = Date.now() - started
     const done = await hr.action<Run & { done: number }>('importStatus', { run: checked.id })
-    expect(done).toMatchObject({ state: 'done', done: 60, counts: { created: 60 } })
-    // A step takes at most 50 rows and stops taking more after 60 seconds, so how the 60 rows split depends on the machine's speed; what holds
-    // everywhere is that no step took more than 50, the steps hold every row once, and 60 rows needed more than one step.
+    expect(done).toMatchObject({ state: 'done', done: count, counts: { created: count } })
+    // A step takes at most a page of rows and stops taking more after 60 seconds, so how the rows split depends on the machine's speed; what holds
+    // everywhere is that no step took more than a page, the steps hold every row once, and more rows than a page needed more than one step.
     const chunks = await hr.collection('importChunks').list({ where: { run: checked.id, phase: 'run' } })
     const sizes = chunks.map((c) => (c.rows as unknown[]).length)
-    expect(Math.max(...sizes)).toBeLessThanOrEqual(IMPORT_LIMITS.stepRows)
-    expect(sizes.reduce((a, b) => a + b, 0)).toBe(60)
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(TEST_PAGE_SIZE)
+    expect(sizes.reduce((a, b) => a + b, 0)).toBe(count)
     expect(sizes.length).toBeGreaterThan(1)
     if (stopped.done) expect(sizes).toContain(stopped.done)
-    const perRow = ms / 60
+    const perRow = ms / count
     console.log(`[S221] import: ${Math.round(perRow)} ms per hire row, steps of ${sizes.join(', ')} rows`)
     // The platform cuts a step at 120 seconds; one stops taking rows after 60, so the row it started last must finish in the 60 left.
     expect(perRow).toBeLessThan(IMPORT_LIMITS.stepMs)
@@ -311,10 +311,10 @@ describe('import', () => {
     const [job] = await hr.collection('employments').list({ where: { employee: first!.id } })
     expect(job!.startDate).toBe('2025-01-01')
 
-    // The undo also runs in steps, and it takes the 60 people out again: the whole suite shares one environment, and upkeep over every record (S104) grows with it.
+    // The undo also runs in steps, and it takes the people out again.
     await hr.action('importUndo', { run: checked.id })
     await settle()
-    expect(await hr.action<Run>('importStatus', { run: checked.id })).toMatchObject({ state: 'undone', counts: { undone: 60 } })
+    expect(await hr.action<Run>('importStatus', { run: checked.id })).toMatchObject({ state: 'undone', counts: { undone: count } })
     expect((await hr.collection('employees').list({ where: { lastName: `Person ${tag}` }, limit: 100 })).filter((p) => p.state !== 'erased')).toEqual([])
   }, 2 * UPKEEP_MS)
 })

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { as, day, hire, hr, people, settle, unique } from './helpers'
+import { as, day, hire, hr, people, settle, unique, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Team = { id: string; teamsCovered: string[] }
 type Overview = { canNotes: boolean; notes: unknown[] }
@@ -14,8 +16,11 @@ describe('finer HR rights', () => {
     expect([...team.teamsCovered].sort()).toEqual([dept.id, line.id].sort())
     await expect(hr.action('saveHrTeam', { name: 'Wrong', teams: [dept.id], relationships: ['astronaut'] })).rejects.toMatchObject({ status: 400 })
     try {
-      const trainee = await hire({ firstName: 'Alex', lastName: unique('Azubi'), relationship: 'apprentice', team: line.id, startDate: day(-30) })
-      const worker = await hire({ firstName: 'Wim', lastName: unique('Werker'), team: line.id, startDate: day(-30) })
+      const [trainee, worker] = await Promise.all([
+        hireNow({ firstName: 'Alex', lastName: unique('Azubi'), relationship: 'apprentice', team: line.id, startDate: day(-30) }),
+        hireNow({ firstName: 'Wim', lastName: unique('Werker'), team: line.id, startDate: day(-30) }),
+      ])
+      await settle()
       expect(await member.collection('employees').get(trainee.employee)).not.toBeNull()
       expect(await member.collection('employees').get(worker.employee)).toBeNull()
       await expect(member.action('hire', { firstName: 'Nia', lastName: unique('Nope'), team: line.id, startDate: day(5) })).rejects.toMatchObject({ status: 403 })

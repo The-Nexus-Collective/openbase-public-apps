@@ -12,8 +12,7 @@ type CheckIn = { result: string; name: string | null; checkedInAt: string | null
 describe('the waiting list', () => {
   it('[S13] moves guests up in the order they joined when seats become free', async () => {
     const event = await makeEvent({ capacity: 2 })
-    const a = await reserve(event, { name: 'A' })
-    const b = await reserve(event, { name: 'B' })
+    const [a, b] = await Promise.all([reserve(event, { name: 'A' }), reserve(event, { name: 'B' })])
     const first = await reserve(event, { name: 'First in line' })
     const second = await reserve(event, { name: 'Second in line' })
     expect([first.status, second.status]).toEqual(['waitlisted', 'waitlisted'])

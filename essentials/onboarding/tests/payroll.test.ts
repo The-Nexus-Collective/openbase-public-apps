@@ -30,7 +30,7 @@ async function payrollRun() {
 }
 
 describe('the new hire’s payroll data goes to HR Payroll data (OPEN-245)', () => {
-  it('[S90] without HR Payroll data the step stays a checkbox with a hint; once it takes them, the new hire enters tax and bank data, Onboarding hands them in as their proposal and the step is done; a refusal says why; only the new hire hands them in', async () => {
+  it('[S90] without HR Payroll data the step stays a checkbox with a hint; once it takes them, the new hire enters tax and bank data, Onboarding hands them in as their proposal and the step is done; only the new hire hands them in', async () => {
     const { fakeHolder } = await import('@openbase/app-sdk/testing')
     const holder = await fakeHolder('payroll-proposal@1', { records: [] })
     await holder.remove()
@@ -68,9 +68,12 @@ describe('the new hire’s payroll data goes to HR Payroll data (OPEN-245)', () 
     // The values are gone once handed in.
     const [kept] = await hr.collection('payrollEntries').list({ where: { step: first.step }, limit: 1 })
     expect(kept?.pending ?? null).toBeNull()
+    await payroll.remove()
+  })
 
-    // Payroll data refuses: the step stays open and says why.
-    await fakeHolder('payroll-proposal@1', { records: [], answers: { fields: { result: FIELDS }, propose: { error: { status: 400, message: 'The tax ID’s check digit is wrong' } } } })
+  it('[S90] Payroll data refusing the data: the step stays open and says why', async () => {
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const payroll = await fakeHolder('payroll-proposal@1', { records: [], answers: { fields: { result: FIELDS }, propose: { error: { status: 400, message: 'The tax ID’s check digit is wrong' } } } })
     const second = await payrollRun()
     await as('employee').action('handInPayrollData', { step: second.step, values: { tax: { taxId: '86095742718', taxClass: '1' } } })
     await settle()
@@ -85,8 +88,12 @@ describe('the new hire’s payroll data goes to HR Payroll data (OPEN-245)', () 
     const employee = core.newHires[0]!
     await fakeHolder('employee@1', { records: core.employeeRecords, answers: { privateEmail: { result: { employee, email: TEST_EMAILS.guest } }, guestInvited: { result: { employee, status: 'guest' } } } })
     const payroll = await fakeHolder('payroll-proposal@1', { records: [], answers: { fields: { result: FIELDS }, propose: { result: { id: 'proposal-guest', state: 'open' } } } })
-    const invite = (await hr.action<{ id: string }>('saveStep', { kind: 'guest', name: all(unique('Invite')), items: [] })).id
-    const details = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Payroll details')), items: [{ key: 'entered', type: 'detail', label: all('Entered'), required: true, target: 'payroll-data' }] })).id
+    const [invite, details] = (
+      await Promise.all([
+        hr.action<{ id: string }>('saveStep', { kind: 'guest', name: all(unique('Invite')), items: [] }),
+        hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Payroll details')), items: [{ key: 'entered', type: 'detail', label: all('Entered'), required: true, target: 'payroll-data' }] }),
+      ])
+    ).map((r) => r.id)
     const t = await hr.action<{ id: string }>('saveTemplate', {
       name: all(unique('Guest with payroll')),
       steps: [

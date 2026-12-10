@@ -21,12 +21,12 @@ describe('guests sign by mail link', () => {
     const sent = await send(id)
     expect(sent.status).toBe('sent')
 
-    let doc = await read(id)
+    const [opened, first, second] = await Promise.all([read(id), tokenOf(id, signers[0]!.id), tokenOf(id, signers[1]!.id)])
+    let doc = opened
     expect(doc.signers.map((s) => s.current)).toEqual([true, false])
     expect(doc.signers[0]!.mailState).toBe('sent')
     expect(doc.signers[1]!.mailState).toBeNull()
 
-    const first = await tokenOf(id, signers[0]!.id)
     const g = await guestSigns(first)
     expect(g.document.title).toBe('Service agreement')
     expect(g.blocked).toBeNull()
@@ -37,7 +37,7 @@ describe('guests sign by mail link', () => {
     expect(doc.signers[0]!.viewedAt).toBeTruthy()
     expect(doc.signers[1]).toMatchObject({ current: true, mailState: 'sent' })
 
-    await guestSigns(await tokenOf(id, signers[1]!.id))
+    await guestSigns(second)
     doc = await read(id)
     expect(doc.document.status).toBe('completed')
     expect(doc.document.signedFile).toBeTruthy()
@@ -46,12 +46,14 @@ describe('guests sign by mail link', () => {
     const kinds = doc.activity.map((a) => a.kind)
     for (const k of ['sent', 'invited', 'viewed', 'signed', 'completed']) expect(kinds).toContain(k)
 
-    const verdict = await client.action<{ verdict: string; signatures: Array<{ valid: boolean; coversWholeFile: boolean }> }>('verifyPdf', { document: id })
+    const [verdict, after] = await Promise.all([
+      client.action<{ verdict: string; signatures: Array<{ valid: boolean; coversWholeFile: boolean }> }>('verifyPdf', { document: id }),
+      visitor.action<Guest>('signing', { token: first }),
+    ])
     expect(verdict.verdict).toBe('valid')
     expect(verdict.signatures[0]).toMatchObject({ valid: true, coversWholeFile: true })
 
     // The guest's page now offers the signed copy and its certificate.
-    const after = await visitor.action<Guest>('signing', { token: first })
     expect(after.document.status).toBe('completed')
     const pdf = bytesOf(after.pdf!)
     const [sig] = await verifyBytes(pdf)
@@ -80,11 +82,16 @@ describe('guests sign by mail link', () => {
       { order: 'parallel' },
     )
     await send(id)
-    let doc = await read(id)
-    expect(doc.signers.every((s) => s.current && s.mailState === 'sent')).toBe(true)
-    await guestSigns(await tokenOf(id, signers[1]!.id))
-    await guestSigns(await tokenOf(id, signers[0]!.id))
-    doc = await read(id)
+    const [opened, first, second] = await Promise.all([read(id), tokenOf(id, signers[0]!.id), tokenOf(id, signers[1]!.id)])
+    expect(opened.signers.every((s) => s.current && s.mailState === 'sent')).toBe(true)
+    for (const token of [second, first]) {
+      const g = await visitor.action<Guest>('signing', { token })
+      expect(g.blocked).toBeNull()
+      await visitor.action('markViewed', { token })
+      await visitor.action('sign', { token, values: valuesFor(g.fields), consent: true })
+    }
+    await settle()
+    const doc = await read(id)
     expect(doc.document.status).toBe('completed')
   })
 

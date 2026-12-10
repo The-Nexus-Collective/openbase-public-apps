@@ -43,11 +43,13 @@ type ExitInput = { exit: string | null; lastWorkingDay?: string | null; country?
 export async function hrCore(exits: ExitInput[], opts: { seEntity?: Record<string, unknown> } = {}) {
   const { fakeHolder } = await import('@openbase/app-sdk/testing')
   const council = (c: string) => exits.some((e) => e.worksCouncil && (e.country ?? 'DE') === c)
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', worksCouncil: council('DE') }, { name: 'Acme sp. z o.o.', country: 'PL', worksCouncil: council('PL') }, { name: 'Acme B.V.', country: 'NL' }, { name: 'Acme AB', country: 'SE', ...opts.seEntity }] })
+  const [entities] = await Promise.all([
+    fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', worksCouncil: council('DE') }, { name: 'Acme sp. z o.o.', country: 'PL', worksCouncil: council('PL') }, { name: 'Acme B.V.', country: 'NL' }, { name: 'Acme AB', country: 'SE', ...opts.seEntity }] }),
+    fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] }),
+  ])
   // Sweden has no pack and no other test's template: a country rule there matches only the exits a test makes.
   const [de, pl, nl, se] = entities.refs as [string, string, string, string]
   const byCountry = { DE: de, PL: pl, NL: nl, SE: se }
-  await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })
   const employeeRecords = [
     { id: crypto.randomUUID(), firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
     { id: crypto.randomUUID(), firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
@@ -76,13 +78,17 @@ export async function hrCore(exits: ExitInput[], opts: { seEntity?: Record<strin
 
 /** A template with three steps: the laptop back by HR, a hand-over by the manager that blocks "Dismissal sent", a farewell mail to the leaver. */
 export async function exitTemplate(rule: Record<string, string>, extra: Record<string, unknown> = {}) {
-  const laptop = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Laptop back')), items: [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }] })).id
-  const handover = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all('Hand-over'), items: [{ key: 'on', type: 'date', label: all('Handed over on'), required: true }] })).id
-  const farewell = (await hr.action<{ id: string }>('saveStep', {
-    kind: 'mail',
-    name: all('Farewell'),
-    mail: { mode: 'onDue', subject: all('Goodbye {{firstName}}'), body: all('Your last working day is {{lastWorkingDay}}.'), to: [{ role: 'person' }, { role: 'manager' }] },
-  })).id
+  const [laptop, handover, farewell] = (
+    await Promise.all([
+      hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Laptop back')), items: [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }] }),
+      hr.action<{ id: string }>('saveStep', { kind: 'general', name: all('Hand-over'), items: [{ key: 'on', type: 'date', label: all('Handed over on'), required: true }] }),
+      hr.action<{ id: string }>('saveStep', {
+        kind: 'mail',
+        name: all('Farewell'),
+        mail: { mode: 'onDue', subject: all('Goodbye {{firstName}}'), body: all('Your last working day is {{lastWorkingDay}}.'), to: [{ role: 'person' }, { role: 'manager' }] },
+      }),
+    ])
+  ).map((s) => s.id) as [string, string, string]
   const t = await hr.action<{ id: string }>('saveTemplate', {
     name: all(unique('Exit')),
     position: 0,

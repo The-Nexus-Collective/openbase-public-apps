@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
-import { as, company, hr, people, settle, type Company, type Made } from './helpers'
+import { as, company, hr, people, plannedEveryDay, settle, type Company, type Made } from './helpers'
 
 let c: Company
 beforeAll(async () => {
   c = await company()
+  await plannedEveryDay(c, '2031-01-01', '2031-12-31')
 })
 
 describe('time off in lieu (L27)', () => {

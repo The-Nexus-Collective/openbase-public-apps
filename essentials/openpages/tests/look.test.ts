@@ -136,8 +136,10 @@ describe('how a page looks and is kept', () => {
 
   it('[S90] [S96] copies a page without the pages inside it unless asked, and with what they say in their order when asked, leaving the originals where they are', async () => {
     const { page, inside } = rota
-    const alone = await employee.action<Made>('duplicatePage', { id: page, title: 'Gate Rota (copy)' })
-    const deep = await employee.action<Made>('duplicatePage', { id: page, title: 'Gate Rota 2', children: true })
+    const [alone, deep] = await Promise.all([
+      employee.action<Made>('duplicatePage', { id: page, title: 'Gate Rota (copy)' }),
+      employee.action<Made>('duplicatePage', { id: page, title: 'Gate Rota 2', children: true }),
+    ])
     const [none, children, view, original] = await Promise.all([
       employee.collection('pages').list({ where: { parent: alone.id, status: 'active' } }),
       employee.collection('pages').list({ where: { parent: deep.id, status: 'active' } }),

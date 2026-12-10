@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeAll } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, company, hr, people, settle, type Company } from './helpers'
+import { as, company, hr, people, plannedEveryDay, settle, type Company } from './helpers'
 
 type Run = { id: string; state: string; counts: Record<string, number>; rows: { line: number; status: string; reason: string | null }[]; done?: number }
 type Client = typeof hr
@@ -8,6 +8,7 @@ type Client = typeof hr
 let c: Company
 beforeAll(async () => {
   c = await company()
+  await plannedEveryDay(c, '2030-01-01', '2030-12-31')
 })
 
 const upload = (client: Client, name: string, body: string): Promise<FileRef> =>

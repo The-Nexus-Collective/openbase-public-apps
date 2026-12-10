@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { gathers, needsChangeStatement, owedHeading, requestDue, termChangeNotice } from '../shared/term-changes'
-import { as, day, hire, hr, people, settle, unique, week } from './helpers'
+import { as, day, hire, hr, people, settle, unique, week, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Owed = { id: string; employment: string; kind: string; items: string[]; effectiveOn: string | null; receivedOn: string | null; dueOn: string; dueRestOn: string | null; statedOn: string | null; givenOutside: boolean; closedBy: string | null; closedAt: string | null }
 const eur = (amount: string) => ({ amount, currency: 'EUR' })
@@ -97,8 +99,11 @@ describe('statements of changed terms (§ 3 and § 5 NachwG, art. 29 § 3² KP)'
   it('[S280] someone employed since before August 2022 asks for the statement: the main terms are due in seven days, the rest in a month; later employments and Poland have it by § 2 already', async () => {
     expect(requestDue('2026-03-02')).toEqual({ dueOn: '2026-03-09', dueRestOn: '2026-04-02' })
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Alt GmbH'), country: 'DE' })
-    const old = await hire({ firstName: 'Olga', lastName: unique('Altvertrag'), legalEntity: entity.id, startDate: '2020-01-01' })
-    const recent = await hire({ firstName: 'Rita', lastName: unique('Neu'), legalEntity: entity.id, startDate: '2023-01-01' })
+    const [old, recent] = await Promise.all([
+      hireNow({ firstName: 'Olga', lastName: unique('Altvertrag'), legalEntity: entity.id, startDate: '2020-01-01' }),
+      hireNow({ firstName: 'Rita', lastName: unique('Neu'), legalEntity: entity.id, startDate: '2023-01-01' }),
+    ])
+    await settle()
     const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Stara Sp. z o.o.'), country: 'PL' })
     const pawel = await hire({ firstName: 'Paweł', lastName: unique('Stary'), legalEntity: polish.id, startDate: '2020-01-01' })
     const asked = await hr.action<{ change: Owed }>('recordStatementRequest', { employment: old.id, receivedOn: day(-2) })

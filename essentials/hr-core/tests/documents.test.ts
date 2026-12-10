@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fingerprintOf } from '../shared/synced'
-import { as, day, hire, hr, people, personOf, settle, unique } from './helpers'
+import { as, day, hire, hr, people, personOf, settle, unique, type Hired } from './helpers'
 
 type Category = { id: string; system: string | null; canAdd: boolean }
 type Doc = { id: string; sha256: string; category: string; acknowledgedAt: string | null; canRemove: boolean; canReview?: boolean; toReview: boolean; validUntil: string | null; deleteFrom: string | null }
@@ -42,22 +42,22 @@ describe('the personnel file', () => {
   })
 
   it('[S109] the category decides who besides HR reads a document: the person, their managers, nobody', async () => {
-    const boss = await personOf('manager')
-    const dev = await personOf('colleague', { manager: boss.employee })
-    await hr.action('assign', { employment: dev.id, validFrom: day(0), manager: boss.employee })
+    const [dev, shown, forManagers, hidden] = await Promise.all([
+      (async () => {
+        const boss = await personOf('manager')
+        const made = await personOf('colleague', { manager: boss.employee })
+        await hr.action('assign', { employment: made.id, validFrom: day(0), manager: boss.employee })
+        return made
+      })(),
+      category({ person: 'read' }),
+      category({ person: 'none', managers: true }),
+      category({ person: 'none' }),
+    ])
     await settle()
-    const shown = await category({ person: 'read' })
-    const forManagers = await category({ person: 'none', managers: true })
-    const hidden = await category({ person: 'none' })
-    const a = await file(hr, dev.employee, shown)
-    const b = await file(hr, dev.employee, forManagers)
-    const c = await file(hr, dev.employee, hidden)
-    expect(await colleague.collection('personnelDocuments').get(a.id)).not.toBeNull()
-    expect(await colleague.collection('personnelDocuments').get(b.id)).toBeNull()
-    expect(await colleague.collection('personnelDocuments').get(c.id)).toBeNull()
-    expect(await manager.collection('personnelDocuments').get(a.id)).toBeNull()
-    expect(await manager.collection('personnelDocuments').get(b.id)).not.toBeNull()
-    expect(await manager.collection('personnelDocuments').get(c.id)).toBeNull()
+    const [a, b, c] = await Promise.all([file(hr, dev.employee, shown), file(hr, dev.employee, forManagers), file(hr, dev.employee, hidden)])
+    const read = (client: Client, doc: { id: string }) => client.collection('personnelDocuments').get(doc.id)
+    expect(await Promise.all([a, b, c].map((d) => read(colleague, d)))).toEqual([expect.anything(), null, null])
+    expect(await Promise.all([a, b, c].map((d) => read(manager, d)))).toEqual([null, expect.anything(), null])
     await expect(colleague.action('addDocument', { employee: dev.employee, category: shown, title: 'Mine', file: await upload(colleague, '%PDF mine') })).rejects.toMatchObject({ status: 403 })
     await expect(manager.action('removeDocument', { document: b.id })).rejects.toMatchObject({ status: 403 })
 
@@ -149,23 +149,21 @@ describe('the personnel file', () => {
   })
 
   it('[S114] reducing a former person removes their documents except kept ones and longer periods; deleting waits for kept ones', async () => {
-    const mid = await hire({ firstName: 'Mara', lastName: unique('Akte'), startDate: day(-2600) })
+    const [mid, old, plain, longer] = await Promise.all([
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Mara', lastName: unique('Akte'), startDate: day(-2600) }),
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Otto', lastName: unique('Akte'), startDate: day(-5000), exitDate: day(-4500) }),
+      category({ person: 'none' }),
+      category({ person: 'none', retentionYears: 10 }),
+    ])
     await hr.action('endEmployment', { employment: mid.id, exitDate: day(-1900), exitType: 'resignation' })
     await settle()
-    const plain = await category({ person: 'none' })
-    const longer = await category({ person: 'none', retentionYears: 10 })
-    const gone = await file(hr, mid.employee, plain)
-    const stays = await file(hr, mid.employee, longer)
-    const kept = await file(hr, mid.employee, plain)
-    await hr.action('updateDocument', { document: kept.id, keep: true })
+    const [gone, stays, kept, held] = await Promise.all([file(hr, mid.employee, plain), file(hr, mid.employee, longer), file(hr, mid.employee, plain), file(hr, old.employee, plain)])
+    await Promise.all([kept, held].map((d) => hr.action('updateDocument', { document: d.id, keep: true })))
     await hr.action('reducePerson', { employee: mid.employee })
     expect(await hr.collection('personnelDocuments').get(gone.id)).toBeNull()
     expect(await hr.collection('personnelDocuments').get(stays.id)).not.toBeNull()
     expect(await hr.collection('personnelDocuments').get(kept.id)).not.toBeNull()
 
-    const old = await hire({ firstName: 'Otto', lastName: unique('Akte'), startDate: day(-5000), exitDate: day(-4500) })
-    const held = await file(hr, old.employee, plain)
-    await hr.action('updateDocument', { document: held.id, keep: true })
     await expect(hr.action('deletePerson', { employee: old.employee })).rejects.toMatchObject({ status: 409 })
     expect(await hr.collection('employments').get(old.id)).not.toBeNull()
     await hr.action('updateDocument', { document: held.id, keep: false })

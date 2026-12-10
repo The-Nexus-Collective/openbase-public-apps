@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { all, as, day, hr, hrCore, officeTemplate, people, settle, unique } from './helpers'
+import { all, as, day, hr, hrCore, people, settle, unique } from './helpers'
 
 type Note = { title: string; body: string | null; readAt: string | null }
 
@@ -17,20 +17,19 @@ const rowsOf = async (step: string) => (await hr.collection('reminders').list({ 
 /** A new hire starting in three days, with steps for the member due around the start. */
 async function memberSteps(names: string[]) {
   const core = await hrCore([{ start: day(3) }])
-  await officeTemplate({ legalEntity: core.de })
-  await core.employments.raise('hired', core.refs[0]!)
-  await settle()
-  const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+  const save = (name: string) => hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(name), items: [{ key: 'ok', type: 'checkbox', label: all('OK'), required: true }] })
+  const [laptop, ...steps] = await Promise.all([unique('Laptop'), ...names].map(save))
+  const template = await hr.action<{ id: string }>('saveTemplate', { name: all(unique('Office')), position: 0, rules: [{ legalEntity: core.de }], steps: [{ key: 'laptop', step: laptop!.id, responsible: [{ role: 'hr' }], deadline: { anchor: 'start', offset: -3, unit: 'days' } }] })
+  const run = { id: (await hr.action<{ run: string }>('startOnboarding', { employment: core.refs[0]!, template: template.id })).run }
   const ids: string[] = []
-  for (const [i, name] of names.entries()) {
-    const step = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(name), items: [{ key: 'ok', type: 'checkbox', label: all('OK'), required: true }] })).id
-    ids.push((await hr.action<{ id: string }>('addRunStep', { run: run!.id, step, responsible: [{ role: 'named', ref: people.member.id }], deadline: { anchor: 'start', offset: i - 1, unit: 'days' } })).id)
+  for (const [i, step] of steps.entries()) {
+    ids.push((await hr.action<{ id: string }>('addRunStep', { run: run.id, step: step.id, responsible: [{ role: 'named', ref: people.member.id }], deadline: { anchor: 'start', offset: i - 1, unit: 'days' } })).id)
   }
-  return { core, run: run!, ids }
+  return { core, run, ids }
 }
 
 describe('reminders (O14, OPEN-237)', () => {
-  it('[S94] a person gets one reminder a day naming all their steps, each step at most once a week; a reminder is taken back once its steps are done or skipped, or the run ends', async () => {
+  it('[S94] a person gets one reminder a day naming all their steps, each step at most once a week; a reminder is taken back once its steps are done or skipped', async () => {
     const desk = unique('Desk')
     const badge = unique('Badge')
     const { ids } = await memberSteps([desk, badge])
@@ -58,8 +57,9 @@ describe('reminders (O14, OPEN-237)', () => {
     await settle()
     expect(await unread(desk)).toEqual([])
     expect(await rowsOf(deskStep)).toEqual([])
+  })
 
-    // A run that ends takes its reminders back.
+  it('[S94] a reminder is taken back when its run ends', async () => {
     const keys = unique('Keys')
     const second = await memberSteps([keys])
     await hr.triggers.fire('daily')

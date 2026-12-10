@@ -6,7 +6,9 @@ import { RETENTION_NOTICE_DAYS, plannedOn, polishFileYears, remindsToday, retent
 import { addDays } from '../shared/dates'
 import { dropErased, followRetention } from '../server/retention'
 import type { Ctx } from '../server/model'
-import { as, day, erased, hire, hr, settle, today, unique, week } from './helpers'
+import { as, day, erased, hire, hr, settle, today, unique, week, type Hired } from './helpers'
+
+const hireNow = (input: Record<string, unknown>) => hr.action<Hired>('hire', { relationship: 'employee', ...input })
 
 type Rec = Record<string, unknown> & { id: string }
 type Due = { employee: string; stage: string; deleteFrom?: string; plannedOn?: string | null }
@@ -22,8 +24,11 @@ describe('working time and holidays', () => {
     const protestant = await hr.action<Rec>('saveLocation', { name: unique('Erlangen'), country: 'DE', holidayCalendar: 'DE-BY', holidayExceptions: ['Epiphany'] })
     const catholic = await hr.action<Rec>('saveLocation', { name: unique('Passau'), country: 'DE', holidayCalendar: 'DE-BY' })
     await expect(hr.action('saveLocation', { location: catholic.id, holidayExceptions: ['Christmas Eve'] })).rejects.toMatchObject({ status: 400 })
-    const there = await hire({ firstName: 'Emmy', lastName: unique('Klieneberger'), startDate: '2025-01-01', location: protestant.id })
-    const here = await hire({ firstName: 'Lotte', lastName: unique('Möller'), startDate: '2025-01-01', location: catholic.id })
+    const [there, here] = await Promise.all([
+      hireNow({ firstName: 'Emmy', lastName: unique('Klieneberger'), startDate: '2025-01-01', location: protestant.id }),
+      hireNow({ firstName: 'Lotte', lastName: unique('Möller'), startDate: '2025-01-01', location: catholic.id }),
+    ])
+    await settle()
     for (const e of [there, here]) await hr.action('setWorkingTime', { employment: e.id, validFrom: '2025-01-01', ...week(8) })
     expect(await hr.action('plannedHours', { employment: there.id, date: '2025-01-06' })).toMatchObject({ hours: 8, reason: 'working' })
     expect(await hr.action('plannedHours', { employment: here.id, date: '2025-01-06' })).toMatchObject({ hours: 0, reason: 'holiday' })
@@ -43,8 +48,11 @@ describe('working time and holidays', () => {
     expect(own).toMatchObject({ workShare: 0, yearly: true })
     expect(await assumption(erlangen.id)).toHaveLength(1)
     await hr.action('deleteCompanyDay', { day: own!.id })
-    const there = await hire({ firstName: 'Emmy', lastName: unique('Klieneberger'), startDate: '2025-01-01', location: erlangen.id })
-    const here = await hire({ firstName: 'Lotte', lastName: unique('Möller'), startDate: '2025-01-01', location: passau.id })
+    const [there, here] = await Promise.all([
+      hireNow({ firstName: 'Emmy', lastName: unique('Klieneberger'), startDate: '2025-01-01', location: erlangen.id }),
+      hireNow({ firstName: 'Lotte', lastName: unique('Möller'), startDate: '2025-01-01', location: passau.id }),
+    ])
+    await settle()
     for (const e of [there, here]) await hr.action('setWorkingTime', { employment: e.id, validFrom: '2025-01-01', ...week(8) })
     expect(await hr.action('plannedHours', { employment: there.id, date: '2025-08-15' })).toMatchObject({ hours: 8, reason: 'working' })
     expect(await hr.action('plannedHours', { employment: here.id, date: '2025-08-15' })).toMatchObject({ hours: 0, reason: 'company-day' })
@@ -53,13 +61,18 @@ describe('working time and holidays', () => {
 
 describe('retention and deletion', () => {
   it('[S60] after the retention period HR reduces a former person to the small record, ten years on deletes them; not before', async () => {
-    const recent = await hire({ firstName: 'Jo', lastName: unique('Recent'), startDate: day(-400), exitDate: day(-10) })
+    const [recent, mid, old] = await Promise.all([
+      hireNow({ firstName: 'Jo', lastName: unique('Recent'), startDate: day(-400), exitDate: day(-10) }),
+      hireNow({ firstName: 'Mia', lastName: unique('Middle'), startDate: day(-2600), workEmail: 'mia@example.com' }),
+      hireNow({ firstName: 'Olga', lastName: unique('Old'), startDate: day(-5000), exitDate: day(-4500) }),
+    ])
+    await Promise.all([
+      hr.action('savePersonalDetails', { employee: mid.employee, privatePhone: '+49 30 555', dateOfBirth: '1980-01-01' }),
+      hr.action('endEmployment', { employment: mid.id, exitDate: day(-1900), exitType: 'resignation', exitReason: 'Moved', regretted: true }),
+    ])
+    await settle()
     await expect(hr.action('reducePerson', { employee: recent.employee })).rejects.toMatchObject({ status: 409 })
 
-    const mid = await hire({ firstName: 'Mia', lastName: unique('Middle'), startDate: day(-2600), workEmail: 'mia@example.com' })
-    await hr.action('savePersonalDetails', { employee: mid.employee, privatePhone: '+49 30 555', dateOfBirth: '1980-01-01' })
-    await hr.action('endEmployment', { employment: mid.id, exitDate: day(-1900), exitType: 'resignation', exitReason: 'Moved', regretted: true })
-    await settle()
     const due = await hr.action<{ due: Due[] }>('retentionOverview', {})
     expect(due.due.find((d) => d.employee === mid.employee)?.stage).toBe('reduce')
     await expect(hr.action('deletePerson', { employee: mid.employee })).rejects.toMatchObject({ status: 409 })
@@ -72,7 +85,6 @@ describe('retention and deletion', () => {
     expect(employment).toMatchObject({ startDate: day(-2600), exitDate: day(-1900) })
     expect(employment?.exitReason ?? null).toBeNull()
 
-    const old = await hire({ firstName: 'Olga', lastName: unique('Old'), startDate: day(-5000), exitDate: day(-4500) })
     expect((await hr.action<{ due: Due[] }>('retentionOverview', {})).due.find((d) => d.employee === old.employee)?.stage).toBe('delete')
     await hr.action('deletePerson', { employee: old.employee })
     expect(await erased(old.employee)).toBe(true)
@@ -161,10 +173,15 @@ describe('retention and deletion', () => {
   it('[S286] OPEN-234: by default the daily run tells HR and takes nothing; only HR of the whole company lets HR Core take the steps', async () => {
     await expect(as('member').action('saveRetentionSettings', { takeSteps: true })).rejects.toBeTruthy()
     expect(await hr.collection('retentionSettings').list({})).toEqual([])
-    const mid = await hire({ firstName: 'Tara', lastName: unique('Fristende'), startDate: day(-2600), workEmail: `tara.${Date.now()}@example.com` })
-    await hr.action('savePersonalDetails', { employee: mid.employee, privatePhone: '+49 30 777' })
-    await hr.action('endEmployment', { employment: mid.id, exitDate: day(-1900), exitType: 'resignation' })
-    const old = await hire({ firstName: 'Otto', lastName: unique('Fristende'), startDate: day(-5000), exitDate: day(-4500) })
+    const [mid, old] = await Promise.all([
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Tara', lastName: unique('Fristende'), startDate: day(-2600), workEmail: `tara.${Date.now()}@example.com` }),
+      hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Otto', lastName: unique('Fristende'), startDate: day(-5000), exitDate: day(-4500) }),
+    ])
+    await Promise.all([
+      hr.action('savePersonalDetails', { employee: mid.employee, privatePhone: '+49 30 777' }),
+      hr.action('endEmployment', { employment: mid.id, exitDate: day(-1900), exitType: 'resignation' }),
+    ])
+    await settle()
     const fire = async () => {
       await hr.triggers.fire('daily')
       await settle()
@@ -262,8 +279,11 @@ describe('retention and deletion', () => {
     expect(retentionOf('2020-06-30', '2031-02-01', 3, 10).stage).toBe('delete')
     expect(retentionOf('2020-06-30', '2031-01-01').stage).toBe('delete')
     const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Archiwum Sp. z o.o.'), country: 'PL' })
-    const long = await hire({ firstName: 'Jan', lastName: unique('Dawny'), legalEntity: polish.id, startDate: day(-5000), exitDate: day(-4500) })
-    const short = await hire({ firstName: 'Zofia', lastName: unique('Dawna'), legalEntity: polish.id, startDate: day(-5000), exitDate: day(-4500) })
+    const [long, short] = await Promise.all([
+      hireNow({ firstName: 'Jan', lastName: unique('Dawny'), legalEntity: polish.id, startDate: day(-5000), exitDate: day(-4500) }),
+      hireNow({ firstName: 'Zofia', lastName: unique('Dawna'), legalEntity: polish.id, startDate: day(-5000), exitDate: day(-4500) }),
+    ])
+    await settle()
     await hr.action('updateEmployment', { employment: short.id, zusReported: true })
     await settle()
     const due = (await hr.action<{ due: Due[] }>('retentionOverview', {})).due

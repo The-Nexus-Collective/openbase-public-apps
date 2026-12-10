@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, company, hr, people, settle, type Company, type Made } from './helpers'
+import { as, company, hr, people, plannedDayByDay, plannedEveryDay, settle, type Company, type Made } from './helpers'
 
 let c: Company
 beforeAll(async () => {
@@ -31,6 +31,7 @@ describe('Poland', () => {
   })
 
   it('[S31] childcare leave of three months reduces the year by law; HR confirms it (PQ7, PL16)', async () => {
+    await plannedEveryDay(c, '2027-01-01', '2027-12-31')
     await expect(employee().action('requestAbsence', { type: 'pl.childcare-leave', startDate: '2027-06-01', endDate: '2027-08-31' })).rejects.toMatchObject({ status: 403 })
     await hr.action('requestAbsence', { type: 'pl.childcare-leave', startDate: '2027-06-01', endDate: '2027-08-31', person: people.employee.id })
     await settle()
@@ -43,6 +44,7 @@ describe('Poland', () => {
     await settle()
     const entries = (await hr.collection('ledger').list({ where: { employment: c.eEmployee, kind: 'reduction' }, limit: 5 })) as { amount: number }[]
     expect(entries.map((e) => e.amount)).toEqual([-40])
+    await plannedDayByDay(c)
   })
 
   it('[S32] days left after the year never expire and the person is told, kept as evidence (PQ4, PL9)', async () => {

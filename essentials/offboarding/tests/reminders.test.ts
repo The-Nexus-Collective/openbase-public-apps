@@ -21,16 +21,16 @@ async function memberSteps(names: string[]) {
   await core.employments.raise('leaving', core.refs[0]!)
   await settle()
   const [run] = await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })
+  const steps = await Promise.all(names.map((name) => hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(name), items: [{ key: 'ok', type: 'checkbox', label: all('OK'), required: true }] })))
   const ids: string[] = []
-  for (const [i, name] of names.entries()) {
-    const step = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(name), items: [{ key: 'ok', type: 'checkbox', label: all('OK'), required: true }] })).id
-    ids.push((await hr.action<{ id: string }>('addRunStep', { run: run!.id, step, responsible: [{ role: 'named', ref: people.member.id }], deadline: { anchor: 'exit', offset: i - 4, unit: 'days' } })).id)
+  for (const [i, step] of steps.entries()) {
+    ids.push((await hr.action<{ id: string }>('addRunStep', { run: run!.id, step: step.id, responsible: [{ role: 'named', ref: people.member.id }], deadline: { anchor: 'exit', offset: i - 4, unit: 'days' } })).id)
   }
   return { core, run: run!, ids }
 }
 
 describe('reminders (O14, OPEN-237)', () => {
-  it('[S66] a person gets one reminder a day naming all their steps; a closed run takes its reminders back, and so does HR Core erasing the person (OPEN-263)', async () => {
+  it('[S66] a person gets one reminder a day naming all their steps; a closed run takes its reminders back', async () => {
     const keys = unique('Keys back')
     const laptop = unique('Laptop back')
     const first = await memberSteps([keys, laptop])
@@ -50,7 +50,9 @@ describe('reminders (O14, OPEN-237)', () => {
     await settle()
     expect(await unread(keys)).toEqual([])
     expect(await rowsOf(first.ids[0]!)).toEqual([])
+  })
 
+  it('[S66] HR Core erasing the person takes their reminders back (OPEN-263)', async () => {
     const badge = unique('Badge back')
     const second = await memberSteps([badge])
     await hr.triggers.fire('daily')

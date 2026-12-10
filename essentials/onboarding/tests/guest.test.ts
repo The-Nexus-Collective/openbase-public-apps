@@ -12,11 +12,13 @@ const templates: { guest?: Promise<string> } = {}
 
 async function guestTemplate(nl: string): Promise<string> {
   const step = async (kind: string, name: string, items: unknown[]) => (await hr.action<{ id: string }>('saveStep', { kind, name: all(unique(name)), items })).id
-  const invite = await step('guest', 'Invite', [])
-  const id = await step('general', 'Your ID', [{ key: 'id', type: 'upload', label: all('ID card') }, { key: 'seen', type: 'checkbox', label: all('Uploaded'), required: true }])
-  const laptop = await step('general', 'Laptop', [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }])
-  const safety = await step('general', 'Safety', [{ key: 'given', type: 'date', label: all('Given on'), required: true }])
-  const note = (await hr.action<{ id: string }>('saveStep', { kind: 'mail', name: all(unique('Note')), mail: { mode: 'manual', subject: all('Your first day'), body: all('See you on {{startDate}}'), to: [{ role: 'person' }] } })).id
+  const [invite, id, laptop, safety, note] = await Promise.all([
+    step('guest', 'Invite', []),
+    step('general', 'Your ID', [{ key: 'id', type: 'upload', label: all('ID card') }, { key: 'seen', type: 'checkbox', label: all('Uploaded'), required: true }]),
+    step('general', 'Laptop', [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }]),
+    step('general', 'Safety', [{ key: 'given', type: 'date', label: all('Given on'), required: true }]),
+    hr.action<{ id: string }>('saveStep', { kind: 'mail', name: all(unique('Note')), mail: { mode: 'manual', subject: all('Your first day'), body: all('See you on {{startDate}}'), to: [{ role: 'person' }] } }).then((r) => r.id),
+  ])
   const template = await hr.action<{ id: string }>('saveTemplate', {
     name: all(unique('Guest')),
     position: 0,
@@ -81,12 +83,15 @@ describe('the new hire as a guest before the start (O3, O22)', () => {
     expect(await hr.collection('guestAddresses').list({ where: { run }, limit: 5 })).toHaveLength(1)
   })
 
-  it('[S35] only HR invites, only someone without an account, and only with a private email in HR Core', async () => {
+  it('[S35] only HR invites, only someone without an account', async () => {
     const plain = await guestRun()
     await expect(as('manager').action('inviteAsGuest', { run: plain.run })).rejects.toMatchObject({ status: 403 })
     await expect(as('guest').action('inviteAsGuest', { run: plain.run })).rejects.toMatchObject({ status: 403 })
     const member = await guestRun({ account: people.employee.id })
     await expect(hr.action('inviteAsGuest', { run: member.run })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('[S35] HR invites only with a private email in HR Core', async () => {
     const none = await guestRun({ email: null })
     await expect(hr.action('inviteAsGuest', { run: none.run })).rejects.toMatchObject({ status: 409, code: 'private_email_missing' })
     expect((await none.detail()).run).toMatchObject({ person: null, guest: false })
@@ -173,12 +178,15 @@ describe('the new hire as a guest before the start (O3, O22)', () => {
     expect(await hr.collection('guestAddresses').list({ where: { run }, limit: 5 })).toEqual([])
   })
 
-  it('[S43] the copy is erased when the run closes or is cancelled', async () => {
+  it('[S43] the copy is erased when the run closes', async () => {
     const closed = await guestRun()
     await hr.action('inviteAsGuest', { run: closed.run })
     await hr.action('closeRun', { run: closed.run, reason: 'Started elsewhere' })
     await settle()
     expect(await hr.collection('guestAddresses').list({ where: { run: closed.run }, limit: 5 })).toEqual([])
+  })
+
+  it('[S43] the copy is erased when the run is cancelled', async () => {
     const cancelled = await guestRun()
     await hr.action('inviteAsGuest', { run: cancelled.run })
     await cancelled.core.employments.raise('left', cancelled.core.refs[0]!)

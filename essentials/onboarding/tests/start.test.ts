@@ -85,7 +85,7 @@ describe('a hire starts its onboarding on its own, or HR hears why not (OPEN-224
     const [years, month, late, coming] = core.refs as [string, string, string, string]
     const misses = async () => (await as('admin').notifications.list({ limit: 100 })).items.filter((n) => n.record.collection === 'starts').length
     const before = await misses()
-    for (const ref of core.refs) await core.employments.raise('hired', ref)
+    await Promise.all(core.refs.map((ref) => core.employments.raise('hired', ref)))
     await settle()
     for (const ref of [years, month]) {
       expect(await runOf(ref)).toBeUndefined()

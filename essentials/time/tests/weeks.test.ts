@@ -192,7 +192,6 @@ describe('approvals of exceptions', () => {
       expect(calls[0]?.input.fallback).toEqual([{ mode: 'any', sources: [{ type: 'manager' }], escalation: [{ type: 'person', person: people.colleague.id }] }])
     } finally {
       await hr.action('saveHrScope', { person: people.colleague.id, legalEntities: [] })
-      await settle()
     }
   })
 })

@@ -5,7 +5,7 @@ type Problem = { code: string; template?: string }
 type StepView = { key: string; state: string; people: string[] }
 
 describe('the example template (§1.4)', () => {
-  it('[S63] HR adds the example office onboarding: its steps in every language, a template without rules that the setup check finds complete; it starts runs only when HR picks it', async () => {
+  it('[S63] HR adds the example office onboarding: its steps in every language, a template without rules that the setup check finds complete', async () => {
     await expect(as('manager').action('seedExamples', {})).rejects.toMatchObject({ status: 403 })
     const first = await hr.action<{ template: string; steps: number }>('seedExamples', {})
     const again = await hr.action<{ template: string }>('seedExamples', {})
@@ -15,6 +15,10 @@ describe('the example template (§1.4)', () => {
     expect((template!.steps as unknown[]).length).toBe(first.steps)
     const problems = (await hr.action<{ problems: Problem[] }>('setupCheck', {})).problems.filter((p) => p.template === first.template)
     expect(problems).toEqual([])
+  })
+
+  it('[S63] the example office onboarding starts runs only when HR picks it', async () => {
+    const first = await hr.action<{ template: string; steps: number }>('seedExamples', {})
     const core = await hrCore([{ start: day(25), country: 'NL' }])
     await settle()
     expect(await hr.collection('runs').list({ where: { employment: core.refs[0]! }, limit: 1 })).toEqual([])

@@ -168,12 +168,16 @@ describe('field access and HR of one legal entity', () => {
 
   it('[S75] an HR team of a location sees the people working there, hires only there, and loses them when they move away', async () => {
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Standort GmbH') })
-    const munich = await hr.action<{ id: string }>('saveLocation', { name: unique('München'), country: 'DE', legalEntity: entity.id })
-    const hamburg = await hr.action<{ id: string }>('saveLocation', { name: unique('Hamburg'), country: 'DE', legalEntity: entity.id })
+    const [munich, hamburg] = await Promise.all([
+      hr.action<{ id: string }>('saveLocation', { name: unique('München'), country: 'DE', legalEntity: entity.id }),
+      hr.action<{ id: string }>('saveLocation', { name: unique('Hamburg'), country: 'DE', legalEntity: entity.id }),
+    ])
     const team = await hr.action<Team>('saveHrTeam', { name: unique('HR München'), people: [people.member.id], locations: [munich.id] })
     try {
-      const here = await hr.action<Hired>('hire', { firstName: 'Mia', lastName: unique('München'), location: munich.id, startDate: day(-30) })
-      const there = await hr.action<Hired>('hire', { firstName: 'Hein', lastName: unique('Hamburg'), location: hamburg.id, startDate: day(-30) })
+      const [here, there] = await Promise.all([
+        hr.action<Hired>('hire', { firstName: 'Mia', lastName: unique('München'), location: munich.id, startDate: day(-30) }),
+        hr.action<Hired>('hire', { firstName: 'Hein', lastName: unique('Hamburg'), location: hamburg.id, startDate: day(-30) }),
+      ])
       await settle()
       const list = await member.action<Scoped>('listPeople', {})
       expect(list.hrLimits).toEqual({ legalEntities: [], locations: [munich.id], teams: [] })

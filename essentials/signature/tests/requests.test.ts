@@ -175,11 +175,12 @@ describe('signature-request@1', () => {
       reference,
     })
     await settle()
-    expect(await progress(sent.id, colleague)).toMatchObject({ status: 'sent', signerCount: 2, signedCount: 0, waitingFor: ['Employee'], reference })
-    const { signers } = await read(sent.id, colleague)
-    await guestSigns(await tokenOf(sent.id, signers[0]!.id, colleague))
+    const [before, { signers }] = await Promise.all([progress(sent.id, colleague), read(sent.id, colleague)])
+    expect(before).toMatchObject({ status: 'sent', signerCount: 2, signedCount: 0, waitingFor: ['Employee'], reference })
+    const [first, second] = await Promise.all(signers.map((s) => tokenOf(sent.id, s.id, colleague)))
+    await guestSigns(first!)
     expect(await progress(sent.id, colleague)).toMatchObject({ status: 'sent', signerCount: 2, signedCount: 1, waitingFor: ['Company'] })
-    await guestSigns(await tokenOf(sent.id, signers[1]!.id, colleague))
+    await guestSigns(second!)
     expect(await progress(sent.id, colleague)).toMatchObject({ status: 'completed', signerCount: 2, signedCount: 2, waitingFor: [] })
   })
 

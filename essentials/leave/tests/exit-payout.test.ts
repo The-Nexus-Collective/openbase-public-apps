@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, company, hr, people, settle, type Company, type Made } from './helpers'
+import { as, company, hr, people, plannedDayByDay, plannedEveryDay, settle, type Company, type Made } from './helpers'
 
 type Entry = { id: string; year: number; part: string; kind: string; amount: number; rule: string | null; on: string | null; reverses?: string | null }
 type Line = { year: number; part: string; granted: number; taken: number; paidOut: number; left: number }
@@ -49,6 +49,7 @@ describe('payout at the exit (OPEN-232)', () => {
 describe('sickness during leave, night by night (OPEN-232)', () => {
   it('[S104] a certified sickness whose last day moves into approved leave gives those days back in the next run', async () => {
     const c2 = await company('DE')
+    await plannedEveryDay(c2, '2041-01-01', '2041-12-31')
     const leave = await hr.action<Made>('requestAbsence', { type: 'vacation', startDate: '2041-05-20', endDate: '2041-05-24', person: people.employee.id })
     await settle()
     const ill = await as('employee').action<Made>('requestAbsence', { type: 'sick', startDate: '2041-05-13', openEnd: true })
@@ -64,5 +65,6 @@ describe('sickness during leave, night by night (OPEN-232)', () => {
     await hr.action('recalculate', { employment: c2.eEmployee })
     await settle()
     expect((await hr.collection('absences').get(leave.id))?.amount).toBe(3)
+    await plannedDayByDay(c2)
   })
 })

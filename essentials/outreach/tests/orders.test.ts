@@ -642,10 +642,12 @@ describe('InboxKit sending domain orders, app-password externalMail & InboxKit r
       sendWindowDays: ALL_DAYS,
     })) as { sequence: { id: string } }
 
-    const { enrollment: enrReply } = (await op.action('enrollLead', { sequence: seq.id, leadRef: leads.refs[0], mailbox: mayaMbx!.id })) as { enrollment: { id: string } }
-    const { enrollment: enrBounce } = (await op.action('enrollLead', { sequence: seq.id, leadRef: leads.refs[1], mailbox: mayaMbx!.id })) as { enrollment: { id: string } }
-    const { enrollment: enrUnsub } = (await op.action('enrollLead', { sequence: seq.id, leadRef: leads.refs[2], mailbox: mayaMbx!.id })) as { enrollment: { id: string } }
-    const { enrollment: enrOauth } = (await op.action('enrollLead', { sequence: seq.id, leadRef: leads.refs[3], mailbox: oauthMbx!.id })) as { enrollment: { id: string } }
+    const [{ enrollment: enrReply }, { enrollment: enrBounce }, { enrollment: enrUnsub }, { enrollment: enrOauth }] = (await Promise.all([
+      op.action('enrollLead', { sequence: seq.id, leadRef: leads.refs[0], mailbox: mayaMbx!.id }),
+      op.action('enrollLead', { sequence: seq.id, leadRef: leads.refs[1], mailbox: mayaMbx!.id }),
+      op.action('enrollLead', { sequence: seq.id, leadRef: leads.refs[2], mailbox: mayaMbx!.id }),
+      op.action('enrollLead', { sequence: seq.id, leadRef: leads.refs[3], mailbox: oauthMbx!.id }),
+    ])) as Array<{ enrollment: { id: string } }> as [{ enrollment: { id: string } }, { enrollment: { id: string } }, { enrollment: { id: string } }, { enrollment: { id: string } }]
 
     const draftJson = (subj: string, body: string) => ({
       text: JSON.stringify({
@@ -684,11 +686,11 @@ describe('InboxKit sending domain orders, app-password externalMail & InboxKit r
       ],
       { reset: true },
     )
-    await op.action('sendApprovedEmail', { enrollment: enrReply.id })
-    await settle()
-    await op.action('sendApprovedEmail', { enrollment: enrBounce.id })
-    await settle()
-    await op.action('sendApprovedEmail', { enrollment: enrUnsub.id })
+    await Promise.all([
+      op.action('sendApprovedEmail', { enrollment: enrReply.id }),
+      op.action('sendApprovedEmail', { enrollment: enrBounce.id }),
+      op.action('sendApprovedEmail', { enrollment: enrUnsub.id }),
+    ])
     await settle()
 
     const samAfterStep1 = await op.collection('enrollments').get(enrReply.id)

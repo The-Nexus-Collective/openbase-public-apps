@@ -42,11 +42,13 @@ type HireInput = { start: string; country?: 'DE' | 'PL' | 'NL' | 'SE'; account?:
  */
 export async function hrCore(hires: HireInput[], opts: { entity?: Record<string, unknown>; plEntity?: Record<string, unknown>; seEntity?: Record<string, unknown> } = {}) {
   const { fakeHolder } = await import('@openbase/app-sdk/testing')
-  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', ...opts.entity }, { name: 'Acme sp. z o.o.', country: 'PL', ...opts.plEntity }, { name: 'Acme B.V.', country: 'NL' }, { name: 'Acme AB', country: 'SE', ...opts.seEntity }] })
+  const [entities] = await Promise.all([
+    fakeHolder('legal-entity@1', { records: [{ name: 'Acme GmbH', country: 'DE', ...opts.entity }, { name: 'Acme sp. z o.o.', country: 'PL', ...opts.plEntity }, { name: 'Acme B.V.', country: 'NL' }, { name: 'Acme AB', country: 'SE', ...opts.seEntity }] }),
+    fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] }),
+  ])
   // Sweden has no pack and no other test's template: a country rule there matches only the hires a test makes.
   const [de, pl, nl, se] = entities.refs as [string, string, string, string]
   const byCountry = { DE: de, PL: pl, NL: nl, SE: se }
-  await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }] })
   const employeeRecords = [
     { id: crypto.randomUUID(), firstName: 'Mara', lastName: 'Manager', account: people.manager.id },
     { id: crypto.randomUUID(), firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id },
@@ -70,13 +72,17 @@ export async function hrCore(hires: HireInput[], opts: { entity?: Record<string,
 
 /** A template for a country with three steps: the laptop by HR, the safety instruction by the manager, a mail to the new hire. */
 export async function officeTemplate(rule: Record<string, string>, extra: Record<string, unknown> = {}) {
-  const laptop = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Laptop')), items: [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }] })).id
-  const safety = (await hr.action<{ id: string }>('saveStep', { kind: 'general', name: all('Safety instruction'), items: [{ key: 'given', type: 'date', label: all('Given on'), required: true }] })).id
-  const hello = (await hr.action<{ id: string }>('saveStep', {
-    kind: 'mail',
-    name: all('Hello'),
-    mail: { mode: 'onDue', subject: all('Welcome {{firstName}}'), body: all('See you on {{startDate}} in {{location}}.'), to: [{ role: 'person' }, { role: 'manager' }] },
-  })).id
+  const [laptop, safety, hello] = (
+    await Promise.all([
+      hr.action<{ id: string }>('saveStep', { kind: 'general', name: all(unique('Laptop')), items: [{ key: 'serial', type: 'textField', label: all('Serial number'), required: true }] }),
+      hr.action<{ id: string }>('saveStep', { kind: 'general', name: all('Safety instruction'), items: [{ key: 'given', type: 'date', label: all('Given on'), required: true }] }),
+      hr.action<{ id: string }>('saveStep', {
+        kind: 'mail',
+        name: all('Hello'),
+        mail: { mode: 'onDue', subject: all('Welcome {{firstName}}'), body: all('See you on {{startDate}} in {{location}}.'), to: [{ role: 'person' }, { role: 'manager' }] },
+      }),
+    ])
+  ).map((s) => s.id) as [string, string, string]
   const t = await hr.action<{ id: string }>('saveTemplate', {
     name: all(unique('Office')),
     position: 0,
@@ -89,4 +95,22 @@ export async function officeTemplate(rule: Record<string, string>, extra: Record
     ...extra,
   })
   return { template: t.id, laptop, safety, hello }
+}
+
+type PackStep = { key: string; step: string; blocks?: boolean }
+const packs: Partial<Record<'DE' | 'PL', Promise<{ template: string; steps: PackStep[]; legal: Set<string> }>>> = {}
+
+export const countryPack = (country: 'DE' | 'PL') =>
+  (packs[country] ??= (async () => {
+    const seeded = await hr.action<{ template: string }>('seedCountryPack', { country })
+    const [template, library] = await Promise.all([hr.collection('templates').get(seeded.template), hr.collection('library').list({ where: { country }, limit: 100 })])
+    return { template: seeded.template, steps: template!.steps as PackStep[], legal: new Set(library.filter((s) => s.legal).map((s) => s.id)) }
+  })())
+
+export async function packTemplate(country: 'DE' | 'PL', keep: string[] | ((s: PackStep) => boolean)) {
+  const { steps, legal } = await countryPack(country)
+  const keeps = typeof keep === 'function' ? keep : (s: PackStep) => keep.map((c) => c.replace(/\./g, '-')).includes(s.key)
+  const kept = steps.filter(keeps)
+  const dropped = Object.fromEntries(steps.filter((s) => !kept.includes(s) && legal.has(s.step)).map((s) => [s.step, 'Not part of this scenario']))
+  return { template: (await hr.action<{ id: string }>('saveTemplate', { name: all(unique(`Lean ${country}`)), rules: [{ country }], steps: kept, dropped })).id }
 }

@@ -6,8 +6,7 @@ type Summary = { status: string; card: string; recipients: number; counts: Recor
 
 async function campaignWith(names: [string, string][], extra: Record<string, unknown> = {}) {
   const { campaign, card } = await client.action<{ campaign: string; card: string }>('createCampaign', { name: `Grüße ${Date.now()}`, language: 'de' })
-  const contacts = []
-  for (const [first, company] of names) contacts.push(await client.collection('contacts').insert({ emailAddress: email(first.toLowerCase()), firstName: first, company, ...extra }))
+  const contacts = await Promise.all(names.map(([first, company]) => client.collection('contacts').insert({ emailAddress: email(first.toLowerCase()), firstName: first, company, ...extra })))
   await client.action('setCampaignAudience', { campaign, contacts: contacts.map((c) => c.id), groups: [] })
   await client.collection('campaigns').update(campaign, { template: 'Liebe(r) {FIRST_NAME}, danke für das Jahr mit {COMPANY_NAME}!', fallbacks: { COMPANY_NAME: 'uns' } })
   return { campaign, card, contacts }
@@ -151,8 +150,7 @@ describe('campaigns', () => {
   })
 
   it('[S27] pauses, resumes and stops the batches still to come, and sends failed mails again', async () => {
-    await mailReady()
-    const made = await released([['Eva', 'E'], ['Finn', 'F'], ['Gil', 'G']])
+    const [, made, other] = await Promise.all([mailReady(), released([['Eva', 'E'], ['Finn', 'F'], ['Gil', 'G']]), released([['Hana', 'H']])])
     await client.action('scheduleCampaign', { campaign: made.campaign, batchSize: '10', intervalMinutes: '60', consent: true, startAt: new Date(Date.now() + 3_600_000).toISOString() })
     await expect(client.action('resumeCampaign', { campaign: made.campaign })).rejects.toMatchObject({ code: 'not_paused' })
     expect(await client.action('pauseCampaign', { campaign: made.campaign })).toEqual({ status: 'paused' })
@@ -163,7 +161,6 @@ describe('campaigns', () => {
 
     await expect(client.action('retryCampaign', { campaign: made.campaign })).rejects.toMatchObject({ code: 'not_sending' })
 
-    const other = await released([['Hana', 'H']])
     await client.action('scheduleCampaign', { campaign: other.campaign, batchSize: '10', intervalMinutes: '15', consent: true, startAt: new Date(Date.now() + 3_600_000).toISOString() })
     expect(await client.action('pauseCampaign', { campaign: other.campaign })).toEqual({ status: 'paused' })
     expect(await client.action('resumeCampaign', { campaign: other.campaign })).toMatchObject({ status: 'sending', batches: 1 })
