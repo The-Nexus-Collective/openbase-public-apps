@@ -21,7 +21,7 @@ export OPENBASE_DESKTOP_SDK="$sdk"
 target="${1:?target}"
 mkdir -p "${2:?out-dir}"
 out="$(cd "$2" && pwd)"
-stem=openteams
+stem=teams
 
 export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 ndk="${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}"

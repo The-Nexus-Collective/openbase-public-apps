@@ -19,7 +19,7 @@ export OPENBASE_DESKTOP_SDK="$sdk"
 target="${1:?target}"
 mkdir -p "${2:?out-dir}"
 out="$(cd "$2" && pwd)"
-stem=openteams
+stem=teams
 bundle="${OPENTEAMS_IOS_BUNDLE:-one.openbase.teams}"
 
 "$desktop/sdk.sh"
