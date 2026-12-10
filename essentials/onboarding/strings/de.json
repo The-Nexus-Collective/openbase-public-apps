@@ -718,7 +718,6 @@
   "onDemandUsedHint": "Urlaub auf Verlangen nach polnischem Recht: bis zu 4 Tage im Jahr, aus dem Jahresurlaub (Art. 167² KP).",
   "childcareUsedHint": "Freistellung zur Kinderbetreuung nach Art. 188 des polnischen Arbeitsgesetzbuchs: bis zu 2 Tage oder 16 Stunden im Jahr für Eltern eines Kindes unter 14.",
   "closeRunHint": "Abschließen beendet dieses Onboarding für alle: Offene Schritte bleiben, wie sie sind, und erinnern niemanden mehr. Ein abgeschlossenes Onboarding lässt sich nicht wieder öffnen.",
-  "exportFileName": "onboardings",
   "hrScopesOneEntity": "HR Core kennt weniger als zwei Gesellschaften, also betreut ein HR-Team alle; hier gibt es nichts einzustellen.",
   "insertPlaceholder": "Wert der neuen Person einfügen",
   "insertPlaceholderPick": "Wert wählen…",
@@ -766,5 +765,8 @@
   "help_overview_example": "Beispiel: 12 offen, 3 mit überfälligen Schritten: Setz „Nur mit überfälligen Schritten“, um zu sehen, welche.",
   "term_repeat": "Wiederholung",
   "help_repeat": "Manche gesetzlichen Schritte kommen nach dem Onboarding wieder, etwa die jährliche Sicherheitsunterweisung. Dreißig Tage vor der Fälligkeit kommt so ein Schritt in das offene Onboarding der Person oder in ein eigenes, als „Wiederholung“ markiertes Onboarding, das endet, sobald der Schritt erledigt ist.",
-  "help_repeat_example": "Beispiel: Annas Sicherheitsunterweisung ist im März wieder fällig: Im Februar bekommt sie ein Onboarding „Anna · Wiederholung“ mit diesem einen Schritt."
+  "help_repeat_example": "Beispiel: Annas Sicherheitsunterweisung ist im März wieder fällig: Im Februar bekommt sie ein Onboarding „Anna · Wiederholung“ mit diesem einen Schritt.",
+  "csv_state": "Status",
+  "csv_steps": "Schritte",
+  "csv_finished": "Erledigt oder übersprungen"
 }

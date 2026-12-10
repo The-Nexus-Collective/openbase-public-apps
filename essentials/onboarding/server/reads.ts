@@ -8,6 +8,8 @@ import { formats, quietly } from './hr'
 import { stepsOf, toRunStep, type RunRec, type StepRec } from './runs'
 import { myScope } from './scopes'
 import { zoneOfRun, zonesOf } from './zones'
+import { strings, type Key } from '../shared/strings'
+import { CSV_TYPE, csvDayName, csvFileName, csvFormat, toCsv } from '../shared/table-csv'
 
 /** The runs an HR person limited to some legal entities keeps (OPEN-242), and those they see as manager, buddy or mentor. */
 async function keptRuns(ctx: Ctx, runs: RunRec[]): Promise<RunRec[]> {
@@ -190,23 +192,11 @@ export const myTasks = defineAction(
   },
 )
 
-const csvCell = (v: unknown) => {
-  const raw = v === null || v === undefined ? '' : String(v)
-  // A cell a spreadsheet would run as a formula is kept as text.
-  const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
-  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
-/** Rows as CSV text, every row. */
-export function csvOf(rows: unknown[][]): string {
-  return rows.map((r) => r.map(csvCell).join(',') + '\n').join('')
-}
-
 export const exportRuns = defineAction(
   app,
   {
     title: 'Export onboardings',
-    description: 'The onboardings the caller may see as a CSV file only they read, kept for a day: name, start, state, steps, done or skipped, late (§8); with `late`, only those with late steps, as the list filters them. HR (onboarding) and managers.',
+    description: 'The onboardings the caller may see as a CSV file only they read, kept for a day: person, start, state, steps, done or skipped, late steps (§8), with column names, separator, numbers and days in the caller’s language; with `late`, only those with late steps, as the list filters them. HR (onboarding) and managers.',
     api: true,
     effect: 'write',
     input: { state: f.enum(['open', 'closed', 'cancelled'] as const), late: f.boolean() },
@@ -215,9 +205,15 @@ export const exportRuns = defineAction(
   async (input, ctx) => {
     const runs = (await keptRuns(ctx, await listAll(ctx, 'runs', input.state ? { state: input.state } : {}))).filter((r) => !input.late || (r.late ?? 0) > 0)
     const zones = await zonesOf(ctx)
-    const rows = [['name', 'start', 'state', 'steps', 'finished', 'late'], ...runs.map((r) => { const v = runView(r, zones); return [v.name, v.start, v.state, v.total, v.finished, v.late] })]
+    const locale = (await ctx.people.get(ctx.user.id))?.locale ?? null
+    const t = strings.for(locale)
+    const lang = locale ?? t.language
+    const day = (d: string | null | undefined) => (d ? { day: d } : null)
+    const head = (['person', 'startDate', 'csv_state', 'csv_steps', 'csv_finished', 'lateSteps'] as const).map((k) => t(k))
+    const rows = runs.map((r) => runView(r, zones)).map((v) => [v.name, day(v.start), t(`run_${v.state}` as Key), v.total, v.finished, v.late])
+    const name = csvFileName(t('onboardings'), csvDayName(localDay(zones.company), lang))
     // A file, not text in the answer: every run goes in, however many there are.
-    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: 'onboardings.csv', contentType: 'text/csv' }, new TextEncoder().encode(csvOf(rows)))
+    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name, contentType: CSV_TYPE }, new TextEncoder().encode(toCsv([head, ...rows], csvFormat(lang))))
     const record = await ctx.db.collection('exports').insert({ file, rows: runs.length, requestedBy: ctx.user.id })
     return { id: record.id, file, rows: runs.length }
   },

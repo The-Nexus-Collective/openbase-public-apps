@@ -611,5 +611,8 @@
   "basis_pl_OP19_maternity": "Art. 177 arbeidsloven (KP)",
   "basis_pl_OP19_parentalLeave": "Art. 186⁸ arbeidsloven (KP)",
   "yourOffboardingHint": "Din egen offboarding: hvor langt den er kommet. Åpne den for å se alle steg.",
-  "tabRunHint": "Offboardingen til denne personen: hvor langt den er kommet og stegene. Åpne den for resten."
+  "tabRunHint": "Offboardingen til denne personen: hvor langt den er kommet og stegene. Åpne den for resten.",
+  "csv_state": "Status",
+  "csv_steps": "Steg",
+  "csv_finished": "Fullført eller hoppet over"
 }

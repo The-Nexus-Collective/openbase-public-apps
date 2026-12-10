@@ -30,13 +30,13 @@ import { CHANGE_KINDS, DIMENSIONS, type ChangeKind, type Dimension } from '../..
 import { isDate } from '../../shared/dates'
 import { AHEAD, DEFAULT_AHEAD, type Ahead } from '../../shared/birthdays'
 import { GENDER_GROUPINGS } from '../../shared/gender'
+import { CSV_TYPE, csvFileName } from '../../shared/table-csv'
 import { cleanSettings, genderGroupingOf, PAY_TEMPLATES, PERIODS, REPORT_KINDS, TEMPLATES, type Period, type ReportKind, type ReportSettings, type TemplateKey } from '../../shared/reports'
 import {
   birthdaysCsv,
   changesCsv,
   genderCsv,
   groupsCsv,
-  exportFileName,
   hasPay,
   snapshotCsv,
   trendCsv,
@@ -146,7 +146,7 @@ function Report({ base }: { base: Base }) {
 
   async function exportCsv() {
     if (!result) return
-    const name = exportFileName(title, f.day(today))
+    const name = csvFileName(title, f.day(today))
     const target = await saveFileDialog({ name })
     if (!target) return
     const text =
@@ -162,7 +162,7 @@ function Report({ base }: { base: Base }) {
               ? trendCsv(result as TrendResult, t, locale)
               : changesCsv(result as ChangesResult, t, locale, (row, side) => describeChange(t, locale, row, side, named), named)
     try {
-      await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
+      await client.files.save(new Blob([text], { type: CSV_TYPE }), target)
       void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
     } catch {
       void notify({ message: t('failed'), tone: 'danger' })

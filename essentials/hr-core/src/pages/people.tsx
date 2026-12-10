@@ -15,6 +15,7 @@ import { disabilityCsv, peopleCsv, type DisabilityRow } from '../export'
 import { pluralKey, useT } from '../i18n'
 import { ACCOUNT_STATUSES, type AccountStatus } from '../../shared/accounts'
 import { disabilityListYear } from '../../shared/sgb9'
+import { CSV_TYPE, csvDayName, csvFileName } from '../../shared/table-csv'
 
 const STATE_COLORS: Record<EmployeeState, string> = { joining: '#2563eb', active: '#16a34a', departing: '#d97706', former: '#6b7280', reduced: '#9ca3af', erased: '#9ca3af' }
 const ACCOUNT_COLORS: Record<AccountStatus, string> = { none: '#6b7280', guest: '#7c3aed', invited: '#d97706', joined: '#16a34a' }
@@ -179,8 +180,7 @@ export function PeoplePage() {
 
   // The rows the list shows, filters included, into a file in the person's drive.
   async function exportRows(rows: readonly PersonRow[]) {
-    const name = `${t('people')} ${today}.csv`
-    const target = await saveFileDialog({ name })
+    const target = await saveFileDialog({ name: csvFileName(t('people'), csvDayName(today, locale)) })
     if (!target) return
     const ids = new Set<string>()
     for (const p of rows) {
@@ -194,7 +194,7 @@ export function PeoplePage() {
     }
     const named = ids.size ? await client.people({ ids: [...ids].slice(0, 200) }).catch(() => []) : []
     const custom = { person: personFields, employment: employmentFields, names: new Map(named.map((n) => [n.id, n.name])) }
-    const ok = await attempt(() => client.files.save(new Blob([peopleCsv(rows, t, locale, custom)], { type: 'text/csv;charset=utf-8' }), target))
+    const ok = await attempt(() => client.files.save(new Blob([peopleCsv(rows, t, locale, custom)], { type: CSV_TYPE }), target))
     if (ok) void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
   }
   const disability = useAction(app, 'disabilityList')
@@ -202,11 +202,11 @@ export function PeoplePage() {
   async function exportDisability() {
     // Before April the list is for the past year, which the report is due for by 31 March.
     const year = disabilityListYear(today)
-    const target = await saveFileDialog({ name: `${t('disabilityReport')} ${year}.csv` })
+    const target = await saveFileDialog({ name: csvFileName(t('disabilityReport'), String(year)) })
     if (!target) return
     const ok = await attempt(async () => {
       const list = (await disability.run({ year })) as { people: DisabilityRow[] }
-      await client.files.save(new Blob([disabilityCsv(list.people, t, locale)], { type: 'text/csv;charset=utf-8' }), target)
+      await client.files.save(new Blob([disabilityCsv(list.people, t, locale)], { type: CSV_TYPE }), target)
     })
     if (ok) void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
   }

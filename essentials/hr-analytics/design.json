@@ -688,6 +688,13 @@
       "given": "HR Analytics reads employments, org entries and base pay from HR Core, which names their values in every language",
       "when": "HR opens the overview, a report of exits and a report of pay changes in Polish, and exports them as CSV",
       "then": "relationships, exit types, work modes and reasons read HR Core’s words (an intern is “Praktykant”, a mutual agreement “Porozumienie stron”); without HR Core’s names HR Analytics’ own words stand"
+    },
+    {
+      "id": "S38",
+      "covers": [],
+      "given": "a trend of headcount and FTE over two months, read in German, Polish and English",
+      "when": "HR exports the report",
+      "then": "months in words, counts and FTE as numbers a spreadsheet sums (1200 and 1100,5 in German and Polish, split on semicolons; 1200 and 1100.5 in English, split on commas); held-back pay stays empty as on the page (S36)"
     }
   ],
   "answers": {},

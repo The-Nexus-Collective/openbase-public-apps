@@ -35,7 +35,7 @@ export function RunsPage() {
             onPress={() =>
               void attempt(t, async () => {
                 const out = await exporter.run({ state, ...(lateOnly ? { late: true } : {}) })
-                const target = out ? await saveFileDialog({ name: `${t('exportFileName')}.csv` }) : null
+                const target = out ? await saveFileDialog({ name: out.file.name }) : null
                 if (out && target) await client.files.save(await client.files.download(out.file.id), target)
               })
             }

@@ -8995,6 +8995,13 @@
       "given": "HR Core holds employments, teams, working times, org entries, pay and personal details, and HR Analytics shows them in Polish",
       "when": "HR Analytics asks employment@1 and the other contracts for the names of their values",
       "then": "every value of every enum field comes back with HR Core’s own name in English, German, Polish and Norwegian, the same HR Core shows on its pages (an intern is “Praktykant” in Polish), for a person and for an app as itself alike"
+    },
+    {
+      "id": "S295",
+      "covers": [],
+      "given": "HR reads OpenBase.one in German, the list holds Zoë Łukasiewicz with a start on 2 January 2026 and a shoe size of 42.5 in a field the workspace added, and someone whose name starts with \"=HYPERLINK\"",
+      "when": "HR exports the people list, and the yearly disability list in Polish, and again in English",
+      "then": "the file opens in a spreadsheet as a table: German and Polish split on semicolons with 02.01.2026 and 42,5, English on commas with 01/02/2026 and 42.5; headers in the reader’s language, umlauts and Polish letters intact (UTF-8 with a byte order mark), and the name stays text, never a formula"
     }
   ],
   "answers": {},

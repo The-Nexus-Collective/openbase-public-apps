@@ -1,4 +1,4 @@
-// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/engine-copies.mjs.
+// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/shared-copies.mjs.
 import { dueDate, type Anchors } from './deadlines'
 import { isAnswerPlaceholder, missingLocales, placeholdersOf } from './texts'
 import type { Day, Group, LibraryStep, Problem, Responsible, RunFacts, RunStep, Template, TemplateRule, TemplateStep } from './types'

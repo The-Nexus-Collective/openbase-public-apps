@@ -53,7 +53,7 @@ describe('the month close', () => {
 })
 
 describe('the month export', () => {
-  it('[S60] HR exports a legal entity’s month as a CSV file for payroll, in their language', async () => {
+  it('[S60][S149] HR exports a legal entity’s month as a CSV file for payroll, in their language', async () => {
     const job = await hrCore()
     const recent = daysAgo(9)
     await as('employee').action('saveEntry', { start: at(recent, '06:00'), end: at(recent, '08:00') })
@@ -62,7 +62,7 @@ describe('the month export', () => {
     expect(made.people).toBeGreaterThanOrEqual(1)
     const row = (await hr.collection('exports').get(made.id)) as unknown as { file: { id: string } }
     const csv = await (await hr.files.download(row.file.id)).text()
-    expect(csv.split('\n')[0]).toContain('Personnel number')
+    expect(csv.replace(/^\uFEFF/, '').split('\r\n')[0]).toMatch(/^Personnel number,Person,/)
     expect(csv).toContain('1001')
     await expect(as('employee').action('exportMonth', { legalEntity: job.de, month: recent.slice(0, 7) })).rejects.toMatchObject({ status: 403 })
     expect(await as('employee').collection('exports').get(made.id)).toBeNull()

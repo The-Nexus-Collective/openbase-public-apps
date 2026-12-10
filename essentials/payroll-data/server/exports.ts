@@ -10,6 +10,7 @@ import { closeOf, liveMonth } from './close'
 import { exportWords } from '../shared/export-words'
 import { hrNamesOf } from './hr-names'
 import { legalEntityByRef } from './master'
+import { CSV_TYPE, csvFormat } from '../shared/table-csv'
 import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, requireAdmin, requirePayrollFor, scopeOf, type Ctx } from './model'
 
 import { EXPORT_KINDS } from '../shared/settings'
@@ -33,12 +34,12 @@ async function peopleOf(ctx: Ctx, legalEntity: string, month: Month): Promise<{ 
 }
 
 const CONTENT: Record<ExportKind, { type: string; ext: string }> = {
-  readable: { type: 'text/csv', ext: 'csv' },
+  readable: { type: CSV_TYPE, ext: 'csv' },
   'month-file': { type: 'text/html', ext: 'html' },
-  people: { type: 'text/csv', ext: 'csv' },
-  absences: { type: 'text/csv', ext: 'csv' },
-  hours: { type: 'text/csv', ext: 'csv' },
-  pay: { type: 'text/csv', ext: 'csv' },
+  people: { type: CSV_TYPE, ext: 'csv' },
+  absences: { type: CSV_TYPE, ext: 'csv' },
+  hours: { type: CSV_TYPE, ext: 'csv' },
+  pay: { type: CSV_TYPE, ext: 'csv' },
   'datev-lodas': { type: 'text/plain', ext: 'txt' },
 }
 
@@ -71,6 +72,8 @@ export const makeExport = defineAction(
     if (input.kind === 'datev-lodas' && entity.country !== 'DE') throw invalid('kind: the DATEV LODAS file is for German legal entities')
     const me = await ctx.people.get(ctx.user.id).catch(() => null)
     const t = strings.for(input.language ?? me?.locale ?? null)
+    // The files people read follow the reader's language; the documented ones keep their format (PROGRAM_CSV).
+    const readerCsv = csvFormat(input.language ?? me?.locale ?? t.language)
     const { people, status, close } = await peopleOf(ctx, entity.ref, input.month)
     const names = input.kind === 'readable' || input.kind === 'month-file' ? await hrNamesOf(ctx) : {}
     const settings = settingsOn(await ctx.db.collection('settings').list({ where: { legalEntity: entity.ref }, limit: 200 }), entity.ref, firstOf(input.month))
@@ -81,7 +84,7 @@ export const makeExport = defineAction(
     let report: ReportLine[] = []
     if (input.kind === 'readable') {
       const header = ['personnelNumber', 'name', 'part', 'field', 'value', 'currency', 'month', 'source'].map((k) => t(`col_${k}` as Key))
-      body = readableCsv(people, input.month, header, exportWords(t, names), settings.exportColumns.length ? settings.exportColumns : READABLE_PARTS)
+      body = readableCsv(people, input.month, header, exportWords(t, names), settings.exportColumns.length ? settings.exportColumns : READABLE_PARTS, readerCsv)
     } else if (input.kind === 'month-file') {
       const money = (amount: number, currency: string) => new Intl.NumberFormat(t.language, { style: 'currency', currency }).format(amount)
       body = monthHtml(
@@ -112,8 +115,8 @@ export const makeExport = defineAction(
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name, contentType: type }, body)
     const reportFile = report.length
       ? await ctx.files.upload(
-          { collection: 'exports', field: 'report', name: exportFileName({ ...label, what: t('exportReport') }, 'csv'), contentType: 'text/csv' },
-          reportCsv(report, ['personnelNumber', 'name', 'level', 'note'].map((k) => t(`col_${k}` as Key)), (r) => t(`report_${r.code.replace(/[.-]/g, '_')}` as Key, Object.fromEntries(Object.entries(r.data).map(([k, v]) => [k, dataText(v, t.language)])))),
+          { collection: 'exports', field: 'report', name: exportFileName({ ...label, what: t('exportReport') }, 'csv'), contentType: CSV_TYPE },
+          reportCsv(report, ['personnelNumber', 'name', 'level', 'note'].map((k) => t(`col_${k}` as Key)), (r) => t(`report_${r.code.replace(/[.-]/g, '_')}` as Key, Object.fromEntries(Object.entries(r.data).map(([k, v]) => [k, dataText(v, t.language)]))), readerCsv),
         )
       : null
     const held = people.filter((p) => p.blocked).length

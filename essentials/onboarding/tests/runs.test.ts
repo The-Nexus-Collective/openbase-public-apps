@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, nextWorkingDay } from '../engine'
-import { csvOf } from '../server/reads'
+import { strings } from '../shared/strings'
+import { csvFormat, toCsv } from '../shared/table-csv'
 import { all, as, day, hr, hrCore, officeTemplate, people, settle, unique } from './helpers'
 
 type StepView = { id: string; key: string; state: string; status: string; due: string | null; people: string[]; legal: string | null; blocks: boolean; answers: Record<string, unknown>; own: boolean }
@@ -156,7 +157,7 @@ describe('runs (O7, O8, O9)', () => {
     expect(await hr.collection('steps').get(added.id)).toMatchObject({ state: 'done', doneBy: people.colleague.id, own: true })
   })
 
-  it('[S19] lists, the person-page tab, my tasks and the export show what the caller may see', async () => {
+  it('[S19][S100] lists, the person-page tab, my tasks and the export show what the caller may see; the export in the reader’s language', async () => {
     const { run } = await hired()
     const listed = await hr.action<{ items: RunView[] }>('listRuns', { state: 'open' })
     expect(listed.items.map((r) => r.id)).toContain(run.id)
@@ -170,9 +171,11 @@ describe('runs (O7, O8, O9)', () => {
     const own = await as('employee').action<{ own: RunView[] }>('myTasks', {})
     expect(own.own.map((r) => r.id)).toContain(run.id)
     const out = await hr.action<{ id: string; file: { id: string; name: string; contentType: string }; rows: number }>('exportRuns', { state: 'open' })
-    expect(out.file).toMatchObject({ name: 'onboardings.csv', contentType: 'text/csv' })
-    const text = await (await hr.files.download(out.file.id)).text()
-    expect(text.split('\n')[0]).toBe('name,start,state,steps,finished,late')
+    expect(out.file.name).toMatch(/^Onboardings, .+\.csv$/)
+    expect(out.file.contentType).toMatch(/^text\/csv/)
+    const text = (await (await hr.files.download(out.file.id)).text()).replace(/^\uFEFF/, '')
+    expect(text.split('\r\n')[0]).toBe('Person,Start,State,Steps,Done or skipped,Late steps')
+    expect(text.split('\r\n')[1]).toMatch(/,Open,\d+,\d+,\d+$/)
     expect(text.trim().split('\n')).toHaveLength(out.rows + 1)
     expect(text).toContain('New0 Hire')
     // With the list's filter "Only with late steps", the export holds what the list shows.
@@ -186,7 +189,7 @@ describe('runs (O7, O8, O9)', () => {
     expect(await hr.collection('exports').get(out.id)).toMatchObject({ requestedBy: people.admin.id, rows: out.rows })
     expect(await as('manager').collection('exports').get(out.id).catch(() => null)).toBeNull()
     const theirs = await as('manager').action<{ file: { id: string }; rows: number }>('exportRuns', { state: 'open' })
-    expect(await (await as('manager').files.download(theirs.file.id)).text()).toContain('name,start')
+    expect(await (await as('manager').files.download(theirs.file.id)).text()).toContain(`${strings.for('de')('person')};${strings.for('de')('startDate')};`)
     expect(theirs.rows).toBeLessThan(out.rows)
     await hr.triggers.fire('daily')
     await settle()
@@ -201,9 +204,9 @@ describe('runs (O7, O8, O9)', () => {
 
   it('the export writes every row, and a cell a spreadsheet would run stays text', () => {
     const rows = Array.from({ length: 3000 }, (_, i) => [`Person ${i}`, '=SUM(A1)', 'a,b'])
-    const text = csvOf(rows)
-    expect(text.trim().split('\n')).toHaveLength(3000)
-    expect(text.split('\n')[0]).toBe("Person 0,'=SUM(A1),\"a,b\"")
+    const text = toCsv(rows, csvFormat('en'))
+    expect(text.trim().split('\r\n')).toHaveLength(3000)
+    expect(text.replace(/^\uFEFF/, '').split('\r\n')[0]).toBe("Person 0,'=SUM(A1),\"a,b\"")
   })
 
   it('[S20] answers are saved before completing, uploads land in an upload item, and a step is read by its responsible people', async () => {

@@ -9,8 +9,9 @@ import { today } from '../shared/day'
 import { DAY, localTime, workedMinutes } from '../shared/time'
 import { absentOf, contextOf, planOf } from './facts'
 import { employmentsOfPerson } from '../shared/hr'
-import { forbidden, invalid, isPayroll, isTimeAdmin, notFound, reader, scopesOf, type Ctx } from './model'
+import { forbidden, invalid, isPayroll, isTimeAdmin, notFound, reader, scopesOf, type Ctx, type Rec } from './model'
 import { totalsNow } from './recalc'
+import { CSV_TYPE, csvDayName, csvFileName, csvFormat, toCsv } from '../shared/table-csv'
 import { zoneOfEmployment } from './zones'
 
 /** Whether the caller may read a person's time: themselves, their manager, or HR. */
@@ -50,11 +51,6 @@ export const listEntries = defineAction(
   },
 )
 
-const cell = (v: string | number | null | undefined) => {
-  const s = v === null || v === undefined ? '' : String(v)
-  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
 /**
  * One person's timesheet over a span as a CSV file (G9, PL31): every entry
  * with workday, start and end in the location's time, break, hours, state,
@@ -79,20 +75,28 @@ export const exportTimesheet = defineAction(
     const person = input.person ?? ctx.user.id
     if (!DAY.test(input.from) || !DAY.test(input.to) || input.to < input.from || input.to > addDays(input.from, MAX_SPAN)) throw invalid('Name a span of at most a year', ['from, to: days, to not before from'])
     if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR export this timesheet')
-    const rows = await ctx.db.collection('entries').list({ where: { person, workday: { gte: input.from, lte: input.to } }, orderBy: { field: 'start', direction: 'asc' }, limit: 500 })
+    // Every entry of the span, page by page: a year holds more than one page.
+    const rows: Rec<'entries'>[] = []
+    for (let offset = 0; ; offset += 500) {
+      const page = await ctx.db.collection('entries').list({ where: { person, workday: { gte: input.from, lte: input.to } }, orderBy: { field: 'start', direction: 'asc' }, limit: 500, offset })
+      rows.push(...page)
+      if (page.length < 500) break
+    }
     const [me, them] = await Promise.all([ctx.people.get(ctx.user.id), ctx.people.get(person)])
     if (!them) throw notFound('Person')
     const t = strings.for(me?.locale ?? null)
+    // Headers, separator, numbers and days in the reader's language (shared/table-csv.ts).
+    const locale = me?.locale ?? t.language
     const head = ['csv_person', 'day', 'start', 'end', 'breakMinutes', 'csv_worked', 'state', 'note', 'reason'].map((k) => t(k as Key))
-    const lines = [head.map(cell).join(',')]
-    for (const e of rows) {
-      lines.push(
-        [them.name, e.workday, clockTime(e.workday, localTime(e.start, e.timeZone)), clockTime(e.workday, localTime(e.end, e.timeZone)), e.breakMinutes ?? 0, Math.round((workedMinutes(e) / 60) * 100) / 100, t(`state_${e.state}` as Key), e.note ?? '', e.reason ?? '']
-          .map(cell)
-          .join(','),
-      )
-    }
-    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: `${them.name} ${input.from} ${input.to}.csv`, contentType: 'text/csv' }, lines.join('\n') + '\n')
+    const csv = toCsv(
+      [
+        head,
+        ...rows.map((e) => [them.name, { day: e.workday }, clockTime(e.workday, localTime(e.start, e.timeZone)), clockTime(e.workday, localTime(e.end, e.timeZone)), e.breakMinutes ?? 0, Math.round((workedMinutes(e) / 60) * 100) / 100, t(`state_${e.state}` as Key), e.note ?? '', e.reason ?? '']),
+      ],
+      csvFormat(locale),
+    )
+    const name = csvFileName(them.name, `${csvDayName(input.from, locale)} – ${csvDayName(input.to, locale)}`)
+    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name, contentType: CSV_TYPE }, csv)
     let pdfJob: string | null = null
     if (input.pdf) {
       const html = pdfHtml(t, them.name, input.from, input.to, rows.map((e) => [formatDay(e.workday, t.language), localTime(e.start, e.timeZone).slice(11), localTime(e.end, e.timeZone).slice(11), String(e.breakMinutes ?? 0), String(Math.round((workedMinutes(e) / 60) * 100) / 100), t(`state_${e.state}` as Key), e.note ?? '', e.reason ?? '']))

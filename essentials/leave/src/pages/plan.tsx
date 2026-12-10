@@ -5,12 +5,9 @@ import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
-import { formatDate, periodText, typeName, useAccess, useT, useZones } from '../i18n'
-
-const cell = (v: string) => {
-  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
-  return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
-}
+import { CSV_TYPE, csvFileName } from '../../shared/table-csv'
+import { planCsv } from '../export'
+import { periodText, typeName, useAccess, useT, useZones } from '../i18n'
 
 /**
  * The year's leave plan: the requests people marked as planned, for HR to see and export, in any country. A Polish
@@ -27,10 +24,9 @@ export function PlanPage() {
   const { name } = usePeople(app, { ids: [...new Set(items.map((a) => a.person))] })
   if (!hr) return <Page title={t('plan')} icon="list"><EmptyState icon="lock" title={t('errorForbidden')} description={t('hrOnlyHint')} /></Page>
   async function exportCsv() {
-    const rows = [[t('person'), t('type'), t('from'), t('until'), t('state')], ...items.map((a) => [name(a.person) || '', typeName(t, a.healthType || a.type), formatDate(a.startDate, locale), formatDate(a.endDate, locale), t(`state_${a.state}` as Key)])]
-    const text = `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`
-    const target = await saveFileDialog({ name: `${t('filePlan', { year })}.csv` })
-    if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
+    const text = planCsv(items, (id) => name(id) || '', t, locale)
+    const target = await saveFileDialog({ name: csvFileName(t('filePlan', { year })) })
+    if (target) await client.files.save(new Blob([text], { type: CSV_TYPE }), target)
   }
   return (
     <Page

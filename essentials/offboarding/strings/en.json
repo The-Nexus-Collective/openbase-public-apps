@@ -611,5 +611,8 @@
   "basis_pl_OP19_maternity": "Art. 177 Labour Code (KP)",
   "basis_pl_OP19_parentalLeave": "Art. 186⁸ Labour Code (KP)",
   "yourOffboardingHint": "Your own offboarding: how far it is. Open it to see every step.",
-  "tabRunHint": "This person’s offboarding: how far it is and its steps. Open it for everything else."
+  "tabRunHint": "This person’s offboarding: how far it is and its steps. Open it for everything else.",
+  "csv_state": "State",
+  "csv_steps": "Steps",
+  "csv_finished": "Done or skipped"
 }

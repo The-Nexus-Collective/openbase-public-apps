@@ -4157,6 +4157,13 @@
       "given": "a legal entity in Poland",
       "when": "HR looks before setting anything, then switches the plan off and an employee marks a request as planned",
       "then": "the plan is on by law at first; switched off, the account offers no tick and the request is not kept as planned"
+    },
+    {
+      "id": "S120",
+      "covers": [],
+      "given": "a sick absence of Jürgen Wiśniewski from 5 to 7 October 2026, his balance, and a planned vacation of someone whose name starts with \"@\"",
+      "when": "HR exports the month for payroll in German, the balances in English and the leave plan in Polish",
+      "then": "each opens as a table in the reader’s language: separator, days (05.10.2026, 03/31/2027) and numbers as the reader’s spreadsheet reads them, headers and values in their words, and the name stays text"
     }
   ],
   "confirmed": true

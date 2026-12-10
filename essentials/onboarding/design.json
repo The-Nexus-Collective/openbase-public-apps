@@ -2965,6 +2965,15 @@
       "given": "HR Onboarding reads employment@1 from HR Core, which names its relationships in every language",
       "when": "HR opens a template whose rule names the relationship intern",
       "then": "the rule reads HR Core’s word for it in HR’s language (“Praktykant” in Polish); without HR Core’s names Onboarding’s own word stands"
+    },
+    {
+      "id": "S100",
+      "covers": [
+        "exportRuns"
+      ],
+      "given": "HR who reads OpenBase.one in English, with open onboardings",
+      "when": "HR exports the list",
+      "then": "the file is named \"Onboardings, <day>\" in HR’s language and opens as a table: Person, Start, State, Steps, Done or skipped, Late steps, the state in words, never a code"
     }
   ],
   "answers": {},

@@ -106,7 +106,7 @@ describe('pay on one day', () => {
       ['Acme Ltd', null, true],
     ])
     const csv = groupsCsv(byEntity as unknown as SnapshotResult, 'legalEntity', textFor('en'), 'en-GB').replace(/^\uFEFF/, '').trimEnd().split('\r\n')
-    expect(csv).toEqual(['Legal entity;Headcount;FTE;Median full-time pay;People with pay', 'Acme GmbH;3;2.3;€75,000;3', 'Acme Ltd;1;1;;'])
+    expect(csv).toEqual(['Legal entity,Headcount,FTE,Median full-time pay,People with pay', 'Acme GmbH,3,2.3,"€75,000",3', 'Acme Ltd,1,1,,'])
   })
 
   it('[S19] shows no pay figures for a group of one, though each person’s row keeps their pay', async () => {

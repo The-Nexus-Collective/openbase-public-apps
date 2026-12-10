@@ -33,6 +33,7 @@ import app from '../../openbase.app'
 import { COPY_FORMS, DEFAULT_EXPIRY_NOTICE_DAYS, expiryNotices, FILE_PARTS, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, type CopyForm, type FilePart, type PersonAccess, type RetentionFrom, type SystemCategory } from '../../shared/documents'
 import { DOK_LETTERS, DOK_OUTSIDE, kindCode, kindFits, kindOf, kindParts } from '../../shared/dok'
 import { listOf } from '../../shared/views'
+import { csvFileName, csvFormat, toCsv, type CsvValue } from '../../shared/table-csv'
 import { attempt, formatDate, useHr, usePeopleDays, usePersonDay, type Rec } from '../hr'
 import { ViewNameDialog } from './people'
 import { pluralKey, useT, type T } from '../i18n'
@@ -116,7 +117,6 @@ function ExpiryBadge({ validUntil, noticeDays, today }: { validUntil: string | n
 
 /** The documents of one person's file: per category, with adding, changing, deleting, confirming and downloading all of them. */
 /** A cell of the index, quoted when it holds a separator, a quote or a line break. */
-const csvCell = (v: string) => (/[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
 
 export function PersonDocuments({ employee, account = null }: { employee: string; account?: string | null }) {
   const today = usePersonDay(employee)
@@ -152,7 +152,7 @@ export function PersonDocuments({ employee, account = null }: { employee: string
     const ok = await attempt(async () => {
       const entries: Record<string, Uint8Array> = {}
       // A Polish file goes out in its parts A to E, with an index of every document and its checksum ([DOK] § 9).
-      const index: string[][] = [[t('filePart'), t('documentCategory'), t('documentTitle'), t('documentDate'), t('documentFile'), 'SHA-256']]
+      const index: CsvValue[][] = [[t('filePart'), t('documentCategory'), t('documentTitle'), t('documentDate'), t('documentFile'), 'SHA-256']]
       for (const d of data.documents) {
         const bytes = new Uint8Array(await (await client.files.download(d.file.id)).arrayBuffer())
         const folder = data.parts ? safeName(d.part ? t(`filePart_${d.part}`) : t('filePartNone')) : safeName(categoryName(t, byCategory.get(d.category)))
@@ -160,9 +160,9 @@ export function PersonDocuments({ employee, account = null }: { employee: string
         let name = `${base}${extensionOf(d.file.name)}`
         for (let i = 2; entries[name]; i++) name = `${base} (${i})${extensionOf(d.file.name)}`
         entries[name] = bytes
-        if (data.parts) index.push([d.part ? d.part.toUpperCase() : '', categoryName(t, byCategory.get(d.category)), d.title, d.date, name, d.sha256])
+        if (data.parts) index.push([d.part ? d.part.toUpperCase() : '', categoryName(t, byCategory.get(d.category)), d.title, { day: d.date }, name, d.sha256])
       }
-      if (data.parts) entries[`${safeName(t('documentIndex'))}.csv`] = new TextEncoder().encode(index.map((row) => row.map(csvCell).join(';')).join('\r\n'))
+      if (data.parts) entries[csvFileName(safeName(t('documentIndex')))] = new TextEncoder().encode(toCsv(index, csvFormat(locale)))
       await client.files.save(new Blob([zipSync(entries, { level: 0 })], { type: 'application/zip' }), target)
     })
     setZipping(false)

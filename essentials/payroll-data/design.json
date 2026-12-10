@@ -3291,6 +3291,13 @@
       "given": "Payroll data reads employments, base pay and pay components from HR Core, which names their values in every language",
       "when": "the payroll team opens a person’s month, the export settings and the readable file of a Polish legal entity",
       "then": "kinds and recurrences of pay components, pay intervals, relationships and exit types read HR Core’s words in the reader’s language (a company car is “Samochód służbowy” in Polish); without HR Core’s names Payroll data’s own words stand"
+    },
+    {
+      "id": "S88",
+      "covers": [],
+      "given": "a month of a legal entity with Emil Employee, and a report line for someone whose name starts with \"=\"",
+      "when": "HR makes the readable file and the report in English and in German, and the documented area files",
+      "then": "the readable file and the report split on what the reader’s spreadsheet expects (commas in English, semicolons in German); the documented files keep their semicolons and numbers for every reader; a name that starts like a formula stays text in all of them"
     }
   ],
   "answers": {},

@@ -625,5 +625,8 @@
   "basis_pl_OP19_maternity": "art. 177 KP",
   "basis_pl_OP19_parentalLeave": "art. 186⁸ KP",
   "yourOffboardingHint": "Twój własny offboarding: jaki jest postęp. Otwórz go, aby zobaczyć wszystkie kroki.",
-  "tabRunHint": "Offboarding tej osoby: postęp i kroki. Otwórz go, aby zobaczyć resztę."
+  "tabRunHint": "Offboarding tej osoby: postęp i kroki. Otwórz go, aby zobaczyć resztę.",
+  "csv_state": "Stan",
+  "csv_steps": "Kroki",
+  "csv_finished": "Wykonane lub pominięte"
 }

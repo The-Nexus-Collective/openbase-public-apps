@@ -14,7 +14,7 @@ Parts A and C, decisions O1–O27) and `docs/designs/hr-bundle/country-rule-pack
 
 HR Offboarding shares its step engine with [HR Onboarding](../onboarding/README.md)
 (O1). The folder `engine/` and `tests/engine.test.ts` are **identical copies**
-of HR Onboarding's: `scripts/essentials/engine-copies.mjs` fails CI when they
+of HR Onboarding's: `scripts/essentials/shared-copies.mjs` fails CI when they
 differ, so a change to the engine goes into both apps in one pull request.
 What each file does is in HR Onboarding's README. HR Offboarding passes its own
 direction words (`shared/offboarding.ts`):

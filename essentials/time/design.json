@@ -3962,6 +3962,16 @@
       "given": "an employee's change 135 days back with a reason, and Approvals installed",
       "when": "the morning run asks about the week",
       "then": "the request's title is Time's words in every language, its period is the week from Monday to Sunday, and each exception is a line labelled in every language with its day as a date; a week with more exception days than Approvals takes gets one line per kind with its number of days"
+    },
+    {
+      "id": "S149",
+      "covers": [
+        "exportTimesheet",
+        "exportMonth"
+      ],
+      "given": "an employee who reads OpenBase.one in Polish, with an entry from 08:00 to 12:00, and HR with the payroll right",
+      "when": "the employee exports their timesheet and HR the month of a legal entity",
+      "then": "both files open as tables in the reader’s language: headers in their words, split on what their spreadsheet expects, the workday as they write dates; every entry and every person goes in, however many pages"
     }
   ],
   "answers": {},

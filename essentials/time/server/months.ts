@@ -6,6 +6,7 @@ import { legalEntities, quietly, text } from '../shared/hr'
 import { settingsOn } from '../shared/settings'
 import { strings, type Key } from '../shared/strings'
 import { today } from '../shared/day'
+import { CSV_TYPE, csvFileName, csvFormat, toCsv, type CsvValue } from '../shared/table-csv'
 import { balanceOf, bySupplement, normsOf, openOvertime, type Norms, type ShownFinding } from './account'
 import { owedOf } from './days'
 import { settingsFor, settingsRows } from './entries'
@@ -226,11 +227,6 @@ export const reopenMonth = defineAction(
 /** The month export's column of a premium window, by its name in the reader's language: "Hours in window Night 0–4". */
 export const windowColumn = (t: ReturnType<typeof strings.for>, kind: string): string => `${t('csv_window' as Key)} ${t(`window_${kind.replace(/-/g, '_')}` as Key)}`
 
-const csvCell = (v: string | number | null | undefined) => {
-  const s = v === null || v === undefined ? '' : String(v)
-  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
 /**
  * The month export of a legal entity for payroll (T15, T16): one row per
  * person's month with personnel number, cost centre, target, worked hours,
@@ -253,13 +249,20 @@ export const exportMonth = defineAction(
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw invalid('Name a month', ['month: YYYY-MM'])
     const entity = (await legalEntities(reader(ctx))).find((e) => e.ref === input.legalEntity)
     if (!entity) throw invalid('Not a legal entity HR Core shares with you', ['legalEntity'])
-    const rows = await ctx.db.collection('months').list({ where: { legalEntity: entity.ref, month: input.month }, limit: 500 })
+    // Every person's month, page by page: a legal entity may have more people than one page.
+    const rows: Rec<'months'>[] = []
+    for (let offset = 0; ; offset += 500) {
+      const page = await ctx.db.collection('months').list({ where: { legalEntity: entity.ref, month: input.month }, limit: 500, offset })
+      rows.push(...page)
+      if (page.length < 500) break
+    }
     const me = await ctx.people.get(ctx.user.id)
     const t = strings.for(me?.locale ?? null)
+    const locale = me?.locale ?? t.language
     const kinds = [...new Set(rows.flatMap((m) => Object.keys(((m.totals as Totals | null)?.windows) ?? {})))].sort()
     const rates = [...new Set(rows.flatMap((m) => Object.keys(((m.totals as Totals | null)?.supplements) ?? {})))].filter((r) => Number(r) > 0).sort((a, b) => Number(a) - Number(b))
     const header = ['personnelNumber', 'person', 'costCenter', 'month', 'monthState', 'target', 'worked', 'absent', 'overtime', 'balance', 'paidOut', 'payoutFactor', 'timeOff', 'warnings', 'owedOpen'].map((k) => t(`csv_${k}` as Key))
-    const lines = [[...header, ...rates.map((r) => t('csv_overtimeAt' as Key, { percent: r })), ...kinds.map((k) => windowColumn(t, k))].map(csvCell).join(',')]
+    const lines: CsvValue[][] = [[...header, ...rates.map((r) => t('csv_overtimeAt' as Key, { percent: r })), ...kinds.map((k) => windowColumn(t, k))]]
     for (const m of rows) {
       const job = m.employment ? await quietly(() => reader(ctx).get(m.employment!), null) : null
       const person = await ctx.people.get(m.person)
@@ -283,14 +286,14 @@ export const exportMonth = defineAction(
           tot?.owedOpen ?? '',
           ...rates.map((r) => tot?.supplements?.[r] ?? ''),
           ...kinds.map((k) => tot?.windows?.[k] ?? ''),
-        ]
-          .map(csvCell)
-          .join(','),
+        ],
       )
     }
-    const csv = lines.join('\n') + '\n'
-    const name = `${entity.name || t('appName' as Key)} ${input.month}.csv`
-    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name, contentType: 'text/csv' }, csv)
+    // Headers, separator and numbers in the reader's language (shared/table-csv.ts).
+    const csv = toCsv(lines, csvFormat(locale))
+    const monthName = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${input.month}-01T00:00:00Z`))
+    const name = csvFileName(entity.name || t('appName' as Key), monthName)
+    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name, contentType: CSV_TYPE }, csv)
     const open = rows.filter((m) => m.state !== 'closed').length
     const made = await ctx.db.collection('exports').insert({ kind: 'month', legalEntity: entity.ref, name: entity.name, month: input.month, people: rows.length, open, file })
     return { id: made.id, people: rows.length, open }

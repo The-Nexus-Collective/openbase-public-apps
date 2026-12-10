@@ -726,7 +726,6 @@
   "onDemandUsedHint": "Urlop na żądanie: do 4 dni w roku, w ramach urlopu wypoczynkowego (art. 167² KP).",
   "childcareUsedHint": "Zwolnienie na opiekę nad dzieckiem z art. 188 KP: do 2 dni lub 16 godzin w roku dla rodzica dziecka do 14 lat.",
   "closeRunHint": "Zamknięcie kończy ten onboarding dla wszystkich: otwarte kroki zostają bez zmian i nikomu już nie przypominają. Zamkniętego onboardingu nie można ponownie otworzyć.",
-  "exportFileName": "onboardingi",
   "hrScopesOneEntity": "HR Core zna mniej niż dwie spółki, więc jeden zespół HR obsługuje wszystkie; nie ma tu nic do ustawienia.",
   "insertPlaceholder": "Wstaw dane nowej osoby",
   "insertPlaceholderPick": "Wybierz wartość…",
@@ -774,5 +773,8 @@
   "help_overview_example": "Przykład: 12 otwartych, 3 z krokami po terminie: zaznacz „Tylko z krokami po terminie”, aby zobaczyć które.",
   "term_repeat": "Powtórzenie",
   "help_repeat": "Niektóre kroki wymagane prawem wracają po onboardingu, np. coroczne szkolenie BHP. Trzydzieści dni przed terminem trafiają do otwartego onboardingu osoby albo do osobnego onboardingu oznaczonego „powtórzenie”, który zamyka się po wykonaniu kroku.",
-  "help_repeat_example": "Przykład: szkolenie BHP Anny przypada znów w marcu: w lutym dostaje onboarding „Anna · powtórzenie” z tym jednym krokiem."
+  "help_repeat_example": "Przykład: szkolenie BHP Anny przypada znów w marcu: w lutym dostaje onboarding „Anna · powtórzenie” z tym jednym krokiem.",
+  "csv_state": "Stan",
+  "csv_steps": "Kroki",
+  "csv_finished": "Wykonane lub pominięte"
 }

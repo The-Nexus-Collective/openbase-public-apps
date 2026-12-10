@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { strings, type Key } from '../shared/strings'
 import { as, berlin, daysAgo, hr, hrCore, people, settle } from './helpers'
 
 let job: Awaited<ReturnType<typeof hrCore>>
@@ -18,14 +19,19 @@ describe('the API and exports', () => {
     await expect(as('employee').action('listEntries', { from: day, to: '2099-01-01' })).rejects.toMatchObject({ status: 400 })
   })
 
-  it('[S64][S65] the person exports their timesheet and reads the file; a colleague neither exports nor reads it', async () => {
+  it('[S64][S65][S149] the person exports their timesheet and reads the file in their language; a colleague neither exports nor reads it', async () => {
     const made = await as('employee').action<{ id: string; entries: number }>('exportTimesheet', { from: day, to: day })
     expect(made.entries).toBe(1)
     const row = (await as('employee').collection('exports').get(made.id)) as unknown as { file: { id: string } }
     const csv = await (await as('employee').files.download(row.file.id)).text()
     expect(csv).toContain('Workshop')
+    // The employee reads Polish: their headers, semicolons, and the workday as Polish writes dates, not as 2026-12-10.
+    const pl = strings.for('pl')
+    const [head, first] = csv.replace(/^\uFEFF/, '').split('\r\n')
+    expect(head).toBe(['csv_person', 'day', 'start', 'end', 'breakMinutes', 'csv_worked', 'state', 'note', 'reason'].map((k) => pl(k as Key)).join(';'))
+    expect(first).toMatch(/^[^;]+;\d{2}\.\d{2}\.\d{4};08:00;12:00;/)
     // Start and end as people read them on the workday, not as an instant.
-    expect(csv).toContain(',08:00,12:00,')
+    expect(csv).toContain(';08:00;12:00;')
     expect(csv).not.toContain('T08:00')
     expect(await as('colleague').collection('exports').get(made.id)).toBeNull()
     await expect(as('colleague').action('exportTimesheet', { person: people.employee.id, from: day, to: day })).rejects.toMatchObject({ status: 403 })

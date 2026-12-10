@@ -15,7 +15,7 @@ HR Onboarding and HR Offboarding are two apps that share one step engine (O1):
 templates, steps, groups, responsible people, deadlines, reminders, the
 digest, the setup check and the engine's collections. An Essential publishes
 only its own folder, so each app carries a copy. **The copies are identical**:
-`scripts/essentials/engine-copies.mjs` fails CI when they differ, so a change
+`scripts/essentials/shared-copies.mjs` fails CI when they differ, so a change
 to the engine goes into both apps in one pull request. Direction words come
 from the app: its step kinds, the anchors deadlines count from, and its own
 roles on a run.

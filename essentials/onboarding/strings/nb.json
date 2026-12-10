@@ -718,7 +718,6 @@
   "onDemandUsedHint": "Ferie etter krav etter polsk rett: inntil 4 dager i året, tatt fra årsferien (art. 167² KP).",
   "childcareUsedHint": "Fri for omsorg for barn etter art. 188 i den polske arbeidsloven: inntil 2 dager eller 16 timer i året for foreldre til barn under 14 år.",
   "closeRunHint": "Å avslutte ender denne onboardingen for alle: åpne steg blir som de er og minner ingen lenger. En avsluttet onboarding kan ikke åpnes igjen.",
-  "exportFileName": "onboardinger",
   "hrScopesOneEntity": "HR Core kjenner færre enn to selskaper, så ett HR-team har ansvar for alle; her er det ingenting å stille inn.",
   "insertPlaceholder": "Sett inn en verdi for den nyansatte",
   "insertPlaceholderPick": "Velg en verdi…",
@@ -766,5 +765,8 @@
   "help_overview_example": "Eksempel: 12 åpne, 3 med forfalte steg: kryss av «Bare med forfalte steg» for å se hvilke.",
   "term_repeat": "Gjentakelse",
   "help_repeat": "Noen lovpålagte steg kommer tilbake etter onboardingen, for eksempel den årlige sikkerhetsopplæringen. Tretti dager før fristen kommer steget inn i personens åpne onboarding, eller i en egen onboarding merket «gjentakelse» som avsluttes når steget er gjort.",
-  "help_repeat_example": "Eksempel: Annas sikkerhetsopplæring forfaller igjen i mars: i februar får hun en onboarding «Anna · gjentakelse» med det ene steget."
+  "help_repeat_example": "Eksempel: Annas sikkerhetsopplæring forfaller igjen i mars: i februar får hun en onboarding «Anna · gjentakelse» med det ene steget.",
+  "csv_state": "Status",
+  "csv_steps": "Steg",
+  "csv_finished": "Fullført eller hoppet over"
 }

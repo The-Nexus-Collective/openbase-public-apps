@@ -611,5 +611,8 @@
   "basis_pl_OP19_maternity": "Art. 177 Arbeitsgesetzbuch (KP)",
   "basis_pl_OP19_parentalLeave": "Art. 186⁸ Arbeitsgesetzbuch (KP)",
   "yourOffboardingHint": "Dein eigenes Offboarding: wie weit es ist. Öffne es, um jeden Schritt zu sehen.",
-  "tabRunHint": "Das Offboarding dieser Person: wie weit es ist und seine Schritte. Öffne es für alles Weitere."
+  "tabRunHint": "Das Offboarding dieser Person: wie weit es ist und seine Schritte. Öffne es für alles Weitere.",
+  "csv_state": "Status",
+  "csv_steps": "Schritte",
+  "csv_finished": "Erledigt oder übersprungen"
 }

@@ -8,21 +8,10 @@ import { ruleKey } from '../../shared/duties'
 import { findingText } from '../../shared/findings'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
-import { attempt, formatDate, formatNumber, typeName, useAccess, useT, useZones } from '../i18n'
+import { attempt, formatDate, formatNumber, useAccess, useT, useZones } from '../i18n'
 import { RequestDialog, type Account } from './mine'
-
-type Row = { personnelNumber: string; person: string; category: string; type: string; name: string | null; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
-type BalanceRow = { personnelNumber: string; person: string; year: number; part: string; granted: number; taken: number; expired: number; left: number; expiresOn: string; unit: string }
-
-/** Semicolons and a byte order mark, so spreadsheet programs in every language open the file with its columns. */
-function csv(rows: (string | number)[][]): string {
-  const cell = (v: string | number) => {
-    const text = String(v)
-    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-    return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
-  }
-  return `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`
-}
+import { CSV_TYPE, csvDayName, csvFileName } from '../../shared/table-csv'
+import { balancesCsv, monthCsv, type BalanceRow, type MonthRow } from '../export'
 
 function Export() {
   const { t, locale } = useT()
@@ -36,22 +25,20 @@ function Export() {
     const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 13 + i, 1))
     return { value: d.toISOString().slice(0, 7), label: new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d) }
   }).reverse()
+  const monthName = (m: string) => months.find((x) => x.value === m)?.label ?? m
   const run = useAction(app, 'monthExport')
   const balances = useAction(app, 'balanceExport')
   async function exportCsv() {
-    let rows: Row[] = []
+    let rows: MonthRow[] = []
     const ok = await attempt(t, async () => {
-      rows = ((await run.run({ month })) as { rows: Row[] }).rows
+      rows = ((await run.run({ month })) as { rows: MonthRow[] }).rows
     })
     if (!ok) return
     const people = await client.people({ ids: [...new Set(rows.map((r) => r.person))] })
     const nameOf = new Map<string, string>(people.map((p: { id: string; name: string }) => [p.id, p.name]))
-    const text = csv([
-      [t('personnelNumber'), t('person'), t('category'), t('type'), t('from'), t('until'), t('takes'), t('calendarDays'), t('sickNote')],
-      ...rows.map((r) => [r.personnelNumber, nameOf.get(r.person) ?? '', t(`category-${r.category}` as Key), typeName(t, r.type, r.name), formatDate(r.from, locale), formatDate(r.to, locale), `${formatNumber(r.amount, locale)} ${t(r.unit === 'hours' ? 'unit_hours' : 'unit_days')}`, r.days, r.certificate ? t(`certificate_${r.certificate}` as Key) : '']),
-    ])
-    const target = await saveFileDialog({ name: `${t('fileMonth', { month })}.csv` })
-    if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
+    const text = monthCsv(rows, (id) => nameOf.get(id) ?? '', t, locale)
+    const target = await saveFileDialog({ name: csvFileName(t('fileMonth', { month: monthName(month) })) })
+    if (target) await client.files.save(new Blob([text], { type: CSV_TYPE }), target)
   }
   async function exportBalances() {
     let rows: BalanceRow[] = []
@@ -61,12 +48,9 @@ function Export() {
     if (!ok) return
     const people = await client.people({ ids: [...new Set(rows.map((r) => r.person))] })
     const nameOf = new Map<string, string>(people.map((p: { id: string; name: string }) => [p.id, p.name]))
-    const text = csv([
-      [t('personnelNumber'), t('person'), t('year'), t('part'), t('granted'), t('taken'), t('kind_expiry'), t('left'), t('expires'), t('unit')],
-      ...rows.map((r) => [r.personnelNumber, nameOf.get(r.person) ?? '', r.year, t(`part_${r.part}` as Key), formatNumber(r.granted, locale), formatNumber(r.taken, locale), formatNumber(r.expired ?? 0, locale), formatNumber(r.left, locale), formatDate(r.expiresOn, locale), t(r.unit === 'hours' ? 'unit_hours' : 'unit_days')]),
-    ])
-    const target = await saveFileDialog({ name: `${t('fileBalances', { date: localDay(company) })}.csv` })
-    if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
+    const text = balancesCsv(rows, (id) => nameOf.get(id) ?? '', t, locale)
+    const target = await saveFileDialog({ name: csvFileName(t('fileBalances', { date: csvDayName(localDay(company), locale) })) })
+    if (target) await client.files.save(new Blob([text], { type: CSV_TYPE }), target)
   }
   return (
     <Section

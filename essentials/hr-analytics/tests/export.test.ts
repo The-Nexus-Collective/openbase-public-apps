@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { changesCsv, exportFileName, genderCsv, trendCsv, type ChangesResult, type GenderResult, type TrendResult } from '../src/csv'
+import { changesCsv, genderCsv, trendCsv, type ChangesResult, type GenderResult, type TrendResult } from '../src/csv'
+import { csvFileName } from '../shared/table-csv'
 import { onlySelf, type Dataset } from '../shared/analytics'
 import { textFor } from '../src/i18n'
 
@@ -17,10 +18,10 @@ const trendResult = {
 } as unknown as TrendResult
 
 describe('exports read in the reader’s language', () => {
-  it('a month is written in words and numbers as the reader writes them, never as 2026-11', () => {
-    expect(lines(trendCsv(trendResult, textFor('de'), 'de-DE'))).toEqual(['Monat;Personen;VZÄ;Eintritte;Austritte', 'November 2026;1.200;1.100,5;3;1', 'Dezember 2026;1.202;1.101,25;2;0'])
+  it('[S38] a month is written in words, numbers and separator as the reader’s spreadsheet reads them, never as 2026-11', () => {
+    expect(lines(trendCsv(trendResult, textFor('de'), 'de-DE'))).toEqual(['Monat;Personen;VZÄ;Eintritte;Austritte', 'November 2026;1200;1100,5;3;1', 'Dezember 2026;1202;1101,25;2;0'])
     expect(lines(trendCsv(trendResult, textFor('pl'), 'pl'))[1]).toBe('listopad 2026;1200;1100,5;3;1')
-    expect(lines(trendCsv(trendResult, textFor('en'), 'en-GB'))[1]).toBe('November 2026;1,200;1,100.5;3;1')
+    expect(lines(trendCsv(trendResult, textFor('en'), 'en-GB'))[1]).toBe('November 2026,1200,1100.5,3,1')
   })
 
   it('pay by gender shows amounts with their currency and the gap in percent', () => {
@@ -42,19 +43,19 @@ describe('exports read in the reader’s language', () => {
     const t = textFor('en')
     const describe = () => ''
     const moves = { changes: [change('team')], total: 1, more: false } as unknown as ChangesResult
-    expect(lines(changesCsv(moves, t, 'en-GB', describe))[0]).toBe('Date;Name;Change;Before;After')
+    expect(lines(changesCsv(moves, t, 'en-GB', describe))[0]).toBe('Date,Name,Change,Before,After')
     const left = { changes: [change('team'), change('left')], total: 2, more: false } as unknown as ChangesResult
     const rows = lines(changesCsv(left, t, 'en-GB', describe))
-    expect(rows[0]).toBe('Date;Name;Change;Before;After;Exit type')
-    expect(rows[2]).toBe('3 Nov 2026;Ada;Left;;;Resignation')
+    expect(rows[0]).toBe('Date,Name,Change,Before,After,Exit type')
+    expect(rows[2]).toBe('03/11/2026,Ada,Left,,,Resignation')
     // A name that starts like a formula still never runs as one; a signed number keeps its sign.
     const formula = { changes: [{ ...change('team'), name: '=HYPERLINK("x")' }], total: 1, more: false } as unknown as ChangesResult
-    expect(lines(changesCsv(formula, t, 'en-GB', describe))[1]).toBe('3 Nov 2026;"\'=HYPERLINK(""x"")";Team;;')
+    expect(lines(changesCsv(formula, t, 'en-GB', describe))[1]).toBe('03/11/2026,"\'=HYPERLINK(""x"")",Team,,')
   })
 
   it('the file is named after the report and the day it counts, in the reader’s words', () => {
-    expect(exportFileName('Fluktuation', '07.12.2026')).toBe('Fluktuation, 07.12.2026.csv')
-    expect(exportFileName('Sales: Berlin/Hamburg', '7 Dec 2026')).toBe('Sales- Berlin-Hamburg, 7 Dec 2026.csv')
+    expect(csvFileName('Fluktuation', '07.12.2026')).toBe('Fluktuation, 07.12.2026.csv')
+    expect(csvFileName('Sales: Berlin/Hamburg', '7 Dec 2026')).toBe('Sales- Berlin-Hamburg, 7 Dec 2026.csv')
   })
 })
 

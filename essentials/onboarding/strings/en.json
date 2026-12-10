@@ -718,7 +718,6 @@
   "onDemandUsedHint": "Leave on demand under Polish law: up to 4 days a year, taken from the yearly leave (art. 167² KP).",
   "childcareUsedHint": "Time off to care for a child under art. 188 of the Polish Labour Code: up to 2 days or 16 hours a year for a parent of a child under 14.",
   "closeRunHint": "Closing ends this onboarding for everyone: open steps stay as they are and no longer remind anyone. A closed onboarding can't be opened again.",
-  "exportFileName": "onboardings",
   "hrScopesOneEntity": "HR Core knows fewer than two legal entities, so one HR team looks after all of them; there is nothing to set here.",
   "insertPlaceholder": "Insert a value of the new hire",
   "insertPlaceholderPick": "Pick a value…",
@@ -766,5 +765,8 @@
   "help_overview_example": "Example: 12 open, 3 with late steps: tick “Only with late steps” to see which.",
   "term_repeat": "Repeat",
   "help_repeat": "Some legal steps come back after the onboarding, such as the yearly safety instruction. Thirty days before one is due it joins the person's open onboarding, or an onboarding of its own marked “repeat” that closes once the step is done.",
-  "help_repeat_example": "Example: Anna’s safety instruction is due again in March: in February she gets an onboarding “Anna · repeat” with that one step."
+  "help_repeat_example": "Example: Anna’s safety instruction is due again in March: in February she gets an onboarding “Anna · repeat” with that one step.",
+  "csv_state": "State",
+  "csv_steps": "Steps",
+  "csv_finished": "Done or skipped"
 }

@@ -1,4 +1,4 @@
-// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/engine-copies.mjs.
+// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/shared-copies.mjs.
 import { ANSWER_ITEM_TYPES, type Answers, type Item, type Texts } from './types'
 
 /** The text in `locale`, else English, else the first one written; empty when none is. */

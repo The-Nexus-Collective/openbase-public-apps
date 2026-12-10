@@ -1,4 +1,4 @@
-// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/engine-copies.mjs.
+// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/shared-copies.mjs.
 import { defineCollection, f, type AccessRules, type AnyField, type Principal } from '@openbase/app-sdk'
 import { STEP_STATES } from './types'
 

@@ -1,5 +1,6 @@
 import type { Values } from '../rules/fields'
 import type { Check, Correction, Figures, Month } from './close'
+import { toCsv, type CsvFormat, type CsvValue } from './table-csv'
 
 /**
  * The files a month hands over (P9, section 10), as pure functions of the
@@ -31,14 +32,14 @@ export function exportFileName(parts: { name: string; month: string; what: strin
   return `${base.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 180)}.${ext}`
 }
 
-const BOM = '﻿'
+/**
+ * The documented files keep one format for every reader, as the programs that read them expect it: semicolons, numbers
+ * and days as written (`1234.5`, `2026-10-05`). The files people read follow the reader's language (shared/table-csv.ts).
+ */
+export const PROGRAM_CSV: CsvFormat = { separator: ';', locale: null }
 
-/** A CSV cell for `;`-separated files: quoted when it holds a separator, a quote or a line break. */
-export const cell = (v: unknown): string => {
-  const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
-  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-const csv = (rows: readonly (readonly unknown[])[]): string => BOM + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
+const value = (v: unknown): CsvValue => (v === null || v === undefined ? '' : typeof v === 'number' || typeof v === 'string' ? v : typeof v === 'object' ? JSON.stringify(v) : String(v))
+const csv = (rows: readonly (readonly unknown[])[], format: CsvFormat = PROGRAM_CSV): string => toCsv(rows.map((r) => r.map(value)), format)
 
 const numberOrBlank = (v: unknown) => (typeof v === 'number' ? v : v ?? '')
 
@@ -78,7 +79,7 @@ export type ExportWords = {
  * language (`words`), never a key or a contract name. `header` are the
  * column names in the reader's language.
  */
-export function readableCsv(people: readonly ExportPerson[], month: Month, header: readonly string[], words: ExportWords, parts: readonly ReadablePart[] = READABLE_PARTS): string {
+export function readableCsv(people: readonly ExportPerson[], month: Month, header: readonly string[], words: ExportWords, parts: readonly ReadablePart[] = READABLE_PARTS, format: CsvFormat = PROGRAM_CSV): string {
   const rows: unknown[][] = [[...header]]
   for (const p of people) {
     const f = p.figures
@@ -109,7 +110,7 @@ export function readableCsv(people: readonly ExportPerson[], month: Month, heade
       if (part === 'checks') for (const c of p.checks) if (c.level !== 'info') add('checks', words.check(c), words.level(c.level), null, month, words.source('checks'))
     }
   }
-  return csv(rows)
+  return csv(rows, format)
 }
 
 // ---------------------------------------------------------------------------
@@ -431,6 +432,6 @@ export function lodasFile(input: { people: readonly ExportPerson[]; month: Month
 }
 
 /** The report as a CSV next to the file: who was sent, who not and why, what was dropped. */
-export function reportCsv(report: readonly ReportLine[], header: readonly string[], text: (r: ReportLine) => string): string {
-  return csv([[...header], ...report.map((r) => [r.personnelNumber, r.name, r.level, text(r)])])
+export function reportCsv(report: readonly ReportLine[], header: readonly string[], text: (r: ReportLine) => string, format: CsvFormat = PROGRAM_CSV): string {
+  return csv([[...header], ...report.map((r) => [r.personnelNumber, r.name, r.level, text(r)])], format)
 }

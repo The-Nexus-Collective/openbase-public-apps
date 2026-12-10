@@ -2422,6 +2422,15 @@
       "given": "HR Offboarding reads employment@1 from HR Core, which names its relationships in every language",
       "when": "HR picks the relationship of a template’s rule",
       "then": "the choices read HR Core’s words in HR’s language (“Praktykant” in Polish); without HR Core’s names Offboarding’s own words stand"
+    },
+    {
+      "id": "S72",
+      "covers": [
+        "exportRuns"
+      ],
+      "given": "HR who reads OpenBase.one in English, with three open offboardings",
+      "when": "HR exports the list, and again with \"Only with late steps\"",
+      "then": "the file is named \"Offboardings, <day>\" in HR’s language and opens as a table: Person, Exit, Last working day, State, Steps, Done or skipped, Late; with the filter it holds what the list shows"
     }
   ],
   "answers": {},

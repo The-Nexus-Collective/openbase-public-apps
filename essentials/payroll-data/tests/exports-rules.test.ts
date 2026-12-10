@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { areaCsv, exportFileName, lodasFile, monthHtml, readableCsv, splitStreet, type ExportPerson, type Mapping } from '../shared/exports'
+import { areaCsv, exportFileName, lodasFile, monthHtml, READABLE_PARTS, readableCsv, reportCsv, splitStreet, type ExportPerson, type Mapping } from '../shared/exports'
+import { csvFormat } from '../shared/table-csv'
 import { exportWords } from '../shared/export-words'
 import { strings } from '../shared/strings'
 import type { Figures } from '../shared/close'
@@ -61,6 +62,19 @@ describe('the export files (P9, section 10)', () => {
     expect(areaCsv('absences', [corrected], '2026-10')).toContain('1001;Emil Employee;2026-10;a1;sick;sick;2026-10-05;2026-10-07;none;2026-10-05;2026-10-07;3;3;24;days;received;')
     expect(areaCsv('hours', [corrected], '2026-10')).toContain('1001;Emil Employee;2026-09;closed;workedHours;168;time-month@1')
     expect(areaCsv('pay', [corrected], '2026-10')).toContain('1001;Emil Employee;2026-09;correction;pay;base;;;;;3000 EUR/month;3100 EUR/month')
+  })
+
+  it('[S88] the readable file and the report follow the reader’s spreadsheet; the documented files keep their format; nothing in them runs as a formula', () => {
+    const english = readableCsv([person()], '2026-10', HEADER, en, READABLE_PARTS, csvFormat('en'))
+    expect(english.startsWith('\ufeffno,name,part,field,value,currency,month,source\r\n')).toBe(true)
+    expect(english).toContain('1001,Emil Employee,Pay,Base pay (monthly),3100,EUR,October 2026,"HR Core, pay from Jan 1, 2026"')
+    const german = readableCsv([person()], '2026-10', HEADER, de, READABLE_PARTS, csvFormat('de'))
+    expect(german.split('\r\n')[0]).toBe('\ufeffno;name;part;field;value;currency;month;source')
+    const report = reportCsv([{ personnelNumber: '1001', name: '=cmd', level: 'warning', code: 'export.unmapped', data: {} }], ['no', 'name', 'level', 'note'], () => 'Not mapped, yet', csvFormat('en'))
+    expect(report).toBe('\ufeffno,name,level,note\r\n1001,\'=cmd,warning,"Not mapped, yet"\r\n')
+    // The documented files read the same for every reader, and a name that starts like a formula stays text there too.
+    const formula = person({ name: '+SUM(A1)' })
+    expect(areaCsv('hours', [formula], '2026-10')).toContain("1001;'+SUM(A1);2026-09;closed;workedHours;168;time-month@1")
   })
 
   it('[S53] the DATEV LODAS file: master data, bookings under mapped wage types, absences under keys, and a report of what was not sent', () => {

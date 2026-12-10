@@ -1,4 +1,4 @@
-// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/engine-copies.mjs.
+// Shared by Onboarding and Offboarding (O1): this folder is identical in both apps, checked by scripts/essentials/shared-copies.mjs.
 import { addDays, addMonths, daysBetween } from './deadlines'
 import { DEFAULT_REMINDERS, type Day, type Reminders, type RunStep } from './types'
 
