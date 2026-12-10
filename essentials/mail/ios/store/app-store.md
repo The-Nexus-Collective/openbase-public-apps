@@ -8,7 +8,7 @@ Store languages: English (U.S.), German, Polish and Norwegian, the languages of 
 
 | Field | Value |
 |---|---|
-| Name | `Mail – OpenBase.one` in every language. Apple keeps a name for one app only, so plain "Mail" is taken. |
+| Name | `Mail - OpenBase` in every language, as the app record in App Store Connect is named. The name under the icon (`CFBundleDisplayName` in `project.yml`) is the same. Apple refuses a build whose name under the icon is that of one of its own apps (ITMS-90129), so a plain "Mail" is not possible. |
 | Primary category | Productivity |
 | Secondary category | Business |
 | Content rights | The app shows no third-party content the developer does not own or license: **No** |

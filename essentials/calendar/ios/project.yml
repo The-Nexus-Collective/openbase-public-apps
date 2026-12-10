@@ -57,7 +57,9 @@ targets:
     info:
       path: Calendar/Info.plist
       properties:
-        CFBundleDisplayName: Calendar
+        CFBundleDisplayName: "Calendar - OpenBase"
+        # Not PRODUCT_NAME (Calendar): Apple refuses an upload whose bundle name is that of its own app.
+        CFBundleName: OpenCal
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, de, pl, nb]
         CFBundleShortVersionString: $(MARKETING_VERSION)

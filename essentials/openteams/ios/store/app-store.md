@@ -8,7 +8,7 @@ Store languages: English (U.S.), German, Polish and Norwegian, the languages of 
 
 | Field | Value |
 |---|---|
-| Name | `Teams – OpenBase.one` in every language. Apple keeps a name for one app only, so plain "Teams" is taken. "Teams" is also a Microsoft trademark; App Review may refuse a name that could be mistaken for Microsoft Teams (guideline 5.2.1). If it does, the name needs a decision; the app itself does not change. |
+| Name | `Teams - OpenBase` in every language, as the app record in App Store Connect is named. The name under the icon (`CFBundleDisplayName` in `project.yml`) is the same. "Teams" is a Microsoft trademark; App Review may refuse a name that could be mistaken for Microsoft Teams (guideline 5.2.1). If it does, the name needs a decision. |
 | Primary category | Business |
 | Secondary category | Productivity |
 | Content rights | The app shows no third-party content the developer does not own or license: **No** |

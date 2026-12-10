@@ -8,7 +8,7 @@ Store languages: English (U.S.), German, Polish and Norwegian, the languages of 
 
 | Field | Value |
 |---|---|
-| Name | `Meet – OpenBase.one` in every language. Apple keeps a name for one app only, so plain "Meet" is taken. |
+| Name | `Meet - OpenBase` in every language, as the app record in App Store Connect is named. The name under the icon (`CFBundleDisplayName` in `project.yml`) is the same. |
 | Primary category | Business |
 | Secondary category | Productivity |
 | Content rights | The app shows no third-party content the developer does not own or license: **No** |

@@ -58,7 +58,7 @@ targets:
     info:
       path: OpenMeet/Info.plist
       properties:
-        CFBundleDisplayName: Meet
+        CFBundleDisplayName: "Meet - OpenBase"
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, de, pl, nb]
         CFBundleShortVersionString: $(MARKETING_VERSION)

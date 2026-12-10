@@ -8,7 +8,7 @@ Store languages: English (U.S.), German, Polish and Norwegian, the languages of 
 
 | Field | Value |
 |---|---|
-| Name | en `Calendar – OpenBase.one`, de and no `Kalender – OpenBase.one`, pl `Kalendarz – OpenBase.one`. Apple keeps a name for one app only, so plain "Calendar" is taken. |
+| Name | `Calendar - OpenBase` in every language, as the app record in App Store Connect is named. The name under the icon (`CFBundleDisplayName` in `project.yml`) is the same. Apple refuses a build whose name under the icon is that of one of its own apps (ITMS-90129), so a plain "Calendar" is not possible. |
 | Primary category | Productivity |
 | Secondary category | Business |
 | Content rights | The app shows no third-party content the developer does not own or license: **No** |
