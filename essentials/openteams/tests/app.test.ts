@@ -727,6 +727,36 @@ describe('teams', () => {
       expect(await admin().collection('importPeople').list({ where: { import: started.id }, limit: 1 })).toEqual([])
     })
 
+    it('a channel with more messages than one call brings over is continued where the call stopped, threads included', async () => {
+      const tag = Math.random().toString(36).slice(2, 8)
+      const name = `lang-${tag}`
+      const ts = (i: number) => `${1709280000 + i}.000100`
+      const day = Array.from({ length: 2500 }, (_, i) => ({
+        type: 'message',
+        user: 'U1',
+        ts: ts(i),
+        text: `Nachricht ${i}`,
+        // The thread starts in the first call and its reply comes in the second.
+        ...(i === 1999 || i === 2000 ? { thread_ts: ts(1999) } : {}),
+      }))
+      const zip = zipSync({
+        'users.json': strToU8(JSON.stringify([{ id: 'U1', name: 'chefin', profile: { real_name: 'Chefin Slack', email: 'admin@test.openbase.one' } }])),
+        'channels.json': strToU8(JSON.stringify([{ id: `C${tag}`, name, created: 1709200000, creator: 'U1', members: ['U1'] }])),
+        [`${name}/2024-03-01.json`]: strToU8(JSON.stringify(day)),
+      })
+      const file = await admin().files.upload(new Blob([zip]), { collection: 'imports', field: 'file', name: 'lang.zip' })
+      const started = await admin().action<ImportView>('startSlackImport', { file })
+      const first = await admin().action<ImportView>('runSlackImport', { id: started.id })
+      expect(first).toMatchObject({ status: 'running', step: 0, report: { channels: 1, messages: 2000 } })
+      const done = await admin().action<ImportView>('runSlackImport', { id: started.id })
+      expect(done).toMatchObject({ status: 'done', step: 1, report: { channels: 1, messages: 2500 } })
+      const channel = (await admin().action<{ items: BrowseRow[] }>('browse', { query: name })).items.find((r) => r.name === name)!
+      const reply = (await admin().collection('messages').list({ where: { channel: channel.id, ts: ts(2000) }, limit: 1 }))[0] as unknown as MessageRecord
+      const root = (await admin().collection('messages').list({ where: { channel: channel.id, ts: ts(1999) }, limit: 1 }))[0] as unknown as MessageRecord
+      expect(reply.parent).toBe(root.id)
+      await admin().action('discardImport', { id: started.id })
+    })
+
     it('an import started before its people were records of their own gives each of them the same person record', () => {
       const conversations = ['#allgemein']
       const rows = earlierPeople({

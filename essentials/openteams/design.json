@@ -627,6 +627,11 @@
           "integer": true,
           "label": "The next conversation to bring over"
         },
+        "stepMessages": {
+          "type": "number",
+          "integer": true,
+          "label": "Messages of that conversation already brought over"
+        },
         "report": {
           "type": "json",
           "label": "What was brought over and left out"

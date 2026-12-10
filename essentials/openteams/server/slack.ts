@@ -74,6 +74,7 @@ type ImportRow = {
   status: ImportView['status']
   conversations?: Record<string, number> | null
   step?: number | null
+  stepMessages?: number | null
   report?: Partial<ImportReport> | null
   fileLinks?: number | null
   /** Imports started before their people were records of their own kept them here; moveEarlierPeople moves them. */
@@ -98,8 +99,12 @@ type PersonRow = {
 
 type PersonInput = Omit<PersonRow, 'id'>
 
-/** Conversations of one export brought over in one call; the screen calls again until the import is done. */
-const MESSAGES_PER_CALL = 3000
+/**
+ * What one call brings over: it stops between batches of messages, also inside a large conversation, and the screen calls again
+ * until the import is done. A call stays well short of the time a request may take.
+ */
+const MESSAGES_PER_CALL = 2000
+const TIME_PER_CALL_MS = 20_000
 const BATCH = 500
 const MAX_TEXT = 10000
 /** Lines about the conversation itself (joins, topic changes) stay behind; messages, bot posts, files and broadcasts come over. */
@@ -777,29 +782,43 @@ const runSlackImport = defineAction(
     const report: ImportReport = { ...NO_REPORT, ...(row.report ?? {}) }
     const waiting = new Map<string, ImportWaiting>()
     let step = row.step ?? 0
+    let offset = row.stepMessages ?? 0
     let moved = 0
-    while (step < conversations.length && moved < MESSAGES_PER_CALL) {
+    const started = Date.now()
+    const full = () => moved >= MESSAGES_PER_CALL || Date.now() - started > TIME_PER_CALL_MS
+    while (step < conversations.length && !full()) {
       const c = conversations[step]!
       const built = await build(ctx, ex, c, names, row.id)
       if (!built.channel) {
         report.skipped++
-      } else {
+        step++
+        offset = 0
+        continue
+      }
+      if (offset === 0) {
         if (await importChannel(ctx, built)) report[c.kind === 'public' || c.kind === 'private' ? 'channels' : 'direct']++
         report.members += await importAll(ctx, 'memberships', built.memberships)
-        report.messages += await importAll(ctx, 'messages', built.messages)
-        await importAll(ctx, 'importFiles', built.links)
-        report.files += built.files
-        report.dropped += built.dropped
-        moved += built.messages.length
-        for (const [key, w] of Object.entries(built.waiting)) {
-          const before = waiting.get(key) ?? byKey.get(key)?.waiting ?? { channels: [], reactions: [] }
-          waiting.set(key, {
-            channels: [...new Set([...before.channels, ...w.channels])].slice(0, MAX_WAITING_CHANNELS),
-            reactions: [...new Set([...before.reactions, ...w.reactions])].slice(0, MAX_WAITING_REACTIONS),
-          })
-        }
+      }
+      // Messages come in time order, so a thread's start is brought over before its replies.
+      while (offset < built.messages.length && !full()) {
+        const batch = built.messages.slice(offset, offset + BATCH)
+        report.messages += await importAll(ctx, 'messages', batch)
+        offset += batch.length
+        moved += batch.length
+      }
+      if (offset < built.messages.length) break
+      await importAll(ctx, 'importFiles', built.links)
+      report.files += built.files
+      report.dropped += built.dropped
+      for (const [key, w] of Object.entries(built.waiting)) {
+        const before = waiting.get(key) ?? byKey.get(key)?.waiting ?? { channels: [], reactions: [] }
+        waiting.set(key, {
+          channels: [...new Set([...before.channels, ...w.channels])].slice(0, MAX_WAITING_CHANNELS),
+          reactions: [...new Set([...before.reactions, ...w.reactions])].slice(0, MAX_WAITING_REACTIONS),
+        })
       }
       step++
+      offset = 0
     }
     for (const [key, w] of waiting) {
       const p = byKey.get(key)
@@ -807,7 +826,7 @@ const runSlackImport = defineAction(
     }
     const done = step >= conversations.length
     if (done) for (const p of rows) if (p.person && !p.bot) await keepSlackUser(ctx, p.person, p.key)
-    const next = (await ctx.db.collection('imports').update(row.id, { step, report, status: done ? 'done' : 'running', ...(done ? { file: null } : {}) })) as unknown as ImportRow
+    const next = (await ctx.db.collection('imports').update(row.id, { step, stepMessages: offset, report, status: done ? 'done' : 'running', ...(done ? { file: null } : {}) })) as unknown as ImportRow
     return viewOf(ctx, next)
   },
 )

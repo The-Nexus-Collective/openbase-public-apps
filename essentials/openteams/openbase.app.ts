@@ -168,6 +168,7 @@ export const imports = defineCollection({
     conversations: f.json<Record<string, number>>({ label: 'Public, private and direct conversations in the export' }),
     fileLinks: f.number({ integer: true, label: 'Files the export names with an address to fetch them from' }),
     step: f.number({ integer: true, label: 'The next conversation to bring over' }),
+    stepMessages: f.number({ integer: true, label: 'Messages of that conversation already brought over' }),
     report: f.json<Record<string, number>>({ label: 'What was brought over and left out' }),
     // Imports started before their people were records of their own (importPeople) kept them here; they move there on first read.
     mapping: f.json<Record<string, string | null>>({ label: 'Earlier imports: people of the export and who they are here' }),
