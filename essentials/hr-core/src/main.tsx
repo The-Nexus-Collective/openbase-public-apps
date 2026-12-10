@@ -30,7 +30,7 @@ function useNavigation(): AppNavigation {
 mountApp({
   pages: {
     '/': { title: 'People', titles: titles('people'), icon: 'users', component: PeoplePage },
-    '/org': { title: 'Org chart', titles: titles('orgChart'), icon: 'users', component: OrgPage },
+    '/org': { title: 'Org chart', titles: titles('orgChart'), icon: 'hierarchy', component: OrgPage },
     '/organisation': { title: 'Organisation', titles: titles('organisation'), icon: 'building', component: OrganisationPage },
     '/organisation/:tab': { title: 'Organisation', titles: titles('organisation'), icon: 'building', component: OrganisationPage },
     '/documents': { title: 'Documents', titles: titles('documents'), icon: 'file', component: DocumentsPage, nav: false },

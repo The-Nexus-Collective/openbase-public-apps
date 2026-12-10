@@ -468,7 +468,12 @@ export function EmploymentFields({ employment: e, hr, withState = false }: { emp
         ) : null}
         {date(t('contractEndDate'), 'contractEndDate')}
         {e.legalEntityCountry === 'PL' && e.startDate >= '1999-01-01' && e.startDate < '2019-01-01' && !masked.has('zusReported') ? (
-          <Property label={t('zusReported')} type="checkbox" value={e.zusReported ? 'true' : 'false'} readOnly={!editable} onChange={editable ? (v) => void attempt(() => update.run({ employment: e.id, zusReported: v === 'true' })) : undefined} />
+          <>
+            <Property label={t('zusReported')} type="checkbox" value={e.zusReported ? 'true' : 'false'} readOnly={!editable} onChange={editable ? (v) => void attempt(() => update.run({ employment: e.id, zusReported: v === 'true' })) : undefined} />
+            <Text size="sm" tone="muted">
+              {t('zusReportedHint')}
+            </Text>
+          </>
         ) : null}
         {e.legalEntityCountry === 'PL' && !masked.has('contractKind') ? (
           <Property
