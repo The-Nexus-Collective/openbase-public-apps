@@ -8,7 +8,7 @@ import { strings, type Key } from '../shared/strings'
 import { notice } from '../shared/notice'
 import { today } from '../shared/day'
 import { absentOf, type Context } from './facts'
-import { weekAttributes } from '../shared/conditions'
+import { WEEK_ATTRIBUTES, weekAttributes } from '../shared/conditions'
 import { settingsFor } from './entries'
 import { conflict, forbidden, hrTeamFor, invalid, notFound, type Ctx, type Rec } from './model'
 import { zoneOfEmployment } from './zones'
@@ -111,6 +111,13 @@ async function requestApproval(ctx: Ctx, request: Record<string, unknown>, escal
   return formats(ctx).call('approval@1', 'request', { ...request, fallback: [manager] }, { idempotencyKey: escalation.length ? `${key}:plain` : key })
 }
 
+export const APPROVAL_KIND = 'time-week'
+
+/** The week and what a policy step can check about it, named in every language, so approval admins choose them by name (approval@1 describe, OPEN-267 #23). */
+export function approvalKinds() {
+  return { kinds: [{ kind: APPROVAL_KIND, names: strings.byLanguage('approvalKind') }], attributes: WEEK_ATTRIBUTES.map((key) => ({ key, names: strings.byLanguage(`cond_${key}` as Key), type: 'number' as const })) }
+}
+
 /** The request Approvals shows: in the subject's language, the exceptions and their days. */
 async function askFor(ctx: Ctx, week: Week): Promise<void> {
   const person = await ctx.people.get(week.person)
@@ -133,12 +140,15 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
   const none = { status: 'none' as const }
   // A week nobody decides escalates to HR of the person's legal entity where Time names it, never to HR of another company (OPEN-241).
   const hrTeam = (await hrTeamFor(ctx, week.legalEntity)).filter((p) => p !== week.person)
+  // Names the week for approval admins each time, without a key: a refusal (Time not yet allowed, an Approvals that does
+  // not know `describe` yet) must not be kept. The request goes on either way.
+  await quietly(() => formats(ctx).call('approval@1', 'describe', approvalKinds()), none)
   const asked = await quietly(() => requestApproval(
     ctx,
     {
       subject: week.person,
       requestedBy: week.person,
-      kind: 'time-week',
+      kind: APPROVAL_KIND,
       target: week.id,
       title: t('approvalTitle', { name: person?.name ?? '', week: new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${week.week}T12:00:00Z`)) }).slice(0, 200),
       summary,

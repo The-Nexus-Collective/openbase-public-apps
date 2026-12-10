@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Form, notify, Page, PersonSelect, Properties, Property, Stack, Table, TextField } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { localDay } from '../../shared/day'
+import { Confirm } from '../confirm'
 import { Help } from '../help'
 import { attempt, formatDate, useAdmin, useT } from '../i18n'
 
@@ -62,12 +63,16 @@ function DelegationDialog({ open, admin, me, apps, onClose }: { open: boolean; a
           <TextField label={t('endsOn')} type="date" value={endsOn} min={startsOn || today} onChange={setEndsOn} />
         </Stack>
         {apps.length > 0 && (
-          <Stack gap="sm">
-            <Text weight="medium">{t('onlyApps')}</Text>
-            {apps.map((a) => (
-              <Checkbox key={a.id} label={a.name} checked={only.includes(a.id)} onChange={(on) => setOnly((s) => (on ? [...s, a.id] : s.filter((x) => x !== a.id)))} />
-            ))}
-          </Stack>
+          <Properties labelWidth="md">
+            <Property
+              label={t('onlyApps')}
+              type="multi-select"
+              value={only}
+              options={apps.map((a) => ({ value: a.id, label: a.name }))}
+              placeholder={t('allApps')}
+              onChange={(v) => setOnly(Array.isArray(v) ? v : v ? [v] : [])}
+            />
+          </Properties>
         )}
       </Form>
     </Dialog>
@@ -83,9 +88,10 @@ export function DelegationsPage() {
   const { t, locale } = useT()
   const { admin, me } = useAdmin()
   const [open, setOpen] = useState(false)
+  const [ending, setEnding] = useState<string | null>(null)
   const end = useAction(app, 'endDelegation')
   const { items } = useCollection(app, 'delegations', { ...(admin || !me ? {} : { where: { or: [{ from: me }, { to: me }] } }), orderBy: { field: 'startsOn', direction: 'desc' }, limit: 200 })
-  const listed = useReadAction<{ items: CallingApp[] }>(app, 'callingApps', admin ? {} : null, { collections: ['connections', 'policies'] })
+  const listed = useReadAction<{ items: CallingApp[] }>(app, 'callingApps', me ? {} : null, { collections: ['connections', 'policies'] })
   const apps = (listed.data?.items ?? []).filter((a) => a.allowed)
   const appName = new Map(apps.map((a) => [a.id, a.name]))
   const todayOf = useToday([...new Set(items.map((d) => d.from))])
@@ -96,15 +102,17 @@ export function DelegationsPage() {
     to: d.to,
     startsOn: formatDate(d.startsOn, locale),
     endsOn: formatDate(d.endsOn, locale),
-    apps: Array.isArray(d.apps) && d.apps.length ? (d.apps as string[]).map((a) => appName.get(a) ?? a).join(', ') : t('allApps'),
+    apps: Array.isArray(d.apps) && d.apps.length ? (d.apps as string[]).map((a) => appName.get(a) ?? t('appGone')).join(', ') : t('allApps'),
     state: stateOf(d, todayOf(d.from), t),
   }))
   const mine = (id: string) => admin || items.find((d) => d.id === id)?.from === me
+  const ended = (id: string) => rows.find((r) => r.id === id)?.state === t('ended')
   return (
     <Page
       title={t('delegations')}
       subtitle={t('delegationsHint')}
       icon="users"
+      width="wide"
       actions={
         <>
           <Help topic={t('delegations')} terms={[{ term: 'delegations', text: 'term_delegation' }, { term: 'onlyApps', text: 'term_onlyApps' }]} />
@@ -127,13 +135,28 @@ export function DelegationsPage() {
           rows={rows}
           rowActions={[{ id: 'end', label: t('end'), icon: 'x', tone: 'danger' }]}
           onRowAction={(detail) => {
-            if (detail.actionId === 'end' && mine(detail.rowId)) void attempt(t, () => end.run({ delegation: detail.rowId }))
+            if (detail.actionId !== 'end') return
+            // The row's own state decides, so a delegation that ended or is someone else's says why instead of failing.
+            if (ended(detail.rowId)) void notify({ message: t('endAlready'), tone: 'neutral' })
+            else if (!mine(detail.rowId)) void notify({ message: t('endNotYours'), tone: 'neutral' })
+            else setEnding(detail.rowId)
           }}
         />
       ) : (
         <EmptyState icon="users" title={t('noDelegations')} description={t('noDelegationsHint')} />
       )}
       <DelegationDialog open={open} admin={admin} me={me} apps={apps} onClose={() => setOpen(false)} />
+      {ending && (
+        <Confirm
+          title={t('endTitle')}
+          text={t(rows.find((r) => r.id === ending)?.state === t('planned') ? 'endPlannedText' : 'endRunningText')}
+          action={t('end')}
+          tone="danger"
+          loading={end.loading}
+          onConfirm={() => attempt(t, () => end.run({ delegation: ending }))}
+          onClose={() => setEnding(null)}
+        />
+      )}
     </Page>
   )
 }

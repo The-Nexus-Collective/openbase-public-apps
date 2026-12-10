@@ -443,5 +443,6 @@
   "week": "Uke fra",
   "noTeamEntriesHrHint": "Tid som noen du er HR for registrerer denne uken, vises her.",
   "noClock": "Du legger inn tiden din selv",
-  "noClockHint": "Retningslinjen din har ikke inn- og utstempling. Legg inn tiden for hver dag med «Legg til tid»."
+  "noClockHint": "Retningslinjen din har ikke inn- og utstempling. Legg inn tiden for hver dag med «Legg til tid».",
+  "approvalKind": "Uke med unntak"
 }

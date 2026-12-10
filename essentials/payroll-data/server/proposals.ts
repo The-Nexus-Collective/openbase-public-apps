@@ -99,12 +99,26 @@ async function tell(ctx: Ctx, p: Rec<'proposals'>, key: 'proposalApplied' | 'pro
   )
 }
 
+/**
+ * Names the two kinds Payroll data asks Approvals about, in every language, so approval admins choose them by name
+ * (approval@1 describe, OPEN-267 #23). Each time, without a key: a refusal (Payroll data not yet allowed, an Approvals
+ * that does not know `describe` yet) must not be kept. The request goes on either way.
+ */
+export async function describeKinds(ctx: Ctx): Promise<void> {
+  const kinds = [
+    { kind: 'payroll-master-data', names: strings.byLanguage('proposals') },
+    { kind: 'payroll-close', names: strings.byLanguage('months') },
+  ]
+  await (ctx.formats as unknown as { call(format: 'approval@1', action: 'describe', input: { kinds: unknown[] }): Promise<unknown> }).call('approval@1', 'describe', { kinds }).catch(() => undefined)
+}
+
 /** Asks the Approvals app about a new proposal; without it, the payroll roles confirm it in Payroll data. */
 export async function askAbout(ctx: Ctx, p: Rec<'proposals'>): Promise<void> {
   if (p.state !== 'open' || p.approval) return
   const t = strings.for(p.language)
   const confirmers = await payrollPeople(ctx, [p.person], p.legalEntity)
   const fallback: Step[] | undefined = confirmers.length ? [{ mode: 'any', sources: confirmers.slice(0, MAX_SOURCES).map((person) => ({ type: 'person', person })) }] : undefined
+  await describeKinds(ctx)
   const asked = await quietly(
     () =>
       approvals(ctx).call(

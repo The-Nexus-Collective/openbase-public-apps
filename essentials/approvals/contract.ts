@@ -1,5 +1,6 @@
 import type { ContractDefinition } from '@openbase/app-sdk'
 import { CONTRACT_SOURCES, MAX_ATTRIBUTES, MAX_LANGUAGES, MAX_OBSERVERS, MAX_RECORDS, MAX_SOURCES, MAX_STEPS, MAX_SUMMARY } from './shared/rules'
+import { ATTRIBUTE_TYPES, MAX_DECLARED_ATTRIBUTES, MAX_KINDS, MAX_NAMED_VALUES } from './shared/kinds'
 import { LINE_FORMATS } from './shared/text'
 
 /**
@@ -99,6 +100,30 @@ export const approvalContract: ContractDefinition = {
         },
         required: ['id', 'state'],
       },
+    },
+    describe: {
+      description:
+        'Names the kinds the calling app asks about and the attributes it sends with them, in every language it speaks, so approval admins choose them by name in a policy instead of typing the app’s words. The calling app calls as itself, e.g. before it asks; what it names replaces what it named before. `kinds` are the words `request` takes, each with its `names` per language tag; `attributes` are the keys of `attributes` with their names and whether each is a `number` (compared with equals, at least, above) or a `word` (equals), sent with the `kinds` it lists (all when left out); `values` name the words a word attribute takes. Answers how many kinds it named.',
+      optional: true,
+      apps: true,
+      input: {
+        type: 'object',
+        properties: {
+          kinds: { type: 'array', maxItems: MAX_KINDS, items: { type: 'object', properties: { kind: { type: 'string', minLength: 1, maxLength: 60 }, names: texts(80) }, required: ['kind', 'names'] } },
+          attributes: {
+            type: 'array',
+            maxItems: MAX_DECLARED_ATTRIBUTES,
+            items: {
+              type: 'object',
+              properties: { key: { type: 'string', minLength: 1, maxLength: 40 }, names: texts(80), type: { type: 'string', enum: [...ATTRIBUTE_TYPES] }, kinds: { type: 'array', maxItems: MAX_KINDS, items: { type: 'string', maxLength: 60 } } },
+              required: ['key', 'names'],
+            },
+          },
+          values: { type: 'array', maxItems: MAX_NAMED_VALUES, items: { type: 'object', properties: { attribute: { type: 'string', maxLength: 40 }, value: { type: 'string', minLength: 1, maxLength: 200 }, names: texts(80) }, required: ['attribute', 'value', 'names'] } },
+        },
+        required: ['kinds'],
+      },
+      output: { type: 'object', properties: { kinds: { type: 'number' } }, required: ['kinds'] },
     },
     withdraw: {
       description: 'Withdraws a pending request: by the calling app that asked, or by the person who asked. Those asked are told; a decided request stays as it was decided.',

@@ -449,5 +449,6 @@
   "week": "Tydzień od",
   "noTeamEntriesHrHint": "Czas zarejestrowany w tym tygodniu przez osoby, dla których jesteś HR, pojawi się tutaj.",
   "noClock": "Czas pracy dodajesz sam",
-  "noClockHint": "Twoja zasada nie przewiduje rejestracji wejścia i wyjścia. Dodaj czas każdego dnia przyciskiem „Dodaj czas”."
+  "noClockHint": "Twoja zasada nie przewiduje rejestracji wejścia i wyjścia. Dodaj czas każdego dnia przyciskiem „Dodaj czas”.",
+  "approvalKind": "Tydzień z wyjątkami"
 }

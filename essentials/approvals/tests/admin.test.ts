@@ -7,7 +7,12 @@ describe('setting up', () => {
     await expect(employee.action('savePolicy', { callerApp: CALLER.id, kind: unique('kind'), name: 'Mine', steps: [{ sources: [person('employee')] }] })).rejects.toMatchObject({ status: 403 })
     await expect(employee.action('saveRole', { name: unique('Role') })).rejects.toMatchObject({ status: 403 })
     await expect(employee.action('allowApp', { app: CALLER.id, allowed: true })).rejects.toMatchObject({ status: 403 })
-    await expect(employee.action('callingApps', {})).rejects.toMatchObject({ status: 403 })
+    // Members read the apps allowed to ask, by name, to limit a delegation to some of them; not the others, not the policy counts.
+    await admin.action('allowApp', { app: CALLER.id, allowed: true })
+    const seen = await employee.action<{ items: { id: string; allowed: boolean; policies: number }[]; peopleReadable: boolean }>('callingApps', {})
+    expect(seen.items.every((a) => a.allowed && a.policies === 0)).toBe(true)
+    expect(seen.items.map((a) => a.id)).toContain(CALLER.id)
+    expect(seen.peopleReadable).toBe(false)
     const listed = await as('member').collection('policies').list({ limit: 1 })
     expect(Array.isArray(listed)).toBe(true)
   })

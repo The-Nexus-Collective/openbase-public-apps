@@ -3,6 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, KIND, MAX_STEPS, parseSources, parseSteps, type Source } from '../shared/rules'
 import { conflict, forbidden, invalid, isAdmin, notFound, requireAdmin, unique, type Ctx } from './model'
+import { reader } from './people'
 import { todayOf } from './zones'
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -215,17 +216,21 @@ export const callingApps = defineAction(
   app,
   {
     title: 'Calling apps',
-    description: 'The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have.',
+    description:
+      'The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have. Other members get only the apps allowed to ask, by name, to limit a delegation to some of them.',
     effect: 'read',
     input: {},
   },
   async (_input, ctx) => {
-    await requireAdmin(ctx)
-    const [apps, row, policies] = await Promise.all([ctx.apps.list(), ctx.db.collection('connections').list({ limit: 1 }), ctx.db.collection('policies').list({ limit: 500 })])
+    const admin = await isAdmin(ctx)
+    const [apps, row, policies] = await Promise.all([ctx.apps.list(), ctx.db.collection('connections').list({ limit: 1 }), admin ? ctx.db.collection('policies').list({ limit: 500 }) : Promise.resolve([])])
     const allowed = row[0]?.apps ?? []
     const items = apps
+      .filter((a) => admin || allowed.includes(a.id))
       .map((a) => ({ id: a.id, name: a.name, asks: a.asks.includes('approval@1'), allowed: allowed.includes(a.id), policies: policies.filter((p) => p.callerApp === a.id).length }))
       .sort((a, b) => Number(b.asks) - Number(a.asks) || a.name.localeCompare(b.name))
-    return { items, maxSteps: MAX_STEPS }
+    // Whether HR Core lets Approvals read employments: without it, manager and team lead steps name nobody and escalate.
+    const peopleReadable = admin ? await reader(ctx).list('employment@1', { limit: 1 }).then(() => true, () => false) : false
+    return { items, maxSteps: MAX_STEPS, peopleReadable }
   },
 )

@@ -30,4 +30,4 @@ export function useAdmin(): { admin: boolean; me: string | null; loading: boolea
   return { admin: Boolean(access?.isAdmin || access?.roles.includes('approvalAdmin')), me: user?.id ?? null, loading: access === null }
 }
 
-export { formatDate } from '../shared/text'
+export { formatDate, formatDateTime } from '../shared/text'

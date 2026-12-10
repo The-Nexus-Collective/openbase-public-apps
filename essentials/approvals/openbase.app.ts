@@ -150,16 +150,33 @@ const connections = defineCollection({
   },
 })
 
-/** What one person chose about Approvals' pages for themselves: for approval admins, whether the setup checklist is hidden. */
-const prefs = defineCollection({
-  label: 'My preferences',
+/**
+ * The kinds a calling app asks about and the attributes it sends with them, named in its languages (approval@1
+ * describe, OPEN-267 #23), so approval admins choose them by name in a policy. A request of a kind the app never named
+ * adds it by its word, with the attribute keys it carried.
+ */
+const kinds = defineCollection({
+  label: 'Kinds of request',
   classification: 'internal',
-  writes: 'direct',
-  access: { owner: 'person', read: ['owner'], write: ['owner'] },
-  unique: [['person']],
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: [...ADMIN] },
+  unique: [['callerApp', 'kind']],
   fields: {
-    person: f.person({ required: true, label: 'Person' }),
-    setupHidden: f.boolean({ label: 'Setup checklist hidden' }),
+    callerApp: f.string({ required: true, maxLength: 60, label: 'App', description: 'The id of the calling app.' }),
+    kind: f.string({ required: true, maxLength: 60, label: 'Kind', description: 'The calling app’s word for the kind, as it asks.' }),
+    names: f.json({ label: 'Names', description: 'The kind’s name by language tag, as the calling app named it; empty while it named none.' }),
+    attributes: f.json({ label: 'Attributes', description: 'What a policy condition can compare: [{ key, names, type: number | word, values: [{ value, names }] }].' }),
+  },
+})
+
+/** Whether an approval admin finished setting Approvals up: while `doneAt` is empty, Settings shows the setup checklist (as HR Time). */
+const setup = defineCollection({
+  label: 'Setup',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: [...ADMIN] },
+  fields: {
+    doneAt: f.datetime({ label: 'Done at', description: 'When an approval admin marked the setup done; empty while the checklist shows.' }),
   },
 })
 
@@ -173,7 +190,9 @@ export default defineApp({
   roles: {
     approvalAdmin: { label: 'Approval admin', description: 'Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck.', default: 'admin' },
   },
-  collections: { requests, trail, policies, roles, delegations, connections, prefs },
+  collections: { requests, trail, policies, roles, delegations, connections, kinds, setup },
+  // The setup checklist was hidden per person; it is now shown until an approval admin marks the setup done for everyone.
+  removedCollections: ['prefs'],
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS],
@@ -193,7 +212,7 @@ export default defineApp({
           decidedAt: 'decidedAt',
           note: 'note',
         },
-        actions: { request: 'request', withdraw: 'withdraw' },
+        actions: { request: 'request', withdraw: 'withdraw', describe: 'describe' },
         states: { pending: ['pending'], approved: ['approved'], rejected: ['rejected'], withdrawn: ['withdrawn'] },
         callers: 'connections.apps',
       },

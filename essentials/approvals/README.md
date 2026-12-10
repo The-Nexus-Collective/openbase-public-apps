@@ -16,18 +16,29 @@ app hears the result through the contract's events.
 - **Delegations**: hand one's approvals to a substitute for a period, for
   some calling apps or all. Approval admins set them for others too.
 - **Settings** (`/settings`, approval admins; `/policies`, `/roles` and
-  `/apps` still open it): a setup checklist at the top while steps are open
-  (allow an app, then roles and policies, which may be skipped; each admin
-  can hide it, kept in `prefs`), then three areas, the app's own first:
-  **Policies** (steps per calling app and kind; a step's HR Core sources,
-  roles, people and escalation each as one multi-select row), **Roles**
-  (named groups of people) and, last, **Apps** (one table: which apps ask,
-  which may, how many policies). Terms (policy, kind, step, any or all,
-  escalation, observers, condition, roles, approval admins) are explained
-  behind each section's info button.
+  `/apps` still open it): HR Time's setup checklist at the top until an
+  approval admin marks the setup done for everyone (`setup`, `finishSetup`):
+  allow the apps, let Approvals read managers and teams in HR Core, roles,
+  policies, each with when it is needed and when to skip it and an "Open"
+  button. Then three areas, the app's own first: **Policies** (steps per
+  calling app and kind; the kind and a step's condition chosen by name from
+  what the app named, a step's HR Core sources, roles, people and escalation
+  each as one multi-select row), **Roles** (named groups of people) and,
+  last, **Apps** (one table: which apps ask, which may, how many policies).
+  Terms (policy, kind, step, any or all, escalation, observers, condition,
+  roles, approval admins) are explained behind each section's info button.
+  Deleting a policy or a role, ending a delegation and every decision say
+  first what they do.
 
 ## How a request runs
 
+0. A calling app names its kinds, the attributes it sends with them and the
+   values of a word attribute, in every language it speaks (`approval@1`
+   `describe`, optional, as itself; OPEN-267 #23). HR Leave, HR Time, HR Core
+   and HR Payroll data do so right before they ask, without an idempotency
+   key, so a refusal (not yet allowed) is not kept. Approvals keeps them in
+   `kinds`, and learns a kind and its attribute keys from every request too,
+   so a kind an app never named is offered by its word.
 1. The calling app asks from a trigger or schedule `as: 'app'`
    (`approval@1` `request`), with `subject`, `requestedBy`, `kind`,
    `target`, `title`, `summary`, `attributes`, and optionally `records`,
@@ -77,6 +88,8 @@ app hears the result through the contract's events.
 | `roles` | Named groups of people a step or observers name. |
 | `delegations` | Approver, substitute, period, optional calling apps. |
 | `connections` | The apps allowed to ask (`callers` of `approval@1`). |
+| `kinds` | Per calling app and kind: its names and the attributes a condition can compare, as the app named them (`describe`) or as its requests carried them. |
+| `setup` | When an approval admin marked the setup done; empty while Settings shows the checklist. |
 
 ## Contracts
 

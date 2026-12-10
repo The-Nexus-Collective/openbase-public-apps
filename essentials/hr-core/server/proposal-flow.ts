@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { sameDayRefusal } from '../shared/hr'
 import { countryName } from '../shared/country-names'
 import { APPROVAL_KINDS, HEALTH_FIELDS, IDENTIFIER_FIELDS, type ProposalReason } from '../shared/proposals'
-import { LABELS, PAY_PER, PAY_REASON_TEXT, TITLES, VALUES, fill, proposalLanguage, type ProposalLanguage } from '../shared/proposal-text'
+import { CONDITION_NAMES, KIND_NAMES, LABELS, PAY_PER, PAY_REASON_TEXT, TITLES, VALUES, fill, proposalLanguage, type ProposalLanguage } from '../shared/proposal-text'
 import { changePercent } from '../shared/pay'
 import { forbidden, hrOfPerson, hrScope, listAll, notFound, type Ctx, type Rec } from './model'
 import { nameOf, orgDateIssue, planOrgChange, writeDetails } from './people'
@@ -109,6 +109,23 @@ async function fallbackOf(ctx: Ctx, p: Rec<'proposals'>): Promise<Step[] | undef
   return hr.length ? [{ mode: 'any' as const, sources: hr.slice(0, MAX_SOURCES).map((person) => ({ type: 'person' as const, person })) }] : undefined
 }
 
+/** The kinds HR Core asks about, with what a policy can check of an org change (`attributesOf`). */
+export function approvalKinds() {
+  const areas = Object.keys(APPROVAL_KINDS) as (keyof typeof APPROVAL_KINDS)[]
+  const org = [APPROVAL_KINDS.org]
+  return {
+    kinds: areas.map((area) => ({ kind: APPROVAL_KINDS[area], names: KIND_NAMES[area] })),
+    attributes: [
+      { key: 'pay', names: CONDITION_NAMES.pay, type: 'word' as const, kinds: org },
+      { key: 'payChange', names: CONDITION_NAMES.payChange, type: 'number' as const, kinds: org },
+    ],
+    values: [
+      { attribute: 'pay', value: 'yes', names: CONDITION_NAMES.yes },
+      { attribute: 'pay', value: 'no', names: CONDITION_NAMES.no },
+    ],
+  }
+}
+
 /** Asks Approvals about a new proposal, or applies it at once where no approval is needed or none can be asked. */
 export async function askAbout(ctx: Ctx, p: Rec<'proposals'>): Promise<void> {
   if (p.state !== 'inApproval' || p.approval) return
@@ -121,6 +138,9 @@ export async function askAbout(ctx: Ctx, p: Rec<'proposals'>): Promise<void> {
   const fallback = await fallbackOf(ctx, p)
   const observers = p.area === 'workingTime' || p.area === 'org' ? unique([...(p.readers ?? [])]).filter((id) => id !== p.person && id !== p.requestedBy).slice(0, MAX_OBSERVERS) : []
   const date = p.validFrom ? await valueText(ctx, 'validFrom', p.validFrom, lang) : ''
+  // Names the kinds for approval admins each time, without a key: a refusal (the app not yet allowed, an Approvals that
+  // does not know `describe` yet) must not be kept. The request goes on either way.
+  await approvals(ctx).call('approval@1', 'describe', approvalKinds()).catch(() => undefined)
   const asked = await approvals(ctx).call(
     'approval@1',
     'request',

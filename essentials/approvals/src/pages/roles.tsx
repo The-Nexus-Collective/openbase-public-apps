@@ -3,6 +3,7 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Button, Dialog, EmptyState, Form, PeopleField, Section, Table, TextField } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
+import { Confirm } from '../confirm'
 import { Help } from '../help'
 import { attempt, useT } from '../i18n'
 
@@ -13,6 +14,7 @@ function RoleDialog({ role, onClose }: { role: Role | 'new' | null; onClose: () 
   const save = useAction(app, 'saveRole')
   const remove = useAction(app, 'deleteRole')
   const existing = role && role !== 'new' ? role : null
+  const [confirming, setConfirming] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [people, setPeople] = useState<string[]>([])
@@ -26,7 +28,9 @@ function RoleDialog({ role, onClose }: { role: Role | 'new' | null; onClose: () 
     if (await attempt(t, () => save.run({ ...(existing ? { role: existing.id } : {}), name, description, people }))) onClose()
   }
   async function drop() {
-    if (existing && (await attempt(t, () => remove.run({ role: existing.id })))) onClose()
+    const ok = Boolean(existing) && (await attempt(t, () => remove.run({ role: existing!.id })))
+    if (ok) onClose()
+    return ok
   }
   return (
     <Dialog
@@ -37,7 +41,7 @@ function RoleDialog({ role, onClose }: { role: Role | 'new' | null; onClose: () 
       actions={
         <>
           {existing && (
-            <Button variant="danger" onPress={() => void drop()}>
+            <Button variant="danger" onPress={() => setConfirming(true)}>
               {t('delete')}
             </Button>
           )}
@@ -55,6 +59,9 @@ function RoleDialog({ role, onClose }: { role: Role | 'new' | null; onClose: () 
         <TextField label={t('description')} value={description} multiline onChange={setDescription} />
         <PeopleField label={t('people')} value={people} onChange={setPeople} />
       </Form>
+      {confirming && existing && (
+        <Confirm title={t('deleteRoleTitle', { name: existing.name })} text={t('deleteRoleText')} action={t('delete')} tone="danger" loading={remove.loading} onConfirm={() => drop()} onClose={() => setConfirming(false)} />
+      )}
     </Dialog>
   )
 }

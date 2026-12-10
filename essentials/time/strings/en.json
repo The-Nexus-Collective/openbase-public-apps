@@ -443,5 +443,6 @@
   "week": "Week of",
   "noTeamEntriesHrHint": "Time anyone you are HR for records in this week shows here.",
   "noClock": "You add your time yourself",
-  "noClockHint": "Your policy has no clocking in and out. Add each day’s time with “Add time”."
+  "noClockHint": "Your policy has no clocking in and out. Add each day’s time with “Add time”.",
+  "approvalKind": "Week with exceptions"
 }

@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useAction, useCollection, usePeople } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, List, ListItem, Page, PeopleField, Properties, Property, Section, Stack, Table, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, Page, PeopleField, Properties, Property, Section, Stack, Table, TextField } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { asked as askedIn, readPlan, type PlannedStep } from '../../shared/rules'
 import { lineIn, linesOf, titleIn } from '../../shared/text'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
-import { attempt, formatDate, useAdmin, useT, type T } from '../i18n'
+import { attempt, formatDate, formatDateTime, useAdmin, useT, type T } from '../i18n'
 
 type Req = RecordOf<(typeof app)['collections']['requests']>
 type Entry = RecordOf<(typeof app)['collections']['trail']>
@@ -26,7 +26,7 @@ function trailText(e: Entry, t: T, name: (id: string | null | undefined) => stri
   // The calling app by its name, which reads right in every sentence; "the app" only when it has none.
   const who = e.by ? name(e.by) : app || t('theApp')
   const people = (e.people ?? []).map((p) => name(p)).join(', ') || t('nobody')
-  return t(`trail_${e.what}` as Key, { who, people, step: e.step ?? 0, for: name(e.forPerson) })
+  return t(`trail_${e.what}` as Key, { who, people, step: e.step ?? 0, for: name(e.forPerson), app: app || t('theApp') })
 }
 
 function Decision({ req, kind, onClose }: { req: Req; kind: 'approve' | 'reject' | 'withdraw' | null; onClose: () => void }) {
@@ -43,24 +43,28 @@ function Decision({ req, kind, onClose }: { req: Req; kind: 'approve' | 'reject'
     }
   }
   const title = kind === 'approve' ? t('approveTitle') : kind === 'reject' ? t('rejectTitle') : t('withdrawTitle')
+  const last = (req.step ?? 0) >= (req.steps ?? 0)
+  const text = kind === 'approve' ? t(last ? 'approveLastText' : 'approveNextText') : kind === 'reject' ? t('rejectText') : t('withdrawText')
   return (
     <Dialog
       open={kind !== null}
       title={title}
-      description={titleIn(req, locale)}
+      description={`${titleIn(req, locale)}. ${text}`}
       onClose={onClose}
       actions={
         <>
           <Button variant="secondary" onPress={onClose}>
             {t('cancel')}
           </Button>
-          <Button variant={kind === 'approve' ? 'primary' : 'danger'} loading={decide.loading || withdraw.loading} onPress={() => void submit()}>
+          <Button variant={kind === 'approve' ? 'primary' : 'danger'} type="submit" loading={decide.loading || withdraw.loading}>
             {kind === 'approve' ? t('approve') : kind === 'reject' ? t('reject') : t('withdraw')}
           </Button>
         </>
       }
     >
-      <TextField label={kind === 'withdraw' ? t('reasonOptional') : t('noteOptional')} value={note} multiline onChange={setNote} />
+      <Form onSubmit={() => void submit()}>
+        <TextField label={kind === 'withdraw' ? t('reasonOptional') : t('noteOptional')} description={t('noteHint')} value={note} multiline onChange={setNote} />
+      </Form>
     </Dialog>
   )
 }
@@ -88,14 +92,16 @@ function Reassign({ req, open, onClose }: { req: Req; open: boolean; onClose: ()
           <Button variant="secondary" onPress={onClose}>
             {t('cancel')}
           </Button>
-          <Button variant="primary" loading={run.loading} disabled={!people.length} onPress={() => void submit()}>
+          <Button variant="primary" type="submit" loading={run.loading} disabled={!people.length}>
             {t('reassign')}
           </Button>
         </>
       }
     >
-      <PeopleField label={t('askInstead')} value={people} onChange={setPeople} />
-      <TextField label={t('noteOptional')} value={note} multiline onChange={setNote} />
+      <Form onSubmit={() => void submit()}>
+        <PeopleField label={t('askInstead')} value={people} onChange={setPeople} />
+        <TextField label={t('noteOptional')} description={t('noteHint')} value={note} multiline onChange={setNote} />
+      </Form>
     </Dialog>
   )
 }
@@ -126,7 +132,7 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
     <Page
       title={titleIn(req, locale)}
       icon="check-circle"
-      breadcrumbs={[{ label: t('inbox'), path: '/' }]}
+      breadcrumbs={[{ label: t('appName'), path: '/' }]}
       actions={
         <Stack direction="horizontal" gap="sm">
           {pending && admin && (
@@ -167,13 +173,13 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
         {req.note ? <Property label={t('note')} value={req.note} /> : null}
       </Properties>
       {summary.length > 0 && (
-        <Section title={t('summary')}>
-          <Table columns={[{ key: 'label', label: t('attribute'), width: 'md' }, { key: 'value', label: t('value') }]} rows={summary.map((l, i) => ({ id: String(i), label: l.label, value: l.value }))} />
+        <Section title={t('summary')} description={t('summaryHint')}>
+          <Table columns={[{ key: 'label', label: t('summaryLine'), width: 'md' }, { key: 'value', label: t('value') }]} rows={summary.map((l, i) => ({ id: String(i), label: l.label, value: l.value }))} />
         </Section>
       )}
       {confidential.length > 0 && (
         <Section title={t('confidentialLines')} description={t('confidentialHint')}>
-          <Table columns={[{ key: 'label', label: t('attribute'), width: 'md' }, { key: 'value', label: t('value') }]} rows={confidential.map((l, i) => ({ id: String(i), label: l.label, value: l.value }))} />
+          <Table columns={[{ key: 'label', label: t('summaryLine'), width: 'md' }, { key: 'value', label: t('value') }]} rows={confidential.map((l, i) => ({ id: String(i), label: l.label, value: l.value }))} />
         </Section>
       )}
       {plan.length > 0 && (
@@ -192,30 +198,31 @@ export function RequestPage({ params }: { params: Record<string, string> }) {
             />
           }
         >
-          <List>
-            {plan.map((s, i) => {
+          <Table
+            columns={[
+              { key: 'step', label: t('step'), width: 'sm' },
+              { key: 'mode', label: t('stepMode'), width: 'md' },
+              { key: 'people', label: t('approvers'), wrap: true },
+              { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: { [t('stepDone')]: 'success', [t('stepOpen')]: 'warning', [t('stepEscalated')]: 'danger', [t('stepLater')]: 'neutral' } },
+            ]}
+            rows={plan.map((s, i) => {
               const subs = Object.entries(s.substitutes).flatMap(([a, ps]) => ps.map((p) => t('substituteFor', { name: name(p), approver: name(a) })))
-              const people = [...s.approvers.map((p) => name(p)), ...subs, ...(s.escalated ? s.escalation.map((p) => name(p)) : [])]
-              return (
-                <ListItem
-                  key={i}
-                  icon={s.covered.length && !(req.state === 'pending' && i === (req.step ?? 0) - 1) ? 'check' : 'circle'}
-                  title={t('stepN', { n: i + 1 })}
-                  subtitle={`${t(s.mode === 'all' ? 'mode_all' : 'mode_any')}: ${people.join(', ') || t('nobody')}`}
-                  meta={stepState(req, i, s, t)}
-                />
-              )
+              const people = [...s.approvers.map((p) => name(p)), ...subs, ...(s.escalated ? s.escalation.map((p) => t('escalatedTo', { name: name(p) })) : [])]
+              return { id: String(i), step: String(i + 1), mode: t(s.mode === 'all' ? 'mode_all' : 'mode_any'), people: people.join(', ') || t('nobody'), state: stepState(req, i, s, t) }
             })}
-          </List>
+          />
         </Section>
       )}
       <Section title={t('trail')} description={t('trailHint')}>
         {trail.error && <Banner tone="warning">{t('trailUnreadable', { reason: trail.error.message })}</Banner>}
-        <List>
-          {trail.items.map((e) => (
-            <ListItem key={e.id} icon={e.what === 'rejected' ? 'x' : e.what === 'approved' || e.what === 'completed' ? 'check' : e.what === 'reassigned' ? 'users' : 'clock'} title={trailText(e, t, name, req.callerName)} {...(e.note ? { subtitle: e.note } : {})} meta={formatDate(e.stamp ? new Date(e.stamp).toISOString() : e.createdAt, locale)} />
-          ))}
-        </List>
+        <Table
+          columns={[
+            { key: 'when', label: t('when'), width: 'lg' },
+            { key: 'what', label: t('what'), wrap: true },
+            { key: 'note', label: t('note'), wrap: true },
+          ]}
+          rows={trail.items.map((e) => ({ id: e.id, when: formatDateTime(e.stamp ? new Date(e.stamp).toISOString() : e.createdAt, locale), what: trailText(e, t, name, req.callerName), note: e.note ?? '' }))}
+        />
       </Section>
       <Decision req={req} kind={dialog} onClose={() => setDialog(null)} />
       {admin && <Reassign req={req} open={reassigning} onClose={() => setReassigning(false)} />}

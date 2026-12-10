@@ -443,5 +443,6 @@
   "week": "Woche ab",
   "noTeamEntriesHrHint": "Zeit, die jemand in dieser Woche erfasst, für den du HR bist, erscheint hier.",
   "noClock": "Du trägst deine Zeit selbst ein",
-  "noClockHint": "Deine Richtlinie sieht kein Ein- und Ausstempeln vor. Trag die Zeit jedes Tages mit „Zeit eintragen“ ein."
+  "noClockHint": "Deine Richtlinie sieht kein Ein- und Ausstempeln vor. Trag die Zeit jedes Tages mit „Zeit eintragen“ ein.",
+  "approvalKind": "Woche mit Ausnahmen"
 }

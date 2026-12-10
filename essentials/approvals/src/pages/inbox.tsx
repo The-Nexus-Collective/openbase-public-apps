@@ -42,7 +42,7 @@ function RequestTable({ where, empty, hint }: { where: Where; empty: string; hin
           label: t('state'),
           type: 'badge',
           width: 'sm',
-          tones: { [t('state_pending')]: 'warning', [t('state_approved')]: 'success', [t('state_rejected')]: 'danger' },
+          tones: { [t('state_pending')]: 'warning', [t('state_approved')]: 'success', [t('state_rejected')]: 'danger', [t('state_withdrawn')]: 'neutral' },
         },
       ]}
       rows={rowsOf(items, t, locale).map((r) => ({ ...r, state: t(`state_${r.state as Req['state']}`) }))}
@@ -61,7 +61,7 @@ function Overview() {
     <Grid columns={3}>
       <Stat label={t('statOpen')} value={String(items.length)} />
       <Stat label={t('statEscalated')} value={String(escalated)} {...(escalated ? { tone: 'warning' as const } : {})} />
-      <Stat label={t('oldest')} value={items[0] ? formatDate(items[0].askedAt ?? items[0].createdAt, locale) : '–'} />
+      <Stat label={t('statWaiting')} value={items[0] ? formatDate(items[0].askedAt ?? items[0].createdAt, locale) : '–'} />
     </Grid>
   )
 }

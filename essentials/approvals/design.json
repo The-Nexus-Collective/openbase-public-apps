@@ -507,35 +507,74 @@
         }
       }
     },
-    "prefs": {
-      "label": "My preferences",
+    "kinds": {
+      "label": "Kinds of request",
       "access": {
-        "owner": "person",
         "read": [
-          "owner"
+          "members",
+          "app"
         ],
         "write": [
-          "owner"
+          "role:approvalAdmin",
+          "app"
         ]
       },
-      "writes": "direct",
+      "writes": "actions",
       "classification": "internal",
-      "fields": {
-        "person": {
-          "type": "person",
-          "required": true,
-          "label": "Person"
-        },
-        "setupHidden": {
-          "type": "boolean",
-          "label": "Setup checklist hidden"
-        }
-      },
       "unique": [
         [
-          "person"
+          "callerApp",
+          "kind"
         ]
-      ]
+      ],
+      "fields": {
+        "callerApp": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "App",
+          "description": "The id of the calling app."
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Kind",
+          "description": "The calling app’s word for the kind, as it asks."
+        },
+        "names": {
+          "type": "json",
+          "label": "Names",
+          "description": "The kind’s name by language tag, as the calling app named it; empty while it named none."
+        },
+        "attributes": {
+          "type": "json",
+          "label": "Attributes",
+          "description": "What a policy condition can compare: [{ key, names, type: number | word, values: [{ value, names }] }]."
+        }
+      }
+    },
+    "setup": {
+      "label": "Setup",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:approvalAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "doneAt": {
+          "type": "datetime",
+          "label": "Done at",
+          "description": "When an approval admin marked the setup done; empty while the checklist shows."
+        }
+      }
     }
   },
   "roles": {
@@ -592,11 +631,19 @@
     },
     "callingApps": {
       "effect": "read",
-      "description": "The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have."
+      "description": "The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have. Other members get only the apps allowed to ask, by name, to limit a delegation to some of them."
     },
     "dayZones": {
       "effect": "read",
       "description": "The time zones days count in, as HR Core names them: the company’s, the caller’s own and those of the people asked for, so screens show the same day as the server."
+    },
+    "describe": {
+      "effect": "write",
+      "description": "A calling app names the kinds it asks about and the attributes it sends with them, in every language it speaks, so approval admins choose them by name in a policy (approval@1 describe). Only an app calling as itself; the list replaces the one it sent before. Answers how many kinds it named."
+    },
+    "finishSetup": {
+      "effect": "write",
+      "description": "An approval admin marks the setup of Approvals done (done: true), so the setup checklist on Settings no longer shows for anyone, or shows it again (false). Approval admins only."
     }
   },
   "contracts": {
@@ -787,6 +834,22 @@
       "text": "Each reader reads a request in their language: the calling app gives its words per language (the title, a line's label) and the values typed (the period, dates, numbers), and Approvals writes the dates and numbers as each reader does, on its pages and in its notices; the plain title and label are the fallback. The trail names the calling app by its name.",
       "enforcedBy": [
         "request"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "Approval admins choose a policy’s kind and a step’s condition by name in their language, never by typing the calling app’s words: a calling app names its kinds, the attributes it sends and a word’s values in its languages (approval@1 describe), and Approvals also learns a kind and its attribute keys from each request, so a kind the app never named can still be chosen, by its word (OPEN-267 #23).",
+      "enforcedBy": [
+        "describe",
+        "request",
+        "savePolicy"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Settings shows approval admins a setup checklist in order (allow the apps that ask, let Approvals read managers and teams in HR Core, roles, policies), each step with when it is needed and when to skip it and a button to its place, until an approval admin marks the setup done for everyone; they can show it again (Till, 2026-12-09).",
+      "enforcedBy": [
+        "finishSetup"
       ]
     }
   ],
@@ -1229,6 +1292,29 @@
       "given": "a step that started on 1 April 2027 and a calendar that counts at most 1098 days a call and knows holidays up to 2050",
       "when": "the daily run comes after a few days, after three years, after ten years and after fifty years",
       "then": "the step's working days are counted exactly each time, years past the catalogue Monday to Friday, and nothing fails; long past its deadline the step escalates"
+    },
+    {
+      "id": "S40",
+      "rule": "R21",
+      "covers": [
+        "describe",
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "a calling app allowed to ask, and a kind it never named",
+      "when": "it names two kinds with their attributes and a word’s values in English and German, asks for the named kind with an attribute it did not name, and asks for the other kind; then names that one too",
+      "then": "the kinds keep the app’s names and exactly the attributes it named; the kind it never named is kept by its word with the attribute keys and types its request carried, until the app names it; a person, an admin and names without a language are refused"
+    },
+    {
+      "id": "S41",
+      "rule": "R22",
+      "covers": [
+        "finishSetup"
+      ],
+      "expect": "allowed",
+      "given": "an approval admin and an employee",
+      "when": "the employee and then the admin mark the setup done, and the admin shows it again",
+      "then": "the employee is refused; for the admin the setup is done for every member, then open again"
     }
   ],
   "answers": {},

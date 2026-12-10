@@ -10,7 +10,7 @@ import { checkValues, type Values } from '../rules/fields'
 import { payrollPackFor } from '../rules/registry'
 import { legalEntityByRef } from './master'
 import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, reader, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
-import { payrollPeople } from './proposals'
+import { describeKinds, payrollPeople } from './proposals'
 import { collect, personalGaps, type Collected } from './sources'
 import { todayOfLegalEntity } from './zones'
 
@@ -459,6 +459,7 @@ async function askApproval(ctx: Ctx, c: Rec<'closes'>, by: string): Promise<{ re
     summary: [line('people', c.people ?? 0), line('heldBack', c.blocked ?? 0)],
     fallback: [{ mode: 'any', sources: others.slice(0, 20).map((person) => ({ type: 'person', person })) }],
   }
+  await describeKinds(ctx)
   try {
     const res = await (ctx.formats as unknown as Approvals).call('approval@1', 'request', typed, { idempotencyKey: `close:${c.id}:${c.version}` })
     return res.status === 'ok' ? { request: res.result } : { issue: 'noApprovals' }

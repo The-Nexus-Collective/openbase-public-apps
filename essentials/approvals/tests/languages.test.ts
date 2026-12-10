@@ -55,8 +55,10 @@ describe('each reader’s language (OPEN-226)', () => {
     expect(titleIn(req!, 'de')).toBe('Vacation')
   })
 
-  it('[S37] the trail names the app that asked in a German sentence that reads right', () => {
-    expect(strings.for('de')('trail_requested', { who: strings.for('de')('theApp') })).toBe('die App hat angefragt')
-    expect(strings.for('de')('trail_requested', { who: 'HR Abwesenheiten' })).toBe('HR Abwesenheiten hat angefragt')
+  it('[S37] the trail names who asked and the app they asked through, in a sentence that reads right', () => {
+    expect(strings.for('de')('trail_requested', { people: 'Elisa Marahrens', app: strings.for('de')('theApp') })).toBe('Elisa Marahrens hat über die App angefragt')
+    expect(strings.for('de')('trail_requested', { people: 'Elisa Marahrens', app: 'HR Leave' })).toBe('Elisa Marahrens hat über HR Leave angefragt')
+    // Names stay in the nominative in Polish: they follow a colon, never a verb that would need another case.
+    expect(strings.for('pl')('trail_asked', { step: 1, people: 'Jakub Kłos' })).toBe('Etap 1: pytani: Jakub Kłos')
   })
 })

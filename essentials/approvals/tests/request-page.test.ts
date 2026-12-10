@@ -13,6 +13,14 @@ describe('the request page in the reader’s language (OPEN-252)', () => {
 
   it('dates the request and its trail on the workspace’s clock, not by the records’ real creation time (OPEN-259)', () => {
     expect(page).toContain("formatDate(req.askedAt ?? req.createdAt, locale)")
-    expect(page).toMatch(/meta=\{formatDate\(e\.stamp \? new Date\(e\.stamp\)\.toISOString\(\) : e\.createdAt, locale\)\}/)
+    expect(page).toMatch(/when: formatDateTime\(e\.stamp \? new Date\(e\.stamp\)\.toISOString\(\) : e\.createdAt, locale\)/)
+  })
+
+  it('shows the steps and the trail as tables, and says in each decision dialog what happens next (UI review 2026-12-10)', () => {
+    expect(page).not.toContain('<ListItem')
+    expect(page).toMatch(/key: 'when', label: t\('when'\)/)
+    expect(page).toMatch(/key: 'mode', label: t\('stepMode'\)/)
+    for (const key of ['approveNextText', 'approveLastText', 'rejectText', 'withdrawText']) expect(page).toContain(key)
+    expect(page).toContain("<Section title={t('summary')} description={t('summaryHint')}>")
   })
 })

@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { DEFAULT_STEPS, KIND, MAX_OBSERVERS, parseAttributes, parsePeriod, parseRecords, parseSteps, parseSummary, parseTexts, readSources, readSteps } from '../shared/rules'
 import { announce, excluded, start, tellResult } from './flow'
 import { forbidden, invalid, isPerson, notFound, record, unique, type Ctx, type Rec, type Request } from './model'
+import { learnKind } from './kinds'
 import { memberSet, planFor, resolveAll } from './people'
 
 /** The policy for the calling app and kind: its own, else the one for every kind of the app. */
@@ -112,6 +113,7 @@ export const request = defineAction(
       state: 'pending',
     })
     await record(ctx, made.id, 'requested', { people: [requestedBy] })
+    await learnKind(ctx, caller.id, kind, attributes.value)
 
     if (!planned.length) {
       // The policy says no approval is needed when none of its steps applies.

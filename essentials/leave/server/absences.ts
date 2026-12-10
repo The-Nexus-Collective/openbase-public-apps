@@ -2,7 +2,7 @@ import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/se
 import { APP_ACTOR_ID, f } from '@openbase/app-sdk'
 import { HALF } from '../contract'
 import app from '../openbase.app'
-import { addDays, isDay, maxDay, minDay, overlaps, round, type Day, type Facts, type PlannedDay } from '../rules/core'
+import { addDays, countryCode, isDay, maxDay, minDay, overlaps, round, type Day, type Facts, type PlannedDay } from '../rules/core'
 import type { AccountUnit } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import { approvalKind, typeKey, healthTypeOf, inCountry, offeredIn, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
@@ -762,6 +762,30 @@ function typeNameIn(type: TypeDef | undefined, key: string, language: string): s
 }
 
 /**
+ * The kinds Leave asks Approvals about, named in every language, with what a policy step can check (approval@1
+ * describe, OPEN-267 #23): each type that asks for approval and its cancellation, the days and the legal entity.
+ */
+async function approvalKinds(ctx: Ctx): Promise<{ kinds: unknown[]; attributes: unknown[]; values: unknown[] }> {
+  const entities = (await formats(ctx).list('legal-entity@1', { limit: 100 }).catch(() => ({ items: [] as Record<string, unknown>[] }))).items
+  const countries = [...new Set(entities.map((e) => countryCode(typeof e.country === 'string' ? e.country : '')))]
+  const types = new Map<string, TypeDef>()
+  for (const country of countries.length ? countries : [null]) for (const t of await typesOf(ctx, country)) if (t.approval === 'request' && t.active && !types.has(t.key)) types.set(t.key, t)
+  const every = (make: (language: string) => string) => Object.fromEntries(strings.languages.map((language) => [language, make(language).slice(0, 80)]))
+  const named = entities.filter((e) => typeof e.ref === 'string' && typeof e.name === 'string' && e.name).slice(0, 100)
+  return {
+    kinds: [...types.values()].slice(0, 50).flatMap((t) => [
+      { kind: approvalKind(t.key), names: every((language) => typeNameIn(t, t.key, language)) },
+      { kind: `${approvalKind(t.key)}-cancellation`.slice(0, 60), names: every((language) => strings.for(language)('approvalTitle_cancellation', { type: typeNameIn(t, t.key, language) })) },
+    ]),
+    attributes: [
+      { key: 'days', names: every((language) => strings.for(language)('approvalLine_days')), type: 'number' },
+      ...(named.length ? [{ key: 'legalEntity', names: every((language) => strings.for(language)('legalEntity')), type: 'word' }] : []),
+    ],
+    values: named.map((e) => ({ attribute: 'legalEntity', value: e.ref as string, names: every(() => e.name as string) })),
+  }
+}
+
+/**
  * approval@1 request with the words in every language Leave speaks, the period and the values typed, so each
  * approver reads it in their language and date format (OPEN-226). An Approvals that does not know these fields
  * yet refuses them (400): it is asked again as before, in English with ISO dates.
@@ -775,6 +799,9 @@ async function askApprovals(
 ): Promise<Awaited<ReturnType<ReturnType<typeof formats>['call']>>> {
   const en = strings.for(strings.source)
   const every = (make: (language: string) => string) => Object.fromEntries(strings.languages.map((language) => [language, make(language)]))
+  // Names the kinds for approval admins each time, without a key: a refusal (Leave not yet allowed, an Approvals that
+  // does not know `describe` yet) must not be kept. The request goes on either way.
+  await formats(ctx).call('approval@1', 'describe', await approvalKinds(ctx)).catch(() => undefined)
   // An undecided request escalates to HR of the person's legal entity, not to every approval admin (OPEN-258).
   const escalation = await hrPeople(ctx, legalEntity)
   const typed = {

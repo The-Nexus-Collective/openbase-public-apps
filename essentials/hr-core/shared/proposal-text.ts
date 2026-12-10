@@ -24,6 +24,23 @@ export const TITLES: Record<ProposalArea, Texts> = {
   org: { en: '{name}: org change from {date}', de: '{name}: Organisationsänderung ab {date}', pl: '{name}: zmiana organizacyjna od {date}', nb: '{name}: organisasjonsendring fra {date}' },
 }
 
+/**
+ * What HR Core asks Approvals about and what a policy step can check, named in every language, so approval admins
+ * choose them by name (approval@1 describe, OPEN-267 #23).
+ */
+export const KIND_NAMES: Record<ProposalArea, Texts> = {
+  contact: { en: 'Change of contact details', de: 'Änderung der Kontaktdaten', pl: 'Zmiana danych kontaktowych', nb: 'Endring av kontaktinformasjon' },
+  personalDetails: { en: 'Change of personal details', de: 'Änderung persönlicher Daten', pl: 'Zmiana danych osobowych', nb: 'Endring av personopplysninger' },
+  workingTime: { en: 'Change of working time', de: 'Änderung der Arbeitszeit', pl: 'Zmiana czasu pracy', nb: 'Endring av arbeidstid' },
+  org: { en: 'Organisational change', de: 'Organisationsänderung', pl: 'Zmiana organizacyjna', nb: 'Organisasjonsendring' },
+}
+export const CONDITION_NAMES = {
+  pay: { en: 'Pay changes', de: 'Vergütung ändert sich', pl: 'Zmienia się wynagrodzenie', nb: 'Lønnen endres' },
+  payChange: { en: 'Pay change in percent', de: 'Änderung der Vergütung in Prozent', pl: 'Zmiana wynagrodzenia w procentach', nb: 'Lønnsendring i prosent' },
+  yes: { en: 'Yes', de: 'Ja', pl: 'Tak', nb: 'Ja' },
+  no: { en: 'No', de: 'Nein', pl: 'Nie', nb: 'Nei' },
+} satisfies Record<string, Texts>
+
 export const LABELS: Record<string, Texts> = {
   displayName: { en: 'Called', de: 'Rufname', pl: 'Używane imię', nb: 'Kalles' },
   workPhone: { en: 'Work phone', de: 'Telefon (Arbeit)', pl: 'Telefon służbowy', nb: 'Telefon (jobb)' },
