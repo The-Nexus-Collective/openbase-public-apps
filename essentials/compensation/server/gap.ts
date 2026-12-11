@@ -1,10 +1,11 @@
-import { defineAction } from '@openbase/app-sdk/server'
+import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { rowsFor, valuesFor } from '../rules/registry'
 import { dutiesFor } from '../shared/duties'
 import { categoriesOf, extraOfYear, flagged, indicatorsOf, type Component, type GapMember } from '../shared/gap'
 import { cents, fullTimeYearly, type PayInterval } from '../shared/pay'
+import { methodHtml } from '../shared/method'
 import { addMonths } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
@@ -16,8 +17,8 @@ function packValue<T>(country: string | null, key: string, day: string): T | nul
 }
 
 /** Every language's text of a string, for a notification in each reader's language. */
-function everyLanguage(key: Key): { title: string; translations: Record<string, { title: string }> } {
-  const all = Object.fromEntries(strings.languages.map((l) => [l, strings.for(l)(key)]))
+function everyLanguage(key: Key, vars: Record<string, string | number> = {}): { title: string; translations: Record<string, { title: string }> } {
+  const all = Object.fromEntries(strings.languages.map((l) => [l, strings.for(l)(key, vars)]))
   const { [strings.source]: title, ...rest } = all
   return { title: title ?? '', translations: Object.fromEntries(Object.entries(rest).map(([l, tr]) => [l, { title: tr }])) }
 }
@@ -93,7 +94,7 @@ export const runGapReport = defineAction(
     if (`${input.year}-01-01` > today) throw invalid('That year has not begun', ['year'])
     const day = `${input.year}-12-31` < today ? `${input.year}-12-31` : today
     const [have] = await ctx.db.collection('gapReports').list({ where: { legalEntity: input.legalEntity, year: input.year }, limit: 1 })
-    if (have?.state === 'confirmed') throw conflict('This report is confirmed; it stays as it was confirmed')
+    if (have && have.state !== 'draft') throw conflict('This report is signed off or waits for its sign-off; it stays as it is')
     const min = packValue<number>(entity.country, entity.country === 'DE' ? 'de.pay.request.minOtherSex' : 'eu.pay.request.minGroup', day) ?? 5
     const threshold = packValue<number>(entity.country, 'eu.pay.assessment.gapPercent', day) ?? 5
     const currency = entity.currency ?? 'EUR'
@@ -159,22 +160,85 @@ export const confirmGapReport = defineAction(
   {
     title: 'Confirm a gender pay gap report',
     description:
-      'Confirms a computed report after consulting the workers’ representatives (Art. 9(6)), naming them; it no longer changes. Every category whose gap reaches the threshold becomes a gap to justify by objective, gender-neutral criteria or to remedy. HR (compensation).',
+      'Asks management to confirm a computed report after consulting the workers’ representatives (Art. 9(6)), naming them: the Approvals app signs it off; without it the report is confirmed at once. Confirmed it no longer changes, and every category whose gap reaches the threshold becomes a gap to justify by objective, gender-neutral criteria or to remedy. HR (compensation).',
     effect: 'write',
     input: { report: f.ref('gapReports', { required: true, label: 'Report' }), consultedWith: f.string({ maxLength: 300, label: 'Representatives consulted' }) },
   },
   async (input, ctx) => {
     await requireHr(ctx)
     const r = await reportOf(ctx, input.report)
-    if (r.state !== 'draft') throw conflict('This report is confirmed already')
-    const places = await placesOf(ctx)
-    const saved = await ctx.db.collection('gapReports').update(r.id, { state: 'confirmed', confirmedOn: companyDay(places.entities), confirmedBy: ctx.user.id, consultedWith: trimmed(input.consultedWith) })
-    for (const c of flagged((r.categories ?? []) as never, r.threshold ?? 5)) {
-      await ctx.db.collection('gapFindings').insert({ report: r.id, category: c.category, gapBase: c.gapBase, gapExtra: c.gapExtra, state: 'open' })
-    }
-    return saved
+    if (r.state !== 'draft') throw conflict('This report is signed off or waits for its sign-off')
+    // askReportSignOff asks the Approvals app; the report is confirmed once it is approved, or at once without it.
+    return ctx.db.collection('gapReports').update(r.id, { state: 'inApproval', approval: null, confirmedBy: ctx.user.id, consultedWith: trimmed(input.consultedWith) })
   },
 )
+
+/** Confirms a report: it no longer changes, and every category at or over the threshold becomes a gap to handle. */
+async function confirmReport(ctx: Ctx, r: Rec<'gapReports'>): Promise<void> {
+  const places = await placesOf(ctx)
+  const gaps = flagged((r.categories ?? []) as never, r.threshold ?? 5)
+  await ctx.db.collection('gapReports').update(r.id, { state: 'confirmed', confirmedOn: companyDay(places.entities) })
+  // Atomic writes do not cover records with a revision guarantee: one insert per gap, a handful per report.
+  for (const c of gaps) await ctx.db.collection('gapFindings').insert({ report: r.id, category: c.category, gapBase: c.gapBase, gapExtra: c.gapExtra, state: 'open' })
+}
+
+type Approvals = {
+  call(format: 'approval@1', action: 'request', input: Record<string, unknown>, options: { idempotencyKey: string }): Promise<{ status: 'ok'; result: { id: string; state: string } } | { status: 'none' }>
+}
+
+export const askReportSignOff = defineTrigger(
+  app,
+  { on: { collection: 'gapReports', event: 'updated' }, as: 'app', description: 'Asks the Approvals app to sign off a gender pay gap report that waits for it; without the Approvals app the report is confirmed at once' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const r = await ctx.db.collection('gapReports').get(event.recordId)
+    if (!r || r.state !== 'inApproval' || r.approval) return
+    const by = r.confirmedBy
+    if (!by) return confirmReport(ctx, r)
+    const title = everyLanguage('reportApprovalTitle', { entity: r.legalEntityName ?? '', year: r.year })
+    const line = (key: Key, value: string) => ({ label: strings.for(strings.source)(key), labels: strings.byLanguage(key), value })
+    const indicators = (r.indicators ?? {}) as { meanGap?: number | null; medianGap?: number | null }
+    const shown = (g: number | null | undefined) => (g === null || g === undefined ? '–' : `${g} %`)
+    let asked: Awaited<ReturnType<Approvals['call']>>
+    try {
+      asked = await (ctx.formats as unknown as Approvals).call(
+        'approval@1',
+        'request',
+        {
+          subject: by,
+          requestedBy: by,
+          kind: 'compensation-gap-report',
+          target: `gapReport:${r.id}`,
+          title: title.title.slice(0, 200),
+          titles: Object.fromEntries(Object.entries(title.translations).map(([l, tr]) => [l, tr.title.slice(0, 200)])),
+          summary: [line('peopleCounted', String(r.people ?? 0)), line('indicatorA', shown(indicators.meanGap)), line('indicatorC', shown(indicators.medianGap)), line('consultedWith', r.consultedWith ?? '–')],
+        },
+        { idempotencyKey: `gapReport:${r.id}:${r.version}` },
+      )
+    } catch {
+      // The same request still running, or Approvals refusing it: the report keeps waiting, never confirmed unsigned.
+      return
+    }
+    if (asked.status === 'ok') await ctx.db.collection('gapReports').update(r.id, { approval: asked.result.id })
+    else await confirmReport(ctx, r)
+  },
+)
+
+/** The report waiting for the sign-off `ref` in the Approvals app, if any. */
+export async function reportOfApproval(ctx: Ctx, ref: string): Promise<Rec<'gapReports'> | null> {
+  const [r] = await ctx.db.collection('gapReports').list({ where: { approval: ref }, limit: 1 })
+  return r && r.state === 'inApproval' ? r : null
+}
+
+/** Approved in the Approvals app: the report is confirmed. */
+export async function reportApproved(ctx: Ctx, r: Rec<'gapReports'>): Promise<void> {
+  await confirmReport(ctx, r)
+}
+
+/** Rejected in the Approvals app: the report is a draft again, to compute or confirm anew. */
+export async function reportRejected(ctx: Ctx, r: Rec<'gapReports'>): Promise<void> {
+  await ctx.db.collection('gapReports').update(r.id, { state: 'draft', approval: null, confirmedBy: null })
+}
 
 export const saveGapReport = defineAction(
   app,
@@ -194,8 +258,10 @@ export const saveGapReport = defineAction(
     if (input.submittedOn !== undefined) {
       patch.submittedOn = input.submittedOn
       const months = packValue<number>(null, 'eu.pay.assessment.remedyMonths', input.submittedOn ?? r.day) ?? 6
+      const due = input.submittedOn ? addMonths(input.submittedOn, months) : null
+      // Atomic writes do not cover records with a revision guarantee: one update per open gap, a handful per report.
       for (const g of await listAll(ctx, 'gapFindings', { report: r.id })) {
-        if (g.state === 'open') await ctx.db.collection('gapFindings').update(g.id, { assessmentDue: input.submittedOn ? addMonths(input.submittedOn, months) : null })
+        if (g.state === 'open' && g.assessmentDue !== due) await ctx.db.collection('gapFindings').update(g.id, { assessmentDue: due })
       }
     }
     return ctx.db.collection('gapReports').update(r.id, patch)
@@ -207,7 +273,7 @@ export const saveGapFinding = defineAction(
   {
     title: 'Justify or remedy a gap',
     description:
-      'Records for a gap of a confirmed report either an objective, gender-neutral justification (never that someone negotiated better), or a remedy with the day it is done, or leaves it open; and the joint pay assessment made with the representatives (reasons, measures, raises after returning from leave, evaluation of earlier measures). HR (compensation).',
+      'Records for a gap of a confirmed report either an objective, gender-neutral justification (never that someone negotiated better), or a remedy with the day it is done, or leaves it open; and the joint pay assessment made with the representatives (reasons, measures, raises after returning from leave, evaluation of earlier measures) and the day it went to the monitoring body (Art. 10(3)). HR (compensation).',
     effect: 'write',
     input: {
       finding: f.ref('gapFindings', { required: true, label: 'Gap' }),
@@ -221,6 +287,7 @@ export const saveGapFinding = defineAction(
       measures: f.text({ maxLength: 4000, label: 'Measures' }),
       leaveReturn: f.text({ maxLength: 1000, label: 'Raises after leave' }),
       evaluation: f.text({ maxLength: 4000, label: 'Evaluation' }),
+      assessmentSentOn: f.date({ label: 'Assessment sent to the monitoring body on' }),
     },
   },
   async (input, ctx) => {
@@ -242,6 +309,7 @@ export const saveGapFinding = defineAction(
       measures: trimmed(input.measures),
       leaveReturn: trimmed(input.leaveReturn),
       evaluation: trimmed(input.evaluation),
+      assessmentSentOn: input.assessmentSentOn ?? null,
     })
   },
 )
@@ -298,3 +366,39 @@ export const answerGapQuestion = defineAction(
     return saved
   },
 )
+
+export const makeMethodDocument = defineAction(
+  app,
+  {
+    title: 'Make the method document of a report',
+    description: 'Makes the method of a gender pay gap report as a PDF for the workers’ representatives (Art. 9(6)): who was counted on which day, what counts as pay, the hourly basis, how a gap and the groups are formed, the smallest group shown, the threshold and who was consulted, in the language of the legal entity’s country. The report’s own numbers only. Made again, it replaces the earlier one. HR (compensation).',
+    effect: 'write',
+    input: { report: f.ref('gapReports', { required: true, label: 'Report' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const r = await reportOf(ctx, input.report)
+    const places = await placesOf(ctx)
+    const country = places.entities.find((e) => e.ref === r.legalEntity)?.country ?? null
+    const byCountry: Record<string, string> = { DE: 'de', AT: 'de', PL: 'pl', NO: 'nb' }
+    const language = byCountry[country ?? ''] ?? strings.source
+    const html = methodHtml({ legalEntityName: r.legalEntityName ?? null, year: r.year, day: r.day, people: r.people ?? 0, left: r.left ?? 0, min: r.min ?? 5, threshold: r.threshold ?? 5, consultedWith: r.consultedWith ?? null }, language, companyDay(places.entities))
+    const job = await ctx.files.renderPdf({
+      html,
+      page: { size: 'A4', margin: '22mm' },
+      name: strings.for(language)('methodTitle', { entity: r.legalEntityName ?? '', year: r.year }).slice(0, 150),
+      into: { collection: 'gapReports', field: 'method' },
+      trigger: 'methodMade',
+      data: { report: r.id },
+    })
+    return { job: job.id }
+  },
+)
+
+export const methodMade = defineTrigger(app, { on: { files: true }, as: 'actor', description: 'Keeps the method document on its report' }, async (event, ctx) => {
+  if (event.kind !== 'files' || event.status !== 'done' || !event.file) return
+  const { report } = (event.data ?? {}) as { report?: string }
+  const r = report ? await ctx.db.collection('gapReports').get(report) : null
+  if (!r) return
+  await ctx.db.collection('gapReports').update(r.id, { method: event.file as never })
+})

@@ -1539,10 +1539,18 @@
           "type": "enum",
           "values": [
             "draft",
+            "inApproval",
             "confirmed"
           ],
           "required": true,
-          "label": "State"
+          "label": "State",
+          "description": "inApproval: management signs it off in the Approvals app (Art. 9(6))."
+        },
+        "approval": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Sign-off",
+          "description": "The approval@1 ref of the sign-off in the Approvals app."
         },
         "computedOn": {
           "type": "date",
@@ -1573,6 +1581,15 @@
         "shared": {
           "type": "boolean",
           "label": "Shared with every member"
+        },
+        "method": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 10,
+          "label": "Method",
+          "description": "The method of the report as a PDF, for the workers’ representatives (Art. 9(6))."
         }
       },
       "guarantees": {
@@ -1679,6 +1696,11 @@
           "type": "text",
           "maxLength": 4000,
           "label": "Evaluation of earlier measures"
+        },
+        "assessmentSentOn": {
+          "type": "date",
+          "label": "Assessment sent to the monitoring body on",
+          "description": "Art. 10(3): the joint assessment goes to the workers, their representatives and the monitoring body."
         }
       },
       "guarantees": {
@@ -2181,7 +2203,11 @@
     },
     "confirmGapReport": {
       "effect": "write",
-      "description": "Confirms a report after consulting the representatives; categories over the threshold become gaps to handle. HR (compensation)."
+      "description": "Asks management to confirm a computed report after consulting the workers' representatives: the Approvals app signs it off; without it the report is confirmed at once."
+    },
+    "makeMethodDocument": {
+      "effect": "write",
+      "description": "Makes the method of a report as a PDF for the workers' representatives."
     },
     "saveGapReport": {
       "effect": "write",
@@ -2558,13 +2584,17 @@
     },
     {
       "id": "R28",
-      "text": "HR confirms a report after consulting the workers' representatives (Art. 9(6)); it then stays, and every category whose gap reaches the threshold (5 %) becomes a gap HR justifies by objective, gender-neutral criteria, remedies by a day, or leaves open. The day the report went to the monitoring body starts six months for open gaps, after which HR records the joint pay assessment with the representatives (Art. 10). Shared, every member reads the report, (g) included; until then only HR.",
+      "text": "HR asks management to confirm a report after consulting the workers' representatives (Art. 9(6)), who get its method as a PDF: the Approvals app signs it off (rejected, it is a draft again); without the Approvals app it is confirmed at once. Confirmed it stays, and every category whose gap reaches the threshold (5 %) becomes a gap HR justifies by objective, gender-neutral criteria, remedies by a day, or leaves open. The day the report went to the monitoring body starts six months for open gaps, after which HR records the joint pay assessment with the representatives and the day it went to the monitoring body (Art. 10). Shared, every member reads the report, (g) included; until then only HR.",
       "enforcedBy": [
         "confirmGapReport",
-        "saveGapReport",
-        "saveGapFinding",
         "gapData",
-        "gapReports.access"
+        "gapFindings.assessmentSentOn",
+        "gapReports.access",
+        "gapReports.approval",
+        "gapReports.method",
+        "makeMethodDocument",
+        "saveGapFinding",
+        "saveGapReport"
       ]
     },
     {
@@ -3369,6 +3399,30 @@
       "given": "A member asked about a shared report and HR answered",
       "when": "the member and HR open the report",
       "then": "the member reads their own question with HR's answer, HR reads every question with who asked"
+    },
+    {
+      "id": "S65",
+      "rule": "R28",
+      "covers": [
+        "confirmGapReport",
+        "makeMethodDocument",
+        "saveGapFinding"
+      ],
+      "expect": "refused",
+      "given": "A Polish report for 2025 with a gap over 5 % and the Approvals app",
+      "when": "HR confirms it, management rejects, HR confirms again, management approves; HR makes the method and records the assessment sent",
+      "then": "the report waits in approval and cannot be computed or confirmed again; rejected it is a draft; approved it is confirmed with an open gap; the method is a PDF on the report; a member may not make it; the day the assessment went to the monitoring body is kept"
+    },
+    {
+      "id": "S66",
+      "rule": "R28",
+      "covers": [
+        "makeMethodDocument"
+      ],
+      "expect": "allowed",
+      "given": "A report of 40 people, 2 not counted, smallest group 6, threshold 5 %",
+      "when": "the method is written in German and in English",
+      "then": "it names the legal entity, the people counted, the smallest group, the threshold and who was consulted, says it is not legal advice, and escapes the legal entity's name"
     }
   ],
   "answers": {},

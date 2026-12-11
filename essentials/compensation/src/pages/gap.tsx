@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAction, useClient, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Dialog, EmptyState, Form, Page, Section, Select, Skeleton, Stack, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Dialog, EmptyState, FileLink, Form, Page, Section, Select, Skeleton, Stack, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
+import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { CategoryFigures, Indicators } from '../../shared/gap'
 import type { Key } from '../../shared/strings'
@@ -20,13 +21,14 @@ type Report = {
   categories: CategoryFigures[]
   people: number
   left: number
-  state: 'draft' | 'confirmed'
+  state: 'draft' | 'inApproval' | 'confirmed'
+  method: FileRef | null
   consultedWith: string | null
   confirmedOn: string | null
   submittedOn: string | null
   shared: boolean
 }
-type Finding = { id: string; report: string; category: string; gapBase: number | null; gapExtra: number | null; state: 'open' | 'justified' | 'remedied'; justification: string | null; remedy: string | null; remedyBy: string | null; assessmentDue: string | null; assessmentOn: string | null; representatives: string | null; reasons: string | null; measures: string | null; leaveReturn: string | null; evaluation: string | null }
+type Finding = { id: string; report: string; category: string; gapBase: number | null; gapExtra: number | null; state: 'open' | 'justified' | 'remedied'; justification: string | null; remedy: string | null; remedyBy: string | null; assessmentDue: string | null; assessmentOn: string | null; representatives: string | null; reasons: string | null; measures: string | null; leaveReturn: string | null; evaluation: string | null; assessmentSentOn: string | null }
 type Duty = { applies: string; params: Record<string, string | number> }
 type Question = { id: string; report: string; asker: string; asRepresentative: boolean | null; question: string; askedOn: string; answer: string | null; answeredOn: string | null }
 type GapData = { hr: boolean; today: string | null; entities: { ref: string; name: string; headcount: number; duty: Duty | null }[]; reports: Report[]; findings: Finding[]; questions: Question[] }
@@ -77,11 +79,11 @@ export function GapPage() {
               columns={[
                 { key: 'entity', label: t('legalEntity') },
                 { key: 'year', label: t('year'), width: 'sm' },
-                { key: 'state', label: t('state'), type: 'badge', tones: { [t('reportDraft')]: 'warning', [t('reportConfirmed')]: 'success' } },
+                { key: 'state', label: t('state'), type: 'badge', tones: { [t('reportDraft')]: 'warning', [t('reportInApproval')]: 'info', [t('reportConfirmed')]: 'success' } },
                 { key: 'gap', label: t('meanGap'), type: 'number' },
                 { key: 'people', label: t('peopleCounted'), type: 'number', width: 'sm' },
               ]}
-              rows={d.reports.map((r) => ({ id: r.id, entity: r.legalEntityName ?? '', year: String(r.year), state: t(r.state === 'draft' ? 'reportDraft' : 'reportConfirmed'), gap: gap(r.indicators.meanGap), people: String(r.people) }))}
+              rows={d.reports.map((r) => ({ id: r.id, entity: r.legalEntityName ?? '', year: String(r.year), state: t(r.state === 'draft' ? 'reportDraft' : r.state === 'inApproval' ? 'reportInApproval' : 'reportConfirmed'), gap: gap(r.indicators.meanGap), people: String(r.people) }))}
               onRowPress={(id) => setOpen(d.reports.find((r) => r.id === id) ?? null)}
             />
           ) : (
@@ -137,6 +139,7 @@ function ReportDialog({ report, findings, questions, hr, onClose }: { report: Re
   const client = useClient(app)
   const confirm = useAction(app, 'confirmGapReport')
   const save = useAction(app, 'saveGapReport')
+  const method = useAction(app, 'makeMethodDocument')
   const [consulted, setConsulted] = useState('')
   const [submitted, setSubmitted] = useState('')
   const [finding, setFinding] = useState<Finding | null>(null)
@@ -177,6 +180,7 @@ function ReportDialog({ report, findings, questions, hr, onClose }: { report: Re
     <Stack direction="horizontal" gap="sm" justify="end" wrap>
       <Button variant="secondary" icon="download" onPress={() => void exportCsv()}>{t('export')}</Button>
       {!hr && r.state === 'confirmed' ? <Button variant="secondary" icon="message-circle" onPress={() => setQuestion('new')}>{t('askGapQuestion')}</Button> : null}
+      {hr ? <Button variant="secondary" icon="file-text" loading={method.loading} onPress={() => void attempt(t, () => method.run({ report: r.id })).then((ok) => ok && void notify({ message: t('methodMaking') }))}>{t(r.method ? 'makeMethodAgain' : 'makeMethod')}</Button> : null}
       {hr && r.state === 'draft' ? <Button variant="primary" icon="check" loading={confirm.loading} onPress={() => void attempt(t, () => confirm.run({ report: r.id, consultedWith: consulted.trim() || null }))}>{t('confirmReport')}</Button> : null}
       {hr && r.state === 'confirmed' ? <Button variant="primary" loading={save.loading} onPress={() => void attempt(t, () => save.run({ report: r.id, submittedOn: submitted || null }))}>{t('save')}</Button> : null}
       <Button variant="secondary" onPress={onClose}>{t('close')}</Button>
@@ -185,6 +189,8 @@ function ReportDialog({ report, findings, questions, hr, onClose }: { report: Re
   return (
     <Dialog open size="lg" title={t('reportOf', { entity: r.legalEntityName ?? '', year: r.year })} description={t('reportCounted', { day: date(r.day), people: r.people, left: r.left, min: r.min })} onClose={onClose} actions={actions}>
       <Stack gap="md">
+        {r.state === 'inApproval' ? <Banner tone="info" title={t('reportInApproval')}>{t('reportInApprovalHint')}</Banner> : null}
+        {hr && r.method ? <FileLink file={r.method} label={t('methodFile')} /> : null}
         <Table columns={[{ key: 'name', label: t('indicator') }, { key: 'value', label: t('value'), type: 'number' }]} rows={lines.map(([k, v]) => ({ id: k, name: t(k), value: v }))} />
         <Table
           caption={t('categoriesG')}
@@ -241,10 +247,10 @@ function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose:
   const { t } = useT()
   const category = useCategory()
   const save = useAction(app, 'saveGapFinding')
-  const empty = { state: 'open', justification: '', remedy: '', remedyBy: '', assessmentOn: '', representatives: '', reasons: '', measures: '', leaveReturn: '', evaluation: '' }
+  const empty = { state: 'open', justification: '', remedy: '', remedyBy: '', assessmentOn: '', representatives: '', reasons: '', measures: '', leaveReturn: '', evaluation: '', assessmentSentOn: '' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
-    if (finding) setForm({ state: finding.state, justification: finding.justification ?? '', remedy: finding.remedy ?? '', remedyBy: finding.remedyBy ?? '', assessmentOn: finding.assessmentOn ?? '', representatives: finding.representatives ?? '', reasons: finding.reasons ?? '', measures: finding.measures ?? '', leaveReturn: finding.leaveReturn ?? '', evaluation: finding.evaluation ?? '' })
+    if (finding) setForm({ state: finding.state, justification: finding.justification ?? '', remedy: finding.remedy ?? '', remedyBy: finding.remedyBy ?? '', assessmentOn: finding.assessmentOn ?? '', representatives: finding.representatives ?? '', reasons: finding.reasons ?? '', measures: finding.measures ?? '', leaveReturn: finding.leaveReturn ?? '', evaluation: finding.evaluation ?? '', assessmentSentOn: finding.assessmentSentOn ?? '' })
     // Filled when another gap is opened.
   }, [finding?.id ?? null])
   if (!finding) return null
@@ -252,7 +258,7 @@ function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose:
   async function submit() {
     if (!finding) return
     const v = (x: string) => x.trim() || null
-    const ok = await attempt(t, () => save.run({ finding: finding.id, state: form.state, justification: v(form.justification), remedy: v(form.remedy), remedyBy: v(form.remedyBy), assessmentOn: v(form.assessmentOn), representatives: v(form.representatives), reasons: v(form.reasons), measures: v(form.measures), leaveReturn: v(form.leaveReturn), evaluation: v(form.evaluation) }))
+    const ok = await attempt(t, () => save.run({ finding: finding.id, state: form.state, justification: v(form.justification), remedy: v(form.remedy), remedyBy: v(form.remedyBy), assessmentOn: v(form.assessmentOn), representatives: v(form.representatives), reasons: v(form.reasons), measures: v(form.measures), leaveReturn: v(form.leaveReturn), evaluation: v(form.evaluation), assessmentSentOn: v(form.assessmentSentOn) }))
     if (ok) onClose()
   }
   return (
@@ -288,6 +294,7 @@ function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose:
           <TextField label={t('measures')} multiline value={form.measures} onChange={set('measures')} />
           <TextField label={t('leaveReturn')} description={t('leaveReturnHint')} value={form.leaveReturn} onChange={set('leaveReturn')} />
           <TextField label={t('assessmentEvaluation')} multiline value={form.evaluation} onChange={set('evaluation')} />
+          <TextField label={t('assessmentSentOn')} description={t('assessmentSentHint')} type="date" value={form.assessmentSentOn} onChange={set('assessmentSentOn')} />
           <Badge tone="neutral">{t('notLegalAdvice')}</Badge>
         </Stack>
       </Form>

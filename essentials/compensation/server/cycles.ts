@@ -7,6 +7,7 @@ import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, nameOf, num, quietly, text, type Item } from './hr'
 import { pending, writeAgreed, type Agreed, type Written } from './writeback'
 import { changeOfApproval } from './changes'
+import { reportApproved, reportOfApproval, reportRejected } from './gap'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 
 const STANDINGS = ['below', 'within', 'above'] as const
@@ -653,25 +654,29 @@ async function cycleOfApproval(ctx: Ctx, ref: string): Promise<Rec<'cycles'> | n
 
 export const cycleApproved = defineTrigger(
   app,
-  { on: { contract: 'approval@1', event: 'approved' }, as: 'app', description: 'Completes a cycle once its sign-off is approved in the Approvals app, or approves a pay change outside a cycle' },
+  { on: { contract: 'approval@1', event: 'approved' }, as: 'app', description: 'Completes a cycle once its sign-off is approved in the Approvals app, approves a pay change outside a cycle, or confirms a gender pay gap report' },
   async (event, ctx) => {
     if (event.kind !== 'contract') return
     const c = await cycleOfApproval(ctx, event.ref)
     if (c) await complete(ctx, c.id)
     const change = c ? null : await changeOfApproval(ctx, event.ref)
     if (change) await ctx.db.collection('changes').update(change.id, { state: 'approved' })
+    const report = c || change ? null : await reportOfApproval(ctx, event.ref)
+    if (report) await reportApproved(ctx, report)
   },
 )
 
 export const cycleRejected = defineTrigger(
   app,
-  { on: { contract: 'approval@1', event: 'rejected' }, as: 'app', description: 'Closes a cycle again for changes when its sign-off is rejected in the Approvals app, or rejects a pay change outside a cycle' },
+  { on: { contract: 'approval@1', event: 'rejected' }, as: 'app', description: 'Closes a cycle again for changes when its sign-off is rejected in the Approvals app, rejects a pay change outside a cycle, or makes a gender pay gap report a draft again' },
   async (event, ctx) => {
     if (event.kind !== 'contract') return
     const c = await cycleOfApproval(ctx, event.ref)
     if (c) await ctx.db.collection('cycles').update(c.id, { state: 'closed', approval: null })
     const change = c ? null : await changeOfApproval(ctx, event.ref)
     if (change) await ctx.db.collection('changes').update(change.id, { state: 'rejected' })
+    const report = c || change ? null : await reportOfApproval(ctx, event.ref)
+    if (report) await reportRejected(ctx, report)
   },
 )
 

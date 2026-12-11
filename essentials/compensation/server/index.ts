@@ -8,7 +8,7 @@ import { fileLetters, letterMade, makeLetters } from './letters'
 import { personPositions, positions } from './positions'
 import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOnBandSaved, ownBandsOnEmployment, ownBandsOnEnd, ownBandsOnErased, ownBandsOnLeft, ownBandsOnNewSetting, ownBandsOnReduced, ownBandsOnSetting, ownBandsOnStart } from './ownbands'
 import { letterTemplateOptions, previewLetter, receiptCancelled, receiptDeclined, receiptSigned, saveLetterTemplate, sendForReceipt } from './letter-templates'
-import { answerGapQuestion, askGapQuestion, confirmGapReport, gapData, runGapReport, saveGapFinding, saveGapReport } from './gap'
+import { answerGapQuestion, askGapQuestion, askReportSignOff, confirmGapReport, gapData, makeMethodDocument, methodMade, runGapReport, saveGapFinding, saveGapReport } from './gap'
 import { deleteContribution, makeStatements, saveContribution, statementData, statementMade } from './statements'
 import { forwardCouncilRequest, passOnCouncilAnswer, payList } from './council'
 import { askPayInfo, draftAnswer, remindDue, requestList, sendAnswer, sendNotice, tellDelay, withdrawRequest } from './requests'
@@ -68,6 +68,7 @@ export default createWorker(app, {
     answerGapQuestion,
     runGapReport,
     confirmGapReport,
+    makeMethodDocument,
     saveGapReport,
     saveGapFinding,
     requestList,
@@ -81,6 +82,8 @@ export default createWorker(app, {
     writeBack,
   },
   triggers: {
+    askReportSignOff,
+    methodMade,
     remindDue,
     askSignOff,
     askChangeApproval,

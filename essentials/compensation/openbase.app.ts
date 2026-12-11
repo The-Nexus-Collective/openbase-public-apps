@@ -426,7 +426,8 @@ const gapReports = defineCollection({
     categories: f.json<Record<string, unknown>[]>({ label: 'Indicator (g) per category' }),
     people: f.number({ integer: true, min: 0, label: 'People counted' }),
     left: f.number({ integer: true, min: 0, label: 'People not counted', description: 'Without pay HR reads, another currency or neither women nor men.' }),
-    state: f.enum(['draft', 'confirmed'] as const, { required: true, label: 'State' }),
+    state: f.enum(['draft', 'inApproval', 'confirmed'] as const, { required: true, label: 'State', description: 'inApproval: management signs it off in the Approvals app (Art. 9(6)).' }),
+    approval: f.string({ maxLength: 200, label: 'Sign-off', description: 'The approval@1 ref of the sign-off in the Approvals app.' }),
     computedOn: f.date({ label: 'Computed on' }),
     computedBy: f.person({ label: 'Computed by' }),
     consultedWith: f.string({ maxLength: 300, label: 'Representatives consulted', description: 'e.g. the works council (Art. 9(6)).' }),
@@ -434,6 +435,7 @@ const gapReports = defineCollection({
     confirmedBy: f.person({ label: 'Confirmed by' }),
     submittedOn: f.date({ label: 'Sent to the monitoring body on' }),
     shared: f.boolean({ label: 'Shared with every member' }),
+    method: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Method', description: 'The method of the report as a PDF, for the workers’ representatives (Art. 9(6)).' }),
   },
   guarantees: { revision: true },
 })
@@ -465,6 +467,7 @@ const gapFindings = defineCollection({
     measures: f.text({ maxLength: 4000, label: 'Measures' }),
     leaveReturn: f.text({ maxLength: 1000, label: 'Raises after returning from leave', description: 'Share of women and men with a raise after maternity, paternity, parental or carers’ leave (Art. 10(2)(e)), as HR finds it.' }),
     evaluation: f.text({ maxLength: 4000, label: 'Evaluation of earlier measures' }),
+    assessmentSentOn: f.date({ label: 'Assessment sent to the monitoring body on', description: 'Art. 10(3): the joint assessment goes to the workers, their representatives and the monitoring body.' }),
   },
   guarantees: { revision: true },
 })

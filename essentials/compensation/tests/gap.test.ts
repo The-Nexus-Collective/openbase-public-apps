@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { categoriesOf, flagged, gapOf, indicatorsOf, type GapMember } from '../shared/gap'
+import { methodHtml } from '../shared/method'
 
 const p = (sex: GapMember['sex'], base: number, extra: number, category: string | null = 'A'): GapMember => ({ sex, base, extra, category })
 
@@ -52,7 +53,7 @@ describe('pay of a year beyond base pay', () => {
   })
 })
 
-type Report = { id: string; state: string; people: number; left: number; min: number; indicators: { meanGap: number | null; women: number; men: number }; categories: { category: string; gapBase: number | null; hidden: boolean }[]; shared?: boolean; submittedOn?: string }
+type Report = { id: string; state: string; approval?: string | null; method?: { id: string } | null; people: number; left: number; min: number; indicators: { meanGap: number | null; women: number; men: number }; categories: { category: string; gapBase: number | null; hidden: boolean }[]; shared?: boolean; submittedOn?: string }
 type Finding = { id: string; report: string; category: string; state: string; assessmentDue?: string | null }
 type Question = { id: string; report: string; asker: string; question: string; asRepresentative: boolean; answer?: string | null; answeredOn?: string | null }
 type GapData = { hr: boolean; reports: Report[]; findings: Finding[]; questions: Question[]; entities: { ref: string; duty: { applies: string } | null }[] }
@@ -95,6 +96,8 @@ describe('gender pay gap report', () => {
     const report = await hr.action<Report>('runGapReport', { legalEntity: core.entities[1], year: 2025 })
     expect(await status(hr.action('saveGapReport', { report: report.id, shared: true }))).toBe(409)
     await hr.action('confirmGapReport', { report: report.id, consultedWith: 'Rada pracowników' })
+    // Without the Approvals app the report is confirmed at once.
+    await hr.triggers.settle()
     expect(await status(hr.action('runGapReport', { legalEntity: core.entities[1], year: 2025 }))).toBe(409)
     expect(await status(hr.action('confirmGapReport', { report: report.id }))).toBe(409)
     await hr.action('saveGapReport', { report: report.id, submittedOn: '2026-06-01' })
@@ -111,6 +114,7 @@ describe('gender pay gap report', () => {
     const { as } = await import('./helpers')
     const report = await hr.action<Report>('runGapReport', { legalEntity: core.entities[1], year: 2024 })
     await hr.action('confirmGapReport', { report: report.id })
+    await hr.triggers.settle()
     const finding = (await hr.action<GapData>('gapData', {})).findings.find((g) => g.report === report.id)!
     expect(await status(hr.action('saveGapFinding', { finding: finding.id, state: 'justified' }))).toBe(400)
     expect(await status(hr.action('saveGapFinding', { finding: finding.id, state: 'remedied', remedy: 'Raise in April' }))).toBe(400)
@@ -127,6 +131,7 @@ describe('gender pay gap report', () => {
     expect(await status(as('member').action('askGapQuestion', { report: report.id, question: 'Why?' }))).toBe(404)
     expect(await status(hr.action('askGapQuestion', { report: report.id, question: 'Why?' }))).toBe(409)
     await hr.action('confirmGapReport', { report: report.id })
+    await hr.triggers.settle()
     await hr.action('saveGapReport', { report: report.id, shared: true })
     expect(await status(as('member').action('askGapQuestion', { report: report.id, question: '  ' }))).toBe(400)
     const asked = await as('member').action<Question>('askGapQuestion', { report: report.id, question: 'Why is the gap in grade G6 above 5 %?', asRepresentative: true })
@@ -140,5 +145,66 @@ describe('gender pay gap report', () => {
     expect(answered).toMatchObject({ answer: 'Starting pay was set before the bands; the remedy is planned for April.', answeredOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
     expect((await as('member').action<GapData>('gapData', {})).questions.find((q) => q.id === asked.id)).toMatchObject({ answer: answered.answer })
     expect(await status(hr.action('answerGapQuestion', { question: asked.id, answer: 'Again' }))).toBe(409)
+  })
+})
+
+describe('gap report sign-off and method', () => {
+  const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
+
+  it('[S66] the method document names who was counted, what counts as pay, the smallest group, the threshold and who was consulted, in the language asked for', () => {
+    const r = { legalEntityName: 'Acme <GmbH>', year: 2025, day: '2025-12-31', people: 40, left: 2, min: 6, threshold: 5, consultedWith: 'Betriebsrat' }
+    const de = methodHtml(r, 'de', '2026-03-01')
+    expect(de).toContain('<html lang="de">')
+    expect(de).toContain('Acme &lt;GmbH&gt;')
+    expect(de).toContain('40 Personen')
+    expect(de).toContain('weniger als 6 Frauen')
+    expect(de).toMatch(/5\s%/)
+    expect(de).toContain('angehört: Betriebsrat')
+    expect(de).toContain('keine Rechtsberatung')
+    expect(methodHtml({ ...r, consultedWith: null }, 'en', '2026-03-01')).toContain('No consultation of the workers')
+  })
+
+  it('[S65] confirming asks management to sign the report off in the Approvals app; rejected it is a draft again, approved it is confirmed with its gaps; HR makes the method as a PDF and records when the assessment went to the monitoring body', async () => {
+    const { hr, as, hrCore, people } = await import('./helpers')
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const pln = (amount: string) => ({ amount: { amount, currency: 'PLN' }, interval: 'month', paymentsPerYear: 12 })
+    const full = { weeklyHours: 40, fullTimeHours: 40 }
+    const staff = [...['4000', '4100', '4200', '4300', '4400'].map((a, i) => ({ first: `Ana${i}`, last: 'K', job: 0, entity: 1, pay: pln(a), hours: full })), ...['5000', '5100', '5200', '5300', '5400'].map((a, i) => ({ first: `Jan${i}`, last: 'M', job: 0, entity: 1, pay: pln(a), hours: full }))]
+    const core = await hrCore(staff)
+    await fakeHolder('personal-details@1', { records: core.employees.map((employee, i) => ({ employee, gender: i < 5 ? 'female' : 'male' })) })
+    const report = await hr.action<Report>('runGapReport', { legalEntity: core.entities[1], year: 2025 })
+    // A record with a fixed id gets the same ref in both holders: the first only tells the ref the answer names.
+    const asked = { id: crypto.randomUUID(), subject: people.admin.id, kind: 'compensation-gap-report', title: 'Report' }
+    const first = await fakeHolder('approval@1', { records: [asked] })
+    const ref = first.refs[0]!
+    const approvals = await fakeHolder('approval@1', { records: [asked], answers: { request: { result: { id: ref, state: 'pending' } } } })
+    expect(approvals.refs[0]).toBe(ref)
+    await hr.action('confirmGapReport', { report: report.id, consultedWith: 'Rada pracowników' })
+    await hr.triggers.settle()
+    expect((await approvals.calls()).filter((x) => x.action === 'request').length).toBeGreaterThan(0)
+    const waiting = await hr.collection('gapReports').get(report.id)
+    expect(waiting).toMatchObject({ state: 'inApproval', approval: ref })
+    expect(await status(hr.action('runGapReport', { legalEntity: core.entities[1], year: 2025 }))).toBe(409)
+    expect(await status(hr.action('confirmGapReport', { report: report.id }))).toBe(409)
+    await approvals.raise('rejected', ref)
+    await hr.triggers.settle()
+    const back = await hr.collection('gapReports').get(report.id)
+    expect(back?.state).toBe('draft')
+    expect(back?.approval ?? null).toBeNull()
+    await hr.action('confirmGapReport', { report: report.id, consultedWith: 'Rada pracowników' })
+    await hr.triggers.settle()
+    await approvals.raise('approved', ref)
+    await hr.triggers.settle()
+    expect(await hr.collection('gapReports').get(report.id)).toMatchObject({ state: 'confirmed', confirmedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+    const gap = (await hr.action<GapData>('gapData', {})).findings.find((g) => g.report === report.id)!
+    expect(gap).toMatchObject({ state: 'open' })
+    await approvals.remove()
+    // The method, as a PDF on the report.
+    expect(await status(as('member').action('makeMethodDocument', { report: report.id }))).toBe(403)
+    await hr.action('makeMethodDocument', { report: report.id })
+    await hr.triggers.settle()
+    expect((await hr.collection('gapReports').get(report.id))?.method).toMatchObject({ id: expect.any(String) })
+    const sent = await hr.action<Finding & { assessmentSentOn: string }>('saveGapFinding', { finding: gap.id, state: 'open', assessmentOn: '2026-05-01', assessmentSentOn: '2026-05-15' })
+    expect(sent.assessmentSentOn).toBe('2026-05-15')
   })
 })

@@ -243,12 +243,13 @@ Not yet built:
   - What counts: base pay for a year at full time, plus other pay of the year. Other pay is recurring components counted for a year and one-time payments made in the year, without the target bonus, scaled to full time.
   - Gender is read from HR Core and never kept (C4).
 - **Indicators.** (a)–(f), and (g) per category: the confirmed pay category, else the grade, else the job. A group with fewer women or men than the pack's minimum shows no figure.
-- **Confirming.** HR confirms the report after consulting the representatives; it then stays as it is. Every category whose gap reaches 5 % must be justified with an objective, gender-neutral reason (never "negotiated better") or remedied by a date.
-- **Joint assessment.** The day the report goes to the monitoring body starts a six-month clock for open gaps. After that, HR records the joint pay assessment with the representatives.
+- **Method.** HR makes the method of the report as a PDF for the representatives (Art. 9(6)): who was counted, what counts as pay, the hourly basis, how a gap and the groups are formed, the smallest group and the threshold. It is written in the language of the legal entity's country.
+- **Confirming.** HR asks for the report to be confirmed after consulting the representatives. Management signs it off in the Approvals app; rejected, it is a draft again. Without the Approvals app it is confirmed at once. Confirmed, it stays as it is. Every category whose gap reaches 5 % must be justified with an objective, gender-neutral reason (never "negotiated better") or remedied by a date.
+- **Joint assessment.** The day the report goes to the monitoring body starts a six-month clock for open gaps. After that, HR records the joint pay assessment with the representatives, and the day it went to the monitoring body (Art. 10(3)).
 - **Sharing.** Once HR shares the report, every member reads it, including (g). Reports export as CSV.
 - **Questions** (Art. 9(10)). Whoever reads a confirmed report asks HR to clarify it, including the reasons for a difference, and may say they ask as a workers' representative. Only they and HR read the question and the answer. HR is told of each question, and the person is told of the answer.
 
-The national submission format is not built yet. Neither are the pay list for the works council committee (§ 13 EntgTranspG) nor a check of proposals during a cycle.
+The national submission format is not built yet, nor a check of proposals during a cycle.
 
 **Yearly total compensation statement** (C11). On Pay transparency, HR enters what each legal entity adds on top of pay: a label, plus a percent of pay or a yearly amount. Nothing is computed the way payroll would.
 
