@@ -460,6 +460,25 @@ const payrollReaders = defineCollection({
 })
 
 /**
+ * The days people came back from maternity, paternity, parental or carers' leave (leave-return@1, CE27): only the
+ * day, never which leave; kept by Leave from the approved absences every night. For the share of women and men with
+ * a pay rise after such a return (Art. 10(2)(e) Directive 2023/970), so HR for leave reads it, and an app only in an
+ * action such a person runs.
+ */
+const leaveReturns = defineCollection({
+  label: 'Returns from leave', titles: strings.byLanguage('collection_leaveReturns'),
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: ['app'] },
+  unique: [['employment', 'returnedOn']],
+  fields: {
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref of HR Core.' }),
+    legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref of HR Core.' }),
+    returnedOn: f.date({ required: true, label: 'Back on', description: 'The first day after an unbroken stretch of maternity, paternity, parental or carers’ leave.' }),
+  },
+})
+
+/**
  * Whether HR finished setting the app up: while `doneAt` is empty, Settings shows HR the setup checklist (Till,
  * 2026-12-09). One row for the workspace, so the checklist is gone for every HR person once one marks it done.
  */
@@ -485,7 +504,7 @@ export default defineApp({
     leaveAdmin: { label: 'HR (leave)', titles: strings.byLanguage('role_leaveAdmin'), description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', descriptions: strings.byLanguage('role_leaveAdmin_description'), default: 'admin' },
     leaveHealth: { label: 'HR (leave, health)', titles: strings.byLanguage('role_leaveHealth'), description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.', descriptions: strings.byLanguage('role_leaveHealth_description') },
   },
-  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, hrScopes, connections, payrollReaders, setup, ...importCollections() },
+  collections: { settings, types, policies, facts, absences, ledger, accountSyncs, notices, certificates, reductions, births, ezlaImports, holidaysAhead, hrScopes, connections, payrollReaders, leaveReturns, setup, ...importCollections() },
   // Each HR person's own "checklist hidden"; HR now marks the setup done for everyone (`setup`).
   removedCollections: ['prefs'],
   contracts: {
@@ -505,6 +524,7 @@ export default defineApp({
         actions: { month: 'payrollMonth', exit: 'payrollExit', balance: 'payrollBalance', previousEmployer: 'savePreviousEmployer', protection: 'payrollProtection' },
         callers: 'payrollReaders.apps',
       },
+      'leave-return@1': { collection: 'leaveReturns', fields: { employment: 'employment', legalEntity: 'legalEntity', returnedOn: 'returnedOn' }, actions: {} },
     },
   },
   // HR Core shows Leave as a section of its own navigation (ADR 0040).

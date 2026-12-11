@@ -981,5 +981,8 @@
   "collection_answering": "Kto odpowiada na wnioski o informację o wynagrodzeniu",
   "letterOpen": "Otwórz pismo",
   "worksheetHintLetters": "Pisma o zmianie wynagrodzenia osób, których wynagrodzenie widzisz w HR Core, tak jak ustaliła ich spółka. Tylko do odczytu; otwórz osobę, aby zobaczyć jej pismo.",
-  "proposalCompleted": "Runda jest zakończona: ta zmiana obowiązuje tak, jak ją zatwierdzono. Tylko do odczytu."
+  "proposalCompleted": "Runda jest zakończona: ta zmiana obowiązuje tak, jak ją zatwierdzono. Tylko do odczytu.",
+  "countFromLeave": "Policz z HR Leave",
+  "leaveReturnUnavailable": "Brak powrotów do policzenia: prowadzi je HR Leave, a ich odczyt wymaga uprawnienia HR w HR Leave.",
+  "leaveReturnCounted": "{year}: {wRaised} z {wReturned} kobiet ({wShare}) i {mRaised} z {mReturned} mężczyzn ({mShare}), którzy wrócili z urlopu macierzyńskiego, ojcowskiego, rodzicielskiego lub opiekuńczego, otrzymało w ciągu roku podwyżkę wynagrodzenia zasadniczego."
 }

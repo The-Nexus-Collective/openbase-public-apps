@@ -1963,6 +1963,48 @@
         }
       }
     },
+    "leaveReturns": {
+      "label": "Returns from leave",
+      "access": {
+        "read": [
+          "role:leaveAdmin",
+          "admin"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "unique": [
+        [
+          "employment",
+          "returnedOn"
+        ]
+      ],
+      "fields": {
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref of HR Core."
+        },
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref of HR Core."
+        },
+        "returnedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Back on",
+          "description": "The first day after an unbroken stretch of maternity, paternity, parental or carers’ leave."
+        }
+      }
+    },
     "setup": {
       "label": "Setup",
       "classification": "internal",
@@ -2260,6 +2302,10 @@
       "absence-payroll@1": {
         "collection": "payrollReaders",
         "consumer": "Payroll data (M3): its month close reads a legal entity's absences of a month, and its nightly checks read them as the app once HR named it; HR-only, never readable by default; Offboarding's stop checks ask protection (yes or no, never the birth or the leave) in HR's own call"
+      },
+      "leave-return@1": {
+        "collection": "leaveReturns",
+        "consumer": "Compensation's joint pay assessment: the share of women and men with a pay rise after returning from maternity, paternity, parental or carers' leave (Art. 10(2)(e) Directive 2023/970), read in HR's own call; only the day, never which leave"
       }
     },
     "asks": {
@@ -2764,6 +2810,14 @@
       "text": "Each night Leave deletes what is past the country pack's retention date unless HR keeps it (L24, PQ8): absences, sick notes (one whose absence is gone counts from the last day it names), births (from the end of the protection period, else the birth), the notices it sent of every rule (LD6 too) and the reductions of a leave year (both from the end of that year, like its bookings). A leave year past its retention gets no new notice or reduction, so nothing deleted is made again. The account's journal stays until HR Core erases the person (R52).",
       "enforcedBy": [
         "recalculate"
+      ]
+    },
+    {
+      "id": "R56",
+      "text": "Every night Leave keeps the days people came back from maternity, paternity, parental or carers' leave (the categories maternity, parental and care): the day after each unbroken stretch of such approved leave, leave following on the next day joining it, once the day has come and not at or after the employment's end. It keeps only the employment, its legal entity and the day, never which leave, and shares them as leave-return@1 for Art. 10(2)(e) of Directive 2023/970. Only HR for leave reads them, an app only in such a person's call; they go with the employment's other leave records.",
+      "enforcedBy": [
+        "leaveReturns.access",
+        "leaveReturns.returnedOn"
       ]
     }
   ],
@@ -4221,6 +4275,24 @@
       "given": "The absences of S121 imported, and Personio’s balances per person and type for 2026 (entitlement, carry-over, taken, remaining), in German and in English",
       "when": "HR for leave imports the German balances and then checks both English files",
       "then": "The remaining days of the year are reached by adjustments across the parts and a balance of another type is skipped; the English files map to the same fields and would bring nothing twice"
+    },
+    {
+      "id": "S125",
+      "rule": "R56",
+      "covers": [],
+      "expect": "allowed",
+      "given": "Erik on parental leave from 2 March to 29 May 2026 and carers' leave from 30 May to 12 June, Carla on parental leave in August, Max on vacation in September",
+      "when": "the night run passes and HR for leave reads the returns",
+      "then": "Erik came back on 13 June, Carla on 29 August, Max not at all; no record says which leave"
+    },
+    {
+      "id": "S126",
+      "rule": "R56",
+      "covers": [],
+      "expect": "refused",
+      "given": "the returns of Erik and Carla kept",
+      "when": "Erik reads the returns",
+      "then": "he gets none"
     }
   ],
   "confirmed": true

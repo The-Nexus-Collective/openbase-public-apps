@@ -13,6 +13,7 @@ import { extraLeave, needsPermit, payrollInsurance, polishRetention, type Employ
 import { giveBackFor } from './hr-desk'
 import { listAll, type Ctx, type Rec } from './model'
 import { healthPeople, hrPeople } from './scopes'
+import { keepReturns } from './returns'
 import { dayOf } from './zones'
 
 const BELOW_ALLOWED = 'core.L20.below-allowed'
@@ -397,6 +398,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
   await disabilityLeaveFor(ctx, state, person)
 
   state = await stateOf(ctx, employment)
+  await keepReturns(ctx, state)
   const sent = await listAll(ctx, 'notices', { employment: employment.ref })
   const { lines } = accountLines(state)
   const unit = state.unit.unit

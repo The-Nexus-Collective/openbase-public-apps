@@ -606,5 +606,6 @@
   "collection_holidaysAhead": "Kommende helligdager",
   "collection_connections": "Tilkoblede apper",
   "role_leaveAdmin_description": "Holder firmainnstillinger, typer og regler, fører fravær for andre og ser alt fravær; sykdom bare som syk, aldri sykmeldinger eller sykdomstype.",
-  "role_leaveHealth_description": "Ser og markerer sykmeldinger, sykdomstype og fødsler, og får vite om pliktene rundt sykdom (BEM). HR (fravær) omfatter den ikke; administratorer gir den til dem som kan se helsedata."
+  "role_leaveHealth_description": "Ser og markerer sykmeldinger, sykdomstype og fødsler, og får vite om pliktene rundt sykdom (BEM). HR (fravær) omfatter den ikke; administratorer gir den til dem som kan se helsedata.",
+  "collection_leaveReturns": "Retur fra permisjon"
 }

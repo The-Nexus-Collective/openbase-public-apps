@@ -616,5 +616,6 @@
   "collection_holidaysAhead": "Nadchodzące święta",
   "collection_connections": "Połączone aplikacje",
   "role_leaveAdmin_description": "Prowadzi ustawienia firmy, rodzaje i zasady, rejestruje nieobecności innych i widzi każdą nieobecność; chorobę tylko jako chorobę, nigdy zwolnień ani rodzaju choroby.",
-  "role_leaveHealth_description": "Widzi i oznacza zwolnienia lekarskie, rodzaj choroby i narodziny oraz dowiaduje się o obowiązkach związanych z chorobą (BEM). HR (nieobecności) jej nie obejmuje; administratorzy nadają ją osobom, które mogą widzieć dane o zdrowiu."
+  "role_leaveHealth_description": "Widzi i oznacza zwolnienia lekarskie, rodzaj choroby i narodziny oraz dowiaduje się o obowiązkach związanych z chorobą (BEM). HR (nieobecności) jej nie obejmuje; administratorzy nadają ją osobom, które mogą widzieć dane o zdrowiu.",
+  "collection_leaveReturns": "Powroty z urlopów"
 }

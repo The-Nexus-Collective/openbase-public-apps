@@ -2401,6 +2401,10 @@
       "effect": "write",
       "description": "Justifies or remedies a gap and records the joint pay assessment. HR (compensation)."
     },
+    "leaveReturnShares": {
+      "effect": "read",
+      "description": "For the joint pay assessment: how many women and men came back from maternity, paternity, parental or carers' leave in the report's year (leave-return@1) and how many of them got a raise of base pay at full time within a year; only the counts. HR (compensation)."
+    },
     "pairwiseCheck": {
       "effect": "read",
       "description": "HR's pairwise view of a legal entity: each woman and man with the colleagues of the other sex in their category paid more."
@@ -2787,7 +2791,7 @@
     },
     {
       "id": "R28",
-      "text": "HR asks management to confirm a report after consulting the workers' representatives (Art. 9(6)), who get its method as a PDF: the Approvals app signs it off (rejected, it is a draft again); without the Approvals app it is confirmed at once. Confirmed it stays, and every category whose gap reaches the threshold (5 %) becomes a gap HR justifies by objective, gender-neutral criteria, remedies by a day, or leaves open. The day the report went to the monitoring body starts six months for open gaps, after which HR records the joint pay assessment with the representatives and the day it went to the monitoring body (Art. 10). Shared, every member reads the report, (g) included; until then only HR.",
+      "text": "HR asks management to confirm a report after consulting the workers' representatives (Art. 9(6)), who get its method as a PDF: the Approvals app signs it off (rejected, it is a draft again); without the Approvals app it is confirmed at once. Confirmed it stays, and every category whose gap reaches the threshold (5 %) becomes a gap HR justifies by objective, gender-neutral criteria, remedies by a day, or leaves open. The day the report went to the monitoring body starts six months for open gaps, after which HR records the joint pay assessment with the representatives and the day it went to the monitoring body (Art. 10); HR counts the women and men back from maternity, paternity, parental or carers' leave in the year with a raise at full time within a year from HR Leave's returns (leave-return@1), keeping only the counts (Art. 10(2)(e)). Shared, every member reads the report, (g) included; until then only HR.",
       "enforcedBy": [
         "confirmGapReport",
         "gapData",
@@ -2795,6 +2799,7 @@
         "gapReports.access",
         "gapReports.approval",
         "gapReports.method",
+        "leaveReturnShares",
         "makeMethodDocument",
         "saveGapFinding",
         "saveGapReport"
@@ -3896,6 +3901,16 @@
       "given": "a completed cycle with Erik's raise; HR Core says his line manager Mara reads his pay, Cora above her not",
       "when": "HR makes the letters, Mara and Cora open the cycle, Mara tries to change the row, then HR Core says nobody reads his pay",
       "then": "before the letter Mara reads no row; after it she reads Erik's row with the letter and changes nothing; Cora reads nothing; once HR Core says nobody, Mara reads nothing"
+    },
+    {
+      "id": "S85",
+      "rule": "R28",
+      "covers": [
+        "leaveReturnShares"
+      ],
+      "given": "a report for 2026 of a Polish legal entity; two women and two men came back from leave in 2026, one man in 2025; one woman got a raise after coming back, one man before and one after",
+      "when": "HR counts the raises after leave, and a member tries",
+      "then": "women 1 of 2, men 1 of 2; the return of 2025 does not count; the member is refused"
     }
   ],
   "answers": {},

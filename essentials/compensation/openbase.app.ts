@@ -478,7 +478,7 @@ const gapFindings = defineCollection({
     representatives: f.string({ maxLength: 300, label: 'With the representatives' }),
     reasons: f.text({ maxLength: 4000, label: 'Reasons agreed' }),
     measures: f.text({ maxLength: 4000, label: 'Measures' }),
-    leaveReturn: f.text({ maxLength: 1000, label: 'Raises after returning from leave', description: 'Share of women and men with a raise after maternity, paternity, parental or carers’ leave (Art. 10(2)(e)), as HR finds it.' }),
+    leaveReturn: f.text({ maxLength: 1000, label: 'Raises after returning from leave', description: 'Share of women and men with a raise after maternity, paternity, parental or carers’ leave (Art. 10(2)(e)): counted from HR Leave’s returns (leave-return@1) or as HR finds it; only the counts.' }),
     evaluation: f.text({ maxLength: 4000, label: 'Evaluation of earlier measures' }),
     assessmentSentOn: f.date({ label: 'Assessment sent to the monitoring body on', description: 'Art. 10(3): the joint assessment goes to the workers, their representatives and the monitoring body.' }),
   },
@@ -638,7 +638,7 @@ export default defineApp({
     holds: {
       'pay-range@1': { collection: 'bands', fields: { job: 'job', legalEntity: 'legalEntity', location: 'location', min: 'min', max: 'max', validFrom: 'validFrom' }, actions: {} },
     },
-    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'team@1', 'establishment@1', 'works-council@1', 'approval@1', 'personal-details@1', 'signature-request@1'],
+    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'team@1', 'establishment@1', 'works-council@1', 'approval@1', 'personal-details@1', 'signature-request@1', 'leave-return@1'],
   },
   surfaces: { 'record:employee@1': { title: 'Salary band', titles: strings.byLanguage('surfaceTitle') } },
 })

@@ -4,12 +4,13 @@ import app from '../openbase.app'
 import { rowsFor, valuesFor } from '../rules/registry'
 import { dutiesFor } from '../shared/duties'
 import { categoriesOf, extraOfYear, flagged, indicatorsOf, pairwise, SEGMENTS, segmentGaps, tenureBand, type Component, type GapMember, type PayBasis } from '../shared/gap'
+import { raisedAfter, sharesOf } from '../shared/leave-return'
 import { cents, fullTimeYearly, type PayInterval } from '../shared/pay'
 import { methodHtml, reportHtml } from '../shared/method'
 import { minimumGroup } from './minimum'
 import { addMonths } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
-import { companyDay, everyOf, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
+import { companyDay, everyOf, formats, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
 import { conflict, hrPeople, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 
 /** A pack value on a day, or null when no row covers it. */
@@ -327,6 +328,67 @@ export const saveGapFinding = defineAction(
       evaluation: trimmed(input.evaluation),
       assessmentSentOn: input.assessmentSentOn ?? null,
     })
+  },
+)
+
+/** The returns of a legal entity from leave-return@1, or null where no app shares them or it refuses the reader. */
+async function returnsOf(ctx: Ctx, legalEntity: string): Promise<Item[] | null> {
+  const out: Item[] = []
+  let cursor: string | undefined
+  try {
+    for (let page = 0; page < 50; page++) {
+      const res = await formats(ctx).list('leave-return@1', { limit: 100, where: { legalEntity }, ...(cursor ? { cursor } : {}) })
+      out.push(...res.items)
+      if (!res.next) break
+      cursor = res.next
+    }
+  } catch {
+    return null
+  }
+  return out
+}
+
+export const leaveReturnShares = defineAction(
+  app,
+  {
+    title: 'Count raises after leave',
+    description:
+      'For the joint pay assessment of a report (Art. 10(2)(e) Directive 2023/970): of the women and men of the report’s legal entity who came back in its year from maternity, paternity, parental or carers’ leave (leave-return@1, which HR Leave keeps: only the day, never which leave), how many got a raise of base pay at full time within a year of coming back. Read as the HR person, who needs HR Leave’s HR right and HR Core’s pay and personal-details rights; answers only the counts and keeps nothing. `available` is false where no app shares the returns or it refuses the reader. HR (compensation).',
+    effect: 'read',
+    input: { report: f.ref('gapReports', { required: true, label: 'Report' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const r = await ctx.db.collection('gapReports').get(input.report)
+    if (!r) throw notFound('Report')
+    const none = { returned: 0, raised: 0 }
+    const returns = await returnsOf(ctx, r.legalEntity)
+    if (!returns) return { available: false, year: r.year, women: none, men: none }
+    // One return per person: the first of the year.
+    const first = new Map<string, string>()
+    for (const x of returns) {
+      const day = text(x.returnedOn)
+      const employment = text(x.employment)
+      if (!day || !employment || !day.startsWith(`${r.year}-`)) continue
+      if (!first.has(employment) || day < first.get(employment)!) first.set(employment, day)
+    }
+    if (!first.size) return { available: true, year: r.year, women: none, men: none }
+    const places = await placesOf(ctx)
+    const today = companyDay(places.entities)
+    const [employments, pay, time, details] = await Promise.all([everyOf(ctx, 'employment@1', { legalEntity: r.legalEntity }), everyOf(ctx, 'compensation@1'), everyOf(ctx, 'working-time@1'), everyOf(ctx, 'personal-details@1')])
+    const sexOf = new Map(details.map((d) => [text(d.employee) ?? '', text(d.gender)]))
+    const people = employments.filter((e) => first.has(e.ref)).map((e) => {
+      const hours = time.filter((h) => text(h.employment) === e.ref)
+      const steps = pay.filter((p) => text(p.employment) === e.ref).flatMap((p) => {
+        const from = text(p.validFrom)
+        const amount = p.amount as Money | undefined
+        const at = from ? inEffect(hours, from) : null
+        const yearly = from && amount && text(p.interval) ? fullTimeYearly({ amount, interval: text(p.interval) as PayInterval, paymentsPerYear: num(p.paymentsPerYear) }, { weeklyHours: num(at?.weeklyHours), fullTimeHours: num(at?.fullTimeHours) }) : null
+        return from && yearly ? [{ validFrom: from, yearly: cents(yearly.amount), currency: yearly.currency }] : []
+      })
+      return { sex: sexOf.get(text(e.employee) ?? '') ?? null, raised: raisedAfter(first.get(e.ref)!, steps, today) }
+    })
+    return { available: true, year: r.year, ...sharesOf(people) }
   },
 )
 

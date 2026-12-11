@@ -90,6 +90,30 @@ describe('gender pay gap report', () => {
     expect(again.id).toBe(report.id)
   })
 
+  it('[S85] HR counts the women and men who came back from maternity, paternity, parental or carers’ leave in the report’s year and got a raise of base pay at full time within a year; only the counts; nobody else', async () => {
+    const { raisedAfter } = await import('../shared/leave-return')
+    expect(raisedAfter('2026-03-02', [{ validFrom: '2024-01-01', yearly: 100, currency: 'PLN' }, { validFrom: '2026-05-01', yearly: 100, currency: 'PLN' }], '2026-12-11')).toBe(false)
+    expect(raisedAfter('2025-01-02', [{ validFrom: '2024-01-01', yearly: 100, currency: 'PLN' }, { validFrom: '2026-02-01', yearly: 120, currency: 'PLN' }], '2026-12-11')).toBe(false)
+    const { hr, core } = await polishStaff()
+    const { as } = await import('./helpers')
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const report = await hr.action<Report>('runGapReport', { legalEntity: core.entities[1], year: 2026 })
+    const monthly = (a: string, validFrom: string, i: number) => ({ employment: core.employments[i], validFrom, validTo: null, amount: pln(a), interval: 'month', paymentsPerYear: 12 })
+    await fakeHolder('compensation@1', {
+      records: [
+        ...core.employments.slice(0, 10).map((_, i) => monthly('9000', '2024-01-01', i)),
+        monthly('9500', '2026-09-01', 0),
+        monthly('9900', '2026-04-01', 5),
+        monthly('9600', '2026-10-01', 6),
+      ],
+    })
+    const back = (i: number, returnedOn: string) => ({ employment: core.employments[i], legalEntity: core.entities[1], returnedOn })
+    await fakeHolder('leave-return@1', { records: [back(0, '2026-03-02'), back(0, '2026-11-02'), back(1, '2026-02-02'), back(5, '2026-06-01'), back(6, '2026-08-03'), back(7, '2025-05-04')] })
+    type Shares = { available: boolean; year: number; women: { returned: number; raised: number }; men: { returned: number; raised: number } }
+    expect(await hr.action<Shares>('leaveReturnShares', { report: report.id })).toEqual({ available: true, year: 2026, women: { returned: 2, raised: 1 }, men: { returned: 2, raised: 1 } })
+    expect(await status(as('member').action('leaveReturnShares', { report: report.id }))).toBe(403)
+  })
+
   it('[S46] confirmed, a category with a gap of 5 % or more must be justified or remedied; sent to the authority it gets the six-month clock; shared, every member reads the report', async () => {
     const { hr, core } = await polishStaff()
     const { as } = await import('./helpers')
@@ -273,4 +297,5 @@ describe('analysis and the report as a PDF', () => {
     expect(html).toContain('<th scope="row">(a) Gefälle der Gesamtvergütung, Mittelwert</th>')
     expect(html).toContain('Gehaltsstufe G6')
   })
+
 })

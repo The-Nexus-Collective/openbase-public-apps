@@ -250,9 +250,10 @@ function ReportDialog({ report, findings, questions, hr, onClose }: { report: Re
 }
 
 function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose: () => void }) {
-  const { t } = useT()
+  const { t, percent } = useT()
   const category = useCategory()
   const save = useAction(app, 'saveGapFinding')
+  const count = useAction(app, 'leaveReturnShares')
   const empty = { state: 'open', justification: '', remedy: '', remedyBy: '', assessmentOn: '', representatives: '', reasons: '', measures: '', leaveReturn: '', evaluation: '', assessmentSentOn: '' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
@@ -261,6 +262,20 @@ function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose:
   }, [finding?.id ?? null])
   if (!finding) return null
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
+  async function countReturns() {
+    if (!finding) return
+    type Group = { returned: number; raised: number }
+    const got: { shares: { available: boolean; year: number; women: Group; men: Group } | null } = { shares: null }
+    if (!(await attempt(t, async () => void (got.shares = (await count.run({ report: finding.report })) as typeof got.shares)))) return
+    const shares = got.shares
+    if (!shares) return
+    if (!shares.available) {
+      void notify({ message: t('leaveReturnUnavailable'), tone: 'warning' })
+      return
+    }
+    const share = (g: Group) => (g.returned ? percent((g.raised / g.returned) * 100) : '–')
+    set('leaveReturn')(t('leaveReturnCounted', { year: String(shares.year), wRaised: shares.women.raised, wReturned: shares.women.returned, wShare: share(shares.women), mRaised: shares.men.raised, mReturned: shares.men.returned, mShare: share(shares.men) }))
+  }
   async function submit() {
     if (!finding) return
     const v = (x: string) => x.trim() || null
@@ -298,7 +313,10 @@ function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose:
           <TextField label={t('representatives')} value={form.representatives} onChange={set('representatives')} />
           <TextField label={t('reasonsAgreed')} multiline value={form.reasons} onChange={set('reasons')} />
           <TextField label={t('measures')} multiline value={form.measures} onChange={set('measures')} />
-          <TextField label={t('leaveReturn')} description={t('leaveReturnHint')} value={form.leaveReturn} onChange={set('leaveReturn')} />
+          <TextField label={t('leaveReturn')} description={t('leaveReturnHint')} multiline value={form.leaveReturn} onChange={set('leaveReturn')} />
+          <Stack direction="horizontal" justify="start">
+            <Button variant="secondary" size="sm" loading={count.loading} onPress={() => void countReturns()}>{t('countFromLeave')}</Button>
+          </Stack>
           <TextField label={t('assessmentEvaluation')} multiline value={form.evaluation} onChange={set('evaluation')} />
           <TextField label={t('assessmentSentOn')} description={t('assessmentSentHint')} type="date" value={form.assessmentSentOn} onChange={set('assessmentSentOn')} />
           <Badge tone="neutral">{t('notLegalAdvice')}</Badge>

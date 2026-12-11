@@ -245,4 +245,21 @@ export const absencePayrollContract: ContractDefinition = {
   },
 }
 
-export const CONTRACTS = { 'absence@1': absenceContract, 'absence-payroll@1': absencePayrollContract }
+/**
+ * `leave-return@1`, which Leave defines and holds (CE27, Till 2026-12-11): the days people came back from maternity,
+ * paternity, parental or carers' leave, exactly what Art. 10(2)(e) of Directive 2023/970 needs for the joint pay
+ * assessment (the share of women and men with a pay rise after such a return) and no more: one record per return
+ * with the employment, its legal entity and the day, never which of the four kinds, nor the leave itself. Read by
+ * HR for leave, and by an app only in an action such a person runs; `absence@1` stays free of reasons.
+ */
+export const leaveReturnContract: ContractDefinition = {
+  label: { en: 'returns from leave', de: 'Rückkehr aus Elternzeit, Mutterschutz und Pflege', nb: 'retur fra permisjon', pl: 'powroty z urlopów' },
+  fields: {
+    employment: { type: 'ref', ref: 'employment@1', required: true },
+    legalEntity: { type: 'ref', ref: 'legal-entity@1', required: true },
+    returnedOn: { type: 'date', required: true },
+  },
+  actions: {},
+}
+
+export const CONTRACTS = { 'absence@1': absenceContract, 'absence-payroll@1': absencePayrollContract, 'leave-return@1': leaveReturnContract }

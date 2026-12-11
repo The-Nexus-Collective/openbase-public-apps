@@ -6,7 +6,7 @@ import { listAll, type Ctx } from './model'
 /**
  * Everything Leave keeps about one employment, gone (OPEN-263), once HR Core's retention of the person ended:
  * absences, sick notes, births, notices, reductions, the facts and policies for the person, the account's sync
- * record and the holidays kept ahead. Records HR marked as kept (a dispute) stay. Each purge is in the platform's
+ * record, the holidays kept ahead and the returns from leave. Records HR marked as kept (a dispute) stay. Each purge is in the platform's
  * audit log (who purged which id, never what it held). Answers how many records went.
  *
  * Once HR Core erased the person (`erased`), the leave account's journal goes too: the platform lets a journal
@@ -15,7 +15,7 @@ import { listAll, type Ctx } from './model'
  */
 export async function forgetEmployment(ctx: Ctx, employment: string, erased = false): Promise<number> {
   let purged = 0
-  const gone = async (name: 'absences' | 'certificates' | 'births' | 'notices' | 'reductions' | 'facts' | 'policies' | 'accountSyncs' | 'holidaysAhead', id: string) => {
+  const gone = async (name: 'absences' | 'certificates' | 'births' | 'notices' | 'reductions' | 'facts' | 'policies' | 'accountSyncs' | 'holidaysAhead' | 'leaveReturns', id: string) => {
     const col = ctx.db.collection(name)
     await col.delete(id)
     purged += await col.purge(id)
@@ -29,6 +29,7 @@ export async function forgetEmployment(ctx: Ctx, employment: string, erased = fa
   for (const p of await listAll(ctx, 'policies', { employment })) await gone('policies', p.id)
   for (const h of await listAll(ctx, 'holidaysAhead', { employment })) await gone('holidaysAhead', h.id)
   for (const s of await listAll(ctx, 'accountSyncs', { employment })) await gone('accountSyncs', s.id)
+  for (const r of await listAll(ctx, 'leaveReturns', { employment })) await gone('leaveReturns', r.id)
   if (erased) purged += await forgetLedger(ctx, employment)
   await ctx.timers.cancel({ trigger: 'syncTimer', key: `sync:${employment.replace(/[^A-Za-z0-9_:./-]/g, '_')}`.slice(0, 160) })
   return purged

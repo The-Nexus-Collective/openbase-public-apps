@@ -981,5 +981,8 @@
   "collection_answering": "Hvem som svarer på forespørsler om lønnsinformasjon",
   "letterOpen": "Åpne brevet",
   "worksheetHintLetters": "Lønnsbrevene til personene du ser lønnen til i HR Core, slik selskapet deres har bestemt. Bare lesing; åpne en person for å se brevet.",
-  "proposalCompleted": "Runden er avsluttet: Denne endringen gjelder slik den ble godkjent. Bare lesing."
+  "proposalCompleted": "Runden er avsluttet: Denne endringen gjelder slik den ble godkjent. Bare lesing.",
+  "countFromLeave": "Tell fra HR Leave",
+  "leaveReturnUnavailable": "Ingen returer fra permisjon å telle: HR Leave fører dem, og å lese dem krever HR-rettigheten i HR Leave.",
+  "leaveReturnCounted": "{year}: {wRaised} av {wReturned} kvinner ({wShare}) og {mRaised} av {mReturned} menn ({mShare}) som kom tilbake fra svangerskaps-, fedre-, foreldre- eller omsorgspermisjon, fikk høyere grunnlønn innen et år."
 }

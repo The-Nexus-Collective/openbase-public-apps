@@ -606,5 +606,6 @@
   "collection_holidaysAhead": "Kommende Feiertage",
   "collection_connections": "Verbundene Apps",
   "role_leaveAdmin_description": "Pflegt Firmeneinstellungen, Arten und Richtlinien, bucht Abwesenheiten für andere und sieht jede Abwesenheit; Krankheit nur als krank, nie Krankmeldungen oder die Art der Krankheit.",
-  "role_leaveHealth_description": "Sieht und erfasst Krankmeldungen, die Art der Krankheit und Geburten und erfährt von den Pflichten rund um Krankheit (BEM). HR (Abwesenheiten) umfasst sie nicht; Workspace-Admins geben sie den Personen, die Gesundheitsdaten sehen dürfen."
+  "role_leaveHealth_description": "Sieht und erfasst Krankmeldungen, die Art der Krankheit und Geburten und erfährt von den Pflichten rund um Krankheit (BEM). HR (Abwesenheiten) umfasst sie nicht; Workspace-Admins geben sie den Personen, die Gesundheitsdaten sehen dürfen.",
+  "collection_leaveReturns": "Rückkehr aus Elternzeit, Mutterschutz und Pflege"
 }

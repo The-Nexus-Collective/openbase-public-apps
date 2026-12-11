@@ -981,5 +981,8 @@
   "collection_answering": "Wer Auskunftsanfragen zum Entgelt beantwortet",
   "letterOpen": "Mitteilung öffnen",
   "worksheetHintLetters": "Die Mitteilungen der Personen, deren Gehalt du in HR Core siehst, wie ihre Gesellschaft es festgelegt hat. Nur lesen; öffne eine Person, um ihre Mitteilung zu sehen.",
-  "proposalCompleted": "Die Runde ist abgeschlossen: Diese Änderung gilt wie freigegeben. Nur lesen."
+  "proposalCompleted": "Die Runde ist abgeschlossen: Diese Änderung gilt wie freigegeben. Nur lesen.",
+  "countFromLeave": "Aus HR Leave zählen",
+  "leaveReturnUnavailable": "Keine Rückkehrdaten zu zählen: HR Leave führt sie, und sie zu lesen braucht das HR-Recht in HR Leave.",
+  "leaveReturnCounted": "{year}: {wRaised} von {wReturned} Frauen ({wShare}) und {mRaised} von {mReturned} Männern ({mShare}), die aus Mutterschutz, Vaterschafts-, Eltern- oder Pflegezeit zurückkamen, erhielten innerhalb eines Jahres eine höhere Grundvergütung."
 }

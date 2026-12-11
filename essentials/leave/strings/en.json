@@ -606,5 +606,6 @@
   "collection_holidaysAhead": "Holidays ahead",
   "collection_connections": "Connected apps",
   "role_leaveAdmin_description": "Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.",
-  "role_leaveHealth_description": "Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data."
+  "role_leaveHealth_description": "Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.",
+  "collection_leaveReturns": "Returns from leave"
 }

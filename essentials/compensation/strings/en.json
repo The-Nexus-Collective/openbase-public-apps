@@ -981,5 +981,8 @@
   "collection_answering": "Who answers pay information requests",
   "letterOpen": "Open the letter",
   "worksheetHintLetters": "The reward letters of the people whose pay you read in HR Core, as their company decided. Read only; open a person to see their letter.",
-  "proposalCompleted": "The cycle is completed: this change applies as approved. Read only."
+  "proposalCompleted": "The cycle is completed: this change applies as approved. Read only.",
+  "countFromLeave": "Count from HR Leave",
+  "leaveReturnUnavailable": "No returns from leave to count: HR Leave keeps them, and reading them needs HR Leave’s HR right.",
+  "leaveReturnCounted": "{year}: {wRaised} of {wReturned} women ({wShare}) and {mRaised} of {mReturned} men ({mShare}) who came back from maternity, paternity, parental or carers’ leave got a raise of base pay within a year."
 }

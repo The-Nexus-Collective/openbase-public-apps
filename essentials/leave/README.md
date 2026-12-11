@@ -209,6 +209,18 @@ what the thing is, when one needs it and that one can do without it.
   them; without them every kind of sickness reads as `sick`. Nothing is
   copied: `monthExport` and `exitFigures` compute the same way
   (`server/payroll.ts`).
+- **`leave-return@1`** (CE27, Till 2026-12-11), HR-only, for HR
+  Compensation's joint pay assessment: one record per return from maternity,
+  paternity, parental or carers' leave (the categories maternity, parental and
+  care), with the employment, its legal entity and the day the person came
+  back, never which leave. That is exactly what Art. 10(2)(e) of Directive
+  2023/970 needs: the share of women and men with a pay rise after such a
+  return. The day after an unbroken stretch of such approved leave counts
+  (leave following on the next day joins it), once the day has come and not at
+  or after the employment's end. Leave keeps the records every night with the
+  other duties (`server/returns.ts`); people with "HR (leave)" read them, an app
+  only in such a person's call, and they go with the employment's other leave
+  records.
 
 Built-in types every country has: vacation, sick, unpaid, special,
 business trip, training, the home-office day (off until HR switches it
