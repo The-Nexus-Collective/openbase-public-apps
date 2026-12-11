@@ -1,6 +1,6 @@
 # Meet
 
-Video meetings for the workspace, like Google Meet: start one at once, create a link for later, or plan one in the calendar with invitations; colleagues join with the link or code, guests from outside with a guest link through the waiting room, callers by phone with a PIN; hosts and co-hosts admit, mute, record and end. Each meeting is a room of the OS meeting service; the app keeps who hosts it, who is invited, who asked to join, the settings and the latest recording.
+Video meetings for the workspace, like Google Meet: start one at once, create a link for later, or plan one in the calendar with invitations. The link opens in the browser in its own tab and works without an OpenBase account: colleagues who are signed in join as themselves, everyone else types a name and waits until a host lets them in. Callers join by phone with a PIN; hosts and co-hosts admit, mute, record and end. Each meeting is a room of the OS meeting service; the app keeps who hosts it, who is invited, who asked to join, the settings and the latest recording.
 
 Meet is an official OpenBase.one app that workspaces install from the App
 Store, marked experimental there. `design.json` holds its collections,

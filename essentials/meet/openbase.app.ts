@@ -19,7 +19,7 @@ export const rooms = defineCollection({
     end: f.datetime({ label: 'Planned end' }),
     calendar: f.string({ maxLength: 200, label: 'Calendar of the planned event' }),
     uid: f.string({ maxLength: 300, label: 'UID of the planned event' }),
-    link: f.string({ maxLength: 500, label: 'Link for colleagues' }),
+    link: f.string({ maxLength: 500, label: 'Meeting link, opened in the browser' }),
     guestUrl: f.string({ maxLength: 500, label: 'Guest link' }),
     guestInvite: f.string({ maxLength: 64, label: 'Id of the guest link' }),
     notes: f.text({ maxLength: 5000, label: 'Description' }),

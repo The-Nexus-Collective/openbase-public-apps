@@ -64,38 +64,42 @@ export function ShareDialog({ room, onClose }: { room: RoomDetail; onClose: () =
   return (
     <Dialog open size="md" side="right" title={t('share')} description={room.title} onClose={onClose}>
       <Stack gap="lg">
-        <Section title={t('link')} description={t('memberLinkHint')}>
-          <List>
-            <ListItem icon="link" title={room.code} subtitle={room.link} actions={<Menu variant="secondary" size="sm" icon="copy" label={t('copyLink')} items={[{ id: 'copy', label: t('copyLink'), icon: 'copy', copy: room.link }, { id: 'share', label: t('shareLink'), icon: 'share', share: { path: `/j/${room.code}`, title: room.title } }]} />} />
-          </List>
-        </Section>
-
-        <Section title={t('guestLink')} description={room.guestUrl ? t('guestLinkHint', { date: expires }) : t('guestsOff')}>
-          {room.guestUrl ? (
-            <Stack gap="sm">
-              <List>
-                <ListItem icon="globe" title={t('guestLink')} subtitle={room.guestUrl} actions={copyMenu(room.guestUrl, t('copyGuestLink'))} />
-              </List>
-              {room.canEdit ? (
-                <Stack direction="horizontal">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon="refresh"
-                    loading={busy === 'guest'}
-                    onPress={() =>
-                      void run('guest', async () => {
-                        await guestLink.run({ id: room.id })
-                        void notify({ message: t('newGuestLinkDone') })
-                      })
-                    }
-                  >
-                    {t('newGuestLink')}
-                  </Button>
-                </Stack>
-              ) : null}
-            </Stack>
-          ) : null}
+        <Section title={t('link')} description={room.guestUrl ? `${t('memberLinkHint')} ${t('guestLinkHint', { date: expires })}` : t('guestsOff')}>
+          <Stack gap="sm">
+            <List>
+              <ListItem
+                icon={room.guestUrl ? 'globe' : 'link'}
+                title={room.code}
+                subtitle={room.link}
+                actions={
+                  <Stack direction="horizontal" gap="sm">
+                    <Button variant="secondary" size="sm" icon="external" href={room.link}>
+                      {t('openLink')}
+                    </Button>
+                    {copyMenu(room.link, t('copyLink'))}
+                  </Stack>
+                }
+              />
+            </List>
+            {room.canEdit && room.guestUrl ? (
+              <Stack direction="horizontal">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="refresh"
+                  loading={busy === 'guest'}
+                  onPress={() =>
+                    void run('guest', async () => {
+                      await guestLink.run({ id: room.id })
+                      void notify({ message: t('newGuestLinkDone') })
+                    })
+                  }
+                >
+                  {t('newGuestLink')}
+                </Button>
+              </Stack>
+            ) : null}
+          </Stack>
         </Section>
 
         {room.canEdit ? (

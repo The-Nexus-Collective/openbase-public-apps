@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_APPS, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { CODE, codeFrom, newCode, type Enter, type Joined, type RoomDetail, type RoomRow, type SessionRow, type Transcribers } from '../shared/meet'
+import { CODE, codeFrom, guestUrlFrom, newCode, type Enter, type Joined, type RoomDetail, type RoomRow, type SessionRow, type Transcribers } from '../shared/meet'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -48,9 +48,11 @@ describe('meet', () => {
     expect(a.code).not.toBe(b.code)
     const detail = await admin().action<RoomDetail>('room', { id: a.id })
     expect(detail).toMatchObject({ title: 'Erste', role: 'host', canEdit: true, access: 'workspace', guests: true, recordable: true })
-    expect(detail.guestUrl).toMatch(/^https?:\/\//)
-    expect(detail.link).toContain(`/apps/meet/j/${a.code}`)
-    expect(codeFrom(detail.link)).toBe(a.code)
+    expect(detail.guestUrl).toMatch(/\/meet\/g\//)
+    expect(detail.link).toBe(detail.guestUrl)
+    expect(guestUrlFrom(detail.link)).toBe(detail.link)
+    expect(codeFrom(`/apps/meet/j/${a.code}`)).toBe(a.code)
+    expect(codeFrom(detail.link)).toBeNull()
     expect(codeFrom(a.code.replace(/-/g, '').toUpperCase())).toBe(a.code)
     expect(codeFrom('hello')).toBeNull()
     expect(newCode(() => new Uint8Array(10))).toMatch(CODE)
@@ -129,11 +131,14 @@ describe('meet', () => {
     const fresh = await a.action<{ url: string }>('guestLink', { id: r.id })
     expect(fresh.url).toMatch(/^https?:\/\//)
     expect(fresh.url).not.toBe(before)
-    expect((await a.action<RoomDetail>('room', { id: r.id })).guestUrl).toBe(fresh.url)
+    const replaced = await a.action<RoomDetail>('room', { id: r.id })
+    expect(replaced.guestUrl).toBe(fresh.url)
+    expect(replaced.link).toBe(fresh.url)
     await a.action('update', { id: r.id, guests: false })
     const off = await a.action<RoomDetail>('room', { id: r.id })
     expect(off.guests).toBe(false)
     expect(off.guestUrl).toBeNull()
+    expect(off.link).toContain(`/apps/meet/j/${r.code}`)
     expect((await failure(a.action('guestLink', { id: r.id }))).status).toBe(409)
   })
 
@@ -230,8 +235,8 @@ describe('meet', () => {
   it('[S16] another app gets a meeting with its links, moves it and ends it', async () => {
     const a = admin()
     const made = await a.action<{ id: string; joinUrl: string; guestUrl: string | null }>('scheduleMeeting', { title: 'Kanal #vertrieb' })
-    expect(made.joinUrl).toMatch(/\/apps\/meet\/j\//)
-    expect(made.guestUrl).toBeTruthy()
+    expect(made.guestUrl).toMatch(/\/meet\/g\//)
+    expect(made.joinUrl).toBe(made.guestUrl)
     const start = new Date(Date.now() + 86_400_000).toISOString()
     const end = new Date(Date.now() + 90_000_000).toISOString()
     expect(await a.action('rescheduleMeeting', { meeting: made.id, start, end })).toEqual({ id: made.id })

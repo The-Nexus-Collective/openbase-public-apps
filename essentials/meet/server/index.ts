@@ -91,7 +91,16 @@ function originOf(r: Room): string {
 
 const memberLink = (r: Room) => `${originOf(r)}/apps/meet/j/${r.code}`
 /** A guest link of a meeting on OpenBase.one, which `ctx.meetings.invite` hands out. */
-const GUEST_LINK = /^https:\/\/[^/]+\/meet\/g\/[^/?#]+/i
+const GUEST_LINK = /^https?:\/\/[^/]+\/meet\/g\/[^/?#]+/i
+
+/**
+ * The address people share and open. While guests may join it is the public
+ * page: its own browser tab, and no OpenBase account. Otherwise colleagues
+ * open the meeting inside the app.
+ */
+function sharedLink(r: Room): string {
+  return r.guests !== false && r.guestUrl ? r.guestUrl : memberLink(r)
+}
 
 function text(value: unknown, max: number, what: string): string {
   if (value == null) return ''
@@ -242,7 +251,7 @@ function guestExpiry(r: { end?: string | null }): string {
 async function newGuestLink(ctx: Ctx, r: Room): Promise<Room> {
   if (r.guestInvite) await ctx.meetings.revoke({ ...target(r.id), invite: r.guestInvite }).catch(() => undefined)
   const invite = await ctx.meetings.invite({ ...target(r.id), label: r.title.slice(0, 100), expiresAt: guestExpiry(r) })
-  return (await ctx.db.collection('rooms').update(r.id, { guestUrl: invite.url, guestInvite: invite.id, link: memberLink({ ...r, guestUrl: invite.url }) })) as unknown as Room
+  return (await ctx.db.collection('rooms').update(r.id, { guestUrl: invite.url, guestInvite: invite.id, link: invite.url })) as unknown as Room
 }
 
 async function createRoom(ctx: Ctx, data: { title: string; start?: string; end?: string; notes?: string }): Promise<Room> {
@@ -301,6 +310,7 @@ const home = defineAction(
         live: inCall > 0,
         inCall,
         hasRecording: Boolean(r.recording),
+        link: sharedLink(r),
       }
     })
     let upcoming: Upcoming[] = []
@@ -313,9 +323,10 @@ const home = defineAction(
         .filter((e) => new Date(e.end).getTime() > now && e.status !== 'CANCELLED')
         .map((e): Upcoming | null => {
           const own = byUid.get(e.uid) ?? e.conferences.map((c) => codeFrom(c.url)).map((c) => (c ? byCode.get(c) : undefined)).find(Boolean)
+          const guestConference = e.conferences.find((c) => GUEST_LINK.test(c.url))
           const meetCode = e.conferences.map((c) => (/\/apps\/meet\/j\//.test(c.url) ? codeFrom(c.url) : null)).find(Boolean) ?? null
-          const other = e.conferences.find((c) => /^https:/i.test(c.url) && !/\/apps\/meet\/j\//.test(c.url))
-          if (!own && !meetCode && !other) return null
+          const other = e.conferences.find((c) => /^https?:/i.test(c.url) && !/\/apps\/meet\/j\//.test(c.url) && !GUEST_LINK.test(c.url))
+          if (!own && !meetCode && !other && !guestConference) return null
           return {
             key: `${e.calendar}|${e.uid}|${e.recurrenceId ?? ''}`,
             title: e.summary || '',
@@ -324,9 +335,10 @@ const home = defineAction(
             allDay: e.allDay,
             room: own ? own.id : null,
             code: own ? own.code : meetCode,
-            url: own || meetCode ? null : (other?.url ?? null),
-            calendarCall: !own && !meetCode && other && GUEST_LINK.test(other.url) ? { calendar: e.calendar, uid: e.uid } : null,
-            label: other?.label ?? null,
+            // Someone else's meeting opens at its public page, in a new browser tab.
+            url: own ? null : (guestConference?.url ?? (meetCode ? null : (other?.url ?? null))),
+            calendarCall: !own && guestConference ? { calendar: e.calendar, uid: e.uid } : null,
+            label: guestConference?.label ?? other?.label ?? null,
             attendees: e.attendees.length,
           }
         })
@@ -348,7 +360,7 @@ const create = defineAction(
   { description: 'Creates a meeting with its own code and guest link, for now or for later; the person hosts it', effect: 'write', input: { title: f.string({ maxLength: 200 }) } },
   async (input, ctx) => {
     const r = await createRoom(ctx, { title: text(input.title, 200, 'title') || TEXT[await languageOfPerson(ctx)].meeting })
-    return { id: r.id, code: r.code }
+    return { id: r.id, code: r.code, link: sharedLink(r) }
   },
 )
 
@@ -373,7 +385,7 @@ const scheduleMeeting = defineAction(
     if (start && end && end < start) throw new OpenBaseError(400, 'invalid', 'The meeting must not end before it starts')
     let r = await createRoom(ctx, { title: text(input.title, 200, 'title') || TEXT[await languageOfPerson(ctx)].meeting, start, end })
     if (input.calendar && input.event) r = (await ctx.db.collection('rooms').update(r.id, { calendar: input.calendar, uid: input.event })) as unknown as Room
-    return { id: r.id, joinUrl: r.link ?? memberLink(r), guestUrl: r.guests !== false ? (r.guestUrl ?? null) : null }
+    return { id: r.id, joinUrl: sharedLink(r), guestUrl: r.guests !== false ? (r.guestUrl ?? null) : null }
   },
 )
 
@@ -432,6 +444,9 @@ const room = defineAction(
     const byId = await names(ctx, [r.host, ...cohostsOf(r), ...memberRows.map((m) => m.person as string), ...requestRows.map((q) => q.person as string)])
     const invite = invites.find((i) => i.id === r.guestInvite && !i.revokedAt) ?? null
     const inCall: InCall[] = (status?.participants ?? []).map((p) => ({ ...p }))
+    const guestUrl = r.guests !== false && invite ? (r.guestUrl ?? null) : null
+    const link = guestUrl ?? memberLink(r)
+    if (can.write && r.link !== link) await ctx.db.collection('rooms').update(r.id, { link }).catch(() => undefined)
     return {
       id: r.id,
       title: r.title,
@@ -456,8 +471,8 @@ const room = defineAction(
       calendar: r.calendar ?? null,
       uid: r.uid ?? null,
       notes: r.notes ?? '',
-      link: memberLink(r),
-      guestUrl: r.guests !== false && invite ? (r.guestUrl ?? null) : null,
+      link,
+      guestUrl,
       guestExpires: invite?.expiresAt ?? null,
       live: status?.live ?? false,
       inCall,
@@ -500,6 +515,8 @@ const update = defineAction(
     if (input.lobby != null) patch.lobby = input.lobby
     if (input.guests != null) patch.guests = input.guests
     if (input.recordable != null) patch.recordable = input.recordable
+    if (input.guests === false) patch.link = memberLink(r)
+    if (input.guests === true && r.guestUrl && r.guestInvite) patch.link = r.guestUrl
     if (input.cohosts != null) {
       if (r.host !== ctx.user.id && !cohostsOf(r).includes(ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only hosts choose co-hosts')
       patch.cohosts = (input.cohosts as string[]).filter((p) => p !== r.host)
@@ -650,7 +667,7 @@ const calendars = defineAction(app, { description: 'The calendars a meeting can 
 const plan = defineAction(
   app,
   {
-    description: 'Plans a meeting in the person’s calendar with its video link, guest link and dial-in, inviting the attendees; with id, changes a planned meeting',
+    description: 'Plans a meeting in the person’s calendar with its meeting link and dial-in, inviting the attendees; with id, changes a planned meeting',
     effect: 'write',
     input: {
       id: f.string({ maxLength: 64 }),
@@ -694,9 +711,10 @@ const plan = defineAction(
     }
     const status = await ctx.meetings.status(target(r.id)).catch(() => null)
     const x = TEXT[await languageOfPerson(ctx)]
+    const join = sharedLink(r)
     const conferences = [
-      { url: memberLink(r), label: MEET_LABEL },
-      ...(r.guests !== false && r.guestUrl ? [{ url: r.guestUrl, label: x.guestLink }] : []),
+      { url: join, label: MEET_LABEL },
+      ...(r.guests !== false && r.guestUrl && r.guestUrl !== join ? [{ url: r.guestUrl, label: x.guestLink }] : []),
       ...(status?.dialIn?.numbers[0] ? [{ url: `tel:${status.dialIn.numbers[0].replace(/\s+/g, '')},,${status.dialIn.pin}#`, label: x.phone(status.dialIn.pin) }] : []),
     ]
     const sameCalendar = r.calendar === cal.id && r.uid

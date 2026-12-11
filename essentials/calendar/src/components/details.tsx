@@ -80,7 +80,9 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
     else counts.awaiting++
   }
   const organizerIsMe = event.editable && event.guests.length > 0
-  const guestLink = event.conferences.find((c) => /^https:/i.test(c.url))
+  const webLinks = event.conferences.filter((c) => /^https?:/i.test(c.url))
+  // The public page when the event has one, so an older event that also carries the in-app address still opens for guests.
+  const guestLink = webLinks.find((c) => /\/meet\/g\//i.test(c.url)) ?? webLinks.find((c) => !/\/apps\/meet\/j\//i.test(c.url)) ?? webLinks[0]
   const ownVideo = event.conferences.some((c) => c.label === 'Video-Meeting')
   const joinPath = event.call ? `/call/${event.call}` : ownVideo ? `/join/${encodeURIComponent(event.calendar)}/${encodeURIComponent(event.uid)}` : null
   const phone = event.conferences.find((c) => /^tel:/i.test(c.url))
@@ -146,12 +148,14 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
         {joinPath || guestLink ? (
           <Stack gap="xs">
             <Stack direction="horizontal" gap="sm" wrap align="center">
-              {joinPath ? (
+              {guestLink ? (
+                <Button variant="primary" icon="video" href={guestLink.url}>
+                  {t('joinVideo')}
+                </Button>
+              ) : joinPath ? (
                 <Button variant="primary" icon="video" onPress={() => navigate(joinPath)}>
                   {t('joinVideo')}
                 </Button>
-              ) : guestLink ? (
-                <Link href={guestLink.url}>{t('joinVideo')}</Link>
               ) : null}
               {guestLink && event.editable ? <Menu icon="link" label={t('guestLink')} variant="ghost" items={[{ id: 'copy', label: t('copyLink'), icon: 'copy', copy: guestLink.url }]} onSelect={() => undefined} /> : null}
             </Stack>

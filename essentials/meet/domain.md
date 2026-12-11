@@ -2,7 +2,7 @@
 
 Design version 1, status: confirmed.
 
-Video meetings for the workspace, like Google Meet: start one at once, create a link for later, or plan one in the calendar with invitations; colleagues join with the link or code, guests from outside with a guest link through the waiting room, callers by phone with a PIN; hosts and co-hosts admit, mute, record and end. Each meeting is a room of the OS meeting service; the app keeps who hosts it, who is invited, who asked to join, the settings and the latest recording.
+Video meetings for the workspace, like Google Meet: start one at once, create a link for later, or plan one in the calendar with invitations; the link opens in the browser in its own tab and works without an OpenBase account — colleagues who are signed in join as themselves, everyone else types a name and waits until a host lets them in; callers join by phone with a PIN; hosts and co-hosts admit, mute, record and end. Each meeting is a room of the OS meeting service; the app keeps who hosts it, who is invited, who asked to join, the settings and the latest recording.
 
 ## Rules
 
@@ -12,9 +12,9 @@ Video meetings for the workspace, like Google Meet: start one at once, create a 
   - Enforced by: update, invite, uninvite, guestLink, dialIn, plan, sendInvites, remove, answer
 - **R3** Every meeting has its own code; no two meetings share one.
   - Enforced by: rooms.unique, create
-- **R4** People outside the workspace join only with the guest link and wait until a host lets them in; a replaced link, turning guests off or deleting the meeting makes the link stop working.
+- **R4** The meeting link is the guest link: it opens in the browser in its own tab, and people outside the workspace join with it and wait until a host lets them in. A replaced link, turning guests off or deleting the meeting makes the link stop working.
   - Enforced by: guestLink, update, remove
-- **R5** A planned meeting is an event in the person's own calendar with the meeting link, the guest link and the dial-in; attendees are invited, and deleting the meeting cancels the event.
+- **R5** A planned meeting is an event in the person's own calendar with that link and the dial-in; attendees are invited, and deleting the meeting cancels the event.
   - Enforced by: plan, planned, calendars, remove
 - **R6** A meeting is recorded only when it allows recording; the recording stays with the meeting and its hosts are told when it is ready.
   - Enforced by: update, room
@@ -43,7 +43,7 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given a person
 - When they create two meetings
-- Then each has its own code like abc-defg-hij and a guest link
+- Then each has its own code like abc-defg-hij and a guest link, and the meeting link is that guest link
 - Covers: create, room
 
 ### S2 (R1)

@@ -13,6 +13,8 @@ export type RoomRow = {
   live: boolean
   inCall: number
   hasRecording: boolean
+  /** The address people open: the public page when guests may join. */
+  link: string
 }
 
 export type Upcoming = {
@@ -133,6 +135,12 @@ export function codeFrom(text: string): string | null {
   const letters = raw.replace(/-/g, '')
   if (!/^[a-z]{10}$/.test(letters)) return null
   return `${letters.slice(0, 3)}-${letters.slice(3, 7)}-${letters.slice(7)}`
+}
+
+/** A public meeting page (`/meet/g/…`). It opens in the browser and does not need an account. */
+export function guestUrlFrom(text: string): string | null {
+  const m = text.trim().match(/https?:\/\/[^/\s]+\/meet\/g\/[A-Za-z0-9_-]{20,100}/i)
+  return m ? m[0] : null
 }
 
 export const ADDRESS = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/

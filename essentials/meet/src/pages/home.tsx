@@ -10,7 +10,6 @@ import {
   Form,
   Grid,
   Heading,
-  Link,
   List,
   ListItem,
   Menu,
@@ -26,7 +25,7 @@ import {
   type MenuEntry,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { codeFrom, type RoomRow, type Upcoming } from '../../shared/meet'
+import { codeFrom, guestUrlFrom, type RoomRow, type Upcoming } from '../../shared/meet'
 import { PlanDialog } from '../components/plan'
 import { useT } from '../i18n'
 import { dayText, errorText, rangeText } from '../meet'
@@ -39,7 +38,7 @@ export function HomePage() {
   const phone = formFactor === 'phone'
   const navigate = useNavigate()
   const data = useReadAction<Home>(app, 'home', {}, { collections: ['rooms', 'members'] })
-  const create = useAction<{ id: string; code: string }>(app, 'create')
+  const create = useAction<{ id: string; code: string; link: string }>(app, 'create')
   const remove = useAction<{ deleted: boolean; cancelled: boolean }>(app, 'remove')
   const restore = useAction<{ id: string }>(app, 'restore')
   const [code, setCode] = useState('')
@@ -68,7 +67,7 @@ export function HomePage() {
     setBusy('later')
     try {
       const r = await create.run({ title: t('forLaterTitle') })
-      setReady({ id: r.id, code: r.code, link: '' })
+      setReady({ id: r.id, code: r.code, link: r.link })
     } catch (err) {
       void notify({ message: errorText(err), tone: 'danger' })
     } finally {
@@ -77,6 +76,7 @@ export function HomePage() {
   }
 
   function joinCode() {
+    if (guestUrlFrom(code)) return
     const c = codeFrom(code)
     if (!c) return setCodeError(t('invalidCode'))
     setCodeError(undefined)
@@ -100,7 +100,7 @@ export function HomePage() {
 
   const roomMenu = (r: RoomRow): MenuEntry[] => [
     { id: 'open', label: t('join'), icon: 'video' },
-    { id: 'copy', label: t('copyLink'), icon: 'copy', share: { path: `/j/${r.code}`, title: r.title } },
+    { id: 'copy', label: t('copyLink'), icon: 'copy', copy: r.link },
     ...(r.role !== 'member' ? ([{ type: 'separator' }, { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' }] as MenuEntry[]) : []),
   ]
 
@@ -166,9 +166,15 @@ export function HomePage() {
                 </Stack>
               </Stack>
               <Stack direction="horizontal">
-                <Button type="submit" variant="secondary" icon="arrow-right" disabled={!code.trim()}>
-                  {t('join')}
-                </Button>
+                {guestUrlFrom(code) ? (
+                  <Button variant="primary" icon="external" href={guestUrlFrom(code)!}>
+                    {t('openLink')}
+                  </Button>
+                ) : (
+                  <Button type="submit" variant="secondary" icon="arrow-right" disabled={!code.trim()}>
+                    {t('join')}
+                  </Button>
+                )}
               </Stack>
             </Stack>
           </Form>
@@ -187,12 +193,18 @@ export function HomePage() {
         ) : upcoming.length ? (
           <List>
             {upcoming.map((u) => {
-              const live = u.room ? rooms.find((r) => r.id === u.room)?.live : false
+              const room = u.room ? rooms.find((r) => r.id === u.room) : undefined
+              const live = room?.live
               const sub = [rangeText(u.start, u.end, u.allDay, locale, t), u.attendees ? t('attendees', { n: u.attendees }) : '', u.url ? u.label || t('external') : ''].filter(Boolean).join(' · ')
               if (u.url)
                 return (
-                  <ListItem key={u.key} icon="external" title={u.title || t('meetingTitle')} subtitle={sub} menu={[{ id: 'copy', label: t('copyLink'), icon: 'copy', copy: u.url }]} actions={<Link href={u.url}>{t('openLink')}</Link>} />
+                  <ListItem key={u.key} icon="external" title={u.title || t('meetingTitle')} subtitle={sub} menu={[{ id: 'copy', label: t('copyLink'), icon: 'copy', copy: u.url }]} actions={<Button variant="primary" size="sm" icon="external" href={u.url}>{t('openLink')}</Button>} />
                 )
+              const copy: MenuEntry | null = room?.link
+                ? { id: 'copy', label: t('copyLink'), icon: 'copy', copy: room.link }
+                : u.code
+                  ? { id: 'copy', label: t('copyLink'), icon: 'copy', share: { path: `/j/${u.code}`, title: u.title } }
+                  : null
               return (
                 <ListItem
                   key={u.key}
@@ -202,7 +214,7 @@ export function HomePage() {
                   unread={Boolean(live)}
                   marker={live ? 'video' : undefined}
                   markerLabel={live ? t('live') : undefined}
-                  menu={[{ id: 'join', label: t('join'), icon: 'video' }, ...(u.code ? [{ id: 'copy', label: t('copyLink'), icon: 'copy', share: { path: `/j/${u.code}`, title: u.title } } as MenuEntry] : [])]}
+                  menu={[{ id: 'join', label: t('join'), icon: 'video' }, ...(copy ? [copy] : [])]}
                   onMenuSelect={(id) => (id === 'join' ? openUpcoming(u) : undefined)}
                   onPress={() => openUpcoming(u)}
                   actions={
@@ -275,10 +287,19 @@ export function HomePage() {
         {ready ? (
           <List>
             <ListItem
-              icon="link"
+              icon="globe"
               title={ready.code}
-              subtitle={t('memberLinkHint')}
-              actions={<Menu variant="secondary" size="sm" icon="copy" label={t('copyLink')} items={[{ id: 'copy', label: t('copyLink'), icon: 'copy', share: { path: `/j/${ready.code}`, title: t('forLaterTitle') } }]} />}
+              subtitle={ready.link || t('memberLinkHint')}
+              actions={
+                <Stack direction="horizontal" gap="sm">
+                  {ready.link ? (
+                    <Button variant="secondary" size="sm" icon="external" href={ready.link}>
+                      {t('openLink')}
+                    </Button>
+                  ) : null}
+                  <Menu variant="secondary" size="sm" icon="copy" label={t('copyLink')} items={[{ id: 'copy', label: t('copyLink'), icon: 'copy', copy: ready.link }]} />
+                </Stack>
+              }
             />
           </List>
         ) : null}
