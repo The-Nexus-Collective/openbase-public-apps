@@ -1634,6 +1634,15 @@
           "type": "boolean",
           "label": "Shared with every member"
         },
+        "pdf": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 10,
+          "label": "Report as PDF",
+          "description": "The report made as a PDF to hand over or send."
+        },
         "method": {
           "type": "file",
           "accept": [
@@ -2374,6 +2383,14 @@
       "effect": "read",
       "description": "HR's pairwise view of a legal entity: each woman and man with the colleagues of the other sex in their category paid more."
     },
+    "gapAnalysis": {
+      "effect": "read",
+      "description": "HR's analysis of a legal entity and year: the gap per segment for all pay, base pay, other pay or one component kind."
+    },
+    "makeReportPdf": {
+      "effect": "write",
+      "description": "Makes a gender pay gap report as a PDF to hand over or send."
+    },
     "askGapQuestion": {
       "effect": "write",
       "description": "A worker or workers' representative asks HR to clarify a shared report, including the reasons for a difference; HR is told."
@@ -2824,6 +2841,15 @@
         "councilNotices.access",
         "answering.access",
         "requests.councilInformed"
+      ]
+    },
+    {
+      "id": "R36",
+      "text": "HR analyses a legal entity and year beyond the report: the mean and median gap of all pay, base pay, other pay or one component kind (among those who receive it), per pay category, job family, level, years in the company, location or team; a segment with fewer than the pack's minimum of women or men shows no figure. Computed as the HR person and kept nowhere (C4). HR also makes a report as a PDF to hand over, with every figure under its row header. Only HR (compensation).",
+      "enforcedBy": [
+        "gapAnalysis",
+        "makeReportPdf",
+        "gapReports.pdf"
       ]
     }
   ],
@@ -3750,6 +3776,29 @@
       "given": "A bonus round with a budget of 5 % of base pay",
       "when": "the manager proposes for Erik",
       "then": "a new base pay or target bonus is refused; a one-time payment of 1,500 decides the row and spends 1,500 of the budget; the kind stays once launched"
+    },
+    {
+      "id": "S79",
+      "rule": "R36",
+      "covers": [
+        "gapAnalysis"
+      ],
+      "expect": "allowed",
+      "given": "Women and men in categories A and B, one with a bonus each, a person of another gender",
+      "when": "the gap is computed per category for base pay, for the bonus and for all pay",
+      "then": "A shows 18.2 %; B with one woman shows no figure; the bonus gap is 50 % among those who receive it; other genders are left out; years in the company fall into bands"
+    },
+    {
+      "id": "S80",
+      "rule": "R36",
+      "covers": [
+        "gapAnalysis",
+        "makeReportPdf"
+      ],
+      "expect": "refused",
+      "given": "Five women and five men in the Polish legal entity",
+      "when": "a member and HR analyse 2025 and make the report as a PDF",
+      "then": "the member is refused both; an unknown pay kind is refused; HR sees a base pay gap of 19.2 % for 1 to 3 years in the company; the PDF lands on the report with every figure under its row header"
     }
   ],
   "answers": {},

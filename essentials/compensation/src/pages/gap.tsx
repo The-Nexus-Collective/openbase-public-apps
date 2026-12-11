@@ -23,6 +23,7 @@ type Report = {
   left: number
   state: 'draft' | 'inApproval' | 'confirmed'
   method: FileRef | null
+  pdf: FileRef | null
   consultedWith: string | null
   confirmedOn: string | null
   submittedOn: string | null
@@ -70,6 +71,7 @@ export function GapPage() {
           </Section>
         ) : null}
         {d.hr && d.entities.length ? <PairwiseSection entities={d.entities} /> : null}
+        {d.hr && d.entities.length ? <AnalysisSection entities={d.entities} today={d.today} /> : null}
         <Section
           title={t('gapReportsTitle')}
           description={t(d.hr ? 'gapReportsHint' : 'gapReportsHintMember')}
@@ -141,6 +143,7 @@ function ReportDialog({ report, findings, questions, hr, onClose }: { report: Re
   const confirm = useAction(app, 'confirmGapReport')
   const save = useAction(app, 'saveGapReport')
   const method = useAction(app, 'makeMethodDocument')
+  const pdf = useAction(app, 'makeReportPdf')
   const [consulted, setConsulted] = useState('')
   const [submitted, setSubmitted] = useState('')
   const [finding, setFinding] = useState<Finding | null>(null)
@@ -181,6 +184,7 @@ function ReportDialog({ report, findings, questions, hr, onClose }: { report: Re
     <Stack direction="horizontal" gap="sm" justify="end" wrap>
       <Button variant="secondary" icon="download" onPress={() => void exportCsv()}>{t('export')}</Button>
       {!hr && r.state === 'confirmed' ? <Button variant="secondary" icon="message-circle" onPress={() => setQuestion('new')}>{t('askGapQuestion')}</Button> : null}
+      {hr && r.state === 'confirmed' ? <Button variant="secondary" icon="file" loading={pdf.loading} onPress={() => void attempt(t, () => pdf.run({ report: r.id })).then((ok) => ok && void notify({ message: t('reportPdfMaking') }))}>{t('reportAsPdf')}</Button> : null}
       {hr ? <Button variant="secondary" icon="file-text" loading={method.loading} onPress={() => void attempt(t, () => method.run({ report: r.id })).then((ok) => ok && void notify({ message: t('methodMaking') }))}>{t(r.method ? 'makeMethodAgain' : 'makeMethod')}</Button> : null}
       {hr && r.state === 'draft' ? <Button variant="primary" icon="check" loading={confirm.loading} onPress={() => void attempt(t, () => confirm.run({ report: r.id, consultedWith: consulted.trim() || null }))}>{t('confirmReport')}</Button> : null}
       {hr && r.state === 'confirmed' ? <Button variant="primary" loading={save.loading} onPress={() => void attempt(t, () => save.run({ report: r.id, submittedOn: submitted || null }))}>{t('save')}</Button> : null}
@@ -192,6 +196,7 @@ function ReportDialog({ report, findings, questions, hr, onClose }: { report: Re
       <Stack gap="md">
         {r.state === 'inApproval' ? <Banner tone="info" title={t('reportInApproval')}>{t('reportInApprovalHint')}</Banner> : null}
         {hr && r.method ? <FileLink file={r.method} label={t('methodFile')} /> : null}
+        {hr && r.pdf ? <FileLink file={r.pdf} label={t('reportPdfFile')} /> : null}
         <Table columns={[{ key: 'name', label: t('indicator') }, { key: 'value', label: t('value'), type: 'number' }]} rows={lines.map(([k, v]) => ({ id: k, name: t(k), value: v }))} />
         <Table
           caption={t('categoriesG')}
@@ -385,6 +390,52 @@ function PairwiseSection({ entities }: { entities: GapData['entities'] }) {
           />
         ) : (
           <EmptyState icon="check" title={t('pairNoneTitle')} description={t('pairNone')} />
+        )}
+      </Stack>
+    </Section>
+  )
+}
+
+type Analysis = { day: string; min: number; people: number; rows: { segment: string; women: number; men: number; meanGap: number | null; medianGap: number | null; hidden: boolean }[] }
+const ANALYSIS_SEGMENTS = ['none', 'category', 'family', 'level', 'tenure', 'location', 'team'] as const
+/** Year bands in their natural order; other segments keep the server's order (not in the list: -1, all equal). */
+const TENURE_ORDER = ['tenure:0-1', 'tenure:1-3', 'tenure:3-5', 'tenure:5-10', 'tenure:10+']
+const ANALYSIS_KINDS = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'special-payment', 'other'] as const
+
+/** HR's analysis beyond the report: the gap per segment for the pay chosen, computed on demand and kept nowhere (C4). */
+function AnalysisSection({ entities, today }: { entities: GapData['entities']; today: string | null }) {
+  const { t, percent } = useT()
+  const category = useCategory()
+  const lastYear = String(Number((today ?? new Date().toISOString()).slice(0, 4)) - 1)
+  const [form, setForm] = useState({ entity: entities[0]?.ref ?? '', year: lastYear, pay: 'total', segment: 'category' })
+  const a = useReadAction<Analysis>(app, 'gapAnalysis', form.entity && /^\d{4}$/.test(form.year) ? { legalEntity: form.entity, year: Number(form.year), pay: form.pay, segment: form.segment } : null, { collections: [] })
+  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
+  const name = (s: string) => (s === 'all' ? t('segmentAll') : s.startsWith('tenure:') ? t(`tenure_${s.slice(7).replace('+', '_plus')}` as Key) : form.segment === 'category' ? category(s) : s)
+  const gap = (g: number | null) => (g === null ? t('tooFewToShow') : percent(g))
+  const kindName = (k: string) => t(k === 'other' ? 'kindOtherPay' : (`kind_${k}` as Key))
+  return (
+    <Section title={t('analysisTitle')} description={t('analysisHint')}>
+      <Stack gap="md">
+        <Stack direction="horizontal" gap="sm" wrap>
+          {entities.length > 1 ? <Select label={t('legalEntity')} value={form.entity} options={entities.map((e) => ({ value: e.ref, label: e.name }))} onChange={set('entity')} /> : null}
+          <TextField label={t('year')} type="number" min="2020" max="2100" value={form.year} onChange={set('year')} />
+          <Select label={t('payCompared')} value={form.pay} options={[...(['total', 'base', 'extra'] as const).map((p) => ({ value: p, label: t(`pay_${p}` as Key) })), ...ANALYSIS_KINDS.map((k) => ({ value: `kind:${k}`, label: kindName(k) }))]} onChange={set('pay')} />
+          <Select label={t('segmentBy')} value={form.segment} options={ANALYSIS_SEGMENTS.map((s) => ({ value: s, label: t(`segment_${s}` as Key) }))} onChange={set('segment')} />
+        </Stack>
+        {!a.data ? (
+          <Skeleton lines={3} />
+        ) : a.data.rows.length ? (
+          <Table
+            columns={[
+              { key: 'segment', label: t('segment') },
+              { key: 'people', label: t('womenMen'), width: 'sm' },
+              { key: 'mean', label: t('meanGap'), type: 'number' },
+              { key: 'median', label: t('medianGap'), type: 'number' },
+            ]}
+            rows={[...a.data.rows].sort((x, y) => TENURE_ORDER.indexOf(x.segment) - TENURE_ORDER.indexOf(y.segment)).map((r) => ({ id: r.segment, segment: name(r.segment), people: r.hidden ? '–' : `${r.women} / ${r.men}`, mean: gap(r.meanGap), median: gap(r.medianGap) }))}
+          />
+        ) : (
+          <EmptyState icon="bar-chart" title={t('analysisEmptyTitle')} description={t('analysisEmpty')} />
         )}
       </Stack>
     </Section>

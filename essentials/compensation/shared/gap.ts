@@ -148,3 +148,48 @@ export function pairwise(members: readonly (GapMember & { employee: string })[])
   }
   return rows.sort((a, b) => a.category.localeCompare(b.category) || b.largest - a.largest)
 }
+
+/** What an analysis compares: all pay, base pay, other pay, or one component kind among those who receive it. */
+export type PayBasis = 'total' | 'base' | 'extra' | `kind:${string}`
+export const SEGMENTS = ['none', 'category', 'family', 'level', 'tenure', 'location', 'team'] as const
+export type Segment = (typeof SEGMENTS)[number]
+
+export type SegmentRow = { segment: string; women: number; men: number; meanGap: Gap; medianGap: Gap; hidden: boolean }
+
+/** Years since a start day on a day, as a band: under 1, 1–3, 3–5, 5–10, 10 and more. */
+export function tenureBand(startDate: string | null, day: string): string | null {
+  if (!startDate) return null
+  const years = (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / (365.25 * 86_400_000)
+  return years < 1 ? 'tenure:0-1' : years < 3 ? 'tenure:1-3' : years < 5 ? 'tenure:3-5' : years < 10 ? 'tenure:5-10' : 'tenure:10+'
+}
+
+/**
+ * The gap per segment for one kind of pay (HR's analysis beyond indicator (g)): mean and median of the men's figure
+ * minus the women's in percent of the men's; a segment with fewer than `min` women or men shows no figure. A component
+ * kind compares those who receive it. Computed in memory, kept nowhere (C4).
+ */
+export function segmentGaps(members: readonly (GapMember & { kinds?: Record<string, number> })[], pay: PayBasis, segmentOf: (m: GapMember & { kinds?: Record<string, number> }) => string | null, min: number): SegmentRow[] {
+  const value = (m: GapMember & { kinds?: Record<string, number> }): number | null => {
+    if (pay === 'total') return m.base + m.extra
+    if (pay === 'base') return m.base
+    if (pay === 'extra') return m.extra > 0 ? m.extra : null
+    const v = m.kinds?.[pay.slice(5)] ?? 0
+    return v > 0 ? v : null
+  }
+  const by = new Map<string, { w: number[]; m: number[] }>()
+  for (const x of members) {
+    if (x.sex !== 'female' && x.sex !== 'male') continue
+    const v = value(x)
+    const s = segmentOf(x)
+    if (v === null || s === null) continue
+    const g = by.get(s) ?? { w: [], m: [] }
+    ;(x.sex === 'female' ? g.w : g.m).push(v)
+    by.set(s, g)
+  }
+  return [...by.entries()]
+    .map(([segment, g]) => {
+      const meanGap = gapOf(g.w, g.m, mean, min)
+      return { segment, women: g.w.length, men: g.m.length, meanGap, medianGap: gapOf(g.w, g.m, median, min), hidden: meanGap === null }
+    })
+    .sort((a, b) => a.segment.localeCompare(b.segment))
+}

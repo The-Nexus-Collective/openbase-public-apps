@@ -444,6 +444,7 @@ const gapReports = defineCollection({
     confirmedBy: f.person({ label: 'Confirmed by' }),
     submittedOn: f.date({ label: 'Sent to the monitoring body on' }),
     shared: f.boolean({ label: 'Shared with every member' }),
+    pdf: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Report as PDF', description: 'The report made as a PDF to hand over or send.' }),
     method: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Method', description: 'The method of the report as a PDF, for the workers’ representatives (Art. 9(6)).' }),
   },
   guarantees: { revision: true },

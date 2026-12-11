@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { categoriesOf, flagged, gapOf, indicatorsOf, pairwise, type GapMember } from '../shared/gap'
-import { methodHtml } from '../shared/method'
+import { categoriesOf, flagged, gapOf, indicatorsOf, pairwise, segmentGaps, tenureBand, type GapMember } from '../shared/gap'
+import { methodHtml, reportHtml } from '../shared/method'
 
 const p = (sex: GapMember['sex'], base: number, extra: number, category: string | null = 'A'): GapMember => ({ sex, base, extra, category })
 
@@ -232,5 +232,45 @@ describe('pairwise view', () => {
     expect(await status(as('member').action('pairwiseCheck', { legalEntity: core.entities[1] }))).toBe(403)
     const view = await hr.action<{ people: number; rows: { name: string; higher: number; largest: number }[] }>('pairwiseCheck', { legalEntity: core.entities[1] })
     expect(view).toMatchObject({ people: 2, rows: [{ name: 'Ana Pair', higher: 1, largest: 25 }] })
+  })
+})
+
+describe('analysis and the report as a PDF', () => {
+  const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
+
+  it('[S79] the gap per segment for all pay, base pay or one component kind; small segments show no figure; years in the company as bands', () => {
+    const m = (sex: GapMember['sex'], base: number, extra: number, category: string, kinds: Record<string, number> = {}) => ({ sex, base, extra, category, kinds })
+    const staff = [m('female', 4000, 0, 'A'), m('female', 5000, 500, 'A', { bonus: 500 }), m('male', 5000, 1000, 'A', { bonus: 1000 }), m('male', 6000, 0, 'A'), m('female', 3000, 0, 'B'), m('diverse', 9000, 0, 'A')]
+    const byCategory = (x: GapMember) => x.category
+    expect(segmentGaps(staff, 'base', byCategory, 2)).toEqual([
+      { segment: 'A', women: 2, men: 2, meanGap: 18.2, medianGap: 18.2, hidden: false },
+      { segment: 'B', women: 1, men: 0, meanGap: null, medianGap: null, hidden: true },
+    ])
+    expect(segmentGaps(staff, 'kind:bonus', () => 'all', 1)).toEqual([{ segment: 'all', women: 1, men: 1, meanGap: 50, medianGap: 50, hidden: false }])
+    expect(segmentGaps(staff, 'total', () => 'all', 2)[0]).toMatchObject({ women: 3, men: 2 })
+    expect(tenureBand('2025-06-01', '2025-12-31')).toBe('tenure:0-1')
+    expect(tenureBand('2020-01-01', '2025-12-31')).toBe('tenure:5-10')
+    expect(tenureBand(null, '2025-12-31')).toBeNull()
+  })
+
+  it('[S80] HR analyses a legal entity and year and makes the report as a PDF; nobody else does either', async () => {
+    const { hr, as, hrCore } = await import('./helpers')
+    const { fakeHolder } = await import('@openbase/app-sdk/testing')
+    const pln = (amount: string) => ({ amount: { amount, currency: 'PLN' }, interval: 'month', paymentsPerYear: 12 })
+    const full = { weeklyHours: 40, fullTimeHours: 40 }
+    const core = await hrCore([...['4000', '4100', '4200', '4300', '4400'].map((a, i) => ({ first: `Ola${i}`, last: 'K', job: 0, entity: 1, pay: pln(a), hours: full })), ...['5000', '5100', '5200', '5300', '5400'].map((a, i) => ({ first: `Piotr${i}`, last: 'M', job: 0, entity: 1, pay: pln(a), hours: full }))])
+    await fakeHolder('personal-details@1', { records: core.employees.map((employee, i) => ({ employee, gender: i < 5 ? 'female' : 'male' })) })
+    expect(await status(as('member').action('gapAnalysis', { legalEntity: core.entities[1], year: 2025, pay: 'total', segment: 'none' }))).toBe(403)
+    expect(await status(hr.action('gapAnalysis', { legalEntity: core.entities[1], year: 2025, pay: 'kind:salary', segment: 'none' }))).toBe(400)
+    const all = await hr.action<{ people: number; rows: { segment: string; meanGap: number | null }[] }>('gapAnalysis', { legalEntity: core.entities[1], year: 2025, pay: 'base', segment: 'tenure' })
+    expect(all).toMatchObject({ people: 10, rows: [{ segment: 'tenure:1-3', meanGap: 19.2 }] })
+    const report = await hr.action<Report>('runGapReport', { legalEntity: core.entities[1], year: 2021 + 4 })
+    expect(await status(as('member').action('makeReportPdf', { report: report.id }))).toBe(403)
+    await hr.action('makeReportPdf', { report: report.id })
+    await hr.triggers.settle()
+    expect((await hr.collection('gapReports').get(report.id))?.pdf).toMatchObject({ id: expect.any(String) })
+    const html = reportHtml({ legalEntityName: 'Acme', year: 2025, day: '2025-12-31', people: 10, left: 0, min: 5, threshold: 5, consultedWith: null, indicators: { meanGap: 18.5 }, categories: [{ category: 'grade:G6', women: 5, men: 5, gapBase: 18.5, gapExtra: null, hidden: false }] }, 'de', '2026-01-10')
+    expect(html).toContain('<th scope="row">(a) Gefälle der Gesamtvergütung, Mittelwert</th>')
+    expect(html).toContain('Gehaltsstufe G6')
   })
 })

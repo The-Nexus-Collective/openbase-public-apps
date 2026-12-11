@@ -3,9 +3,9 @@ import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { rowsFor, valuesFor } from '../rules/registry'
 import { dutiesFor } from '../shared/duties'
-import { categoriesOf, extraOfYear, flagged, indicatorsOf, pairwise, type Component, type GapMember } from '../shared/gap'
+import { categoriesOf, extraOfYear, flagged, indicatorsOf, pairwise, SEGMENTS, segmentGaps, tenureBand, type Component, type GapMember, type PayBasis } from '../shared/gap'
 import { cents, fullTimeYearly, type PayInterval } from '../shared/pay'
-import { methodHtml } from '../shared/method'
+import { methodHtml, reportHtml } from '../shared/method'
 import { addMonths } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
@@ -74,7 +74,7 @@ export const gapData = defineAction(
 )
 
 /** A person counted in a gap figure, with who they are, for HR's own checks; never kept. */
-export type CountedMember = GapMember & { employee: string; employment: string }
+export type CountedMember = GapMember & { employee: string; employment: string; job: string | null; location: string | null; team: string | null; startDate: string | null; kinds: Record<string, number> }
 
 /**
  * Everyone of a legal entity employed on `day` whose pay the caller reads in HR Core, in the legal entity's currency,
@@ -108,10 +108,12 @@ async function membersOf(ctx: Ctx, places: Awaited<ReturnType<typeof placesOf>>,
     const weekly = num(hours?.weeklyHours)
     const full = num(hours?.fullTimeHours)
     const factor = weekly && full && weekly > 0 ? full / weekly : 1
-    const extra = Math.round(extraOfYear(of(components, e.ref) as unknown as Component[], year, day, currency) * factor)
+    const parts = of(components, e.ref) as unknown as Component[]
+    const extra = Math.round(extraOfYear(parts, year, day, currency) * factor)
+    const kinds = Object.fromEntries([...new Set(parts.map((p) => p.kind))].map((k) => [k, Math.round(extraOfYear(parts.filter((p) => p.kind === k), year, day, currency) * factor)]))
     // The hourly pay level divides by the hours of a full-time year where the person works (CE2).
     const fullWeek = full ?? places.locations.find((l) => l.ref === text(e.location))?.fullTimeHours ?? entity.fullTimeHours ?? 40
-    members.push({ employee: text(e.employee) ?? '', employment: e.ref, sex, base: cents(yearly.amount), extra, hours: fullWeek * 52, category: categoryOf.get(text(e.job) ?? '') ?? (text(e.jobTitle) ? `job:${text(e.jobTitle)}` : null) })
+    members.push({ employee: text(e.employee) ?? '', employment: e.ref, job: text(e.job), location: text(e.location), team: text(e.team), startDate: text(e.startDate), kinds, sex, base: cents(yearly.amount), extra, hours: fullWeek * 52, category: categoryOf.get(text(e.job) ?? '') ?? (text(e.jobTitle) ? `job:${text(e.jobTitle)}` : null) })
   }
   return { members, left }
 }
@@ -433,5 +435,76 @@ export const pairwiseCheck = defineAction(
     const [{ members }, people] = await Promise.all([membersOf(ctx, places, entity, Number(day.slice(0, 4)), day), everyOf(ctx, 'employee@1')])
     const names = new Map(people.map((p) => [p.ref, [text(p.firstName), text(p.lastName)].filter(Boolean).join(' ')]))
     return { day, currency: entity.currency ?? 'EUR', people: members.length, rows: pairwise(members).map((r) => ({ ...r, name: names.get(r.employee) ?? '' })) }
+  },
+)
+
+export const makeReportPdf = defineAction(
+  app,
+  {
+    title: 'Make a gender pay gap report as a PDF',
+    description: 'Makes a report as a PDF to hand over or send: who was counted, indicators (a)–(f) and (g) per category as the report keeps them, in the language of the legal entity’s country. Made again, it replaces the earlier one. HR (compensation).',
+    effect: 'write',
+    input: { report: f.ref('gapReports', { required: true, label: 'Report' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const r = await reportOf(ctx, input.report)
+    const places = await placesOf(ctx)
+    const country = places.entities.find((e) => e.ref === r.legalEntity)?.country ?? null
+    const byCountry: Record<string, string> = { DE: 'de', AT: 'de', PL: 'pl', NO: 'nb' }
+    const language = byCountry[country ?? ''] ?? strings.source
+    const html = reportHtml({ legalEntityName: r.legalEntityName ?? null, year: r.year, day: r.day, people: r.people ?? 0, left: r.left ?? 0, min: r.min ?? 5, threshold: r.threshold ?? 5, consultedWith: r.consultedWith ?? null, indicators: (r.indicators ?? {}) as Record<string, unknown>, categories: (r.categories ?? []) as never }, language, companyDay(places.entities))
+    const job = await ctx.files.renderPdf({ html, page: { size: 'A4', margin: '18mm' }, name: strings.for(language)('reportOf', { entity: r.legalEntityName ?? '', year: r.year }).slice(0, 150), into: { collection: 'gapReports', field: 'pdf' }, trigger: 'reportPdfMade', data: { report: r.id } })
+    return { job: job.id }
+  },
+)
+
+export const reportPdfMade = defineTrigger(app, { on: { files: true }, as: 'actor', description: 'Keeps the report’s PDF on it' }, async (event, ctx) => {
+  if (event.kind !== 'files' || event.status !== 'done' || !event.file) return
+  const { report } = (event.data ?? {}) as { report?: string }
+  const r = report ? await ctx.db.collection('gapReports').get(report) : null
+  if (r) await ctx.db.collection('gapReports').update(r.id, { pdf: event.file as never })
+})
+
+const COMPONENT_KINDS = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'special-payment', 'other'] as const
+
+export const gapAnalysis = defineAction(
+  app,
+  {
+    title: 'Analyse the pay gap',
+    description: 'HR’s analysis of a legal entity and year beyond the report: the mean and median gap of all pay, base pay, other pay or one component kind (among those who receive it), per segment: pay category, job family, level, years in the company, location or team; a segment with fewer than the pack’s minimum of women or men shows no figure. Read as the HR person and kept nowhere (C4). HR (compensation) with HR Core’s pay and personal-details rights.',
+    effect: 'read',
+    input: {
+      legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+      year: f.number({ required: true, integer: true, min: 2020, max: 2100, label: 'Year' }),
+      pay: f.string({ required: true, maxLength: 40, label: 'Pay compared', description: 'total, base, extra, or kind:<component kind>.' }),
+      segment: f.enum(SEGMENTS, { required: true, label: 'Per' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const pay = input.pay as PayBasis
+    if (!['total', 'base', 'extra'].includes(pay) && !(pay.startsWith('kind:') && (COMPONENT_KINDS as readonly string[]).includes(pay.slice(5)))) throw invalid('Compare total, base, extra or one component kind', ['pay'])
+    const places = await placesOf(ctx)
+    const entity = places.entities.find((e) => e.ref === input.legalEntity)
+    if (!entity) throw invalid('That is no legal entity of HR Core', ['legalEntity'])
+    const today = companyDay(places.entities)
+    if (`${input.year}-01-01` > today) throw invalid('That year has not begun', ['year'])
+    const day = `${input.year}-12-31` < today ? `${input.year}-12-31` : today
+    const min = packValue<number>(entity.country, entity.country === 'DE' ? 'de.pay.request.minOtherSex' : 'eu.pay.request.minGroup', day) ?? 5
+    const [{ members }, jobs, teams] = await Promise.all([membersOf(ctx, places, entity, input.year, day), input.segment === 'family' || input.segment === 'level' ? jobsOf(ctx) : Promise.resolve([]), input.segment === 'team' ? quietly(() => everyOf(ctx, 'team@1'), []) : Promise.resolve([])])
+    const job = new Map(jobs.map((j) => [j.ref, j]))
+    const location = new Map(places.locations.map((l) => [l.ref, l.name]))
+    const team = new Map(teams.map((x) => [x.ref, text(x.name) ?? '']))
+    const segmentOf = (m: CountedMember): string | null => {
+      if (input.segment === 'none') return 'all'
+      if (input.segment === 'category') return m.category
+      if (input.segment === 'family') return m.job ? (job.get(m.job)?.family ?? null) : null
+      if (input.segment === 'level') return m.job ? ([job.get(m.job)?.track, job.get(m.job)?.level].filter(Boolean).join(' · ') || null) : null
+      if (input.segment === 'tenure') return tenureBand(m.startDate, day)
+      if (input.segment === 'location') return m.location ? (location.get(m.location) ?? null) : null
+      return m.team ? (team.get(m.team) ?? null) : null
+    }
+    return { day, min, people: members.length, rows: segmentGaps(members, pay, segmentOf as never, min) }
   },
 )
