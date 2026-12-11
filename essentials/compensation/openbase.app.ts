@@ -111,7 +111,7 @@ const cycles = defineCollection({
   label: 'Review cycles', titles: strings.byLanguage('cycles'),
   classification: 'internal',
   writes: 'actions',
-  access: { read: [...HR, 'field:managers', 'field:supervisors', 'field:viewers'], write: [...HR, 'field:managers'] },
+  access: { read: [...HR, 'field:managers', 'field:supervisors', 'field:viewers', 'field:letterReaders'], write: [...HR, 'field:managers'] },
   unique: [['name']],
   fields: {
     name: f.string({ required: true, maxLength: 120, search: true, label: 'Name' }),
@@ -131,6 +131,7 @@ const cycles = defineCollection({
     managers: f.people({ label: 'Cycle managers', description: 'Edit every proposal and close the cycle, besides HR.' }),
     viewers: f.people({ label: 'Cycle viewers', description: 'Read every row of the cycle, pay included, and change nothing, e.g. the management.' }),
     supervisors: f.people({ label: 'Supervisors', description: 'Everyone in a participant’s manager chain at launch; they read the cycle.' }),
+    letterReaders: f.people({ label: 'Managers who read letters', description: 'Everyone who reads a reward letter of the cycle (participants.letterReaders); they read the cycle; kept by Compensation.' }),
     snapshotOn: f.date({ label: 'Snapshot of', description: 'The day pay was read from HR Core at launch.' }),
     launchedBy: f.person({ label: 'Launched by' }),
     completedBy: f.person({ label: 'Completed by', description: 'Who asked for the sign-off.' }),
@@ -171,7 +172,8 @@ const participants = defineCollection({
   label: 'People in cycles', titles: strings.byLanguage('collection_participants'),
   classification: 'personal',
   writes: 'actions',
-  access: { read: [...HR, 'field:readers', 'field:cycleTeam'], write: [...HR, 'field:reviewers', 'field:cycleTeam'] },
+  // A reward letter's readers see its row read only, and every read of a row is logged, as letters carry pay (Till, 2026-12-11).
+  access: { read: [...HR, 'field:readers', 'field:cycleTeam', 'field:letterReaders'], write: [...HR, 'field:reviewers', 'field:cycleTeam'] },
   fields: {
     cycle: f.ref('cycles', { required: true, label: 'Cycle' }),
     employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref.' }),
@@ -186,6 +188,7 @@ const participants = defineCollection({
     reviewers: f.people({ label: 'Reviewers', description: 'The manager chain while the cycle is open, who change the row as it comes to them; empty once it is closed.' }),
     cycleTeam: f.people({ label: 'Cycle managers' }),
     readers: f.people({ label: 'Readers', description: 'Everyone who reads the row besides HR and the cycle managers: the manager chain while the cycle is open, and the cycle’s viewers.' }),
+    letterReaders: f.people({ label: 'Managers who read the letter', description: 'Once the cycle is completed and the letter made: exactly the managers who read the person’s pay in HR Core (its legal entity’s payForManagers: none, the line manager or everyone above), while the employment runs; read only; kept by Compensation.' }),
     personnelNumber: f.string({ maxLength: 40, search: true, label: 'Personnel number', description: 'As HR Core had it at launch; ratings are matched by it.' }),
     rating: f.string({ maxLength: 60, label: 'Rating', description: 'A performance rating HR imported for this cycle.' }),
     holder: f.person({ label: 'Held by', description: 'The manager whose worksheet the row is on; empty once it went to HR.' }),
@@ -227,7 +230,7 @@ const participants = defineCollection({
     signState: f.enum(['sent', 'signed', 'declined', 'cancelled'] as const, { label: 'Receipt' }),
     signedLetter: f.file({ accept: ['application/pdf'], maxSizeMb: 10, label: 'Signed letter', description: 'The letter the person signed for receipt; filed instead of the unsigned one.' }),
   },
-  guarantees: { revision: true },
+  guarantees: { revision: true, reads: 'logged' },
 })
 
 /**

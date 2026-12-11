@@ -48,6 +48,49 @@ function lookupsOf(ctx: Ctx): Lookups {
   }
 }
 
+/** Lookups as `lookupsOf`, each person read once per call: for many employments sharing managers. */
+function cachedLookupsOf(ctx: Ctx): Lookups {
+  const look = lookupsOf(ctx)
+  const accounts = new Map<string, Promise<string | null>>()
+  const above = new Map<string, Promise<string[]>>()
+  return {
+    account: (employee) => accounts.get(employee) ?? (accounts.set(employee, look.account(employee)), accounts.get(employee)!),
+    managersOf: (employee) => above.get(employee) ?? (above.set(employee, look.managersOf(employee)), above.get(employee)!),
+  }
+}
+
+/** The largest batch `payManagersFor` answers. */
+const MAX_BATCH = 100
+
+/**
+ * employment@1 payManagers: for each employment the caller reads, the accounts of the managers who read its pay as
+ * its legal entity says (payForManagers), as HR Core itself enforces it, so another app that shows pay documents
+ * (Compensation's reward letters) gives them to exactly these people. Ids or refs in, the same strings out.
+ */
+export const payManagersFor = defineAction(
+  app,
+  {
+    description:
+      'For up to 100 employments the caller reads, the accounts of the managers who read each one’s pay: none, the line manager, or everyone above in the reporting line, as the legal entity’s setting says; nobody once the employment ended. For apps that show pay documents to the same people. Apps acting as themselves for employments HR lets them read; among people whoever may read the employment.',
+    effect: 'read',
+    api: true,
+    input: { employments: f.json<string[]>({ required: true, label: 'Employments', description: 'employment@1 refs or ids, at most 100.' }) },
+  },
+  async (input, ctx) => {
+    const given = (Array.isArray(input.employments) ? input.employments : []).filter((s): s is string => typeof s === 'string' && s.length > 0)
+    if (given.length > MAX_BATCH) throw invalid(`At most ${MAX_BATCH} employments a call`, ['employments'])
+    const idOf = new Map(given.map((g) => [g.split(':').pop() ?? g, g]))
+    if (!idOf.size) return { items: [] }
+    const rows = await ctx.db.collection('employments').list({ where: { id: { in: [...idOf.keys()] } }, limit: MAX_BATCH })
+    const entityIds = [...new Set(rows.map((e) => e.legalEntity))]
+    const entities = new Map((await ctx.db.collection('legalEntities').list({ where: { id: { in: entityIds } }, limit: MAX_BATCH })).map((x) => [x.id, x]))
+    const look = cachedLookupsOf(ctx)
+    const items: { employment: string; managers: string[] }[] = []
+    for (const e of rows) items.push({ employment: idOf.get(e.id) ?? e.id, managers: await payManagersOf(e, entities.get(e.legalEntity)?.payForManagers, look) })
+    return { items }
+  },
+)
+
 /** Whether the caller reads this employment's pay as one of its managers. */
 export async function managerSees(ctx: Ctx, e: Rec<'employments'>): Promise<boolean> {
   const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)

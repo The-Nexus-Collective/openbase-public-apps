@@ -5,6 +5,7 @@ import { deleteCategory, evaluationData, saveCategory, saveEvaluation, saveWeigh
 import { askSignOff, closeCycle, completeCycle, cycleApproved, cycleGapCheck, cycleList, cycleRejected, deleteCycle, deleteGuideline, importRatings, launchCycle, propose, saveCycle, saveGuideline, saveWorksheetColumns, submitWorksheet, worksheet, writeBack } from './cycles'
 import { askChangeApproval, changeCandidates, changeList, requestChange, withdrawChange, writeChange } from './changes'
 import { fileLetters, letterMade, makeLetters } from './letters'
+import { letterReadersNightly, letterReadersOnEmployment, letterReadersOnEnd } from './letter-readers'
 import { payReport, personPositions, positions } from './positions'
 import { ownBandsNightly, ownBandsOnBandAdded, ownBandsOnBandDeleted, ownBandsOnBandSaved, ownBandsOnEmployment, ownBandsOnEnd, ownBandsOnErased, ownBandsOnLeft, ownBandsOnNewSetting, ownBandsOnReduced, ownBandsOnSetting, ownBandsOnStart } from './ownbands'
 import { letterTemplateOptions, previewLetter, receiptCancelled, receiptDeclined, receiptSigned, saveLetterTemplate, sendForReceipt } from './letter-templates'
@@ -99,6 +100,9 @@ export default createWorker(app, {
     cycleApproved,
     cycleRejected,
     letterMade,
+    letterReadersNightly,
+    letterReadersOnEmployment,
+    letterReadersOnEnd,
     statementMade,
     receiptSigned,
     receiptDeclined,

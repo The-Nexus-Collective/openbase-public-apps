@@ -355,6 +355,25 @@ export const employmentContract: ContractDefinition = {
       optional: true,
       apps: true,
     },
+    // Added for Compensation's reward letters (Till, 2026-12-11): optional for holders; who reads the pay, as HR Core enforces it.
+    payManagers: {
+      description:
+        'For up to 100 employments (refs) the caller reads, the accounts of the managers who read each one’s pay as its legal entity says: none, the line manager, or everyone above in the reporting line; nobody once the employment ended. Each item names the employment as it was given. For apps that show pay documents (reward letters) to exactly the people who read the pay. Apps acting as themselves call it for employments HR lets them read; among people whoever may read the employment.',
+      input: { type: 'object', properties: { employments: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', maxLength: 300 } } }, required: ['employments'] },
+      output: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            maxItems: 100,
+            items: { type: 'object', properties: { employment: { type: 'string', maxLength: 300 }, managers: { type: 'array', maxItems: 200, items: { type: 'string', format: 'uuid' } } }, required: ['employment', 'managers'] },
+          },
+        },
+        required: ['items'],
+      },
+      optional: true,
+      apps: true,
+    },
     // Added for Onboarding's legal packs (OD9, OD11, OP4, OPEN-200): optional for holders; facts of the job, nothing about the person.
     jobFacts: {
       description:

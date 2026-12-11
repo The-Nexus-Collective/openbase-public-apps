@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAction, useClient, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Section, SegmentedControl, Select, Skeleton, Stack, Stat, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, FileLink, Form, Grid, Page, Section, SegmentedControl, Select, Skeleton, Stack, Stat, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { Money } from '@openbase/app-sdk'
+import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { cents, fromCents } from '../../shared/pay'
 import { CSV_TYPE, csvDayName, csvFileName, tableCsv, type CsvColumn } from '../../shared/table-csv'
@@ -52,6 +53,7 @@ type Row = {
   problem: string | null
   letter: 'ready' | 'filed' | 'pending' | 'sent' | 'signed' | 'declined' | null
   letterFrom: 'base' | 'template' | null
+  letterFile: FileRef | null
   editable: boolean
 }
 type Budget = { currency: string; budget: string; spent: string; left: string; unconverted: number; people: number }
@@ -158,7 +160,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
         ) : null}
         {s.manages && c.state !== 'draft' && s.holders?.length ? <HoldersSection holders={s.holders} /> : null}
         {s.manages && (c.state === 'open' || c.state === 'closed') ? <EqualPaySection cycle={c.id} /> : null}
-        <Section title={t('worksheetTitle')} description={t(s.manages ? 'worksheetHint' : s.views ? 'worksheetHintViewer' : 'worksheetHintSupervisor')} actions={<Help terms={c.state === 'completed' ? ['suggestion', 'fullTime', 'letter'] : ['suggestion', 'fullTime']} />}>
+        <Section title={t('worksheetTitle')} description={t(s.manages ? 'worksheetHint' : s.views ? 'worksheetHintViewer' : c.state === 'completed' ? 'worksheetHintLetters' : 'worksheetHintSupervisor')} actions={<Help terms={c.state === 'completed' ? ['suggestion', 'fullTime', 'letter'] : ['suggestion', 'fullTime']} />}>
           {c.state === 'draft' ? (
             <EmptyState icon="users" title={t('worksheetDraftTitle')} description={t('worksheetDraftHint')} />
           ) : s.rows.length ? (
@@ -169,7 +171,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
         </Section>
       </Stack>
       <CycleDialog open={editing} cycle={c} onClose={() => setEditing(false)} />
-      <ProposalDialog row={row} effective={c.effectiveDate} bonus={c.kind === 'bonus'} onClose={() => setRow(null)} />
+      <ProposalDialog row={row} effective={c.effectiveDate} bonus={c.kind === 'bonus'} completed={c.state === 'completed'} onClose={() => setRow(null)} />
       <GuidelineDialog guide={guide} cycle={c.id} onClose={() => setGuide(null)} />
       <LetterPreviewDialog open={previewing} cycle={c.id} onClose={() => setPreviewing(false)} />
       <RatingsDialog open={importing} cycle={c.id} onClose={() => setImporting(false)} />
@@ -243,7 +245,7 @@ function GuidelineDialog({ guide, cycle, onClose }: { guide: Guide | 'new' | nul
 }
 
 /** The proposal for one person: a new base pay or a raise in percent, a promotion, a target bonus, a one-time payment. */
-function ProposalDialog({ row, effective, bonus, onClose }: { row: Row | null; effective: string | null; bonus: boolean; onClose: () => void }) {
+function ProposalDialog({ row, effective, bonus, completed, onClose }: { row: Row | null; effective: string | null; bonus: boolean; completed: boolean; onClose: () => void }) {
   const { t, money, percent, locale } = useT()
   const save = useAction(app, 'propose')
   const jobs = useReadAction<BandData>(app, 'bandData', row?.editable ? {} : null, { collections: [] })
@@ -287,7 +289,7 @@ function ProposalDialog({ row, effective, bonus, onClose }: { row: Row | null; e
       open
       size="md"
       title={row.name}
-      description={ro ? t(row.state === 'ineligible' ? `reason_${row.reason ?? 'noPay'}` as Key : 'proposalReadOnly') : t('proposalHint', { current: `${money(row.base)} ${t(`per_${row.interval ?? 'month'}` as Key)}` })}
+      description={ro ? t(row.state === 'ineligible' ? `reason_${row.reason ?? 'noPay'}` as Key : completed ? 'proposalCompleted' : 'proposalReadOnly') : t('proposalHint', { current: `${money(row.base)} ${t(`per_${row.interval ?? 'month'}` as Key)}` })}
       onClose={onClose}
       actions={
         <Stack direction="horizontal" gap="sm" justify="end">
@@ -311,6 +313,7 @@ function ProposalDialog({ row, effective, bonus, onClose }: { row: Row | null; e
           <TextField label={withCode(t('oneTime'))} prefix={symbol ?? undefined} value={form.oneTime} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, oneTime: v }))} />
           <TextField label={t('effectiveFrom')} type="date" value={form.effectiveDate} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, effectiveDate: v }))} />
           <TextField label={t('note')} multiline value={form.note} disabled={ro} onChange={(v) => setForm((f) => ({ ...f, note: v }))} />
+          {row.letterFile ? <FileLink file={row.letterFile} label={t('letterOpen')} /> : null}
         </Stack>
       </Form>
     </Dialog>

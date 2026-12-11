@@ -978,5 +978,8 @@
   "collection_councilRequests": "Wnioski do rady pracowników",
   "collection_gapQuestions": "Pytania o raporty o lukach płacowych",
   "collection_councilNotices": "Wnioski, o których informowana jest rada pracowników",
-  "collection_answering": "Kto odpowiada na wnioski o informację o wynagrodzeniu"
+  "collection_answering": "Kto odpowiada na wnioski o informację o wynagrodzeniu",
+  "letterOpen": "Otwórz pismo",
+  "worksheetHintLetters": "Pisma o zmianie wynagrodzenia osób, których wynagrodzenie widzisz w HR Core, tak jak ustaliła ich spółka. Tylko do odczytu; otwórz osobę, aby zobaczyć jej pismo.",
+  "proposalCompleted": "Runda jest zakończona: ta zmiana obowiązuje tak, jak ją zatwierdzono. Tylko do odczytu."
 }

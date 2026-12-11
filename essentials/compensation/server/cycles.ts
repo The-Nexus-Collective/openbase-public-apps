@@ -435,6 +435,7 @@ function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: 
     problem: r.problem ?? null,
     letter: r.letterFiled ? 'filed' : r.letterPending ? 'pending' : r.signState === 'sent' ? 'sent' : r.signState === 'signed' ? 'signed' : r.signState === 'declined' ? 'declined' : r.letter ? 'ready' : null,
     letterFrom: r.letterFrom ?? null,
+    letterFile: r.signedLetter ?? r.letter ?? null,
     editable,
   }
 }
@@ -478,7 +479,7 @@ export const worksheet = defineAction(
   app,
   {
     description:
-      'A cycle as the caller sees it: the cycle, the rows they may read (HR and cycle managers all, a supervisor the people below them while the cycle is open), each with current pay, band position, suggestion, proposal and whether the caller may change it, and the budget of those rows and of the rows the caller holds. Read without reading HR Core again.',
+      'A cycle as the caller sees it: the cycle, the rows they may read (HR and cycle managers all, a supervisor the people below them while the cycle is open; once it is completed, the managers who read a person’s pay in HR Core that person’s row with the reward letter), each with current pay, band position, suggestion, proposal and whether the caller may change it, and the budget of those rows and of the rows the caller holds. Read without reading HR Core again.',
     effect: 'read',
     input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
   },
@@ -487,7 +488,8 @@ export const worksheet = defineAction(
     const manages = await managesCycle(ctx, c)
     const rows = await listAll(ctx, 'participants', { cycle: c.id })
     const views = !manages && (c.viewers ?? []).includes(ctx.user.id) && c.state !== 'draft'
-    const visible = manages || views ? rows : rows.filter((r) => (r.reviewers ?? []).includes(ctx.user.id))
+    // Once completed, the managers who read a person's pay in HR Core read the row with its letter (letterReaders).
+    const visible = manages || views ? rows : rows.filter((r) => (r.reviewers ?? []).includes(ctx.user.id) || (c.state === 'completed' && (r.letterReaders ?? []).includes(ctx.user.id)))
     if (!manages && !visible.length) throw forbidden('This cycle has nobody of yours')
     const mine = visible.filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
     const guides = manages ? await listAll(ctx, 'guidelines', { cycle: c.id }) : []

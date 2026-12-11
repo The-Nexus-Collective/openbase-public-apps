@@ -5034,6 +5034,10 @@
       "effect": "read",
       "description": "A person’s pay for themself, HR with the pay right and the managers their legal entity lets read it: per employment the base pay entries with the yearly figure and the change in percent, the one valid today, recurring components and one-time payments, and what recurring ones add up to a year, and the newest payslips the caller may read."
     },
+    "payManagersFor": {
+      "effect": "read",
+      "description": "For up to 100 employments the caller reads, the managers who read each one's pay as the legal entity's setting says (employment@1 payManagers)."
+    },
     "proposeWorkingTime": {
       "effect": "write",
       "description": "A person proposes their own working time from a date for one of their running employments; as their legal entity says it is applied at once, waits for the Approvals app (default) or is refused (HR only). Returns the proposal."
@@ -6221,12 +6225,13 @@
     },
     {
       "id": "R92",
-      "text": "Each legal entity decides which managers read the pay of its people: none (the default), the line manager, or everyone above in the reporting line. They read only, and only while the employment runs.",
+      "text": "Each legal entity decides which managers read the pay of its people: none (the default), the line manager, or everyone above in the reporting line. They read only, and only while the employment runs. Other apps ask who these managers are for an employment (employment@1 payManagers), so a pay document they show (a reward letter) reaches exactly them.",
       "enforcedBy": [
-        "saveLegalEntity",
         "legalEntities.payForManagers",
+        "payEntries.payManagers",
+        "payManagersFor",
         "personPay",
-        "payEntries.payManagers"
+        "saveLegalEntity"
       ]
     },
     {
@@ -7971,10 +7976,11 @@
       "rule": "R92",
       "given": "A legal entity whose people report to a manager, two levels deep",
       "when": "HR sets it to the line manager, then everyone above, then none",
-      "then": "First the line manager reads the pay of the level below only, then of both levels including entries added later, then of nobody; a manager never changes pay",
+      "then": "First the line manager reads the pay of the level below only, then of both levels including entries added later, then of nobody; a manager never changes pay; an app asking who reads the pay gets the same managers each time",
       "covers": [
-        "saveLegalEntity",
-        "personPay"
+        "payManagersFor",
+        "personPay",
+        "saveLegalEntity"
       ]
     },
     {

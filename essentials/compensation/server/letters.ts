@@ -1,6 +1,7 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { keepLetterReaders } from './letter-readers'
 import { percentOf } from '../shared/cycles'
 import { onTarget } from '../shared/letter-values'
 import { strings } from '../shared/strings'
@@ -131,6 +132,8 @@ export const makeLetters = defineAction(
       made++
     }
     await ctx.db.collection('cycles').update(c.id, { letterHint: hint })
+    // Letters filled from a template are on their rows now; base letters get their readers once rendered (letterMade).
+    if (made > pending) await keepLetterReaders(ctx, { cycle: c.id })
     return { made, pending, hint }
   },
 )
@@ -141,6 +144,7 @@ export const letterMade = defineTrigger(app, { on: { files: true }, as: 'actor',
   const r = row ? await ctx.db.collection('participants').get(row) : null
   if (!r) return
   await ctx.db.collection('participants').update(r.id, { letter: event.file as never, letterFiled: null })
+  await keepLetterReaders(ctx, { cycle: r.cycle, employment: r.employment })
 })
 
 export const fileLetters = defineAction(

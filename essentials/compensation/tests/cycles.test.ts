@@ -39,8 +39,12 @@ async function company() {
   })
   const ref = (k: keyof typeof ids) => employees.refs[Object.keys(ids).indexOf(k)]!
   const e = (k: keyof typeof ids, manager: keyof typeof ids | null, entity = 0) => ({ id: crypto.randomUUID(), employee: ref(k), legalEntity: entities.refs[entity], startDate: '2024-01-01', exitDate: null, manager: manager ? ref(manager) : null, job: job.refs[0], jobTitle: 'Software Engineer', personnelNumber: String(1000 + Object.keys(ids).indexOf(k)) })
-  const employments = await fakeHolder('employment@1', { records: [e('cora', null), e('mara', 'cora'), e('erik', 'mara'), e('ada', 'mara'), e('ben', null), e('pia', 'mara', 1), e('tom', 'mara')] })
+  const records = [e('cora', null), e('mara', 'cora'), e('erik', 'mara'), e('ada', 'mara'), e('ben', null), e('pia', 'mara', 1), e('tom', 'mara')]
+  const employments = await fakeHolder('employment@1', { records })
   const emp = (i: number) => employments.refs[i]!
+  // HR Core answers who reads pay: Erik's line manager, Mara (payForManagers line).
+  const payManagers = async (managers: string[]) => fakeHolder('employment@1', { records, answers: { payManagers: { result: { items: [{ employment: emp(2), managers }] } } } })
+  await payManagers([people.manager.id])
   const pay = (i: number, amount: string, currency = 'EUR', interval = 'month') => ({ employment: emp(i), validFrom: '2025-01-01', validTo: null, amount: { amount, currency }, interval, paymentsPerYear: interval === 'month' ? 12 : null })
   // A write action answers a record of its own contract: set the records first, then again with answers naming one of them.
   const answering = async (contract: string, records: Record<string, unknown>[], action: string) => {
@@ -52,7 +56,7 @@ async function company() {
   await fakeHolder('working-time@1', { records: [0, 1, 2, 3, 4, 5].map((i) => ({ employment: emp(i), validFrom: '2024-01-01', validTo: null, weeklyHours: 40, fullTimeHours: 40 })) })
   await answering('pay-component@1', [{ employment: emp(2), kind: 'target-bonus', amount: eur('6000'), recurrence: 'yearly', validFrom: '2025-01-01', validTo: null }], 'add')
   await answering('org-assignment@1', [{ employment: emp(2), validFrom: '2024-01-01', validTo: null, jobTitle: 'Software Engineer' }], 'changeJob')
-  return { jobs: job.refs as string[], entities: entities.refs as string[], employees }
+  return { jobs: job.refs as string[], entities: entities.refs as string[], employees, payManagers }
 }
 
 async function launched(extra: Record<string, unknown> = {}) {
@@ -439,6 +443,28 @@ describe('reward letters', () => {
     expect(await hr.action('fileLetters', { cycle })).toMatchObject({ filed: 1, refused: 0 })
     expect(JSON.stringify((await core.employees.calls()).filter((x) => x.action === 'file'))).toContain('"category":"correspondence"')
     expect(rowOf(await sheet(cycle), 'Erik Example').letter).toBe('filed')
+  })
+
+  it('[S86] once letters are made, exactly the managers who read the person’s pay in HR Core read the row and its letter, read only; when HR Core says nobody, nobody', async () => {
+    const { core, cycle } = await launched()
+    const erik = rowOf(await sheet(cycle), 'Erik Example')
+    await as('manager').action('propose', { participant: erik.id, newBase: eur('5300') })
+    await hr.action('closeCycle', { cycle })
+    await hr.action('completeCycle', { cycle })
+    // Completed, before any letter: the supervisor reads no row.
+    expect(await status(sheet(cycle, as('manager')))).toBe(403)
+    await hr.action('makeLetters', { cycle })
+    await hr.triggers.settle()
+    const mara = await sheet(cycle, as('manager'))
+    expect(mara.rows.map((r) => r.name)).toEqual(['Erik Example'])
+    expect(rowOf(mara, 'Erik Example')).toMatchObject({ editable: false, letterFile: expect.anything() })
+    expect(await status(as('manager').action('propose', { participant: erik.id, newBase: eur('9000') }))).toBeGreaterThanOrEqual(403)
+    // Cora is above Mara, but her company lets only the line manager read pay.
+    expect(await status(sheet(cycle, as('colleague')))).toBe(403)
+    await core.payManagers([])
+    await hr.triggers.fire('letterReadersNightly')
+    await hr.triggers.settle()
+    expect(await status(sheet(cycle, as('manager')))).toBe(403)
   })
 
   it('[S20] a letter says what changes from which day in the reader’s words and numbers, and nothing else', () => {

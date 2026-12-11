@@ -159,6 +159,8 @@ Once a cycle is completed, HR makes a reward letter for everyone whose change it
 
 It names the rating imported for the cycle and, where a target bonus is agreed, on-target earnings a year with the fixed and variable share. It also says that everything else stays as it is. The letter carries the day it was made under the company name.
 
+**Managers read the letters** (Till, 2026-12-11: they follow the pay setting). Once a letter is made, exactly the managers who read the person's pay in HR Core read it: none, the line manager or everyone above, as the legal entity's "Managers see pay" setting says. Compensation asks HR Core who they are (`employment@1 payManagers`), so the rule lives in one place. They see the person's row in the completed cycle, read only, and open the letter from it. When the employment ends, the manager changes or the setting changes, Compensation follows: at once for the person's own employment, and every night for changes further up the line. Every read of a row is logged. There is no separate setting.
+
 **Letters from your own template** (Till, 2026-12-10). In Settings, under Reward letters, HR picks a template for each legal entity, for one language or for every language. The template comes from the workspace's template app: whichever app holds `signature-request@1`, found through the contract and not by its name. Today that is OpenSignature, with a Word file or PDF on the company's letterhead.
 
 Compensation fills these values, each written in the person's language. Settings lists them with their meaning in every language.

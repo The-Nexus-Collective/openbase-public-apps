@@ -978,5 +978,8 @@
   "collection_councilRequests": "Anfragen an den Betriebsrat",
   "collection_gapQuestions": "Fragen zu Berichten zum Gender-Pay-Gap",
   "collection_councilNotices": "Anfragen, über die der Betriebsrat informiert wird",
-  "collection_answering": "Wer Auskunftsanfragen zum Entgelt beantwortet"
+  "collection_answering": "Wer Auskunftsanfragen zum Entgelt beantwortet",
+  "letterOpen": "Mitteilung öffnen",
+  "worksheetHintLetters": "Die Mitteilungen der Personen, deren Gehalt du in HR Core siehst, wie ihre Gesellschaft es festgelegt hat. Nur lesen; öffne eine Person, um ihre Mitteilung zu sehen.",
+  "proposalCompleted": "Die Runde ist abgeschlossen: Diese Änderung gilt wie freigegeben. Nur lesen."
 }

@@ -978,5 +978,8 @@
   "collection_councilRequests": "Requests to the works council",
   "collection_gapQuestions": "Questions on gap reports",
   "collection_councilNotices": "Requests the works council is told of",
-  "collection_answering": "Who answers pay information requests"
+  "collection_answering": "Who answers pay information requests",
+  "letterOpen": "Open the letter",
+  "worksheetHintLetters": "The reward letters of the people whose pay you read in HR Core, as their company decided. Read only; open a person to see their letter.",
+  "proposalCompleted": "The cycle is completed: this change applies as approved. Read only."
 }

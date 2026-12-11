@@ -171,10 +171,14 @@ describe('pay', () => {
     expect((await lead.action<Overview>('personOverview', { employee: mid.employee })).payVisible).toBe(true)
     await expect(payOf(low.employee, lead)).rejects.toMatchObject({ status: 403 })
     await expect(lead.action('setPay', { employment: mid.id, validFrom: day(-1), amount: eur('9000'), interval: 'month' })).rejects.toMatchObject({ status: 403 })
+    type Managers = { items: { employment: string; managers: string[] }[] }
+    const managers = async () => Object.fromEntries((await hr.action<Managers>('payManagersFor', { employments: [mid.id, `employment@1:hr-core:${low.id}`] })).items.map((i) => [i.employment, i.managers]))
+    expect(await managers()).toEqual({ [mid.id]: [people.manager.id], [`employment@1:hr-core:${low.id}`]: [] })
 
     await hr.action('saveLegalEntity', { legalEntity: entity.id, payForManagers: 'chain' })
     await settle()
     expect((await payOf(low.employee, lead)).employments[0]?.current?.amount).toEqual(eur('4000.00'))
+    expect(await managers()).toEqual({ [mid.id]: [people.manager.id], [`employment@1:hr-core:${low.id}`]: [people.manager.id] })
     await hr.action('setPay', { employment: low.id, validFrom: day(-10), amount: eur('4100'), interval: 'month', reason: 'raise' })
     await settle()
     expect((await lead.collection('payEntries').list({ where: { employment: low.id } })).length).toBe(2)
@@ -183,6 +187,7 @@ describe('pay', () => {
     await settle()
     await expect(payOf(mid.employee, lead)).rejects.toMatchObject({ status: 403 })
     expect(await lead.collection('payEntries').list({ where: { employment: mid.id } })).toEqual([])
+    expect(Object.values(await managers()).flat()).toEqual([])
   })
 
   it('[S180] with the whole chain, a manager above someone with two running employments reads the pay below both of them', async () => {

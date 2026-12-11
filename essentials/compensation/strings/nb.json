@@ -978,5 +978,8 @@
   "collection_councilRequests": "Henvendelser til de tillitsvalgte",
   "collection_gapQuestions": "Spørsmål om rapporter om lønnsforskjeller",
   "collection_councilNotices": "Henvendelser de tillitsvalgte får beskjed om",
-  "collection_answering": "Hvem som svarer på forespørsler om lønnsinformasjon"
+  "collection_answering": "Hvem som svarer på forespørsler om lønnsinformasjon",
+  "letterOpen": "Åpne brevet",
+  "worksheetHintLetters": "Lønnsbrevene til personene du ser lønnen til i HR Core, slik selskapet deres har bestemt. Bare lesing; åpne en person for å se brevet.",
+  "proposalCompleted": "Runden er avsluttet: Denne endringen gjelder slik den ble godkjent. Bare lesing."
 }

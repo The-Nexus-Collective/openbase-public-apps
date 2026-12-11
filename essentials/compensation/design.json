@@ -463,6 +463,11 @@
         "writtenAt": {
           "type": "datetime",
           "label": "Written to HR Core at"
+        },
+        "letterReaders": {
+          "type": "people",
+          "label": "Managers who read letters",
+          "description": "Everyone who reads a reward letter of the cycle (participants.letterReaders); they read the cycle; kept by Compensation."
         }
       },
       "guarantees": {
@@ -853,6 +858,11 @@
           "maxSizeMb": 10,
           "label": "Signed letter",
           "description": "The letter the person signed for receipt; filed instead of the unsigned one."
+        },
+        "letterReaders": {
+          "type": "people",
+          "label": "Managers who read the letter",
+          "description": "Once the cycle is completed and the letter made: exactly the managers who read the person’s pay in HR Core (its legal entity’s payForManagers: none, the line manager or everyone above), while the employment runs; read only; kept by Compensation."
         }
       },
       "guarantees": {
@@ -2656,12 +2666,15 @@
     },
     {
       "id": "R17",
-      "text": "Once a cycle is completed HR makes a reward letter for everyone whose change it approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment) and that all else stays, in the person's own language, else their legal entity's, else English, with amounts and days in it, dated with the day it is made; nothing else about them. HR files the letters into HR Core's personnel file as correspondence, telling the person; a letter made again is filed again. It also gives the rating and, where a target bonus is agreed, on-target earnings a year with the fixed and variable share; templates get these as values too.",
+      "text": "Once a cycle is completed HR makes a reward letter for everyone whose change it approved: what changes from which day (base pay with the raise in percent, a new job, a target bonus, a one-time payment) and that all else stays, in the person's own language, else their legal entity's, else English, with amounts and days in it, dated with the day it is made; nothing else about them. HR files the letters into HR Core's personnel file as correspondence, telling the person; a letter made again is filed again. It also gives the rating and, where a target bonus is agreed, on-target earnings a year with the fixed and variable share; templates get these as values too. The managers who read the person's pay in HR Core, as its legal entity says (payForManagers, asked of HR Core), read the row and its letter once made, read only and while the employment runs, every read logged.",
       "enforcedBy": [
-        "makeLetters",
         "fileLetters",
+        "makeLetters",
+        "participants.access",
         "participants.letter",
-        "participants.letterFiled"
+        "participants.letterFiled",
+        "participants.letterReaders",
+        "worksheet"
       ]
     },
     {
@@ -3871,6 +3884,18 @@
       "given": "Erik, an executive under § 5(3) BetrVG, at a German legal entity bound by a collective agreement with a works council in office",
       "when": "he opens the request dialog, asks through the works council, then asks without it",
       "then": "no works council route is offered; through the works council is refused; the request goes to HR under the EntgTranspG and the works council is not told"
+    },
+    {
+      "id": "S86",
+      "rule": "R17",
+      "covers": [
+        "makeLetters",
+        "worksheet",
+        "propose"
+      ],
+      "given": "a completed cycle with Erik's raise; HR Core says his line manager Mara reads his pay, Cora above her not",
+      "when": "HR makes the letters, Mara and Cora open the cycle, Mara tries to change the row, then HR Core says nobody reads his pay",
+      "then": "before the letter Mara reads no row; after it she reads Erik's row with the letter and changes nothing; Cora reads nothing; once HR Core says nobody, Mara reads nothing"
     }
   ],
   "answers": {},
