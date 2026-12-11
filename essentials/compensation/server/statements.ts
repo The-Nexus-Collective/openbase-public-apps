@@ -25,20 +25,21 @@ export function statementHtml(s: { lines: StatementLine[]; pay: number; total: n
   const amount = (c: number) => new Intl.NumberFormat(language, { style: 'currency', currency }).format(c / 100)
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${made}T00:00:00Z`))
   const label = (l: StatementLine) => (l.key === 'contribution' ? (l.label ?? '') : l.key === 'base' ? t('stmtBase') : l.key === 'target' ? t('stmtTarget') : `${t(!l.label || l.label === 'other' ? 'kindOtherPay' : (`kind_${l.label}` as Key))}${l.key === 'oneTime' ? ` (${t('stmtOnce')})` : ''}`)
-  const row = (l: StatementLine) => `<tr><td>${escape(label(l))}</td><td class="n">${escape(amount(l.cents))}</td></tr>`
+  const row = (l: StatementLine) => `<tr><th scope="row">${escape(label(l))}</th><td class="n">${escape(amount(l.cents))}</td></tr>`
   const pay = s.lines.filter((l) => l.key === 'base' || l.key === 'component' || l.key === 'oneTime')
   const extra = s.lines.filter((l) => l.key === 'contribution')
   const target = s.lines.filter((l) => l.key === 'target')
-  return `<!doctype html><html lang="${escape(language)}"><head><meta charset="utf-8"><style>
-body{font-family:Helvetica,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111}h1{font-size:15pt;margin:0 0 6pt}h2{font-size:12pt;margin:18pt 0 6pt}table{width:100%;border-collapse:collapse}td{padding:3pt 0;border-bottom:1px solid #ddd}.n{text-align:right;white-space:nowrap}.sum td{font-weight:bold;border-bottom:none}.from{color:#555;margin-bottom:24pt}.note{color:#555;font-size:9.5pt}
+  // A tagged PDF reads the language, the title and the headings; row headers name each amount for a screen reader (Art. 8).
+  return `<!doctype html><html lang="${escape(language)}"><head><meta charset="utf-8"><title>${escape(t('stmtHeading', { year }))}</title><style>
+body{font-family:Helvetica,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111}h1{font-size:15pt;margin:0 0 6pt}h2{font-size:12pt;margin:18pt 0 6pt}table{width:100%;border-collapse:collapse}th,td{padding:3pt 0;border-bottom:1px solid #ddd}th{text-align:left;font-weight:normal}.n{text-align:right;white-space:nowrap}.sum th,.sum td{font-weight:bold;border-bottom:none}.from{color:#555;margin-bottom:24pt}.note{color:#555;font-size:9.5pt}
 </style></head><body>
 <p class="from">${escape(employer)}<br>${escape(day)}</p>
 <h1>${escape(t('stmtHeading', { year }))}</h1>
 <p>${escape(t('stmtHello', { name: person }))}</p>
 <h2>${escape(t('stmtPay'))}</h2>
-<table>${pay.map(row).join('')}<tr class="sum"><td>${escape(t('stmtPaySum'))}</td><td class="n">${escape(amount(s.pay))}</td></tr></table>
+<table>${pay.map(row).join('')}<tr class="sum"><th scope="row">${escape(t('stmtPaySum'))}</th><td class="n">${escape(amount(s.pay))}</td></tr></table>
 ${extra.length ? `<h2>${escape(t('stmtEmployer'))}</h2><table>${extra.map(row).join('')}</table>` : ''}
-<table><tr class="sum"><td>${escape(t('stmtTotal'))}</td><td class="n">${escape(amount(s.total))}</td></tr></table>
+<table><tr class="sum"><th scope="row">${escape(t('stmtTotal'))}</th><td class="n">${escape(amount(s.total))}</td></tr></table>
 ${target.length ? `<p>${escape(t('stmtTargetNote', { amount: amount(target[0]!.cents) }))}</p>` : ''}
 <h2>${escape(t('stmtRightTitle'))}</h2>
 <p>${escape(t('stmtRight'))}</p>

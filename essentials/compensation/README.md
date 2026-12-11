@@ -262,6 +262,8 @@ Once a year, HR makes the statements for a legal entity. Each person with an acc
 
 Each person is told, and opens their own statement on the same page.
 
+**Accessible PDFs** (Art. 8). The PDF service tags every PDF for screen readers. Compensation's documents (statements, reward letters, the report's method) name their language and title, read in headings, and give each amount its row header.
+
 Compensation defines and holds **`pay-range@1`** (`contract.ts`, C13): the job, the legal entity or location, the minimum, the maximum and the first day of each band, with no person's data. HR names, in Settings, the apps that may read it as themselves, for example Recruiting for job postings.
 
 ## Setup

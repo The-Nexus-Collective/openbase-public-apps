@@ -83,4 +83,24 @@ describe('yearly statements', () => {
     expect(de).toContain('15. Dezember 2026')
     expect(statementHtml(s, '<i>x</i>', 'A', 2026, 'EUR', 'en', '2026-12-15')).toContain('&lt;i&gt;x&lt;/i&gt;')
   })
+
+  it('[S67] every PDF Compensation makes names its language and title and reads in headings, so the tagged PDF serves a screen reader', async () => {
+    const { statementHtml } = await import('../server/statements')
+    const { letterHtml } = await import('../server/letters')
+    const { methodHtml } = await import('../shared/method')
+    const s = statementOf({ base: 6000000, components: [], year: 2026, day: '2026-12-31', currency: 'EUR', contributions: [] })
+    const documents = [
+      statementHtml(s, 'Erik Example', 'Acme GmbH', 2026, 'EUR', 'pl', '2026-12-15'),
+      letterHtml({ name: 'Erik Example', base: eur('5000'), interval: 'month', newBase: eur('5200'), effectiveDate: '2027-04-01' }, 'Review 2027', 'Acme GmbH', 'nb', '2027-03-01'),
+      methodHtml({ legalEntityName: 'Acme GmbH', year: 2025, day: '2025-12-31', people: 40, left: 0, min: 6, threshold: 5, consultedWith: null }, 'de', '2026-03-01'),
+    ]
+    for (const html of documents) {
+      expect(html).toMatch(/<html lang="(pl|nb|de)">/)
+      expect(html).toMatch(/<title>[^<]+<\/title>/)
+      expect(html).toMatch(/<h1>[^<]+<\/h1>/)
+    }
+    // Each amount of the statement has its row header.
+    expect(documents[0]).toContain('<th scope="row">')
+    expect(documents[0]).not.toMatch(/<tr[^>]*><td>/)
+  })
 })

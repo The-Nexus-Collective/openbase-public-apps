@@ -54,7 +54,7 @@ export function letterHtml(r: LetterRow, cycle: string, employer: string, langua
     money(r.newTargetBonus) ? t('letterTarget', { amount: amount(money(r.newTargetBonus)!) }) : null,
     money(r.oneTime) ? t('letterOneTime', { amount: amount(money(r.oneTime)!) }) : null,
   ].filter((x): x is string => Boolean(x))
-  return `<!doctype html><html lang="${escape(language)}"><head><meta charset="utf-8"><style>
+  return `<!doctype html><html lang="${escape(language)}"><head><meta charset="utf-8"><title>${escape(t('letterHeading', { date: from }))}</title><style>
 body{font-family:Helvetica,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111}h1{font-size:15pt;margin:0 0 18pt}ul{padding-left:16pt}p{margin:0 0 10pt}.from{color:#555;margin-bottom:28pt}
 </style></head><body>
 <p class="from">${escape(employer)}<br>${escape(day(made))}</p>

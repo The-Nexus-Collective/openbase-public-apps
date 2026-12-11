@@ -2599,7 +2599,7 @@
     },
     {
       "id": "R29",
-      "text": "Once a year HR makes each person of a legal entity a total compensation statement (C11) as themselves: base pay of the year as paid, recurring components for a year, one-time payments of the year, the target bonus apart, and the employer contributions HR entered per legal entity (a percent of the pay or a yearly amount; nothing computed as payroll would), with the total. It is a PDF in the person's language with the notice of the right to pay information, so the year's notice counts as sent (CE13); the person is told and reads only theirs. People without an account or pay HR reads are left out and counted.",
+      "text": "Once a year HR makes each person of a legal entity a total compensation statement (C11) as themselves: base pay of the year as paid, recurring components for a year, one-time payments of the year, the target bonus apart, and the employer contributions HR entered per legal entity (a percent of the pay or a yearly amount; nothing computed as payroll would), with the total. It is a PDF in the person's language with the notice of the right to pay information, so the year's notice counts as sent (CE13); the person is told and reads only theirs. People without an account or pay HR reads are left out and counted. Every PDF Compensation makes (statements, reward letters, the report's method) names its language and title and reads in headings, as a tagged PDF (Art. 8).",
       "enforcedBy": [
         "makeStatements",
         "saveContribution",
@@ -3423,6 +3423,19 @@
       "given": "A report of 40 people, 2 not counted, smallest group 6, threshold 5 %",
       "when": "the method is written in German and in English",
       "then": "it names the legal entity, the people counted, the smallest group, the threshold and who was consulted, says it is not legal advice, and escapes the legal entity's name"
+    },
+    {
+      "id": "S67",
+      "rule": "R29",
+      "covers": [
+        "makeStatements",
+        "makeLetters",
+        "makeMethodDocument"
+      ],
+      "expect": "allowed",
+      "given": "A statement in Polish, a reward letter in Norwegian and a method in German",
+      "when": "each is written as the page its PDF is drawn from",
+      "then": "each names its language and a title and starts with a heading; each amount of the statement has its row header"
     }
   ],
   "answers": {},
