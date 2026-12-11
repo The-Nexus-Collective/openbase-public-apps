@@ -975,7 +975,7 @@ const strings: Strings = {
   notionResume: 'Kontynuuj',
   notionDiscard: 'Usuń to, co utworzono',
   notionDiscarded: 'Utworzone strony zostały usunięte',
-  notionSkipped: 'Pominięto, w archiwum dwukrotnie: {names}',
+  notionSkipped: 'Pominięto (w archiwum dwukrotnie lub za duże do przeniesienia): {names}',
   publishTitle: 'Opublikuj w sieci',
   publishHint: 'Każdy, kto ma adres, czyta stronę bez logowania. Osoby, komentarze i nieopublikowane strony pozostają ukryte.',
   publishedWith: 'Opublikowano razem z „{title}”; tam opublikuj lub wycofaj.',

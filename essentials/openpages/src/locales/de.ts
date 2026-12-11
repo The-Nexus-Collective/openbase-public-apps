@@ -975,7 +975,7 @@ const strings: Strings = {
   notionResume: 'Fortsetzen',
   notionDiscard: 'Erstelltes löschen',
   notionDiscarded: 'Die erstellten Seiten wurden gelöscht',
-  notionSkipped: 'Ausgelassen, doppelt im Archiv: {names}',
+  notionSkipped: 'Ausgelassen (doppelt im Archiv oder zu groß zum Übernehmen): {names}',
   publishTitle: 'Im Web veröffentlichen',
   publishHint: 'Wer die Adresse hat, liest die Seite ohne Anmeldung. Personen, Kommentare und nicht veröffentlichte Seiten bleiben verborgen.',
   publishedWith: 'Zusammen mit „{title}“ veröffentlicht; dort veröffentlichen oder zurückziehen.',

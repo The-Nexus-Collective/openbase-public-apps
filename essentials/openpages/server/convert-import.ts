@@ -247,7 +247,11 @@ export function htmlToMarkdown(html: string): { title: string | null; markdown: 
     }
     if (name === 'img') {
       const src = safeHref(attrOf(tag.attrs, 'src') ?? '')
-      if (src && !line.trim() && !prefix && cell === null && !quotes) apart()
+      if (src && !line.trim() && !prefix && cell === null && !quotes) {
+        apart()
+        const list = lists.at(-1)
+        if (list) prefix = `${'  '.repeat(lists.length - 1)}${' '.repeat(list.ordered ? String(list.n).length + 2 : 2)}`
+      }
       if (src) write(`![${(attrOf(tag.attrs, 'alt') ?? '').replace(/[[\]]/g, '')}](${src})`)
       continue
     }

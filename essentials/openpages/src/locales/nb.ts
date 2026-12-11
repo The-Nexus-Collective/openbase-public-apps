@@ -975,7 +975,7 @@ const strings: Strings = {
   notionResume: 'Fortsett',
   notionDiscard: 'Slett det som ble laget',
   notionDiscarded: 'Sidene den laget, ble slettet',
-  notionSkipped: 'Utelatt, lå to ganger i arkivet: {names}',
+  notionSkipped: 'Utelatt (lå to ganger i arkivet eller er for stor til å hentes inn): {names}',
   publishTitle: 'Publiser på nettet',
   publishHint: 'Alle med adressen leser siden uten å logge inn. Personer, kommentarer og sider som ikke er publisert, forblir skjult.',
   publishedWith: 'Publisert sammen med «{title}»; publiser eller trekk tilbake der.',

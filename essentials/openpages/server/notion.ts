@@ -435,11 +435,11 @@ function withoutHead(md: string, row: boolean): string {
   return lines.slice(i).join('\n').trim()
 }
 
-function resolve(from: string, href: string): string | null {
+export function resolve(from: string, href: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('/')) return null
   let decoded: string
   try {
-    decoded = decodeURIComponent(href.split('#')[0]!)
+    decoded = decodeURIComponent(href.split('#')[0]!.split('?')[0]!)
   } catch {
     return null
   }

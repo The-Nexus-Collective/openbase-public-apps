@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { confluencePage, confluenceParent, confluenceSpaceIndex, confluenceTitle, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, odsSheets, opmlMarkdown, tsvToCsv, xlsxSheets } from '../server/convert-import'
-import { markdownOfFile, planArchive } from '../server/notion'
+import { markdownOfFile, planArchive, resolve } from '../server/notion'
 import { fromMarkdown } from '../shared/blocks/markdown'
 import { PART_LIMITS, zipParts } from '../shared/zip-parts'
 import { ARCHIVE_LIMITS, entriesOf, inflate } from '../server/archive'
@@ -201,5 +201,14 @@ describe('bringing in other formats', () => {
     expect(PART_LIMITS.entryBytes).toBe(ARCHIVE_LIMITS.entryBytes)
     expect(PART_LIMITS.entries).toBe(ARCHIVE_LIMITS.entries)
     expect(zipParts(strToU8('not a zip'), PART_LIMITS)).toBeNull()
+  })
+  it('finds a resized Confluence picture without its size query and keeps a picture inside a numbered item in that item', () => {
+    expect(resolve('Space/Page_1.html', 'attachments/1/2.png?width=736')).toBe('Space/attachments/1/2.png')
+    expect(resolve('Space/Page_1.html', 'Other_2.html?x=1#top')).toBe('Space/Other_2.html')
+    const { markdown } = htmlToMarkdown('<ol><li><p>Go</p></li><li><p>Select</p><span><img alt="shot" src="attachments/1/2.png?width=736"></span></li><li><p>Choose</p></li></ol>')
+    expect(markdown).toBe('1. Go\n2. Select\n\n   ![shot](attachments/1/2.png?width=736)\n3. Choose')
+    const blocks = fromMarkdown(markdown).blocks as { type: string; children?: { type: string }[] }[]
+    expect(blocks.map((b) => b.type)).toEqual(['numberedListItem', 'numberedListItem', 'numberedListItem'])
+    expect(blocks[1]!.children?.map((c) => c.type)).toEqual(['image'])
   })
 })

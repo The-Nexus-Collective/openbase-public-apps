@@ -638,7 +638,7 @@ const en = {
   notionResume: 'Go on',
   notionDiscard: 'Delete what it made',
   notionDiscarded: 'The pages it made were deleted',
-  notionSkipped: 'Left out, held twice in the archive: {names}',
+  notionSkipped: 'Left out (held twice in the archive, or too large to bring in): {names}',
   publishedPage: 'Published page',
   publishTitle: 'Publish to the web',
   publishHint: 'Anyone with the address reads the page, without signing in. People, comments and pages that are not published stay hidden.',
