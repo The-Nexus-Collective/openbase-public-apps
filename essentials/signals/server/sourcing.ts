@@ -1,6 +1,7 @@
 import { APP_ACTOR_ID } from '@openbase/app-sdk'
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { TALLY_AMOUNTS, type SOURCING_SOURCES } from '../openbase.app'
+import { localizedHint, PIPELINE_CRM_REQUIRED_HINT } from '../shared/crm-hints'
 import { hasCriteria, matchesAnyIndustry, matchesAnyTitle, normalizeCriteria, type SearchCriteria } from '../shared/people-search'
 import { AllocationReadError, computePlanAllocation } from './allocator'
 import { reserveMarketBudget, settleMarketBudget, STEP_COST_ESTIMATES_CENTS } from './budget'
@@ -126,7 +127,7 @@ export const SETUP_HELP = {
   angle: 'Assign an active messaging angle from Playbooks before running this sourcing plan.',
   angleStopped: 'The messaging angle for this sourcing plan is no longer active in Playbooks. Choose an active angle to resume.',
   market: 'This market cannot be read. Check that it still exists in Playbooks and that you may open it.',
-  pipeline: 'Pipeline is missing. Install it from the OpenGTM bundle in the App Store.',
+  pipeline: PIPELINE_CRM_REQUIRED_HINT.en,
 } as const
 
 export function utcDay(now = new Date()): string {
@@ -652,7 +653,9 @@ async function apolloSearchStep(
       { plan, runId: run.id, basis: input.basis, tally, collectedBy: 'signals/dossier' },
       dossierRow,
     )
-    if (res.status === 'no_pipeline') return stopStep(tally, 'needs_setup', SETUP_HELP.pipeline, { runState: publicState('dossier') })
+    if (res.status === 'no_pipeline') {
+      return stopStep(tally, 'needs_setup', localizedHint(PIPELINE_CRM_REQUIRED_HINT, input.language), { runState: publicState('dossier') })
+    }
     if (res.status === 'halt') return stopStep(tally, res.haltStatus, res.haltMessage, { runState: publicState('dossier') })
     if (res.status === 'added' && run.added + 1 >= run.goal) {
       return stopStep(tally, 'done', `Added ${run.added + 1} leads with dossiers; the market’s fresh pool is full again.`, {
@@ -820,13 +823,22 @@ async function persistApolloRevealed(
       await insertDrop(p, 'outside_profile', { emailHash: hash })
       continue
     }
-    const known = await contracts(ctx.formats).list('lead@1', { where: { email }, limit: 1 })
+    const known = await contracts(ctx.formats).list('lead@2', { where: { email }, limit: 1 })
     if (known.items.length > 0) {
-      await insertDrop(p, 'already_in_pipeline', { emailHash: hash, leadRef: known.items[0]!.ref })
+      const existingLead = known.items[0]!
+      await insertDrop(p, 'already_in_pipeline', {
+        emailHash: hash,
+        leadV2Ref: existingLead.ref,
+        personRef: textOf(existingLead.person),
+        organizationRef: textOf(existingLead.organization),
+        targetAccountRef: textOf(existingLead.targetAccount),
+      })
       continue
     }
-    const suppression = await contracts(ctx.formats).call('lead@1', 'checkSuppression', { email })
-    if (suppression.status === 'none') return stopStep(tally, 'needs_setup', SETUP_HELP.pipeline)
+    const suppression = await contracts(ctx.formats).call('lead@2', 'checkSuppression', { email })
+    if (suppression.status === 'none') {
+      return stopStep(tally, 'needs_setup', localizedHint(PIPELINE_CRM_REQUIRED_HINT, input.language))
+    }
     if (suppression.result.suppressed === true) {
       await insertDrop(p, 'suppressed', { emailHash: hash })
       continue

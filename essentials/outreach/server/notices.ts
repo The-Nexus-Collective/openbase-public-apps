@@ -22,6 +22,7 @@ export const NOTE = {
   briefingUnavailable: 'note:briefing_unavailable',
   dossierUnavailable: 'note:dossier_unavailable',
   humanReview: 'note:human_review',
+  crmOrPipelineMissing: 'note:crm_or_pipeline_missing',
 } as const
 
 export function noticeFields(notice: Notice): Text & { translations: Partial<Record<Language, Text>> } {

@@ -2582,13 +2582,28 @@ const getSourcingHints = defineAction(
   },
 )
 
+const PIPELINE_POLICY_STATS_HINTS = {
+  install_pipeline: {
+    en: 'Install Pipeline (lead@2) to see trust-level promotion suggestions for this market.',
+    de: 'Installiere Pipeline (lead@2), um Vorschläge zur Vertrauensstufe für diesen Markt zu sehen.',
+    pl: 'Zainstaluj Pipeline (lead@2), aby zobaczyć propozycje podniesienia poziomu zaufania dla tego rynku.',
+    nb: 'Installer Pipeline (lead@2) for å se forslag til tillitsnivå for dette markedet.',
+  },
+  pipeline_unavailable: {
+    en: 'Pipeline approval statistics could not be read right now. Check Pipeline access and try again.',
+    de: 'Die Freigabestatistiken aus Pipeline konnten gerade nicht gelesen werden. Prüfe die Pipeline-Berechtigungen und versuche es erneut.',
+    pl: 'Nie udało się teraz odczytać statystyk akceptacji z Pipeline. Sprawdź uprawnienia Pipeline i spróbuj ponownie.',
+    nb: 'Godkjenningsstatistikk fra Pipeline kunne ikke leses akkurat nå. Sjekk tilgang i Pipeline og prøv igjen.',
+  },
+} as const
+
 const getPromotionSuggestions = defineAction(
   app,
   {
     effect: 'read',
     title: 'Get trust-level promotion suggestions',
     description:
-      'Reads 30-day approval statistics from Pipeline (lead@1.policyStats) for a target market and suggests raising trust levels where at least 90% of 30 or more decisions were approved unchanged with healthy delivery. Read-only; never changes Pipeline policies automatically.',
+      'Reads 30-day approval statistics from Pipeline (lead@2.policyStats) for a target market and suggests raising trust levels where at least 90% of 30 or more decisions were approved unchanged with healthy delivery. Read-only; never changes Pipeline policies automatically.',
     input: {
       market: f.string({ required: true, maxLength: 200, label: 'Market (code or id)', description: 'Target market code (for example DE-PHYSIO), record id, or market@1 ref.' }),
     },
@@ -2608,9 +2623,17 @@ const getPromotionSuggestions = defineAction(
           input: Record<string, unknown>,
         ): Promise<{ status: 'none' } | { status: 'ok'; result?: unknown }>
       }
-      const res = await formats.call('lead@1', 'policyStats', { market: marketRef })
+      const res = await formats.call('lead@2', 'policyStats', { market: marketRef })
       if (res.status !== 'ok' || !res.result) {
-        return { market: market.id, available: false, windowDays: null, suggestions: [], delivery: null }
+        return {
+          market: market.id,
+          available: false,
+          windowDays: null,
+          suggestions: [],
+          delivery: null,
+          hint: 'install_pipeline' as const,
+          hintMessages: PIPELINE_POLICY_STATS_HINTS.install_pipeline,
+        }
       }
       const analysis = computePromotionSuggestions(res.result as PolicyStatsPayload)
       return {
@@ -2619,9 +2642,19 @@ const getPromotionSuggestions = defineAction(
         windowDays: analysis.windowDays,
         suggestions: analysis.suggestions,
         delivery: analysis.delivery,
+        hint: null,
+        hintMessages: null,
       }
     } catch {
-      return { market: market.id, available: false, windowDays: null, suggestions: [], delivery: null }
+      return {
+        market: market.id,
+        available: false,
+        windowDays: null,
+        suggestions: [],
+        delivery: null,
+        hint: 'pipeline_unavailable' as const,
+        hintMessages: PIPELINE_POLICY_STATS_HINTS.pipeline_unavailable,
+      }
     }
   },
 )

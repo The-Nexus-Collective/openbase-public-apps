@@ -56,7 +56,9 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
     })
     await adm.http.decide('https://api.firmographics.example', 'approved')
 
-    const accUuid = '11111111-1111-4111-8111-111111111111'
+    const orgUuid = '11111111-1111-4111-8111-111111111101'
+    const personUuid = '11111111-1111-4111-8111-111111111102'
+    const taUuid = '11111111-1111-4111-8111-111111111111'
     const leadUuid = '22222222-2222-4222-8222-222222222222'
     const kbUuid = '33333333-3333-4333-8333-333333333333'
 
@@ -65,23 +67,59 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
       { records: [{ code: 'US', name: 'United States', language: 'en', contactBasis: 'opt_out' }] },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
+    const orgs = await fakeHolder(
+      'organization@1',
       {
-        records: [{ id: accUuid, name: 'Northstar Freight', domain: 'northstarfreight.com', tier: 'tier_1' }],
+        records: [{ id: orgUuid, name: 'Northstar Freight', domain: 'northstarfreight.com' }],
         answers: {
-          upsert: { result: { id: accUuid, created: true } },
-          signal: { result: { id: accUuid, intentScore: 65 } },
+          upsert: { result: { id: orgUuid, created: true } },
+        },
+      },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [{ id: personUuid, name: 'Maya Lin', email: 'maya@northstarfreight.com', organization: orgs.refs[0]! }],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [{ id: taUuid, organization: orgs.refs[0]!, market: markets.refs[0]!, tier: 'tier_1', outboundStatus: 'prospect' }],
+        answers: {
+          upsert: { result: { id: taUuid, created: true } },
+          signal: { result: { id: taUuid, intentScore: 65 } },
         },
       },
       adm,
     )
     const leads = await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
-        records: [{ id: leadUuid, email: 'maya@northstarfreight.com', name: 'Maya Lin', basis: 'opt_out', suppressionState: 'active' }],
+        records: [
+          {
+            id: leadUuid,
+            person: people.refs[0]!,
+            organization: orgs.refs[0]!,
+            targetAccount: targetAccounts.refs[0]!,
+            email: 'maya@northstarfreight.com',
+            stage: 'new',
+            legalBasis: 'opt_out',
+            suppression: 'active',
+          },
+        ],
         answers: {
-          ingest: { result: { id: leadUuid, account: accUuid, suppressed: false } },
+          ingest: {
+            result: {
+              id: leadUuid,
+              person: people.refs[0]!,
+              organization: orgs.refs[0]!,
+              targetAccount: targetAccounts.refs[0]!,
+              suppressed: false,
+            },
+          },
           propose: { result: { id: leadUuid, proposalId: 'prop_champ_1', status: 'pending', reason: null } },
         },
       },
@@ -169,14 +207,18 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
       candidateId: queuedChamp.candidate.id,
     })) as {
       status: string
-      accountRef: string | null
-      leadRef: string | null
+      organizationRef: string | null
+      personRef: string | null
+      targetAccountRef: string | null
+      leadV2Ref: string | null
       proposalId: string | null
       enrichmentProvider: { status: string; httpStatus?: number; reason?: string; nextStep?: string | null }
     }
     expect(enriched.status).toBe('promoted')
-    expect(enriched.accountRef).toContain(accUuid)
-    expect(enriched.leadRef).toContain(leadUuid)
+    expect(enriched.organizationRef).toContain(orgUuid)
+    expect(enriched.personRef).toContain(personUuid)
+    expect(enriched.targetAccountRef).toContain(taUuid)
+    expect(enriched.leadV2Ref).toContain(leadUuid)
     expect(enriched.proposalId).toBe('prop_champ_1')
     expect(enriched.enrichmentProvider).toEqual({ status: 'ok', httpStatus: 200 })
 
@@ -250,9 +292,12 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
     const promotedManual = await ana.collection('tamCandidates').transition(queuedTimerCandidate.candidate.id, 'promoteCandidate')
     expect(promotedManual.status).toBe('promoted')
 
-    const accCalls = await accounts.calls()
-    expect(accCalls.some((c) => c.action === 'upsert')).toBe(true)
-    expect(accCalls.some((c) => c.action === 'signal' && c.input.kind === 'job_change')).toBe(true)
+    const orgCalls = await orgs.calls()
+    expect(orgCalls.some((c) => c.action === 'upsert')).toBe(true)
+
+    const taCalls = await targetAccounts.calls()
+    expect(taCalls.some((c) => c.action === 'upsert' && c.input.organization === orgs.refs[0])).toBe(true)
+    expect(taCalls.some((c) => c.action === 'signal' && c.input.kind === 'job_change')).toBe(true)
 
     const leadCalls = await leads.calls()
     expect(leadCalls.some((c) => c.action === 'propose' && c.input.kind === 'champion_congrats')).toBe(true)
@@ -263,24 +308,54 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
     const ana = analyst()
     const emp = employee()
 
-    const accUuid = '44444444-4444-4444-8444-444444444444'
+    const orgUuid = '44444444-4444-4444-8444-444444444401'
+    const personUuid = '44444444-4444-4444-8444-444444444402'
+    const taUuid = '44444444-4444-4444-8444-444444444444'
     const leadUuid = '55555555-5555-4555-8555-555555555555'
 
-    await fakeHolder(
-      'account@1',
+    const orgs = await fakeHolder(
+      'organization@1',
       {
-        records: [{ id: accUuid, name: 'orbitmanufacturing.com', domain: 'orbitmanufacturing.com', tier: 'tier_2' }],
+        records: [{ id: orgUuid, name: 'Orbit Manufacturing', domain: 'orbitmanufacturing.com' }],
         answers: {
-          upsert: { result: { id: accUuid, created: true } },
-          signal: { result: { id: accUuid, intentScore: 45 } },
+          upsert: { result: { id: orgUuid, created: true } },
+        },
+      },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [{ id: personUuid, name: 'Elena Rostova', email: 'cto@orbitmanufacturing.com', organization: orgs.refs[0]! }],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [{ id: taUuid, organization: orgs.refs[0]!, tier: 'tier_2', outboundStatus: 'prospect' }],
+        answers: {
+          upsert: { result: { id: taUuid, created: true } },
+          signal: { result: { id: taUuid, intentScore: 45 } },
         },
       },
       adm,
     )
     const leads = await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
-        records: [{ id: leadUuid, email: 'cto@orbitmanufacturing.com', name: 'Elena Rostova', basis: 'opt_out', suppressionState: 'active' }],
+        records: [
+          {
+            id: leadUuid,
+            person: people.refs[0]!,
+            organization: orgs.refs[0]!,
+            targetAccount: targetAccounts.refs[0]!,
+            email: 'cto@orbitmanufacturing.com',
+            stage: 'new',
+            legalBasis: 'opt_out',
+            suppression: 'active',
+          },
+        ],
         answers: {
           propose: { result: { id: leadUuid, proposalId: 'prop_social_1', status: 'pending', reason: null } },
         },
@@ -377,26 +452,64 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
       replayHookUrl: string
     }
 
-    const accUuid = '66666666-6666-4666-8666-666666666666'
+    const orgUuid = '66666666-6666-4666-8666-666666666601'
+    const personUuid = '66666666-6666-4666-8666-666666666602'
+    const taUuid = '66666666-6666-4666-8666-666666666666'
     const leadUuid = '77777777-7777-4777-8777-777777777777'
 
-    const accounts = await fakeHolder(
-      'account@1',
+    const orgs = await fakeHolder(
+      'organization@1',
       {
-        records: [{ id: accUuid, name: 'Helios Bio', domain: 'heliosbio.io', tier: 'tier_2' }],
+        records: [{ id: orgUuid, name: 'Helios Bio', domain: 'heliosbio.io' }],
         answers: {
-          upsert: { result: { id: accUuid, created: false } },
-          signal: { result: { id: accUuid, intentScore: 80 } },
+          upsert: { result: { id: orgUuid, created: false } },
+        },
+      },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [{ id: personUuid, name: 'Dr. Ari Patel', email: 'founder@heliosbio.io', organization: orgs.refs[0]! }],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [{ id: taUuid, organization: orgs.refs[0]!, tier: 'tier_2', outboundStatus: 'prospect' }],
+        answers: {
+          upsert: { result: { id: taUuid, created: false } },
+          signal: { result: { id: taUuid, intentScore: 80 } },
         },
       },
       adm,
     )
     const leads = await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
-        records: [{ id: leadUuid, email: 'founder@heliosbio.io', name: 'Dr. Ari Patel', basis: 'inbound', suppressionState: 'active' }],
+        records: [
+          {
+            id: leadUuid,
+            person: people.refs[0]!,
+            organization: orgs.refs[0]!,
+            targetAccount: targetAccounts.refs[0]!,
+            email: 'founder@heliosbio.io',
+            stage: 'new',
+            legalBasis: 'inbound',
+            suppression: 'active',
+          },
+        ],
         answers: {
-          ingest: { result: { id: leadUuid, account: accUuid, suppressed: false } },
+          ingest: {
+            result: {
+              id: leadUuid,
+              person: people.refs[0]!,
+              organization: orgs.refs[0]!,
+              targetAccount: targetAccounts.refs[0]!,
+              suppressed: false,
+            },
+          },
           touch: { result: { id: leadUuid, touchId: 't_rep_1', suppressed: false } },
         },
       },
@@ -431,12 +544,17 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
     })
     expect(replayRes.status).toBe(200)
 
-    const surface = (await ana.action('accountSignalsView', { ref: accounts.refs[0] })) as {
+    const orgSurface = (await ana.action('accountSignalsView', { ref: orgs.refs[0] })) as {
       events: Array<{ category: string; replayUrl?: string | null }>
     }
-    expect(surface.events).toHaveLength(2)
-    expect(surface.events.some((e) => e.category === 'plg_milestone')).toBe(true)
-    expect(surface.events.some((e) => e.category === 'session_friction' && e.replayUrl?.includes('t=42s'))).toBe(true)
+    expect(orgSurface.events).toHaveLength(2)
+    expect(orgSurface.events.some((e) => e.category === 'plg_milestone')).toBe(true)
+    expect(orgSurface.events.some((e) => e.category === 'session_friction' && e.replayUrl?.includes('t=42s'))).toBe(true)
+
+    const personSurface = (await ana.action('accountSignalsView', { ref: people.refs[0] })) as {
+      events: Array<{ category: string }>
+    }
+    expect(personSurface.events).toHaveLength(2)
 
     const leadSurface = (await ana.action('accountSignalsView', { ref: leads.refs[0] })) as {
       events: Array<{ category: string }>

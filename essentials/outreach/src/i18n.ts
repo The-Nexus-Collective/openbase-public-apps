@@ -1,4 +1,5 @@
 import { useShellContext } from '@openbase/app-sdk/ui'
+import { HOLDER_HINT_MESSAGES } from '../shared/crm-strings'
 
 const en = {
   overview: 'Overview',
@@ -12,7 +13,7 @@ const en = {
   settingsSub: 'Automatic sending and the InboxKit connection',
   saved: 'Saved',
   failed: (message: string) => `That did not work: ${message}`,
-  bundleHint: 'Playbooks and Pipeline come with the OpenGTM bundle in the App Store; install it there if they are missing from your workspace.',
+  bundleHint: 'OpenCRM, Playbooks and Pipeline come with the OpenGTM bundle in the App Store; install it there if they are missing from your workspace.',
 
   autopilotOn: 'Sending automatically',
   autopilotOnBody: (last: string) => `Outreach writes due emails, waits for their approval in Pipeline and sends them within each market's sending hours. ${last}`,
@@ -33,6 +34,7 @@ const en = {
     briefingUnavailable: 'Deferred until the market briefing is ready in Playbooks.',
     dossierUnavailable: 'Deferred until the lead dossier is available in Pipeline.',
     humanReview: 'Held for human review before suppressing or continuing.',
+    crmOrPipelineMissing: HOLDER_HINT_MESSAGES.install_opencrm_and_pipeline.en,
   },
   openSettings: 'Open settings',
   sentToday: 'Sent in the last 24 hours',
@@ -335,7 +337,7 @@ const de: Strings = {
   settingsSub: 'Automatischer Versand und die InboxKit-Verbindung',
   saved: 'Gespeichert',
   failed: (message: string) => `Das hat nicht geklappt: ${message}`,
-  bundleHint: 'Playbooks und Pipeline gehören zum OpenGTM-Paket im App Store; installiere es dort, falls sie im Workspace fehlen.',
+  bundleHint: 'OpenCRM, Playbooks und Pipeline gehören zum OpenGTM-Paket im App Store; installiere es dort, falls sie im Workspace fehlen.',
 
   autopilotOn: 'Versendet automatisch',
   autopilotOnBody: (last: string) => `Outreach schreibt fällige E-Mails, wartet auf ihre Freigabe in Pipeline und versendet sie in den Versandzeiten des jeweiligen Markts. ${last}`,
@@ -356,6 +358,7 @@ const de: Strings = {
     briefingUnavailable: 'Zurückgestellt, bis das Markt-Briefing in Playbooks bereitsteht.',
     dossierUnavailable: 'Zurückgestellt, bis das Lead-Dossier in Pipeline verfügbar ist.',
     humanReview: 'Zur manuellen Prüfung zurückgehalten, bevor gesperrt oder fortgesetzt wird.',
+    crmOrPipelineMissing: HOLDER_HINT_MESSAGES.install_opencrm_and_pipeline.de,
   },
   openSettings: 'Einstellungen öffnen',
   sentToday: 'In den letzten 24 Stunden gesendet',
@@ -656,7 +659,7 @@ const pl: Strings = {
   settingsSub: 'Automatyczna wysyłka i połączenie z InboxKit',
   saved: 'Zapisano',
   failed: (message: string) => `Nie udało się: ${message}`,
-  bundleHint: 'Playbooks i Pipeline są częścią pakietu OpenGTM w App Store; zainstaluj go tam, jeśli brakuje ich w przestrzeni roboczej.',
+  bundleHint: 'OpenCRM, Playbooks i Pipeline są częścią pakietu OpenGTM w App Store; zainstaluj go tam, jeśli brakuje ich w przestrzeni roboczej.',
 
   autopilotOn: 'Wysyła automatycznie',
   autopilotOnBody: (last: string) => `Outreach pisze należne e-maile, czeka na ich akceptację w Pipeline i wysyła je w godzinach wysyłki danego rynku. ${last}`,
@@ -677,6 +680,7 @@ const pl: Strings = {
     briefingUnavailable: 'Odłożono do czasu przygotowania briefingu rynku w Playbooks.',
     dossierUnavailable: 'Odłożono do czasu udostępnienia dossier leada w Pipeline.',
     humanReview: 'Wstrzymano do weryfikacji przez człowieka przed zablokowaniem lub kontynuacją.',
+    crmOrPipelineMissing: HOLDER_HINT_MESSAGES.install_opencrm_and_pipeline.pl,
   },
   openSettings: 'Otwórz ustawienia',
   sentToday: 'Wysłane w ciągu 24 godzin',
@@ -977,7 +981,7 @@ const nb: Strings = {
   settingsSub: 'Automatisk sending og InboxKit-tilkoblingen',
   saved: 'Lagret',
   failed: (message: string) => `Det gikk ikke: ${message}`,
-  bundleHint: 'Playbooks og Pipeline følger med OpenGTM-pakken i App Store; installer den der hvis de mangler i arbeidsområdet.',
+  bundleHint: 'OpenCRM, Playbooks og Pipeline følger med OpenGTM-pakken i App Store; installer den der hvis de mangler i arbeidsområdet.',
 
   autopilotOn: 'Sender automatisk',
   autopilotOnBody: (last: string) => `Outreach skriver e-poster som er klare, venter på godkjenning i Pipeline og sender dem innenfor hvert markeds sendetider. ${last}`,
@@ -998,6 +1002,7 @@ const nb: Strings = {
     briefingUnavailable: 'Utsatt til markedsbriefingen er klar i Playbooks.',
     dossierUnavailable: 'Utsatt til dossieret for leaden er tilgjengelig i Pipeline.',
     humanReview: 'Holdt tilbake for manuell gjennomgang før sperring eller videre sending.',
+    crmOrPipelineMissing: HOLDER_HINT_MESSAGES.install_opencrm_and_pipeline.nb,
   },
   openSettings: 'Åpne innstillinger',
   sentToday: 'Sendt siste 24 timer',

@@ -293,6 +293,25 @@ export async function syncAudienceToNetwork(
   return { ok: true, externalAudienceId: segmentId }
 }
 
+/** ISO 4217 minor-unit fraction digits via Intl.NumberFormat (non-UI network payload conversion). */
+export function currencyFractionDigits(currency: string): number {
+  const code = currency.trim().toUpperCase()
+  if (!/^[A-Z]{3}$/.test(code)) return 2
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2
+  } catch {
+    return 2
+  }
+}
+
+/** Converts minor units (as carried by deal@2) into the major decimal amount expected by Meta and LinkedIn APIs. */
+export function minorUnitsToMajorAmount(valueMinor: number, currency: string): { major: number; formatted: string } {
+  const digits = currencyFractionDigits(currency)
+  const factor = 10 ** digits
+  const major = valueMinor / factor
+  return { major: Number(major.toFixed(digits)), formatted: major.toFixed(digits) }
+}
+
 /** `fb.1.<click time in ms>.<fbclid>`, as Meta builds the fbc cookie; a value already in that form is kept. */
 export function metaFbc(clickId: string, clickedAtMs: number): string {
   const trimmed = clickId.trim()
@@ -316,8 +335,8 @@ export async function uploadOfflineConversionToNetwork(
     happenedAtMs: number
   },
 ): Promise<TransferResult<{ externalReceiptId: string }>> {
-  const amount = (params.valueMinor / 100).toFixed(2)
   const currency = params.currency.toUpperCase()
+  const { major, formatted: amount } = minorUnitsToMajorAmount(params.valueMinor, currency)
 
   if (params.network === 'meta') {
     const res = await send(connectors, 'meta', params.account, {
@@ -334,7 +353,7 @@ export async function uploadOfflineConversionToNetwork(
               fbc: metaFbc(params.clickId, Math.min(params.clickedAtMs, params.happenedAtMs)),
               ...(params.hashedEmail ? { em: [params.hashedEmail] } : {}),
             },
-            custom_data: { value: Number(amount), currency, event_source: 'crm' },
+            custom_data: { value: major, currency, event_source: 'crm' },
           },
         ],
       },

@@ -13,6 +13,11 @@ import {
   type InboxKitAppPasswordConnection,
 } from './app-password'
 import {
+  probeRequiredHolders,
+  resolveLegacyLead,
+  throwHoldersMissingForCurrentWorkspace,
+} from './crm-migration'
+import {
   angleFromRecord,
   buildFirstTouchSystemPrompt,
   buildFirstTouchUserPrompt,
@@ -156,6 +161,38 @@ function replacementSlot(capacity: Map<string, Slot>, current: string, window: B
 
 // ---------------------------------------------------------------- drafting
 
+async function resolveEnrollmentRefs(
+  ctx: Ctx,
+  enr: EnrollmentRow,
+): Promise<{
+  leadV2Ref: string
+  personRef: string | null
+  organizationRef: string | null
+  targetAccountRef: string | null
+} | null> {
+  if (enr.leadV2Ref) {
+    return {
+      leadV2Ref: enr.leadV2Ref,
+      personRef: enr.personRef ?? null,
+      organizationRef: enr.organizationRef ?? null,
+      targetAccountRef: enr.targetAccountRef ?? null,
+    }
+  }
+  if (!enr.leadRef) return null
+  const resolved = await resolveLegacyLead(ctx, enr.leadRef)
+  if (!resolved) return null
+  await ctx.db
+    .collection('enrollments')
+    .update(enr.id, {
+      leadV2Ref: resolved.leadV2Ref,
+      personRef: resolved.personRef,
+      organizationRef: resolved.organizationRef,
+      targetAccountRef: resolved.targetAccountRef,
+    })
+    .catch(() => null)
+  return resolved
+}
+
 export type DraftOutcome =
   | { outcome: 'drafted'; enrollment: EnrollmentRow; proposalStatus: 'approved' | 'pending'; proposalId: string; usedFacts: UsedDossierFact[] }
   | { outcome: 'no_fit'; enrollment: EnrollmentRow; reason: string }
@@ -167,8 +204,9 @@ export type DraftOutcome =
  * Drafts the current step for one enrollment using Playbooks' briefing
  * (product profile, confirmed ICP, personas, competitors/USP block, facts,
  * lessons), the reviewed messaging angle (testing/scaling only), the lead's
- * dossier facts from Pipeline (`lead@1.dossier`, never cached with an
- * idempotency key), and thread history for follow-ups.
+ * dossier facts from Pipeline (`lead@2.dossier`, never cached with an
+ * idempotency key), organization details from OpenCRM (`organization@1`),
+ * target-account summary (`target-account@1`), and thread history for follow-ups.
  *
  * Returns `no_fit` when the model judges the company outside the ICP,
  * `angle_stopped` when the sequence's angle was moved to `stopped`, or
@@ -192,10 +230,18 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
     }
   }
 
-  const [leadRec, messageRec, accountRec] = await Promise.all([
-    readRecord(ctx, enr.leadRef),
+  const refs = await resolveEnrollmentRefs(ctx, enr)
+  if (!refs) {
+    const updated = await ctx.db.collection('enrollments').update(enr.id, {
+      lastError: NOTE.crmOrPipelineMissing,
+      nextStepAt: new Date(Date.now() + CONTEXT_DEFER_MS).toISOString(),
+    })
+    return { outcome: 'deferred', enrollment: updated, reason: 'Lead could not be resolved to lead@2 yet.' }
+  }
+
+  const [leadRec, messageRec] = await Promise.all([
+    readRecord(ctx, refs.leadV2Ref),
     seq.message ? readRecord(ctx, seq.message) : Promise.resolve(null),
-    readRecord(ctx, enr.accountRef),
   ])
 
   // Reviewed angle gate: requires a valid message@1 record in the sequence's market with state strictly testing or scaling.
@@ -232,7 +278,7 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
   }
 
   const leadMarket = str(leadRec.market)
-  const leadBasis = str(leadRec.basis)
+  const leadBasis = str(leadRec.legalBasis)
   const isCold = !CONSENTED_BASES.has(leadBasis)
 
   if (leadMarket && leadMarket !== seq.market) {
@@ -252,11 +298,17 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
     }
   }
 
+  const personRef = refs.personRef || str(leadRec.person) || null
+  const organizationRef = refs.organizationRef || str(leadRec.organization) || null
+  const targetAccountRef = refs.targetAccountRef || str(leadRec.targetAccount) || null
+
   const marketRefToRead = isCold ? leadMarket : seq.market
-  const [marketRec, briefingRes, dossierRes] = await Promise.all([
+  const [marketRec, briefingRes, dossierRes, orgRec, targetAcctRec] = await Promise.all([
     readRecord(ctx, marketRefToRead),
     fetchMarketBriefingWithStatus(ctx, seq.market, true),
-    fetchLeadDossierWithStatus(ctx, enr.leadRef),
+    fetchLeadDossierWithStatus(ctx, refs.leadV2Ref),
+    readRecord(ctx, organizationRef),
+    readRecord(ctx, targetAccountRef),
   ])
 
   if (isCold) {
@@ -325,11 +377,11 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
       dossierFacts,
       knowledgeExcerpts,
       recipientName: enr.recipientName,
-      recipientJobTitle: str(leadRec?.jobTitle),
+      recipientJobTitle: '',
       recipientRole: str(leadRec?.role),
-      accountName: str(accountRec?.name),
-      accountDomain: str(accountRec?.domain),
-      accountSummary: str(accountRec?.summary),
+      accountName: str(orgRec?.name),
+      accountDomain: str(orgRec?.domain),
+      accountSummary: str(targetAcctRec?.summary),
       ctaGuidance,
     }
     system = buildFirstTouchSystemPrompt(input)
@@ -358,7 +410,7 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
         body: l.excerpt ?? '',
       })),
       recipientName: enr.recipientName,
-      accountName: str(accountRec?.name),
+      accountName: str(orgRec?.name),
       ctaGuidance,
     }
     system = buildFollowupSystemPrompt(input)
@@ -384,10 +436,10 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
 
   const proposed = await callContract<{ proposalId: string; status: string; reason?: string | null }>(
     ctx,
-    'lead@1',
+    'lead@2',
     'propose',
     {
-      lead: enr.leadRef,
+      lead: refs.leadV2Ref,
       channel: 'email',
       kind: seq.proposalKind,
       subject: parsed.subject,
@@ -396,21 +448,21 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
       senderAddress: mbx.address,
       ...(seq.message ? { message: seq.message } : {}),
     },
-    { idempotencyKey: safeKey(`draft:${enr.id}:${enr.currentStep}:${enr.version}`) },
+    { idempotencyKey: safeKey(`draft-v2:${enr.id}:${enr.currentStep}:${enr.version}`) },
   )
-  if (!proposed) throw new OpenBaseError(502, 'pipeline_unavailable', 'Pipeline is not installed, so nothing can be approved or sent.')
+  if (!proposed) await throwHoldersMissingForCurrentWorkspace(ctx, 'pipeline')
 
-  if (proposed.status === 'blocked' || proposed.status === 'rejected') {
-    const reason = (proposed.reason ?? 'Blocked by a Pipeline rule').slice(0, 300)
+  if (proposed!.status === 'blocked' || proposed!.status === 'rejected') {
+    const reason = (proposed!.reason ?? 'Blocked by a Pipeline rule').slice(0, 300)
     const stopped = await ctx.db.collection('enrollments').transition(enr.id, 'stopEnrollment', {
-      data: { stopReason: reason, lastProposalId: proposed.proposalId, lastProposalStatus: 'blocked' },
+      data: { stopReason: reason, lastProposalId: proposed!.proposalId, lastProposalStatus: 'blocked' },
     })
-    return { outcome: 'blocked', enrollment: stopped, proposalId: proposed.proposalId, reason }
+    return { outcome: 'blocked', enrollment: stopped, proposalId: proposed!.proposalId, reason }
   }
-  const proposalStatus = proposed.status === 'approved' ? 'approved' : 'pending'
+  const proposalStatus = proposed!.status === 'approved' ? 'approved' : 'pending'
   const drafted = await ctx.db.collection('enrollments').transition(enr.id, 'markDrafted', {
     data: {
-      lastProposalId: proposed.proposalId,
+      lastProposalId: proposed!.proposalId,
       lastProposalStatus: proposalStatus,
       lastSubject: parsed.subject,
       lastBody: fullBody,
@@ -427,7 +479,8 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
       .insert({
         enrollment: enr.id,
         sendLog: null,
-        leadRef: enr.leadRef,
+        leadV2Ref: refs.leadV2Ref,
+        personRef,
         step: enr.currentStep,
         factKind: fact.kind.slice(0, 60),
         factText: fact.text.slice(0, 1_000),
@@ -435,7 +488,7 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
       })
       .catch(() => null)
   }
-  return { outcome: 'drafted', enrollment: drafted, proposalStatus, proposalId: proposed.proposalId, usedFacts: parsed.usedFacts }
+  return { outcome: 'drafted', enrollment: drafted, proposalStatus, proposalId: proposed!.proposalId, usedFacts: parsed.usedFacts }
 }
 
 export type PreviewDraftInput = {
@@ -511,7 +564,13 @@ export async function previewSequenceDraft(ctx: Ctx, input: PreviewDraftInput): 
     ctx.db.collection('mailboxes').list({ limit: 20 }).catch(() => []),
   ])
 
-  if (!leadRec) throw new OpenBaseError(404, 'not_found', 'Lead could not be read from Pipeline (lead@1).')
+  if (!leadRec) {
+    const probe = await probeRequiredHolders(ctx)
+    if (!probe.pipelineInstalled || !probe.openCrmInstalled) {
+      await throwHoldersMissingForCurrentWorkspace(ctx, 'both')
+    }
+    throw new OpenBaseError(404, 'not_found', 'Lead could not be read from Pipeline (lead@2).')
+  }
   if (!marketRec) throw new OpenBaseError(404, 'not_found', 'Market could not be read from Playbooks (market@1).')
 
   if (messageRef) {
@@ -532,8 +591,14 @@ export async function previewSequenceDraft(ctx: Ctx, input: PreviewDraftInput): 
     throw new OpenBaseError(409, 'market_mismatch', 'Lead belongs to a different market.')
   }
 
-  const accountRef = str(leadRec.account)
-  const accountRec = accountRef ? await readRecord(ctx, accountRef) : null
+  const personRef = str(leadRec.person)
+  const organizationRef = str(leadRec.organization)
+  const targetAccountRef = str(leadRec.targetAccount)
+  const [personRec, orgRec, targetAcctRec] = await Promise.all([
+    personRef ? readRecord(ctx, personRef) : Promise.resolve(null),
+    organizationRef ? readRecord(ctx, organizationRef) : Promise.resolve(null),
+    targetAccountRef ? readRecord(ctx, targetAccountRef) : Promise.resolve(null),
+  ])
 
   const briefing = briefingRes.status === 'ok' ? briefingRes.briefing : null
   const dossierFacts = dossierRes.status === 'ok' ? dossierRes.facts : []
@@ -552,8 +617,8 @@ export async function previewSequenceDraft(ctx: Ctx, input: PreviewDraftInput): 
   const signature = sampleMailbox?.signature ?? undefined
 
   const recipientEmail = normalizeEmail(str(leadRec.email)) || null
-  const recipientName = str(leadRec.name).trim() || recipientEmail || 'Recipient'
-  const accountName = str(accountRec?.name)
+  const recipientName = str(personRec?.name).trim() || recipientEmail || 'Recipient'
+  const accountName = str(orgRec?.name)
 
   let knowledgeExcerpts = ''
   const searchQuery = (str(messageRec?.name) || briefing?.productName || str(marketRec.product) || seq?.name || marketName).slice(0, 200)
@@ -578,11 +643,11 @@ export async function previewSequenceDraft(ctx: Ctx, input: PreviewDraftInput): 
       dossierFacts,
       knowledgeExcerpts,
       recipientName,
-      recipientJobTitle: str(leadRec.jobTitle),
+      recipientJobTitle: '',
       recipientRole: str(leadRec.role),
       accountName,
-      accountDomain: str(accountRec?.domain),
-      accountSummary: str(accountRec?.summary),
+      accountDomain: str(orgRec?.domain),
+      accountSummary: str(targetAcctRec?.summary),
       ctaGuidance,
     }
     system = buildFirstTouchSystemPrompt(promptIn)
@@ -664,7 +729,7 @@ export async function checkApproval(ctx: Ctx, enr: EnrollmentRow): Promise<Appro
   if (!enr.lastProposalId) return { state: 'stop', reason: 'This step was never proposed in Pipeline.', status: 'blocked' }
   const res = await callContract<{ status: string; subject?: string | null; body?: string | null; reason?: string | null }>(
     ctx,
-    'lead@1',
+    'lead@2',
     'proposalStatus',
     { proposalId: enr.lastProposalId },
   )
@@ -704,17 +769,23 @@ async function checkPreSendBasis(
   ctx: Ctx,
   enr: EnrollmentRow,
   seq: SequenceRow,
-): Promise<{ ok: true } | { ok: false; action: 'stop'; reason: string } | { ok: false; action: 'pause'; note: string; reason: string }> {
-  const leadRec = await readRecord(ctx, enr.leadRef)
+): Promise<
+  | { ok: true; leadV2Ref: string; personRef: string | null; organizationRef: string | null }
+  | { ok: false; action: 'stop'; reason: string }
+  | { ok: false; action: 'pause'; note: string; reason: string }
+> {
+  const refs = await resolveEnrollmentRefs(ctx, enr)
+  if (!refs) return { ok: false, action: 'stop', reason: 'Blocked before send: lead record could not be read.' }
+  const leadRec = await readRecord(ctx, refs.leadV2Ref)
   if (!leadRec) return { ok: false, action: 'stop', reason: 'Blocked before send: lead record could not be read.' }
-  if (leadRec.suppressionState === 'suppressed') {
+  if (leadRec.suppression === 'suppressed') {
     return { ok: false, action: 'stop', reason: 'Suppressed before send: lead is suppressed in Pipeline.' }
   }
   const leadMarket = str(leadRec.market)
   if (leadMarket && leadMarket !== seq.market) {
     return { ok: false, action: 'stop', reason: 'Blocked before send: lead market does not match sequence market.' }
   }
-  const leadBasis = str(leadRec.basis)
+  const leadBasis = str(leadRec.legalBasis)
   if (!CONSENTED_BASES.has(leadBasis)) {
     if (!leadMarket) {
       return {
@@ -737,7 +808,12 @@ async function checkPreSendBasis(
       }
     }
   }
-  return { ok: true }
+  return {
+    ok: true,
+    leadV2Ref: refs.leadV2Ref,
+    personRef: refs.personRef || str(leadRec.person) || null,
+    organizationRef: refs.organizationRef || str(leadRec.organization) || null,
+  }
 }
 
 /** Generates a per-send random opaque token for List-Unsubscribe mailto (never carries email or PII). */
@@ -816,9 +892,9 @@ export type DeliverResult = {
  * Sends one approved step to one person, then logs it and schedules the next
  * step. Immediately before sending (after mailbox sign-in), re-checks:
  *   1. sequence is still `active` and its messaging angle is still in `testing` or `scaling`,
- *   2. `lead@1.proposalStatus` (must be strictly `approved`),
+ *   2. `lead@2.proposalStatus` (must be strictly `approved`),
  *   3. lead market binding & market contact basis (`opt_out` / `legitimate_interest` for cold sends; no fallback for marketless leads),
- *   4. `lead@1.checkSuppression`.
+ *   4. `lead@2.checkSuppression`.
  */
 export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverResult> {
   const { enr, mbx, now } = p
@@ -910,12 +986,12 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverRes
   }
 
   // Re-check global suppression right before sending.
-  const sup = await callContract<{ suppressed: boolean; reason?: string | null }>(ctx, 'lead@1', 'checkSuppression', {
+  const sup = await callContract<{ suppressed: boolean; reason?: string | null }>(ctx, 'lead@2', 'checkSuppression', {
     email: enr.recipientAddress,
   })
-  if (!sup) throw new OpenBaseError(503, 'pipeline_unavailable', 'Pipeline did not answer the suppression check, so nothing was sent.')
-  if (sup.suppressed) {
-    return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, `Suppressed before send: ${sup.reason ?? 'suppressed'}`, 'blocked') }
+  if (!sup) await throwHoldersMissingForCurrentWorkspace(ctx, 'pipeline')
+  if (sup!.suppressed) {
+    return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, `Suppressed before send: ${sup!.reason ?? 'suppressed'}`, 'blocked') }
   }
 
   const opt = optOutLine(seq.marketLanguage)
@@ -992,7 +1068,9 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverRes
   const logged = await ctx.db.collection('sendLog').insert({
     mailbox: mbx.id,
     enrollment: enr.id,
-    leadRef: enr.leadRef,
+    leadV2Ref: basisCheck.leadV2Ref,
+    personRef: basisCheck.personRef,
+    organizationRef: basisCheck.organizationRef,
     recipientAddress: enr.recipientAddress,
     direction: 'outbound',
     kind: 'sent',
@@ -1013,10 +1091,10 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverRes
   await ctx.db.collection('mailboxes').update(mbx.id, { lastSentAt: now.toISOString(), lastError: null }).catch(() => null)
   const touchRes = await callContract(
     ctx,
-    'lead@1',
+    'lead@2',
     'touch',
     {
-      lead: enr.leadRef,
+      lead: basisCheck.leadV2Ref,
       channel: 'email',
       direction: 'outbound',
       kind: 'sent',
@@ -1025,9 +1103,9 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverRes
       externalId: sent.rfcMessageId || sent.messageId,
       ...(seq.message ? { message: seq.message } : {}),
     },
-    { idempotencyKey: safeKey(`sent:${enr.id}:${enr.currentStep}`) },
+    { idempotencyKey: safeKey(`sent-v2:${enr.id}:${enr.currentStep}`) },
   ).catch(() => null)
-  // Pipeline already records the angle outcome when `lead@1.touch` carries `message`; only call Playbooks directly if Pipeline did not handle the touch.
+  // Pipeline already records the angle outcome and OpenCRM activity@1 when `lead@2.touch` carries `message`; only call Playbooks directly if Pipeline did not handle the touch.
   if (seq.message && !touchRes) {
     await callContract(
       ctx,

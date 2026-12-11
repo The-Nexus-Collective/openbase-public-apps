@@ -1188,7 +1188,7 @@ mountApp({
     '/networks': { title: 'Ad accounts', icon: 'settings', component: NetworksPage },
   },
   surfaces: {
-    'record:account@1': AccountAdsSurface,
+    'record:organization@1': AccountAdsSurface,
   },
   widgets: {
     roasPulse: RoasPulseWidget,

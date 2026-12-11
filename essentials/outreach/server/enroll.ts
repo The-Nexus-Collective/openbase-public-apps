@@ -1,5 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { EnrollmentRow, MailboxRow, SequenceRow } from './autopilot'
+import { probeRequiredHolders, throwHoldersMissingForCurrentWorkspace } from './crm-migration'
 import { isMessageRef, validateAngleRecord } from './drafter'
 import { pickMailbox, type MailboxSlot } from './scheduler'
 import { callContract, listRecords, normalizeEmail, readChanges, readRecord, str, type Ctx } from './shared'
@@ -34,35 +35,67 @@ export async function assertSequenceAngleActive(ctx: Ctx, seq: Pick<SequenceRow,
 
 export type LeadInfo = {
   ref: string
+  personRef: string | null
+  organizationRef: string | null
+  targetAccountRef: string | null
   email: string
   name: string
   owner: string | null
   basis: string
   stage: string | null
   suppressed: boolean
-  account: string | null
   market: string | null
 }
 
-export function leadInfo(rec: Record<string, unknown> | null): LeadInfo | null {
+export function leadInfo(
+  rec: Record<string, unknown> | null,
+  personRec?: Record<string, unknown> | null,
+): LeadInfo | null {
   if (!rec || typeof rec.ref !== 'string' || rec.removed) return null
   const email = normalizeEmail(str(rec.email))
   return {
     ref: rec.ref,
+    personRef: str(rec.person) || null,
+    organizationRef: str(rec.organization) || null,
+    targetAccountRef: str(rec.targetAccount) || null,
     email,
-    name: str(rec.name).trim() || email.split('@')[0] || 'Contact',
+    name: str(personRec?.name).trim() || email.split('@')[0] || 'Contact',
     owner: str(rec.owner) || null,
-    basis: str(rec.basis),
+    basis: str(rec.legalBasis),
     stage: str(rec.stageType) || null,
-    suppressed: rec.suppressionState === 'suppressed',
-    account: str(rec.account) || null,
+    suppressed: rec.suppression === 'suppressed',
     market: str(rec.market) || null,
   }
 }
 
+export async function loadLeadInfo(ctx: Ctx, leadV2Ref: string): Promise<LeadInfo | null> {
+  const rec = await readRecord(ctx, leadV2Ref)
+  if (!rec || typeof rec.ref !== 'string' || rec.removed) return null
+  const personRef = str(rec.person)
+  const personRec = personRef ? await readRecord(ctx, personRef) : null
+  return leadInfo(rec, personRec)
+}
+
+export async function hydrateLeadInfos(ctx: Ctx, recs: readonly Record<string, unknown>[]): Promise<LeadInfo[]> {
+  const personCache = new Map<string, Record<string, unknown> | null>()
+  const uniquePeople = [...new Set(recs.map((r) => str(r.person)).filter(Boolean))]
+  await Promise.all(
+    uniquePeople.map(async (pRef) => {
+      personCache.set(pRef, await readRecord(ctx, pRef))
+    }),
+  )
+  const out: LeadInfo[] = []
+  for (const rec of recs) {
+    const pRef = str(rec.person)
+    const info = leadInfo(rec, pRef ? personCache.get(pRef) ?? null : null)
+    if (info) out.push(info)
+  }
+  return out
+}
+
 /** Mailboxes new enrollments may go to, with how many running enrollments each carries already. */
 export async function assignmentPool(ctx: Ctx): Promise<{ slots: MailboxSlot[]; boxes: Map<string, MailboxRow> }> {
-  const boxes = (await ctx.db.collection('mailboxes').list({ where: { status: 'active', oauthStatus: 'connected' }, limit: 500 }))
+  const boxes = await ctx.db.collection('mailboxes').list({ where: { status: 'active', oauthStatus: 'connected' }, limit: 500 })
   const slots = await Promise.all(
     boxes.map(async (m) => ({
       id: m.id,
@@ -96,19 +129,23 @@ export async function skipReason(ctx: Ctx, lead: LeadInfo, seq: SequenceRow, rul
   }
   if (bulk) {
     if (lead.stage && lead.stage !== 'open') return 'already_contacted'
-    const before = await ctx.db.collection('enrollments').count({ or: [{ leadRef: lead.ref }, { recipientAddress: lead.email }] })
+    const before = await ctx.db
+      .collection('enrollments')
+      .count({ or: [{ leadV2Ref: lead.ref }, { recipientAddress: lead.email }] })
     if (before > 0) return 'already_contacted'
   }
-  const sup = await callContract<{ suppressed: boolean }>(ctx, 'lead@1', 'checkSuppression', { email: lead.email })
-  if (!sup) throw new OpenBaseError(409, 'pipeline_missing', 'Pipeline is not installed; Outreach needs its suppression list before it enrolls anyone.')
-  return sup.suppressed ? 'suppressed' : null
+  const sup = await callContract<{ suppressed: boolean }>(ctx, 'lead@2', 'checkSuppression', { email: lead.email })
+  if (!sup) await throwHoldersMissingForCurrentWorkspace(ctx, 'pipeline')
+  return sup!.suppressed ? 'suppressed' : null
 }
 
 export async function insertEnrollment(ctx: Ctx, seq: SequenceRow, lead: LeadInfo, mailbox: string, companyWebsite: string | null): Promise<EnrollmentRow> {
   return ctx.db.collection('enrollments').insert({
     sequence: seq.id,
-    leadRef: lead.ref,
-    accountRef: lead.account,
+    leadV2Ref: lead.ref,
+    personRef: lead.personRef,
+    organizationRef: lead.organizationRef,
+    targetAccountRef: lead.targetAccountRef,
     recipientAddress: lead.email,
     recipientName: lead.name.slice(0, 160),
     companyWebsite,
@@ -163,18 +200,18 @@ export async function enrollBatch(ctx: Ctx, seq: SequenceRow, leads: LeadInfo[])
 export const MAX_SELECTED_LEADS = 200
 const MARKET_PAGES_PER_RUN = 3
 
-/** Reads the chosen lead refs one by one; refs that do not read as leads are skipped. */
+/** Reads the chosen lead@2 refs one by one; refs that do not read as leads are skipped. */
 export async function selectedLeads(ctx: Ctx, refs: string[]): Promise<LeadInfo[]> {
   const out: LeadInfo[] = []
   for (const ref of refs) {
-    const lead = leadInfo(await readRecord(ctx, ref))
+    const lead = await loadLeadInfo(ctx, ref)
     if (lead) out.push(lead)
   }
   return out
 }
 
 /**
- * One stretch of a whole-market enrollment. Pipeline's change feed has no
+ * One stretch of a whole-market enrollment. Pipeline's `lead@2` change feed has no
  * depth limit, unlike its list, so a market of any size is covered; `cursor`
  * says where the next stretch starts.
  */
@@ -182,9 +219,18 @@ export async function enrollMarketStretch(ctx: Ctx, seq: SequenceRow, cursor: st
   let totals = emptyTotals()
   let next = cursor
   for (let page = 0; page < MARKET_PAGES_PER_RUN; page += 1) {
-    const feed = await readChanges(ctx, 'lead@1', { ...(next ? { cursor: next } : {}), limit: 200 })
-    if (!feed) return { totals, cursor: next, more: false }
-    const leads = feed.items.map(leadInfo).filter((l): l is LeadInfo => l !== null && l.market === seq.market)
+    const feed = await readChanges(ctx, 'lead@2', { ...(next ? { cursor: next } : {}), limit: 200 })
+    if (!feed || (next === null && page === 0 && feed.items.length === 0)) {
+      if (next === null && page === 0) {
+        const probe = await probeRequiredHolders(ctx)
+        if (!probe.ready) {
+          await throwHoldersMissingForCurrentWorkspace(ctx, 'both')
+        }
+      }
+      if (!feed) return { totals, cursor: next, more: false }
+    }
+    const marketRecs = feed.items.filter((item) => !item.removed && str(item.market) === seq.market)
+    const leads = await hydrateLeadInfos(ctx, marketRecs)
     totals = addTotals(totals, await enrollBatch(ctx, seq, leads))
     next = feed.cursor
     if (!feed.more) return { totals, cursor: next, more: false }
@@ -194,12 +240,12 @@ export async function enrollMarketStretch(ctx: Ctx, seq: SequenceRow, cursor: st
 
 /** Leads of the sequence's market for the picker, newest first, without those Outreach already enrolled. */
 export async function marketLeadChoices(ctx: Ctx, seq: SequenceRow): Promise<{ value: string; label: string }[]> {
-  const page = await listRecords(ctx, 'lead@1', { where: { market: seq.market }, limit: 100 })
+  const page = await listRecords(ctx, 'lead@2', { where: { market: seq.market }, limit: 100 })
+  const leads = await hydrateLeadInfos(ctx, page.items)
   const out: { value: string; label: string }[] = []
-  for (const rec of page.items) {
-    const lead = leadInfo(rec)
-    if (!lead || lead.suppressed || !lead.email) continue
-    if ((await ctx.db.collection('enrollments').count({ leadRef: lead.ref })) > 0) continue
+  for (const lead of leads) {
+    if (lead.suppressed || !lead.email) continue
+    if ((await ctx.db.collection('enrollments').count({ leadV2Ref: lead.ref })) > 0) continue
     out.push({ value: lead.ref, label: `${lead.name} · ${lead.email}` })
   }
   return out

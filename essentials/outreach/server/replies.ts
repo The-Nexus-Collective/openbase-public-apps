@@ -10,6 +10,12 @@ import {
   type sequences,
 } from '../openbase.app'
 import {
+  fetchDefaultDealPipelineStage,
+  recordPersonEmailObjection,
+  resolveLegacyLead,
+  throwHoldersMissingForCurrentWorkspace,
+} from './crm-migration'
+import {
   angleFromRecord,
   extractAllowedLinks,
   fetchLeadDossier,
@@ -1054,8 +1060,10 @@ function collectCorrelationRefs(msg: NormalizedInboundMessage, isStructuredDsn: 
 
 type MatchedInboundTarget = {
   enrollment: EnrollmentRow | null
-  leadRef: string
-  accountRef: string | null
+  leadV2Ref: string
+  personRef: string | null
+  organizationRef: string | null
+  targetAccountRef: string | null
   recipientAddress: string
   recipientName: string
   mailboxRecordId: string | null
@@ -1063,6 +1071,36 @@ type MatchedInboundTarget = {
   senderName: string | null
   senderSignature: string | null
   matchedByUnsubscribeToken?: boolean
+}
+
+async function resolveTargetRefs(
+  ctx: Ctx,
+  row: {
+    leadV2Ref?: string | null
+    leadRef?: string | null
+    personRef?: string | null
+    organizationRef?: string | null
+    targetAccountRef?: string | null
+  },
+  enrollment?: EnrollmentRow | null,
+): Promise<{
+  leadV2Ref: string
+  personRef: string | null
+  organizationRef: string | null
+  targetAccountRef: string | null
+} | null> {
+  const leadV2Ref = enrollment?.leadV2Ref || row.leadV2Ref || null
+  if (leadV2Ref) {
+    return {
+      leadV2Ref,
+      personRef: enrollment?.personRef ?? row.personRef ?? null,
+      organizationRef: enrollment?.organizationRef ?? row.organizationRef ?? null,
+      targetAccountRef: enrollment?.targetAccountRef ?? row.targetAccountRef ?? null,
+    }
+  }
+  const legacyRef = enrollment?.leadRef || row.leadRef || null
+  if (!legacyRef) return null
+  return resolveLegacyLead(ctx, legacyRef)
 }
 
 /** Returns the Outreach-configured mailbox record matching this address (or null for non-Outreach inboxes). */
@@ -1123,17 +1161,19 @@ export async function matchInboundTarget(
       const tokenHit = tokenMatches.find((log) => normalizeEmail(log.recipientAddress) === fromAddr)
       if (tokenHit) {
         const enrollment = tokenHit.enrollment ? await ctx.db.collection('enrollments').get(tokenHit.enrollment) : null
-        return {
-          enrollment,
-          leadRef: tokenHit.leadRef,
-          accountRef: enrollment?.accountRef ?? null,
-          recipientAddress: normalizeEmail(tokenHit.recipientAddress),
-          recipientName: enrollment?.recipientName ?? tokenHit.recipientAddress,
-          mailboxRecordId: mbx.id,
-          mailboxOwner: msg.mailboxOwner ?? mbx.owner ?? null,
-          senderName: msg.senderName ?? mbx.senderName ?? null,
-          senderSignature: msg.senderSignature ?? mbx.signature ?? null,
-          matchedByUnsubscribeToken: true,
+        const refs = await resolveTargetRefs(ctx, tokenHit, enrollment)
+        if (refs) {
+          return {
+            enrollment,
+            ...refs,
+            recipientAddress: normalizeEmail(tokenHit.recipientAddress),
+            recipientName: enrollment?.recipientName ?? tokenHit.recipientAddress,
+            mailboxRecordId: mbx.id,
+            mailboxOwner: msg.mailboxOwner ?? mbx.owner ?? null,
+            senderName: msg.senderName ?? mbx.senderName ?? null,
+            senderSignature: msg.senderSignature ?? mbx.signature ?? null,
+            matchedByUnsubscribeToken: true,
+          }
         }
       }
     }
@@ -1197,16 +1237,18 @@ export async function matchInboundTarget(
     const matchedCold = candidates.find((log) => matchesRecipient(log.recipientAddress)) ?? (rules.isStructuredDsn ? null : candidates[0] ?? null)
     if (matchedCold) {
       const enrollment = matchedCold.enrollment ? await ctx.db.collection('enrollments').get(matchedCold.enrollment) : null
-      return {
-        enrollment,
-        leadRef: matchedCold.leadRef,
-        accountRef: enrollment?.accountRef ?? null,
-        recipientAddress: normalizeEmail(matchedCold.recipientAddress),
-        recipientName: enrollment?.recipientName ?? matchedCold.recipientAddress,
-        mailboxRecordId: mbx.id,
-        mailboxOwner: msg.mailboxOwner ?? mbx.owner ?? null,
-        senderName: msg.senderName ?? mbx.senderName ?? null,
-        senderSignature: msg.senderSignature ?? mbx.signature ?? null,
+      const refs = await resolveTargetRefs(ctx, matchedCold, enrollment)
+      if (refs) {
+        return {
+          enrollment,
+          ...refs,
+          recipientAddress: normalizeEmail(matchedCold.recipientAddress),
+          recipientName: enrollment?.recipientName ?? matchedCold.recipientAddress,
+          mailboxRecordId: mbx.id,
+          mailboxOwner: msg.mailboxOwner ?? mbx.owner ?? null,
+          senderName: msg.senderName ?? mbx.senderName ?? null,
+          senderSignature: msg.senderSignature ?? mbx.signature ?? null,
+        }
       }
     }
 
@@ -1217,16 +1259,18 @@ export async function matchInboundTarget(
     const matchedEnr =
       enrCandidates.find((enr) => matchesRecipient(enr.recipientAddress)) ?? (rules.isStructuredDsn ? null : enrCandidates[0] ?? null)
     if (matchedEnr) {
-      return {
-        enrollment: matchedEnr,
-        leadRef: matchedEnr.leadRef,
-        accountRef: matchedEnr.accountRef ?? null,
-        recipientAddress: normalizeEmail(matchedEnr.recipientAddress),
-        recipientName: matchedEnr.recipientName,
-        mailboxRecordId: mbx.id,
-        mailboxOwner: msg.mailboxOwner ?? mbx.owner ?? null,
-        senderName: msg.senderName ?? mbx.senderName ?? null,
-        senderSignature: msg.senderSignature ?? mbx.signature ?? null,
+      const refs = await resolveTargetRefs(ctx, matchedEnr, matchedEnr)
+      if (refs) {
+        return {
+          enrollment: matchedEnr,
+          ...refs,
+          recipientAddress: normalizeEmail(matchedEnr.recipientAddress),
+          recipientName: matchedEnr.recipientName,
+          mailboxRecordId: mbx.id,
+          mailboxOwner: msg.mailboxOwner ?? mbx.owner ?? null,
+          senderName: msg.senderName ?? mbx.senderName ?? null,
+          senderSignature: msg.senderSignature ?? mbx.signature ?? null,
+        }
       }
     }
   }
@@ -1271,16 +1315,18 @@ export async function matchInboundTarget(
   }
   const matchedWarm = warmCandidates.find((w) => matchesRecipient(w.recipientAddress)) ?? (rules.isStructuredDsn ? null : warmCandidates[0] ?? null)
   if (matchedWarm) {
-    return {
-      enrollment: null,
-      leadRef: matchedWarm.leadRef,
-      accountRef: null,
-      recipientAddress: normalizeEmail(matchedWarm.recipientAddress),
-      recipientName: matchedWarm.recipientName,
-      mailboxRecordId: mbx?.id ?? null,
-      mailboxOwner: msg.mailboxOwner ?? mbx?.owner ?? null,
-      senderName: msg.senderName ?? mbx?.senderName ?? null,
-      senderSignature: msg.senderSignature ?? mbx?.signature ?? null,
+    const refs = await resolveTargetRefs(ctx, matchedWarm)
+    if (refs) {
+      return {
+        enrollment: null,
+        ...refs,
+        recipientAddress: normalizeEmail(matchedWarm.recipientAddress),
+        recipientName: matchedWarm.recipientName,
+        mailboxRecordId: mbx?.id ?? null,
+        mailboxOwner: msg.mailboxOwner ?? mbx?.owner ?? null,
+        senderName: msg.senderName ?? mbx?.senderName ?? null,
+        senderSignature: msg.senderSignature ?? mbx?.signature ?? null,
+      }
     }
   }
 
@@ -1344,8 +1390,10 @@ function buildMatchedReceiptFields(
     referencesJson: references.length > 0 ? JSON.stringify(references).slice(0, 2_000) : null,
     receivedAt: msg.receivedAt && Number.isFinite(Date.parse(msg.receivedAt)) ? new Date(msg.receivedAt).toISOString() : null,
     fromEmail: normalizeEmail(msg.fromEmail).slice(0, 254),
-    leadRef: target.leadRef,
-    accountRef: target.accountRef,
+    leadV2Ref: target.leadV2Ref,
+    personRef: target.personRef,
+    organizationRef: target.organizationRef,
+    targetAccountRef: target.targetAccountRef,
     enrollmentId: target.enrollment?.id ?? null,
     recipientAddress: target.recipientAddress.slice(0, 254),
     recipientName: target.recipientName.slice(0, 160),
@@ -1408,7 +1456,7 @@ async function promoteUnmatchedReceipt(
   } catch (err) {
     if (err instanceof OpenBaseError && err.code === 'conflict') {
       const latest = await ctx.db.collection('inboundReceipts').get(existing.id)
-      if (latest && latest.status !== 'unmatched' && latest.leadRef) return latest
+      if (latest && latest.status !== 'unmatched' && (latest.leadV2Ref || latest.leadRef)) return latest
       return null
     }
     throw err
@@ -1424,7 +1472,7 @@ async function loadOrCreateReceipt(
 ): Promise<{ receipt: ReceiptRow | null; created: boolean }> {
   const [existing] = await ctx.db.collection('inboundReceipts').list({ where: { receiptKey: identity.receiptKey }, limit: 1 })
   if (existing) {
-    if (existing.status === 'unmatched' || !existing.leadRef) {
+    if (existing.status === 'unmatched' || (!existing.leadV2Ref && !existing.leadRef)) {
       const promoted = await promoteUnmatchedReceipt(ctx, existing, identity, providerMessageId, msg, target)
       return { receipt: promoted, created: false }
     }
@@ -1453,7 +1501,7 @@ async function loadOrCreateReceipt(
       .list({ where: { receiptKey: identity.receiptKey }, limit: 1 })
       .catch(() => [])
     if (raced) {
-      if (raced.status === 'unmatched' || !raced.leadRef) {
+      if (raced.status === 'unmatched' || (!raced.leadV2Ref && !raced.leadRef)) {
         const promoted = await promoteUnmatchedReceipt(ctx, raced, identity, providerMessageId, msg, target)
         return { receipt: promoted, created: false }
       }
@@ -1506,8 +1554,10 @@ export async function recordUnmatchedInboundReceipt(
       referencesJson: null,
       receivedAt: msg.receivedAt && Number.isFinite(Date.parse(msg.receivedAt)) ? new Date(msg.receivedAt).toISOString() : nowIso,
       fromEmail: normalizeEmail(msg.fromEmail).slice(0, 254),
-      leadRef: null,
-      accountRef: null,
+      leadV2Ref: null,
+      personRef: null,
+      organizationRef: null,
+      targetAccountRef: null,
       enrollmentId: null,
       recipientAddress: null,
       recipientName: null,
@@ -1614,7 +1664,7 @@ export async function resumeInboundReceipt(
   now: Date = new Date(),
 ): Promise<InboundHandleResult> {
   const fresh = (await ctx.db.collection('inboundReceipts').get(initialReceipt.id)) ?? initialReceipt
-  if (fresh.status === 'unmatched' || !fresh.leadRef) {
+  if (fresh.status === 'unmatched' || (!fresh.leadV2Ref && !fresh.leadRef)) {
     return {
       handled: false,
       unmatched: true,
@@ -1624,7 +1674,6 @@ export async function resumeInboundReceipt(
       needsHumanReview: true,
     }
   }
-  const leadRef = fresh.leadRef
   if (fresh.completedAt) {
     return {
       handled: true,
@@ -1634,7 +1683,7 @@ export async function resumeInboundReceipt(
       category: fresh.category ?? null,
       sentiment: fresh.sentiment ?? null,
       nextStep: fresh.proposalNextStep ?? null,
-      dealId: fresh.dealId ?? null,
+      dealId: fresh.dealV2Ref ?? fresh.dealId ?? null,
       proposalId: fresh.proposalId ?? null,
       needsHumanReview: Boolean(fresh.needsHumanReview),
     }
@@ -1650,7 +1699,7 @@ export async function resumeInboundReceipt(
       category: fresh.category ?? null,
       sentiment: fresh.sentiment ?? null,
       nextStep: fresh.proposalNextStep ?? null,
-      dealId: fresh.dealId ?? null,
+      dealId: fresh.dealV2Ref ?? fresh.dealId ?? null,
       proposalId: fresh.proposalId ?? null,
       needsHumanReview: Boolean(fresh.needsHumanReview),
     }
@@ -1717,30 +1766,66 @@ export async function resumeInboundReceipt(
     const enrollment = receipt.enrollmentId ? await ctx.db.collection('enrollments').get(receipt.enrollmentId) : null
     const seq = enrollment ? await ctx.db.collection('sequences').get(enrollment.sequence) : null
 
-    let accountRef = receipt.accountRef ?? null
+    let leadV2Ref = receipt.leadV2Ref ?? enrollment?.leadV2Ref ?? null
+    let personRef = receipt.personRef ?? enrollment?.personRef ?? null
+    let organizationRef = receipt.organizationRef ?? enrollment?.organizationRef ?? null
+    let targetAccountRef = receipt.targetAccountRef ?? enrollment?.targetAccountRef ?? null
+    if (!leadV2Ref && receipt.leadRef) {
+      const resolvedLegacy = await resolveLegacyLead(ctx, receipt.leadRef)
+      if (resolvedLegacy) {
+        leadV2Ref = resolvedLegacy.leadV2Ref
+        personRef = personRef || resolvedLegacy.personRef
+        organizationRef = organizationRef || resolvedLegacy.organizationRef
+        targetAccountRef = targetAccountRef || resolvedLegacy.targetAccountRef
+      }
+    }
+    if (!leadV2Ref) {
+      await throwHoldersMissingForCurrentWorkspace(ctx, 'pipeline')
+    }
+    const activeLeadV2Ref = leadV2Ref!
+
     let marketRef = receipt.marketRef ?? null
     let messageRef = receipt.messageRef ?? null
-    if (!accountRef || !marketRef || !messageRef) {
-      const leadRec = await readRecord(ctx, leadRef)
-      accountRef = accountRef || str(leadRec?.account) || null
+    if (!personRef || !organizationRef || !targetAccountRef || !marketRef || !messageRef) {
+      const leadRec = await readRecord(ctx, activeLeadV2Ref)
+      personRef = personRef || str(leadRec?.person) || null
+      organizationRef = organizationRef || str(leadRec?.organization) || null
+      targetAccountRef = targetAccountRef || str(leadRec?.targetAccount) || null
       marketRef = marketRef || seq?.market || str(leadRec?.market) || null
       messageRef = messageRef || seq?.message || str(leadRec?.message) || null
-      if (accountRef !== (receipt.accountRef ?? null) || marketRef !== (receipt.marketRef ?? null) || messageRef !== (receipt.messageRef ?? null)) {
-        receipt = await updateReceipt(ctx, receipt, { accountRef, marketRef, messageRef })
+      if (
+        activeLeadV2Ref !== (receipt.leadV2Ref ?? null) ||
+        personRef !== (receipt.personRef ?? null) ||
+        organizationRef !== (receipt.organizationRef ?? null) ||
+        targetAccountRef !== (receipt.targetAccountRef ?? null) ||
+        marketRef !== (receipt.marketRef ?? null) ||
+        messageRef !== (receipt.messageRef ?? null)
+      ) {
+        receipt = await updateReceipt(ctx, receipt, {
+          leadV2Ref: activeLeadV2Ref,
+          personRef,
+          organizationRef,
+          targetAccountRef,
+          marketRef,
+          messageRef,
+        })
       }
     }
 
     const touchKind = touchKindFor(category, sentiment, needsHumanReview)
 
-    // Effect 2: Durable Pipeline touch (persist exact payload once BEFORE calling Pipeline).
+    // Effect 2: Durable Pipeline touch via `lead@2.touch` (Pipeline also records activity@1 in OpenCRM).
     if (!receipt.touchDoneAt && touchKind) {
       let touchInput = receipt.preparedTouchJson ? safeJsonParse<Record<string, unknown>>(receipt.preparedTouchJson) : null
+      if (touchInput && typeof touchInput.lead === 'string' && touchInput.lead.startsWith('lead@1:')) {
+        touchInput = { ...touchInput, lead: activeLeadV2Ref }
+      }
       if (!touchInput) {
         const touchSummary = needsHumanReview
           ? `Human review needed (${category}): ${reviewReason ?? reason} — ${summary}`.slice(0, 1_000)
           : summary.slice(0, 1_000)
         const candidateTouch = {
-          lead: leadRef,
+          lead: activeLeadV2Ref,
           channel: 'email',
           direction: 'inbound',
           kind: touchKind,
@@ -1753,10 +1838,10 @@ export async function resumeInboundReceipt(
         receipt = saved.receipt
         touchInput = saved.payload
       }
-      const touchRes = await callContract<{ touchId?: string }>(ctx, 'lead@1', 'touch', touchInput, {
-        idempotencyKey: safeKey(`inbound-touch:${receipt.receiptKey}`),
+      const touchRes = await callContract<{ touchId?: string }>(ctx, 'lead@2', 'touch', touchInput, {
+        idempotencyKey: safeKey(`inbound-touch-v2:${receipt.receiptKey}`),
       })
-      // Pipeline records the Playbooks angle outcome whenever `lead@1.touch` carries `message` and succeeds.
+      // Pipeline records the Playbooks angle outcome whenever `lead@2.touch` carries `message` and succeeds.
       const touchRecordedOutcome = Boolean(touchRes && typeof touchInput.message === 'string' && touchInput.message.trim())
       receipt = await updateReceipt(ctx, receipt, {
         touchDoneAt: nowIso,
@@ -1778,11 +1863,19 @@ export async function resumeInboundReceipt(
         receipt = saved.receipt
         suppressInput = saved.payload
       }
-      const suppressed = await callContract(ctx, 'lead@1', 'suppress', suppressInput, {
-        idempotencyKey: safeKey(`inbound-suppress:${receipt.receiptKey}`),
+      const suppressed = await callContract(ctx, 'lead@2', 'suppress', suppressInput, {
+        idempotencyKey: safeKey(`inbound-suppress-v2:${receipt.receiptKey}`),
       })
       if (!suppressed) {
-        throw new OpenBaseError(503, 'pipeline_unavailable', 'Pipeline did not take the suppression; the message will be retried.')
+        await throwHoldersMissingForCurrentWorkspace(ctx, 'pipeline')
+      }
+      if (category === 'unsubscribe') {
+        await recordPersonEmailObjection(ctx, {
+          personRef,
+          email: recipientAddress,
+          source: `Outreach unsubscribe reply: ${summary.slice(0, 300)}`,
+          idempotencyKey: safeKey(`inbound-object-v2:${receipt.receiptKey}`),
+        })
       }
       receipt = await updateReceipt(ctx, receipt, { suppressionDoneAt: nowIso })
     }
@@ -1844,11 +1937,13 @@ export async function resumeInboundReceipt(
           if (!kbHits?.hits?.length) {
             const existingEsc = await ctx.db
               .collection('escalations')
-              .list({ where: { leadRef, status: 'open' }, limit: 20 })
+              .list({ where: { leadV2Ref: activeLeadV2Ref, status: 'open' }, limit: 20 })
             const dupEsc = existingEsc.some((e) => e.question === receipt.unansweredQuestion)
             if (!dupEsc) {
               await ctx.db.collection('escalations').insert({
-                leadRef,
+                leadV2Ref: activeLeadV2Ref,
+                personRef,
+                organizationRef,
                 recipientAddress,
                 recipientName,
                 question: receipt.unansweredQuestion.slice(0, 1_000),
@@ -1890,20 +1985,23 @@ export async function resumeInboundReceipt(
 
     const isPositiveOrNeutral = !needsHumanReview && category === 'human_reply' && (sentiment === 'positive' || sentiment === 'neutral')
 
-    // Effect 4: Durable reply draft proposal via `lead@1.propose` (write prepared payload once, only if empty).
+    // Effect 4: Durable reply draft proposal via `lead@2.propose` (write prepared payload once, only if empty).
     if (isPositiveOrNeutral && !receipt.proposalDoneAt) {
       let proposalInput = receipt.preparedProposalJson ? safeJsonParse<Record<string, unknown>>(receipt.preparedProposalJson) : null
+      if (proposalInput && typeof proposalInput.lead === 'string' && proposalInput.lead.startsWith('lead@1:')) {
+        proposalInput = { ...proposalInput, lead: activeLeadV2Ref }
+      }
       let nextStep = (receipt.proposalNextStep ?? null) as ReplyNextStep | null
 
       if (!proposalInput || !nextStep) {
-        const [briefing, dossierFacts, marketRec, messageRec, accountRec, priorLogs] = await Promise.all([
+        const [briefing, dossierFacts, marketRec, messageRec, orgRec, priorLogs] = await Promise.all([
           marketRef ? fetchMarketBriefing(ctx, marketRef, false) : Promise.resolve(null),
-          fetchLeadDossier(ctx, leadRef),
+          fetchLeadDossier(ctx, activeLeadV2Ref),
           marketRef ? readRecord(ctx, marketRef) : Promise.resolve(null),
           messageRef ? readRecord(ctx, messageRef) : Promise.resolve(null),
-          accountRef ? readRecord(ctx, accountRef) : Promise.resolve(null),
+          organizationRef ? readRecord(ctx, organizationRef) : Promise.resolve(null),
           ctx.db.collection('sendLog').list({
-            where: { leadRef },
+            where: { leadV2Ref: activeLeadV2Ref },
             orderBy: { field: 'createdAt', direction: 'asc' },
             limit: 20,
           }),
@@ -1943,7 +2041,7 @@ export async function resumeInboundReceipt(
           inboundSubject: receipt.subject ?? '',
           inboundBody: stripQuotedText(msg.bodyText).slice(0, 3_000),
           recipientName,
-          accountName: str(accountRec?.name),
+          accountName: str(orgRec?.name),
           allowedLinks,
         })
 
@@ -1952,7 +2050,7 @@ export async function resumeInboundReceipt(
           : replyDraft.body
 
         const candidateProposal = {
-          lead: leadRef,
+          lead: activeLeadV2Ref,
           channel: 'email',
           kind: 'reply',
           subject: replyDraft.subject,
@@ -1971,8 +2069,8 @@ export async function resumeInboundReceipt(
         nextStep = (receipt.proposalNextStep ?? replyDraft.nextStep) as ReplyNextStep
       }
 
-      const proposed = await callContract<{ proposalId?: string | null; status?: string }>(ctx, 'lead@1', 'propose', proposalInput, {
-        idempotencyKey: safeKey(`reply-prop:${receipt.receiptKey}`),
+      const proposed = await callContract<{ proposalId?: string | null; status?: string }>(ctx, 'lead@2', 'propose', proposalInput, {
+        idempotencyKey: safeKey(`reply-prop-v2:${receipt.receiptKey}`),
       })
       receipt = await updateReceipt(ctx, receipt, {
         proposalDoneAt: nowIso,
@@ -1981,48 +2079,65 @@ export async function resumeInboundReceipt(
       })
     }
 
-    // Effect 5: Durable, idempotent deal opening per lead (persist exact deal input once BEFORE calling Pipeline).
+    // Effect 5: Durable, idempotent deal opening per lead via `deal@2.open` (OpenCRM default pipeline's first open stage).
     if (isPositiveOrNeutral && !receipt.dealDoneAt) {
-      let dealId: string | null = null
-      if (accountRef) {
-        const [existingDeal] = await ctx.db.collection('leadDeals').list({ where: { leadRef }, limit: 1 })
-        if (existingDeal) {
-          dealId = existingDeal.dealRef
+      let dealV2Ref: string | null = null
+      if (organizationRef || personRef) {
+        const [existingDeal] = await ctx.db.collection('leadDeals').list({ where: { leadV2Ref: activeLeadV2Ref }, limit: 1 })
+        const legacyExistingDeal =
+          !existingDeal && receipt.leadRef
+            ? (await ctx.db.collection('leadDeals').list({ where: { leadRef: receipt.leadRef }, limit: 1 }))[0]
+            : undefined
+        const foundDeal = existingDeal ?? legacyExistingDeal
+        if (foundDeal) {
+          dealV2Ref = foundDeal.dealV2Ref ?? foundDeal.dealRef ?? null
         } else {
           let dealInput = receipt.preparedDealJson ? safeJsonParse<Record<string, unknown>>(receipt.preparedDealJson) : null
-          if (!dealInput) {
-            const accountRec = await readRecord(ctx, accountRef)
-            const accountName = str(accountRec?.name).trim() || recipientName
-            const dealTitle = `${accountName} — ${seq?.name || 'Inbound reply'}`.slice(0, 200)
-            const candidateDeal = {
-              title: dealTitle,
-              account: accountRef,
-              ...(marketRef ? { market: marketRef } : {}),
-            }
-            const saved = await persistPreparedOnce(ctx, receipt, 'preparedDealJson', candidateDeal, 2_000)
-            receipt = saved.receipt
-            dealInput = saved.payload
+          // Discard pre-upgrade deal@1 prepared payloads that named `account` instead of `organization`/`person`.
+          if (dealInput && 'account' in dealInput && !('organization' in dealInput) && !('person' in dealInput)) {
+            dealInput = null
           }
-          const opened = await callContract<{ id: string }>(ctx, 'deal@1', 'open', dealInput, {
-            idempotencyKey: safeKey(`deal-open:${leadRef}`),
-          })
-          if (opened?.id) {
-            dealId = opened.id
-            await ctx.db
-              .collection('leadDeals')
-              .insert({
-                leadRef,
-                accountRef,
-                dealRef: opened.id,
-                openedFromReceiptKey: receipt.receiptKey,
-              })
-              .catch(() => null)
+          if (!dealInput) {
+            const pipeInfo = await fetchDefaultDealPipelineStage(ctx)
+            if (pipeInfo) {
+              const orgRec = organizationRef ? await readRecord(ctx, organizationRef) : null
+              const orgName = str(orgRec?.name).trim() || recipientName
+              const dealTitle = `${orgName} — ${seq?.name || 'Inbound reply'}`.slice(0, 200)
+              const candidateDeal = {
+                title: dealTitle,
+                ...(organizationRef ? { organization: organizationRef } : {}),
+                ...(personRef ? { person: personRef } : {}),
+                pipeline: pipeInfo.pipeline,
+                ...(pipeInfo.stage ? { stage: pipeInfo.stage } : {}),
+              }
+              const saved = await persistPreparedOnce(ctx, receipt, 'preparedDealJson', candidateDeal, 2_000)
+              receipt = saved.receipt
+              dealInput = saved.payload
+            }
+          }
+          if (dealInput) {
+            const opened = await callContract<{ id: string }>(ctx, 'deal@2', 'open', dealInput, {
+              idempotencyKey: safeKey(`deal-v2-open:${activeLeadV2Ref}`),
+            })
+            if (opened?.id) {
+              dealV2Ref = opened.id
+              await ctx.db
+                .collection('leadDeals')
+                .insert({
+                  leadV2Ref: activeLeadV2Ref,
+                  personRef,
+                  organizationRef,
+                  dealV2Ref: opened.id,
+                  openedFromReceiptKey: receipt.receiptKey,
+                })
+                .catch(() => null)
+            }
           }
         }
       }
       receipt = await updateReceipt(ctx, receipt, {
         dealDoneAt: nowIso,
-        dealId,
+        dealV2Ref,
       })
     }
 
@@ -2038,7 +2153,9 @@ export async function resumeInboundReceipt(
                 data: {
                   mailbox: receipt.mailboxRecordId,
                   enrollment: enrollment?.id ?? null,
-                  leadRef,
+                  leadV2Ref: activeLeadV2Ref,
+                  personRef,
+                  organizationRef,
                   recipientAddress,
                   direction: 'inbound',
                   kind: touchKind,
@@ -2064,7 +2181,7 @@ export async function resumeInboundReceipt(
       })
     }
 
-    // Effect 6b: Playbooks angle outcome — Pipeline already owns it when `lead@1.touch` carried `message` and succeeded;
+    // Effect 6b: Playbooks angle outcome — Pipeline already owns it when `lead@2.touch` carried `message` and succeeded;
     // where an explicit call is still needed, mark `outcomeDoneAt` complete ONLY after Playbooks succeeds.
     const outcomeKind = !needsHumanReview ? outcomeKindFor(category, sentiment) : null
     if (!receipt.outcomeDoneAt) {
@@ -2099,7 +2216,7 @@ export async function resumeInboundReceipt(
       category,
       sentiment,
       nextStep: receipt.proposalNextStep ?? null,
-      dealId: receipt.dealId ?? null,
+      dealId: receipt.dealV2Ref ?? receipt.dealId ?? null,
       proposalId: receipt.proposalId ?? null,
       needsHumanReview,
     }
@@ -2148,7 +2265,7 @@ export async function processInboundMessage(
   // if the existing receipt is still `unmatched` and this delivery now matches, promote it atomically.
   const [existing] = await ctx.db.collection('inboundReceipts').list({ where: { receiptKey: identity.receiptKey }, limit: 1 })
   if (existing) {
-    if (existing.status === 'unmatched' || !existing.leadRef) {
+    if (existing.status === 'unmatched' || (!existing.leadV2Ref && !existing.leadRef)) {
       const target = await matchInboundTarget(ctx, msg, rules)
       if (!target) return resumeInboundReceipt(ctx, existing, now)
       if (await wasHandledInLegacyJournal(ctx, target.mailboxRecordId, providerMessageId, rfcMessageId)) {

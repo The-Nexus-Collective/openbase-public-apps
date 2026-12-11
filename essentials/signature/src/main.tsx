@@ -7,6 +7,7 @@ import { LicensesPage } from './pages/licenses'
 import { PreparePage } from './pages/prepare'
 import { SettingsPage } from './pages/settings'
 import { SignPage } from './pages/sign'
+import { SubjectTab } from './pages/crm-tab'
 import { VerifyPage } from './pages/verify'
 
 mountApp({
@@ -20,5 +21,9 @@ mountApp({
     '/sign/:signer': { title: 'Sign', titles: titles('sign'), component: SignPage, visitors: false, sidebar: false },
     '/s/:token': { title: 'Sign document', titles: titles('guest'), component: GuestPage, sidebar: false },
     '/licenses': { title: 'Open-source licenses', titles: titles('licenses'), icon: 'code', nav: false, component: LicensesPage, visitors: false },
+  },
+  surfaces: {
+    'record:deal@2': SubjectTab,
+    'record:organization@1': SubjectTab,
   },
 })

@@ -36,6 +36,31 @@ import {
 } from '../shared/contracts'
 import { parseCsv } from './csv'
 import {
+  buildIdempotencyKey,
+  callCrm,
+  checkCrmMayContact,
+  DEFAULT_MOVE_BATCH_SIZE,
+  erasePersonCopies,
+  fetchDefaultCrmPipeline,
+  getCrmBridgeStatus,
+  linkCrmAffiliation,
+  mapPipelineChannelToConsentChannel,
+  mapPipelineStageToCrmStage,
+  mapPipelineTouchToActivityKind,
+  openCrmDeal,
+  probeCrmHolder,
+  reconcileErasedPeople,
+  recordCrmActivity,
+  runMoveToCrm,
+  toCrmMinorAmount,
+  upsertCrmOrganization,
+  upsertCrmPerson,
+  upsertOutboundLeadRecord,
+  upsertTargetAccountRecord,
+  type OutboundLeadRow,
+} from './bridge'
+import { BRIDGE_SERVER_MESSAGES } from '../shared/bridge-strings'
+import {
   clampVetoMinutes,
   CONSENTED_BASES,
   consentFallbackChannel,
@@ -467,6 +492,16 @@ async function countSendsToday(
   return sentTouches + legacySentTouches + executedProposals + legacyExecutedProposals
 }
 
+type GateLeadSubject = {
+  contactEmail: string
+  market?: string | null
+  status: string
+  suppressionState: string
+  basis: string
+  personRef?: string | null
+  linkedinUrl?: string | null
+}
+
 type ProposalGateResult =
   | {
       allowed: true
@@ -475,7 +510,7 @@ type ProposalGateResult =
     }
   | {
       allowed: false
-      code: 'suppressed' | 'lead_closed' | 'consent_required' | 'market_unavailable'
+      code: 'suppressed' | 'lead_closed' | 'crm_may_contact_denied' | 'consent_required' | 'market_unavailable'
       reason: string
       effectivePolicy: ResolvedPolicy
       marketRec: Record<string, unknown> | null
@@ -483,7 +518,7 @@ type ProposalGateResult =
 
 async function evaluateProposalGate(
   ctx: ActionContext<AppCollections>,
-  params: { lead: LeadRow; channel: Channel; kind: string },
+  params: { lead: GateLeadSubject; channel: Channel; kind: string },
 ): Promise<ProposalGateResult> {
   const { lead, channel, kind } = params
   const [sup, marketRec, effectivePolicy] = await Promise.all([
@@ -510,6 +545,34 @@ async function evaluateProposalGate(
       reason: 'lead_closed: lead is already closed.',
       effectivePolicy,
       marketRec,
+    }
+  }
+
+  // When OpenCRM is installed, verify person@1.mayContact before proposing or sending (ADR 0095 §3a).
+  const consentChannel = mapPipelineChannelToConsentChannel(channel)
+  if (consentChannel) {
+    const crmCheck = await checkCrmMayContact(ctx, {
+      personRef: lead.personRef ?? null,
+      email: lead.contactEmail,
+      channel: consentChannel,
+    })
+    if (crmCheck.status === 'forbidden') {
+      return {
+        allowed: false,
+        code: 'crm_may_contact_denied',
+        reason: 'crm_may_contact_unavailable: OpenCRM caller permission is required to verify direct-marketing consent.',
+        effectivePolicy,
+        marketRec,
+      }
+    }
+    if (crmCheck.status === 'ok' && !crmCheck.result.allowed) {
+      return {
+        allowed: false,
+        code: 'crm_may_contact_denied',
+        reason: `crm_may_contact_${crmCheck.result.reason}: OpenCRM declined direct marketing on ${consentChannel} (${crmCheck.result.reason}).`,
+        effectivePolicy,
+        marketRec,
+      }
     }
   }
 
@@ -957,7 +1020,7 @@ async function prepareNewDossierFacts(
 
 async function appendStageTransition(
   ctx: ActionContext<AppCollections>,
-  params: { entityKind: 'lead' | 'deal'; entityRef: string; fromStage: string; toStage: string; note?: string },
+  params: { entityKind: 'lead' | 'deal'; entityRef: string; person?: string | null; fromStage: string; toStage: string; note?: string },
 ): Promise<void> {
   if (params.fromStage === params.toStage) return
   const prior = await ctx.db
@@ -972,6 +1035,7 @@ async function appendStageTransition(
   await ctx.db.collection('stageHistory').insert({
     entityKind: params.entityKind,
     entityRef: params.entityRef,
+    person: params.person ?? null,
     fromStage: params.fromStage,
     toStage: params.toStage,
     dwellMinutes,
@@ -986,6 +1050,16 @@ async function recomputeAccountIntent(ctx: ActionContext<AppCollections>, accoun
   })
   const intentScore = signalRows[0]?.sums.weight ?? 0
   await ctx.db.collection('accounts').update(accountId, { intentScore })
+  return intentScore
+}
+
+async function recomputeTargetAccountIntent(ctx: ActionContext<AppCollections>, targetAccountId: string): Promise<number> {
+  const signalRows = await ctx.db.collection('signals').balance({
+    sum: ['weight'],
+    where: { targetAccount: targetAccountId },
+  })
+  const intentScore = signalRows[0]?.sums.weight ?? 0
+  await ctx.db.collection('targetAccounts').update(targetAccountId, { intentScore })
   return intentScore
 }
 
@@ -1008,6 +1082,31 @@ async function recomputeLeadScore(ctx: ActionContext<AppCollections>, leadId: st
     `account intent: ${accountIntent >= 0 ? `+${accountIntent}` : accountIntent}`,
   ].join(' · ')
   await ctx.db.collection('leads').update(leadId, { score, scoreReasons: reasons })
+  return { score, reasons }
+}
+
+async function recomputeOutboundLeadScore(
+  ctx: ActionContext<AppCollections>,
+  outboundLeadId: string,
+): Promise<{ score: number; reasons: string }> {
+  const ol = await ctx.db.collection('outboundLeads').get(outboundLeadId)
+  if (!ol) return { score: 0, reasons: 'Lead missing' }
+  const touchSum = await ctx.db.collection('touches').balance({
+    sum: ['points'],
+    where: { outboundLead: outboundLeadId },
+  })
+  const touchScore = touchSum[0]?.sums.points ?? 0
+  let accountIntent = 0
+  if (ol.targetAccount) {
+    const ta = await ctx.db.collection('targetAccounts').get(ol.targetAccount)
+    accountIntent = ta?.intentScore ?? 0
+  }
+  const score = Math.max(-100, Math.min(1_000, touchScore + accountIntent))
+  const reasons = [
+    `touches: ${touchScore >= 0 ? `+${touchScore}` : touchScore}`,
+    `account intent: ${accountIntent >= 0 ? `+${accountIntent}` : accountIntent}`,
+  ].join(' · ')
+  await ctx.db.collection('outboundLeads').update(outboundLeadId, { score, scoreReasons: reasons })
   return { score, reasons }
 }
 
@@ -1221,22 +1320,26 @@ const grantApps = defineAction(
       await ctx.db.collection('integrations').insert({ scope: 'workspace', callers, readers, dossierReaders })
     }
 
-    const [accts, leadRows, dealRows] = await Promise.all([
+    const [accts, targetAcctRows, leadRows, outboundLeadRows, dealRows] = await Promise.all([
       scanWindow(ctx, 'accounts'),
+      scanWindow(ctx, 'targetAccounts'),
       scanWindow(ctx, 'leads'),
+      scanWindow(ctx, 'outboundLeads'),
       scanWindow(ctx, 'deals'),
     ])
     const kept = (current: readonly string[] | null | undefined) =>
       Array.isArray(current) && current.length === readers.length && readers.every((r) => current.includes(r))
     for (const row of accts.items) if (!kept(row.readers)) await ctx.db.collection('accounts').update(row.id, { readers })
+    for (const row of targetAcctRows.items) if (!kept(row.readers)) await ctx.db.collection('targetAccounts').update(row.id, { readers })
     for (const row of leadRows.items) if (!kept(row.readers)) await ctx.db.collection('leads').update(row.id, { readers })
+    for (const row of outboundLeadRows.items) if (!kept(row.readers)) await ctx.db.collection('outboundLeads').update(row.id, { readers })
     for (const row of dealRows.items) if (!kept(row.readers)) await ctx.db.collection('deals').update(row.id, { readers })
 
     return { callers, readers, dossierReaders }
   },
 )
 
-const PIPELINE_CONTRACTS = ['account@1', 'lead@1', 'deal@1']
+const PIPELINE_CONTRACTS = ['account@1', 'lead@1', 'deal@1', 'target-account@1', 'lead@2']
 
 const appAccessChoices = defineAction(
   app,
@@ -1655,9 +1758,27 @@ const upsertAccount = defineAction(
       throw new OpenBaseError(400, 'invalid_domain', 'Account domain must be a valid hostname.')
     }
     const readers = await readWorkspaceReaders(ctx)
+    const ownerId = ctx.user.app ? null : ctx.user.id
+    const crmOrgRes = await upsertCrmOrganization(
+      ctx,
+      {
+        name: input.name.trim(),
+        domain,
+        website: input.website?.trim() || `https://${domain}`,
+        industry: input.industry?.trim() || null,
+        sizeRange: input.employeeRange?.trim() || null,
+        country: input.country?.trim().toUpperCase() || null,
+        owner: ownerId,
+      },
+      ctx.idempotencyKey ? buildIdempotencyKey(ctx.idempotencyKey, 'org', domain) : undefined,
+    )
+    const orgRef = crmOrgRes.status === 'ok' ? crmOrgRes.result.id : null
+
     const existing = await ctx.db.collection('accounts').list({ where: { domain }, limit: 1 })
+    let savedAcct: RecordOf<AppCollections['accounts']>
+    let created = false
     if (existing[0]) {
-      const updated = await ctx.db.collection('accounts').update(existing[0].id, {
+      savedAcct = await ctx.db.collection('accounts').update(existing[0].id, {
         name: input.name.trim() || existing[0].name,
         website: input.website?.trim() || existing[0].website || `https://${domain}`,
         market: input.market ?? existing[0].market ?? null,
@@ -1666,31 +1787,219 @@ const upsertAccount = defineAction(
         employeeRange: input.employeeRange?.trim() || existing[0].employeeRange || null,
         country: input.country?.trim().toUpperCase() || existing[0].country || null,
         summary: input.summary?.trim() || existing[0].summary || null,
+        ...(orgRef ? { organizationRef: orgRef } : {}),
         readers,
       })
-      return { id: updated.id, accountId: updated.id, created: false }
+    } else {
+      try {
+        savedAcct = await ctx.db.collection('accounts').insert({
+          name: input.name.trim(),
+          domain,
+          website: input.website?.trim() || `https://${domain}`,
+          market: input.market ?? null,
+          owner: ownerId,
+          tier: input.tier ?? 'tier_2',
+          industry: input.industry?.trim() || null,
+          employeeRange: input.employeeRange?.trim() || null,
+          country: input.country?.trim().toUpperCase() || null,
+          intentScore: 0,
+          summary: input.summary?.trim() || null,
+          organizationRef: orgRef,
+          status: 'prospect',
+          readers,
+        })
+        created = true
+      } catch (err) {
+        if (err instanceof OpenBaseError && err.code === 'conflict') {
+          const raced = await ctx.db.collection('accounts').list({ where: { domain }, limit: 1 })
+          if (raced[0]) {
+            savedAcct = raced[0]
+          } else {
+            throw err
+          }
+        } else {
+          throw err
+        }
+      }
     }
-    try {
-      const created = await ctx.db.collection('accounts').insert({
-        name: input.name.trim(),
-        domain,
-        website: input.website?.trim() || `https://${domain}`,
-        market: input.market ?? null,
-        owner: ctx.user.app ? null : ctx.user.id,
-        tier: input.tier ?? 'tier_2',
-        industry: input.industry?.trim() || null,
-        employeeRange: input.employeeRange?.trim() || null,
-        country: input.country?.trim().toUpperCase() || null,
-        intentScore: 0,
-        summary: input.summary?.trim() || null,
-        status: 'prospect',
+
+    if (orgRef) {
+      await upsertTargetAccountRecord(ctx, {
+        organization: orgRef,
+        market: savedAcct.market,
+        owner: savedAcct.owner,
+        tier: savedAcct.tier,
+        intentScore: savedAcct.intentScore ?? 0,
+        summary: savedAcct.summary,
+        dossierReady: Boolean(savedAcct.dossierReadyAt),
+        dossierReadyAt: savedAcct.dossierReadyAt,
+        outboundStatus: savedAcct.status,
+        legacyAccount: savedAcct.id,
         readers,
       })
-      return { id: created.id, accountId: created.id, created: true }
+    }
+    return { id: savedAcct.id, accountId: savedAcct.id, created }
+  },
+)
+
+const upsertTargetAccount = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Save target account (OpenCRM)',
+    description:
+      'Creates or updates a target-account@1 outbound view for an OpenCRM organization@1 in one market@1 (unique per organization and market).',
+    input: {
+      organization: f.string({ required: true, maxLength: 300, label: 'Organization ref' }),
+      market: f.string({ maxLength: 300, label: 'Market ref' }),
+      tier: f.enum(ACCOUNT_TIERS, { label: 'Account tier' }),
+      summary: f.text({ maxLength: 2_000, label: 'Outbound summary' }),
+      owner: f.person({ label: 'Owner' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireRepOrApp(ctx)
+    const organization = input.organization.trim()
+    if (!organization) {
+      throw new OpenBaseError(400, 'invalid', 'organization ref is required.')
+    }
+    const readers = await readWorkspaceReaders(ctx)
+    const { record, created } = await upsertTargetAccountRecord(ctx, {
+      organization,
+      market: input.market ?? null,
+      owner: input.owner ?? (ctx.user.app ? null : ctx.user.id),
+      tier: input.tier ?? null,
+      summary: input.summary ?? null,
+      readers,
+    })
+    return { id: record.id, created }
+  },
+)
+
+const signalTargetAccount = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Record target account buying signal',
+    description:
+      'Appends a buying or product signal to a target-account@1 record, recalculates its intent score and updates its outbound status.',
+    input: {
+      targetAccount: f.string({ required: true, label: 'Target account ID' }),
+      kind: f.string({ required: true, maxLength: 80, label: 'Signal type' }),
+      source: f.string({ required: true, maxLength: 80, label: 'Source' }),
+      weight: f.number({ min: -100, max: 100, label: 'Signal weight' }),
+      summary: f.text({ required: true, maxLength: 1_000, label: 'Summary' }),
+      sourceUrl: f.string({ maxLength: 500, label: 'Source URL' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireRepOrApp(ctx)
+    const taId = recordIdOf(input.targetAccount)
+    const ta = await ctx.db.collection('targetAccounts').get(taId)
+    if (!ta) throw new OpenBaseError(404, 'not_found', BRIDGE_SERVER_MESSAGES.targetAccountNotFound.en)
+
+    const weight = input.weight ?? 10
+    await ctx.db.collection('signals').insert({
+      account: ta.legacyAccount ?? null,
+      targetAccount: ta.id,
+      organizationRef: ta.organization,
+      kind: input.kind.trim(),
+      source: input.source.trim(),
+      weight,
+      summary: input.summary.trim(),
+      sourceUrl: input.sourceUrl?.trim() || null,
+    })
+
+    const intentScore = await recomputeTargetAccountIntent(ctx, ta.id)
+    if (ta.legacyAccount) {
+      await recomputeAccountIntent(ctx, ta.legacyAccount)
+    }
+    const current = await ctx.db.collection('targetAccounts').get(ta.id)
+    if (current) {
+      if ((current.outboundStatus === 'prospect' || current.outboundStatus === 'signaled') && intentScore >= 50) {
+        await ctx.db.collection('targetAccounts').transition(ta.id, 'qualifyTargetAccount')
+      } else if (current.outboundStatus === 'prospect' && intentScore >= 15) {
+        await ctx.db.collection('targetAccounts').transition(ta.id, 'markTargetSignaled')
+      }
+    }
+    const relatedLeads = await scanWindow(ctx, 'outboundLeads', { targetAccount: ta.id })
+    for (const ol of relatedLeads.items) {
+      await recomputeOutboundLeadScore(ctx, ol.id)
+    }
+    return { id: ta.id, intentScore }
+  },
+)
+
+const addTargetAccountFacts = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Add target account dossier facts',
+    description:
+      'Adds cited research facts to a target-account@1 dossier and marks dossierReady true.',
+    input: {
+      targetAccount: f.string({ required: true, label: 'Target account ID' }),
+      facts: f.json<DossierFact[]>({ required: true, label: 'Dossier facts' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireRepOrApp(ctx)
+    const nowIso = new Date().toISOString()
+    const valid = validateDossierFactList(input.facts, nowIso)
+    const taId = recordIdOf(input.targetAccount)
+    const ta = await ctx.db.collection('targetAccounts').get(taId)
+    if (!ta) throw new OpenBaseError(404, 'not_found', BRIDGE_SERVER_MESSAGES.targetAccountNotFound.en)
+
+    const subjectKey = `target-account:${ta.id}`
+    const prepared = await prepareNewDossierFacts(ctx, { subjectKey, facts: valid })
+    if (prepared.length === 0) {
+      return { id: ta.id, added: 0 }
+    }
+
+    const ownerId = ta.owner ?? (ctx.user.app ? null : ctx.user.id)
+    const operations: AtomicRecordOperation<AppCollections>[] = [
+      ...prepared.map((entry) => ({
+        op: 'insert' as const,
+        collection: 'dossierFacts' as const,
+        data: {
+          account: ta.legacyAccount ?? null,
+          targetAccount: ta.id,
+          lead: null,
+          outboundLead: null,
+          personRef: null,
+          organizationRef: ta.organization,
+          subjectKey,
+          accountSubjectKey: ta.legacyAccount ? `account:${ta.legacyAccount}` : subjectKey,
+          dedupeKey: entry.dedupeKey,
+          owner: ownerId,
+          kind: entry.fact.kind,
+          text: entry.fact.text,
+          sourceUrl: entry.fact.sourceUrl,
+          confidence: entry.fact.confidence,
+          collectedBy: entry.fact.collectedBy,
+          collectedAt: entry.fact.collectedAt,
+          expiresAt: entry.expiresAt,
+        },
+      })),
+      {
+        op: 'update' as const,
+        collection: 'targetAccounts' as const,
+        id: ta.id,
+        patch: { dossierReady: true, dossierReadyAt: nowIso },
+        expectedVersion: ta.version,
+      },
+    ]
+
+    try {
+      await ctx.db.atomic({
+        checks: [{ collection: 'targetAccounts', id: ta.id, expectedVersion: ta.version }],
+        operations,
+      })
+      return { id: ta.id, added: prepared.length }
     } catch (err) {
       if (err instanceof OpenBaseError && err.code === 'conflict') {
-        const raced = await ctx.db.collection('accounts').list({ where: { domain }, limit: 1 })
-        if (raced[0]) return { id: raced[0].id, accountId: raced[0].id, created: false }
+        const remaining = await prepareNewDossierFacts(ctx, { subjectKey, facts: valid })
+        if (remaining.length === 0) return { id: ta.id, added: 0 }
       }
       throw err
     }
@@ -1769,9 +2078,11 @@ const recordFact = defineAction(
     const account = await ctx.db.collection('accounts').get(accountId)
     if (!account) throw new OpenBaseError(404, 'not_found', 'Account not found.')
     const leadId = input.lead ? recordIdOf(input.lead) : null
+    const leadRow = leadId ? await ctx.db.collection('leads').get(leadId) : null
     const fact = await ctx.db.collection('facts').insert({
       account: account.id,
       lead: leadId,
+      person: leadRow?.personRef ?? null,
       factKey: input.factKey.trim(),
       factValue: input.factValue.trim(),
       source: input.source.trim(),
@@ -1861,6 +2172,71 @@ const addAccountFacts = defineAction(
   },
 )
 
+async function syncLeadToCrm(
+  ctx: ActionContext<AppCollections>,
+  params: {
+    personRef?: string | null
+    name: string
+    contactEmail: string
+    companyName?: string | null
+    domain?: string
+    corporate: boolean
+    jobTitle?: string | null
+    linkedinUrl?: string | null
+    ownerId: string | null
+  },
+): Promise<{ installed: boolean; personRef: string | null; organizationRef: string | null }> {
+  const keyBase = ctx.idempotencyKey ? buildIdempotencyKey(ctx.idempotencyKey, params.contactEmail) : undefined
+  let organizationRef: string | null = null
+  if (params.corporate && params.domain) {
+    const orgRes = await upsertCrmOrganization(
+      ctx,
+      {
+        name: params.companyName?.trim() || params.domain,
+        domain: params.domain,
+        website: `https://${params.domain}`,
+        owner: params.ownerId,
+      },
+      keyBase ? buildIdempotencyKey(keyBase, 'org') : undefined,
+    )
+    if (orgRes.status === 'none') {
+      return { installed: false, personRef: null, organizationRef: null }
+    }
+    organizationRef = orgRes.result.id
+  }
+
+  const personRes = await upsertCrmPerson(
+    ctx,
+    {
+      person: params.personRef ?? null,
+      name: params.name.trim(),
+      email: params.contactEmail,
+      linkedinUrl: params.linkedinUrl?.trim() || null,
+      owner: params.ownerId,
+      ...(organizationRef ? { kind: 'business' as const } : {}),
+    },
+    keyBase ? buildIdempotencyKey(keyBase, 'person') : undefined,
+  )
+  if (personRes.status === 'none') {
+    return { installed: false, personRef: null, organizationRef: null }
+  }
+  const personRef = personRes.result.id
+
+  if (organizationRef) {
+    await linkCrmAffiliation(
+      ctx,
+      {
+        person: personRef,
+        organization: organizationRef,
+        title: params.jobTitle?.trim() || null,
+      },
+      keyBase ? buildIdempotencyKey(keyBase, 'aff') : undefined,
+    )
+  }
+
+  return { installed: true, personRef, organizationRef }
+}
+
 async function ingestOneLead(
   ctx: ActionContext<AppCollections>,
   input: {
@@ -1879,7 +2255,18 @@ async function ingestOneLead(
     message?: string | null
     dossier?: DossierFact[] | null
   },
-): Promise<{ id: string; leadId: string; account: string | null; suppressed: boolean; created: boolean }> {
+  options?: { requireCrm?: boolean },
+): Promise<{
+  id: string
+  leadId: string
+  account: string | null
+  person: string | null
+  organization: string | null
+  targetAccount: string | null
+  outboundLeadId: string | null
+  suppressed: boolean
+  created: boolean
+}> {
   const nowIso = new Date().toISOString()
   // Validate every dossier fact up front before any write.
   const dossier =
@@ -1889,29 +2276,57 @@ async function ingestOneLead(
   const corporate = isCorporateDomain(domain)
   const readers = await readWorkspaceReaders(ctx)
   const sup = await findSuppression(ctx, contactEmail)
+  const ownerId = ctx.user.app ? null : ctx.user.id
 
   const existing = await ctx.db.collection('leads').list({ where: { contactEmail }, limit: 1 })
   if (existing[0]) {
+    const crm = await syncLeadToCrm(ctx, {
+      personRef: existing[0].personRef ?? null,
+      name: input.name.trim() || existing[0].name,
+      contactEmail,
+      companyName: input.companyName,
+      domain,
+      corporate,
+      jobTitle: input.jobTitle ?? existing[0].jobTitle,
+      linkedinUrl: input.linkedinUrl ?? existing[0].linkedinUrl,
+      ownerId: existing[0].owner ?? ownerId,
+    })
+    if (options?.requireCrm && !crm.personRef) {
+      throw new OpenBaseError(503, 'unavailable', BRIDGE_SERVER_MESSAGES.crmRequiredForLeadV2.en)
+    }
+
     let accountId: string | null = existing[0].account ?? null
     if (!accountId && corporate) {
       const existingAcct = await ctx.db.collection('accounts').list({ where: { domain }, limit: 1 })
       if (existingAcct[0]) {
         accountId = existingAcct[0].id
+        if (crm.organizationRef && existingAcct[0].organizationRef !== crm.organizationRef) {
+          await ctx.db.collection('accounts').update(existingAcct[0].id, { organizationRef: crm.organizationRef })
+        }
       } else {
         const createdAcct = await ctx.db.collection('accounts').insert({
           name: input.companyName?.trim() || domain,
           domain,
           website: `https://${domain}`,
           market: input.market ?? null,
-          owner: ctx.user.app ? null : ctx.user.id,
+          owner: ownerId,
           tier: 'tier_2',
           intentScore: 0,
+          organizationRef: crm.organizationRef,
           status: 'prospect',
           readers,
         })
         accountId = createdAcct.id
       }
+    } else if (accountId && crm.organizationRef) {
+      const acctRec = await ctx.db.collection('accounts').get(accountId)
+      if (acctRec && acctRec.organizationRef !== crm.organizationRef) {
+        await ctx.db.collection('accounts').update(acctRec.id, { organizationRef: crm.organizationRef })
+      }
     }
+
+    const effectivePersonRef = crm.personRef ?? existing[0].personRef ?? null
+    const effectiveOrgRef = crm.organizationRef ?? existing[0].organizationRef ?? null
 
     const updated = await ctx.db.collection('leads').update(existing[0].id, {
       name: input.name.trim() || existing[0].name,
@@ -1927,6 +2342,8 @@ async function ingestOneLead(
       message: input.message ?? existing[0].message ?? null,
       suppressionState: sup.suppressed ? 'suppressed' : existing[0].suppressionState,
       ...(sup.suppressed ? { activeDomainClaim: null } : {}),
+      ...(effectivePersonRef ? { personRef: effectivePersonRef } : {}),
+      ...(effectiveOrgRef ? { organizationRef: effectiveOrgRef } : {}),
       readers,
     })
     if (sup.suppressed && updated.status !== 'suppressed' && updated.status !== 'closed') {
@@ -1934,6 +2351,53 @@ async function ingestOneLead(
         data: { activeDomainClaim: null, suppressionState: 'suppressed', stageType: 'lost' },
       })
     }
+
+    let targetAccountId: string | null = null
+    let outboundLeadId: string | null = null
+    if (effectivePersonRef) {
+      if (effectiveOrgRef) {
+        const { record: ta } = await upsertTargetAccountRecord(ctx, {
+          organization: effectiveOrgRef,
+          market: updated.market,
+          owner: updated.owner,
+          legacyAccount: accountId,
+          readers,
+        })
+        targetAccountId = ta.id
+      }
+      const { record: ol } = await upsertOutboundLeadRecord(ctx, {
+        person: effectivePersonRef,
+        organization: effectiveOrgRef,
+        targetAccount: targetAccountId,
+        contactEmail,
+        domain: updated.domain,
+        market: updated.market,
+        owner: updated.owner,
+        role: updated.role,
+        stageType: sup.suppressed ? 'lost' : updated.stageType,
+        score: updated.score ?? 0,
+        scoreReasons: updated.scoreReasons,
+        responseDue: updated.responseDue,
+        legalBasis: updated.basis,
+        suppressionState: sup.suppressed ? 'suppressed' : updated.suppressionState,
+        clickId: updated.clickId,
+        clickNetwork: updated.clickNetwork,
+        message: updated.message,
+        dossierRequestedAt: updated.dossierRequestedAt,
+        cooldownUntil: updated.cooldownUntil,
+        source: updated.source,
+        status: sup.suppressed ? 'suppressed' : updated.status,
+        legacyLead: updated.id,
+        readers,
+      })
+      if (sup.suppressed && ol.status !== 'suppressed' && ol.status !== 'closed') {
+        await ctx.db.collection('outboundLeads').transition(ol.id, 'suppressOutboundLead', {
+          data: { suppressionState: 'suppressed', stageType: 'lost' },
+        })
+      }
+      outboundLeadId = ol.id
+    }
+
     if (dossier.length > 0) {
       const subjectKey = `lead:${updated.id}`
       const accountSubjectKey = updated.account ? `account:${updated.account}` : null
@@ -1945,7 +2409,11 @@ async function ingestOneLead(
           collection: 'dossierFacts',
           data: {
             account: updated.account ?? null,
+            targetAccount: targetAccountId,
             lead: updated.id,
+            outboundLead: outboundLeadId,
+            personRef: effectivePersonRef,
+            organizationRef: effectiveOrgRef,
             subjectKey,
             accountSubjectKey,
             dedupeKey: entry.dedupeKey,
@@ -1972,13 +2440,24 @@ async function ingestOneLead(
           ...(acctRec ? { checks: [{ collection: 'accounts', id: acctRec.id, expectedVersion: acctRec.version }] } : {}),
           operations: ops,
         })
+        if (targetAccountId) {
+          await ctx.db.collection('targetAccounts').update(targetAccountId, {
+            dossierReady: true,
+            dossierReadyAt: nowIso,
+          })
+        }
       }
     }
     await recomputeLeadScore(ctx, updated.id)
+    if (outboundLeadId) await recomputeOutboundLeadScore(ctx, outboundLeadId)
     return {
       id: updated.id,
       leadId: updated.id,
       account: updated.account ?? null,
+      person: effectivePersonRef,
+      organization: effectiveOrgRef,
+      targetAccount: targetAccountId,
+      outboundLeadId,
       suppressed: sup.suppressed,
       created: false,
     }
@@ -1999,12 +2478,26 @@ async function ingestOneLead(
     }
   }
 
+  // Upsert organization & person in OpenCRM first when OpenCRM is installed (ADR 0095 §6, §10).
+  const crm = await syncLeadToCrm(ctx, {
+    name: input.name.trim(),
+    contactEmail,
+    companyName: input.companyName,
+    domain,
+    corporate,
+    jobTitle: input.jobTitle,
+    linkedinUrl: input.linkedinUrl,
+    ownerId,
+  })
+  if (options?.requireCrm && !crm.personRef) {
+    throw new OpenBaseError(503, 'unavailable', BRIDGE_SERVER_MESSAGES.crmRequiredForLeadV2.en)
+  }
+
   const existingAcct = corporate
     ? (await ctx.db.collection('accounts').list({ where: { domain }, limit: 1 }))[0] ?? null
     : null
 
   const responseDue = await computeMarketSlaDue(ctx, input.market)
-  const ownerId = ctx.user.app ? null : ctx.user.id
 
   // Deduplicate incoming dossier facts before constructing the atomic batch.
   const dedupedDossier: { fact: DossierFact; dedupeKey: string; expiresAt: string }[] = []
@@ -2041,17 +2534,21 @@ async function ingestOneLead(
         tier: 'tier_2',
         intentScore: 0,
         ...(dedupedDossier.length > 0 ? { dossierReadyAt: nowIso } : {}),
+        organizationRef: crm.organizationRef,
         status: 'prospect',
         readers,
       },
     })
-  } else if (existingAcct && dedupedDossier.length > 0) {
+  } else if (existingAcct && (dedupedDossier.length > 0 || (crm.organizationRef && existingAcct.organizationRef !== crm.organizationRef))) {
     checks.push({ collection: 'accounts', id: existingAcct.id, expectedVersion: existingAcct.version })
     operations.push({
       op: 'update',
       collection: 'accounts',
       id: existingAcct.id,
-      patch: { dossierReadyAt: nowIso },
+      patch: {
+        ...(dedupedDossier.length > 0 ? { dossierReadyAt: nowIso } : {}),
+        ...(crm.organizationRef ? { organizationRef: crm.organizationRef } : {}),
+      },
       expectedVersion: existingAcct.version,
     })
   }
@@ -2083,6 +2580,8 @@ async function ingestOneLead(
       clickNetwork: input.clickNetwork?.trim() || null,
       message: input.message ?? null,
       source: input.source?.trim() || (ctx.user.app?.id ?? 'manual'),
+      personRef: crm.personRef,
+      organizationRef: crm.organizationRef,
       status: 'new',
       readers,
     },
@@ -2115,6 +2614,51 @@ async function ingestOneLead(
     })
   }
 
+  let targetAccountId: string | null = null
+  let outboundLeadId: string | null = null
+  if (crm.personRef) {
+    if (crm.organizationRef) {
+      const { record: ta } = await upsertTargetAccountRecord(ctx, {
+        organization: crm.organizationRef,
+        market: input.market ?? null,
+        owner: ownerId,
+        dossierReady: dedupedDossier.length > 0,
+        dossierReadyAt: dedupedDossier.length > 0 ? nowIso : null,
+        legacyAccount: accountId,
+        readers,
+      })
+      targetAccountId = ta.id
+    }
+    const { record: ol } = await upsertOutboundLeadRecord(ctx, {
+      person: crm.personRef,
+      organization: crm.organizationRef,
+      targetAccount: targetAccountId,
+      contactEmail,
+      domain: domain ?? null,
+      market: input.market ?? null,
+      owner: ownerId,
+      role: input.role ?? 'champion',
+      stageType: sup.suppressed ? 'lost' : 'open',
+      score: 0,
+      responseDue,
+      legalBasis: effectiveBasis,
+      suppressionState: sup.suppressed ? 'suppressed' : 'active',
+      clickId: input.clickId?.trim() || null,
+      clickNetwork: input.clickNetwork?.trim() || null,
+      message: input.message ?? null,
+      source: input.source?.trim() || (ctx.user.app?.id ?? 'manual'),
+      status: 'new',
+      legacyLead: createdLead.id,
+      readers,
+    })
+    if (sup.suppressed) {
+      await ctx.db.collection('outboundLeads').transition(ol.id, 'suppressOutboundLead', {
+        data: { suppressionState: 'suppressed', stageType: 'lost' },
+      })
+    }
+    outboundLeadId = ol.id
+  }
+
   if (dedupedDossier.length > 0) {
     const subjectKey = `lead:${createdLead.id}`
     const accountSubjectKey = accountId ? `account:${accountId}` : null
@@ -2124,7 +2668,11 @@ async function ingestOneLead(
         collection: 'dossierFacts' as const,
         data: {
           account: accountId,
+          targetAccount: targetAccountId,
           lead: createdLead.id,
+          outboundLead: outboundLeadId,
+          personRef: crm.personRef,
+          organizationRef: crm.organizationRef,
           subjectKey,
           accountSubjectKey,
           dedupeKey: entry.dedupeKey,
@@ -2144,12 +2692,24 @@ async function ingestOneLead(
   await appendStageTransition(ctx, {
     entityKind: 'lead',
     entityRef: createdLead.id,
+    person: crm.personRef,
     fromStage: 'ingested',
     toStage: sup.suppressed ? 'suppressed' : 'new',
     note: input.source?.trim() ?? 'ingest',
   })
   await recomputeLeadScore(ctx, createdLead.id)
-  return { id: createdLead.id, leadId: createdLead.id, account: accountId, suppressed: sup.suppressed, created: true }
+  if (outboundLeadId) await recomputeOutboundLeadScore(ctx, outboundLeadId)
+  return {
+    id: createdLead.id,
+    leadId: createdLead.id,
+    account: accountId,
+    person: crm.personRef,
+    organization: crm.organizationRef,
+    targetAccount: targetAccountId,
+    outboundLeadId,
+    suppressed: sup.suppressed,
+    created: true,
+  }
 }
 
 const ingestLead = defineAction(
@@ -2182,7 +2742,51 @@ const ingestLead = defineAction(
   },
   async (input, ctx) => {
     await requireRepOrApp(ctx)
-    return await ingestOneLead(ctx, input)
+    const res = await ingestOneLead(ctx, input)
+    return {
+      id: res.id,
+      leadId: res.leadId,
+      account: res.account,
+      suppressed: res.suppressed,
+      created: res.created,
+    }
+  },
+)
+
+const ingestLeadV2 = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Ingest outbound lead (lead@2)',
+    description:
+      'Upserts the organization and person in OpenCRM first, links the affiliation, checks per-address suppression and domain eligibility, and saves the lead@2 record.',
+    input: {
+      email: f.string({ required: true, maxLength: 254, label: 'Email address' }),
+      name: f.string({ required: true, maxLength: 160, label: 'Full name' }),
+      companyName: f.string({ maxLength: 200, label: 'Company name' }),
+      domain: f.string({ maxLength: 253, label: 'Company domain' }),
+      market: f.string({ maxLength: 300, label: 'Market' }),
+      jobTitle: f.string({ maxLength: 160, label: 'Job title' }),
+      role: f.enum(BUYING_ROLES, { label: 'Buying role' }),
+      linkedinUrl: f.string({ maxLength: 500, label: 'LinkedIn URL' }),
+      basis: f.enum(LEAD_BASES, { label: 'Contact basis' }),
+      source: f.string({ maxLength: 80, label: 'Lead source' }),
+      clickId: f.string({ maxLength: 200, label: 'Ad click ID' }),
+      clickNetwork: f.string({ maxLength: 40, label: 'Ad network' }),
+      message: f.string({ maxLength: 300, label: 'Messaging angle' }),
+      dossier: f.json<DossierFact[]>({ label: 'Dossier facts' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireRepOrApp(ctx)
+    const res = await ingestOneLead(ctx, input, { requireCrm: true })
+    return {
+      id: res.outboundLeadId!,
+      person: res.person!,
+      organization: res.organization,
+      targetAccount: res.targetAccount,
+      suppressed: res.suppressed,
+    }
   },
 )
 
@@ -2227,6 +2831,333 @@ const importLeadsCsv = defineAction(
   },
 )
 
+async function recordTouchCore(
+  ctx: ActionContext<AppCollections>,
+  params: {
+    lead: LeadRow | null
+    outboundLead: OutboundLeadRow | null
+    channel: Channel
+    direction: 'outbound' | 'inbound'
+    kind: (typeof TOUCH_KINDS)[number]
+    subject?: string | null
+    summary: string
+    externalId?: string | null
+    message?: string | null
+    occurredAt?: string | null
+  },
+): Promise<{ touchId: string; suppressed: boolean }> {
+  const { lead, outboundLead } = params
+  if (!lead && !outboundLead) {
+    throw new OpenBaseError(404, 'not_found', 'Lead not found.')
+  }
+
+  if (params.occurredAt && !isStrictIsoDateTime(params.occurredAt)) {
+    throw new OpenBaseError(400, 'invalid', 'occurredAt must be a valid ISO date-time with offset.')
+  }
+
+  const contactEmail = lead?.contactEmail ?? outboundLead!.contactEmail
+  const market = lead?.market ?? outboundLead?.market ?? null
+  const personRef = outboundLead?.person ?? lead?.personRef ?? null
+  const orgRef = outboundLead?.organization ?? lead?.organizationRef ?? null
+  const currentSuppressed = (lead?.suppressionState ?? outboundLead?.suppressionState) !== 'active'
+
+  if (params.externalId) {
+    const dupWhere: Where = lead
+      ? { lead: lead.id, externalId: params.externalId }
+      : { outboundLead: outboundLead!.id, externalId: params.externalId }
+    const dup = await ctx.db.collection('touches').list({ where: dupWhere, limit: 1 })
+    if (dup[0]) {
+      return { touchId: dup[0].id, suppressed: currentSuppressed }
+    }
+  }
+
+  const nowIso = new Date().toISOString()
+  const occurredAt = params.occurredAt ?? nowIso
+  const mKey = market ? recordIdOf(market) : null
+  const domain = lead?.domain ?? outboundLead?.domain ?? normalizeDomain(undefined, contactEmail) ?? null
+  const points = TOUCH_POINTS[params.kind] ?? 0
+
+  const touch = await ctx.db.collection('touches').insert({
+    lead: lead?.id ?? null,
+    outboundLead: outboundLead?.id ?? null,
+    person: personRef,
+    channel: params.channel,
+    direction: params.direction,
+    kind: params.kind,
+    points,
+    subject: params.subject?.trim() || null,
+    summary: params.summary.trim(),
+    externalId: params.externalId?.trim() || null,
+    message: params.message ?? null,
+    actor: ctx.user.app ? null : ctx.user.id,
+    marketKey: mKey,
+    domain,
+    occurredAt,
+  })
+
+  if (params.kind === 'unsubscribed' || params.kind === 'bounced') {
+    const reason = params.kind === 'bounced' ? 'hard_bounce' : 'unsubscribe'
+    const existingSup = await ctx.db.collection('suppressions').list({ where: { targetKey: contactEmail }, limit: 1 })
+    if (!existingSup[0]) {
+      await ctx.db.collection('suppressions').insert({
+        targetKind: 'email',
+        targetKey: contactEmail,
+        reason,
+        note: params.summary.slice(0, 400),
+      })
+    }
+    if (lead) {
+      if (lead.status !== 'suppressed' && lead.status !== 'closed') {
+        await ctx.db.collection('leads').transition(lead.id, 'suppressLead', {
+          data: { suppressionState: 'suppressed', stageType: 'lost', activeDomainClaim: null },
+        })
+        await appendStageTransition(ctx, {
+          entityKind: 'lead',
+          entityRef: lead.id,
+          person: personRef,
+          fromStage: lead.status,
+          toStage: 'suppressed',
+          note: params.kind,
+        })
+      } else {
+        await ctx.db.collection('leads').update(lead.id, {
+          suppressionState: 'suppressed',
+          stageType: 'lost',
+          activeDomainClaim: null,
+        })
+      }
+    }
+    if (outboundLead) {
+      if (outboundLead.status !== 'suppressed' && outboundLead.status !== 'closed') {
+        await ctx.db.collection('outboundLeads').transition(outboundLead.id, 'suppressOutboundLead', {
+          data: { suppressionState: 'suppressed', stageType: 'lost' },
+        })
+        if (!lead) {
+          await appendStageTransition(ctx, {
+            entityKind: 'lead',
+            entityRef: outboundLead.id,
+            person: personRef,
+            fromStage: outboundLead.status,
+            toStage: 'suppressed',
+            note: params.kind,
+          })
+        }
+      } else {
+        await ctx.db.collection('outboundLeads').update(outboundLead.id, {
+          suppressionState: 'suppressed',
+          stageType: 'lost',
+        })
+      }
+    }
+    const pendingProps = [
+      ...(lead ? await ctx.db.collection('proposals').list({ where: { lead: lead.id, status: 'pending' }, limit: 100 }) : []),
+      ...(outboundLead
+        ? await ctx.db.collection('proposals').list({ where: { outboundLead: outboundLead.id, status: 'pending' }, limit: 100 })
+        : []),
+    ]
+    const seenProp = new Set<string>()
+    for (const p of pendingProps) {
+      if (seenProp.has(p.id)) continue
+      seenProp.add(p.id)
+      await ctx.timers.cancel({ trigger: 'vetoWindowExpired', key: p.id }).catch(() => null)
+      await ctx.db.collection('proposals').update(p.id, {
+        status: 'rejected',
+        vetoDeadline: null,
+        blockReason: `suppressed: stopped after ${params.kind}.`,
+        decidedAt: nowIso,
+        decisionBy: 'system',
+      })
+    }
+  } else if (params.kind === 'negative_reply') {
+    const cooldownUntil = new Date(Date.now() + NEGATIVE_COOLDOWN_DAYS * DAY_MS).toISOString()
+    if (lead) {
+      if (lead.status !== 'closed' && lead.status !== 'suppressed') {
+        await ctx.db.collection('leads').transition(lead.id, 'closeLead', {
+          data: { stageType: 'lost', activeDomainClaim: null, cooldownUntil },
+        })
+        await appendStageTransition(ctx, {
+          entityKind: 'lead',
+          entityRef: lead.id,
+          person: personRef,
+          fromStage: lead.status,
+          toStage: 'closed',
+          note: 'negative_reply',
+        })
+      } else {
+        await ctx.db.collection('leads').update(lead.id, {
+          stageType: 'lost',
+          activeDomainClaim: null,
+          cooldownUntil,
+        })
+      }
+    }
+    if (outboundLead) {
+      if (outboundLead.status !== 'closed' && outboundLead.status !== 'suppressed') {
+        await ctx.db.collection('outboundLeads').transition(outboundLead.id, 'closeOutboundLead', {
+          data: { stageType: 'lost', cooldownUntil },
+        })
+      } else {
+        await ctx.db.collection('outboundLeads').update(outboundLead.id, { stageType: 'lost', cooldownUntil })
+      }
+    }
+    const pendingProps = [
+      ...(lead ? await ctx.db.collection('proposals').list({ where: { lead: lead.id, status: 'pending' }, limit: 100 }) : []),
+      ...(outboundLead
+        ? await ctx.db.collection('proposals').list({ where: { outboundLead: outboundLead.id, status: 'pending' }, limit: 100 })
+        : []),
+    ]
+    const seenProp = new Set<string>()
+    for (const p of pendingProps) {
+      if (seenProp.has(p.id)) continue
+      seenProp.add(p.id)
+      await ctx.timers.cancel({ trigger: 'vetoWindowExpired', key: p.id }).catch(() => null)
+      await ctx.db.collection('proposals').update(p.id, {
+        status: 'rejected',
+        vetoDeadline: null,
+        blockReason: 'lead_closed: stopped after negative reply.',
+        decidedAt: nowIso,
+        decisionBy: 'system',
+      })
+    }
+  } else if (params.kind === 'positive_reply' || params.kind === 'meeting_booked') {
+    const responseDue = await computeMarketSlaDue(ctx, market)
+    const patch: Record<string, unknown> = {
+      stageType: 'ongoing',
+      responseDue,
+      ...(params.kind === 'positive_reply' ? { dossierRequestedAt: nowIso } : {}),
+    }
+    if (lead) {
+      if (lead.status === 'new' || lead.status === 'engaged') {
+        await ctx.db.collection('leads').transition(lead.id, 'qualifyLead')
+        await ctx.db.collection('leads').update(lead.id, patch)
+        await appendStageTransition(ctx, {
+          entityKind: 'lead',
+          entityRef: lead.id,
+          person: personRef,
+          fromStage: lead.status,
+          toStage: 'qualified',
+          note: params.kind,
+        })
+      } else if (params.kind === 'positive_reply') {
+        await ctx.db.collection('leads').update(lead.id, { dossierRequestedAt: nowIso })
+      }
+    }
+    if (outboundLead) {
+      if (outboundLead.status === 'new' || outboundLead.status === 'engaged') {
+        await ctx.db.collection('outboundLeads').transition(outboundLead.id, 'qualifyOutboundLead')
+        await ctx.db.collection('outboundLeads').update(outboundLead.id, patch)
+      } else if (params.kind === 'positive_reply') {
+        await ctx.db.collection('outboundLeads').update(outboundLead.id, { dossierRequestedAt: nowIso })
+      }
+    }
+  } else if (params.kind === 'replied' || params.kind === 'neutral_reply') {
+    const responseDue = await computeMarketSlaDue(ctx, market)
+    if (lead) {
+      if (lead.status === 'new') {
+        await ctx.db.collection('leads').transition(lead.id, 'engageLead')
+        await ctx.db.collection('leads').update(lead.id, {
+          stageType: 'ongoing',
+          responseDue,
+          dossierRequestedAt: nowIso,
+        })
+        await appendStageTransition(ctx, {
+          entityKind: 'lead',
+          entityRef: lead.id,
+          person: personRef,
+          fromStage: 'new',
+          toStage: 'engaged',
+          note: params.kind,
+        })
+      } else {
+        await ctx.db.collection('leads').update(lead.id, { responseDue, dossierRequestedAt: nowIso })
+      }
+    }
+    if (outboundLead) {
+      if (outboundLead.status === 'new') {
+        await ctx.db.collection('outboundLeads').transition(outboundLead.id, 'engageOutboundLead')
+        await ctx.db.collection('outboundLeads').update(outboundLead.id, {
+          stageType: 'ongoing',
+          responseDue,
+          dossierRequestedAt: nowIso,
+        })
+      } else {
+        await ctx.db.collection('outboundLeads').update(outboundLead.id, { responseDue, dossierRequestedAt: nowIso })
+      }
+    }
+  }
+  // `auto_reply`, `ooo`, `sent`, `note`: no lead stage transition.
+
+  if (
+    mKey &&
+    (ctx.user.role === 'admin' || Boolean(ctx.user.app)) &&
+    (params.kind === 'bounced' || params.kind === 'unsubscribed' || params.kind === 'sent')
+  ) {
+    const shouldEval =
+      params.kind === 'bounced' ||
+      params.kind === 'unsubscribed' ||
+      Boolean(
+        (
+          await ctx.db
+            .collection('rehabStates')
+            .list({ where: { marketKey: mKey, channel: params.channel, inRehab: true }, limit: 1 })
+        )[0],
+      )
+    if (shouldEval) {
+      await evaluateChannelRehab(ctx, {
+        marketKey: mKey,
+        marketRef: market,
+        channel: params.channel,
+        triggerOccurredAt: occurredAt,
+      })
+    }
+  }
+
+  if (params.message) {
+    const outcomeMap: Partial<
+      Record<(typeof TOUCH_KINDS)[number], 'sent' | 'replied' | 'positive_reply' | 'meeting_booked' | 'bounced' | 'unsubscribed'>
+    > = {
+      sent: 'sent',
+      replied: 'replied',
+      neutral_reply: 'replied',
+      positive_reply: 'positive_reply',
+      meeting_booked: 'meeting_booked',
+      bounced: 'bounced',
+      unsubscribed: 'unsubscribed',
+    }
+    const mapped = outcomeMap[params.kind]
+    if (mapped) {
+      await callContract(ctx.formats, 'message@1', 'recordOutcome', {
+        message: params.message,
+        channel: params.channel,
+        kind: mapped,
+        note: params.summary.slice(0, 240),
+      })
+    }
+  }
+
+  // Write every touch to OpenCRM's shared activity@1 timeline (idempotent on externalId).
+  if (personRef || orgRef) {
+    const title = params.subject?.trim() || `${params.channel} ${params.kind.replace(/_/g, ' ')}`
+    await recordCrmActivity(ctx, {
+      kind: mapPipelineTouchToActivityKind(params.channel, params.kind),
+      title,
+      summary: params.summary.trim(),
+      direction: params.direction,
+      occurredAt,
+      person: personRef,
+      organization: orgRef,
+      externalId: `pipeline:touch:${touch.id}`,
+    })
+  }
+
+  if (lead) await recomputeLeadScore(ctx, lead.id)
+  if (outboundLead) await recomputeOutboundLeadScore(ctx, outboundLead.id)
+  const freshLead = lead ? await ctx.db.collection('leads').get(lead.id) : null
+  const freshOl = outboundLead ? await ctx.db.collection('outboundLeads').get(outboundLead.id) : null
+  const suppressed = (freshLead?.suppressionState ?? freshOl?.suppressionState ?? 'active') !== 'active'
+  return { touchId: touch.id, suppressed }
+}
+
 const logTouch = defineAction(
   app,
   {
@@ -2251,223 +3182,236 @@ const logTouch = defineAction(
     const rawId = recordIdOf(input.lead)
     const lead = await ctx.db.collection('leads').get(rawId)
     if (!lead) throw new OpenBaseError(404, 'not_found', 'Lead not found.')
-
-    if (input.occurredAt && !isStrictIsoDateTime(input.occurredAt)) {
-      throw new OpenBaseError(400, 'invalid', 'occurredAt must be a valid ISO date-time with offset.')
-    }
-
-    if (input.externalId) {
-      const dup = await ctx.db.collection('touches').list({ where: { lead: lead.id, externalId: input.externalId }, limit: 1 })
-      if (dup[0]) {
-        return { id: dup[0].id, touchId: dup[0].id, suppressed: lead.suppressionState !== 'active' }
-      }
-    }
-
-    const nowIso = new Date().toISOString()
-    const occurredAt = input.occurredAt ?? nowIso
-    const mKey = lead.market ? recordIdOf(lead.market) : null
-    const domain = lead.domain ?? normalizeDomain(undefined, lead.contactEmail) ?? null
-
-    const points = TOUCH_POINTS[input.kind] ?? 0
-    const touch = await ctx.db.collection('touches').insert({
-      lead: lead.id,
-      channel: input.channel,
-      direction: input.direction,
-      kind: input.kind,
-      points,
-      subject: input.subject?.trim() || null,
-      summary: input.summary.trim(),
-      externalId: input.externalId?.trim() || null,
-      message: input.message ?? null,
-      actor: ctx.user.app ? null : ctx.user.id,
-      marketKey: mKey,
-      domain,
-      occurredAt,
-    })
-
-    if (input.kind === 'unsubscribed' || input.kind === 'bounced') {
-      const reason = input.kind === 'bounced' ? 'hard_bounce' : 'unsubscribe'
-      const existingSup = await ctx.db.collection('suppressions').list({ where: { targetKey: lead.contactEmail }, limit: 1 })
-      if (!existingSup[0]) {
-        await ctx.db.collection('suppressions').insert({
-          targetKind: 'email',
-          targetKey: lead.contactEmail,
-          reason,
-          note: input.summary.slice(0, 400),
-        })
-      }
-      if (lead.status !== 'suppressed' && lead.status !== 'closed') {
-        await ctx.db.collection('leads').transition(lead.id, 'suppressLead', {
-          data: {
-            suppressionState: 'suppressed',
-            stageType: 'lost',
-            activeDomainClaim: null,
-          },
-        })
-        await appendStageTransition(ctx, {
-          entityKind: 'lead',
-          entityRef: lead.id,
-          fromStage: lead.status,
-          toStage: 'suppressed',
-          note: input.kind,
-        })
-      } else {
-        await ctx.db.collection('leads').update(lead.id, {
-          suppressionState: 'suppressed',
-          stageType: 'lost',
-          activeDomainClaim: null,
-        })
-      }
-      const pendingProps = await ctx.db
-        .collection('proposals')
-        .list({ where: { lead: lead.id, status: 'pending' }, limit: 100 })
-      for (const p of pendingProps) {
-        await ctx.timers.cancel({ trigger: 'vetoWindowExpired', key: p.id }).catch(() => null)
-        await ctx.db.collection('proposals').update(p.id, {
-          status: 'rejected',
-          vetoDeadline: null,
-          blockReason: `suppressed: stopped after ${input.kind}.`,
-          decidedAt: nowIso,
-          decisionBy: 'system',
-        })
-      }
-    } else if (input.kind === 'negative_reply') {
-      const cooldownUntil = new Date(Date.now() + NEGATIVE_COOLDOWN_DAYS * DAY_MS).toISOString()
-      if (lead.status !== 'closed' && lead.status !== 'suppressed') {
-        await ctx.db.collection('leads').transition(lead.id, 'closeLead', {
-          data: {
-            stageType: 'lost',
-            activeDomainClaim: null,
-            cooldownUntil,
-          },
-        })
-        await appendStageTransition(ctx, {
-          entityKind: 'lead',
-          entityRef: lead.id,
-          fromStage: lead.status,
-          toStage: 'closed',
-          note: 'negative_reply',
-        })
-      } else {
-        await ctx.db.collection('leads').update(lead.id, {
-          stageType: 'lost',
-          activeDomainClaim: null,
-          cooldownUntil,
-        })
-      }
-      const pendingProps = await ctx.db
-        .collection('proposals')
-        .list({ where: { lead: lead.id, status: 'pending' }, limit: 100 })
-      for (const p of pendingProps) {
-        await ctx.timers.cancel({ trigger: 'vetoWindowExpired', key: p.id }).catch(() => null)
-        await ctx.db.collection('proposals').update(p.id, {
-          status: 'rejected',
-          vetoDeadline: null,
-          blockReason: 'lead_closed: stopped after negative reply.',
-          decidedAt: nowIso,
-          decisionBy: 'system',
-        })
-      }
-    } else if (input.kind === 'positive_reply' || input.kind === 'meeting_booked') {
-      const responseDue = await computeMarketSlaDue(ctx, lead.market)
-      const patch: Record<string, unknown> = {
-        stageType: 'ongoing',
-        responseDue,
-        ...(input.kind === 'positive_reply' ? { dossierRequestedAt: nowIso } : {}),
-      }
-      if (lead.status === 'new' || lead.status === 'engaged') {
-        await ctx.db.collection('leads').transition(lead.id, 'qualifyLead')
-        await ctx.db.collection('leads').update(lead.id, patch)
-        await appendStageTransition(ctx, {
-          entityKind: 'lead',
-          entityRef: lead.id,
-          fromStage: lead.status,
-          toStage: 'qualified',
-          note: input.kind,
-        })
-      } else if (input.kind === 'positive_reply') {
-        await ctx.db.collection('leads').update(lead.id, { dossierRequestedAt: nowIso })
-      }
-    } else if (input.kind === 'replied' || input.kind === 'neutral_reply') {
-      const responseDue = await computeMarketSlaDue(ctx, lead.market)
-      if (lead.status === 'new') {
-        await ctx.db.collection('leads').transition(lead.id, 'engageLead')
-        await ctx.db.collection('leads').update(lead.id, {
-          stageType: 'ongoing',
-          responseDue,
-          dossierRequestedAt: nowIso,
-        })
-        await appendStageTransition(ctx, {
-          entityKind: 'lead',
-          entityRef: lead.id,
-          fromStage: 'new',
-          toStage: 'engaged',
-          note: input.kind,
-        })
-      } else {
-        await ctx.db.collection('leads').update(lead.id, {
-          responseDue,
-          dossierRequestedAt: nowIso,
-        })
-      }
-    }
-    // `auto_reply`, `ooo`, `sent`, `note`: no lead stage transition.
-
-    // Evaluate rehab inline when caller holds admin or app write access to rehabStates/policies;
-    // the onTouchCreatedRehab trigger (as: 'app') covers rep callers asynchronously as well.
-    if (
-      mKey &&
-      (ctx.user.role === 'admin' || Boolean(ctx.user.app)) &&
-      (input.kind === 'bounced' || input.kind === 'unsubscribed' || input.kind === 'sent')
-    ) {
-      const shouldEval =
-        input.kind === 'bounced' ||
-        input.kind === 'unsubscribed' ||
-        Boolean(
-          (
-            await ctx.db
-              .collection('rehabStates')
-              .list({ where: { marketKey: mKey, channel: input.channel, inRehab: true }, limit: 1 })
-          )[0],
-        )
-      if (shouldEval) {
-        await evaluateChannelRehab(ctx, {
-          marketKey: mKey,
-          marketRef: lead.market ?? null,
-          channel: input.channel,
-          triggerOccurredAt: occurredAt,
-        })
-      }
-    }
-
-    if (input.message) {
-      const outcomeMap: Partial<
-        Record<(typeof TOUCH_KINDS)[number], 'sent' | 'replied' | 'positive_reply' | 'meeting_booked' | 'bounced' | 'unsubscribed'>
-      > = {
-        sent: 'sent',
-        replied: 'replied',
-        neutral_reply: 'replied',
-        positive_reply: 'positive_reply',
-        meeting_booked: 'meeting_booked',
-        bounced: 'bounced',
-        unsubscribed: 'unsubscribed',
-      }
-      const mapped = outcomeMap[input.kind]
-      if (mapped) {
-        await callContract(ctx.formats, 'message@1', 'recordOutcome', {
-          message: input.message,
-          channel: input.channel,
-          kind: mapped,
-          note: input.summary.slice(0, 240),
-        })
-      }
-    }
-
-    await recomputeLeadScore(ctx, lead.id)
-    const freshLead = await ctx.db.collection('leads').get(lead.id)
-    return { id: touch.id, touchId: touch.id, suppressed: freshLead?.suppressionState !== 'active' }
+    const linkedOl = (
+      await ctx.db.collection('outboundLeads').list({ where: { contactEmail: lead.contactEmail }, limit: 1 })
+    )[0] ?? null
+    const res = await recordTouchCore(ctx, { ...input, lead, outboundLead: linkedOl })
+    return { id: res.touchId, touchId: res.touchId, suppressed: res.suppressed }
   },
 )
+
+const logTouchV2 = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Log outbound lead interaction (lead@2)',
+    description:
+      'Records an outbound or inbound interaction on a lead@2 record, writes an idempotent activity@1 entry in OpenCRM, and recalculates score and stage.',
+    input: {
+      lead: f.string({ required: true, label: 'Outbound lead ID' }),
+      channel: f.enum(MESSAGE_CHANNELS, { required: true, label: 'Channel' }),
+      direction: f.enum(['outbound', 'inbound'], { required: true, label: 'Direction' }),
+      kind: f.enum(TOUCH_KINDS, { required: true, label: 'Interaction type' }),
+      subject: f.string({ maxLength: 300, label: 'Subject' }),
+      summary: f.text({ required: true, maxLength: 2_000, label: 'Summary' }),
+      externalId: f.string({ maxLength: 200, label: 'External message ID' }),
+      message: f.string({ maxLength: 300, label: 'Messaging angle' }),
+      occurredAt: f.datetime({ label: 'Occurred at' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireRepOrApp(ctx)
+    const ol = await ctx.db.collection('outboundLeads').get(recordIdOf(input.lead))
+    if (!ol) throw new OpenBaseError(404, 'not_found', BRIDGE_SERVER_MESSAGES.outboundLeadNotFound.en)
+    const legacyLead = ol.legacyLead ? await ctx.db.collection('leads').get(ol.legacyLead) : null
+    const res = await recordTouchCore(ctx, { ...input, lead: legacyLead, outboundLead: ol })
+    return { id: ol.id, touchId: res.touchId, suppressed: res.suppressed }
+  },
+)
+
+async function proposeTouchCore(
+  ctx: ActionContext<AppCollections>,
+  params: {
+    lead: LeadRow | null
+    outboundLead: OutboundLeadRow | null
+    responseId: string
+    channel: Channel
+    kind: string
+    subject?: string | null
+    body: string
+    rationale?: string | null
+    senderAddress?: string | null
+    message?: string | null
+  },
+): Promise<{ id: string; proposalId: string | null; status: 'pending' | 'approved' | 'blocked'; reason: string }> {
+  const { lead, outboundLead } = params
+  if (!lead && !outboundLead) throw new OpenBaseError(404, 'not_found', 'Lead not found.')
+
+  const personRef = outboundLead?.person ?? lead?.personRef ?? null
+  const subject: GateLeadSubject = {
+    contactEmail: lead?.contactEmail ?? outboundLead!.contactEmail,
+    market: lead?.market ?? outboundLead?.market ?? null,
+    status: lead?.status ?? outboundLead!.status,
+    suppressionState: lead?.suppressionState ?? outboundLead!.suppressionState,
+    basis: lead?.basis ?? outboundLead!.legalBasis,
+    personRef,
+    linkedinUrl: lead?.linkedinUrl ?? null,
+  }
+  const owner = lead?.owner ?? outboundLead?.owner ?? (ctx.user.app ? null : ctx.user.id)
+  const kind = params.kind.trim()
+  const mKey = subject.market ? recordIdOf(subject.market) : null
+  const gate = await evaluateProposalGate(ctx, { lead: subject, channel: params.channel, kind })
+  const { effectivePolicy } = gate
+
+  const nowMs = Date.now()
+  const nowIso = new Date(nowMs).toISOString()
+  const vetoMinutes = effectivePolicy.vetoMinutes
+
+  if (!gate.allowed) {
+    // Record the block reason on the lead itself as well (especially when person@1.mayContact denies).
+    if (lead) await ctx.db.collection('leads').update(lead.id, { lastBlockReason: gate.reason })
+    if (outboundLead) await ctx.db.collection('outboundLeads').update(outboundLead.id, { lastBlockReason: gate.reason })
+
+    // When OpenCRM person@1.mayContact denies direct marketing, do not propose at all (ADR 0095 §3a).
+    if (gate.code === 'crm_may_contact_denied') {
+      return { id: params.responseId, proposalId: null, status: 'blocked', reason: gate.reason }
+    }
+
+    const created = await ctx.db.collection('proposals').insert({
+      lead: lead?.id ?? null,
+      outboundLead: outboundLead?.id ?? null,
+      person: personRef,
+      marketKey: mKey,
+      channel: params.channel,
+      kind,
+      subject: params.subject?.trim() || null,
+      body: params.body.trim(),
+      rationale: params.rationale?.trim() || null,
+      senderAddress: params.senderAddress?.trim().toLowerCase() || null,
+      message: params.message ?? null,
+      assignee: owner,
+      vetoMinutes: null,
+      vetoDeadline: null,
+      blockReason: gate.reason,
+      status: 'blocked',
+    })
+
+    if (gate.code === 'consent_required') {
+      const taskChannel = consentFallbackChannel(subject)
+      const taskRationale =
+        `Manual ${taskChannel === 'linkedin' ? 'LinkedIn' : 'call'} task created because cold email is blocked in this consent-required market.` +
+        (params.rationale?.trim() ? ` Original note: ${params.rationale.trim()}` : '')
+      await ctx.db.collection('proposals').insert({
+        lead: lead?.id ?? null,
+        outboundLead: outboundLead?.id ?? null,
+        person: personRef,
+        marketKey: mKey,
+        channel: taskChannel,
+        kind: 'consent_fallback',
+        subject: params.subject?.trim() || null,
+        body: params.body.trim(),
+        rationale: taskRationale.slice(0, 1_000),
+        senderAddress: null,
+        message: params.message ?? null,
+        assignee: owner,
+        vetoDeadline: null,
+        sourceProposal: created.id,
+        status: 'pending',
+      })
+    }
+
+    return { id: outboundLead && !lead ? outboundLead.id : created.id, proposalId: created.id, status: 'blocked', reason: gate.reason }
+  }
+
+  if (lead?.lastBlockReason) await ctx.db.collection('leads').update(lead.id, { lastBlockReason: null })
+  if (outboundLead?.lastBlockReason) await ctx.db.collection('outboundLeads').update(outboundLead.id, { lastBlockReason: null })
+
+  const approvedToday = effectivePolicy.inRehab
+    ? await countChannelApprovedToday(ctx, effectivePolicy.marketKey, params.channel)
+    : await countApprovedToday(ctx, {
+        marketKey: effectivePolicy.marketKey,
+        scope: effectivePolicy.scope,
+        channel: params.channel,
+        kind,
+      })
+
+  if (effectivePolicy.trustLevel === 'auto' && approvedToday < effectivePolicy.dailyCap) {
+    const created = await ctx.db.collection('proposals').insert({
+      lead: lead?.id ?? null,
+      outboundLead: outboundLead?.id ?? null,
+      person: personRef,
+      marketKey: mKey,
+      channel: params.channel,
+      kind,
+      subject: params.subject?.trim() || null,
+      body: params.body.trim(),
+      rationale: params.rationale?.trim() || null,
+      senderAddress: params.senderAddress?.trim().toLowerCase() || null,
+      message: params.message ?? null,
+      assignee: owner,
+      vetoMinutes: null,
+      vetoDeadline: null,
+      edited: false,
+      decidedAt: nowIso,
+      decisionBy: 'auto',
+      status: 'approved',
+    })
+    return {
+      id: outboundLead && !lead ? outboundLead.id : created.id,
+      proposalId: created.id,
+      status: 'approved',
+      reason: 'Auto-approved within daily policy cap.',
+    }
+  }
+
+  if (effectivePolicy.trustLevel === 'veto_15m' && approvedToday < effectivePolicy.dailyCap) {
+    const vetoDeadline = new Date(nowMs + vetoMinutes * 60_000).toISOString()
+    const created = await ctx.db.collection('proposals').insert({
+      lead: lead?.id ?? null,
+      outboundLead: outboundLead?.id ?? null,
+      person: personRef,
+      marketKey: mKey,
+      channel: params.channel,
+      kind,
+      subject: params.subject?.trim() || null,
+      body: params.body.trim(),
+      rationale: params.rationale?.trim() || null,
+      senderAddress: params.senderAddress?.trim().toLowerCase() || null,
+      message: params.message ?? null,
+      assignee: owner,
+      vetoMinutes,
+      vetoDeadline,
+      status: 'pending',
+    })
+    await ctx.timers.set({
+      trigger: 'vetoWindowExpired',
+      key: created.id,
+      at: vetoDeadline,
+      data: { proposalId: created.id, vetoDeadline },
+    })
+    return {
+      id: outboundLead && !lead ? outboundLead.id : created.id,
+      proposalId: created.id,
+      status: 'pending',
+      reason: `Queued in ${vetoMinutes}-minute veto window until ${vetoDeadline}.`,
+    }
+  }
+
+  const reason = effectivePolicy.inRehab
+    ? effectivePolicy.rehabReason ?? `Queued for manual review: channel is in rehab (capped at ${effectivePolicy.dailyCap}/day).`
+    : approvedToday >= effectivePolicy.dailyCap
+      ? `Queued for manual approval: daily cap (${effectivePolicy.dailyCap}) reached.`
+      : 'Queued for Account Executive review.'
+  const created = await ctx.db.collection('proposals').insert({
+    lead: lead?.id ?? null,
+    outboundLead: outboundLead?.id ?? null,
+    person: personRef,
+    marketKey: mKey,
+    channel: params.channel,
+    kind,
+    subject: params.subject?.trim() || null,
+    body: params.body.trim(),
+    rationale: params.rationale?.trim() || null,
+    senderAddress: params.senderAddress?.trim().toLowerCase() || null,
+    message: params.message ?? null,
+    assignee: owner,
+    vetoMinutes: null,
+    vetoDeadline: null,
+    blockReason: reason,
+    status: 'pending',
+  })
+  return { id: outboundLead && !lead ? outboundLead.id : created.id, proposalId: created.id, status: 'pending', reason }
+}
 
 const proposeTouch = defineAction(
   app,
@@ -2475,7 +3419,7 @@ const proposeTouch = defineAction(
     effect: 'write',
     title: 'Propose outbound message',
     description:
-      'Submits a draft email, call or LinkedIn message for a lead to the approval queue, checking do-not-contact rules, market consent rules and the market’s approval mode and daily cap. In consent-required markets, cold emails are blocked and turned into a manual call or LinkedIn task instead. Use decideProposal to approve or reject pending drafts.',
+      'Submits a draft email, call or LinkedIn message for a lead to the approval queue, checking do-not-contact rules, OpenCRM person@1.mayContact, market consent rules and the market’s approval mode and daily cap. In consent-required markets, cold emails are blocked and turned into a manual call or LinkedIn task instead. Use decideProposal to approve or reject pending drafts.',
     input: {
       lead: f.string({ required: true, label: 'Lead ID', description: 'Pipeline lead ID or lead@1 ref (from ingestLead or reading leads).' }),
       channel: f.enum(MESSAGE_CHANNELS, { required: true, label: 'Channel' }),
@@ -2497,146 +3441,62 @@ const proposeTouch = defineAction(
     const rawId = recordIdOf(input.lead)
     const lead = await ctx.db.collection('leads').get(rawId)
     if (!lead) throw new OpenBaseError(404, 'not_found', 'Lead not found.')
-
-    const kind = input.kind.trim()
-    const mKey = lead.market ? recordIdOf(lead.market) : null
-    const gate = await evaluateProposalGate(ctx, { lead, channel: input.channel, kind })
-    const { effectivePolicy } = gate
-
-    const nowMs = Date.now()
-    const nowIso = new Date(nowMs).toISOString()
-    const vetoMinutes = effectivePolicy.vetoMinutes
-
-    if (!gate.allowed) {
-      const created = await ctx.db.collection('proposals').insert({
-        lead: lead.id,
-        marketKey: mKey,
-        channel: input.channel,
-        kind,
-        subject: input.subject?.trim() || null,
-        body: input.body.trim(),
-        rationale: input.rationale?.trim() || null,
-        senderAddress: input.senderAddress?.trim().toLowerCase() || null,
-        message: input.message ?? null,
-        assignee: lead.owner ?? (ctx.user.app ? null : ctx.user.id),
-        vetoMinutes: null,
-        vetoDeadline: null,
-        blockReason: gate.reason,
-        status: 'blocked',
-      })
-
-      // For consent_required markets refusing cold email, create a separate manual call or LinkedIn task for a person.
-      if (gate.code === 'consent_required') {
-        const taskChannel = consentFallbackChannel(lead)
-        const taskRationale =
-          `Manual ${taskChannel === 'linkedin' ? 'LinkedIn' : 'call'} task created because cold email is blocked in this consent-required market.` +
-          (input.rationale?.trim() ? ` Original note: ${input.rationale.trim()}` : '')
-        await ctx.db.collection('proposals').insert({
-          lead: lead.id,
-          marketKey: mKey,
-          channel: taskChannel,
-          kind: 'consent_fallback',
-          subject: input.subject?.trim() || null,
-          body: input.body.trim(),
-          rationale: taskRationale.slice(0, 1_000),
-          senderAddress: null,
-          message: input.message ?? null,
-          assignee: lead.owner ?? (ctx.user.app ? null : ctx.user.id),
-          vetoDeadline: null,
-          sourceProposal: created.id,
-          status: 'pending',
-        })
-      }
-
-      return { id: created.id, proposalId: created.id, status: 'blocked', reason: gate.reason }
-    }
-
-    const approvedToday = effectivePolicy.inRehab
-      ? await countChannelApprovedToday(ctx, effectivePolicy.marketKey, input.channel)
-      : await countApprovedToday(ctx, {
-          marketKey: effectivePolicy.marketKey,
-          scope: effectivePolicy.scope,
-          channel: input.channel,
-          kind,
-        })
-
-    if (effectivePolicy.trustLevel === 'auto' && approvedToday < effectivePolicy.dailyCap) {
-      const created = await ctx.db.collection('proposals').insert({
-        lead: lead.id,
-        marketKey: mKey,
-        channel: input.channel,
-        kind,
-        subject: input.subject?.trim() || null,
-        body: input.body.trim(),
-        rationale: input.rationale?.trim() || null,
-        senderAddress: input.senderAddress?.trim().toLowerCase() || null,
-        message: input.message ?? null,
-        assignee: lead.owner ?? (ctx.user.app ? null : ctx.user.id),
-        vetoMinutes: null,
-        vetoDeadline: null,
-        edited: false,
-        decidedAt: nowIso,
-        decisionBy: 'auto',
-        status: 'approved',
-      })
-      return { id: created.id, proposalId: created.id, status: 'approved', reason: 'Auto-approved within daily policy cap.' }
-    }
-
-    if (effectivePolicy.trustLevel === 'veto_15m' && approvedToday < effectivePolicy.dailyCap) {
-      const vetoDeadline = new Date(nowMs + vetoMinutes * 60_000).toISOString()
-      const created = await ctx.db.collection('proposals').insert({
-        lead: lead.id,
-        marketKey: mKey,
-        channel: input.channel,
-        kind,
-        subject: input.subject?.trim() || null,
-        body: input.body.trim(),
-        rationale: input.rationale?.trim() || null,
-        senderAddress: input.senderAddress?.trim().toLowerCase() || null,
-        message: input.message ?? null,
-        assignee: lead.owner ?? (ctx.user.app ? null : ctx.user.id),
-        vetoMinutes,
-        vetoDeadline,
-        status: 'pending',
-      })
-      await ctx.timers.set({
-        trigger: 'vetoWindowExpired',
-        key: created.id,
-        at: vetoDeadline,
-        data: { proposalId: created.id, vetoDeadline },
-      })
-      return {
-        id: created.id,
-        proposalId: created.id,
-        status: 'pending',
-        reason: `Queued in ${vetoMinutes}-minute veto window until ${vetoDeadline}.`,
-      }
-    }
-
-    const reason = effectivePolicy.inRehab
-      ? effectivePolicy.rehabReason ?? `Queued for manual review: channel is in rehab (capped at ${effectivePolicy.dailyCap}/day).`
-      : approvedToday >= effectivePolicy.dailyCap
-        ? `Queued for manual approval: daily cap (${effectivePolicy.dailyCap}) reached.`
-        : 'Queued for Account Executive review.'
-    const created = await ctx.db.collection('proposals').insert({
-      lead: lead.id,
-      marketKey: mKey,
-      channel: input.channel,
-      kind,
-      subject: input.subject?.trim() || null,
-      body: input.body.trim(),
-      rationale: input.rationale?.trim() || null,
-      senderAddress: input.senderAddress?.trim().toLowerCase() || null,
-      message: input.message ?? null,
-      assignee: lead.owner ?? (ctx.user.app ? null : ctx.user.id),
-      vetoMinutes: null,
-      vetoDeadline: null,
-      blockReason: reason,
-      status: 'pending',
-    })
-    return { id: created.id, proposalId: created.id, status: 'pending', reason }
+    const linkedOl = (
+      await ctx.db.collection('outboundLeads').list({ where: { contactEmail: lead.contactEmail }, limit: 1 })
+    )[0] ?? null
+    return proposeTouchCore(ctx, { ...input, lead, outboundLead: linkedOl, responseId: lead.id })
   },
 )
+
+const proposeTouchV2 = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Propose outbound message (lead@2)',
+    description:
+      'Checks per-address suppression, person@1.mayContact in OpenCRM and market trust policy, then submits a proposed outbound message for a lead@2 record.',
+    input: {
+      lead: f.string({ required: true, label: 'Outbound lead ID' }),
+      channel: f.enum(MESSAGE_CHANNELS, { required: true, label: 'Channel' }),
+      kind: f.string({ required: true, maxLength: 80, label: 'Message kind' }),
+      subject: f.string({ maxLength: 300, label: 'Subject' }),
+      body: f.text({ required: true, maxLength: 20_000, label: 'Message text' }),
+      rationale: f.text({ maxLength: 1_000, label: 'Reason' }),
+      senderAddress: f.string({ maxLength: 254, label: 'Sender email' }),
+      message: f.string({ maxLength: 300, label: 'Messaging angle' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireRepOrApp(ctx)
+    const ol = await ctx.db.collection('outboundLeads').get(recordIdOf(input.lead))
+    if (!ol) throw new OpenBaseError(404, 'not_found', BRIDGE_SERVER_MESSAGES.outboundLeadNotFound.en)
+    const legacyLead = ol.legacyLead ? await ctx.db.collection('leads').get(ol.legacyLead) : null
+    const res = await proposeTouchCore(ctx, { ...input, lead: legacyLead, outboundLead: ol, responseId: ol.id })
+    return { id: ol.id, proposalId: res.proposalId, status: res.status, reason: res.reason }
+  },
+)
+
+async function loadProposalSubject(
+  ctx: ActionContext<AppCollections>,
+  proposal: ProposalRow,
+): Promise<{ subject: GateLeadSubject; leadId: string | null; outboundLeadId: string | null } | null> {
+  const lead = proposal.lead ? await ctx.db.collection('leads').get(proposal.lead) : null
+  const ol = proposal.outboundLead ? await ctx.db.collection('outboundLeads').get(proposal.outboundLead) : null
+  if (!lead && !ol) return null
+  return {
+    leadId: lead?.id ?? null,
+    outboundLeadId: ol?.id ?? null,
+    subject: {
+      contactEmail: lead?.contactEmail ?? ol!.contactEmail,
+      market: lead?.market ?? ol?.market ?? null,
+      status: lead?.status ?? ol!.status,
+      suppressionState: lead?.suppressionState ?? ol!.suppressionState,
+      basis: lead?.basis ?? ol!.legalBasis,
+      personRef: proposal.person ?? ol?.person ?? lead?.personRef ?? null,
+      linkedinUrl: lead?.linkedinUrl ?? null,
+    },
+  }
+}
 
 const decideProposal = defineAction(
   app,
@@ -2684,10 +3544,12 @@ const decideProposal = defineAction(
       throw new OpenBaseError(409, 'invalid_state', `Proposal is ${proposal.status}, not pending.`)
     }
 
-    const lead = await ctx.db.collection('leads').get(proposal.lead)
-    if (!lead) throw new OpenBaseError(404, 'not_found', 'Lead not found.')
-    const gate = await evaluateProposalGate(ctx, { lead, channel: proposal.channel, kind: proposal.kind })
+    const loaded = await loadProposalSubject(ctx, proposal)
+    if (!loaded) throw new OpenBaseError(404, 'not_found', 'Lead not found.')
+    const gate = await evaluateProposalGate(ctx, { lead: loaded.subject, channel: proposal.channel, kind: proposal.kind })
     if (!gate.allowed) {
+      if (loaded.leadId) await ctx.db.collection('leads').update(loaded.leadId, { lastBlockReason: gate.reason })
+      if (loaded.outboundLeadId) await ctx.db.collection('outboundLeads').update(loaded.outboundLeadId, { lastBlockReason: gate.reason })
       await ctx.db.collection('proposals').update(
         proposal.id,
         { status: 'blocked', vetoDeadline: null, blockReason: gate.reason },
@@ -2729,13 +3591,19 @@ const decideProposal = defineAction(
 async function recheckApprovedProposalForExecution(
   ctx: ActionContext<AppCollections>,
   proposal: ProposalRow,
-): Promise<{ ok: true } | { ok: false; code: string; reason: string }> {
-  const lead = await ctx.db.collection('leads').get(proposal.lead)
-  if (!lead) return { ok: false, code: 'lead_missing', reason: 'lead_missing: lead no longer exists.' }
+): Promise<{ ok: true } | { ok: false; code: string; reason: string; leadId?: string | null; outboundLeadId?: string | null }> {
+  const loaded = await loadProposalSubject(ctx, proposal)
+  if (!loaded) return { ok: false, code: 'lead_missing', reason: 'lead_missing: lead no longer exists.' }
 
-  const gate = await evaluateProposalGate(ctx, { lead, channel: proposal.channel, kind: proposal.kind })
+  const gate = await evaluateProposalGate(ctx, { lead: loaded.subject, channel: proposal.channel, kind: proposal.kind })
   if (!gate.allowed) {
-    return { ok: false, code: gate.code, reason: gate.reason }
+    return {
+      ok: false,
+      code: gate.code,
+      reason: gate.reason,
+      leadId: loaded.leadId,
+      outboundLeadId: loaded.outboundLeadId,
+    }
   }
 
   const { effectivePolicy } = gate
@@ -2790,6 +3658,8 @@ const markProposalExecuted = defineAction(
 
     const check = await recheckApprovedProposalForExecution(ctx, proposal)
     if (!check.ok) {
+      if (check.leadId) await ctx.db.collection('leads').update(check.leadId, { lastBlockReason: check.reason })
+      if (check.outboundLeadId) await ctx.db.collection('outboundLeads').update(check.outboundLeadId, { lastBlockReason: check.reason })
       const blocked = await ctx.db.collection('proposals').update(
         proposal.id,
         { status: 'blocked', blockReason: check.reason },
@@ -2899,7 +3769,43 @@ const suppressAddress = defineAction(
       }
     }
 
-    return { suppressedLeads: matching.length }
+    // Suppression stays per outbound address on outboundLeads (lead@2) as well.
+    const matchingOutbound: OutboundLeadRow[] = []
+    if (targetKind === 'email') {
+      const hit = await ctx.db.collection('outboundLeads').list({ where: { contactEmail: targetKey }, limit: 10 })
+      matchingOutbound.push(...hit)
+    } else {
+      const byDomain = await scanWindow(ctx, 'outboundLeads', { domain: targetKey })
+      matchingOutbound.push(...byDomain.items)
+    }
+    for (const ol of matchingOutbound) {
+      if (ol.status !== 'suppressed' && ol.status !== 'closed') {
+        await ctx.db.collection('outboundLeads').transition(ol.id, 'suppressOutboundLead', {
+          data: { suppressionState: 'suppressed', stageType: 'lost' },
+        })
+      } else {
+        await ctx.db.collection('outboundLeads').update(ol.id, {
+          suppressionState: 'suppressed',
+          stageType: 'lost',
+        })
+      }
+      const pending = await ctx.db
+        .collection('proposals')
+        .list({ where: { outboundLead: ol.id, status: 'pending' }, limit: 100 })
+      for (const p of pending) {
+        await ctx.timers.cancel({ trigger: 'vetoWindowExpired', key: p.id }).catch(() => null)
+        await ctx.db.collection('proposals').update(p.id, {
+          status: 'rejected',
+          vetoDeadline: null,
+          blockReason: `suppressed: stopped after suppression (${input.reason}).`,
+          decidedAt: nowIso,
+          decisionBy: 'system',
+        })
+      }
+    }
+
+    const totalSuppressed = matching.length > 0 ? matching.length : matchingOutbound.length
+    return { suppressedLeads: totalSuppressed }
   },
 )
 
@@ -3008,6 +3914,62 @@ const getLeadDossier = defineAction(
   },
 )
 
+const getLeadDossierV2 = defineAction(
+  app,
+  {
+    effect: 'read',
+    description:
+      'Shows the non-expired cited research facts saved for a lead@2 record and its target account (owner, analyst, admin or apps with dossierReaders access).',
+    input: {
+      lead: f.string({ required: true, label: 'Outbound lead ID' }),
+    },
+  },
+  async (input, ctx) => {
+    if (ctx.user.app) await requireDossierReaderApp(ctx)
+    const olId = recordIdOf(input.lead)
+    const ol = await ctx.db.collection('outboundLeads').get(olId)
+    if (!ol) throw new OpenBaseError(404, 'not_found', BRIDGE_SERVER_MESSAGES.outboundLeadNotFound.en)
+
+    const nowMs = Date.now()
+    const legacyLead = ol.legacyLead ? await ctx.db.collection('leads').get(ol.legacyLead) : null
+    const scans = await Promise.all([
+      scanWindow(ctx, 'dossierFacts', { subjectKey: `outbound-lead:${ol.id}` }),
+      legacyLead
+        ? scanWindow(ctx, 'dossierFacts', { subjectKey: `lead:${legacyLead.id}` })
+        : Promise.resolve({ items: [], complete: true }),
+      ol.targetAccount
+        ? scanWindow(ctx, 'dossierFacts', { subjectKey: `target-account:${ol.targetAccount}` })
+        : Promise.resolve({ items: [], complete: true }),
+      legacyLead?.account
+        ? scanWindow(ctx, 'dossierFacts', { subjectKey: `account:${legacyLead.account}` })
+        : Promise.resolve({ items: [], complete: true }),
+    ])
+
+    const seen = new Set<string>()
+    const activeFacts: DossierFact[] = []
+    for (const scan of scans) {
+      for (const row of scan.items) {
+        if (seen.has(row.id)) continue
+        seen.add(row.id)
+        if (row.expiresAt && Date.parse(row.expiresAt) <= nowMs) continue
+        if (typeof row.text !== 'string' || typeof row.sourceUrl !== 'string' || typeof row.collectedBy !== 'string') {
+          continue
+        }
+        activeFacts.push({
+          kind: row.kind,
+          text: row.text,
+          sourceUrl: row.sourceUrl,
+          confidence: row.confidence,
+          collectedBy: row.collectedBy,
+          collectedAt: row.collectedAt,
+        })
+      }
+    }
+
+    return { id: ol.id, facts: rankDossierFacts(activeFacts, 50) }
+  },
+)
+
 const checkDomain = defineAction(
   app,
   {
@@ -3102,11 +4064,20 @@ const getPolicyStats = defineAction(
       if (!legacyScan.complete) return null
       const leadCache = new Map<string, string | null>()
       for (const p of legacyScan.items) {
-        let mKey = leadCache.get(p.lead)
+        const cacheKey = p.lead ?? (p.outboundLead ? `ol:${p.outboundLead}` : null)
+        if (!cacheKey) continue
+        let mKey = leadCache.get(cacheKey)
         if (mKey === undefined) {
-          const lead = await ctx.db.collection('leads').get(p.lead)
-          mKey = lead?.market ? recordIdOf(lead.market) : null
-          leadCache.set(p.lead, mKey)
+          if (p.lead) {
+            const lead = await ctx.db.collection('leads').get(p.lead)
+            mKey = lead?.market ? recordIdOf(lead.market) : null
+          } else if (p.outboundLead) {
+            const ol = await ctx.db.collection('outboundLeads').get(p.outboundLead)
+            mKey = ol?.market ? recordIdOf(ol.market) : null
+          } else {
+            mKey = null
+          }
+          leadCache.set(cacheKey, mKey)
         }
         if (mKey === targetMarketId) recordProposal(p)
       }
@@ -3174,11 +4145,20 @@ const getPolicyStats = defineAction(
       if (!legacyTouches.complete) return null
       const leadCache = new Map<string, string | null>()
       for (const t of legacyTouches.items as TouchRow[]) {
-        let mKey = leadCache.get(t.lead)
+        const cacheKey = t.lead ?? (t.outboundLead ? `ol:${t.outboundLead}` : null)
+        if (!cacheKey) continue
+        let mKey = leadCache.get(cacheKey)
         if (mKey === undefined) {
-          const lead = await ctx.db.collection('leads').get(t.lead)
-          mKey = lead?.market ? recordIdOf(lead.market) : null
-          leadCache.set(t.lead, mKey)
+          if (t.lead) {
+            const lead = await ctx.db.collection('leads').get(t.lead)
+            mKey = lead?.market ? recordIdOf(lead.market) : null
+          } else if (t.outboundLead) {
+            const ol = await ctx.db.collection('outboundLeads').get(t.outboundLead)
+            mKey = ol?.market ? recordIdOf(ol.market) : null
+          } else {
+            mKey = null
+          }
+          leadCache.set(cacheKey, mKey)
         }
         if (mKey !== targetMarketId) continue
         if (t.kind === 'sent') sends += 1
@@ -3220,18 +4200,66 @@ const openDeal = defineAction(
     const account = await ctx.db.collection('accounts').get(rawAccountId)
     if (!account) throw new OpenBaseError(404, 'not_found', 'Account not found.')
     const readers = await readWorkspaceReaders(ctx)
+    const ownerId = ctx.user.app ? (account.owner ?? null) : ctx.user.id
+    const leadRow = input.leadId ? await ctx.db.collection('leads').get(input.leadId) : null
+
+    // When OpenCRM is installed, open the deal as deal@2 in OpenCRM and store the ref alongside the legacy key.
+    let orgRef = account.organizationRef ?? null
+    if (!orgRef) {
+      const crmOrg = await upsertCrmOrganization(
+        ctx,
+        {
+          name: account.name,
+          domain: account.domain,
+          website: account.website,
+          industry: account.industry,
+          sizeRange: account.employeeRange,
+          country: account.country,
+          owner: account.owner,
+        },
+        ctx.idempotencyKey ? buildIdempotencyKey(ctx.idempotencyKey, 'deal-org', account.id) : undefined,
+      )
+      if (crmOrg.status === 'ok') {
+        orgRef = crmOrg.result.id
+        await ctx.db.collection('accounts').update(account.id, { organizationRef: orgRef })
+      }
+    }
+    const personRef = leadRow?.personRef ?? null
+    let dealRef: string | null = null
+    if (orgRef || personRef) {
+      const money =
+        input.amount !== undefined && input.amount !== null
+          ? toCrmMinorAmount(input.amount, input.currency)
+          : { ok: true as const, value: null }
+      const crmDeal = await openCrmDeal(ctx, {
+        title: input.title.trim(),
+        organization: orgRef,
+        person: personRef,
+        amountMinor: money.ok ? (money.value?.amount ?? null) : null,
+        currency: money.ok ? (money.value?.currency ?? null) : null,
+        closeDate: input.closeDate ?? null,
+        owner: ownerId,
+        openIdempotencyKey: ctx.idempotencyKey ? buildIdempotencyKey(ctx.idempotencyKey, 'deal-open') : undefined,
+      })
+      if (crmDeal.status === 'ok') {
+        dealRef = crmDeal.result.id
+      }
+    }
 
     const deal = await ctx.db.collection('deals').insert({
       title: input.title.trim(),
       account: account.id,
       market: input.market ?? account.market ?? null,
-      owner: ctx.user.app ? (account.owner ?? null) : ctx.user.id,
+      owner: ownerId,
       amount: input.amount ?? 0,
       currency: (input.currency ?? 'EUR').trim().toUpperCase(),
       stageType: 'open',
       closeDate: input.closeDate ?? null,
       dealRoomNotes: input.dealRoomNotes?.trim() || null,
       signatureStatus: 'not_started',
+      dealRef,
+      organizationRef: orgRef,
+      personRef,
       status: 'discovery',
       readers,
     })
@@ -3239,6 +4267,7 @@ const openDeal = defineAction(
     await appendStageTransition(ctx, {
       entityKind: 'deal',
       entityRef: deal.id,
+      person: personRef,
       fromStage: 'created',
       toStage: 'discovery',
       note: deal.title,
@@ -3247,21 +4276,33 @@ const openDeal = defineAction(
     if (account.status === 'prospect' || account.status === 'signaled') {
       await ctx.db.collection('accounts').transition(account.id, 'qualifyAccount')
     }
-    if (input.leadId) {
-      const lead = await ctx.db.collection('leads').get(input.leadId)
-      if (lead && (lead.status === 'new' || lead.status === 'engaged')) {
-        await ctx.db.collection('leads').transition(lead.id, 'qualifyLead')
-        await ctx.db.collection('leads').update(lead.id, { stageType: 'ongoing' })
+    if (leadRow) {
+      if (leadRow.status === 'new' || leadRow.status === 'engaged') {
+        await ctx.db.collection('leads').transition(leadRow.id, 'qualifyLead')
+        await ctx.db.collection('leads').update(leadRow.id, { stageType: 'ongoing' })
         await appendStageTransition(ctx, {
           entityKind: 'lead',
-          entityRef: lead.id,
-          fromStage: lead.status,
+          entityRef: leadRow.id,
+          person: leadRow.personRef ?? null,
+          fromStage: leadRow.status,
           toStage: 'qualified',
           note: `Deal opened: ${deal.title}`,
         })
+        if (leadRow.personRef || orgRef || dealRef) {
+          await recordCrmActivity(ctx, {
+            kind: 'other',
+            title: `Lead qualified on deal: ${deal.title}`,
+            summary: `Deal opened in Pipeline (${deal.title}).`,
+            direction: 'internal',
+            person: leadRow.personRef ?? null,
+            organization: orgRef,
+            deal: dealRef,
+            externalId: `pipeline:lead_stage:${leadRow.id}:qualified:${deal.id}`,
+          })
+        }
       }
     }
-    return { id: deal.id, dealId: deal.id }
+    return { id: deal.id, dealId: deal.id, ...(dealRef ? { dealRef } : {}) }
   },
 )
 
@@ -3362,10 +4403,45 @@ const advanceDealStage = defineAction(
     await appendStageTransition(ctx, {
       entityKind: 'deal',
       entityRef: deal.id,
+      person: deal.personRef ?? null,
       fromStage: prevStage,
       toStage: input.targetStage,
       note: input.lostReason?.trim(),
     })
+
+    if (deal.dealRef) {
+      const pipeInfo = await fetchDefaultCrmPipeline(ctx).catch(() => ({ status: 'none' as const }))
+      if (pipeInfo.status === 'ok') {
+        const mapped = mapPipelineStageToCrmStage(input.targetStage, pipeInfo.stages)
+        if (mapped) {
+          await callCrm(
+            ctx,
+            'deal@2',
+            'move',
+            {
+              deal: deal.dealRef,
+              pipeline: pipeInfo.pipeline.key,
+              stage: mapped.key,
+              ...(mapped.kind === 'lost' ? { lostReason: input.lostReason?.trim() || 'Marked lost in Pipeline' } : {}),
+            },
+            { idempotencyKey: buildIdempotencyKey('deal-move', deal.id, prevStage, input.targetStage) },
+          ).catch(() => null)
+        }
+      }
+    }
+
+    if (deal.dealRef || deal.organizationRef || deal.personRef) {
+      await recordCrmActivity(ctx, {
+        kind: 'other',
+        title: `Deal stage: ${prevStage} → ${input.targetStage}`,
+        summary: input.lostReason?.trim() || deal.title,
+        direction: 'internal',
+        deal: deal.dealRef ?? null,
+        organization: deal.organizationRef ?? null,
+        person: deal.personRef ?? null,
+        externalId: `pipeline:deal_stage:${deal.id}:${prevStage}:${input.targetStage}`,
+      })
+    }
 
     if (input.targetStage === 'won') {
       const account = await ctx.db.collection('accounts').get(deal.account)
@@ -3382,9 +4458,10 @@ const createDealRoomLink = defineAction(
   {
     effect: 'write',
     title: 'Create Deal Room link',
-    description: 'Sets up or updates a shared buyer Deal Room page for an open sales deal and returns a revocable share link.',
+    description:
+      'Sets up or updates a shared buyer Deal Room page for an open sales deal (keyed by deal@2 ref or legacy Pipeline deal ID) and returns a revocable share link.',
     input: {
-      deal: f.string({ required: true, label: 'Deal ID', description: 'Pipeline deal ID (from openDeal or reading deals).' }),
+      deal: f.string({ required: true, label: 'Deal ID or deal@2 ref', description: 'OpenCRM deal@2 ref or legacy Pipeline deal ID (from openDeal or reading deals).' }),
       headline: f.string({ maxLength: 200, label: 'Headline' }),
       brief: f.text({ maxLength: 8_000, label: 'Evaluation plan' }),
       commercialSummary: f.text({ maxLength: 4_000, label: 'Commercial summary' }),
@@ -3393,32 +4470,83 @@ const createDealRoomLink = defineAction(
   },
   async (input, ctx) => {
     await requireRepOrApp(ctx)
-    const deal = await ctx.db.collection('deals').get(input.deal)
-    if (!deal) throw new OpenBaseError(404, 'not_found', 'Deal not found.')
+    const rawDealInput = input.deal.trim()
+    const isDealV2Ref = rawDealInput.startsWith('deal@2:')
+    let legacyDeal: RecordOf<AppCollections['deals']> | null = null
+    let dealRef: string | null = null
+    let dealTitle = 'Deal'
+    let orgRef: string | null = null
 
-    const headline = input.headline?.trim() || `${deal.title} — Deal Room`
+    if (isDealV2Ref) {
+      dealRef = rawDealInput
+      const crmDeal = (await ctx.formats.get(rawDealInput).catch(() => null)) as Record<string, unknown> | null
+      const linked = await ctx.db.collection('deals').list({ where: { dealRef: rawDealInput }, limit: 1 })
+      legacyDeal = linked[0] ?? null
+      if (!crmDeal && !legacyDeal) {
+        throw new OpenBaseError(404, 'not_found', 'Deal not found.')
+      }
+      dealTitle = (typeof crmDeal?.title === 'string' && crmDeal.title.trim()) || legacyDeal?.title || 'Deal'
+      orgRef =
+        (typeof crmDeal?.organization === 'string' ? crmDeal.organization : null) ??
+        legacyDeal?.organizationRef ??
+        null
+    } else {
+      legacyDeal = await ctx.db.collection('deals').get(recordIdOf(rawDealInput))
+      if (!legacyDeal) throw new OpenBaseError(404, 'not_found', 'Deal not found.')
+      dealRef = legacyDeal.dealRef ?? null
+      dealTitle = legacyDeal.title
+      orgRef = legacyDeal.organizationRef ?? null
+    }
+
+    const headline = input.headline?.trim() || `${dealTitle} — Deal Room`
     const brief =
       input.brief?.trim() ||
-      deal.dealRoomNotes?.trim() ||
+      legacyDeal?.dealRoomNotes?.trim() ||
       '1. Architecture & security alignment\n2. Mutual evaluation checklist\n3. Commercial rollout plan'
 
-    const existing = await ctx.db.collection('dealRooms').list({ where: { deal: deal.id }, limit: 1 })
-    const room = existing[0]
-      ? await ctx.db.collection('dealRooms').update(existing[0].id, {
+    const existing = dealRef
+      ? await ctx.db.collection('dealRooms').list({ where: { dealRef }, limit: 1 })
+      : legacyDeal
+        ? await ctx.db.collection('dealRooms').list({ where: { deal: legacyDeal.id }, limit: 1 })
+        : []
+    const existingByLegacy =
+      !existing[0] && legacyDeal
+        ? await ctx.db.collection('dealRooms').list({ where: { deal: legacyDeal.id }, limit: 1 })
+        : existing
+    const foundRoom = existingByLegacy[0] ?? null
+
+    const room = foundRoom
+      ? await ctx.db.collection('dealRooms').update(foundRoom.id, {
+          deal: legacyDeal?.id ?? foundRoom.deal ?? null,
+          dealRef: dealRef ?? foundRoom.dealRef ?? null,
           headline,
           brief,
-          commercialSummary: input.commercialSummary?.trim() ?? existing[0].commercialSummary ?? null,
-          securitySummary: input.securitySummary?.trim() ?? existing[0].securitySummary ?? null,
+          commercialSummary: input.commercialSummary?.trim() ?? foundRoom.commercialSummary ?? null,
+          securitySummary: input.securitySummary?.trim() ?? foundRoom.securitySummary ?? null,
         })
       : await ctx.db.collection('dealRooms').insert({
-          deal: deal.id,
+          deal: legacyDeal?.id ?? null,
+          dealRef,
           headline,
           brief,
           commercialSummary: input.commercialSummary?.trim() || null,
           securitySummary: input.securitySummary?.trim() || null,
         })
 
-    await ctx.db.collection('deals').update(deal.id, { dealRoomNotes: brief.slice(0, 4_000) })
+    if (legacyDeal) {
+      await ctx.db.collection('deals').update(legacyDeal.id, { dealRoomNotes: brief.slice(0, 4_000) })
+    }
+    if (dealRef || orgRef) {
+      await recordCrmActivity(ctx, {
+        kind: 'other',
+        title: headline,
+        summary: brief.slice(0, 400),
+        direction: 'outbound',
+        deal: dealRef,
+        organization: orgRef,
+        externalId: `pipeline:deal_room:${room.id}`,
+      })
+    }
     const createdLink = await ctx.links.create({ collection: 'dealRooms', id: room.id })
     return { roomId: room.id, url: createdLink.url, shareUrl: createdLink.url, link: createdLink.link }
   },
@@ -3492,7 +4620,7 @@ const buyerOpenRoom = defineAction(
     if (!buyer) throw new OpenBaseError(404, 'not_found', 'Stakeholder record not found.')
     const room = await ctx.db.collection('dealRooms').get(buyer.room)
     if (!room) throw new OpenBaseError(404, 'not_found', 'Deal Room not found.')
-    const deal = await ctx.db.collection('deals').get(room.deal)
+    const deal = room.deal ? await ctx.db.collection('deals').get(room.deal) : null
 
     if (buyer.status === 'invited') {
       await ctx.db.collection('roomBuyers').update(buyer.id, { status: 'viewed' })
@@ -3500,6 +4628,7 @@ const buyerOpenRoom = defineAction(
     if (deal) {
       await ctx.db.collection('signals').insert({
         account: deal.account,
+        organizationRef: deal.organizationRef ?? null,
         kind: 'deal_room_viewed',
         source: 'deal_room',
         weight: 10,
@@ -3553,7 +4682,7 @@ const buyerRespondRoom = defineAction(
     if (!buyer) throw new OpenBaseError(404, 'not_found', 'Stakeholder record not found.')
     const room = await ctx.db.collection('dealRooms').get(buyer.room)
     if (!room) throw new OpenBaseError(404, 'not_found', 'Deal Room not found.')
-    const deal = await ctx.db.collection('deals').get(room.deal)
+    const deal = room.deal ? await ctx.db.collection('deals').get(room.deal) : null
 
     const status = input.approveScope ? 'approved_scope' : 'viewed'
     await ctx.db.collection('roomBuyers').update(buyer.id, {
@@ -3567,6 +4696,7 @@ const buyerRespondRoom = defineAction(
       }
       await ctx.db.collection('signals').insert({
         account: deal.account,
+        organizationRef: deal.organizationRef ?? null,
         kind: input.approveScope ? 'deal_room_scope_approved' : 'deal_room_comment',
         source: 'deal_room',
         weight: input.approveScope ? 30 : 15,
@@ -3588,24 +4718,60 @@ const scheduleDealCall = defineAction(
   {
     effect: 'write',
     title: 'Schedule deal call',
-    description: 'Schedules a recorded and transcribed video call for a sales deal and returns a guest invite link.',
+    description:
+      'Schedules a recorded and transcribed video call for a sales deal (keyed by OpenCRM deal@2 ref or legacy Pipeline deal ID) and returns a guest invite link.',
     input: {
-      dealId: f.string({ required: true, label: 'Deal ID', description: 'Pipeline deal ID (from openDeal or reading deals).' }),
+      dealId: f.string({ required: true, label: 'Deal ID or deal@2 ref', description: 'OpenCRM deal@2 ref or legacy Pipeline deal ID (from openDeal or reading deals).' }),
       callTitle: f.string({ required: true, maxLength: 200, label: 'Call title' }),
       scheduledAt: f.datetime({ label: 'Scheduled time (optional)' }),
+      personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref (optional)' }),
     },
   },
   async (input, ctx) => {
     await requireRepOrApp(ctx)
-    const deal = await ctx.db.collection('deals').get(input.dealId)
-    if (!deal) throw new OpenBaseError(404, 'not_found', 'Deal not found.')
+    const rawDealInput = input.dealId.trim()
+    const isDealV2Ref = rawDealInput.startsWith('deal@2:')
+    let legacyDeal: RecordOf<AppCollections['deals']> | null = null
+    let dealRef: string | null = null
+    let orgRef: string | null = null
+    let personRef: string | null = input.personRef?.trim() || null
 
+    if (isDealV2Ref) {
+      dealRef = rawDealInput
+      const crmDeal = (await ctx.formats.get(rawDealInput).catch(() => null)) as Record<string, unknown> | null
+      const linked = await ctx.db.collection('deals').list({ where: { dealRef: rawDealInput }, limit: 1 })
+      legacyDeal = linked[0] ?? null
+      if (!crmDeal && !legacyDeal) {
+        throw new OpenBaseError(404, 'not_found', 'Deal not found.')
+      }
+      orgRef =
+        (typeof crmDeal?.organization === 'string' ? crmDeal.organization : null) ??
+        legacyDeal?.organizationRef ??
+        null
+      personRef =
+        personRef ??
+        (typeof crmDeal?.person === 'string' ? crmDeal.person : null) ??
+        legacyDeal?.personRef ??
+        null
+    } else {
+      legacyDeal = await ctx.db.collection('deals').get(recordIdOf(rawDealInput))
+      if (!legacyDeal) throw new OpenBaseError(404, 'not_found', 'Deal not found.')
+      dealRef = legacyDeal.dealRef ?? null
+      const acct = await ctx.db.collection('accounts').get(legacyDeal.account)
+      orgRef = legacyDeal.organizationRef ?? acct?.organizationRef ?? null
+      personRef = personRef ?? legacyDeal.personRef ?? null
+    }
+
+    const scheduledAt = input.scheduledAt ?? new Date(Date.now() + 3_600_000).toISOString()
     const call = await ctx.db.collection('calls').insert({
-      deal: deal.id,
-      account: deal.account,
+      deal: legacyDeal?.id ?? null,
+      account: legacyDeal?.account ?? null,
+      dealRef,
+      organizationRef: orgRef,
+      personRef,
       callTitle: input.callTitle.trim(),
-      host: ctx.user.app ? (deal.owner ?? null) : ctx.user.id,
-      scheduledAt: input.scheduledAt ?? new Date(Date.now() + 3_600_000).toISOString(),
+      host: ctx.user.app ? (legacyDeal?.owner ?? null) : ctx.user.id,
+      scheduledAt,
       status: 'scheduled',
     })
 
@@ -3644,6 +4810,20 @@ const scheduleDealCall = defineAction(
       await ctx.db.collection('calls').update(call.id, { guestUrl: invite.url })
     }
 
+    if (dealRef || orgRef || personRef) {
+      await recordCrmActivity(ctx, {
+        kind: 'call',
+        title: call.callTitle,
+        summary: 'Scheduled deal call in Pipeline.',
+        direction: 'outbound',
+        occurredAt: scheduledAt,
+        deal: dealRef,
+        organization: orgRef,
+        person: personRef,
+        externalId: `pipeline:call:${call.id}`,
+      })
+    }
+
     return { id: call.id, callId: call.id, guestUrl: invite?.url ?? null }
   },
 )
@@ -3661,8 +4841,8 @@ async function runCallTranscriptIntelligence(
 }> {
   const call = await ctx.db.collection('calls').get(callId)
   if (!call) throw new OpenBaseError(404, 'not_found', 'Call not found.')
-  const deal = await ctx.db.collection('deals').get(call.deal)
-  const account = await ctx.db.collection('accounts').get(call.account)
+  const deal = call.deal ? await ctx.db.collection('deals').get(call.deal) : null
+  const account = call.account ? await ctx.db.collection('accounts').get(call.account) : null
 
   const aiRes = await ctx.ai.text({
     model: MODEL,
@@ -3706,18 +4886,34 @@ async function runCallTranscriptIntelligence(
     await ctx.db.collection('calls').transition(call.id, 'analyzeComplete')
   }
 
-  await ctx.db.collection('signals').insert({
-    account: call.account,
-    kind: 'call_analyzed',
-    source: 'meetings',
-    weight: 20,
-    summary: `Call "${call.callTitle}" analyzed — next steps: ${parsed.nextSteps.slice(0, 220)}`,
-  })
-  await recomputeAccountIntent(ctx, call.account)
+  if (call.account) {
+    await ctx.db.collection('signals').insert({
+      account: call.account,
+      organizationRef: call.organizationRef ?? null,
+      kind: 'call_analyzed',
+      source: 'meetings',
+      weight: 20,
+      summary: `Call "${call.callTitle}" analyzed — next steps: ${parsed.nextSteps.slice(0, 220)}`,
+    })
+    await recomputeAccountIntent(ctx, call.account)
+  }
+
+  if (call.dealRef || call.organizationRef || call.personRef) {
+    await recordCrmActivity(ctx, {
+      kind: 'call',
+      title: `Call analyzed: ${call.callTitle}`,
+      summary: parsed.meddicSummary,
+      direction: 'internal',
+      deal: call.dealRef ?? null,
+      organization: call.organizationRef ?? null,
+      person: call.personRef ?? null,
+      externalId: `pipeline:call_analyzed:${call.id}`,
+    })
+  }
 
   if (parsed.contributeObjectionNote && parsed.extractedObjections) {
     await callContract(ctx.formats, 'knowledge@1', 'contribute', {
-      source: { kind: 'meeting', ref: `deal@1:${call.deal}` },
+      source: { kind: 'meeting', ref: call.dealRef ?? (call.deal ? `deal@1:${call.deal}` : `call:${call.id}`) },
       title: `Sales Call Objections — ${deal?.title ?? call.callTitle}`,
       content: `Objections surfaced:\n${parsed.extractedObjections}\n\nCompetitors mentioned: ${parsed.competitorsMentioned}\n\nRecommended follow-up:\n${parsed.nextSteps}`,
     })
@@ -3910,11 +5106,13 @@ const vetoWindowExpired = defineTrigger(
       return
     }
 
-    const lead = await ctx.db.collection('leads').get(proposal.lead)
-    if (!lead) return
+    const loaded = await loadProposalSubject(ctx, proposal)
+    if (!loaded) return
 
-    const gate = await evaluateProposalGate(ctx, { lead, channel: proposal.channel, kind: proposal.kind })
+    const gate = await evaluateProposalGate(ctx, { lead: loaded.subject, channel: proposal.channel, kind: proposal.kind })
     if (!gate.allowed) {
+      if (loaded.leadId) await ctx.db.collection('leads').update(loaded.leadId, { lastBlockReason: gate.reason })
+      if (loaded.outboundLeadId) await ctx.db.collection('outboundLeads').update(loaded.outboundLeadId, { lastBlockReason: gate.reason })
       await ctx.db.collection('proposals').update(
         proposal.id,
         { status: 'blocked', vetoDeadline: null, blockReason: gate.reason },
@@ -3987,11 +5185,17 @@ const onTouchCreatedRehab = defineTrigger(
 
     let marketKey = touch.marketKey ?? null
     let marketRef: string | null = null
-    if (!marketKey) {
+    if (!marketKey && touch.lead) {
       const lead = await ctx.db.collection('leads').get(touch.lead)
       if (lead?.market) {
         marketRef = lead.market
         marketKey = recordIdOf(lead.market)
+      }
+    } else if (!marketKey && touch.outboundLead) {
+      const ol = await ctx.db.collection('outboundLeads').get(touch.outboundLead)
+      if (ol?.market) {
+        marketRef = ol.market
+        marketKey = recordIdOf(ol.market)
       }
     }
     if (!marketKey) return
@@ -4254,28 +5458,112 @@ const purgeAccountDossier = defineTrigger(
   },
 )
 
+const crmStatus = defineAction(
+  app,
+  {
+    effect: 'read',
+    title: 'Show OpenCRM connection and move status',
+    description:
+      'Reports whether OpenCRM is installed and granted in this workspace, localized status hints, and how many legacy Pipeline accounts, leads and deals have been moved into OpenCRM.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    return getCrmBridgeStatus(ctx)
+  },
+)
+
+const moveToCrm = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Move Pipeline data to OpenCRM',
+    description:
+      'Walks legacy account@1, lead@1 and deal@1 records into OpenCRM (organization@1, person@1 + affiliation@1 + lead@2, deal@2), writing a durable resumable crm_moves map with idempotency keys. Run with dryRun: true first to inspect counts and conflicts without writing (admin only).',
+    input: {
+      dryRun: f.boolean({ required: true, label: 'Dry run' }),
+      batchSize: f.number({
+        integer: true,
+        min: 1,
+        max: 200,
+        label: 'Batch size per kind (optional)',
+        description: `Maximum records per kind to process in one call (default ${DEFAULT_MOVE_BATCH_SIZE}).`,
+      }),
+    },
+  },
+  async (input, ctx) => {
+    await requireAdmin(ctx.user.role, ctx.access)
+    return runMoveToCrm(ctx, {
+      dryRun: Boolean(input.dryRun),
+      ...(typeof input.batchSize === 'number' ? { batchSize: input.batchSize } : {}),
+    })
+  },
+)
+
+const onPersonErased = defineTrigger(
+  app,
+  {
+    on: { contract: 'person@1', event: 'erased' },
+    as: 'app',
+    description:
+      'Forgets journal entries (touches, stageHistory, facts) via ctx.db.forget and purges Pipeline copies (outboundLeads, leads, proposals, dossierFacts, roomBuyers, call notes) when a person@1 record enters erased.',
+  },
+  async (event: TriggerEvent, ctx) => {
+    if (event.kind !== 'contract') return
+    await erasePersonCopies(ctx, event.ref)
+  },
+)
+
+const crmMoveDailyRetry = defineTrigger(
+  app,
+  {
+    on: { schedule: 'daily', at: '03:30' },
+    as: 'app',
+    description:
+      'Continues unfinished or failed OpenCRM data moves in bounded batches when OpenCRM is installed and an admin has started the move once, and reconciles missed person@1 erasures.',
+  },
+  async (_event: TriggerEvent, ctx) => {
+    const probe = await probeCrmHolder(ctx)
+    if (!probe.installed || !probe.accessGranted) return
+
+    await reconcileErasedPeople(ctx)
+
+    const [state] = await ctx.db.collection('crmBridgeState').list({ where: { scope: 'workspace' }, limit: 1 })
+    if (!state?.moveStarted) return
+    await runMoveToCrm(ctx, { dryRun: false, batchSize: DEFAULT_MOVE_BATCH_SIZE })
+  },
+)
+
 export default createWorker(app, {
   actions: {
     grantApps,
     appAccessChoices,
     setupStatus,
+    crmStatus,
+    moveToCrm,
     setPolicy,
     addBlocklistEntry,
     removeBlocklistEntry,
     upsertAccount,
+    upsertTargetAccount,
     signalAccount,
+    signalTargetAccount,
     recordFact,
     addAccountFacts,
+    addTargetAccountFacts,
     ingestLead,
+    ingestLeadV2,
     importLeadsCsv,
     logTouch,
+    logTouchV2,
     proposeTouch,
+    proposeTouchV2,
     decideProposal,
     markProposalExecuted,
     suppressAddress,
     checkSuppression,
     getProposalStatus,
     getLeadDossier,
+    getLeadDossierV2,
     eraseDossier,
     checkDomain,
     getPolicyStats,
@@ -4303,5 +5591,7 @@ export default createWorker(app, {
     purgeLeadDossier,
     eraseAccountDossier,
     purgeAccountDossier,
+    onPersonErased,
+    crmMoveDailyRetry,
   },
 })

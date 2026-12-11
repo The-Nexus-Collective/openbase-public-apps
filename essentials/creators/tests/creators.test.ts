@@ -268,7 +268,7 @@ describe('Creators (External Creator Portal, AI Compliance & Disclosure Review, 
     await expect(mgr.collection('briefs').transition(archiveBriefRec.id, 'markBriefSubmitted')).rejects.toThrow()
   })
 
-  it('[S5] [S6] attributes UTM referral signups & commissions via webhook and auto-invites customer champions when deal@1 raises won', async () => {
+  it('[S5] [S6] attributes UTM referral signups & commissions via webhook and auto-invites customer champions when deal@2 raises won', async () => {
     const adm = admin()
     const mgr = pm()
 
@@ -292,7 +292,10 @@ describe('Creators (External Creator Portal, AI Compliance & Disclosure Review, 
       referralCode: 'devon-pod',
     })) as { creator: { id: string } }
 
-    const accUuid = '55555555-5555-4555-8555-555555555555'
+    const orgUuid = '55555555-5555-4555-8555-555555555550'
+    const champPersonUuid = '55555555-5555-4555-8555-555555555551'
+    const referredPersonUuid = '55555555-5555-4555-8555-555555555552'
+    const targetAccUuid = '55555555-5555-4555-8555-555555555555'
     const leadRefUuid = '66666666-6666-4666-8666-666666666666'
     const champUuid = '77777777-7777-4777-8777-777777777777'
     const dealUuid = '88888888-8888-4888-8888-888888888888'
@@ -302,48 +305,83 @@ describe('Creators (External Creator Portal, AI Compliance & Disclosure Review, 
       { records: [{ code: 'US', name: 'United States', language: 'en', contactBasis: 'opt_out' }] },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
+    const orgs = await fakeHolder(
+      'organization@1',
+      { records: [{ id: orgUuid, name: 'Kestrel Robotics', domain: 'kestrelrobotics.com' }] },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
       {
-        records: [{ id: accUuid, name: 'Kestrel Robotics', domain: 'kestrelrobotics.com', tier: 'tier_1' }],
+        records: [
+          { id: champPersonUuid, name: 'Claire Bennett', email: 'claire@kestrelrobotics.com', organization: orgs.refs[0]! },
+          { id: referredPersonUuid, name: 'Jordan Lee', email: 'ops@kestrelrobotics.com', organization: orgs.refs[0]! },
+        ],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [
+          {
+            id: targetAccUuid,
+            organization: orgs.refs[0]!,
+            market: markets.refs[0]!,
+            tier: 'tier_1',
+            outboundStatus: 'qualified',
+          },
+        ],
         answers: {
-          signal: { result: { id: accUuid, intentScore: 88 } },
+          signal: { result: { id: targetAccUuid, intentScore: 88 } },
         },
       },
       adm,
     )
     const leads = await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: [
           {
             id: champUuid,
-            name: 'Claire Bennett',
+            person: people.refs[0]!,
+            organization: orgs.refs[0]!,
+            targetAccount: targetAccounts.refs[0]!,
             email: 'claire@kestrelrobotics.com',
-            account: accounts.refs[0]!,
+            market: markets.refs[0]!,
             role: 'champion',
-            basis: 'customer',
-            suppressionState: 'active',
+            stage: 'qualified',
+            legalBasis: 'customer',
+            suppression: 'active',
           },
         ],
         answers: {
-          ingest: { result: { id: leadRefUuid, account: accounts.refs[0]!, suppressed: false } },
+          ingest: {
+            result: {
+              id: leadRefUuid,
+              person: people.refs[1]!,
+              organization: orgs.refs[0]!,
+              targetAccount: targetAccounts.refs[0]!,
+              suppressed: false,
+            },
+          },
         },
       },
       adm,
     )
     const deals = await fakeHolder(
-      'deal@1',
+      'deal@2',
       {
         records: [
           {
             id: dealUuid,
             title: 'Kestrel Robotics Global Rollout',
-            account: accounts.refs[0]!,
-            market: markets.refs[0]!,
-            amount: 36_000,
+            organization: orgs.refs[0]!,
+            person: people.refs[0]!,
+            pipeline: 'sales',
+            stage: 'won',
+            amount: 3_600_000,
             currency: 'USD',
-            stageType: 'won',
           },
         ],
       },
@@ -363,18 +401,37 @@ describe('Creators (External Creator Portal, AI Compliance & Disclosure Review, 
 
     const leadCalls = await leads.calls()
     expect(leadCalls.some((c) => c.action === 'ingest' && c.input.source === 'creator:devon-pod')).toBe(true)
+    const taCalls = await targetAccounts.calls()
+    expect(taCalls.some((c) => c.action === 'signal' && c.input.kind === 'creator_referral')).toBe(true)
 
     const affiliatePayouts = await mgr.collection('payoutLedger').list({ where: { creator: affiliate.id } })
-    expect(affiliatePayouts.some((p) => p.kind === 'commission' && p.amountMinor === 30_000)).toBe(true)
+    expect(affiliatePayouts.some((p) => p.kind === 'commission' && p.amountMinor === 30_000 && p.referredPersonRef === people.refs[1])).toBe(true)
 
-    // Raise deal@1 won -> automatically enrolls Claire Bennett as customer_advocate on Kestrel Robotics!
+    // Raise deal@2 won -> automatically enrolls Claire Bennett as customer_advocate on Kestrel Robotics!
     await deals.raise('won', deals.refs[0]!)
     await adm.triggers.settle()
 
-    const advocacy = (await mgr.action('accountAdvocacyView', { ref: accounts.refs[0]! })) as {
-      advocates: Array<{ email: string; kind: string; status: string }>
+    const advocacy = (await mgr.action('accountAdvocacyView', { ref: orgs.refs[0]! })) as {
+      advocates: Array<{ id: string; name: string; email: string; kind: string; status: string; organizationRef: string | null; personRef: string | null }>
     }
-    expect(advocacy.advocates.some((a) => a.email === 'claire@kestrelrobotics.com' && a.kind === 'customer_advocate')).toBe(true)
+    const claire = advocacy.advocates.find((a) => a.email === 'claire@kestrelrobotics.com')
+    expect(claire).toMatchObject({
+      name: 'Claire Bennett',
+      kind: 'customer_advocate',
+      organizationRef: orgs.refs[0]!,
+      personRef: people.refs[0]!,
+    })
+    const claireBriefs = await mgr.collection('briefs').list({ where: { creator: claire!.id } })
+    expect(claireBriefs).toHaveLength(1)
+    expect(claireBriefs[0]).toMatchObject({
+      dealRef: deals.refs[0]!,
+      market: markets.refs[0]!,
+    })
+
+    // Raising deal@2 won a second time does not duplicate the advocate or brief.
+    await deals.raise('won', deals.refs[0]!)
+    await adm.triggers.settle()
+    expect(await mgr.collection('briefs').list({ where: { dealRef: deals.refs[0]! } })).toHaveLength(1)
 
     const overview = (await mgr.action('creatorsOverview', {})) as {
       activeCreatorsCount: number
@@ -385,5 +442,277 @@ describe('Creators (External Creator Portal, AI Compliance & Disclosure Review, 
     expect(overview.advocatesCount).toBeGreaterThanOrEqual(1)
     expect(overview.approvedDeliverablesCount).toBeGreaterThanOrEqual(1)
     expect(overview.totalPayoutMinor).toBeGreaterThanOrEqual(210_000)
+  })
+
+  it('[S8] [S9] reconciles won deal@2 once (incl. B2C), maps legacy refs in resumable batches, and returns 4-language hints without holders', async () => {
+    const adm = admin()
+    const mgr = pm()
+    const emp = employee()
+
+    // Employee without partnerManager role is refused
+    await expect(emp.action('reconcileCrmSync', {})).rejects.toThrow()
+
+    // Remove CRM / Pipeline fake holders to verify no-holder 4-language hints without crashing
+    for (const k of ['deal@2', 'organization@1', 'person@1', 'target-account@1', 'lead@2']) {
+      await adm.fakeHolders.remove(k).catch(() => null)
+    }
+
+    const noHolders = (await mgr.action('reconcileCrmSync', {})) as {
+      deals: { scanned: number; invited: number }
+      hints: Array<{ code: string; messages: Record<'en' | 'de' | 'pl' | 'nb', string> }>
+    }
+    expect(noHolders.deals.invited).toBe(0)
+    const crmHint = noHolders.hints.find((h) => h.code === 'install_opencrm')
+    const pipeHint = noHolders.hints.find((h) => h.code === 'install_pipeline')
+    expect(crmHint?.messages.en).toContain('OpenCRM')
+    expect(crmHint?.messages.de).toContain('OpenCRM')
+    expect(crmHint?.messages.pl).toContain('OpenCRM')
+    expect(crmHint?.messages.nb).toContain('OpenCRM')
+    expect(pipeHint?.messages.de).toContain('Pipeline')
+
+    // Legacy creators with account@1 refs to be migrated in resumable batches (batchSize: 1)
+    const fakePipelineAppId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const legacyAcc1 = `account@1:${fakePipelineAppId}:10000000-0000-4000-8000-000000000001`
+    const legacyAcc2 = `account@1:${fakePipelineAppId}:10000000-0000-4000-8000-000000000002`
+
+    const { creator: legCreator1 } = (await mgr.action('enrollCreator', {
+      name: 'Legacy Advocate One',
+      email: 'leg1@legacy.example',
+      channel: 'linkedin',
+      kind: 'customer_advocate',
+      referralCode: 'leg-adv-1',
+      accountRef: legacyAcc1,
+    })) as { creator: { id: string } }
+    const { creator: legCreator2 } = (await mgr.action('enrollCreator', {
+      name: 'Legacy Advocate Two',
+      email: 'leg2@legacy.example',
+      channel: 'linkedin',
+      kind: 'customer_advocate',
+      referralCode: 'leg-adv-2',
+      accountRef: legacyAcc2,
+    })) as { creator: { id: string } }
+
+    const org1Uuid = '90000000-0000-4000-8000-000000000001'
+    const org2Uuid = '90000000-0000-4000-8000-000000000002'
+    const b2cPersonUuid = '90000000-0000-4000-8000-000000000003'
+    const b2cDealUuid = '90000000-0000-4000-8000-000000000004'
+    const ta1Uuid = '90000000-0000-4000-8000-000000000011'
+    const ta2Uuid = '90000000-0000-4000-8000-000000000012'
+
+    const orgs = await fakeHolder(
+      'organization@1',
+      {
+        records: [
+          { id: org1Uuid, name: 'Legacy One GmbH', domain: 'legacy1.example' },
+          { id: org2Uuid, name: 'Legacy Two GmbH', domain: 'legacy2.example' },
+        ],
+      },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [{ id: b2cPersonUuid, name: 'Mina Solberg', email: 'mina@solo-buyer.no' }],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [
+          { id: ta1Uuid, organization: orgs.refs[0]!, tier: 'tier_1', outboundStatus: 'customer', legacyAccount: legacyAcc1 },
+          { id: ta2Uuid, organization: orgs.refs[1]!, tier: 'tier_2', outboundStatus: 'customer', legacyAccount: legacyAcc2 },
+        ],
+      },
+      adm,
+    )
+    const leads = await fakeHolder(
+      'lead@2',
+      {
+        records: [],
+        answers: { checkSuppression: { result: { suppressed: false, reason: null } } },
+      },
+      adm,
+    )
+    const deals = await fakeHolder(
+      'deal@2',
+      {
+        records: [
+          {
+            id: b2cDealUuid,
+            title: 'Solo Creator Pro Plan',
+            person: people.refs[0]!,
+            pipeline: 'b2c',
+            stage: 'won',
+            amount: 120_000,
+            currency: 'EUR',
+          },
+        ],
+        answers: {
+          pipelines: {
+            result: {
+              pipelines: [{ key: 'b2c', isDefault: true, labels: { en: 'B2C', de: 'B2C', pl: 'B2C', nb: 'B2C' } }],
+              stages: [
+                { pipeline: 'b2c', key: 'won', order: 20, probability: 100, kind: 'won', labels: { en: 'Won', de: 'Gewonnen', pl: 'Wygrana', nb: 'Vunnet' } },
+              ],
+            },
+          },
+        },
+      },
+      adm,
+    )
+
+    try {
+      // First batch (batchSize: 1): invites B2C deal once AND maps 1 of 2 legacy account refs
+      const batch1 = (await mgr.action('reconcileCrmSync', { batchSize: 1 })) as {
+        deals: { invited: number }
+        refs: { mappedAccounts: number; remainingAccounts: number; hasMore: boolean }
+      }
+      expect(batch1.deals.invited).toBe(1)
+      expect(batch1.refs.mappedAccounts).toBe(1)
+      expect(batch1.refs.remainingAccounts).toBe(1)
+      expect(batch1.refs.hasMore).toBe(true)
+
+      // Second batch (batchSize: 1): B2C deal is NOT invited again (sent once!), second legacy account ref is mapped
+      const batch2 = (await mgr.action('reconcileCrmSync', { batchSize: 1 })) as {
+        deals: { invited: number }
+        refs: { mappedAccounts: number; remainingAccounts: number; hasMore: boolean }
+      }
+      expect(batch2.deals.invited).toBe(0)
+      expect(batch2.refs.mappedAccounts).toBe(1)
+      expect(batch2.refs.remainingAccounts).toBe(0)
+      expect(batch2.refs.hasMore).toBe(false)
+
+      // Verify both legacy creators now have organizationRef & targetAccountRef populated
+      const updated1 = await mgr.collection('creators').get(legCreator1.id)
+      const updated2 = await mgr.collection('creators').get(legCreator2.id)
+      expect(updated1?.organizationRef).toBe(orgs.refs[0])
+      expect(updated1?.targetAccountRef).toBe(targetAccounts.refs[0])
+      expect(updated2?.organizationRef).toBe(orgs.refs[1])
+      expect(updated2?.targetAccountRef).toBe(targetAccounts.refs[1])
+
+      // Verify B2C advocate was invited once and raising trigger afterwards does not duplicate
+      await deals.raise('won', deals.refs[0]!)
+      await adm.triggers.settle()
+      const b2cBriefs = await mgr.collection('briefs').list({ where: { dealRef: deals.refs[0]! } })
+      expect(b2cBriefs).toHaveLength(1)
+      expect(b2cBriefs[0]?.title).toContain('Solo Creator Pro Plan')
+    } finally {
+      await Promise.all([deals.remove(), leads.remove(), targetAccounts.remove(), people.remove(), orgs.remove()])
+    }
+  })
+
+  it('[S10] forgets payoutLedger entries via ctx.db.forget and purges creator, brief & deliverable copies on person@1 erased', async () => {
+    const adm = admin()
+    const mgr = pm()
+
+    const advocatePersonUuid = 'a1111111-1111-4111-8111-111111111101'
+    const referredPersonUuid = 'a1111111-1111-4111-8111-111111111102'
+    const leadRefUuid = 'a1111111-1111-4111-8111-111111111103'
+
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [
+          { id: advocatePersonUuid, name: 'Erased Advocate', email: 'erase-adv@gdpr.example' },
+          { id: referredPersonUuid, name: 'Erased Referral', email: 'erase-ref@gdpr.example' },
+        ],
+      },
+      adm,
+    )
+    const leads = await fakeHolder(
+      'lead@2',
+      {
+        records: [],
+        answers: {
+          ingest: {
+            result: {
+              id: leadRefUuid,
+              person: people.refs[1]!,
+              organization: null,
+              targetAccount: null,
+              suppressed: false,
+            },
+          },
+        },
+      },
+      adm,
+    )
+
+    try {
+      const cfg = (await adm.action('configureCreators', {
+        referralBaseUrl: 'https://openbase.example/try',
+        defaultCommissionBps: 1_000,
+      })) as { referralHookUrl: string }
+
+      // 1. Advocate linked to people.refs[0] with brief, deliverable and flat-fee payout
+      const { creator: adv } = (await mgr.action('enrollCreator', {
+        name: 'Erased Advocate',
+        email: 'erase-adv@gdpr.example',
+        channel: 'linkedin',
+        kind: 'customer_advocate',
+        referralCode: 'erase-adv-ref',
+        personRef: people.refs[0]!,
+      })) as { creator: { id: string } }
+
+      const { brief } = (await mgr.action('createCreatorBrief', {
+        creatorId: adv.id,
+        title: 'Case Study To Erase',
+        talkingPoints: 'Share authentic outcomes.',
+        payoutMinor: 50_000,
+        currency: 'EUR',
+      })) as { brief: { id: string } }
+
+      const serverApi = createApiTestClient('server')
+      const issued = (await serverApi.action('issueCreatorPortalToken', { creatorId: adv.id })) as { token: string }
+      const portal = createApiTestClient({ customer: issued.token })
+      await adm.ai.script([{ text: JSON.stringify({ complianceScore: 95, reviewNotes: 'Compliant.' }) }], { reset: true })
+      const sub = (await portal.action('creatorSubmitDeliverable', {
+        briefId: brief.id,
+        assetUrl: 'https://example.com/erased-post',
+        captionText: '#ad Authentic results.',
+      })) as { deliverable: { id: string } }
+      await mgr.action('reviewDeliverable', { deliverableId: sub.deliverable.id, decision: 'approve' })
+
+      expect(await mgr.collection('payoutLedger').list({ where: { personRef: people.refs[0]! } })).toHaveLength(1)
+
+      // 2. Separate active affiliate refers people.refs[1], creating a commission payout row containing the referred email
+      const { creator: aff } = (await mgr.action('enrollCreator', {
+        name: 'Keeping Affiliate',
+        email: 'keep-aff@partner.example',
+        channel: 'youtube',
+        kind: 'affiliate',
+        referralCode: 'keep-aff-ref',
+      })) as { creator: { id: string } }
+      const refHook = createApiTestClient({ hook: cfg.referralHookUrl })
+      expect(
+        (await refHook.deliver({
+          referralCode: 'keep-aff-ref',
+          email: 'erase-ref@gdpr.example',
+          name: 'Erased Referral',
+          revenueMinor: 100_000,
+          currency: 'EUR',
+        })).status,
+      ).toBe(200)
+      expect(await mgr.collection('payoutLedger').list({ where: { referredPersonRef: people.refs[1]! } })).toHaveLength(1)
+
+      // Erase advocate person@1 -> forgets flat-fee payout and purges deliverable, brief, and creator record!
+      await people.raise('erased', people.refs[0]!)
+      await adm.triggers.settle()
+
+      expect(await mgr.collection('payoutLedger').list({ where: { personRef: people.refs[0]! } })).toHaveLength(0)
+      expect(await mgr.collection('deliverables').get(sub.deliverable.id)).toBeNull()
+      expect(await mgr.collection('briefs').get(brief.id)).toBeNull()
+      expect(await mgr.collection('creators').get(adv.id)).toBeNull()
+
+      // Erase referred person@1 -> forgets commission payout row referencing them, while keeping the affiliate intact!
+      await people.raise('erased', people.refs[1]!)
+      await adm.triggers.settle()
+
+      expect(await mgr.collection('payoutLedger').list({ where: { referredPersonRef: people.refs[1]! } })).toHaveLength(0)
+      expect(await mgr.collection('creators').get(aff.id)).toBeTruthy()
+    } finally {
+      await Promise.all([leads.remove(), people.remove()])
+    }
   })
 })

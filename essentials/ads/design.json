@@ -598,17 +598,32 @@
         "dealRef": {
           "type": "string",
           "maxLength": 300,
-          "label": "Pipeline deal ref (deal@1)"
+          "label": "OpenCRM deal ref (deal@2)"
         },
         "accountRef": {
           "type": "string",
           "maxLength": 300,
-          "label": "Pipeline account ref (account@1)"
+          "label": "Legacy Pipeline account ref (account@1)"
+        },
+        "organizationRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM organization ref (organization@1)"
+        },
+        "personRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM person ref (person@1)"
+        },
+        "targetAccountRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline target account ref (target-account@1)"
         },
         "leadRef": {
           "type": "string",
           "maxLength": 300,
-          "label": "Pipeline lead ref (lead@1)"
+          "label": "Pipeline lead ref (lead@2)"
         },
         "conversionStage": {
           "type": "enum",
@@ -663,6 +678,51 @@
           "label": "Why it was not sent"
         }
       }
+    },
+    "syncState": {
+      "label": "CRM deal sync cursor",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:buyer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "values": [
+            "deal_v2"
+          ],
+          "required": true,
+          "label": "Sync scope"
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Last processed deal@2 changes cursor"
+        },
+        "lastReconciledAt": {
+          "type": "datetime",
+          "label": "Last reconciled at"
+        },
+        "lastError": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Last sync note"
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
     }
   },
   "roles": {
@@ -675,7 +735,7 @@
   "actions": {
     "accountAdsView": {
       "effect": "read",
-      "description": "Returns the ad clicks of an account and whether its meetings and won deals reached the ad network."
+      "description": "Returns the ad clicks of an OpenCRM organization@1 record and whether its meetings and won deals reached the ad network."
     },
     "adsOverview": {
       "effect": "read",
@@ -691,7 +751,7 @@
     },
     "formChoices": {
       "effect": "read",
-      "description": "Lists the Playbooks markets and messaging angles a campaign can be scoped to, by name, and whether accounts exist in Pipeline yet."
+      "description": "Lists the Playbooks markets and messaging angles a campaign can be scoped to, by name, and whether target accounts exist in Pipeline yet."
     },
     "generateAdCreatives": {
       "effect": "write",
@@ -708,6 +768,10 @@
     "listNetworkAccounts": {
       "effect": "write",
       "description": "Lists the Meta or LinkedIn accounts connected in OpenBase.one with their ad accounts, and asks a workspace admin to allow Ads to talk to the network. Says why Google Ads and TikTok Ads stay in the app."
+    },
+    "reconcileWonDeals": {
+      "effect": "write",
+      "description": "Catches up on won deals from OpenCRM via deal@2 changes (using a stored cursor) and records each attributed won conversion at most once."
     },
     "recordCampaignMetrics": {
       "effect": "write",
@@ -739,14 +803,20 @@
       "message@1": {
         "for": "Grounds paid creative variants in Playbooks messaging hypotheses and records conversion outcomes."
       },
-      "account@1": {
-        "for": "Filters target accounts into privacy-hashed ABM audiences, records paid click signals and renders the account ads attribution surface."
+      "organization@1": {
+        "for": "Contributes Ads navigation under OpenCRM (nav:organization@1), renders the organization ads attribution surface (record:organization@1), and links B2B clicks and won deals."
       },
-      "lead@1": {
-        "for": "Builds audiences from unsuppressed lead emails (sent only SHA-256 hashed) and adds landing-page sign-ups with their gclid / li_fat_id / fbclid / ttclid to Pipeline."
+      "person@1": {
+        "for": "Attributes B2C ad clicks and won deals without an organization and reads contact email when hashing conversion events."
       },
-      "deal@1": {
-        "for": "Listens to deal@1 won events so closed-won revenue is transferred back to connected ad networks automatically."
+      "target-account@1": {
+        "for": "Filters target accounts by market and tier into privacy-hashed ABM audiences and records paid ad conversion signals."
+      },
+      "lead@2": {
+        "for": "Builds audiences from unsuppressed lead emails (sent only SHA-256 hashed), ingests landing-page sign-ups with click IDs, and provides B2C click attribution."
+      },
+      "deal@2": {
+        "for": "Reacts to deal@2 won events as app and reconciles won deals via deal@2 changes so closed-won revenue is transferred back to connected ad networks once."
       },
       "knowledge@1": {
         "for": "Grounds AI ad creative copy strictly in verified Company Brain proof."
@@ -796,6 +866,14 @@
       "text": "Workspace admins hold the Media Buyer role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
       "enforcedBy": [
         "networkConfig.access"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Won deals from OpenCRM (deal@2, in minor units with currency) are attributed to their organization via target-account@1 or, for B2C deals without an organization, to their person via lead@2, reconciled via deal@2 changes with a stored cursor so each won deal is sent at most once, and converted to ad-network amounts using ISO currency fraction digits; missing holders or ungranted CRM access return localized hints without failing.",
+      "enforcedBy": [
+        "reconcileWonDeals",
+        "syncState.access"
       ]
     }
   ],
@@ -933,6 +1011,28 @@
       "when": "both look at the roles they hold, then an admin gives the team lead the role",
       "then": "the admin holds Media Buyer without being given it; the team lead holds it only after the admin gave it",
       "covers": []
+    },
+    {
+      "id": "S10",
+      "rule": "R5",
+      "covers": [
+        "reconcileWonDeals"
+      ],
+      "expect": "allowed",
+      "given": "won B2B and B2C deals in deal@2 (including zero-decimal and three-decimal currencies), plus a workspace without OpenCRM/Pipeline installed",
+      "when": "reconcileWonDeals runs alongside deal@2 won triggers and when no holders are installed",
+      "then": "each won deal is sent at most once, B2C deals without organization attribute via person -> lead@2, minor-unit amounts convert accurately by ISO currency fraction digits, and missing holders return localized 4-language hints without crashing"
+    },
+    {
+      "id": "S11",
+      "rule": "R5",
+      "covers": [
+        "reconcileWonDeals"
+      ],
+      "expect": "refused",
+      "given": "an employee without the buyer role",
+      "when": "they call reconcileWonDeals",
+      "then": "the call is refused with 403"
     }
   ],
   "answers": {},

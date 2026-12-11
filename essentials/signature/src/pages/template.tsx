@@ -27,7 +27,7 @@ export function valueKeysOf(fields: FieldRow[], wordKeys: readonly string[] | nu
 }
 
 /** A new document from a template: one signer for each of its roles, and the text of its value fields. */
-export function UseTemplateDialog({ open, template, roles, fields, onClose }: { open: boolean; template: { id: string; title: string; wordKeys?: string[] | null }; roles: SignerRow[]; fields: FieldRow[]; onClose: () => void }) {
+export function UseTemplateDialog({ open, template, roles, fields, subject, onClose }: { open: boolean; template: { id: string; title: string; wordKeys?: string[] | null }; roles: SignerRow[]; fields: FieldRow[]; subject?: string; onClose: () => void }) {
   const t = useStrings()
   const navigate = useNavigate()
   const create = useAction<{ id: string }>(app, 'createFromTemplate')
@@ -45,7 +45,7 @@ export function UseTemplateDialog({ open, template, roles, fields, onClose }: { 
   const submit = async () => {
     try {
       const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()))
-      const { id } = await create.run({ template: template.id, title: title.trim() || undefined, signers: rows.map((r) => toInput(r, false)), ...(keys.length ? { values: given } : {}) })
+      const { id } = await create.run({ template: template.id, title: title.trim() || undefined, signers: rows.map((r) => toInput(r, false)), ...(keys.length ? { values: given } : {}), ...(subject ? { subject } : {}) })
       onClose()
       navigate(`/documents/${id}`)
     } catch (err) {

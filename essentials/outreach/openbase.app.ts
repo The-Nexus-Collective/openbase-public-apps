@@ -1,6 +1,8 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { accountContract, leadContract, marketContract, messageContract } from './shared/contracts'
+import { CRM_OBJECTION_CHANNELS, activityContract, crmDealContract, organizationContract, personContract } from './shared/crm-contracts'
 import { knowledgeContract } from './shared/knowledge'
+import { leadV2Contract, targetAccountContract } from './shared/outbound-contracts'
 import { SURFACE_TITLES } from './shared/surfaces'
 
 export const MAILBOX_PROVIDERS = ['GOOGLE', 'MICROSOFT', 'AZURE'] as const
@@ -55,6 +57,9 @@ export const providerConfig = defineCollection({
     eventsHookUrl: f.string({ maxLength: 500, label: 'InboxKit webhook URL' }),
     unsubscribeHookUrl: f.string({ maxLength: 500, label: 'RFC-8058 unsubscribe webhook URL' }),
     leadSyncCursor: f.string({ maxLength: 300, label: 'lead@1 changes cursor' }),
+    leadV2SyncCursor: f.string({ maxLength: 300, label: 'lead@2 changes cursor' }),
+    personSyncCursor: f.string({ maxLength: 300, label: 'person@1 changes cursor' }),
+    lastRefReconcileAt: f.datetime({ label: 'Last stored ref reconcile run' }),
     autopilotEnabled: f.boolean({ label: 'Sends automatically' }),
     lastAutopilotTickAt: f.datetime({ label: 'Last sending run' }),
     lastAutopilotNote: f.string({ maxLength: 500, label: 'What the last sending run did' }),
@@ -178,7 +183,10 @@ export const enrollments = defineCollection({
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:operator', 'admin', 'app'], write: ['role:operator', 'admin', 'app'] },
-  unique: [['sequence', 'leadRef']],
+  unique: [
+    ['sequence', 'leadRef'],
+    ['sequence', 'leadV2Ref'],
+  ],
   lifecycle: {
     field: 'status',
     initial: 'enrolled',
@@ -217,8 +225,12 @@ export const enrollments = defineCollection({
   },
   fields: {
     sequence: f.ref('sequences', { required: true, label: 'Sequence' }),
-    leadRef: f.string({ required: true, maxLength: 300, label: 'Lead ref (lead@1)' }),
-    accountRef: f.string({ maxLength: 300, label: 'Account ref (account@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Legacy lead ref (lead@1)' }),
+    accountRef: f.string({ maxLength: 300, label: 'Legacy account ref (account@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'Person ref (person@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'Organization ref (organization@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Target account ref (target-account@1)' }),
     recipientAddress: f.string({ required: true, maxLength: 254, search: true, label: 'Recipient email' }),
     recipientName: f.string({ required: true, maxLength: 160, search: true, label: 'Recipient name' }),
     companyWebsite: f.string({ maxLength: 500, label: 'Company website' }),
@@ -251,7 +263,10 @@ export const sendLog = defineCollection({
   fields: {
     mailbox: f.ref('mailboxes', { required: true, label: 'Mailbox' }),
     enrollment: f.ref('enrollments', { label: 'Enrollment' }),
-    leadRef: f.string({ required: true, maxLength: 300, label: 'Lead ref' }),
+    leadRef: f.string({ maxLength: 300, label: 'Legacy lead ref (lead@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'Person ref (person@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'Organization ref (organization@1)' }),
     recipientAddress: f.string({ required: true, maxLength: 254, label: 'Recipient address' }),
     direction: f.enum(['outbound', 'inbound'], { required: true, label: 'Direction' }),
     kind: f.enum(SEND_LOG_KINDS, { required: true, label: 'Event kind' }),
@@ -278,7 +293,9 @@ export const draftFacts = defineCollection({
   fields: {
     enrollment: f.ref('enrollments', { required: true, label: 'Enrollment' }),
     sendLog: f.ref('sendLog', { onDelete: 'nullify', label: 'Send log entry' }),
-    leadRef: f.string({ required: true, maxLength: 300, label: 'Lead ref (lead@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Legacy lead ref (lead@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'Person ref (person@1)' }),
     step: f.number({ required: true, integer: true, min: 1, max: 20, label: 'Sequence step' }),
     factKind: f.string({ required: true, maxLength: 60, label: 'Fact kind' }),
     factText: f.text({ required: true, maxLength: 1_000, label: 'Fact text' }),
@@ -324,8 +341,12 @@ export const inboundReceipts = defineCollection({
     referencesJson: f.text({ maxLength: 2_000, label: 'Normalized References header list (JSON)' }),
     receivedAt: f.datetime({ label: 'Message received at' }),
     fromEmail: f.string({ required: true, maxLength: 254, label: 'Sender email' }),
-    leadRef: f.string({ maxLength: 300, label: 'Lead ref (lead@1)' }),
-    accountRef: f.string({ maxLength: 300, label: 'Account ref (account@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Legacy lead ref (lead@1)' }),
+    accountRef: f.string({ maxLength: 300, label: 'Legacy account ref (account@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'Person ref (person@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'Organization ref (organization@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Target account ref (target-account@1)' }),
     marketRef: f.string({ maxLength: 300, label: 'Market ref (market@1)' }),
     messageRef: f.string({ maxLength: 300, label: 'Messaging angle ref (message@1)' }),
     enrollmentId: f.string({ maxLength: 100, label: 'Matched enrollment ID' }),
@@ -362,7 +383,8 @@ export const inboundReceipts = defineCollection({
     proposalId: f.string({ maxLength: 120, label: 'Reply proposal ID' }),
     proposalNextStep: f.enum(REPLY_NEXT_STEPS, { label: 'Reply next step' }),
     dealDoneAt: f.datetime({ label: 'Deal checked or opened at' }),
-    dealId: f.string({ maxLength: 300, label: 'Deal ref (deal@1)' }),
+    dealId: f.string({ maxLength: 300, label: 'Legacy deal ref (deal@1)' }),
+    dealV2Ref: f.string({ maxLength: 300, label: 'Deal ref (deal@2)' }),
     outcomeDoneAt: f.datetime({ label: 'Angle outcome recorded at' }),
     sendLogDoneAt: f.datetime({ label: 'Send log recorded at' }),
     lastError: f.string({ maxLength: 500, label: 'Last processing error' }),
@@ -375,11 +397,15 @@ export const leadDeals = defineCollection({
   classification: 'internal',
   writes: 'actions',
   access: { read: ['role:operator', 'admin', 'app'], write: ['role:operator', 'admin', 'app'] },
-  unique: [['leadRef']],
+  unique: [['leadRef'], ['leadV2Ref']],
   fields: {
-    leadRef: f.string({ required: true, maxLength: 300, label: 'Lead ref (lead@1)' }),
-    accountRef: f.string({ required: true, maxLength: 300, label: 'Account ref (account@1)' }),
-    dealRef: f.string({ required: true, maxLength: 300, label: 'Deal ref (deal@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Legacy lead ref (lead@1)' }),
+    accountRef: f.string({ maxLength: 300, label: 'Legacy account ref (account@1)' }),
+    dealRef: f.string({ maxLength: 300, label: 'Legacy deal ref (deal@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'Person ref (person@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'Organization ref (organization@1)' }),
+    dealV2Ref: f.string({ maxLength: 300, label: 'Deal ref (deal@2)' }),
     openedFromReceiptKey: f.string({ maxLength: 300, label: 'Inbound receipt key' }),
   },
 })
@@ -398,7 +424,10 @@ export const warmMessages = defineCollection({
     },
   },
   fields: {
-    leadRef: f.string({ required: true, maxLength: 300, label: 'Lead ref (lead@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Legacy lead ref (lead@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'Person ref (person@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'Organization ref (organization@1)' }),
     recipientAddress: f.string({ required: true, maxLength: 254, search: true, label: 'Recipient email' }),
     recipientName: f.string({ required: true, maxLength: 160, label: 'Recipient name' }),
     subject: f.string({ required: true, maxLength: 300, label: 'Subject' }),
@@ -429,7 +458,10 @@ export const escalations = defineCollection({
     },
   },
   fields: {
-    leadRef: f.string({ required: true, maxLength: 300, label: 'Lead ref (lead@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Legacy lead ref (lead@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'Person ref (person@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'Organization ref (organization@1)' }),
     recipientAddress: f.string({ required: true, maxLength: 254, search: true, label: 'Prospect email' }),
     recipientName: f.string({ required: true, maxLength: 160, label: 'Prospect name' }),
     question: f.text({ required: true, maxLength: 1_000, search: true, label: 'Unanswered prospect question' }),
@@ -514,6 +546,23 @@ export const mailboxOrders = defineCollection({
   },
 })
 
+export const pendingObjections = defineCollection({
+  label: 'Pending CRM objections', titles: { de: 'Ausstehende Widersprüche für OpenCRM', pl: 'Oczekujące sprzeciwy dla OpenCRM', nb: 'Ventende reservasjoner for OpenCRM' },
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['role:operator', 'admin', 'app'], write: ['role:operator', 'admin', 'app'] },
+  unique: [['idempotencyKey']],
+  fields: {
+    idempotencyKey: f.string({ required: true, maxLength: 200, label: 'Idempotency key' }),
+    personRef: f.string({ maxLength: 300, label: 'Person ref (person@1)' }),
+    email: f.string({ maxLength: 254, label: 'Recipient email' }),
+    channel: f.enum(CRM_OBJECTION_CHANNELS, { required: true, label: 'Channel' }),
+    source: f.string({ required: true, maxLength: 1_000, label: 'Objection source' }),
+    lastError: f.string({ maxLength: 120, label: 'Last error code' }),
+    lastAttemptAt: f.datetime({ label: 'Last attempt at' }),
+  },
+})
+
 export default defineApp({
   name: 'Outreach',
   subtitle: '1:1 email outreach, mailbox pools and guardrails',
@@ -533,9 +582,9 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
-    'record:lead@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
-    'record:account@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'nav:organization@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:person@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:organization@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
   },
   collections: {
     providerConfig,
@@ -550,6 +599,7 @@ export default defineApp({
     warmMessages,
     escalations,
     mailboxOrders,
+    pendingObjections,
   },
   widgets: {
     poolHealth: {
@@ -567,8 +617,23 @@ export default defineApp({
       'message@1': messageContract,
       'account@1': accountContract,
       'lead@1': leadContract,
+      'organization@1': organizationContract,
+      'person@1': personContract,
+      'deal@2': crmDealContract,
+      'activity@1': activityContract,
+      'target-account@1': targetAccountContract,
+      'lead@2': leadV2Contract,
       'knowledge@1': knowledgeContract,
     },
-    asks: ['market@1', 'message@1', 'account@1', 'lead@1', 'deal@1', 'knowledge@1'],
+    asks: [
+      'market@1',
+      'message@1',
+      'organization@1',
+      'person@1',
+      'target-account@1',
+      'lead@2',
+      'deal@2',
+      'knowledge@1',
+    ],
   },
 })

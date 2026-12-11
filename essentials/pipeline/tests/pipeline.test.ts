@@ -2379,7 +2379,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(reIngested.created).toBe(true)
   })
 
-  it('[S29] logs deal notes and next steps via deal@1.log (logDeal), setting earliest nextStep and recording dealActivities', async () => {
+  it('[S38] logs deal notes and next steps via deal@1.log (logDeal), setting earliest nextStep and recording dealActivities', async () => {
     const adm = admin()
     const ae = manager()
 
@@ -2452,7 +2452,7 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(allActivities.some((a) => a.note === '- Final redlines review with legal' && a.sourceKind === 'meet')).toBe(true)
   })
 
-  it('[S30] refuses unauthorized callers, app callers and invalid inputs on logDeal and hides dealActivities from non-reps', async () => {
+  it('[S39] refuses unauthorized callers, app callers and invalid inputs on logDeal and hides dealActivities from non-reps', async () => {
     const adm = admin()
     const ae = manager()
     const emp = employee()

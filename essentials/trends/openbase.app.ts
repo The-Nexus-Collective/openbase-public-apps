@@ -1,5 +1,6 @@
 import { defineApp, defineCollection, f, type Principal } from '@openbase/app-sdk'
 import { marketContract } from './shared/contracts'
+import { organizationContract } from './shared/crm-contracts'
 import { socialPostContract } from './shared/social-post'
 import {
   CHARGE_STATES,
@@ -294,11 +295,11 @@ export default defineApp({
     reviewer: { label: 'Reviewer', titles: { de: 'Prüfung', pl: 'Recenzent', nb: 'Gjennomgang' }, description: 'Approves, edits, dismisses and hands over ideas', descriptions: { de: 'Gibt Ideen frei, bearbeitet, verwirft und übergibt sie.', pl: 'Zatwierdza, edytuje, odrzuca i przekazuje pomysły.', nb: 'Godkjenner, redigerer, avviser og overleverer ideer.' }, default: 'admin' },
   },
   surfaces: {
-    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'nav:organization@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
   },
   collections: { settings, providers, topics, creators, posts, snapshots, runs, jobs, budgets, charges, ideas },
   contracts: {
-    defines: { 'market@1': marketContract, 'social-post@1': socialPostContract },
-    asks: ['market@1', 'social-post@1'],
+    defines: { 'market@1': marketContract, 'social-post@1': socialPostContract, 'organization@1': organizationContract },
+    asks: ['market@1', 'social-post@1', 'organization@1'],
   },
 })

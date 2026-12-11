@@ -50,8 +50,6 @@ import {
 } from '../shared/people-search'
 import { fmt, titles, useStrings } from './i18n'
 
-const BUNDLE_HINT = 'Pipeline comes with the OpenGTM bundle in the App Store; install it there if it is missing from your workspace.'
-
 const humanize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, ' ')
 
 type OverviewData = {
@@ -90,6 +88,7 @@ type SurfaceData = {
 }
 
 function RadarPage() {
+  const sText = useStrings()
   const navigate = useNavigate()
   const snap = useReadAction<OverviewData>(app, 'signalsOverview', {}, {
     collections: ['listeningStreams', 'tamCandidates', 'signalEvents', 'providerConfig'],
@@ -206,7 +205,7 @@ function RadarPage() {
                           onPress={() => {
                             choices.refresh()
                             setReplyEventId(ev.id)
-                            setReplyLeadRef(ev.leadRef ?? '')
+                            setReplyLeadRef(ev.leadV2Ref ?? ev.leadRef ?? '')
                             setReplyBody(ev.draftReply ?? '')
                           }}
                         >
@@ -237,7 +236,7 @@ function RadarPage() {
           <Stack>
             {choices.data && leads.length === 0 ? (
               <Banner tone="warning" title="No leads yet">
-                {`Replies are proposed for a Pipeline lead, so they land in its approval queue and history. Promote an enriched account to Pipeline first. ${BUNDLE_HINT}`}
+                {`Replies are proposed for a Pipeline lead, so they land in its approval queue and history. Promote an enriched account to Pipeline first. ${sText.pipelineCrmRequiredHint}`}
               </Banner>
             ) : (
               <Select label="Lead" value={replyLeadRef} placeholder="Choose a Pipeline lead" searchable={leads.length > 12} onChange={setReplyLeadRef} options={leads} />
@@ -1525,8 +1524,8 @@ mountApp({
     '/providers': { title: 'Providers', titles: titles('providers'), icon: 'settings', component: ProvidersPage },
   },
   surfaces: {
-    'record:account@1': RecordSignalsSurface,
-    'record:lead@1': RecordSignalsSurface,
+    'record:organization@1': RecordSignalsSurface,
+    'record:person@1': RecordSignalsSurface,
   },
   widgets: {
     hotSignals: HotSignalsWidget,

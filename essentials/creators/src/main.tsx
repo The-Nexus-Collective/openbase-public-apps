@@ -489,7 +489,7 @@ mountApp({
     '/settings': { title: 'Settings', icon: 'settings', component: SettingsPage },
   },
   surfaces: {
-    'record:account@1': AccountAdvocacySurface,
+    'record:organization@1': AccountAdvocacySurface,
   },
   widgets: {
     creatorPulse: CreatorPulseWidget,

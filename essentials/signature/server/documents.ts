@@ -6,6 +6,7 @@ import { DOCX, DRAWN, EMAIL, FIELD_TYPES, FIXED, LEVELS, LOCALES, MAX_FIELDS, MA
 import { embed, pageCount, PdfError } from './pdf'
 import { fillDocx, OPTIONAL_WORD_KEYS } from '../shared/word'
 import { blankPdf, convertPreview, convertWord, isWord, wordKeysOf } from './word'
+import { requireSubject, validateOptionalSubject } from './crm'
 import { check, blocked, fieldsFor, refuse, signingField } from './sign'
 import {
   byToken,
@@ -240,10 +241,14 @@ export const createDocument = defineAction(
       language: f.enum(LOCALES),
       selfSign: f.boolean(),
       signers: f.json<SignerInput[]>({ description: SIGNERS_HELP }),
+      subject: f.string({ maxLength: 200, description: 'Optional ref of a deal@2 or organization@1 record this document belongs to.' }),
     },
   },
   async (input, ctx) => {
     if (ctx.user.role === 'visitor') throw forbidden('Sign in to create documents')
+    const kind = input.kind ?? 'document'
+    const subject = validateOptionalSubject(input.subject)
+    if (kind === 'template' && subject) throw invalid('Templates cannot be linked to a CRM record', ['subject: only documents may link to a CRM record'])
     const picked = input.source as FileRef | null | undefined
     if (picked && (input.upload || input.word || input.drive)) throw invalid('Give one file')
     const word = picked ? (isWord(picked) ? picked : null) : (input.word as FileRef | null | undefined)
@@ -255,7 +260,6 @@ export const createDocument = defineAction(
       : picked
         ? await sourceFile(ctx, { upload: picked }, true)
         : await sourceFile(ctx, input)
-    const kind = input.kind ?? 'document'
     const d = await defaults(ctx)
     const doc = await ctx.db.collection('documents').insert({
       title: (input.title?.trim() || name.replace(/\.(pdf|docx)$/i, '')).slice(0, 200),
@@ -264,6 +268,7 @@ export const createDocument = defineAction(
       language: input.language ?? 'en',
       file,
       ...(word ? { source: word, wordKeys } : {}),
+      ...(subject ? { subject } : {}),
       status: 'draft',
       order: 'sequential',
       remindEvery: d.remindEvery,
@@ -292,6 +297,7 @@ export const updateDocument = defineAction(
       verifyEmail: f.boolean(),
       viewers: f.people(),
       public: f.boolean(),
+      subject: f.string({ maxLength: 200 }),
     },
   },
   async (input, ctx) => {
@@ -301,7 +307,12 @@ export const updateDocument = defineAction(
     if (doc.status !== 'draft' && Object.values(rest).some((v) => v !== undefined)) throw conflict('Once sent, only who it is shared with can change', 'not_draft')
     if (rest.public !== undefined && doc.kind !== 'template') throw invalid('Only templates can be offered to every member')
     if (rest.title !== undefined && !rest.title?.trim()) throw invalid('A document needs a title')
-    const patch = Object.fromEntries(Object.entries({ ...rest, ...(viewers !== undefined ? { viewers } : {}) }).filter(([, v]) => v !== undefined))
+    let validatedSubject: string | null | undefined
+    if (rest.subject !== undefined) {
+      if (doc.kind !== 'document') throw invalid('Templates cannot be linked to a CRM record', ['subject: only documents may link to a CRM record'])
+      validatedSubject = validateOptionalSubject(rest.subject)
+    }
+    const patch = Object.fromEntries(Object.entries({ ...rest, ...(validatedSubject !== undefined ? { subject: validatedSubject } : {}), ...(viewers !== undefined ? { viewers } : {}) }).filter(([, v]) => v !== undefined))
     if (typeof patch.title === 'string') patch.title = patch.title.trim()
     const saved = await ctx.db.collection('documents').update(doc.id, patch)
     return { id: saved.id, version: saved.version }
@@ -592,7 +603,7 @@ async function usableTemplate(ctx: Ctx, id: string): Promise<DocumentRecord> {
   return template
 }
 
-type FromTemplate = { title?: string | null; message?: string | null; reference?: string | null; expiresIn?: number | null; signers: SignerInput[]; values?: unknown; send?: { expiresAt: string | null } }
+type FromTemplate = { title?: string | null; message?: string | null; reference?: string | null; subject?: string | null; expiresIn?: number | null; signers: SignerInput[]; values?: unknown; send?: { expiresAt: string | null } }
 
 /**
  * A draft from a template: its PDF, settings and fields, the signers in its
@@ -601,6 +612,7 @@ type FromTemplate = { title?: string | null; message?: string | null; reference?
  * a signer or value is refused.
  */
 async function draftFromTemplate(ctx: Ctx, template: DocumentRecord, input: FromTemplate): Promise<DocumentRecord> {
+  const subject = validateOptionalSubject(input.subject)
   const roles = await signersOf(ctx, template.id)
   if (input.signers.length !== roles.length) throw invalid(`The template has ${roles.length} role(s); give one signer for each`, roles.map((r) => r.role ?? ''))
   const fields = await fieldsOf(ctx, template.id)
@@ -631,6 +643,7 @@ async function draftFromTemplate(ctx: Ctx, template: DocumentRecord, input: From
     remindEvery: template.remindEvery ?? null,
     expiresIn: input.expiresIn ?? template.expiresIn ?? null,
     reference: input.reference?.trim() || null,
+    ...(subject ? { subject } : {}),
   })
   try {
     const signers = await replaceSigners(ctx, doc, input.signers.map((s, i) => ({ ...s, id: undefined, role: roles[i]!.role ?? null })))
@@ -664,12 +677,13 @@ export const createFromTemplate = defineAction(
       title: f.string({ maxLength: 200 }),
       signers: f.json<SignerInput[]>({ required: true, description: `One signer per role of the template, in its order: ${SIGNERS_HELP.slice(SIGNERS_HELP.indexOf(':') + 2)}` }),
       values: f.json<Record<string, string>>({ description: TEMPLATE_VALUES_HELP }),
+      subject: f.string({ maxLength: 200 }),
     },
   },
   async (input, ctx) => {
     const template = await usableTemplate(ctx, input.template)
     if (!Array.isArray(input.signers)) throw invalid('signers must be a list')
-    const doc = await draftFromTemplate(ctx, template, { title: input.title, signers: input.signers, values: input.values })
+    const doc = await draftFromTemplate(ctx, template, { title: input.title, signers: input.signers, values: input.values, subject: input.subject })
     return { id: doc.id }
   },
 )
@@ -740,6 +754,7 @@ export const sendFromTemplate = defineAction(
       level: f.enum(LEVELS),
       expiresAt: f.datetime(),
       reference: f.string({ maxLength: 200 }),
+      subject: f.string({ maxLength: 200 }),
     },
   },
   async (input, ctx) => {
@@ -755,7 +770,7 @@ export const sendFromTemplate = defineAction(
       expiresAt = new Date(Date.parse(input.expiresAt)).toISOString()
       expiresIn = Math.max(1, Math.ceil(until / DAY))
     }
-    const doc = await draftFromTemplate(ctx, template, { title: input.title, message: input.message, reference: input.reference, expiresIn, signers, values: input.values, ...(template.source ? { send: { expiresAt: expiresAt ?? null } } : {}) })
+    const doc = await draftFromTemplate(ctx, template, { title: input.title, message: input.message, reference: input.reference, subject: input.subject, expiresIn, signers, values: input.values, ...(template.source ? { send: { expiresAt: expiresAt ?? null } } : {}) })
     // A Word template's PDF is still being made; the request goes out when it is.
     if (template.source) return { id: doc.id, status: doc.status }
     try {
@@ -975,6 +990,7 @@ export const readDocument = defineAction(
         viewers: doc.viewers ?? [],
         public: !!doc.public,
         reference: doc.reference ?? null,
+        subject: doc.subject ?? null,
         mine: owns(ctx, doc),
         converting: Boolean(doc.converting),
         wordKeys: doc.source ? (doc.wordKeys ?? []) : null,
@@ -998,6 +1014,59 @@ export const readDocument = defineAction(
       ),
       fields: fields.map((x) => ({ id: x.id, signer: x.signer ?? null, type: x.type as FieldType, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.value ?? null, key: x.key ?? null, filled: !!x.filledAt })),
       activity: trail.map((a) => ({ at: a.createdAt, kind: a.kind, name: a.name ?? null, address: a.address ?? null, actor: a.actor ?? null, detail: a.detail ?? null })),
+    }
+  },
+)
+
+export const requestsForSubject = defineAction(
+  app,
+  {
+    description: 'Lists signature requests linked to a deal@2 or organization@1 record that the calling person may read, newest first, paged',
+    effect: 'read',
+    input: {
+      subject: f.string({ required: true, maxLength: 200, description: 'Full ref of a deal@2 or organization@1 record.' }),
+      limit: f.number({ integer: true, min: 1, max: 100, description: 'Page size (default 25, max 100).' }),
+      cursor: f.string({ maxLength: 200, description: 'Cursor returned as next from an earlier page.' }),
+    },
+  },
+  async (input, ctx) => {
+    if (ctx.user.role === 'visitor') throw forbidden('Sign in to view signature requests')
+    const subject = requireSubject(input.subject)
+    const limit = input.limit ?? 25
+    const page = await ctx.db.collection('documents').window({
+      where: { kind: 'document', subject },
+      orderBy: { field: 'createdAt', direction: 'desc' },
+      limit,
+      ...(input.cursor ? { after: input.cursor } : {}),
+    })
+    const docs = page.items as DocumentRecord[]
+    const ids = docs.map((d) => d.id)
+    const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50))
+    const signersBy = new Map<string, SignerRecord[]>(ids.map((id) => [id, []]))
+    for (const part of await Promise.all(parts.map((part) => listAll(ctx, 'signers', { document: { in: part } }, { field: 'position', direction: 'asc' })))) {
+      for (const s of part) signersBy.get(s.document)?.push(s)
+    }
+    const me = ctx.user.id
+    return {
+      items: docs.map((d) => {
+        const list = signersBy.get(d.id) ?? []
+        return {
+          id: d.id,
+          title: d.title,
+          state: d.status,
+          status: d.status,
+          signerCount: list.length,
+          signedCount: list.filter((s) => s.status === 'signed').length,
+          sentAt: d.sentAt ?? null,
+          completedAt: d.completedAt ?? null,
+          expiresAt: d.expiresAt ?? null,
+          owner: d.owner,
+          createdAt: d.createdAt,
+          updatedAt: d.updatedAt,
+          myTurn: turn(d, list).find((s) => s.person === me)?.id ?? null,
+        }
+      }),
+      next: page.hasAfter ? (page.after ?? null) : null,
     }
   },
 )

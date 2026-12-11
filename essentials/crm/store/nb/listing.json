@@ -1,0 +1,6 @@
+{
+  "name": "OpenCRM",
+  "subtitle": "Organisasjoner, personer, avtaler og felles aktivitetslogg",
+  "description": "Sannhetskilden for selskapets kunderelasjoner innen B2B og B2C: organisasjoner med livssyklus, personer med daterte roller hos selskaper, egne avtalepipelines med datert fase- og beløpshistorikk, notater, oppgaver, 1:1-e-post, CSV- og Excel-import med prøvekjøring, sammenslåing med sporbarhet og GDPR-sletting på tvers av apper. Deler organization@1, person@1, affiliation@1, deal@2 og activity@1 med resten av arbeidsområdet.",
+  "releaseNotes": "Første utgave av OpenCRM: organisasjoner, personer, daterte tilknytninger, egne pipelines og faser, avtaler med historikk, felles aktivitetslogg, notater, oppgaver, lagrede visninger, 1:1-e-post, CSV-/Excel-import, sammenslåing og sletting."
+}

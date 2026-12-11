@@ -1,5 +1,5 @@
 {
-  "summary": "Outreach is the isolated 1:1 cold and warm email engine of OpenGTM: it syncs Google, Microsoft and Azure domains and mailbox pools from InboxKit or takes a pasted list of mailboxes, sends and reads mail directly over Gmail REST and Microsoft Graph, and, once an admin switches it on, runs sequences on its own: it drafts due steps grounded in Playbooks, Pipeline and Brain, waits for each one's approval in Pipeline, sends inside the market's business hours spread over the day and across mailboxes within a warmup-ramped daily cap, stops a person's sequences on a reply, unsubscribe or hard bounce, and attaches Outreach tabs to Lead and Account records.",
+  "summary": "Outreach is the isolated 1:1 cold and warm email engine of OpenGTM: it syncs Google, Microsoft and Azure domains and mailbox pools from InboxKit or takes a pasted list of mailboxes, sends and reads mail directly over Gmail REST, Microsoft Graph and external SMTP, and, once an admin switches it on, runs sequences on its own: it drafts due steps grounded in Playbooks, OpenCRM (organization@1, person@1), Pipeline (target-account@1, lead@2) and Brain, waits for each one's approval in Pipeline, sends inside the market's business hours spread over the day and across mailboxes within a warmup-ramped daily cap, stops a person's sequences on a reply, unsubscribe or hard bounce, opens deals via OpenCRM's deal@2, forgets and purges personal copies on person@1 erased, and attaches Outreach tabs to Person and Organization records.",
   "collections": {
     "providerConfig": {
       "label": "InboxKit & transport configuration",
@@ -53,6 +53,20 @@
           "type": "string",
           "label": "lead@1 changes cursor",
           "maxLength": 300
+        },
+        "leadV2SyncCursor": {
+          "type": "string",
+          "label": "lead@2 changes cursor",
+          "maxLength": 300
+        },
+        "personSyncCursor": {
+          "type": "string",
+          "label": "person@1 changes cursor",
+          "maxLength": 300
+        },
+        "lastRefReconcileAt": {
+          "type": "datetime",
+          "label": "Last stored ref reconcile run"
         },
         "autopilotEnabled": {
           "type": "boolean",
@@ -622,13 +636,32 @@
         },
         "leadRef": {
           "type": "string",
-          "required": true,
-          "label": "Lead ref (lead@1)",
+          "label": "Legacy lead ref (lead@1)",
           "maxLength": 300
         },
         "accountRef": {
           "type": "string",
-          "label": "Account ref (account@1)",
+          "label": "Legacy account ref (account@1)",
+          "maxLength": 300
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "label": "Lead ref (lead@2)",
+          "maxLength": 300
+        },
+        "personRef": {
+          "type": "string",
+          "label": "Person ref (person@1)",
+          "maxLength": 300
+        },
+        "organizationRef": {
+          "type": "string",
+          "label": "Organization ref (organization@1)",
+          "maxLength": 300
+        },
+        "targetAccountRef": {
+          "type": "string",
+          "label": "Target account ref (target-account@1)",
           "maxLength": 300
         },
         "recipientAddress": {
@@ -825,6 +858,10 @@
         [
           "sequence",
           "leadRef"
+        ],
+        [
+          "sequence",
+          "leadV2Ref"
         ]
       ]
     },
@@ -859,8 +896,22 @@
         },
         "leadRef": {
           "type": "string",
-          "required": true,
-          "label": "Lead ref",
+          "label": "Legacy lead ref (lead@1)",
+          "maxLength": 300
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "label": "Lead ref (lead@2)",
+          "maxLength": 300
+        },
+        "personRef": {
+          "type": "string",
+          "label": "Person ref (person@1)",
+          "maxLength": 300
+        },
+        "organizationRef": {
+          "type": "string",
+          "label": "Organization ref (organization@1)",
           "maxLength": 300
         },
         "recipientAddress": {
@@ -943,8 +994,22 @@
       "fields": {
         "leadRef": {
           "type": "string",
-          "required": true,
-          "label": "Lead ref (lead@1)",
+          "label": "Legacy lead ref (lead@1)",
+          "maxLength": 300
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "label": "Lead ref (lead@2)",
+          "maxLength": 300
+        },
+        "personRef": {
+          "type": "string",
+          "label": "Person ref (person@1)",
+          "maxLength": 300
+        },
+        "organizationRef": {
+          "type": "string",
+          "label": "Organization ref (organization@1)",
           "maxLength": 300
         },
         "recipientAddress": {
@@ -1040,8 +1105,22 @@
       "fields": {
         "leadRef": {
           "type": "string",
-          "required": true,
-          "label": "Lead ref (lead@1)",
+          "label": "Legacy lead ref (lead@1)",
+          "maxLength": 300
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "label": "Lead ref (lead@2)",
+          "maxLength": 300
+        },
+        "personRef": {
+          "type": "string",
+          "label": "Person ref (person@1)",
+          "maxLength": 300
+        },
+        "organizationRef": {
+          "type": "string",
+          "label": "Organization ref (organization@1)",
           "maxLength": 300
         },
         "recipientAddress": {
@@ -1366,6 +1445,72 @@
           }
         }
       }
+    },
+    "pendingObjections": {
+      "label": "Pending CRM objections",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:operator",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "idempotencyKey"
+        ]
+      ],
+      "fields": {
+        "idempotencyKey": {
+          "type": "string",
+          "required": true,
+          "label": "Idempotency key",
+          "maxLength": 200
+        },
+        "personRef": {
+          "type": "string",
+          "label": "Person ref (person@1)",
+          "maxLength": 300
+        },
+        "email": {
+          "type": "string",
+          "label": "Recipient email",
+          "maxLength": 254
+        },
+        "channel": {
+          "type": "enum",
+          "required": true,
+          "label": "Channel",
+          "values": [
+            "all",
+            "email",
+            "phone",
+            "post"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "required": true,
+          "label": "Objection source",
+          "maxLength": 1000
+        },
+        "lastError": {
+          "type": "string",
+          "label": "Last error code",
+          "maxLength": 120
+        },
+        "lastAttemptAt": {
+          "type": "datetime",
+          "label": "Last attempt at"
+        }
+      }
     }
   },
   "roles": {
@@ -1450,7 +1595,7 @@
     },
     "recordEnrollmentsView": {
       "effect": "read",
-      "description": "Returns sequences, active enrollments and send/reply history for a lead@1 or account@1 record extension surface."
+      "description": "Returns sequences, active enrollments and send/reply history for a person@1, organization@1 or lead@2 record extension surface."
     },
     "resolveEscalation": {
       "effect": "write",
@@ -1489,14 +1634,20 @@
       "message@1": {
         "for": "Grounds 1:1 drafts in active Playbooks messaging hypotheses and reports sent/reply outcomes back to Playbooks."
       },
-      "account@1": {
-        "for": "Reads company domain, website and account context during 1:1 dossier drafting and renders the record:account@1 extension surface."
+      "organization@1": {
+        "for": "Reads organization name, domain and website during drafting and deal opening, mounts nav:organization@1 and renders the record:organization@1 extension surface."
       },
-      "lead@1": {
-        "for": "Checks workspace suppressions, submits drafts to the unified Pipeline approval queue, logs sent/reply/bounce touches and renders the record:lead@1 extension surface."
+      "person@1": {
+        "for": "Reads person names for leads, records direct-marketing objections on unsubscribe, renders the record:person@1 extension surface, and reacts to person@1 erased (plus daily changes reconcile) to forget journals and purge personal copies."
       },
-      "deal@1": {
-        "for": "Opens a qualified deal on the lead's account when an inbound reply shows positive or neutral buying interest."
+      "target-account@1": {
+        "for": "Reads target-account outbound summaries during 1:1 dossier drafting and maps stored legacy account@1 refs via legacyAccount."
+      },
+      "lead@2": {
+        "for": "Checks workspace suppressions, reads dossiers, submits drafts to the unified Pipeline approval queue, logs sent/reply/bounce touches (which Pipeline writes to activity@1), polls suppression changes and maps stored legacy lead@1 refs via legacyLead."
+      },
+      "deal@2": {
+        "for": "Reads OpenCRM default pipeline stages via deal@2.pipelines and opens a qualified deal for the organization and/or person on positive or neutral buying replies."
       },
       "knowledge@1": {
         "for": "Searches verified product and company knowledge in Brain so outbound claims never hallucinate."
@@ -1531,7 +1682,7 @@
     },
     {
       "id": "R3",
-      "text": "Sequences require a valid Playbooks market (with physical postal address for opt-out markets), check Pipeline suppressions and consent regimes before enrollment, and expose enrollment state on lead@1 and account@1 surfaces.",
+      "text": "Sequences require a valid Playbooks market (with physical postal address for opt-out markets), check Pipeline suppressions and consent regimes before enrollment, and expose enrollment state on person@1 and organization@1 surfaces.",
       "enforcedBy": [
         "createSequence",
         "enrollLead",
@@ -1623,6 +1774,19 @@
         "mailboxOrderStatus",
         "mailboxOrders.lifecycle",
         "mailboxes.appPassword"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Outreach reads and writes through OpenCRM (organization@1, person@1, deal@2) and Pipeline v2 (target-account@1, lead@2), maps legacy lead@1/account@1 refs resumably without overwriting old deal@1 refs, forgets sendLog journal entries via ctx.db.forget and purges all personal copies on person@1 erased (via contract trigger and daily changes reconcile), and returns clear refusals/hints in en, de, pl and nb without crashing when OpenCRM or Pipeline is not installed.",
+      "enforcedBy": [
+        "enrollLead",
+        "enrollLeads",
+        "formChoices",
+        "setupStatus",
+        "recordEnrollmentsView",
+        "queueWarmEmail",
+        "sendLog.journal"
       ]
     }
   ],
@@ -1754,7 +1918,7 @@
         "enrollments.stopEnrollment"
       ],
       "expect": "allowed",
-      "given": "active enrollments receiving a positive Gmail reply, a Graph bounce, an RFC-8058 One-Click Unsubscribe webhook, an InfraGuard quarantine webhook, and a Pipeline lead@1 suppression feed event",
+      "given": "active enrollments receiving a positive Gmail reply, a Graph bounce, an RFC-8058 One-Click Unsubscribe webhook, an InfraGuard quarantine webhook, and a Pipeline lead@2 suppression feed event",
       "when": "inbox checks find a positive reply, an 'unsubscribe' answer and a hard bounce, handleWebhook gets an unsubscribe callback and an InfraGuard alert, and the reconcileSuppressedLeads trigger runs",
       "then": "the replier's enrollments stop in every sequence, unsubscribed and bounced people are suppressed in Pipeline and stopped, the alerted mailbox and domain are quarantined, and leads suppressed in Pipeline stop"
     },
@@ -1773,7 +1937,7 @@
       "expect": "allowed",
       "given": "an inbound reply containing an unanswered product question and an engaged opt-in lead",
       "when": "pollReplies escalates the question, an operator calls resolveEscalation to teach Brain and queue a reply, and queues warm workspace follow-ups",
-      "then": "Brain receives knowledge@1.contribute, Pipeline receives lead@1.propose, cold leads are blocked from warm workspace mail, and engaged leads transition cleanly"
+      "then": "Brain receives knowledge@1.contribute, Pipeline receives lead@2.propose, cold leads are blocked from warm workspace mail, and engaged leads transition cleanly"
     },
     {
       "id": "S10",
@@ -1945,6 +2109,47 @@
       "given": "non-admins, a connected external agent, invalid or missing prices, wrong confirm codes, expired quotes, rising prices, duplicate placement, per-domain errors, 5xx answers, outcome_unknown and rate_limited send errors",
       "when": "those restricted or invalid operations, non-admin order transitions and failed sends occur",
       "then": "non-admins and connected agents are refused, unknown and rising prices never POST to /api/orders, wrong, expired and reused codes never place a second order, per-domain errors fail the order, 5xx moves it to unknown without retry, expiry clears contact details, outcome_unknown stops the enrollment, and rate_limited releases the claim without a failed attempt"
+    },
+    {
+      "id": "S23",
+      "rule": "R12",
+      "covers": [
+        "enrollLead",
+        "recordEnrollmentsView",
+        "handleWebhook"
+      ],
+      "expect": "allowed",
+      "given": "OpenCRM (organization@1, person@1, deal@2) and Pipeline v2 (target-account@1, lead@2) holders installed with a person, organization, target account and outbound lead",
+      "when": "an operator enrolls the lead, receives a positive reply opening a deal@2 in the default pipeline's first open stage, queries recordEnrollmentsView for person@1 and organization@1, and receives an unsubscribe callback",
+      "then": "new writes populate only the new ref fields, deal@2.open uses the default pipeline's first open stage with organization and person refs, recordEnrollmentsView resolves person@1 and organization@1 records, and unsubscribe calls both lead@2.suppress and person@1.object"
+    },
+    {
+      "id": "S24",
+      "rule": "R12",
+      "covers": [
+        "enrollLead",
+        "queueWarmEmail",
+        "recordEnrollmentsView"
+      ],
+      "expect": "allowed",
+      "given": "stored Outreach records holding legacy lead@1, account@1 and deal@1 refs alongside active records keyed to a person@1 ref",
+      "when": "the daily CRM maintenance trigger reconciles stored refs via lead@2 legacyLead and target-account@1 legacyAccount, and person@1 enters erased (via contract event and via changes reconcile)",
+      "then": "legacy lead and account refs map into the new ref fields while old deal@1 refs stay untouched, sendLog entries are forgotten via ctx.db.forget, and all personal copies keyed to the erased person and their email addresses are purged"
+    },
+    {
+      "id": "S25",
+      "rule": "R12",
+      "covers": [
+        "enrollLead",
+        "enrollLeads",
+        "formChoices",
+        "setupStatus",
+        "queueWarmEmail"
+      ],
+      "expect": "refused",
+      "given": "a workspace where OpenCRM (person@1) and/or Pipeline (lead@2) are not installed so contract calls answer none",
+      "when": "an operator calls setupStatus, formChoices, enrollLead, enrollLeads or queueWarmEmail",
+      "then": "Outreach never crashes: read actions return localized hints in en, de, pl and nb, and write actions refuse cleanly with localized holder-missing messages in all four languages"
     }
   ],
   "answers": {},

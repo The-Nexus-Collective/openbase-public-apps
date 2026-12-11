@@ -25,7 +25,9 @@ const PLACES_SEARCH = `POST ${PLACES}/v1/places:searchText`
 const mvCheck = (email: string) => `GET ${MILLIONVERIFIER}/api/v3/?email=${encodeURIComponent(email)}`
 
 const LEAD_ID = '44444444-4444-4444-8444-444444444444'
-const ACCOUNT_ID = '55555555-5555-4555-8555-555555555555'
+const TARGET_ACCOUNT_ID = '55555555-5555-4555-8555-555555555555'
+const ORG_ID = '55555555-5555-4555-8555-555555555501'
+const PERSON_ID = '44444444-4444-4444-8444-444444444401'
 
 type ProviderStatus = {
   id: string
@@ -195,8 +197,42 @@ async function holders(
     },
     adm,
   )
+  const orgs = await fakeHolder(
+    'organization@1',
+    {
+      records: [{ id: ORG_ID, name: 'Nord Logistik', domain: 'nordlogistik.de' }],
+      answers: { upsert: { result: { id: ORG_ID, created: true } } },
+    },
+    adm,
+  )
+  const people = await fakeHolder(
+    'person@1',
+    {
+      records: [{ id: PERSON_ID, name: 'Known Lead', email: opts.knownEmail ?? 'known@nordlogistik.de', organization: orgs.refs[0]! }],
+    },
+    adm,
+  )
+  const targetAccounts = await fakeHolder(
+    'target-account@1',
+    {
+      records: [{ id: TARGET_ACCOUNT_ID, organization: orgs.refs[0]!, market: marketRef, outboundStatus: 'prospect' }],
+      answers: {
+        upsert: { result: { id: TARGET_ACCOUNT_ID, created: true } },
+        addFacts: { result: { id: TARGET_ACCOUNT_ID, added: 1 } },
+      },
+    },
+    adm,
+  )
   const leadAnswers: Record<string, { result: Record<string, unknown> }> = {
-    ingest: { result: { id: LEAD_ID, account: ACCOUNT_ID, suppressed: false } },
+    ingest: {
+      result: {
+        id: LEAD_ID,
+        person: people.refs[0]!,
+        organization: orgs.refs[0]!,
+        targetAccount: targetAccounts.refs[0]!,
+        suppressed: false,
+      },
+    },
     checkSuppression: { result: { suppressed: opts.suppressed ?? false, reason: opts.suppressed ? 'unsubscribe' : null } },
   }
   if (opts.checkDomain !== 'none') {
@@ -206,22 +242,26 @@ async function holders(
     }
   }
   const leads = await fakeHolder(
-    'lead@1',
+    'lead@2',
     {
-      records: opts.knownEmail ? [{ email: opts.knownEmail, name: 'Known Lead', basis: 'opt_out', suppressionState: 'active' }] : [],
+      records: opts.knownEmail
+        ? [
+            {
+              person: people.refs[0]!,
+              organization: orgs.refs[0]!,
+              targetAccount: targetAccounts.refs[0]!,
+              email: opts.knownEmail,
+              stage: 'new',
+              legalBasis: 'opt_out',
+              suppression: 'active',
+            },
+          ]
+        : [],
       answers: leadAnswers,
     },
     adm,
   )
-  const accounts = await fakeHolder(
-    'account@1',
-    {
-      records: [{ id: ACCOUNT_ID, name: 'Nord Logistik', domain: 'nordlogistik.de' }],
-      answers: { upsert: { result: { id: ACCOUNT_ID, created: true } } },
-    },
-    adm,
-  )
-  return { marketRef, messageRef: messages.refs[0]!, secondMessageRef: messages.refs[1]!, leads, accounts }
+  return { marketRef, messageRef: messages.refs[0]!, secondMessageRef: messages.refs[1]!, leads, targetAccounts, orgs, people }
 }
 
 async function apolloPlan(marketRef: string, messageRef: string, extra: Record<string, unknown> = {}) {
@@ -278,7 +318,7 @@ async function runToEnd(adm: ReturnType<typeof admin>, planId: string): Promise<
   return withTotals(adm, (await adm.collection('sourcingRuns').get(started.run.id)) as unknown as Record<string, unknown>)
 }
 
-describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@1)', () => {
+describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeline lead@2)', () => {
   it('returns ordered missing items, per-provider connection state, and nextStep in leadSourcingSetup before any connections, approvals, plans, caps or active angles exist', async () => {
     const adm = admin()
     const an = analyst()
@@ -521,12 +561,12 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
     expect(rows.every((r) => !r.email && !r.name)).toBe(true)
 
     const signals = await adm.collection('signalEvents').list({ where: { category: 'lead_sourced' } })
-    const sourced = signals.find((s) => s.leadRef?.endsWith(LEAD_ID))
+    const sourced = signals.find((s) => s.leadV2Ref?.endsWith(LEAD_ID))
     expect(sourced).toMatchObject({ emailVerdict: 'valid', domain: 'nordlogistik.de' })
     expect(sourced!.summary).toContain('MillionVerifier')
     expect(sourced!.summary).not.toContain('anna')
 
-    const view = (await employee().action('accountSignalsView', { ref: sourced!.leadRef! })) as { events: { emailVerdict?: string }[] }
+    const view = (await employee().action('accountSignalsView', { ref: sourced!.personRef! })) as { events: { emailVerdict?: string }[] }
     expect(view.events[0]!.emailVerdict).toBe('valid')
   })
 
@@ -953,11 +993,19 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
 
     // 2. Now checkDomain recovers -> next run reconsiders the held candidate and ingests it without re-fetching Places!
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: [],
         answers: {
-          ingest: { result: { id: LEAD_ID, account: ACCOUNT_ID, suppressed: false } },
+          ingest: {
+            result: {
+              id: LEAD_ID,
+              person: unavailable.people.refs[0]!,
+              organization: unavailable.orgs.refs[0]!,
+              targetAccount: unavailable.targetAccounts.refs[0]!,
+              suppressed: false,
+            },
+          },
           checkSuppression: { result: { suppressed: false, reason: null } },
           checkDomain: { result: { eligible: true, reason: null } },
         },
@@ -1060,25 +1108,48 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
       },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
+    const orgs = await fakeHolder(
+      'organization@1',
       {
-        records: [],
+        records: [{ id: ORG_ID, name: 'Nordlogistik GmbH', domain: 'nordlogistik.de' }],
+        answers: { upsert: { result: { id: ORG_ID, created: true } } },
+      },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [{ id: PERSON_ID, name: 'Anna Berger', email: 'info@nordlogistik.de', organization: orgs.refs[0]! }],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [{ id: TARGET_ACCOUNT_ID, organization: orgs.refs[0]!, market: markets.refs[0]!, outboundStatus: 'prospect' }],
         answers: {
-          upsert: { result: { id: ACCOUNT_ID, created: true } },
-          addFacts: { result: { id: ACCOUNT_ID, added: 2 } },
+          upsert: { result: { id: TARGET_ACCOUNT_ID, created: true } },
+          addFacts: { result: { id: TARGET_ACCOUNT_ID, added: 2 } },
         },
       },
       adm,
     )
     const leads = await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: [],
         answers: {
           checkDomain: { result: { eligible: true, reason: null } },
           checkSuppression: { result: { suppressed: false, reason: null } },
-          ingest: { result: { id: LEAD_ID, account: ACCOUNT_ID, suppressed: false } },
+          ingest: {
+            result: {
+              id: LEAD_ID,
+              person: people.refs[0]!,
+              organization: orgs.refs[0]!,
+              targetAccount: targetAccounts.refs[0]!,
+              suppressed: false,
+            },
+          },
         },
       },
       adm,
@@ -1231,8 +1302,8 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
     expect(tally[0]!.sums.added).toBe(1)
     expect(tally[0]!.sums.dossiersReady).toBe(1)
 
-    // Verify account@1.addFacts received ONLY company-scoped verified facts (no fabricated/unsupported claims, no owner/role personal facts)
-    const addFactsCalls = (await accounts.calls()).filter((c) => c.action === 'addFacts')
+    // Verify target-account@1.addFacts received ONLY company-scoped verified facts (no fabricated/unsupported claims, no owner/role personal facts)
+    const addFactsCalls = (await targetAccounts.calls()).filter((c) => c.action === 'addFacts')
     expect(addFactsCalls.length).toBeGreaterThanOrEqual(1)
     const writtenFacts = addFactsCalls[0]!.input.facts as Array<{ kind: string; text: string; sourceUrl: string; confidence: number; collectedBy: string }>
     expect(writtenFacts.length).toBeGreaterThanOrEqual(1)
@@ -1305,40 +1376,72 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
       },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
+    const orgs = await fakeHolder(
+      'organization@1',
       {
         records: [
           {
+            id: ORG_ID,
             name: 'Erased Dossier Co',
             domain: 'erased-co.de',
             website: 'https://erased-co.de',
+          },
+        ],
+        answers: { upsert: { result: { id: ORG_ID, created: false } } },
+      },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [{ id: PERSON_ID, name: 'Max Muster', email: 'contact@erased-co.de', organization: orgs.refs[0]! }],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [
+          {
+            id: TARGET_ACCOUNT_ID,
+            organization: orgs.refs[0]!,
             market: markets.refs[0]!,
+            outboundStatus: 'prospect',
           },
         ],
         answers: {
-          upsert: { result: { id: ACCOUNT_ID, created: false } },
-          addFacts: { result: { id: ACCOUNT_ID, added: 1 } },
+          upsert: { result: { id: TARGET_ACCOUNT_ID, created: false } },
+          addFacts: { result: { id: TARGET_ACCOUNT_ID, added: 1 } },
         },
       },
       adm,
     )
     const leads = await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: [
           {
+            person: people.refs[0]!,
+            organization: orgs.refs[0]!,
+            targetAccount: targetAccounts.refs[0]!,
             email: 'contact@erased-co.de',
-            name: 'Max Muster',
-            account: accounts.refs[0]!,
             market: markets.refs[0]!,
+            stage: 'new',
             dossierRequestedAt: null,
           },
         ],
         answers: {
           checkDomain: { result: { eligible: true, reason: null } },
           checkSuppression: { result: { suppressed: false, reason: null } },
-          ingest: { result: { id: LEAD_ID, account: ACCOUNT_ID, suppressed: false } },
+          ingest: {
+            result: {
+              id: LEAD_ID,
+              person: people.refs[0]!,
+              organization: orgs.refs[0]!,
+              targetAccount: targetAccounts.refs[0]!,
+              suppressed: false,
+            },
+          },
         },
       },
       adm,
@@ -1414,10 +1517,10 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
     expect(await adm.collection('sourcingRunWorkspaces').list({ where: { runId: started.run.id } })).toHaveLength(0)
     expect((await leads.calls()).filter((c) => c.action === 'ingest')).toHaveLength(0)
 
-    // 3. Erasure rule: lead@1 changed with dossierRequestedAt: null does NOT recreate dossier
+    // 3. Erasure rule: lead@2 changed with dossierRequestedAt: null does NOT recreate dossier
     await leads.raise('changed', leads.refs[0]!)
     await adm.triggers.settle()
-    expect((await accounts.calls()).filter((c) => c.action === 'addFacts')).toHaveLength(0)
+    expect((await targetAccounts.calls()).filter((c) => c.action === 'addFacts')).toHaveLength(0)
   })
 
   it('[S19] configures market caps, surfaces capacity in setup, enforces 0-slot allocator stop, and refreshes dossier on newer dossierRequestedAt', async () => {
@@ -1472,40 +1575,72 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
       },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
+    const orgs = await fakeHolder(
+      'organization@1',
       {
         records: [
           {
+            id: ORG_ID,
             name: 'Fjord Tech AS',
             domain: 'fjordtech.no',
             website: 'https://fjordtech.no/about',
+          },
+        ],
+        answers: { upsert: { result: { id: ORG_ID, created: false } } },
+      },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [{ id: PERSON_ID, name: 'Kari Nordmann', email: 'post@fjordtech.no', organization: orgs.refs[0]! }],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [
+          {
+            id: TARGET_ACCOUNT_ID,
+            organization: orgs.refs[0]!,
             market: markets.refs[0]!,
+            outboundStatus: 'prospect',
           },
         ],
         answers: {
-          upsert: { result: { id: ACCOUNT_ID, created: false } },
-          addFacts: { result: { id: ACCOUNT_ID, added: 1 } },
+          upsert: { result: { id: TARGET_ACCOUNT_ID, created: false } },
+          addFacts: { result: { id: TARGET_ACCOUNT_ID, added: 1 } },
         },
       },
       adm,
     )
     const leads = await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: [
           {
+            person: people.refs[0]!,
+            organization: orgs.refs[0]!,
+            targetAccount: targetAccounts.refs[0]!,
             email: 'post@fjordtech.no',
-            name: 'Kari Nordmann',
-            account: accounts.refs[0]!,
             market: markets.refs[0]!,
+            stage: 'new',
             dossierRequestedAt: '2026-06-15T12:00:00.000Z',
           },
         ],
         answers: {
           checkDomain: { result: { eligible: true, reason: null } },
           checkSuppression: { result: { suppressed: false, reason: null } },
-          ingest: { result: { id: LEAD_ID, account: ACCOUNT_ID, suppressed: false } },
+          ingest: {
+            result: {
+              id: LEAD_ID,
+              person: people.refs[0]!,
+              organization: orgs.refs[0]!,
+              targetAccount: targetAccounts.refs[0]!,
+              suppressed: false,
+            },
+          },
         },
       },
       adm,
@@ -1582,7 +1717,7 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
     await leads.raise('changed', leads.refs[0]!)
     await adm.triggers.settle()
 
-    const addFactsCalls = (await accounts.calls()).filter((c) => c.action === 'addFacts')
+    const addFactsCalls = (await targetAccounts.calls()).filter((c) => c.action === 'addFacts')
     expect(addFactsCalls).toHaveLength(1)
     const facts = addFactsCalls[0]!.input.facts as Array<{ kind: string; text: string; sourceUrl: string; confidence: number; collectedBy: string }>
     expect(facts).toHaveLength(1)
@@ -1591,10 +1726,10 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
     expect(facts[0]!.confidence).toBe(0.85)
     expect(facts[0]!.collectedBy).toBe('signals/dossier-refresh')
 
-    // Re-raising lead@1 changed with the SAME dossierRequestedAt must NOT trigger a second refresh
+    // Re-raising lead@2 changed with the SAME dossierRequestedAt must NOT trigger a second refresh
     await leads.raise('changed', leads.refs[0]!)
     await adm.triggers.settle()
-    expect((await accounts.calls()).filter((c) => c.action === 'addFacts')).toHaveLength(1)
+    expect((await targetAccounts.calls()).filter((c) => c.action === 'addFacts')).toHaveLength(1)
   })
 
   it('non-admin member starts a run that progresses under actor identity while other members cannot read its workspace', async () => {
@@ -1632,25 +1767,48 @@ describe('Lead sourcing (Google Places, optional Apollo, MillionVerifier, Pipeli
       },
       adm,
     )
-    await fakeHolder(
-      'account@1',
+    const orgs = await fakeHolder(
+      'organization@1',
       {
-        records: [],
+        records: [{ id: ORG_ID, name: 'Actor Logistik GmbH', domain: 'actor-logistik.de' }],
+        answers: { upsert: { result: { id: ORG_ID, created: true } } },
+      },
+      adm,
+    )
+    const people = await fakeHolder(
+      'person@1',
+      {
+        records: [{ id: PERSON_ID, name: 'Lena Hahn', email: 'info@actor-logistik.de', organization: orgs.refs[0]! }],
+      },
+      adm,
+    )
+    const targetAccounts = await fakeHolder(
+      'target-account@1',
+      {
+        records: [{ id: TARGET_ACCOUNT_ID, organization: orgs.refs[0]!, market: markets.refs[0]!, outboundStatus: 'prospect' }],
         answers: {
-          upsert: { result: { id: ACCOUNT_ID, created: true } },
-          addFacts: { result: { id: ACCOUNT_ID, added: 1 } },
+          upsert: { result: { id: TARGET_ACCOUNT_ID, created: true } },
+          addFacts: { result: { id: TARGET_ACCOUNT_ID, added: 1 } },
         },
       },
       adm,
     )
     const leads = await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: [],
         answers: {
           checkDomain: { result: { eligible: true, reason: null } },
           checkSuppression: { result: { suppressed: false, reason: null } },
-          ingest: { result: { id: LEAD_ID, account: ACCOUNT_ID, suppressed: false } },
+          ingest: {
+            result: {
+              id: LEAD_ID,
+              person: people.refs[0]!,
+              organization: orgs.refs[0]!,
+              targetAccount: targetAccounts.refs[0]!,
+              suppressed: false,
+            },
+          },
         },
       },
       adm,

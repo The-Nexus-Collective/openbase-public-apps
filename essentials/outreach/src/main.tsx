@@ -108,6 +108,7 @@ type Overview = {
 }
 
 type RecordSurfaceData = {
+  primaryLeadRef?: string | null
   enrollments: {
     id: string
     sequenceId: string
@@ -185,6 +186,7 @@ function noteText(t: Strings, note: string | null | undefined): string {
   if (note === 'note:briefing_unavailable') return t.notes.briefingUnavailable
   if (note === 'note:dossier_unavailable') return t.notes.dossierUnavailable
   if (note === 'note:human_review') return t.notes.humanReview
+  if (note === 'note:crm_or_pipeline_missing') return t.notes.crmOrPipelineMissing
   return note
 }
 
@@ -1491,8 +1493,9 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
   const ref = object.ref ?? object.id
   const view = useReadAction<RecordSurfaceData>(app, 'recordEnrollmentsView', { ref }, { collections: ['enrollments', 'sequences', 'sendLog', 'inboundReceipts'] })
   const enroll = useAction(app, 'enrollLead')
-  const isLead = ref.startsWith('lead@1:')
+  const isPerson = ref.startsWith('person@1:') || ref.startsWith('lead@2:')
   const data = view.data
+  const enrollLeadRef = data?.primaryLeadRef ?? (ref.startsWith('lead@2:') ? ref : null)
   const inSequence = new Set((data?.enrollments ?? []).map((e) => e.sequenceId))
   const open = (data?.activeSequences ?? []).filter((s) => !inSequence.has(s.id))
   const draftedFacts = (data?.enrollments ?? []).flatMap((e) =>
@@ -1506,11 +1509,11 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
 
   return (
     <Stack>
-      {isLead && open.length > 0 ? (
+      {isPerson && enrollLeadRef && open.length > 0 ? (
         <Section title={t.surfaceEnroll}>
           <Stack direction="horizontal">
             {open.map((s) => (
-              <Button key={s.id} variant="secondary" onPress={() => run(enroll.run({ sequence: s.id, leadRef: ref }), () => void notify(t.added))}>
+              <Button key={s.id} variant="secondary" onPress={() => run(enroll.run({ sequence: s.id, leadRef: enrollLeadRef }), () => void notify(t.added))}>
                 {t.addTo(s.name)}
               </Button>
             ))}
@@ -1540,7 +1543,7 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
         )}
       </Section>
 
-      {isLead && draftedFacts.length > 0 ? (
+      {isPerson && draftedFacts.length > 0 ? (
         <Section title={t.surfaceDossierFacts}>
           <List>
             {draftedFacts.map((f, idx) => (
@@ -1556,7 +1559,7 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
         </Section>
       ) : null}
 
-      {isLead && replies.length > 0 ? (
+      {isPerson && replies.length > 0 ? (
         <Section title={t.surfaceReplies}>
           <Stack>
             {replies.map((r) => (
@@ -1581,7 +1584,7 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
         </Section>
       ) : null}
 
-      {isLead && (data?.logs.length ?? 0) > 0 ? (
+      {isPerson && (data?.logs.length ?? 0) > 0 ? (
         <Section title={t.surfaceActivity}>
           <List>
             {(data?.logs ?? []).map((l) => (
@@ -1608,8 +1611,8 @@ mountApp({
     '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', component: SettingsPage },
   },
   surfaces: {
-    'record:lead@1': RecordOutreachSurface,
-    'record:account@1': RecordOutreachSurface,
+    'record:person@1': RecordOutreachSurface,
+    'record:organization@1': RecordOutreachSurface,
   },
   widgets: {
     poolHealth: PoolHealthWidget,

@@ -12,7 +12,7 @@ import { SignerList, blankSigner, signerReady, toInput, type SignerDraft } from 
  * A new document or template from a PDF or Word file, uploaded here, or a PDF chosen from the person's files, and then
  * who signs it: fields belong to a signer, so the editor that follows needs them.
  */
-export function CreateDialog({ kind, onClose }: { kind: 'document' | 'template' | null; onClose: () => void }) {
+export function CreateDialog({ kind, subject, onClose }: { kind: 'document' | 'template' | null; subject?: string; onClose: () => void }) {
   const t = useStrings()
   const navigate = useNavigate()
   const create = useAction<{ id: string }>(app, 'createDocument')
@@ -56,6 +56,7 @@ export function CreateDialog({ kind, onClose }: { kind: 'document' | 'template' 
         title: title.trim() || undefined,
         kind: kind ?? 'document',
         ...(language ? { language } : {}),
+        ...(subject && kind !== 'template' ? { subject } : {}),
         ...(askSigners ? { signers: signers.map((s) => toInput(s, template)) } : { selfSign: true }),
       })
       close()

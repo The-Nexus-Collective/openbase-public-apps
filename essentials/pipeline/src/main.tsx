@@ -338,6 +338,7 @@ function QueuePage() {
     <Page title={t.queue} subtitle={t.queueSub} icon="inbox" onRefresh={summary.refresh}>
       <Stack gap="lg">
         {me.user?.role === 'admin' ? <GrantBanner /> : null}
+        {me.user?.role === 'admin' ? <CrmBridgeBanner /> : null}
         <Grid columns={4}>
           <Stat
             label="Pending approvals"
@@ -387,7 +388,7 @@ function QueuePage() {
           ) : (
             <Stack>
               {proposals.items.map((p) => {
-                const lead = leadMap.get(p.lead)
+                const lead = p.lead ? leadMap.get(p.lead) : undefined
                 const isEditing = editingId === p.id
                 const isManualTask = p.channel === 'call' || p.channel === 'linkedin'
                 const channelLabel =
@@ -402,7 +403,7 @@ function QueuePage() {
                           {p.vetoDeadline ? (
                             <Badge tone="warning">{`${t.vetoWindowBadge} · ${p.vetoMinutes ?? DEFAULT_VETO_MINUTES}m`}</Badge>
                           ) : null}
-                          <Text weight="semibold">{lead ? `${lead.name} (${lead.contactEmail})` : p.lead}</Text>
+                          <Text weight="semibold">{lead ? `${lead.name} (${lead.contactEmail})` : (p.lead ?? p.outboundLead ?? '')}</Text>
                         </Stack>
                         <Stack direction="horizontal" align="center">
                           {p.channel === 'linkedin' && lead?.linkedinUrl ? (
@@ -1845,6 +1846,234 @@ function RecordQuickSurface({ object }: { object: SurfaceObject }) {
   )
 }
 
+function DealRecordSurface({ object }: { object: SurfaceObject }) {
+  const t = useStrings()
+  const dealRef = object.ref ?? object.id
+  const rooms = useCollection(app, 'dealRooms', {
+    where: { dealRef },
+    limit: 5,
+  })
+  const calls = useCollection(app, 'calls', {
+    where: { dealRef },
+    orderBy: { field: 'createdAt', direction: 'desc' },
+    limit: 10,
+  })
+  return (
+    <Card>
+      <Section title={t.dealRoomTabTitle}>
+        {rooms.items.length === 0 && calls.items.length === 0 ? (
+          <Text tone="muted" size="sm">{t.dealRoomTabEmpty}</Text>
+        ) : (
+          <Stack>
+            {rooms.items.length > 0 ? (
+              <List>
+                {rooms.items.map((r) => (
+                  <ListItem key={r.id} icon="share" title={r.headline} subtitle={r.brief.slice(0, 140)} />
+                ))}
+              </List>
+            ) : null}
+            {calls.items.length > 0 ? (
+              <Section title={t.dealCallsHeading}>
+                <List>
+                  {calls.items.map((c) => (
+                    <ListItem key={c.id} icon="video" title={c.callTitle} subtitle={c.meddicSummary ?? c.status} />
+                  ))}
+                </List>
+              </Section>
+            ) : null}
+          </Stack>
+        )}
+      </Section>
+    </Card>
+  )
+}
+
+type MoveKindKey = 'account' | 'lead' | 'deal'
+type MoveProgress = { total: number; moved: number; failed: number; conflict: number; remaining: number }
+type BridgeStatus = {
+  installed: boolean
+  accessGranted: boolean
+  moveStarted: boolean
+  lastRunAt: string | null
+  complete: boolean
+  hint: 'install_opencrm' | 'grant_access' | 'ready_to_move' | 'in_progress' | 'needs_attention' | 'complete'
+  messages: Record<'en' | 'de' | 'pl' | 'nb', string>
+  progress: Record<MoveKindKey, MoveProgress>
+}
+type MoveCounts = { total: number; alreadyMoved: number; toMove: number; moved: number; failed: number; conflicts: number }
+type MoveResult = {
+  dryRun: boolean
+  counts: Record<MoveKindKey, MoveCounts>
+  conflicts: Array<{ kind: MoveKindKey; oldId: string; reason: string }>
+  hasMore: boolean
+}
+
+const MOVE_KINDS: readonly MoveKindKey[] = ['account', 'lead', 'deal']
+const MOVE_PATHS: Record<MoveKindKey, string> = { account: '/accounts/', lead: '/leads/', deal: '/deals/' }
+
+function moveReasonLabel(t: ReturnType<typeof useStrings>, reason: string): string {
+  if (reason.startsWith('conflict')) return t.crmReasonConflict
+  if (reason.startsWith('forbidden')) return t.crmReasonForbidden
+  if (reason.startsWith('unmappable_stage')) return t.crmReasonStage
+  const exact: Record<string, string> = {
+    ambiguous_person: t.crmReasonAmbiguousPerson,
+    invalid_data: t.crmReasonInvalid,
+    invalid_amount: t.crmReasonAmount,
+    invalid_currency: t.crmReasonCurrency,
+    missing_name: t.crmReasonName,
+    missing_identity: t.crmReasonIdentity,
+    missing_party: t.crmReasonParty,
+  }
+  return exact[reason] ?? t.crmReasonOther
+}
+
+function useBridgeLanguage(): 'en' | 'de' | 'pl' | 'nb' {
+  const { locale } = useShellContext()
+  const lang = locale?.slice(0, 2)
+  return lang === 'de' || lang === 'pl' || lang === 'nb' ? lang : 'en'
+}
+
+function useBridgeStatus() {
+  return useReadAction<BridgeStatus>(app, 'crmStatus', {}, { collections: ['crm_moves', 'crmBridgeState'] })
+}
+
+function CrmBridgeBanner() {
+  const t = useStrings()
+  const lang = useBridgeLanguage()
+  const navigate = useNavigate()
+  const status = useBridgeStatus()
+  const data = status.data
+  if (!data || data.hint === 'complete') return null
+  const tone = data.hint === 'needs_attention' ? 'warning' : 'info'
+  return (
+    <Banner tone={tone} title={t.crmBannerTitle}>
+      <Stack>
+        <Text>{data.messages[lang] ?? data.messages.en}</Text>
+        {data.installed && data.accessGranted ? (
+          <Button variant="secondary" onPress={() => navigate('/crm-move')}>
+            {t.crmMoveOpen}
+          </Button>
+        ) : null}
+      </Stack>
+    </Banner>
+  )
+}
+
+function CrmMovePage() {
+  const t = useStrings()
+  const lang = useBridgeLanguage()
+  const me = useMe(app)
+  const status = useBridgeStatus()
+  const move = useAction(app, 'moveToCrm')
+  const navigate = useNavigate()
+  const [result, setResult] = useState<MoveResult | null>(null)
+  const isAdmin = me.user?.role === 'admin'
+  const data = status.data
+  const kindLabel: Record<MoveKindKey, string> = { account: t.crmKindAccount, lead: t.crmKindLead, deal: t.crmKindDeal }
+  const ready = Boolean(data?.installed && data.accessGranted)
+
+  const run = (dryRun: boolean) => {
+    move
+      .run({ dryRun })
+      .then((res) => {
+        setResult(res as MoveResult)
+        status.refresh()
+        if (!dryRun) void notify(t.crmMoveBatchDone)
+      })
+      .catch(() => {
+        void notify(t.crmMoveFailed)
+      })
+  }
+
+  return (
+    <Page title={t.crmMoveTitle} subtitle={t.crmMoveSub} icon="share">
+      <Stack>
+        {data ? (
+          <Banner tone={data.hint === 'needs_attention' ? 'warning' : data.hint === 'complete' ? 'success' : 'info'} title={t.crmBannerTitle}>
+            <Text>{data.messages[lang] ?? data.messages.en}</Text>
+          </Banner>
+        ) : null}
+        {data && ready ? (
+          <Card>
+            <Section title={t.crmMoveTitle}>
+              <Table
+                columns={[
+                  { key: 'kind', label: t.crmMoveColKind, width: 'lg' },
+                  { key: 'total', label: t.crmMoveColTotal, type: 'number', align: 'end' },
+                  { key: 'moved', label: t.crmMoveColMoved, type: 'number', align: 'end' },
+                  { key: 'issues', label: t.crmMoveColIssues, type: 'number', align: 'end' },
+                  { key: 'remaining', label: t.crmMoveColRemaining, type: 'number', align: 'end' },
+                ]}
+                rows={MOVE_KINDS.map((k) => ({
+                  id: k,
+                  kind: kindLabel[k],
+                  total: data.progress[k].total,
+                  moved: data.progress[k].moved,
+                  issues: data.progress[k].failed + data.progress[k].conflict,
+                  remaining: data.progress[k].remaining,
+                }))}
+              />
+              <Stack>
+                {data.lastRunAt ? (
+                  <Text tone="muted" size="sm">{`${t.crmMoveLastRun}: ${new Date(data.lastRunAt).toLocaleString(lang)}`}</Text>
+                ) : null}
+                <Text tone="muted" size="sm">{t.crmMoveDaily}</Text>
+              </Stack>
+              {isAdmin ? (
+                <Stack direction="horizontal">
+                  <Button variant="secondary" loading={move.loading} onPress={() => run(true)}>
+                    {t.crmMoveRunDry}
+                  </Button>
+                  <Button variant="primary" loading={move.loading} disabled={data.complete} onPress={() => run(false)}>
+                    {t.crmMoveRun}
+                  </Button>
+                </Stack>
+              ) : (
+                <Text tone="muted">{t.crmMoveAdminOnly}</Text>
+              )}
+            </Section>
+          </Card>
+        ) : null}
+        {result ? (
+          <Card>
+            <Section title={result.dryRun ? t.crmMoveDryRunTitle : t.crmMoveBatchDone}>
+              {result.dryRun ? <Text>{t.crmMoveDryRunNote}</Text> : null}
+              <Table
+                columns={[
+                  { key: 'kind', label: t.crmMoveColKind, width: 'lg' },
+                  { key: 'value', label: result.dryRun ? t.crmMoveToMove : t.crmMoveColMoved, type: 'number', align: 'end' },
+                  { key: 'issues', label: t.crmMoveColIssues, type: 'number', align: 'end' },
+                ]}
+                rows={MOVE_KINDS.map((k) => ({
+                  id: k,
+                  kind: kindLabel[k],
+                  value: result.dryRun ? result.counts[k].toMove : result.counts[k].moved,
+                  issues: result.counts[k].failed + result.counts[k].conflicts,
+                }))}
+              />
+              {result.conflicts.length > 0 ? (
+                <Section title={t.crmMoveConflictsTitle}>
+                  <List>
+                    {result.conflicts.slice(0, 50).map((c) => (
+                      <ListItem
+                        key={`${c.kind}:${c.oldId}`}
+                        icon="edit"
+                        title={moveReasonLabel(t, c.reason)}
+                        subtitle={kindLabel[c.kind]}
+                        onPress={() => navigate(`${MOVE_PATHS[c.kind]}${c.oldId}`)}
+                      />
+                    ))}
+                  </List>
+                </Section>
+              ) : null}
+            </Section>
+          </Card>
+        ) : null}
+      </Stack>
+    </Page>
+  )
+}
+
 mountApp({
   pages: {
     '/': {
@@ -1873,6 +2102,13 @@ mountApp({
       icon: 'lock',
       visitors: false,
       component: GuardrailsPage,
+    },
+    '/crm-move': {
+      title: 'OpenCRM data move',
+      titles: titles('crmMoveTitle'),
+      nav: false,
+      visitors: false,
+      component: CrmMovePage,
     },
     '/accounts/:id': {
       title: 'Account',
@@ -1903,6 +2139,9 @@ mountApp({
       visitors: false,
       component: CallDetailPage,
     },
+  },
+  surfaces: {
+    'record:deal@2': DealRecordSurface,
   },
   widgets: {
     queue: QueueWidget,

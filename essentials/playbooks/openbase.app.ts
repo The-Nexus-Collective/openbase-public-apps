@@ -8,6 +8,8 @@ import {
   marketContract,
   messageContract,
 } from './shared/contracts'
+import { organizationContract } from './shared/crm-contracts'
+import { leadV2Contract } from './shared/outbound-contracts'
 import { knowledgeContract } from './shared/knowledge'
 
 export const MODEL = 'anthropic/claude-sonnet-5.5'
@@ -477,6 +479,9 @@ export default defineApp({
       default: 'admin',
     },
   },
+  surfaces: {
+    'nav:organization@1': { title: 'Playbooks' },
+  },
   collections: {
     integrations,
     products,
@@ -506,8 +511,10 @@ export default defineApp({
       'market@1': marketContract,
       'message@1': messageContract,
       'knowledge@1': knowledgeContract,
+      'lead@2': leadV2Contract,
+      'organization@1': organizationContract,
     },
-    asks: ['knowledge@1', 'lead@1'],
+    asks: ['knowledge@1', 'lead@2', 'organization@1'],
     holds: {
       'market@1': {
         collection: 'markets',

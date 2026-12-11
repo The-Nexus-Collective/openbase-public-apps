@@ -20,7 +20,7 @@ import {
   resolveBusinessWindow,
   sendGapMs,
 } from '../server/scheduler'
-import { settle, TEST_MS } from './helpers'
+import { fakeOrgAndTarget, fakePeopleAndLeads, settle, TEST_MS } from './helpers'
 
 vi.setConfig({ testTimeout: TEST_MS, hookTimeout: TEST_MS })
 
@@ -358,22 +358,23 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
-      {
-        records: [
-          { id: ACC_US_UUID, name: 'Cascade Freight', domain: 'cascadefreight.com', website: 'https://cascadefreight.com', tier: 'tier_1', country: 'US', summary: 'US freight broker scaling multi-branch operations.' },
-        ],
-      },
+    const { orgs, targets } = await fakeOrgAndTarget(adm, [
+      { id: ACC_US_UUID, name: 'Cascade Freight', domain: 'cascadefreight.com', website: 'https://cascadefreight.com', tier: 'tier_1', country: 'US', summary: 'US freight broker scaling multi-branch operations.' },
+    ])
+    const { people, leads } = await fakePeopleAndLeads(
       adm,
+      [
+        { id: LEAD_US_UUID, email: 'claire@cascadefreight.com', name: 'Claire Bennett', organization: orgs.refs[0], targetAccount: targets.refs[0], market: markets.refs[0], role: 'decision_maker', legalBasis: 'opt_out', suppression: 'active' },
+        { id: LEAD_DE_UUID, email: 'hans@beispiel.de', name: 'Hans Meyer', market: markets.refs[1], legalBasis: 'opt_out', suppression: 'active' },
+        { id: LEAD_MS_UUID, email: 'devon@cascadefreight.com', name: 'Devon Price', organization: orgs.refs[0], targetAccount: targets.refs[0], market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+      ],
+      baseLeadAnswers('prop_us_1', LEAD_US_UUID),
     )
     const leadRecords = [
-      { id: LEAD_US_UUID, email: 'claire@cascadefreight.com', name: 'Claire Bennett', account: accounts.refs[0], market: markets.refs[0], jobTitle: 'VP Operations', role: 'decision_maker', basis: 'opt_out', suppressionState: 'active' },
-      { id: LEAD_DE_UUID, email: 'hans@beispiel.de', name: 'Hans Meyer', market: markets.refs[1], basis: 'opt_out', suppressionState: 'active' },
-      { id: LEAD_MS_UUID, email: 'devon@cascadefreight.com', name: 'Devon Price', account: accounts.refs[0], market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
+      { id: LEAD_US_UUID, person: people.refs[0]!, email: 'claire@cascadefreight.com', organization: orgs.refs[0], targetAccount: targets.refs[0], market: markets.refs[0], role: 'decision_maker', stage: 'new', legalBasis: 'opt_out', suppression: 'active' },
+      { id: LEAD_DE_UUID, person: people.refs[1]!, email: 'hans@beispiel.de', market: markets.refs[1], stage: 'new', legalBasis: 'opt_out', suppression: 'active' },
+      { id: LEAD_MS_UUID, person: people.refs[2]!, email: 'devon@cascadefreight.com', organization: orgs.refs[0], targetAccount: targets.refs[0], market: markets.refs[0], stage: 'new', legalBasis: 'opt_out', suppression: 'active' },
     ]
-    // Pipeline without the proposalStatus op: nothing can be confirmed as approved yet.
-    const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('prop_us_1', LEAD_US_UUID) }, adm)
 
     const choices = (await adm.action('formChoices', {})) as {
       markets: { value: string; label: string }[]
@@ -462,7 +463,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     expect(waiting?.lastError).toBe('note:waiting_approval')
     expect((await op.collection('sendLog').list({ where: { enrollment: enr1.enrollment.id } })).length).toBe(0)
 
-    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('prop_us_1', LEAD_US_UUID, approval('prop_us_1', 'approved', 'multi-branch ops, approved')) }, adm)
+    await fakeHolder('lead@2', { records: leadRecords, answers: baseLeadAnswers('prop_us_1', LEAD_US_UUID, approval('prop_us_1', 'approved', 'multi-branch ops, approved')) }, adm)
     await adm.http.script(
       [
         { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'ya29.test_token_1' }) },
@@ -520,7 +521,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     expect((await op.collection('sendLog').list({ where: { enrollment: enrGraph.enrollment.id, kind: 'sent' } })).length).toBe(1)
   })
 
-  it('[S8] stops sequences on Gmail replies, "unsubscribe" answers and Graph bounces, handles unsubscribe & InfraGuard webhooks, and reconciles lead@1 feed changes', async () => {
+  it('[S8] stops sequences on Gmail replies, "unsubscribe" answers and Graph bounces, handles unsubscribe & InfraGuard webhooks, and reconciles lead@2 feed changes', async () => {
     const adm = admin()
     const op = operator()
 
@@ -567,19 +568,16 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const l3 = '77777777-7777-4777-8777-777777777773'
     const l4 = '77777777-7777-4777-8777-777777777774'
     const l5 = '77777777-7777-4777-8777-777777777775'
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [
-          { id: l1, email: 'reply@buyer-one.com', name: 'Reply Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: l2, email: 'bounce@dead-host.com', name: 'Bounce Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: l3, email: 'unsub@optout-now.com', name: 'Unsub Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: l4, email: 'feed@suppressed-later.com', name: 'Feed Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: l5, email: 'stop@reply-stop.com', name: 'Stop Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-        ],
-        answers: baseLeadAnswers('p1', l1, approval('p1', 'approved')),
-      },
+    const { people, leads } = await fakePeopleAndLeads(
       adm,
+      [
+        { id: l1, email: 'reply@buyer-one.com', name: 'Reply Buyer', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+        { id: l2, email: 'bounce@dead-host.com', name: 'Bounce Buyer', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+        { id: l3, email: 'unsub@optout-now.com', name: 'Unsub Buyer', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+        { id: l4, email: 'feed@suppressed-later.com', name: 'Feed Buyer', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+        { id: l5, email: 'stop@reply-stop.com', name: 'Stop Buyer', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+      ],
+      baseLeadAnswers('p1', l1, approval('p1', 'approved')),
     )
 
     const { sequence } = (await op.action('createSequence', { name: 'US Outbound Triage', market: markets.refs[0], stepCount: 3, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
@@ -726,9 +724,9 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     expect(dom.status).toBe('quarantined')
 
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
-        records: [{ id: l4, email: 'feed@suppressed-later.com', name: 'Feed Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'suppressed' }],
+        records: [{ id: l4, person: people.refs[3]!, email: 'feed@suppressed-later.com', market: markets.refs[0], stage: 'suppressed', legalBasis: 'opt_out', suppression: 'suppressed' }],
         answers: { checkSuppression: { result: { suppressed: true, reason: 'manual' } } },
       },
       adm,
@@ -772,17 +770,14 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const lQuestion = '88888888-8888-4888-8888-888888888881'
     const lWarm = '88888888-8888-4888-8888-888888888882'
     const lCold = '88888888-8888-4888-8888-888888888883'
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [
-          { id: lQuestion, email: 'ciso@enterprise-q.com', name: 'Clara CISO', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: lWarm, email: 'warm@optin-buyer.com', name: 'Will Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' },
-          { id: lCold, email: 'cold@prospect-only.com', name: 'Carl Cold', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-        ],
-        answers: baseLeadAnswers('prop_esc_1', lQuestion, approval('prop_esc_1', 'approved')),
-      },
+    const { people, leads } = await fakePeopleAndLeads(
       adm,
+      [
+        { id: lQuestion, email: 'ciso@enterprise-q.com', name: 'Clara CISO', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+        { id: lWarm, email: 'warm@optin-buyer.com', name: 'Will Warm', market: markets.refs[0], legalBasis: 'inbound', suppression: 'active' },
+        { id: lCold, email: 'cold@prospect-only.com', name: 'Carl Cold', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+      ],
+      baseLeadAnswers('prop_esc_1', lQuestion, approval('prop_esc_1', 'approved')),
     )
     const kbRefUuid = '99999999-9999-4999-8999-999999999999'
     const brain = await fakeHolder(
@@ -928,9 +923,9 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     const warm2 = (await op.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Second warm note', body: 'Checking before send.' })) as { id: string }
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
-        records: [{ id: lWarm, email: 'warm@optin-buyer.com', name: 'Will Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' }],
+        records: [{ id: lWarm, person: people.refs[1]!, email: 'warm@optin-buyer.com', market: markets.refs[0], stage: 'new', legalBasis: 'inbound', suppression: 'active' }],
         answers: { ...baseLeadAnswers('prop_esc_1', lWarm, approval('prop_esc_1', 'approved')), checkSuppression: { result: { suppressed: true, reason: 'unsubscribe' } } },
       },
       adm,
@@ -971,8 +966,12 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       adm,
     )
     const ids = ['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000003']
-    const leadRecords = ids.map((id, i) => ({ id, email: `buyer${i + 1}@nordic-buyers.no`, name: `Nordic Buyer ${i + 1}`, market: markets.refs[0], basis: 'opt_out', suppressionState: 'active', stageType: 'open' }))
-    const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_auto', ids[0]!, approval('p_auto', 'pending')) }, adm)
+    const { people, leads } = await fakePeopleAndLeads(
+      adm,
+      ids.map((id, i) => ({ id, email: `buyer${i + 1}@nordic-buyers.no`, name: `Nordic Buyer ${i + 1}`, market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active', stageType: 'open' })),
+      baseLeadAnswers('p_auto', ids[0]!, approval('p_auto', 'pending')),
+    )
+    const leadRecords = ids.map((id, i) => ({ id, person: people.refs[i]!, email: `buyer${i + 1}@nordic-buyers.no`, market: markets.refs[0], stage: 'new', legalBasis: 'opt_out', suppression: 'active', stageType: 'open' }))
 
     const { sequence } = (await op.action('createSequence', {
       name: 'Norway autopilot',
@@ -1013,7 +1012,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     expect(pending.waitingApproval).toBeGreaterThanOrEqual(3)
 
     // Approved (here by a trust policy): the next run sends, one email per mailbox, spaced over the day.
-    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_auto', ids[0]!, approval('p_auto', 'approved', 'hei fra oslo')) }, adm)
+    await fakeHolder('lead@2', { records: leadRecords, answers: baseLeadAnswers('p_auto', ids[0]!, approval('p_auto', 'approved', 'hei fra oslo')) }, adm)
     await adm.http.script(
       [
         { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_a' }) },
@@ -1074,8 +1073,12 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       adm,
     )
     const ids = ['bbbbbbbb-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003']
-    const leadRecords = ids.map((id, i) => ({ id, email: `gate${i + 1}@uk-buyers.co.uk`, name: `Gate Buyer ${i + 1}`, market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }))
-    const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'pending')) }, adm)
+    const { people, leads } = await fakePeopleAndLeads(
+      adm,
+      ids.map((id, i) => ({ id, email: `gate${i + 1}@uk-buyers.co.uk`, name: `Gate Buyer ${i + 1}`, market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' })),
+      baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'pending')),
+    )
+    const leadRecords = ids.map((id, i) => ({ id, person: people.refs[i]!, email: `gate${i + 1}@uk-buyers.co.uk`, market: markets.refs[0], stage: 'new', legalBasis: 'opt_out', suppression: 'active' }))
 
     const { sequence: open } = (await op.action('createSequence', { name: 'UK all day', market: markets.refs[0], stepCount: 1, stepBriefs: 'Step 1', sendWindowStartHour: 0, sendWindowEndHour: 24, sendWindowDays: ALL_DAYS })) as { sequence: { id: string } }
     const { sequence: closed } = (await op.action('createSequence', { name: 'UK closed now', market: markets.refs[0], stepCount: 1, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
@@ -1104,12 +1107,12 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await settle()
     expect(await op.collection('enrollments').get(a.enrollment.id)).toMatchObject({ status: 'drafted', lastError: 'note:waiting_approval' })
 
-    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'rejected')) }, adm)
+    await fakeHolder('lead@2', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'rejected')) }, adm)
     await tick(adm)
     expect(await op.collection('enrollments').get(a.enrollment.id)).toMatchObject({ status: 'stopped', lastProposalStatus: 'rejected', stopReason: 'Rejected in Pipeline.' })
     await expect(op.action('sendApprovedEmail', { enrollment: a.enrollment.id })).rejects.toThrow()
 
-    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'pending')) }, adm)
+    await fakeHolder('lead@2', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'pending')) }, adm)
     const b = (await op.action('enrollLead', { sequence: open.id, leadRef: leads.refs[1] })) as { enrollment: { id: string } }
     await adm.ai.script([{ text: JSON.stringify({ subject: 'gate b', body: 'Hello B', rationale: 'gate' }) }], { reset: true })
     await tick(adm)
@@ -1117,7 +1120,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     // Approved, but suppressed in Pipeline since: the last check before sending stops it.
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       { records: leadRecords, answers: { ...baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'approved')), checkSuppression: { result: { suppressed: true, reason: 'unsubscribe' } } } },
       adm,
     )
@@ -1131,7 +1134,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     expect((await op.collection('enrollments').get(c.enrollment.id))?.status).toBe('enrolled')
 
     // A send that got no answer may have gone out: the next run stops instead of sending it a second time.
-    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'approved')) }, adm)
+    await fakeHolder('lead@2', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'approved')) }, adm)
     const d = (await op.action('enrollLead', { sequence: open.id, leadRef: leads.refs[2] })) as { enrollment: { id: string } }
     await adm.ai.script([{ text: JSON.stringify({ subject: 'gate d', body: 'Hello D', rationale: 'gate' }) }], { reset: true })
     await adm.http.script([{ match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_gate' }) }], { reset: true })
@@ -1189,17 +1192,20 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     )
     const [us, ca, at] = markets.refs
     const id = (n: number) => `cccccccc-0000-4000-8000-00000000000${n}`
-    const leadRecords = [
-      { id: id(1), email: 'one@bulk-buyers.com', name: 'Bulk One', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
-      { id: id(2), email: 'two@bulk-buyers.com', name: 'Bulk Two', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'open', owner: TEST_PEOPLE.manager.id },
-      { id: id(3), email: 'three@bulk-buyers.com', name: 'Bulk Three', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
-      { id: id(4), email: 'gone@bulk-buyers.com', name: 'Bulk Suppressed', market: us, basis: 'opt_out', suppressionState: 'suppressed', stageType: 'open' },
-      { id: id(5), email: 'talking@bulk-buyers.com', name: 'Bulk Talking', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'ongoing' },
-      { id: id(6), email: 'north@bulk-buyers.ca', name: 'Bulk Canada', market: ca, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
-      { id: id(7), email: 'prior@bulk-buyers.com', name: 'Bulk Prior', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
-      { id: id(8), email: 'wien@bulk-buyers.at', name: 'Bulk Wien', market: at, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
-    ]
-    const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_bulk', id(1)) }, adm)
+    const { leads } = await fakePeopleAndLeads(
+      adm,
+      [
+        { id: id(1), email: 'one@bulk-buyers.com', name: 'Bulk One', market: us, legalBasis: 'opt_out', suppression: 'active', stageType: 'open' },
+        { id: id(2), email: 'two@bulk-buyers.com', name: 'Bulk Two', market: us, legalBasis: 'opt_out', suppression: 'active', stageType: 'open', owner: TEST_PEOPLE.manager.id },
+        { id: id(3), email: 'three@bulk-buyers.com', name: 'Bulk Three', market: us, legalBasis: 'opt_out', suppression: 'active', stageType: 'open' },
+        { id: id(4), email: 'gone@bulk-buyers.com', name: 'Bulk Suppressed', market: us, legalBasis: 'opt_out', suppression: 'suppressed', stageType: 'open' },
+        { id: id(5), email: 'talking@bulk-buyers.com', name: 'Bulk Talking', market: us, legalBasis: 'opt_out', suppression: 'active', stageType: 'ongoing' },
+        { id: id(6), email: 'north@bulk-buyers.ca', name: 'Bulk Canada', market: ca, legalBasis: 'opt_out', suppression: 'active', stageType: 'open' },
+        { id: id(7), email: 'prior@bulk-buyers.com', name: 'Bulk Prior', market: us, legalBasis: 'opt_out', suppression: 'active', stageType: 'open' },
+        { id: id(8), email: 'wien@bulk-buyers.at', name: 'Bulk Wien', market: at, legalBasis: 'opt_out', suppression: 'active', stageType: 'open' },
+      ],
+      baseLeadAnswers('p_bulk', id(1)),
+    )
     const ref = (n: number) => leads.refs[n - 1]!
 
     const { sequence } = (await op.action('createSequence', { name: 'US bulk', market: us, stepCount: 2, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
@@ -1593,72 +1599,41 @@ describe('sending hours, spacing and the warmup ramp', () => {
       ],
     })
 
-    const accounts = await fakeHolder('account@1', {
-      name: 'Pipeline',
-      records: [
-        {
-          id: ACC_PREVIEW_ID,
-          name: 'Cascade Freight',
-          domain: 'cascadefreight.example',
-          market: markets.refs[0],
-          summary: 'Regional multi-branch logistics operator.',
-        },
-      ],
-    })
-
-    const leads = await fakeHolder('lead@1', {
-      name: 'Pipeline',
-      records: [
-        {
-          id: LEAD_PREVIEW_ID,
-          email: 'morgan@cascadefreight.example',
-          name: 'Morgan Shaw',
-          account: accounts.refs[0],
-          market: markets.refs[0],
-          jobTitle: 'VP Operations',
-          role: 'decision_maker',
-          basis: 'opt_out',
-          suppressionState: 'active',
-        },
-        {
-          id: LEAD_OTHER_ID,
-          email: 'klaus@beispiel.example',
-          name: 'Klaus Weber',
-          market: markets.refs[1],
-          basis: 'consent',
-          suppressionState: 'active',
-        },
-      ],
-      answers: {
-        dossier: { result: { id: `lead@1:${accounts.holder.app}:${LEAD_PREVIEW_ID}`, facts: [SAMPLE_DOSSIER_FACT] } },
+    const { orgs, targets } = await fakeOrgAndTarget(adm, [
+      {
+        id: ACC_PREVIEW_ID,
+        name: 'Cascade Freight',
+        domain: 'cascadefreight.example',
+        market: markets.refs[0],
+        summary: 'Regional multi-branch logistics operator.',
       },
-    })
-    // Re-seed lead@1 dossier answer with the actual lead ref.
-    await fakeHolder('lead@1', {
-      name: 'Pipeline',
-      records: [
+    ])
+
+    const { leads } = await fakePeopleAndLeads(
+      adm,
+      [
         {
           id: LEAD_PREVIEW_ID,
           email: 'morgan@cascadefreight.example',
           name: 'Morgan Shaw',
-          account: accounts.refs[0],
+          organization: orgs.refs[0],
+          targetAccount: targets.refs[0],
           market: markets.refs[0],
-          jobTitle: 'VP Operations',
           role: 'decision_maker',
-          basis: 'opt_out',
-          suppressionState: 'active',
+          legalBasis: 'opt_out',
+          suppression: 'active',
         },
         {
           id: LEAD_OTHER_ID,
           email: 'klaus@beispiel.example',
           name: 'Klaus Weber',
           market: markets.refs[1],
-          basis: 'consent',
-          suppressionState: 'active',
+          legalBasis: 'consent',
+          suppression: 'active',
         },
       ],
-      answers: baseLeadAnswers('unused-preview-prop', leads.refs[0]!),
-    })
+      baseLeadAnswers('unused-preview-prop', LEAD_PREVIEW_ID),
+    )
 
     await adm.ai.script(
       [

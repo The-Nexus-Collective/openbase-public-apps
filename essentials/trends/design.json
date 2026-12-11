@@ -1777,6 +1777,9 @@
       },
       "social-post@1": {
         "for": "Hands each approved revision of an idea to the app that keeps social posts (OpenPost) as one draft, keyed by idea and revision."
+      },
+      "organization@1": {
+        "for": "Contributes OpenTrends navigation under OpenCRM (nav:organization@1)."
       }
     }
   },

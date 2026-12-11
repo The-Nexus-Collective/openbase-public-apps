@@ -307,6 +307,12 @@
           "description": "The id the app that sent the request keeps for it, e.g. the ref of an employment.",
           "maxLength": 200
         },
+        "subject": {
+          "type": "string",
+          "label": "CRM record",
+          "description": "Ref of a deal@2 or organization@1 record this document belongs to.",
+          "maxLength": 200
+        },
         "signerCount": {
           "type": "number",
           "label": "Signers",
@@ -966,6 +972,10 @@
     "previewFromTemplate": {
       "effect": "write",
       "description": "The document a template becomes with these values, as a PDF only the person reads, deleted after an hour; signature-request@1 preview."
+    },
+    "requestsForSubject": {
+      "effect": "read",
+      "description": "Lists signature requests linked to a deal@2 or organization@1 record that the calling person may read, newest first, paged"
     }
   },
   "rules": [
@@ -1186,6 +1196,29 @@
       "enforcedBy": [
         "previewFromTemplate",
         "previews.access"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "A signature request may belong to an OpenCRM deal (deal@2) or organization (organization@1) via its optional subject reference, validated by contract prefix and UUID shape; templates never carry a subject. requestsForSubject lists only the documents linked to that reference that the calling person may read, newest first, paged.",
+      "enforcedBy": [
+        "createDocument",
+        "createFromTemplate",
+        "sendFromTemplate",
+        "updateDocument",
+        "requestsForSubject",
+        "documents.subject",
+        "documents.access"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "When a signature request linked to a deal@2 or organization@1 subject is sent or completed, OpenSignature writes an activity@1 timeline entry as the app with kind signature, the request title, deterministic occurredAt, direction outbound on sent, the document link as sourceUrl and idempotent externalId signature:<id>:sent|completed (with matching idempotency key). If OpenCRM is not installed or refuses caller access, the timeline write is skipped silently without affecting signing.",
+      "enforcedBy": [
+        "sendDocument",
+        "sendFromTemplate",
+        "documents.send",
+        "documents.complete"
       ]
     }
   ],
@@ -1664,6 +1697,62 @@
       "covers": [
         "previewFromTemplate"
       ]
+    },
+    {
+      "id": "S46",
+      "rule": "R23",
+      "expect": "allowed",
+      "given": "Three documents linked to a deal@2 or organization@1 ref created from PDF and template actions, one shared with a colleague and none with an employee",
+      "when": "The owner, colleague and employee list requests for that subject with page size 2",
+      "then": "The owner gets all requests newest first across two pages with signer counts and timestamps, the colleague gets only the shared one and the employee gets none",
+      "covers": [
+        "createDocument",
+        "createFromTemplate",
+        "sendFromTemplate",
+        "updateDocument",
+        "requestsForSubject"
+      ]
+    },
+    {
+      "id": "S47",
+      "rule": "R23",
+      "expect": "refused",
+      "given": "Malformed or unsupported subject refs (person@1, deal@1, non-UUID) and a template",
+      "when": "A member passes them to createDocument, createFromTemplate, sendFromTemplate, updateDocument or requestsForSubject, or sets a subject on a template",
+      "then": "Every call is refused as invalid",
+      "covers": [
+        "createDocument",
+        "createFromTemplate",
+        "sendFromTemplate",
+        "updateDocument",
+        "requestsForSubject"
+      ]
+    },
+    {
+      "id": "S48",
+      "rule": "R24",
+      "expect": "allowed",
+      "given": "OpenCRM is installed (deal@2, organization@1, activity@1) and documents exist with a deal@2 subject, an organization@1 subject and no subject",
+      "when": "Each is sent and signed to completion, and the timeline write is retried",
+      "then": "activity@1.record receives signature entries on sent (outbound) and completed with the subject ref, sourceUrl and signature:<id>:sent|completed externalId, retries keep the same payload and idempotency key, and requests without a subject write none",
+      "covers": [
+        "sendDocument",
+        "sign",
+        "documents.send",
+        "documents.complete"
+      ]
+    },
+    {
+      "id": "S49",
+      "rule": "R24",
+      "expect": "allowed",
+      "given": "A document linked to a deal@2 subject when OpenCRM is not installed or refuses activity@1.record with forbidden",
+      "when": "The owner sends the document and its signer completes it",
+      "then": "Sending and completion succeed unaffected",
+      "covers": [
+        "sendDocument",
+        "sign"
+      ]
     }
   ],
   "answers": {},
@@ -1673,6 +1762,17 @@
       "signature-request@1": {
         "collection": "documents",
         "consumer": "HR Core (employment contracts, filed on completed), Applicant management (offer letters) and any app that sends documents to sign from a template"
+      }
+    },
+    "asks": {
+      "deal@2": {
+        "for": "linking signature requests to a CRM deal and showing them in a tab on the deal record"
+      },
+      "organization@1": {
+        "for": "linking signature requests to a CRM organization and showing them in a tab on the organization record"
+      },
+      "activity@1": {
+        "for": "recording signature sent and completed entries in the CRM activity timeline"
       }
     }
   }

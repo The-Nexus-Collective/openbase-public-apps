@@ -1,6 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { MODEL } from '../../openbase.app'
 import type { LEAD_BASES } from '../../shared/contracts'
+import { DOMAIN_CHECK_UNAVAILABLE_HINT, localizedHint, PIPELINE_CRM_REQUIRED_HINT } from '../../shared/crm-hints'
 import {
   estimateAiCallUpperBoundCents,
   formatEurCents,
@@ -1020,7 +1021,7 @@ export async function runLlmResearchStep(
       dossierRow,
     )
     if (res.status === 'no_pipeline') {
-      return stopStep(tally, 'needs_setup', 'Pipeline is missing. Install it from the OpenGTM bundle in the App Store.', {
+      return stopStep(tally, 'needs_setup', localizedHint(PIPELINE_CRM_REQUIRED_HINT, state.languageCode), {
         runState: publicState(),
         planPatch: planPatch(),
       })
@@ -1098,7 +1099,7 @@ export async function runLlmResearchStep(
       budgetScope,
     )
     if (res.status === 'no_pipeline') {
-      return stopStep(tally, 'needs_setup', 'Pipeline is missing. Install it from the OpenGTM bundle in the App Store.', {
+      return stopStep(tally, 'needs_setup', localizedHint(PIPELINE_CRM_REQUIRED_HINT, state.languageCode), {
         runState: publicState(),
         planPatch: planPatch(),
       })
@@ -1322,7 +1323,7 @@ export async function runLlmResearchStep(
       return stopStep(
         tally,
         'needs_setup',
-        'Pipeline domain eligibility check is unavailable. Researched candidates are held until Pipeline answers.',
+        localizedHint(DOMAIN_CHECK_UNAVAILABLE_HINT, state.languageCode),
         { runState: publicState(), planPatch: planPatch() },
       )
     }

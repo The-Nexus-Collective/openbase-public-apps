@@ -1,0 +1,2929 @@
+{
+  "summary": "OpenCRM is the core truth of a company’s customer relationships (B2B and B2C): organizations and people with derived lifecycles (prospect -> customer -> former) and unique workspace-wide customer numbers, dated consent and direct-marketing objection tracking (UWG § 7 / GDPR Art. 21), dated affiliations (roles), customizable deal pipelines and stages with localized labels and dated dealHistory, a shared activity timeline, notes, tasks, saved views, 1:1 mail, CSV/Excel import with dry run, merging with provenance and GDPR erasure. It defines and holds organization@1, person@1, affiliation@1, deal@2 and activity@1.",
+  "collections": {
+    "organizations": {
+      "label": "Organizations",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name",
+          "maxLength": 200,
+          "search": true
+        },
+        "primaryDomain": {
+          "type": "string",
+          "label": "Primary domain",
+          "maxLength": 253,
+          "search": true
+        },
+        "website": {
+          "type": "string",
+          "label": "Website",
+          "maxLength": 500,
+          "format": "url"
+        },
+        "industry": {
+          "type": "string",
+          "label": "Industry",
+          "maxLength": 120,
+          "search": true
+        },
+        "sizeRange": {
+          "type": "string",
+          "label": "Size range",
+          "maxLength": 60
+        },
+        "country": {
+          "type": "string",
+          "label": "Country",
+          "maxLength": 10
+        },
+        "address": {
+          "type": "text",
+          "label": "Address",
+          "maxLength": 1000
+        },
+        "phone": {
+          "type": "string",
+          "label": "Phone",
+          "maxLength": 40
+        },
+        "parent": {
+          "type": "ref",
+          "label": "Parent organization",
+          "collection": "organizations",
+          "onDelete": "nullify"
+        },
+        "externalIds": {
+          "type": "json",
+          "label": "External IDs",
+          "description": "Normalized external system identifiers (\"<source>:<id>\"), kept in sync with organizationExternalIds."
+        },
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "customerNumber": {
+          "type": "string",
+          "label": "Customer number",
+          "maxLength": 40,
+          "search": true
+        },
+        "nameKey": {
+          "type": "string",
+          "label": "Normalized name key",
+          "maxLength": 200
+        },
+        "state": {
+          "type": "enum",
+          "required": true,
+          "label": "Lifecycle state",
+          "values": [
+            "prospect",
+            "customer",
+            "former",
+            "merged"
+          ]
+        },
+        "mergedInto": {
+          "type": "ref",
+          "label": "Merged into",
+          "collection": "organizations",
+          "onDelete": "nullify"
+        },
+        "locked": {
+          "type": "json",
+          "label": "Cleared fields",
+          "description": "Fields cleared by a person so apps never refill them."
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps granted read access to OpenCRM records as themselves; kept from readerGrants."
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "prospect",
+        "transitions": {
+          "becomeCustomer": {
+            "from": [
+              "prospect",
+              "former"
+            ],
+            "to": "customer",
+            "label": "Became customer",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "revertToProspect": {
+            "from": [
+              "customer"
+            ],
+            "to": "prospect",
+            "label": "Returned to prospect",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "markFormer": {
+            "from": [
+              "prospect",
+              "customer"
+            ],
+            "to": "former",
+            "label": "Marked former",
+            "by": [
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "reopenProspect": {
+            "from": [
+              "former"
+            ],
+            "to": "prospect",
+            "label": "Returned to prospect",
+            "by": [
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "merge": {
+            "from": [
+              "prospect",
+              "customer",
+              "former"
+            ],
+            "to": "merged",
+            "label": "Merged",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          }
+        }
+      },
+      "custom": true,
+      "opens": "/organizations/:id"
+    },
+    "organizationDomains": {
+      "label": "Organization domains",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "organization": {
+          "type": "ref",
+          "required": true,
+          "label": "Organization",
+          "collection": "organizations"
+        },
+        "domain": {
+          "type": "string",
+          "required": true,
+          "label": "Domain",
+          "maxLength": 253,
+          "search": true
+        },
+        "primary": {
+          "type": "boolean",
+          "label": "Primary"
+        }
+      },
+      "unique": [
+        [
+          "domain"
+        ]
+      ]
+    },
+    "organizationExternalIds": {
+      "label": "Organization external IDs",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "organization": {
+          "type": "ref",
+          "required": true,
+          "label": "Organization",
+          "collection": "organizations"
+        },
+        "externalId": {
+          "type": "string",
+          "required": true,
+          "label": "External ID",
+          "maxLength": 241,
+          "search": true
+        }
+      },
+      "unique": [
+        [
+          "externalId"
+        ]
+      ]
+    },
+    "people": {
+      "label": "People",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ],
+        "sensitive": [
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name",
+          "maxLength": 200,
+          "search": true
+        },
+        "givenName": {
+          "type": "string",
+          "label": "Given name",
+          "maxLength": 100,
+          "search": true
+        },
+        "familyName": {
+          "type": "string",
+          "label": "Family name",
+          "maxLength": 100,
+          "search": true
+        },
+        "salutation": {
+          "type": "string",
+          "label": "Salutation",
+          "maxLength": 60
+        },
+        "formOfAddress": {
+          "type": "enum",
+          "label": "Form of address",
+          "values": [
+            "formal",
+            "informal"
+          ]
+        },
+        "language": {
+          "type": "string",
+          "label": "Language",
+          "maxLength": 35
+        },
+        "primaryEmail": {
+          "type": "string",
+          "label": "Primary email",
+          "maxLength": 320,
+          "search": true
+        },
+        "primaryPhone": {
+          "type": "string",
+          "label": "Phone",
+          "maxLength": 40
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "label": "LinkedIn URL",
+          "maxLength": 500,
+          "format": "url"
+        },
+        "externalIds": {
+          "type": "json",
+          "label": "External IDs",
+          "description": "Normalized external system identifiers (\"<source>:<id>\"), kept in sync with personExternalIds."
+        },
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "organization": {
+          "type": "ref",
+          "label": "Current organization",
+          "collection": "organizations",
+          "onDelete": "nullify"
+        },
+        "customerNumber": {
+          "type": "string",
+          "label": "Customer number",
+          "maxLength": 40,
+          "search": true
+        },
+        "source": {
+          "type": "string",
+          "label": "Source",
+          "maxLength": 200
+        },
+        "legalBasis": {
+          "type": "enum",
+          "label": "Legal basis",
+          "values": [
+            "contract",
+            "legitimate_interest_customer",
+            "legitimate_interest_prospect",
+            "consent",
+            "other"
+          ]
+        },
+        "objectedEmailAt": {
+          "type": "datetime",
+          "label": "Objected to email at"
+        },
+        "objectedPhoneAt": {
+          "type": "datetime",
+          "label": "Objected to phone at"
+        },
+        "objectedPostAt": {
+          "type": "datetime",
+          "label": "Objected to post at"
+        },
+        "nameKey": {
+          "type": "string",
+          "label": "Normalized name key",
+          "maxLength": 200
+        },
+        "linkedinKey": {
+          "type": "string",
+          "label": "Normalized LinkedIn key",
+          "maxLength": 500
+        },
+        "privatePhone": {
+          "type": "string",
+          "label": "Private phone",
+          "sensitive": "personal",
+          "access": {
+            "read": [
+              "role:crmAdmin",
+              "app"
+            ],
+            "write": [
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "maxLength": 40
+        },
+        "birthday": {
+          "type": "date",
+          "label": "Birthday",
+          "sensitive": "personal",
+          "access": {
+            "read": [
+              "role:crmAdmin",
+              "app"
+            ],
+            "write": [
+              "role:crmAdmin",
+              "app"
+            ]
+          }
+        },
+        "state": {
+          "type": "enum",
+          "required": true,
+          "label": "State",
+          "values": [
+            "prospect",
+            "customer",
+            "former",
+            "merged",
+            "erased"
+          ]
+        },
+        "mergedInto": {
+          "type": "ref",
+          "label": "Merged into",
+          "collection": "people",
+          "onDelete": "nullify"
+        },
+        "locked": {
+          "type": "json",
+          "label": "Cleared fields",
+          "description": "Fields cleared by a person so apps never refill them."
+        },
+        "erasedAt": {
+          "type": "datetime",
+          "label": "Erased at"
+        },
+        "activitiesPendingForget": {
+          "type": "boolean",
+          "label": "Activities pending erasure"
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps granted read access to OpenCRM records as themselves; kept from readerGrants."
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "prospect",
+        "transitions": {
+          "becomeCustomer": {
+            "from": [
+              "prospect",
+              "former"
+            ],
+            "to": "customer",
+            "label": "Became customer",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "revertToProspect": {
+            "from": [
+              "customer"
+            ],
+            "to": "prospect",
+            "label": "Returned to prospect",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "markFormer": {
+            "from": [
+              "prospect",
+              "customer"
+            ],
+            "to": "former",
+            "label": "Marked former",
+            "by": [
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "reopenProspect": {
+            "from": [
+              "former"
+            ],
+            "to": "prospect",
+            "label": "Returned to prospect",
+            "by": [
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "merge": {
+            "from": [
+              "prospect",
+              "customer",
+              "former"
+            ],
+            "to": "merged",
+            "label": "Merged",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "erase": {
+            "from": [
+              "prospect",
+              "customer",
+              "former",
+              "merged"
+            ],
+            "to": "erased",
+            "label": "Erased",
+            "by": [
+              "role:crmAdmin",
+              "app"
+            ]
+          }
+        }
+      },
+      "custom": true,
+      "opens": "/people/:id"
+    },
+    "personEmails": {
+      "label": "Person emails",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "person": {
+          "type": "ref",
+          "required": true,
+          "label": "Person",
+          "collection": "people"
+        },
+        "address": {
+          "type": "string",
+          "required": true,
+          "label": "Email address",
+          "maxLength": 320,
+          "search": true
+        },
+        "primary": {
+          "type": "boolean",
+          "label": "Primary"
+        }
+      },
+      "unique": [
+        [
+          "address"
+        ]
+      ]
+    },
+    "personPhones": {
+      "label": "Person phones",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "person": {
+          "type": "ref",
+          "required": true,
+          "label": "Person",
+          "collection": "people"
+        },
+        "number": {
+          "type": "string",
+          "required": true,
+          "label": "Phone number",
+          "maxLength": 40
+        },
+        "normalized": {
+          "type": "string",
+          "required": true,
+          "label": "Normalized number",
+          "maxLength": 40
+        },
+        "label": {
+          "type": "string",
+          "label": "Label",
+          "maxLength": 40
+        },
+        "primary": {
+          "type": "boolean",
+          "label": "Primary"
+        }
+      },
+      "unique": [
+        [
+          "person",
+          "normalized"
+        ]
+      ]
+    },
+    "personExternalIds": {
+      "label": "Person external IDs",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "person": {
+          "type": "ref",
+          "required": true,
+          "label": "Person",
+          "collection": "people"
+        },
+        "externalId": {
+          "type": "string",
+          "required": true,
+          "label": "External ID",
+          "maxLength": 241,
+          "search": true
+        }
+      },
+      "unique": [
+        [
+          "externalId"
+        ]
+      ]
+    },
+    "affiliations": {
+      "label": "Affiliations",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "person": {
+          "type": "ref",
+          "required": true,
+          "label": "Person",
+          "collection": "people"
+        },
+        "organization": {
+          "type": "ref",
+          "required": true,
+          "label": "Organization",
+          "collection": "organizations"
+        },
+        "title": {
+          "type": "string",
+          "label": "Job title",
+          "maxLength": 200,
+          "search": true
+        },
+        "primary": {
+          "type": "boolean",
+          "label": "Primary role"
+        },
+        "validFrom": {
+          "type": "date",
+          "label": "Valid from"
+        },
+        "validTo": {
+          "type": "date",
+          "label": "Valid to"
+        },
+        "ended": {
+          "type": "boolean",
+          "label": "Ended"
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps granted read access to OpenCRM records as themselves; kept from readerGrants."
+        }
+      }
+    },
+    "pipelines": {
+      "label": "Pipelines",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "label": "Key",
+          "maxLength": 60
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name",
+          "maxLength": 120,
+          "search": true
+        },
+        "labels": {
+          "type": "json",
+          "required": true,
+          "label": "Localized labels"
+        },
+        "isDefault": {
+          "type": "boolean",
+          "label": "Default pipeline"
+        },
+        "sortOrder": {
+          "type": "number",
+          "label": "Sort order",
+          "min": 0,
+          "integer": true
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ]
+    },
+    "stages": {
+      "label": "Pipeline stages",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "pipeline": {
+          "type": "ref",
+          "required": true,
+          "label": "Pipeline",
+          "collection": "pipelines"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "label": "Key",
+          "maxLength": 60
+        },
+        "sortOrder": {
+          "type": "number",
+          "required": true,
+          "label": "Order",
+          "min": 0,
+          "integer": true
+        },
+        "probability": {
+          "type": "number",
+          "required": true,
+          "label": "Probability (%)",
+          "min": 0,
+          "max": 100
+        },
+        "labels": {
+          "type": "json",
+          "required": true,
+          "label": "Localized labels"
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Kind",
+          "values": [
+            "open",
+            "won",
+            "lost"
+          ]
+        }
+      },
+      "unique": [
+        [
+          "pipeline",
+          "key"
+        ]
+      ]
+    },
+    "deals": {
+      "label": "Deals",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "label": "Title",
+          "maxLength": 200,
+          "search": true
+        },
+        "organization": {
+          "type": "ref",
+          "label": "Organization",
+          "collection": "organizations",
+          "onDelete": "nullify"
+        },
+        "person": {
+          "type": "ref",
+          "label": "Person",
+          "collection": "people",
+          "onDelete": "nullify"
+        },
+        "pipeline": {
+          "type": "string",
+          "required": true,
+          "label": "Pipeline",
+          "maxLength": 60
+        },
+        "stage": {
+          "type": "string",
+          "required": true,
+          "label": "Stage",
+          "maxLength": 60
+        },
+        "amount": {
+          "type": "number",
+          "label": "Amount (minor units)",
+          "min": 0,
+          "integer": true
+        },
+        "currency": {
+          "type": "string",
+          "label": "Currency",
+          "maxLength": 3
+        },
+        "closeDate": {
+          "type": "date",
+          "label": "Close date"
+        },
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "lostReason": {
+          "type": "string",
+          "label": "Lost reason",
+          "maxLength": 500
+        },
+        "state": {
+          "type": "enum",
+          "required": true,
+          "label": "State",
+          "values": [
+            "open",
+            "won",
+            "lost"
+          ]
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps granted read access to OpenCRM records as themselves; kept from readerGrants."
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "win": {
+            "from": [
+              "open",
+              "lost"
+            ],
+            "to": "won",
+            "label": "Won",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "lose": {
+            "from": [
+              "open",
+              "won"
+            ],
+            "to": "lost",
+            "label": "Lost",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          },
+          "reopen": {
+            "from": [
+              "won",
+              "lost"
+            ],
+            "to": "open",
+            "label": "Reopened",
+            "by": [
+              "role:editor",
+              "role:crmAdmin",
+              "app"
+            ]
+          }
+        }
+      },
+      "custom": true,
+      "opens": "/deals/:id"
+    },
+    "dealHistory": {
+      "label": "Deal history",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "deal": {
+          "type": "ref",
+          "required": true,
+          "label": "Deal",
+          "collection": "deals"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "Valid from"
+        },
+        "validTo": {
+          "type": "date",
+          "label": "Valid to"
+        },
+        "recordedAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Recorded at"
+        },
+        "pipeline": {
+          "type": "string",
+          "required": true,
+          "label": "Pipeline",
+          "maxLength": 60
+        },
+        "stage": {
+          "type": "string",
+          "required": true,
+          "label": "Stage",
+          "maxLength": 60
+        },
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "amount": {
+          "type": "number",
+          "label": "Amount (minor units)",
+          "min": 0,
+          "integer": true
+        },
+        "currency": {
+          "type": "string",
+          "label": "Currency",
+          "maxLength": 3
+        }
+      }
+    },
+    "activities": {
+      "label": "Activities",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Kind",
+          "values": [
+            "note",
+            "email",
+            "call",
+            "meeting",
+            "signature",
+            "touch",
+            "task",
+            "other"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "label": "Title",
+          "maxLength": 200,
+          "search": true
+        },
+        "summary": {
+          "type": "text",
+          "label": "Summary",
+          "maxLength": 4000,
+          "search": true
+        },
+        "direction": {
+          "type": "enum",
+          "label": "Direction",
+          "values": [
+            "inbound",
+            "outbound",
+            "internal"
+          ]
+        },
+        "occurredAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Occurred at"
+        },
+        "person": {
+          "type": "ref",
+          "label": "Person",
+          "collection": "people",
+          "onDelete": "nullify"
+        },
+        "organization": {
+          "type": "ref",
+          "label": "Organization",
+          "collection": "organizations",
+          "onDelete": "nullify"
+        },
+        "deal": {
+          "type": "ref",
+          "label": "Deal",
+          "collection": "deals",
+          "onDelete": "nullify"
+        },
+        "sourceApp": {
+          "type": "string",
+          "label": "Source app",
+          "maxLength": 100
+        },
+        "sourceUrl": {
+          "type": "string",
+          "label": "Source link",
+          "maxLength": 500,
+          "format": "url"
+        },
+        "externalId": {
+          "type": "string",
+          "label": "External ID",
+          "maxLength": 200
+        },
+        "author": {
+          "type": "person",
+          "label": "Author"
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps granted read access to OpenCRM records as themselves; kept from readerGrants."
+        }
+      },
+      "unique": [
+        [
+          "sourceApp",
+          "externalId"
+        ]
+      ]
+    },
+    "notes": {
+      "label": "Notes",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "body": {
+          "type": "text",
+          "required": true,
+          "label": "Note",
+          "maxLength": 10000,
+          "search": true
+        },
+        "person": {
+          "type": "ref",
+          "label": "Person",
+          "collection": "people",
+          "onDelete": "nullify"
+        },
+        "organization": {
+          "type": "ref",
+          "label": "Organization",
+          "collection": "organizations",
+          "onDelete": "nullify"
+        },
+        "deal": {
+          "type": "ref",
+          "label": "Deal",
+          "collection": "deals",
+          "onDelete": "nullify"
+        },
+        "author": {
+          "type": "person",
+          "required": true,
+          "label": "Author"
+        }
+      }
+    },
+    "tasks": {
+      "label": "Tasks",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "label": "Title",
+          "maxLength": 200,
+          "search": true
+        },
+        "notes": {
+          "type": "text",
+          "label": "Notes",
+          "maxLength": 4000
+        },
+        "dueDate": {
+          "type": "date",
+          "label": "Due date"
+        },
+        "completed": {
+          "type": "boolean",
+          "required": true,
+          "label": "Completed"
+        },
+        "completedAt": {
+          "type": "datetime",
+          "label": "Completed at"
+        },
+        "assignee": {
+          "type": "person",
+          "label": "Assignee"
+        },
+        "person": {
+          "type": "ref",
+          "label": "Person",
+          "collection": "people",
+          "onDelete": "nullify"
+        },
+        "organization": {
+          "type": "ref",
+          "label": "Organization",
+          "collection": "organizations",
+          "onDelete": "nullify"
+        },
+        "deal": {
+          "type": "ref",
+          "label": "Deal",
+          "collection": "deals",
+          "onDelete": "nullify"
+        }
+      }
+    },
+    "views": {
+      "label": "Saved views",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:crmAdmin",
+          "app",
+          "field:owner"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name",
+          "maxLength": 100
+        },
+        "entity": {
+          "type": "enum",
+          "required": true,
+          "label": "Entity",
+          "values": [
+            "organizations",
+            "people",
+            "deals",
+            "tasks"
+          ]
+        },
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "Created by"
+        },
+        "shared": {
+          "type": "boolean",
+          "label": "Shared with everyone"
+        },
+        "isDefault": {
+          "type": "boolean",
+          "label": "Default view"
+        },
+        "state": {
+          "type": "json",
+          "label": "View configuration"
+        }
+      }
+    },
+    "readerGrants": {
+      "label": "App access grants",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:crmAdmin",
+          "app"
+        ],
+        "write": [
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "readers": {
+          "type": "apps",
+          "label": "Reader apps",
+          "description": "Apps allowed to read OpenCRM records as themselves."
+        },
+        "callers": {
+          "type": "apps",
+          "label": "Caller apps",
+          "description": "Apps allowed to call OpenCRM contract actions as themselves."
+        }
+      }
+    },
+    "consents": {
+      "label": "Consents",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "person": {
+          "type": "ref",
+          "required": true,
+          "label": "Person",
+          "collection": "people"
+        },
+        "channel": {
+          "type": "enum",
+          "required": true,
+          "label": "Channel",
+          "values": [
+            "email",
+            "phone",
+            "post"
+          ]
+        },
+        "givenAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Given at"
+        },
+        "sourceText": {
+          "type": "text",
+          "required": true,
+          "label": "Wording or source",
+          "maxLength": 4000
+        },
+        "withdrawnAt": {
+          "type": "datetime",
+          "label": "Withdrawn at"
+        },
+        "recordedBy": {
+          "type": "person",
+          "label": "Recorded by"
+        }
+      }
+    },
+    "customerNumbers": {
+      "label": "Customer numbers",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "number": {
+          "type": "string",
+          "required": true,
+          "label": "Customer number",
+          "maxLength": 40
+        },
+        "organization": {
+          "type": "ref",
+          "label": "Organization",
+          "collection": "organizations",
+          "onDelete": "nullify"
+        },
+        "person": {
+          "type": "ref",
+          "label": "Person",
+          "collection": "people",
+          "onDelete": "nullify"
+        }
+      },
+      "unique": [
+        [
+          "number"
+        ]
+      ]
+    },
+    "crmSettings": {
+      "label": "CRM settings",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "role:crmAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "label": "Key",
+          "maxLength": 40
+        },
+        "customerNumberStart": {
+          "type": "number",
+          "required": true,
+          "label": "Customer number start",
+          "min": 1,
+          "integer": true
+        },
+        "nextCustomerNumber": {
+          "type": "number",
+          "required": true,
+          "label": "Next customer number",
+          "min": 1,
+          "integer": true
+        },
+        "customerNumberIssued": {
+          "type": "boolean",
+          "label": "Customer number issued"
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ]
+    },
+    "importRuns": {
+      "label": "Imports",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "field:startedBy"
+        ],
+        "write": [
+          "field:startedBy"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "target": {
+          "type": "string",
+          "required": true,
+          "label": "Into",
+          "maxLength": 60
+        },
+        "profile": {
+          "type": "string",
+          "label": "Profile",
+          "maxLength": 60
+        },
+        "state": {
+          "type": "enum",
+          "required": true,
+          "label": "State",
+          "values": [
+            "ready",
+            "checking",
+            "checked",
+            "running",
+            "stopped",
+            "done",
+            "undoing",
+            "undone"
+          ]
+        },
+        "phase": {
+          "type": "enum",
+          "label": "Step",
+          "values": [
+            "check",
+            "run",
+            "undo"
+          ]
+        },
+        "source": {
+          "type": "file",
+          "required": true,
+          "label": "File",
+          "maxSizeMb": 25
+        },
+        "fileName": {
+          "type": "string",
+          "label": "File name",
+          "maxLength": 300
+        },
+        "attachments": {
+          "type": "json",
+          "label": "Files uploaded with the list"
+        },
+        "columns": {
+          "type": "json",
+          "label": "Columns"
+        },
+        "mapping": {
+          "type": "json",
+          "label": "Mapping",
+          "description": "Column index by field."
+        },
+        "options": {
+          "type": "json",
+          "label": "Options"
+        },
+        "total": {
+          "type": "number",
+          "label": "Rows",
+          "min": 0,
+          "integer": true
+        },
+        "cursor": {
+          "type": "number",
+          "label": "Done",
+          "min": 0,
+          "integer": true
+        },
+        "step": {
+          "type": "number",
+          "label": "Steps",
+          "min": 0,
+          "integer": true
+        },
+        "counts": {
+          "type": "json",
+          "label": "Counts"
+        },
+        "missing": {
+          "type": "json",
+          "label": "Missing values",
+          "description": "Values no record has yet, found by the dry run."
+        },
+        "stopRequested": {
+          "type": "boolean",
+          "label": "Stop requested"
+        },
+        "reason": {
+          "type": "text",
+          "label": "Why it stopped",
+          "maxLength": 2000
+        },
+        "report": {
+          "type": "file",
+          "label": "Report",
+          "maxSizeMb": 25
+        },
+        "language": {
+          "type": "string",
+          "label": "Language",
+          "maxLength": 20
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "label": "Checked"
+        },
+        "finishedAt": {
+          "type": "datetime",
+          "label": "Finished"
+        },
+        "undoUntil": {
+          "type": "datetime",
+          "label": "Undo until"
+        },
+        "undoFrom": {
+          "type": "datetime",
+          "label": "Undo started"
+        }
+      },
+      "trash": {
+        "purgeAfterDays": 30
+      }
+    },
+    "importChunks": {
+      "label": "Import rows",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "field:startedBy"
+        ],
+        "write": [
+          "field:startedBy"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "run": {
+          "type": "ref",
+          "required": true,
+          "label": "Import",
+          "collection": "importRuns"
+        },
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "phase": {
+          "type": "enum",
+          "required": true,
+          "label": "Step",
+          "values": [
+            "check",
+            "run",
+            "undo"
+          ]
+        },
+        "seq": {
+          "type": "number",
+          "required": true,
+          "label": "Order",
+          "min": 0,
+          "integer": true
+        },
+        "rows": {
+          "type": "json",
+          "label": "Rows"
+        }
+      },
+      "unique": [
+        [
+          "run",
+          "phase",
+          "seq"
+        ]
+      ],
+      "trash": {
+        "purgeAfterDays": 30
+      }
+    }
+  },
+  "roles": {
+    "crmAdmin": {
+      "label": "CRM Admin",
+      "description": "Manages pipelines, stages, app grants, imports, erasures, sensitive person fields and lifecycle overrides.",
+      "default": "admin"
+    },
+    "editor": {
+      "label": "CRM Editor",
+      "description": "Creates, edits and merges organizations, people, roles, deals, notes, tasks and activities, and sends 1:1 mail.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "addActivity": {
+      "effect": "write",
+      "description": "Logs a manual note, call, meeting or other interaction directly on a person, organization or deal."
+    },
+    "addOrganizationDomain": {
+      "effect": "write",
+      "description": "Adds a normalized domain to an organization and optionally promotes it to primary."
+    },
+    "addOrganizationExternalId": {
+      "effect": "write",
+      "description": "Adds a unique normalized external ID (\"<source>:<id>\") to an organization."
+    },
+    "addPersonEmail": {
+      "effect": "write",
+      "description": "Adds a normalized email identity to a person and optionally promotes it to primary."
+    },
+    "addPersonExternalId": {
+      "effect": "write",
+      "description": "Adds a unique normalized external ID (\"<source>:<id>\") to a person."
+    },
+    "addPersonPhone": {
+      "effect": "write",
+      "description": "Adds a phone number to a person and optionally sets it as primary."
+    },
+    "appAccessChoices": {
+      "effect": "read",
+      "description": "Lists other apps running in the workspace alongside current OpenCRM reader and caller grants (admin only)."
+    },
+    "clearObjection": {
+      "effect": "write",
+      "description": "Clears a person’s direct marketing objection on one or all channels with a required reason (CRM editors/admins only; apps cannot clear objections) and writes an activity."
+    },
+    "completeTask": {
+      "effect": "write",
+      "description": "Marks a CRM task completed or reopens it."
+    },
+    "dealHistory": {
+      "effect": "read",
+      "description": "Returns the dated stage, owner, amount and currency history of a deal and, when `on` (YYYY-MM-DD) is supplied, the snapshot in effect on that day. Answers only for deals the caller may read. Also backs deal@2.history."
+    },
+    "deleteNote": {
+      "effect": "write",
+      "description": "Deletes a note."
+    },
+    "deleteStage": {
+      "effect": "write",
+      "description": "Deletes a stage from a pipeline when no deals currently sit in it (admin only)."
+    },
+    "deleteTask": {
+      "effect": "write",
+      "description": "Deletes a CRM task."
+    },
+    "deleteView": {
+      "effect": "write",
+      "description": "Deletes a saved view (owner or CRM admin)."
+    },
+    "endAffiliation": {
+      "effect": "write",
+      "description": "Ends a person’s role at an organization on a given date (default today) while preserving history, and re-derives the person’s current organization."
+    },
+    "erasePerson": {
+      "effect": "write",
+      "description": "Irreversibly erases a person and every person merged into them (admin only): purges emails, phones, external IDs, notes, consents and affiliations, clears personal and custom fields, detaches deals (preserving amounts), keeps customer numbers reserved, transitions to erased (raising person@1 erased), and forgets activities in batches with scheduled follow-up."
+    },
+    "importCheck": {
+      "effect": "write",
+      "description": "Starts the dry run of an import with a mapping (column index by field key): every row is read, checked by the app’s rules without writing anything, and given what it would do. Runs in steps in the background; read importStatus. The run can start only after a dry run of the same file and mapping."
+    },
+    "importContinue": {
+      "effect": "write",
+      "description": "Continues a stopped dry run, run or undo from the row it stopped at. Rows already written match and are not written twice."
+    },
+    "importDescribe": {
+      "effect": "read",
+      "description": "The columns an import into a target takes, with their labels in the person’s language, the groups of which one must be mapped, and whether files go with the list and an undo exists."
+    },
+    "importRun": {
+      "effect": "write",
+      "description": "Runs an import whose dry run is done: each row through the app’s own actions, as the person, in steps in the background. create names the missing values the dry run listed that should be created, as lookup:value. Rows that fail do not stop the others. Read importStatus for progress and the report."
+    },
+    "importStart": {
+      "effect": "write",
+      "description": "Reads an uploaded CSV or Excel file (upload it for importRuns.source first; at most 10000 rows and 25 MB) and proposes which column fills which field. Files that go with the list (upload them for the target's attachments field) are named in attachments. Returns the run with its columns, the proposed mapping and the first rows. Nothing is written into the target yet."
+    },
+    "importStatus": {
+      "effect": "read",
+      "description": "An import’s state, progress, counts, the values its dry run found missing, its report file, and its rows of the latest step with their status and reason (failed ones first with only: problems)."
+    },
+    "importStop": {
+      "effect": "write",
+      "description": "Stops a dry run, run or undo after the row it is on; what was done stays done. Continue it with importContinue."
+    },
+    "importUndo": {
+      "effect": "write",
+      "description": "Within 7 days of a run, removes what its rows created, newest first, through the app’s reverse, for records nobody changed since. Updated rows are listed with their earlier values, not reverted; what other apps did with the records is not undone."
+    },
+    "linkAffiliation": {
+      "effect": "write",
+      "description": "Links a person to an organization with an optional title, primary role flag and validity dates, updating the person’s current organization. Also backs affiliation@1.link."
+    },
+    "listPipelines": {
+      "effect": "read",
+      "description": "Lists every deal pipeline and its ordered stages with probabilities, kinds (open, won, lost) and localized labels in en, de, pl and nb. Seeds the default pipeline on first use. Also backs deal@2.pipelines."
+    },
+    "listTimeline": {
+      "effect": "read",
+      "description": "Returns the activity timeline for a person, organization or deal, newest first. For a person or organization, includes activities written on records merged into it so provenance stays intact."
+    },
+    "markOrganizationFormer": {
+      "effect": "write",
+      "description": "Moves one or more organizations to the former lifecycle state (admin only; bulk-capable). Never clears customerNumber."
+    },
+    "markPersonFormer": {
+      "effect": "write",
+      "description": "Moves one or more people to the former lifecycle state (admin only; bulk-capable). Never clears customerNumber."
+    },
+    "matchOrganization": {
+      "effect": "read",
+      "description": "Matches an organization by normalized external ID first, then any of its normalized domains or exact normalized name (returns null when ambiguous), resolving merges to the survivor. Answers only with organizations the caller may read. Also backs organization@1.match."
+    },
+    "matchPerson": {
+      "effect": "read",
+      "description": "Matches a person by normalized external ID first, then any normalized email, phone number, normalized LinkedIn URL or exact normalized name (returns null when ambiguous), resolving merges to the survivor. Answers only with people the caller may read. Also backs person@1.match."
+    },
+    "mayContact": {
+      "effect": "read",
+      "description": "Answers whether direct marketing is allowed for a person (by ref or email) on email, phone or post, checking objections, consumer status (no current organization), legal basis and active consents (UWG § 7 / § 7(3)). Answers only for people the caller may read. Also backs person@1.mayContact."
+    },
+    "mergeOrganizations": {
+      "effect": "write",
+      "description": "Permanently merges a source organization into a target survivor (not undoable): moves domains and external IDs, re-points affiliations, deals, notes, tasks, child organizations and people, leaves activities untouched for provenance, sets mergedInto and moves source to merged."
+    },
+    "mergePeople": {
+      "effect": "write",
+      "description": "Permanently merges a source person into a target survivor (not undoable): moves emails, phones, external IDs and consents, preserves objections, re-points affiliations, deals, notes and tasks, leaves activities untouched for provenance, sets mergedInto and moves source to merged."
+    },
+    "moveDeal": {
+      "effect": "write",
+      "description": "Moves a deal to another stage (optionally another pipeline), validates pipeline and stage together, writes dated dealHistory, transitions state via stage kind (lost requires lostReason; won moves the organization to customer; reopen allowed). Also backs deal@2.move."
+    },
+    "objectPerson": {
+      "effect": "write",
+      "description": "Records a person’s objection to direct marketing on all, email, phone or post with source text. Sets objection timestamps once without moving earlier timestamps and writes an activity. Also backs person@1.object."
+    },
+    "openDeal": {
+      "effect": "write",
+      "description": "Opens a deal on an organization and/or a person (at least one required) in a workspace pipeline and stage, with optional amount in minor units and 3-letter ISO currency (both or neither). Also backs deal@2.open."
+    },
+    "reactivateOrganization": {
+      "effect": "write",
+      "description": "Returns a former organization back to prospect (admin only)."
+    },
+    "reactivatePerson": {
+      "effect": "write",
+      "description": "Returns a former person back to prospect (admin only)."
+    },
+    "recordActivity": {
+      "effect": "write",
+      "description": "Appends an activity to the shared CRM timeline for one or more of a person, organization or deal. Idempotent on source app + externalId so retries write one entry. Optional author names a workspace member and defaults to the calling person when not recorded by an app. Also backs activity@1.record."
+    },
+    "recordConsent": {
+      "effect": "write",
+      "description": "Records a new dated direct-marketing consent entry for a person on email, phone or post with the consent wording or source text. Always creates a new row and never overwrites earlier entries."
+    },
+    "removeOrganizationDomain": {
+      "effect": "write",
+      "description": "Removes a domain identity from an organization and promotes a remaining domain to primary if needed."
+    },
+    "removeOrganizationExternalId": {
+      "effect": "write",
+      "description": "Removes a normalized external ID from an organization."
+    },
+    "removePersonEmail": {
+      "effect": "write",
+      "description": "Removes an email identity from a person and promotes another remaining email to primary if needed."
+    },
+    "removePersonExternalId": {
+      "effect": "write",
+      "description": "Removes a normalized external ID from a person."
+    },
+    "removePersonPhone": {
+      "effect": "write",
+      "description": "Removes a phone number from a person and updates primaryPhone if needed."
+    },
+    "saveNote": {
+      "effect": "write",
+      "description": "Creates or updates a note attached to at least one person, organization or deal."
+    },
+    "savePipeline": {
+      "effect": "write",
+      "description": "Creates or updates a deal pipeline with localized labels (en, de, pl, nb) and optional default flag (admin only). Pipeline keys are immutable once created."
+    },
+    "saveReaderGrants": {
+      "effect": "write",
+      "description": "Sets which companion apps may read OpenCRM records as themselves (`readers`, copied onto records as `readerApps`) and which may call OpenCRM contract write actions (`callers`). Admin only."
+    },
+    "saveStage": {
+      "effect": "write",
+      "description": "Creates or updates a stage within a pipeline with order, probability (0–100), kind (open, won, lost) and localized labels in en, de, pl and nb (admin only)."
+    },
+    "saveTask": {
+      "effect": "write",
+      "description": "Creates or updates a CRM follow-up task linked to a person, organization or deal."
+    },
+    "saveView": {
+      "effect": "write",
+      "description": "Saves a personal view of organizations, people, deals or tasks; only CRM admins may share a view with everyone or set it as default."
+    },
+    "sendMail": {
+      "effect": "write",
+      "description": "Sends a 1:1 email from a person, organization or deal record via the sender’s workspace mailbox (ctx.mail) or a connected outside mailbox (ctx.externalMail when `external` is given), and logs an outbound email activity on the timeline."
+    },
+    "setCustomerNumberStart": {
+      "effect": "write",
+      "description": "Sets the starting integer for the workspace-wide customer number counter (admin only). Never moves the next number backwards once numbers have been issued."
+    },
+    "updateAffiliation": {
+      "effect": "write",
+      "description": "Updates a person’s role title, primary flag or validity dates at an organization and re-derives the person’s current organization."
+    },
+    "updateOrganization": {
+      "effect": "write",
+      "description": "Edits an organization’s fields; fields explicitly cleared by a person are locked so companion apps never refill them. Editing customerNumber requires CRM admin access and enforces uniqueness."
+    },
+    "updatePerson": {
+      "effect": "write",
+      "description": "Edits a person’s fields (including source and legalBasis); fields explicitly cleared by a person are locked so companion apps never refill them. Sensitive fields (privatePhone, birthday) and customerNumber require CRM admin access."
+    },
+    "upsertOrganization": {
+      "effect": "write",
+      "description": "Creates an organization or fills empty, non-locked fields on an existing organization matched by normalized external IDs first, then normalized domain. Refuses with conflict when supplied identifiers point to two different organizations, and refuses parent cycles. Also backs organization@1.upsert."
+    },
+    "upsertPerson": {
+      "effect": "write",
+      "description": "Creates a person (B2B or B2C; name or givenName/familyName required, deriving name when omitted) or fills empty, non-locked fields on an existing person matched by normalized external IDs first, then normalized email. Refuses with conflict when supplied identifiers point to two different people. Also backs person@1.upsert."
+    },
+    "withdrawConsent": {
+      "effect": "write",
+      "description": "Sets withdrawnAt once on a consent entry without overwriting any other field. Refuses if the consent was already withdrawn."
+    }
+  },
+  "contracts": {
+    "holds": {
+      "organization@1": {
+        "collection": "organizations",
+        "consumer": "Pipeline, Outreach, Signals, Ads, Creators, Signature and workspace apps reading or upserting organizations."
+      },
+      "person@1": {
+        "collection": "people",
+        "consumer": "Pipeline, Outreach, Signals, Ads, Creators, Signature and workspace apps reading, upserting or reacting to person erasure."
+      },
+      "affiliation@1": {
+        "collection": "affiliations",
+        "consumer": "Pipeline and companion apps linking people to organizations with dated job titles and primary roles."
+      },
+      "deal@2": {
+        "collection": "deals",
+        "consumer": "Pipeline, Ads, Creators, Signature and the assistant opening, moving and querying deals and pipelines."
+      },
+      "activity@1": {
+        "collection": "activities",
+        "consumer": "Pipeline, Outreach, Signals, Signature and other apps recording entries onto the shared CRM timeline."
+      }
+    },
+    "keeps": {
+      "organizationDomains": "Internal identity index enforcing unique normalized domains across primary and secondary domains.",
+      "organizationExternalIds": "Internal identity index enforcing unique normalized external IDs (\"<source>:<id>\") across organizations.",
+      "personEmails": "Internal identity index enforcing unique normalized emails across primary and secondary addresses.",
+      "personPhones": "Internal normalized phone directory per person, queried through person@1.match.",
+      "personExternalIds": "Internal identity index enforcing unique normalized external IDs (\"<source>:<id>\") across people.",
+      "pipelines": "Workspace-configured deal pipeline metadata served to companion apps through deal@2.pipelines.",
+      "stages": "Workspace-configured deal stages with localized labels and probabilities served through deal@2.pipelines.",
+      "dealHistory": "Dated deal stage, owner, amount and currency snapshots queried through deal@2.history.",
+      "notes": "Internal CRM notes kept inside OpenCRM until another app requires a shared contract (ADR 0095 §1).",
+      "tasks": "Internal CRM follow-up tasks kept inside OpenCRM until another app requires a shared contract (ADR 0095 §1).",
+      "views": "Personal and shared CRM saved views specific to OpenCRM screens.",
+      "readerGrants": "Admin-only grant lists separating background reader apps from contract action caller apps.",
+      "importRuns": "SDK import run state visible only to the admin who started each import.",
+      "importChunks": "SDK import row outcomes visible only to the admin who started each import.",
+      "consents": "Append-only dated direct-marketing consent entries per person and channel; withdrawal sets withdrawnAt once.",
+      "customerNumbers": "Workspace-wide unique index of issued and reserved customer numbers across both organizations and people.",
+      "crmSettings": "Workspace-wide CRM settings singleton holding the customer number counter start and next value."
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Every normalized organization domain (primary included) is stored once in organizationDomains; creation and identity rows commit atomically, and domains pointing to two different organizations fail with conflict rather than auto-merging.",
+      "enforcedBy": [
+        "organizationDomains.unique(domain)",
+        "upsertOrganization",
+        "addOrganizationDomain"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A person requires only a name (B2C first-class, no email or organization required); every normalized email is unique in personEmails and phone numbers are deduplicated per person; emails hitting two people fail with conflict.",
+      "enforcedBy": [
+        "personEmails.unique(address)",
+        "personPhones.unique(normalized,person)",
+        "upsertPerson",
+        "addPersonEmail",
+        "addPersonPhone"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Contract upserts only fill empty, non-locked fields using expectedVersion; any field explicitly cleared by a person is recorded in locked so companion apps never refill it.",
+      "enforcedBy": [
+        "upsertOrganization",
+        "updateOrganization",
+        "upsertPerson",
+        "updatePerson"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Sensitive person fields (privatePhone, birthday) are readable and writable only by CRM admins; regular workspace members see them masked and cannot change them.",
+      "enforcedBy": [
+        "people.privatePhone",
+        "people.birthday",
+        "updatePerson"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A person’s current organization is derived from their active primary affiliation; ending a role and adding a new one preserves history, and daily upkeep ends affiliations past validTo and re-derives.",
+      "enforcedBy": [
+        "linkAffiliation",
+        "updateAffiliation",
+        "endAffiliation"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Workspace admins define deal pipelines with immutable keys and ordered stages with probabilities (0-100), kind (open/won/lost) and localized labels in en, de, pl and nb; a default pipeline is seeded on first use, and stages holding deals cannot be deleted.",
+      "enforcedBy": [
+        "pipelines.unique(key)",
+        "stages.unique(key,pipeline)",
+        "listPipelines",
+        "savePipeline",
+        "saveStage",
+        "deleteStage"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Opening a deal requires an organization and/or person, a valid pipeline+stage pair, and amount (minor units) paired with 3-letter ISO currency (both or neither); moving to a lost stage requires lostReason; won/lost deals can be reopened; winning promotes organization and/or person to customer, and reopening the only won deal reverts customer back to prospect.",
+      "enforcedBy": [
+        "openDeal",
+        "moveDeal",
+        "deals.win",
+        "deals.lose",
+        "deals.reopen",
+        "organizations.becomeCustomer",
+        "organizations.revertToProspect",
+        "people.becomeCustomer",
+        "people.revertToProspect"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Only CRM editors/admins/app callers run deal transitions and derived organization customer/prospect transitions; only CRM admins mark organizations former (single or bulk) or return former organizations to prospect.",
+      "enforcedBy": [
+        "deals.win",
+        "deals.lose",
+        "deals.reopen",
+        "organizations.becomeCustomer",
+        "organizations.revertToProspect",
+        "organizations.markFormer",
+        "organizations.reopenProspect",
+        "markOrganizationFormer",
+        "reactivateOrganization"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Every deal stage, pipeline, owner, amount or currency change writes a dated entry in dealHistory so dealHistory can answer what a deal was worth on any past day.",
+      "enforcedBy": [
+        "dealHistory",
+        "openDeal",
+        "moveDeal"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Merging two organizations or two people moves identities and re-points affiliations, deals, notes and tasks to the survivor, sets mergedInto and transitions the loser to merged, leaves activities untouched and includes merged IDs in timeline queries; merging cannot be undone.",
+      "enforcedBy": [
+        "mergeOrganizations",
+        "mergePeople",
+        "organizations.merge",
+        "people.merge",
+        "listTimeline"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Only CRM admins erase a person; erasure purges identities, phones, notes, consents and affiliations for the person and every record merged into them, keeps deal amounts without the person ref and keeps customer numbers reserved, moves them to erased (raising person@1 erased), and forgets activities in batches with follow-up.",
+      "enforcedBy": [
+        "erasePerson",
+        "people.erase"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Every activity names at least one of person, organization or deal; recordActivity is idempotent on sourceApp + externalId via unique key so retries write one entry.",
+      "enforcedBy": [
+        "activities.unique(externalId,sourceApp)",
+        "recordActivity",
+        "addActivity",
+        "listTimeline"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "1:1 mail sends from a person, organization or deal through ctx.mail or ctx.externalMail and logs an outbound email activity on the timeline.",
+      "enforcedBy": [
+        "sendMail"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "CRM editors manage notes and tasks; any member may save and delete personal views, while only CRM admins may share views or set a default view.",
+      "enforcedBy": [
+        "saveNote",
+        "deleteNote",
+        "saveTask",
+        "completeTask",
+        "deleteTask",
+        "saveView",
+        "deleteView"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Only CRM admins manage readerGrants; readers are stamped onto records as readerApps (controlling background reads, match, history and timeline), while callers are granted separately for contract write actions.",
+      "enforcedBy": [
+        "saveReaderGrants",
+        "appAccessChoices",
+        "readerGrants.access"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "Only CRM admins run CSV/Excel imports with dry run and 7-day undo for organizations, people (matching organization by domain or name into an affiliation) and deals; import runs and row chunks are readable only by the admin who started them.",
+      "enforcedBy": [
+        "importRuns.access",
+        "importChunks.access",
+        "importDescribe",
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStop",
+        "importContinue",
+        "importUndo",
+        "importStatus"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "People follow the same derived lifecycle prospect -> customer -> former as organizations: winning a deal naming the person moves them to customer, reopening the only won deal reverts organization and/or person back to prospect, and admins mark records former (single or bulk) or reactivate former records to prospect.",
+      "enforcedBy": [
+        "people.becomeCustomer",
+        "people.revertToProspect",
+        "people.markFormer",
+        "people.reopenProspect",
+        "organizations.revertToProspect",
+        "markPersonFormer",
+        "reactivatePerson",
+        "markOrganizationFormer"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "When a record first becomes customer (organizations always; people only when they have no current organization, B2C), it receives the next unique digits-only customerNumber from a single workspace-wide counter (default start 10000, admin-configurable via setCustomerNumberStart, updated with expectedVersion). Customer numbers are unique across organizations and people, never reused, never cleared on former/reopen, and editable/importable only by admins.",
+      "enforcedBy": [
+        "customerNumbers.unique(number)",
+        "crmSettings.unique(key)",
+        "setCustomerNumberStart",
+        "updateOrganization",
+        "updatePerson"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "People store source and legalBasis (editor-editable); dated consents per channel (email, phone, post) are append-only rows in consents where withdrawConsent sets withdrawnAt once without overwriting earlier entries, and only human editors/admins may record or withdraw consents.",
+      "enforcedBy": [
+        "recordConsent",
+        "withdrawConsent",
+        "updatePerson"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "Direct marketing objections per channel (all, email, phone, post) are recorded via person@1.object (objectPerson) by person ref or email with source text, setting objection timestamps once without moving earlier dates and logging an activity; only human editors/admins may clear an objection via clearObjection with a required reason.",
+      "enforcedBy": [
+        "objectPerson",
+        "clearObjection"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "person@1.mayContact checks per-channel direct marketing permission (objection blocks; consumers without a current organization need active consent on email/phone unless legalBasis is legitimate_interest_customer on email under UWG § 7(3); non-consumers need legalBasis; unknown or unreadable people return unknown_person); matchOrganization and matchPerson query normalized key fields without full scans and return null when more than one live record matches.",
+      "enforcedBy": [
+        "mayContact",
+        "matchOrganization",
+        "matchPerson"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Normalized external IDs (\"<source>:<id>\", source [a-z0-9_-]{1,40}, id up to 200 chars, at most 20 per record) are stored uniquely in organizationExternalIds and personExternalIds atomically with the record; upsert and match resolve external IDs before domains/emails, refuse conflicts when supplied identifiers point to two records, move external IDs on merge, and purge them on person erasure.",
+      "enforcedBy": [
+        "organizationExternalIds.unique(externalId)",
+        "personExternalIds.unique(externalId)",
+        "upsertOrganization",
+        "matchOrganization",
+        "addOrganizationExternalId",
+        "removeOrganizationExternalId",
+        "upsertPerson",
+        "matchPerson",
+        "addPersonExternalId",
+        "removePersonExternalId"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "Organizations carry optional phone (validated like person phones) and parent (self ref); self-parenting and ancestor cycles are refused via a bounded walk, and merging forwards or clears parent links without creating cycles.",
+      "enforcedBy": [
+        "upsertOrganization",
+        "updateOrganization",
+        "mergeOrganizations"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "People carry optional givenName, familyName, salutation, formOfAddress (formal | informal) and normalized BCP 47 language; upsertPerson derives name from givenName and familyName when name is omitted, and recordActivity accepts optional author defaulting to the calling person when not recorded by an app.",
+      "enforcedBy": [
+        "upsertPerson",
+        "updatePerson",
+        "recordActivity"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "expect": "allowed",
+      "covers": [
+        "upsertOrganization",
+        "matchOrganization",
+        "addOrganizationDomain",
+        "removeOrganizationDomain"
+      ],
+      "given": "an editor creates an organization with primary and secondary domains",
+      "when": "upsertOrganization, matchOrganization, addOrganizationDomain and removeOrganizationDomain run",
+      "then": "normalized domains are stored atomically, both primary and secondary domains match the organization, and promoting/removing a domain keeps primaryDomain consistent"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "expect": "refused",
+      "covers": [
+        "upsertOrganization",
+        "matchOrganization",
+        "addOrganizationDomain"
+      ],
+      "given": "two distinct organizations already own two different domains",
+      "when": "an upsert or match names both domains together or addOrganizationDomain assigns an already-owned domain",
+      "then": "the platform refuses with conflict and never auto-merges the organizations"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "expect": "allowed",
+      "covers": [
+        "upsertPerson",
+        "matchPerson",
+        "addPersonEmail",
+        "removePersonEmail",
+        "addPersonPhone",
+        "removePersonPhone"
+      ],
+      "given": "an editor creates a B2C person with only a name and no email or organization",
+      "when": "upsertPerson creates the person and emails and phone numbers are added, matched and removed",
+      "then": "the B2C person is created without email or organization, matches by name, email or phone, and keeps primary email/phone in sync"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "expect": "refused",
+      "covers": [
+        "upsertPerson",
+        "matchPerson",
+        "addPersonEmail"
+      ],
+      "given": "two distinct people already own two different email addresses",
+      "when": "an upsert or match supplies both emails together or addPersonEmail assigns an already-owned email",
+      "then": "the request is refused with conflict and never merges the two people"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "expect": "allowed",
+      "covers": [
+        "upsertOrganization",
+        "updateOrganization",
+        "upsertPerson",
+        "updatePerson"
+      ],
+      "given": "an organization and person exist and a human editor clears one field on each",
+      "when": "a granted companion app calls upsertOrganization and upsertPerson with values for both existing and cleared fields",
+      "then": "upsert fills only empty non-locked fields, leaves existing values unchanged, and leaves human-cleared locked fields empty"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "expect": "allowed",
+      "covers": [
+        "updatePerson"
+      ],
+      "given": "a CRM admin edits a person record",
+      "when": "the admin sets privatePhone and birthday and reads the person record",
+      "then": "the sensitive fields are saved and returned to the CRM admin"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "expect": "refused",
+      "covers": [
+        "updatePerson"
+      ],
+      "given": "a person record holds privatePhone and birthday",
+      "when": "a regular member reads the person record and attempts to update privatePhone",
+      "then": "privatePhone and birthday come back masked (null) and the write is refused with forbidden"
+    },
+    {
+      "id": "S8",
+      "rule": "R5",
+      "expect": "allowed",
+      "covers": [
+        "linkAffiliation",
+        "updateAffiliation",
+        "endAffiliation"
+      ],
+      "given": "a person works at OldCorp and later moves to NewCorp with an end date",
+      "when": "linkAffiliation, updateAffiliation, endAffiliation and daily upkeep past validTo run",
+      "then": "person.organization tracks each active primary role, both affiliations stay in history, and daily upkeep ends expired affiliations and clears person.organization"
+    },
+    {
+      "id": "S9",
+      "rule": "R6",
+      "expect": "allowed",
+      "covers": [
+        "listPipelines",
+        "savePipeline",
+        "saveStage",
+        "deleteStage"
+      ],
+      "given": "a fresh workspace with no pipelines yet",
+      "when": "listPipelines is called, then a CRM admin creates a custom pipeline and stages and deletes an empty stage",
+      "then": "the default sales pipeline is seeded in all four languages, custom pipeline/stages persist, and the empty stage is deleted"
+    },
+    {
+      "id": "S10",
+      "rule": "R6",
+      "expect": "refused",
+      "covers": [
+        "savePipeline",
+        "saveStage",
+        "deleteStage"
+      ],
+      "given": "a custom pipeline has a stage with an open deal",
+      "when": "a regular member tries to create a pipeline or stage, or an admin tries to delete the occupied stage",
+      "then": "non-admin writes are refused with forbidden and deleting an occupied stage is refused with conflict"
+    },
+    {
+      "id": "S11",
+      "rule": "R7",
+      "expect": "allowed",
+      "covers": [
+        "openDeal",
+        "moveDeal",
+        "deals.win",
+        "deals.lose",
+        "deals.reopen",
+        "organizations.becomeCustomer"
+      ],
+      "given": "a prospect organization exists",
+      "when": "a deal is opened, moved through stages, lost with a reason, reopened, and moved to won",
+      "then": "the deal transitions open -> lost -> open -> won and winning promotes the organization from prospect to customer"
+    },
+    {
+      "id": "S12",
+      "rule": "R7",
+      "expect": "refused",
+      "covers": [
+        "openDeal",
+        "moveDeal",
+        "deals.lose"
+      ],
+      "given": "an editor opens or moves a deal with invalid inputs",
+      "when": "neither organization nor person is given, amount lacks currency, stage does not match pipeline, or moving to lost omits lostReason",
+      "then": "every invalid call is refused with invalid"
+    },
+    {
+      "id": "S13",
+      "rule": "R8",
+      "expect": "allowed",
+      "covers": [
+        "markOrganizationFormer",
+        "reactivateOrganization",
+        "organizations.markFormer",
+        "organizations.reopenProspect"
+      ],
+      "given": "an organization is in customer state",
+      "when": "a CRM admin runs markOrganizationFormer and then reactivateOrganization",
+      "then": "the organization transitions customer -> former -> prospect"
+    },
+    {
+      "id": "S14",
+      "rule": "R8",
+      "expect": "refused",
+      "covers": [
+        "markOrganizationFormer",
+        "reactivateOrganization",
+        "organizations.becomeCustomer",
+        "organizations.markFormer",
+        "organizations.reopenProspect",
+        "deals.win",
+        "deals.lose",
+        "deals.reopen"
+      ],
+      "given": "an organization and a deal exist",
+      "when": "a regular member attempts organization or deal lifecycle transitions",
+      "then": "every transition is refused with forbidden"
+    },
+    {
+      "id": "S15",
+      "rule": "R9",
+      "expect": "allowed",
+      "covers": [
+        "dealHistory",
+        "openDeal",
+        "moveDeal"
+      ],
+      "given": "a deal is opened with an initial stage and amount and later moved to a new stage and amount on a subsequent day",
+      "when": "dealHistory is queried with past and current dates",
+      "then": "querying on the earlier day returns the earlier stage and amount and querying on the later day returns the new values"
+    },
+    {
+      "id": "S16",
+      "rule": "R10",
+      "expect": "allowed",
+      "covers": [
+        "mergeOrganizations",
+        "mergePeople",
+        "organizations.merge",
+        "people.merge",
+        "listTimeline"
+      ],
+      "given": "two duplicate organizations and two duplicate people each have identities, deals, affiliations, notes, tasks and activities",
+      "when": "mergeOrganizations and mergePeople merge source into target",
+      "then": "identities move, affiliations/deals/notes/tasks re-point to survivors, losers enter merged with mergedInto, match resolves to survivors, and activities stay untouched while appearing on survivor timelines"
+    },
+    {
+      "id": "S17",
+      "rule": "R10",
+      "expect": "refused",
+      "covers": [
+        "mergeOrganizations",
+        "mergePeople",
+        "organizations.merge",
+        "people.merge"
+      ],
+      "given": "organizations and people exist",
+      "when": "a regular member tries to merge, or an editor tries to self-merge or merge an already-merged record",
+      "then": "unauthorized merges are refused with forbidden and invalid/repeat merges are refused with invalid or conflict"
+    },
+    {
+      "id": "S18",
+      "rule": "R11",
+      "expect": "allowed",
+      "covers": [
+        "erasePerson",
+        "people.erase"
+      ],
+      "given": "a survivor person has a merged duplicate, emails, phones, sensitive fields, affiliation, deal, note and activities on both records",
+      "when": "a CRM admin runs erasePerson on the survivor",
+      "then": "identities, phones, notes and affiliations are purged, the deal keeps its amount with person set to null, both survivor and merged person enter erased, and activities naming either are removed"
+    },
+    {
+      "id": "S19",
+      "rule": "R11",
+      "expect": "refused",
+      "covers": [
+        "erasePerson",
+        "people.erase"
+      ],
+      "given": "a live person exists",
+      "when": "a regular member attempts erasePerson or the people.erase transition",
+      "then": "the request is refused with forbidden"
+    },
+    {
+      "id": "S20",
+      "rule": "R12",
+      "expect": "allowed",
+      "covers": [
+        "recordActivity",
+        "addActivity",
+        "listTimeline"
+      ],
+      "given": "an organization exists",
+      "when": "recordActivity is called twice with the same externalId and addActivity logs a manual meeting",
+      "then": "only one record is created for the externalId (created true then false) and both entries appear on listTimeline"
+    },
+    {
+      "id": "S21",
+      "rule": "R12",
+      "expect": "refused",
+      "covers": [
+        "recordActivity",
+        "addActivity"
+      ],
+      "given": "an activity payload names none of person, organization or deal",
+      "when": "recordActivity or addActivity is called",
+      "then": "the platform refuses the activity with invalid"
+    },
+    {
+      "id": "S22",
+      "rule": "R13",
+      "expect": "allowed",
+      "covers": [
+        "sendMail"
+      ],
+      "given": "a person belongs to an organization",
+      "when": "an editor calls sendMail on the person record (and tests invalid external SMTP config)",
+      "then": "the email is sent via ctx.mail and an outbound email activity is logged on the timeline, while invalid external SMTP settings are refused"
+    },
+    {
+      "id": "S23",
+      "rule": "R14",
+      "expect": "allowed",
+      "covers": [
+        "saveNote",
+        "deleteNote",
+        "saveTask",
+        "completeTask",
+        "deleteTask",
+        "saveView",
+        "deleteView"
+      ],
+      "given": "an organization exists",
+      "when": "notes and tasks are created, updated, completed and deleted, a member saves/deletes a personal view, and an admin saves/deletes a shared default view",
+      "then": "each operation succeeds with expected state"
+    },
+    {
+      "id": "S24",
+      "rule": "R14",
+      "expect": "refused",
+      "covers": [
+        "saveView",
+        "deleteView"
+      ],
+      "given": "members exist without CRM admin role",
+      "when": "a member tries to share a view, mark it default, or delete another member’s personal view",
+      "then": "each attempt is refused with forbidden"
+    },
+    {
+      "id": "S25",
+      "rule": "R15",
+      "expect": "allowed",
+      "covers": [
+        "saveReaderGrants",
+        "appAccessChoices",
+        "matchOrganization",
+        "matchPerson",
+        "dealHistory",
+        "listPipelines",
+        "upsertOrganization",
+        "upsertPerson",
+        "linkAffiliation",
+        "openDeal",
+        "moveDeal",
+        "recordActivity"
+      ],
+      "given": "a companion app runs in the workspace",
+      "when": "an admin grants readers only, then also grants callers via saveReaderGrants",
+      "then": "with readers only the app reads/matches/queries history and pipelines while writes are refused; once granted callers, contract writes succeed"
+    },
+    {
+      "id": "S26",
+      "rule": "R15",
+      "expect": "refused",
+      "covers": [
+        "saveReaderGrants",
+        "appAccessChoices"
+      ],
+      "given": "a regular member and an ungranted companion app",
+      "when": "the member calls appAccessChoices or saveReaderGrants, or the ungranted app calls matchOrganization or upsertPerson",
+      "then": "every call is refused with forbidden"
+    },
+    {
+      "id": "S27",
+      "rule": "R16",
+      "expect": "allowed",
+      "covers": [
+        "importDescribe",
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStop",
+        "importContinue",
+        "importStatus"
+      ],
+      "given": "a CSV file of organizations including customer numbers",
+      "when": "an admin inspects importDescribe, runs dry run (importStart/importCheck/importStatus), imports organizations (importRun) and checks stop/continue",
+      "then": "dry run writes nothing, run creates organizations with customerNumber, and stop/continue behave as specified"
+    },
+    {
+      "id": "S28",
+      "rule": "R16",
+      "expect": "refused",
+      "covers": [
+        "importStart",
+        "importStatus"
+      ],
+      "given": "an admin started an import run",
+      "when": "a regular member tries to start an import or read the admin’s import run and chunks",
+      "then": "starting an import is refused with forbidden and the admin’s import run is hidden from other users"
+    },
+    {
+      "id": "S29",
+      "rule": "R17",
+      "expect": "allowed",
+      "covers": [
+        "markPersonFormer",
+        "reactivatePerson",
+        "markOrganizationFormer",
+        "people.becomeCustomer",
+        "people.revertToProspect",
+        "people.markFormer",
+        "people.reopenProspect",
+        "organizations.revertToProspect"
+      ],
+      "given": "prospect people and organizations exist with deals",
+      "when": "a deal naming a person and organization is won, then reopened as the only won deal, won again, and records are marked former (single and bulk) and reactivated",
+      "then": "both person and organization move prospect -> customer -> prospect on reopen -> customer, bulk/single markFormer moves live records to former without clearing customerNumber, and reactivatePerson returns former to prospect"
+    },
+    {
+      "id": "S30",
+      "rule": "R17",
+      "expect": "refused",
+      "covers": [
+        "markPersonFormer",
+        "reactivatePerson",
+        "organizations.revertToProspect",
+        "people.becomeCustomer",
+        "people.revertToProspect",
+        "people.markFormer",
+        "people.reopenProspect"
+      ],
+      "given": "organizations and people exist",
+      "when": "a regular member attempts person or organization lifecycle transitions or admin former/reactivate actions",
+      "then": "every unauthorized lifecycle transition and action is refused with forbidden"
+    },
+    {
+      "id": "S31",
+      "rule": "R18",
+      "expect": "allowed",
+      "covers": [
+        "setCustomerNumberStart",
+        "updateOrganization",
+        "updatePerson",
+        "openDeal",
+        "moveDeal"
+      ],
+      "given": "a CRM admin configures the customer number start value and creates organizations, a B2C person without organization and a B2B person with an organization",
+      "when": "deals are won for each, then records are marked former, reopened and won again, and an admin edits a customer number",
+      "then": "organizations and B2C people receive sequential unique customer numbers from the single counter, B2B people with a current organization receive none, numbers are never cleared on former/reopen or duplicated on a second win, and admin edits update the number while keeping old numbers reserved"
+    },
+    {
+      "id": "S32",
+      "rule": "R18",
+      "expect": "refused",
+      "covers": [
+        "setCustomerNumberStart",
+        "updateOrganization",
+        "updatePerson"
+      ],
+      "given": "a customer number is already assigned to an organization or reserved",
+      "when": "an admin tries to assign the same number to a person or another organization, supplies non-digits, or a non-admin tries to set the start value or edit customerNumber",
+      "then": "duplicate or reserved numbers are refused with conflict, non-digits with invalid, and non-admin calls with forbidden"
+    },
+    {
+      "id": "S33",
+      "rule": "R19",
+      "expect": "allowed",
+      "covers": [
+        "recordConsent",
+        "withdrawConsent",
+        "updatePerson"
+      ],
+      "given": "a live person exists",
+      "when": "an editor sets source and legalBasis, records a consent on email, withdraws it, and records a new consent on email",
+      "then": "source and legalBasis save on the person, withdrawal sets withdrawnAt on the first row without altering its fields, and the new consent creates a second row leaving the withdrawn row intact"
+    },
+    {
+      "id": "S34",
+      "rule": "R19",
+      "expect": "refused",
+      "covers": [
+        "recordConsent",
+        "withdrawConsent"
+      ],
+      "given": "a consent entry has already been withdrawn",
+      "when": "an editor attempts to withdraw it a second time, or a companion app or read-only member attempts to record or withdraw consent",
+      "then": "repeat withdrawal is refused with conflict and unauthorized callers are refused with forbidden"
+    },
+    {
+      "id": "S35",
+      "rule": "R20",
+      "expect": "allowed",
+      "covers": [
+        "objectPerson",
+        "clearObjection"
+      ],
+      "given": "a person exists with an email address and a companion app has caller access",
+      "when": "the companion app calls objectPerson by email on email channel, then calls objectPerson on all channels, and an editor clears the email objection via clearObjection with a reason",
+      "then": "objectedEmailAt is set once and not moved later by the second call while phone and post objections are set, activities are logged for both objection and clearing, and clearObjection clears only the requested channel"
+    },
+    {
+      "id": "S36",
+      "rule": "R20",
+      "expect": "refused",
+      "covers": [
+        "objectPerson",
+        "clearObjection"
+      ],
+      "given": "a person has a direct marketing objection",
+      "when": "a companion app or read-only member calls clearObjection, an editor calls clearObjection without a reason, or objectPerson receives neither or both of person and email",
+      "then": "app and member clearObjection calls are refused with forbidden and missing reason or invalid ref/email combinations are refused with invalid"
+    },
+    {
+      "id": "S37",
+      "rule": "R21",
+      "expect": "allowed",
+      "covers": [
+        "mayContact"
+      ],
+      "given": "consumer (no current organization) and B2B (with current organization) people exist with different legal bases, consents, objections and reader grants",
+      "when": "mayContact is called across email, phone and post by person ref or email",
+      "then": "objections return objected; consumer email/phone require active consent except consumer email with legitimate_interest_customer (UWG § 7(3)); non-consumers require legalBasis; unknown emails or unreadable records return unknown_person with allowed false"
+    },
+    {
+      "id": "S38",
+      "rule": "R21",
+      "expect": "allowed",
+      "covers": [
+        "matchOrganization",
+        "matchPerson"
+      ],
+      "given": "two live organizations share the same normalized name and two live people share the same normalized name or LinkedIn URL",
+      "when": "matchOrganization and matchPerson query by normalized name or LinkedIn URL (and uniquely when only one live record matches)",
+      "then": "ambiguous matches with more than one live record return { id: null, matchedBy: null } without guessing, while unique normalized whitespace/casing/URL matches return the single live record"
+    },
+    {
+      "id": "S39",
+      "rule": "R16",
+      "expect": "allowed",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importStatus"
+      ],
+      "given": "organizations already exist and a CSV of people references them by domain and name with customerNumber, source and legalBasis",
+      "when": "an admin runs dry run and importRun for people",
+      "then": "people are created with affiliations linked by domain and name plus imported source, legalBasis and customerNumber"
+    },
+    {
+      "id": "S40",
+      "rule": "R16",
+      "expect": "allowed",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importUndo",
+        "importStatus"
+      ],
+      "given": "an organization and person exist and a CSV of deals references them",
+      "when": "an admin runs dry run, imports the deal, and runs importUndo",
+      "then": "the deal is created with dealHistory and cleanly removed by importUndo"
+    },
+    {
+      "id": "S41",
+      "rule": "R22",
+      "expect": "allowed",
+      "covers": [
+        "upsertOrganization",
+        "matchOrganization",
+        "addOrganizationExternalId",
+        "removeOrganizationExternalId",
+        "upsertPerson",
+        "matchPerson",
+        "addPersonExternalId",
+        "removePersonExternalId"
+      ],
+      "given": "organizations and people are synced from external systems with <source>:<id> identifiers",
+      "when": "upsertOrganization, matchOrganization, add/removeOrganizationExternalId, upsertPerson, matchPerson and add/removePersonExternalId run",
+      "then": "external IDs are normalized and stored atomically, matched before domains/emails, and kept in sync on record externalIds lists"
+    },
+    {
+      "id": "S42",
+      "rule": "R22",
+      "expect": "refused",
+      "covers": [
+        "upsertOrganization",
+        "matchOrganization",
+        "addOrganizationExternalId",
+        "upsertPerson",
+        "matchPerson",
+        "addPersonExternalId"
+      ],
+      "given": "two distinct organizations and two distinct people already own external IDs and domains/emails",
+      "when": "an upsert or match supplies identifiers pointing to two different records, an already-owned external ID is assigned, or an invalid external ID format is passed",
+      "then": "cross-record and duplicate external ID calls are refused with conflict and malformed external IDs are refused with invalid"
+    },
+    {
+      "id": "S43",
+      "rule": "R23",
+      "expect": "allowed",
+      "covers": [
+        "upsertOrganization",
+        "updateOrganization",
+        "mergeOrganizations"
+      ],
+      "given": "a parent holding organization and child subsidiaries exist with phone numbers",
+      "when": "upsertOrganization and updateOrganization set/clear phone and parent and mergeOrganizations merges a parent into a survivor",
+      "then": "phone and parent obey fill-empty and locking semantics, and merging forwards or clears parent references without cycles"
+    },
+    {
+      "id": "S44",
+      "rule": "R23",
+      "expect": "refused",
+      "covers": [
+        "upsertOrganization",
+        "updateOrganization"
+      ],
+      "given": "an organization hierarchy A -> B -> C exists",
+      "when": "an editor attempts to set A as its own parent, set A's parent to B or C, or save an invalid organization phone",
+      "then": "every self-parent, cycle and invalid phone attempt is refused with invalid"
+    },
+    {
+      "id": "S45",
+      "rule": "R24",
+      "expect": "allowed",
+      "covers": [
+        "upsertPerson",
+        "updatePerson",
+        "recordActivity"
+      ],
+      "given": "a person is created from givenName and familyName with salutation, formOfAddress and BCP 47 language, and activities are recorded by a human and by a companion app",
+      "when": "upsertPerson, updatePerson and recordActivity run",
+      "then": "name is derived from givenName + familyName, language is normalized (lower-case language, upper-case region), fields respect fill-empty and locking, and activity author defaults to the calling person or null for apps unless passed explicitly"
+    },
+    {
+      "id": "S46",
+      "rule": "R24",
+      "expect": "refused",
+      "covers": [
+        "upsertPerson",
+        "updatePerson"
+      ],
+      "given": "invalid person fields are supplied",
+      "when": "upsertPerson omits name, givenName and familyName, or upsertPerson/updatePerson supplies an invalid language tag or formOfAddress",
+      "then": "every invalid request is refused with invalid"
+    },
+    {
+      "id": "S47",
+      "rule": "R16",
+      "expect": "allowed",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importUndo",
+        "importStatus"
+      ],
+      "given": "a parent organization exists and a CSV of organizations supplies phone, externalIds and parent matched by name, domain and externalId",
+      "when": "an admin runs dry run, imports the organizations and runs importUndo",
+      "then": "organizations are created with phone, externalIds and linked parent, and importUndo cleanly removes created organizations and external IDs"
+    },
+    {
+      "id": "S48",
+      "rule": "R16",
+      "expect": "allowed",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importUndo",
+        "importStatus"
+      ],
+      "given": "an organization with an externalId exists and a CSV of people supplies givenName, familyName (without Name), salutation, formOfAddress, language, externalIds and organization",
+      "when": "an admin runs dry run, imports the people and runs importUndo",
+      "then": "people are created with derived name, normalized language, formOfAddress, externalIds and linked affiliation, and importUndo cleanly removes them"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

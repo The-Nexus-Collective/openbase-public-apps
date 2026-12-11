@@ -1,4 +1,4 @@
-import { f } from '@openbase/app-sdk'
+import { f, type Where } from '@openbase/app-sdk'
 import { createWorker, defineAction, defineTrigger, OpenBaseError, widget } from '@openbase/app-sdk/server'
 import app, { MAILBOX_PROVIDERS, SEND_WINDOW_DAYS } from '../openbase.app'
 import { isAppPasswordCandidate, isAppPasswordMailbox } from './app-password'
@@ -17,6 +17,16 @@ import {
   stopRecipient,
 } from './autopilot'
 import { reportCapacityForMarkets, scheduleCapacityReport } from './capacity'
+import {
+  erasePersonCopies,
+  probeRequiredHolders,
+  reconcileErasedPeople,
+  reconcileStoredRefs,
+  recordPersonEmailObjection,
+  retryPendingObjections,
+  resolveLegacyLead,
+  throwHoldersMissingForCurrentWorkspace,
+} from './crm-migration'
 import { filterReviewedAngles } from './drafter'
 import {
   addTotals,
@@ -27,8 +37,9 @@ import {
   emptyTotals,
   enrollBatch,
   enrollMarketStretch,
+  hydrateLeadInfos,
   insertEnrollment,
-  leadInfo,
+  loadLeadInfo,
   marketLeadChoices,
   marketRules,
   MAX_SELECTED_LEADS,
@@ -139,6 +150,8 @@ const configureInboxKit = defineAction(
           inboxkitWorkspaceId: workspaceIdInput,
           ...values,
           leadSyncCursor: null,
+          leadV2SyncCursor: null,
+          personSyncCursor: null,
           autopilotEnabled: false,
         })
     return { configured: true, inboxkitBaseUrl: saved.inboxkitBaseUrl, eventsHookUrl, unsubscribeHookUrl, origins: origins.map((o) => ({ origin: o.origin, status: o.status })) }
@@ -569,8 +582,20 @@ const enrollLead = defineAction(
     if (!seq) throw new OpenBaseError(404, 'not_found', 'Sequence not found.')
     if (seq.status !== 'active') throw new OpenBaseError(409, 'inactive_sequence', 'Cannot enroll leads into a paused or archived sequence.')
     await assertSequenceAngleActive(ctx, seq)
-    const lead = leadInfo(await readRecord(ctx, input.leadRef))
-    if (!lead) throw new OpenBaseError(404, 'not_found', 'Lead could not be read from Pipeline (lead@1).')
+    let targetLeadRef = input.leadRef
+    if (targetLeadRef.startsWith('person@1:')) {
+      const byPerson = await listRecords(ctx, 'lead@2', { where: { person: targetLeadRef }, limit: 1 })
+      const matchedRef = byPerson.items[0]?.ref
+      if (typeof matchedRef === 'string') targetLeadRef = matchedRef
+    }
+    const lead = await loadLeadInfo(ctx, targetLeadRef)
+    if (!lead) {
+      const probe = await probeRequiredHolders(ctx)
+      if (!probe.pipelineInstalled || !probe.openCrmInstalled) {
+        await throwHoldersMissingForCurrentWorkspace(ctx, 'both')
+      }
+      throw new OpenBaseError(404, 'not_found', 'Lead could not be read from Pipeline (lead@2).')
+    }
     const reason = await skipReason(ctx, lead, seq, await marketRules(ctx, seq), false)
     if (reason === 'no_email') throw new OpenBaseError(400, 'invalid_lead', 'Lead has no valid email address.')
     if (reason === 'other_market') throw new OpenBaseError(409, 'market_mismatch', 'Lead belongs to a different market than this sequence.')
@@ -578,7 +603,7 @@ const enrollLead = defineAction(
     if (reason === 'suppressed') throw new OpenBaseError(409, 'suppressed', 'Lead is suppressed (global suppression list).')
     if (reason === 'consent_required') throw new OpenBaseError(409, 'consent_required', 'Target market requires explicit consent; cold opt-out enrollment is refused.')
 
-    const [dup] = await ctx.db.collection('enrollments').list({ where: { sequence: seq.id, leadRef: lead.ref }, limit: 1 })
+    const [dup] = await ctx.db.collection('enrollments').list({ where: { sequence: seq.id, leadV2Ref: lead.ref }, limit: 1 })
     if (dup) return { enrollment: dup, created: false }
 
     let mailbox = input.mailbox ? await ctx.db.collection('mailboxes').get(input.mailbox) : null
@@ -592,8 +617,8 @@ const enrollLead = defineAction(
     if (!mailbox || mailbox.status !== 'active') {
       throw new OpenBaseError(409, 'mailbox_not_active', `Mailbox ${mailbox?.address ?? ''} is ${mailbox?.status ?? 'missing'} and cannot take enrollments.`)
     }
-    const account = await readRecord(ctx, lead.account)
-    const created = await insertEnrollment(ctx, seq, lead, mailbox.id, str(account?.website) || null)
+    const orgRec = await readRecord(ctx, lead.organizationRef)
+    const created = await insertEnrollment(ctx, seq, lead, mailbox.id, str(orgRec?.website) || null)
     return { enrollment: created, created: true }
   },
 )
@@ -641,7 +666,14 @@ const enrollLeads = defineAction(
     await assertSequenceAngleActive(ctx, seq)
     const refs = leadRefsOf(input.leads)
     if (refs.length > 0) {
-      const totals = await enrollBatch(ctx, seq, await selectedLeads(ctx, refs))
+      const leads = await selectedLeads(ctx, refs)
+      if (leads.length === 0) {
+        const probe = await probeRequiredHolders(ctx)
+        if (!probe.pipelineInstalled || !probe.openCrmInstalled) {
+          await throwHoldersMissingForCurrentWorkspace(ctx, 'both')
+        }
+      }
+      const totals = await enrollBatch(ctx, seq, leads)
       return { ...totals, continuing: false, message: bulkMessage(totals) }
     }
     if (!input.wholeMarket) throw new OpenBaseError(400, 'nothing_chosen', 'Pick leads, or choose to enroll every lead of the market.')
@@ -671,7 +703,8 @@ const enrollChoices = defineAction(
   async (input, ctx) => {
     const seq = await ctx.db.collection('sequences').get(input.sequence)
     if (!seq) throw new OpenBaseError(404, 'not_found', 'Sequence not found.')
-    return { leads: await marketLeadChoices(ctx, seq) }
+    const [leads, dependencies] = await Promise.all([marketLeadChoices(ctx, seq), probeRequiredHolders(ctx)])
+    return { leads, dependencies }
   },
 )
 
@@ -850,7 +883,12 @@ const handleWebhook = defineAction(
     if (input.target === 'unsubscribe' || input.target.startsWith('unsubscribe:')) {
       const email = normalizeEmail(input.target.startsWith('unsubscribe:') ? input.target.slice('unsubscribe:'.length) : str(payload.email))
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new OpenBaseError(400, 'invalid_unsubscribe', 'Missing recipient email on unsubscribe callback.')
-      await callContract(ctx, 'lead@1', 'suppress', { email, reason: 'unsubscribe', note: 'Unsubscribe callback' }, { idempotencyKey: safeKey(`unsub:${email}`) })
+      await callContract(ctx, 'lead@2', 'suppress', { email, reason: 'unsubscribe', note: 'Unsubscribe callback' }, { idempotencyKey: safeKey(`unsub-v2:${email}`) })
+      await recordPersonEmailObjection(ctx, {
+        email,
+        source: 'Outreach unsubscribe callback',
+        idempotencyKey: safeKey(`unsub-object-v2:${email}`),
+      })
       const stopped = await stopRecipient(ctx, email, 'Unsubscribed')
       return { ok: true, kind: 'unsubscribe', email, stopped }
     }
@@ -900,32 +938,63 @@ const recordEnrollmentsView = defineAction(
   {
     effect: 'read',
     description:
-      'Shows a lead’s or company account’s outreach sequences, enrollments (with enrollment IDs for draftStep and sendApprovedEmail), dossier facts used in drafts, sent emails and matched replies.',
+      'Shows a person’s, lead’s or organization’s outreach sequences, enrollments (with enrollment IDs for draftStep and sendApprovedEmail), dossier facts used in drafts, sent emails and matched replies.',
     input: {
       ref: f.string({
         required: true,
         maxLength: 300,
-        label: 'Lead or account ref',
-        description: 'Pipeline lead@1 or account@1 ref (get lead refs from formChoices).',
+        label: 'Person, organization or lead ref',
+        description: 'OpenCRM person@1 or organization@1 ref, or Pipeline lead@2 ref.',
       }),
     },
   },
   async (input, ctx) => {
-    const isAccount = input.ref.startsWith('account@1:')
+    const isOrganization = input.ref.startsWith('organization@1:')
+    const isLegacyAccount = input.ref.startsWith('account@1:')
+    const isOrgView = isOrganization || isLegacyAccount
+    const isPerson = input.ref.startsWith('person@1:')
+    const isLeadV2 = input.ref.startsWith('lead@2:')
     const isAdmin = ctx.user.role === 'admin'
+
+    let primaryLeadRef: string | null = isLeadV2 ? input.ref : null
+    let personLeadRefs: string[] = []
+    if (isPerson) {
+      const leadsForPerson = await listRecords(ctx, 'lead@2', { where: { person: input.ref }, limit: 20 })
+      personLeadRefs = leadsForPerson.items
+        .map((l) => (typeof l.ref === 'string' ? l.ref : ''))
+        .filter(Boolean)
+      primaryLeadRef = personLeadRefs[0] ?? null
+    }
+
+    const personFilter: Where = isPerson
+      ? personLeadRefs.length > 0
+        ? { or: [{ personRef: input.ref }, { leadV2Ref: { in: personLeadRefs } }] }
+        : { personRef: input.ref }
+      : isLeadV2
+        ? { leadV2Ref: input.ref }
+        : { leadRef: input.ref }
+
+    const enrollmentFilter: Where = isOrganization
+      ? { organizationRef: input.ref }
+      : isLegacyAccount
+        ? { accountRef: input.ref }
+        : personFilter
+
     const [allEnrollments, allSequences, logs, receipts, facts, leadDealRows] = await Promise.all([
-      ctx.db.collection('enrollments').list({ where: isAccount ? { accountRef: input.ref } : { leadRef: input.ref }, limit: 50 }),
+      ctx.db.collection('enrollments').list({ where: enrollmentFilter, limit: 50 }),
       ctx.db.collection('sequences').list({ where: { status: 'active' }, limit: 50 }),
-      isAccount ? Promise.resolve([]) : ctx.db.collection('sendLog').list({ where: { leadRef: input.ref }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 }),
-      isAccount || !isAdmin
+      isOrgView
         ? Promise.resolve([])
-        : ctx.db.collection('inboundReceipts').list({ where: { leadRef: input.ref }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 30 }),
-      isAccount
+        : ctx.db.collection('sendLog').list({ where: personFilter, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 }),
+      isOrgView || !isAdmin
         ? Promise.resolve([])
-        : ctx.db.collection('draftFacts').list({ where: { leadRef: input.ref }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 }),
-      isAccount ? Promise.resolve([]) : ctx.db.collection('leadDeals').list({ where: { leadRef: input.ref }, limit: 1 }),
+        : ctx.db.collection('inboundReceipts').list({ where: personFilter, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 30 }),
+      isOrgView
+        ? Promise.resolve([])
+        : ctx.db.collection('draftFacts').list({ where: personFilter, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 }),
+      isOrgView ? Promise.resolve([]) : ctx.db.collection('leadDeals').list({ where: personFilter, limit: 1 }),
     ])
-    const leadDealRef = leadDealRows[0]?.dealRef ?? null
+    const leadDealRef = leadDealRows[0]?.dealV2Ref ?? leadDealRows[0]?.dealRef ?? null
     const seqMap = new Map(allSequences.map((s) => [s.id, s.name]))
     const factsByEnrollment = new Map<string, Array<{ kind: string; text: string; sourceUrl: string }>>()
     const factsBySendLog = new Map<string, Array<{ kind: string; text: string; sourceUrl: string }>>()
@@ -943,6 +1012,7 @@ const recordEnrollmentsView = defineAction(
       }
     }
     return {
+      primaryLeadRef,
       enrollments: allEnrollments.map((e) => ({
         id: e.id,
         sequenceId: e.sequence,
@@ -986,7 +1056,7 @@ const recordEnrollmentsView = defineAction(
               summary: r.classificationSummary ?? r.excerpt ?? null,
               nextStep: r.proposalNextStep ?? null,
               proposalId: r.proposalId ?? null,
-              dealId: r.dealId ?? null,
+              dealId: r.dealV2Ref ?? r.dealId ?? null,
               needsHumanReview: Boolean(r.needsHumanReview),
               reviewReason: r.reviewReason ?? null,
               createdAt: r.createdAt,
@@ -1017,21 +1087,26 @@ const formChoices = defineAction(
   {
     effect: 'read',
     description:
-      'Lists Playbooks markets, reviewed messaging angles (testing or scaling) and non-suppressed Pipeline leads by name, returning refs for createSequence, enrollLead, queueWarmEmail and recordEnrollmentsView.',
+      'Lists Playbooks markets, reviewed messaging angles (testing or scaling) and non-suppressed Pipeline leads (lead@2) by name, returning refs for createSequence, enrollLead, queueWarmEmail and recordEnrollmentsView.',
     input: {},
   },
   async (_input, ctx) => {
-    const [markets, messages, leads] = await Promise.all([
+    const [markets, messages, leadsRes, dependencies] = await Promise.all([
       listRecords(ctx, 'market@1', { limit: 100 }),
       listRecords(ctx, 'message@1', { limit: 100 }),
-      listRecords(ctx, 'lead@1', { limit: 100 }),
+      listRecords(ctx, 'lead@2', { limit: 100 }),
+      probeRequiredHolders(ctx),
     ])
+    const activeLeadRecs = leadsRes.items.filter((l) => typeof l.ref === 'string' && l.suppression !== 'suppressed')
+    const hydratedLeads = await hydrateLeadInfos(ctx, activeLeadRecs)
     return {
       markets: markets.items.filter((m) => typeof m.ref === 'string').map((m) => ({ value: String(m.ref), label: str(m.name) || str(m.code) || 'Market' })),
       messages: filterReviewedAngles(messages.items),
-      leads: leads.items
-        .filter((l) => typeof l.ref === 'string' && l.suppressionState !== 'suppressed')
-        .map((l) => ({ value: String(l.ref), label: [l.name, l.email].filter((v) => typeof v === 'string' && v).join(' · ') || 'Lead' })),
+      leads: hydratedLeads.map((l) => ({
+        value: l.ref,
+        label: [l.name, l.email].filter((v) => Boolean(v)).join(' · ') || 'Lead',
+      })),
+      dependencies,
     }
   },
 )
@@ -1060,7 +1135,7 @@ const setupStatus = defineAction(
   },
   async (_input, ctx) => {
     const now = new Date()
-    const [cfg, capacity, sequences, marketsRes, smtp, openOrders] = await Promise.all([
+    const [cfg, capacity, sequences, marketsRes, smtp, openOrders, dependencies] = await Promise.all([
       workspaceConfig(ctx),
       loadCapacity(ctx, now),
       ctx.db.collection('sequences').list({ limit: 200 }),
@@ -1070,6 +1145,7 @@ const setupStatus = defineAction(
         .collection('mailboxOrders')
         .list({ where: { status: { in: ['placing', 'placed', 'unknown'] } }, limit: 10 })
         .catch(() => []),
+      probeRequiredHolders(ctx),
     ])
     const { status: inboxkit } = await readInboxKitStatus(ctx, cfg)
 
@@ -1304,6 +1380,7 @@ const setupStatus = defineAction(
       autopilotEnabled,
       capacityReported,
       lastCapacityReportAt: cfg?.lastCapacityReportAt ?? null,
+      dependencies,
     }
   },
 )
@@ -1328,55 +1405,63 @@ const queueWarmEmail = defineAction(
   },
   async (input, ctx) => {
     await requireOperatorOrAdmin(ctx.user.role, ctx.access)
-    const leadRec = await readRecord(ctx, input.leadRef)
-    if (!leadRec) throw new OpenBaseError(404, 'not_found', 'Lead could not be read from Pipeline (lead@1).')
-    const recipientAddress = normalizeEmail(str(leadRec.email))
-    const recipientName = (str(leadRec.name) || recipientAddress).trim()
+    const lead = await loadLeadInfo(ctx, input.leadRef)
+    if (!lead) {
+      const probe = await probeRequiredHolders(ctx)
+      if (!probe.pipelineInstalled || !probe.openCrmInstalled) {
+        await throwHoldersMissingForCurrentWorkspace(ctx, 'both')
+      }
+      throw new OpenBaseError(404, 'not_found', 'Lead could not be read from Pipeline (lead@2).')
+    }
+    const recipientAddress = lead.email
+    const recipientName = lead.name
     if (!recipientAddress.includes('@')) throw new OpenBaseError(400, 'invalid_lead', 'Lead has no valid email address.')
-    if (!CONSENTED_BASES.has(str(leadRec.basis))) {
+    if (!CONSENTED_BASES.has(lead.basis)) {
       throw new OpenBaseError(
         409,
         'cold_basis_forbidden',
         'Warm workspace email requires an inbound, customer, or explicit consent basis; cold bases (opt_out, legitimate_interest) must go through sequences and approval.',
       )
     }
-    const supCheck = await callContract<{ suppressed: boolean }>(ctx, 'lead@1', 'checkSuppression', { email: recipientAddress })
-    if (!supCheck) throw new OpenBaseError(503, 'pipeline_unavailable', 'Pipeline did not answer the suppression check.')
-    if (supCheck.suppressed || leadRec.suppressionState === 'suppressed') throw new OpenBaseError(409, 'suppressed', 'Lead is globally suppressed.')
+    const supCheck = await callContract<{ suppressed: boolean }>(ctx, 'lead@2', 'checkSuppression', { email: recipientAddress })
+    if (!supCheck) await throwHoldersMissingForCurrentWorkspace(ctx, 'pipeline')
+    if (supCheck!.suppressed || lead.suppressed) throw new OpenBaseError(409, 'suppressed', 'Lead is globally suppressed.')
 
     const subject = input.subject.trim()
     const body = input.body.trim()
     const proposed = await callContract<{ proposalId: string | null; status: string; reason?: string | null }>(
       ctx,
-      'lead@1',
+      'lead@2',
       'propose',
       {
-        lead: input.leadRef,
+        lead: lead.ref,
         channel: 'email',
         kind: 'warm_email',
         subject,
         body,
         rationale: '1:1 warm workspace email to consented, inbound or customer lead.',
       },
-      { idempotencyKey: safeKey(`warm-prop:${ctx.idempotencyKey ?? `${input.leadRef}:${Date.now()}`}`) },
+      { idempotencyKey: safeKey(`warm-prop-v2:${ctx.idempotencyKey ?? `${lead.ref}:${Date.now()}`}`) },
     )
-    if (!proposed) throw new OpenBaseError(503, 'pipeline_unavailable', 'Pipeline is not installed, so the warm email cannot be approved.')
-    if (proposed.status === 'blocked' || proposed.status === 'rejected') {
-      throw new OpenBaseError(409, 'proposal_blocked', proposed.reason ?? 'Pipeline blocked this warm email proposal.')
+    if (!proposed) await throwHoldersMissingForCurrentWorkspace(ctx, 'pipeline')
+    if (proposed!.status === 'blocked' || proposed!.status === 'rejected') {
+      throw new OpenBaseError(409, 'proposal_blocked', proposed!.reason ?? 'Pipeline blocked this warm email proposal.')
     }
-    const proposalStatus = proposed.status === 'approved' ? 'approved' : 'pending'
+    const proposalStatus = proposed!.status === 'approved' ? 'approved' : 'pending'
     const queued = await ctx.db.collection('warmMessages').insert({
-      leadRef: input.leadRef,
+      leadV2Ref: lead.ref,
+      personRef: lead.personRef,
+      organizationRef: lead.organizationRef,
       recipientAddress,
       recipientName,
       subject,
       body,
-      proposalId: proposed.proposalId ?? null,
+      proposalId: proposed!.proposalId ?? null,
       proposalStatus,
       nextCheckAt: new Date().toISOString(),
       status: 'queued',
     })
-    return { id: queued.id, status: queued.status, proposalId: proposed.proposalId ?? null, proposalStatus }
+    return { id: queued.id, status: queued.status, proposalId: proposed!.proposalId ?? null, proposalStatus }
   },
 )
 
@@ -1556,7 +1641,7 @@ const processInboundReply = defineAction(
       return { handled: false, queued: false, unmatched: false, ignored: true, receiptKey }
     }
     const [existing] = isAdmin ? await ctx.db.collection('inboundReceipts').list({ where: { receiptKey }, limit: 1 }) : []
-    if (existing && existing.status !== 'unmatched' && existing.leadRef && existing.completedAt) {
+    if (existing && existing.status !== 'unmatched' && (existing.leadV2Ref || existing.leadRef) && existing.completedAt) {
       return {
         handled: true,
         duplicate: true,
@@ -1567,7 +1652,7 @@ const processInboundReply = defineAction(
         category: existing.category ?? null,
         sentiment: existing.sentiment ?? null,
         nextStep: existing.proposalNextStep ?? null,
-        dealId: existing.dealId ?? null,
+        dealId: existing.dealV2Ref ?? existing.dealId ?? null,
         proposalId: existing.proposalId ?? null,
       }
     }
@@ -1592,7 +1677,7 @@ const processInboundReply = defineAction(
     const target = await matchInboundTarget(ctx, msg, rules)
     if (!target) {
       if (isAdmin) {
-        if (existing && (existing.status === 'unmatched' || !existing.leadRef)) {
+        if (existing && (existing.status === 'unmatched' || (!existing.leadV2Ref && !existing.leadRef))) {
           return {
             handled: false,
             duplicate: true,
@@ -1672,27 +1757,48 @@ const resolveEscalation = defineAction(
     const esc = await ctx.db.collection('escalations').get(input.escalationId)
     if (!esc) throw new OpenBaseError(404, 'not_found', 'Escalation not found.')
     if (esc.status !== 'open') throw new OpenBaseError(409, 'already_resolved', 'Escalation is already resolved.')
+    let escLeadV2Ref = esc.leadV2Ref ?? null
+    if (!escLeadV2Ref && esc.leadRef) {
+      const resolved = await resolveLegacyLead(ctx, esc.leadRef)
+      if (resolved) {
+        escLeadV2Ref = resolved.leadV2Ref
+        await ctx.db
+          .collection('escalations')
+          .update(esc.id, {
+            leadV2Ref: resolved.leadV2Ref,
+            personRef: resolved.personRef,
+            organizationRef: resolved.organizationRef,
+          })
+          .catch(() => null)
+      }
+    }
+    const sourceRef = escLeadV2Ref ?? esc.leadRef ?? esc.id
     const contributed = await callContract<{ id?: string }>(
       ctx,
       'knowledge@1',
       'contribute',
-      { source: { kind: 'manual_summary', ref: esc.leadRef }, title: input.title.trim(), content: `Question: ${esc.question}\n\nAnswer:\n${input.answer.trim()}`, explicit: true },
+      { source: { kind: 'manual_summary', ref: sourceRef }, title: input.title.trim(), content: `Question: ${esc.question}\n\nAnswer:\n${input.answer.trim()}`, explicit: true },
       { idempotencyKey: safeKey(`esc-kb:${esc.id}`) },
     )
-    const proposed = await callContract<{ proposalId?: string; status?: string }>(
-      ctx,
-      'lead@1',
-      'propose',
-      {
-        lead: esc.leadRef,
-        channel: 'email',
-        kind: 'escalation_reply',
-        subject: `Re: ${input.title.trim()}`.slice(0, 280),
-        body: input.answer.trim(),
-        rationale: `Authoritative answer to escalated question: ${esc.question.slice(0, 200)}`,
-      },
-      { idempotencyKey: safeKey(`esc-prop:${esc.id}`) },
-    )
+    const proposed = escLeadV2Ref
+      ? await callContract<{ proposalId?: string; status?: string }>(
+          ctx,
+          'lead@2',
+          'propose',
+          {
+            lead: escLeadV2Ref,
+            channel: 'email',
+            kind: 'escalation_reply',
+            subject: `Re: ${input.title.trim()}`.slice(0, 280),
+            body: input.answer.trim(),
+            rationale: `Authoritative answer to escalated question: ${esc.question.slice(0, 200)}`,
+          },
+          { idempotencyKey: safeKey(`esc-prop-v2:${esc.id}`) },
+        )
+      : null
+    if (escLeadV2Ref && !proposed) {
+      await throwHoldersMissingForCurrentWorkspace(ctx, 'pipeline')
+    }
     await ctx.db.collection('escalations').update(esc.id, { answer: input.answer.trim(), knowledgeRef: contributed?.id ?? null })
     const updated = await ctx.db.collection('escalations').transition(esc.id, 'markEscalationAnswered')
     return { escalation: updated, knowledgeRef: contributed?.id ?? null, proposalId: proposed?.proposalId ?? null }
@@ -1937,11 +2043,29 @@ export async function deliverWarmMessage(ctx: Ctx, warmId: string): Promise<'sen
   if (!warm || warm.status !== 'queued') return 'done'
   const nextCheckAt = () => new Date(Date.now() + WARM_POLL_MS).toISOString()
 
+  let warmLeadV2Ref = warm.leadV2Ref ?? null
+  if (!warmLeadV2Ref && warm.leadRef) {
+    const resolved = await resolveLegacyLead(ctx, warm.leadRef)
+    if (resolved) {
+      warmLeadV2Ref = resolved.leadV2Ref
+      warm = await ctx.db.collection('warmMessages').update(warm.id, {
+        leadV2Ref: resolved.leadV2Ref,
+        personRef: resolved.personRef,
+        organizationRef: resolved.organizationRef,
+      })
+    }
+  }
+  if (!warmLeadV2Ref) {
+    await ctx.db.collection('warmMessages').update(warm.id, { blockReason: NOTE.crmOrPipelineMissing, nextCheckAt: nextCheckAt() })
+    await armWarmPoll(ctx)
+    return 'pending'
+  }
+
   // Pre-upgrade queued warm rows (created before proposals existed) go through Pipeline approval
   // with their existing draft instead of being immediately blocked.
   if (!warm.proposalId) {
-    const leadPre = await readRecord(ctx, warm.leadRef)
-    if (!leadPre || !CONSENTED_BASES.has(str(leadPre.basis)) || leadPre.suppressionState === 'suppressed') {
+    const leadPre = await readRecord(ctx, warmLeadV2Ref)
+    if (!leadPre || !CONSENTED_BASES.has(str(leadPre.legalBasis)) || leadPre.suppression === 'suppressed') {
       await ctx.db.collection('warmMessages').update(warm.id, {
         blockReason: 'Blocked before send: lead no longer has a warm contact basis or is suppressed.',
         proposalStatus: 'blocked',
@@ -1952,20 +2076,20 @@ export async function deliverWarmMessage(ctx: Ctx, warmId: string): Promise<'sen
     }
     const proposed = await callContract<{ proposalId?: string | null; status: string; reason?: string | null }>(
       ctx,
-      'lead@1',
+      'lead@2',
       'propose',
       {
-        lead: warm.leadRef,
+        lead: warmLeadV2Ref,
         channel: 'email',
         kind: 'warm_email',
         subject: warm.subject,
         body: warm.body,
         rationale: '1:1 warm workspace email to consented, inbound or customer lead.',
       },
-      { idempotencyKey: safeKey(`warm-prop-legacy:${warm.id}`) },
+      { idempotencyKey: safeKey(`warm-prop-legacy-v2:${warm.id}`) },
     )
     if (!proposed) {
-      await ctx.db.collection('warmMessages').update(warm.id, { blockReason: NOTE.pipelineOutdated, nextCheckAt: nextCheckAt() })
+      await ctx.db.collection('warmMessages').update(warm.id, { blockReason: NOTE.crmOrPipelineMissing, nextCheckAt: nextCheckAt() })
       await armWarmPoll(ctx)
       return 'pending'
     }
@@ -1995,7 +2119,7 @@ export async function deliverWarmMessage(ctx: Ctx, warmId: string): Promise<'sen
   // Pre-send check 1: Pipeline proposal must be explicitly `approved` right before sending.
   const prop = await callContract<{ status: string; subject?: string | null; body?: string | null; reason?: string | null }>(
     ctx,
-    'lead@1',
+    'lead@2',
     'proposalStatus',
     { proposalId: warm.proposalId },
   )
@@ -2020,8 +2144,8 @@ export async function deliverWarmMessage(ctx: Ctx, warmId: string): Promise<'sen
   }
 
   // Pre-send check 2: Lead must still carry a warm basis (inbound, customer, or consent) and not be suppressed.
-  const leadRec = await readRecord(ctx, warm.leadRef)
-  if (!leadRec || !CONSENTED_BASES.has(str(leadRec.basis)) || leadRec.suppressionState === 'suppressed') {
+  const leadRec = await readRecord(ctx, warmLeadV2Ref)
+  if (!leadRec || !CONSENTED_BASES.has(str(leadRec.legalBasis)) || leadRec.suppression === 'suppressed') {
     await ctx.db.collection('warmMessages').update(warm.id, {
       blockReason: 'Blocked before send: lead no longer has a warm contact basis or is suppressed.',
       proposalStatus: 'blocked',
@@ -2032,11 +2156,11 @@ export async function deliverWarmMessage(ctx: Ctx, warmId: string): Promise<'sen
   }
 
   // Pre-send check 3: Global suppression check immediately before sending.
-  const supCheck = await callContract<{ suppressed: boolean; reason?: string | null }>(ctx, 'lead@1', 'checkSuppression', {
+  const supCheck = await callContract<{ suppressed: boolean; reason?: string | null }>(ctx, 'lead@2', 'checkSuppression', {
     email: warm.recipientAddress,
   })
   if (!supCheck) {
-    await ctx.db.collection('warmMessages').update(warm.id, { blockReason: 'Pipeline did not answer the suppression check.', nextCheckAt: nextCheckAt() })
+    await ctx.db.collection('warmMessages').update(warm.id, { blockReason: NOTE.crmOrPipelineMissing, nextCheckAt: nextCheckAt() })
     await armWarmPoll(ctx)
     return 'pending'
   }
@@ -2090,10 +2214,10 @@ export async function deliverWarmMessage(ctx: Ctx, warmId: string): Promise<'sen
   await ctx.db.collection('warmMessages').transition(warm.id, 'markWarmSent')
   await callContract(
     ctx,
-    'lead@1',
+    'lead@2',
     'touch',
     {
-      lead: warm.leadRef,
+      lead: warmLeadV2Ref,
       channel: 'email',
       direction: 'outbound',
       kind: 'sent',
@@ -2101,7 +2225,7 @@ export async function deliverWarmMessage(ctx: Ctx, warmId: string): Promise<'sen
       summary: `Warm workspace email delivered (${senderAccount.primary}).`,
       externalId: rfcMessageId || sent.messageId,
     },
-    { idempotencyKey: safeKey(`warm-touch:${warm.id}`) },
+    { idempotencyKey: safeKey(`warm-touch-v2:${warm.id}`) },
   )
   return 'sent'
 }
@@ -2274,18 +2398,70 @@ const inboundWorkspaceMail = defineTrigger(
 
 const reconcileSuppressedLeads = defineTrigger(
   app,
-  { on: { schedule: 'hourly' }, as: 'app', description: 'Polls lead@1 changes in Pipeline and immediately stops any active Outreach enrollments for suppressed or deleted leads.' },
+  { on: { schedule: 'hourly' }, as: 'app', description: 'Polls lead@2 changes in Pipeline and immediately stops any active Outreach enrollments for suppressed or deleted leads.' },
   async (_event, ctx) => {
     const cfg = await workspaceConfig(ctx)
-    const feed = await readChanges(ctx, 'lead@1', cfg?.leadSyncCursor ? { cursor: cfg.leadSyncCursor, limit: 200 } : { limit: 200 })
+    const feed = await readChanges(ctx, 'lead@2', cfg?.leadV2SyncCursor ? { cursor: cfg.leadV2SyncCursor, limit: 200 } : { limit: 200 })
     if (!feed) return
     for (const row of feed.items) {
-      const isSuppressed = Boolean(row.removed) || row.suppressionState === 'suppressed'
+      const isSuppressed = Boolean(row.removed) || row.suppression === 'suppressed'
       if (!isSuppressed || typeof row.ref !== 'string') continue
-      const open = await ctx.db.collection('enrollments').list({ where: { leadRef: row.ref, status: { in: ['enrolled', 'drafted'] } }, limit: 50 })
+      const legacyLead = typeof row.legacyLead === 'string' && row.legacyLead ? row.legacyLead : null
+      const open = await ctx.db.collection('enrollments').list({
+        where: {
+          ...(legacyLead ? { or: [{ leadV2Ref: row.ref }, { leadRef: legacyLead }] } : { leadV2Ref: row.ref }),
+          status: { in: ['enrolled', 'drafted'] },
+        },
+        limit: 50,
+      })
       for (const e of open) await ctx.db.collection('enrollments').transition(e.id, 'stopEnrollment', { data: { stopReason: 'Suppressed in Pipeline' } })
     }
-    if (cfg && feed.cursor) await ctx.db.collection('providerConfig').update(cfg.id, { leadSyncCursor: feed.cursor })
+    if (feed.cursor) {
+      if (cfg) {
+        await ctx.db.collection('providerConfig').update(cfg.id, { leadV2SyncCursor: feed.cursor })
+      } else {
+        await ctx.db
+          .collection('providerConfig')
+          .insert({
+            scope: 'workspace',
+            inboxkitBaseUrl: 'https://api.inboxkit.com/v1',
+            autopilotEnabled: false,
+            leadV2SyncCursor: feed.cursor,
+          })
+          .catch(() => null)
+      }
+    }
+  },
+)
+
+const onPersonErased = defineTrigger(
+  app,
+  {
+    on: { contract: 'person@1', event: 'erased' },
+    as: 'app',
+    description:
+      'Forgets sendLog journal entries via ctx.db.forget and purges Outreach copies (enrollments, draftFacts, inboundReceipts, warmMessages, escalations, leadDeals) when a person@1 record enters erased.',
+  },
+  async (event, ctx) => {
+    if (event.kind !== 'contract') return
+    await erasePersonCopies(ctx, event.ref)
+  },
+)
+
+const dailyCrmMaintenance = defineTrigger(
+  app,
+  {
+    on: { schedule: 'daily', at: '04:30' },
+    as: 'app',
+    description:
+      'Resumable daily reconciliation that maps stored legacy lead@1/account@1 refs onto lead@2/person@1/organization@1/target-account@1, retries pending person@1 objections, and catches missed person@1 erasures via changes.',
+  },
+  async (_event, ctx) => {
+    await reconcileStoredRefs(ctx)
+    for (let round = 0; round < 5; round++) {
+      if (!(await retryPendingObjections(ctx)).remaining) break
+    }
+    await reconcileErasedPeople(ctx)
   },
 )
 
@@ -2338,6 +2514,8 @@ export const triggers = {
   startWarmupRamp,
   onMailboxTransitionReportCapacity,
   reconcileSuppressedLeads,
+  onPersonErased,
+  dailyCrmMaintenance,
   deliverWarmEmail,
   deliverWarmNow,
   warmPollTick,

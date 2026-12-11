@@ -1,6 +1,8 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { accountContract, ACCOUNT_TIERS, CONTACT_BASES, leadContract, marketContract, messageContract } from './shared/contracts'
+import { organizationContract, personContract } from './shared/crm-contracts'
 import { knowledgeContract } from './shared/knowledge'
+import { leadV2Contract, targetAccountContract } from './shared/outbound-contracts'
 import { COMPANY_SIZES, SENIORITIES } from './shared/people-search'
 import { SURFACE_TITLES } from './shared/surfaces'
 
@@ -53,6 +55,7 @@ export const DROP_REASONS = [
   'read_failed',
   'no_dossier',
   'judge_rejected',
+  'ambiguous_person',
 ] as const
 
 export const providerConfig = defineCollection({
@@ -284,8 +287,12 @@ export const sourcedPeople = defineCollection({
     dossierStatus: f.enum(DOSSIER_STATUSES, { label: 'Dossier status' }),
     dossierFactsCount: f.number({ min: 0, integer: true, label: 'Dossier facts written' }),
     dossierBuiltAt: f.datetime({ label: 'Dossier built at' }),
-    accountRef: f.string({ maxLength: 300, label: 'Pipeline account' }),
-    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead' }),
+    accountRef: f.string({ maxLength: 300, label: 'Pipeline account (legacy account@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead (legacy lead@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization (organization@1)' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person (person@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Pipeline target account (target-account@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Pipeline lead (lead@2)' }),
   },
 })
 
@@ -301,7 +308,11 @@ export const dossierRefreshes = defineCollection({
   unique: [['leadRef']],
   fields: {
     leadRef: f.string({ required: true, maxLength: 300, label: 'Pipeline lead' }),
-    accountRef: f.string({ maxLength: 300, label: 'Pipeline account' }),
+    accountRef: f.string({ maxLength: 300, label: 'Pipeline account (legacy account@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization (organization@1)' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person (person@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Pipeline target account (target-account@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Pipeline lead (lead@2)' }),
     marketRef: f.string({ maxLength: 300, label: 'Market' }),
     lastHandledRequestedAt: f.datetime({ label: 'Last handled dossier request timestamp' }),
     completedAt: f.datetime({ label: 'Last refresh completed at' }),
@@ -374,8 +385,12 @@ export const tamCandidates = defineCollection({
     championPreviousCompany: f.string({ maxLength: 200, label: 'Previous champion company' }),
     icpFitScore: f.number({ min: 0, max: 100, integer: true, label: 'ICP fit score' }),
     dossierSummary: f.text({ maxLength: 4_000, label: 'Waterfall research dossier' }),
-    accountRef: f.string({ maxLength: 300, label: 'Pipeline account ref (account@1)' }),
-    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@1)' }),
+    accountRef: f.string({ maxLength: 300, label: 'Pipeline account ref (legacy account@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead ref (legacy lead@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref (organization@1)' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref (person@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Pipeline target account ref (target-account@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@2)' }),
     status: f.enum(CANDIDATE_STATUSES, { required: true, label: 'Status' }),
   },
 })
@@ -392,8 +407,12 @@ export const signalEvents = defineCollection({
   fields: {
     domain: f.string({ required: true, maxLength: 253, search: true, label: 'Company domain' }),
     companyName: f.string({ maxLength: 200, label: 'Company name' }),
-    accountRef: f.string({ maxLength: 300, label: 'Pipeline account ref (account@1)' }),
-    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@1)' }),
+    accountRef: f.string({ maxLength: 300, label: 'Pipeline account ref (legacy account@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead ref (legacy lead@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref (organization@1)' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref (person@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Pipeline target account ref (target-account@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@2)' }),
     stream: f.ref('listeningStreams', { onDelete: 'restrict', label: 'Listening stream' }),
     category: f.enum(SIGNAL_CATEGORIES, { required: true, label: 'Signal category' }),
     weight: f.number({ required: true, min: -100, max: 100, integer: true, label: 'Intent weight' }),
@@ -403,6 +422,22 @@ export const signalEvents = defineCollection({
     replayUrl: f.string({ maxLength: 500, label: 'Privacy-masked session replay deep-link' }),
     draftReply: f.text({ maxLength: 3_000, label: 'Suggested helpful response' }),
     proposalId: f.string({ maxLength: 200, label: 'Pipeline proposal ID' }),
+  },
+})
+
+export const crmSyncState = defineCollection({
+  label: 'CRM contract sync state', titles: { de: 'Stand des CRM-Abgleichs', pl: 'Stan synchronizacji z CRM', nb: 'Status for CRM-synkronisering' },
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['role:analyst', 'admin', 'app'],
+    write: ['role:analyst', 'admin', 'app'],
+  },
+  unique: [['scope']],
+  fields: {
+    scope: f.enum(['workspace'], { required: true, label: 'Scope' }),
+    leadSyncCursor: f.string({ maxLength: 300, label: 'lead@2 changes cursor' }),
+    lastReconciledAt: f.datetime({ label: 'Last legacy ref reconcile at' }),
   },
 })
 
@@ -421,9 +456,9 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
-    'record:account@1': { title: SURFACE_TITLES.record.en, titles: SURFACE_TITLES.record },
-    'record:lead@1': { title: SURFACE_TITLES.record.en, titles: SURFACE_TITLES.record },
+    'nav:organization@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:organization@1': { title: SURFACE_TITLES.record.en, titles: SURFACE_TITLES.record },
+    'record:person@1': { title: SURFACE_TITLES.record.en, titles: SURFACE_TITLES.record },
   },
   collections: {
     providerConfig,
@@ -439,6 +474,7 @@ export default defineApp({
     listeningStreams,
     tamCandidates,
     signalEvents,
+    crmSyncState,
   },
   widgets: {
     hotSignals: {
@@ -452,8 +488,12 @@ export default defineApp({
       'message@1': messageContract,
       'account@1': accountContract,
       'lead@1': leadContract,
+      'target-account@1': targetAccountContract,
+      'lead@2': leadV2Contract,
+      'organization@1': organizationContract,
+      'person@1': personContract,
       'knowledge@1': knowledgeContract,
     },
-    asks: ['market@1', 'message@1', 'account@1', 'lead@1', 'knowledge@1'],
+    asks: ['market@1', 'message@1', 'target-account@1', 'lead@2', 'organization@1', 'person@1', 'knowledge@1'],
   },
 })

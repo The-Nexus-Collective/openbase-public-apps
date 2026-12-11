@@ -272,10 +272,10 @@ export const MAX_ALLOCATOR_LEAD_PAGES = 4
 
 /**
  * Counts fresh, pitch-ready leads in Pipeline for a market:
- * `state: 'new'`, not suppressed, AND dossier ready (`account.dossierReadyAt` set,
- * or non-empty `lead@1.dossier` when account metadata is absent).
+ * `state: 'new'`, not suppressed, AND dossier ready (`targetAccount.dossierReady` / `dossierReadyAt` set,
+ * or non-empty `lead@2.dossier` when target-account metadata is absent).
  *
- * Pages through `lead@1` (at most `MAX_ALLOCATOR_LEAD_PAGES` pages of 100 = 400 rows,
+ * Pages through `lead@2` (at most `MAX_ALLOCATOR_LEAD_PAGES` pages of 100 = 400 rows,
  * staying inside the gateway's 500-record window) until `targetReady` is reached OR
  * results are exhausted. If the 4-page window is exhausted without reaching `targetReady`
  * while more rows exist (`page.next`), treats the pool as having enough unprocessed leads
@@ -292,7 +292,7 @@ export async function countFreshDossierReadyLeads(
 
   const client = contracts(ctx.formats)
   const pageLimit = Math.min(100, FORMAT_PAGE_LIMIT)
-  const accountDossierCache = new Map<string, boolean | null>()
+  const targetAccountDossierCache = new Map<string, boolean | null>()
   const seenCursors = new Set<string>()
   let cursor: string | null = null
   let fresh = 0
@@ -301,7 +301,7 @@ export async function countFreshDossierReadyLeads(
   while (fresh < target && pagesFetched < MAX_ALLOCATOR_LEAD_PAGES) {
     let page: { items: ContractItem[]; next: string | null }
     try {
-      page = await client.list('lead@1', {
+      page = await client.list('lead@2', {
         where: { market: marketRef },
         state: 'new',
         limit: pageLimit,
@@ -312,46 +312,46 @@ export async function countFreshDossierReadyLeads(
     }
     pagesFetched += 1
 
-    const activeLeads = page.items.filter((l) => l.suppressionState !== 'suppressed')
+    const activeLeads = page.items.filter((l) => l.suppression !== 'suppressed')
 
-    // Pre-fetch uncached accounts referenced by active leads on this page in bounded parallel batches.
-    const uncachedAccountRefs = [
+    // Pre-fetch uncached target accounts referenced by active leads on this page in bounded parallel batches.
+    const uncachedTargetAccountRefs = [
       ...new Set(
         activeLeads
-          .map((l) => textOf(l.account))
-          .filter((ref): ref is string => ref !== null && !accountDossierCache.has(ref)),
+          .map((l) => textOf(l.targetAccount))
+          .filter((ref): ref is string => ref !== null && !targetAccountDossierCache.has(ref)),
       ),
     ]
-    for (let i = 0; i < uncachedAccountRefs.length; i += ACCOUNT_LOOKUP_BATCH) {
-      const batch = uncachedAccountRefs.slice(i, i + ACCOUNT_LOOKUP_BATCH)
-      const accounts = await Promise.all(
+    for (let i = 0; i < uncachedTargetAccountRefs.length; i += ACCOUNT_LOOKUP_BATCH) {
+      const batch = uncachedTargetAccountRefs.slice(i, i + ACCOUNT_LOOKUP_BATCH)
+      const targetAccounts = await Promise.all(
         batch.map(async (ref) => {
           try {
             return await client.get(ref)
           } catch (err) {
-            throw new AllocationReadError('Failed to read Pipeline account while counting fresh pool.', err)
+            throw new AllocationReadError('Failed to read Pipeline target account while counting fresh pool.', err)
           }
         }),
       )
       for (let j = 0; j < batch.length; j += 1) {
         const ref = batch[j]!
-        const acc = accounts[j] ?? null
-        accountDossierCache.set(ref, acc ? textOf(acc.dossierReadyAt) !== null : null)
+        const ta = targetAccounts[j] ?? null
+        targetAccountDossierCache.set(ref, ta ? ta.dossierReady === true || textOf(ta.dossierReadyAt) !== null : null)
       }
     }
 
     for (const lead of activeLeads) {
       if (fresh >= target) break
-      const accountRef = textOf(lead.account)
-      const accountReady = accountRef ? accountDossierCache.get(accountRef) : null
-      if (accountReady === true) {
+      const targetAccountRef = textOf(lead.targetAccount)
+      const targetAccountReady = targetAccountRef ? targetAccountDossierCache.get(targetAccountRef) : null
+      if (targetAccountReady === true) {
         fresh += 1
         continue
       }
-      // Account has no dossierReadyAt (or account record absent): check lead@1.dossier.
+      // Target account has no dossierReady/dossierReadyAt (or record absent): check lead@2.dossier.
       let res: Awaited<ReturnType<typeof client.call>>
       try {
-        res = await client.call('lead@1', 'dossier', { lead: lead.ref })
+        res = await client.call('lead@2', 'dossier', { lead: lead.ref })
       } catch (err) {
         throw new AllocationReadError('Failed to read lead dossier while counting fresh pool.', err)
       }

@@ -1,4 +1,5 @@
 import type { LEAD_BASES } from '../../shared/contracts'
+import { DOMAIN_CHECK_UNAVAILABLE_HINT, localizedHint, PIPELINE_CRM_REQUIRED_HINT } from '../../shared/crm-hints'
 import { reserveMarketBudget, settleMarketBudget } from '../budget'
 import { textOf, type ContractItem } from '../contracts'
 import { MILLIONVERIFIER_MAX_PER_TICK } from '../providers'
@@ -337,7 +338,7 @@ export async function runPlacesStep(
       dossierRow,
     )
     if (res.status === 'no_pipeline') {
-      return stopStep(tally, 'needs_setup', 'Pipeline is missing. Install it from the OpenGTM bundle in the App Store.', {
+      return stopStep(tally, 'needs_setup', localizedHint(PIPELINE_CRM_REQUIRED_HINT, state.languageCode), {
         runState: publicState(),
         planPatch: planPatch(),
       })
@@ -429,7 +430,7 @@ export async function runPlacesStep(
       budgetScope,
     )
     if (res.status === 'no_pipeline') {
-      return stopStep(tally, 'needs_setup', 'Pipeline is missing. Install it from the OpenGTM bundle in the App Store.', {
+      return stopStep(tally, 'needs_setup', localizedHint(PIPELINE_CRM_REQUIRED_HINT, state.languageCode), {
         runState: publicState(),
         planPatch: planPatch(),
       })
@@ -587,7 +588,7 @@ export async function runPlacesStep(
       return stopStep(
         tally,
         'needs_setup',
-        'Pipeline domain eligibility check is unavailable. Discovered candidates are held until Pipeline answers.',
+        localizedHint(DOMAIN_CHECK_UNAVAILABLE_HINT, state.languageCode),
         { runState: publicState(), planPatch: planPatch() },
       )
     }

@@ -6,9 +6,14 @@ export type ContractItem = { ref: string; format: string; state: string | null }
 
 type ContractCall = { status: 'ok'; result: Record<string, unknown> } | { status: 'none' }
 
+export type ContractChangeItem =
+  | ({ ref: string; version: number; removed: true } & Record<string, unknown>)
+  | (ContractItem & { version?: number; removed?: false })
+
 export type Contracts = {
   get(ref: string): Promise<ContractItem | null>
   list(format: string, query?: { limit?: number; cursor?: string; where?: Record<string, string>; state?: string }): Promise<{ items: ContractItem[]; next: string | null }>
+  changes(format: string, query?: { cursor?: string; limit?: number }): Promise<{ items: ContractChangeItem[]; cursor: string; more: boolean }>
   call(format: string, action: string, input: Record<string, unknown>, options?: { idempotencyKey?: string }): Promise<ContractCall>
 }
 

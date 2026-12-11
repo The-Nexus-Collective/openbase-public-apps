@@ -1,6 +1,7 @@
 {
   "slug": "gtm",
   "apps": [
+    "crm",
     "playbooks",
     "pipeline",
     "outreach",
@@ -17,23 +18,23 @@
   "store": {
     "en": {
       "name": "OpenGTM",
-      "subtitle": "Strategy, pipeline, outreach, signals, SEO, social & ads",
-      "description": "OpenGTM unites Go-to-Market on shared contracts. Playbooks sets markets, legal bases, messaging and budgets; Pipeline runs accounts, leads, journals, suppressions, approvals, AI calls and Deal Rooms; Outreach sends warm and InboxKit 1:1 mail; Signals tracks TAM, intent and PLG hooks; Rankings powers SEO, GEO/AEO pages and calculators; Ads builds ABM audiences for Meta and LinkedIn; Creators runs partner portals; OpenTrends turns viral short videos into ideas; OpenPost publishes on ten networks."
+      "subtitle": "CRM, pipeline, outreach, signals, SEO, social & ads",
+      "description": "OpenGTM puts Go-to-Market on one CRM. OpenCRM keeps organizations, people, their roles, deals in your own pipelines and one activity timeline; every other app works on it. Playbooks sets markets, legal bases and messaging; Pipeline runs target accounts, leads, approvals, AI calls and Deal Rooms; Outreach sends 1:1 mail; Signals tracks intent; Rankings powers SEO and GEO pages; Ads builds ABM audiences; Creators runs partner portals; OpenTrends finds ideas; OpenPost publishes."
     },
     "de": {
       "name": "OpenGTM",
-      "subtitle": "Strategie, Pipeline, Outreach, Signale, SEO, Social & Ads",
-      "description": "OpenGTM vereint Go-to-Market auf gemeinsamen Verträgen. Playbooks steuert Märkte, Rechtsgrundlagen, Botschaften und Budgets; Pipeline bündelt Accounts, Leads, Journale, Sperrlisten, Freigaben, KI-Calls und Deal Rooms; Outreach sendet warme Postfächer und InboxKit; Signals liefert TAM-, Intent- und PLG-Hooks; Rankings deckt SEO, GEO/AEO und Rechner ab; Ads baut ABM-Zielgruppen; Creators bietet Partnerportale; OpenTrends macht aus viralen Kurzvideos Ideen; OpenPost postet auf zehn Netzwerken."
+      "subtitle": "CRM, Pipeline, Outreach, Signale, SEO, Social & Ads",
+      "description": "OpenGTM stellt Go-to-Market auf ein CRM. OpenCRM führt Organisationen, Personen, Rollen, Deals in eigenen Pipelines und eine Aktivitäten-Zeitachse; alle anderen Apps arbeiten darauf. Playbooks steuert Märkte, Rechtsgrundlagen und Botschaften; Pipeline führt Zielunternehmen, Leads, Freigaben, KI-Calls und Deal Rooms; Outreach sendet 1:1-Mails; Signals erkennt Kaufsignale; Rankings deckt SEO und GEO ab; Ads baut ABM-Zielgruppen; Creators bietet Partnerportale; OpenPost postet."
     },
     "pl": {
       "name": "OpenGTM",
-      "subtitle": "Strategia, lejek, outreach, sygnały, SEO, social i reklamy",
-      "description": "OpenGTM łączy Go-to-Market na wspólnych kontraktach OpenBase. Playbooks określa rynki, podstawy prawne, hipotezy i budżety; Pipeline prowadzi konta, leady, dzienniki, wykluczenia, akceptacje, rozmowy AI i Deal Roomy; Outreach obsługuje ciepłe skrzynki i InboxKit; Signals zbiera TAM, intencje i PLG; Rankings wspiera SEO, GEO/AEO i kalkulatory; Ads tworzy grupy odbiorców ABM; Creators daje portal twórców; OpenTrends zamienia wiralowe krótkie filmy w pomysły; OpenPost publikuje w 10 sieciach."
+      "subtitle": "CRM, lejek, outreach, sygnały, SEO, social i reklamy",
+      "description": "OpenGTM opiera Go-to-Market na jednym CRM. OpenCRM prowadzi organizacje, osoby, role, szanse we własnych lejkach i jedną oś aktywności; pozostałe aplikacje na nim pracują. Playbooks określa rynki, podstawy prawne i przekaz; Pipeline prowadzi konta docelowe, leady, akceptacje, rozmowy AI i Deal Roomy; Outreach wysyła maile 1:1; Signals śledzi intencje; Rankings wspiera SEO i GEO; Ads tworzy grupy ABM; Creators daje portal partnerów; OpenPost publikuje."
     },
     "nb": {
       "name": "OpenGTM",
-      "subtitle": "Strategi, pipeline, outreach, signaler, SEO, SoMe & annonser",
-      "description": "OpenGTM samler Go-to-Market på delte OpenBase-kontrakter. Playbooks styrer markeder, grunnlag, budskap og budsjetter; Pipeline samler kontoer, leads, logger, blokkering, godkjenning, KI-samtaler og Deal Rooms; Outreach sender varm e-post og InboxKit; Signals sporer TAM, intensjon og PLG-hooks; Rankings dekker SEO, GEO/AEO-sider og kalkulatorer; Ads bygger ABM-målgrupper; Creators gir ekstern skaperportal; OpenTrends gjør virale kortvideoer til innholdsideer; OpenPost publiserer på ti nettverk."
+      "subtitle": "CRM, pipeline, outreach, signaler, SEO, SoMe og annonser",
+      "description": "OpenGTM bygger Go-to-Market på ett CRM. OpenCRM holder organisasjoner, personer, roller, avtaler i egne pipelines og én aktivitetstidslinje; alle andre apper jobber på det. Playbooks styrer markeder, grunnlag og budskap; Pipeline driver målkontoer, leads, godkjenninger, KI-samtaler og Deal Rooms; Outreach sender 1:1-e-post; Signals sporer intensjon; Rankings dekker SEO og GEO; Ads bygger ABM-målgrupper; Creators gir partnerportal; OpenPost publiserer."
     }
   }
 }

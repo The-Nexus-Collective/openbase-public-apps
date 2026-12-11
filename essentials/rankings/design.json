@@ -535,8 +535,8 @@
       "message@1": {
         "for": "Aligns authority pages with Playbooks messaging hypotheses and reports published web outcomes."
       },
-      "account@1": {
-        "for": "Links account-specific authority content and comparison pages with Pipeline target accounts."
+      "organization@1": {
+        "for": "Contributes Rankings navigation under OpenCRM (nav:organization@1)."
       },
       "knowledge@1": {
         "for": "Grounds objection-to-page comparison articles and FAQ schemas strictly in verified Company Brain knowledge."

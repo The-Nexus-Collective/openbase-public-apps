@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { parseSenders } from '../shared/settings'
 import { fill, publicStrings } from '../shared/strings'
 import { advance, ensureKey } from './complete'
+import { recordCrmActivity } from './crm'
 import {
   cancelDocument,
   cancelRequest,
@@ -18,6 +19,7 @@ import {
   readDocument,
   remindSigners,
   renewLink,
+  requestsForSubject,
   saveAsTemplate,
   saveFields,
   saveToDrive,
@@ -172,12 +174,14 @@ const documentMoved = defineTrigger(
       await ensureKey(ctx)
       await planTimers(ctx, doc)
       await mailOwnerSent(ctx, doc)
+      await recordCrmActivity(ctx, doc, 'sent')
     } else {
       await ctx.timers.cancel({ trigger: 'expire', key: `expire:${doc.id}` })
       await ctx.timers.cancel({ trigger: 'remind', key: `remind:${doc.id}` })
       if (doc.status === 'completed') {
         await tellOwner(ctx, doc, `completed:${doc.id}`, t.activity.completed)
         await mailOwnerCompleted(ctx, doc)
+        await recordCrmActivity(ctx, doc, 'completed')
       }
       if (doc.status === 'declined') {
         await tellOwner(ctx, doc, `declined:${doc.id}`, [t.activity.declined, doc.reason].filter(Boolean).join(': '))
@@ -296,6 +300,7 @@ export default createWorker(app, {
     saveToDrive,
     listDocuments,
     readDocument,
+    requestsForSubject,
     verifyPdf,
     settings: settingsAction,
     checkMail,

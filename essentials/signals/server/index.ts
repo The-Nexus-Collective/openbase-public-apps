@@ -1,4 +1,4 @@
-import { f } from '@openbase/app-sdk'
+import { f, type Where } from '@openbase/app-sdk'
 import {
   createWorker,
   defineAction,
@@ -7,6 +7,8 @@ import {
   widget,
 } from '@openbase/app-sdk/server'
 import app, { ACCOUNT_TIERS, MODEL, STREAM_SOURCES } from '../openbase.app'
+import { PIPELINE_CRM_REQUIRED_HINT } from '../shared/crm-hints'
+import { contracts, textOf } from './contracts'
 import { requireAdminOnly, requireAnalystOrAdmin } from './guards'
 import { sourcingActions, sourcingTriggers } from './lead-sourcing'
 import {
@@ -29,6 +31,13 @@ type RawFormatsBridge = {
     input: Record<string, unknown>,
     options?: { idempotencyKey?: string },
   ) => Promise<{ status: string; result?: unknown }>
+}
+
+function isAmbiguousPersonConflict(err: unknown): boolean {
+  if (!(err instanceof OpenBaseError) || err.code !== 'conflict') return false
+  if (err.details?.reason === 'ambiguous') return true
+  if (err.issues?.some((issue) => issue.toLowerCase().includes('ambiguous'))) return true
+  return err.message.toLowerCase().includes('ambiguous')
 }
 
 async function callContract<T = Record<string, unknown>>(
@@ -296,6 +305,10 @@ const enrichCandidate = defineAction(
       return {
         candidateId: candidate.id,
         status: candidate.status,
+        organizationRef: candidate.organizationRef ?? null,
+        personRef: candidate.personRef ?? null,
+        targetAccountRef: candidate.targetAccountRef ?? null,
+        leadV2Ref: candidate.leadV2Ref ?? null,
         accountRef: candidate.accountRef ?? null,
         leadRef: candidate.leadRef ?? null,
         proposalId: null,
@@ -458,32 +471,49 @@ const enrichCandidate = defineAction(
       current = await ctx.db.collection('tamCandidates').transition(candidate.id, 'markEnriched')
     }
 
-    const upsertedAccount = await callContract<{ id: string }>(
+    const upsertedOrg = await callContract<{ id: string }>(
       ctx.formats,
-      'account@1',
+      'organization@1',
       'upsert',
       {
-        name: candidate.companyName,
-        domain: candidate.domain,
-        website: websiteUrl,
-        ...(candidate.marketRef ? { market: candidate.marketRef } : {}),
-        tier: candidate.tier,
-        industry,
-        employeeRange: `${employeeCount}`,
-        summary: dossierSummary.slice(0, 1_900),
+        name: candidate.companyName.slice(0, 200),
+        domain: candidate.domain.slice(0, 253),
+        website: websiteUrl.slice(0, 500),
+        industry: industry.slice(0, 120),
+        sizeRange: `${employeeCount}`.slice(0, 60),
       },
-      { idempotencyKey: safeKey(`tam-acc:${candidate.id}`) },
+      { idempotencyKey: safeKey(`tam-org-v2:${candidate.id}`) },
     )
 
-    const accountRef = upsertedAccount?.id ?? candidate.accountRef ?? null
-    if (accountRef) {
-      const isChampionMove = Boolean(candidate.championEmail && candidate.championPreviousCompany)
-      await callContract(
+    let organizationRef = upsertedOrg?.id ?? candidate.organizationRef ?? null
+    let targetAccountRef = candidate.targetAccountRef ?? null
+    let holderMissing = !upsertedOrg
+
+    if (organizationRef) {
+      const upsertedTa = await callContract<{ id: string }>(
         ctx.formats,
-        'account@1',
+        'target-account@1',
+        'upsert',
+        {
+          organization: organizationRef,
+          ...(candidate.marketRef ? { market: candidate.marketRef } : {}),
+          tier: candidate.tier,
+          summary: dossierSummary.slice(0, 1_900),
+        },
+        { idempotencyKey: safeKey(`tam-ta-v2:${candidate.id}`) },
+      )
+      if (!upsertedTa) holderMissing = true
+      targetAccountRef = upsertedTa?.id ?? targetAccountRef
+    }
+
+    if (targetAccountRef) {
+      const isChampionMove = Boolean(candidate.championEmail && candidate.championPreviousCompany)
+      const sigRes = await callContract(
+        ctx.formats,
+        'target-account@1',
         'signal',
         {
-          account: accountRef,
+          targetAccount: targetAccountRef,
           kind: isChampionMove ? 'job_change' : 'waterfall_enriched',
           source: 'signals',
           weight: isChampionMove ? 35 : Math.max(10, Math.round(icpFitScore / 4)),
@@ -492,52 +522,81 @@ const enrichCandidate = defineAction(
             : dossierSummary.slice(0, 900),
           sourceUrl: websiteUrl,
         },
-        { idempotencyKey: safeKey(`tam-sig:${candidate.id}`) },
+        { idempotencyKey: safeKey(`tam-sig-v2:${candidate.id}`) },
       )
+      if (!sigRes) holderMissing = true
     }
 
-    let leadRef = candidate.leadRef ?? null
+    let personRef = candidate.personRef ?? null
+    let leadV2Ref = candidate.leadV2Ref ?? null
     let proposalId: string | null = null
 
     if (candidate.championEmail) {
-      const ingestedLead = await callContract<{ id: string; suppressed: boolean }>(
-        ctx.formats,
-        'lead@1',
-        'ingest',
-        {
-          email: normalizeEmail(candidate.championEmail),
-          name: candidate.championName || candidate.championEmail,
-          companyName: candidate.companyName,
-          domain: candidate.domain,
-          ...(candidate.marketRef ? { market: candidate.marketRef } : {}),
-          ...(candidate.championRoleTitle ? { jobTitle: candidate.championRoleTitle } : {}),
-          role: candidate.championPreviousCompany ? 'champion' : 'decision_maker',
-          basis: 'opt_out',
-          source: candidate.championPreviousCompany ? 'champion_job_change' : 'tam_waterfall',
-        },
-        { idempotencyKey: safeKey(`tam-lead:${candidate.id}`) },
-      )
-      if (ingestedLead && !ingestedLead.suppressed) {
-        leadRef = ingestedLead.id
-        if (candidate.championPreviousCompany) {
-          const prop = await callContract<{ proposalId?: string }>(
-            ctx.formats,
-            'lead@1',
-            'propose',
-            {
-              lead: leadRef,
-              channel: 'email',
-              kind: 'champion_congrats',
-              subject: (parsed.championGreetingSubject || `Congrats on the new role at ${candidate.companyName}`).slice(0, 250),
-              body: (
-                parsed.championGreetingBody ||
-                `Hi ${candidate.championName ?? 'there'}, congrats on stepping into your new role at ${candidate.companyName}! Wishing you a great start with the team.`
-              ).slice(0, 4_000),
-              rationale: `Former champion from ${candidate.championPreviousCompany} moved to ${candidate.companyName}.`,
-            },
-            { idempotencyKey: safeKey(`tam-prop:${candidate.id}`) },
-          )
-          proposalId = prop?.proposalId ?? null
+      let ingestedLead: {
+        id: string
+        person?: string | null
+        organization?: string | null
+        targetAccount?: string | null
+        suppressed: boolean
+      } | null = null
+      let leadAmbiguous = false
+      try {
+        ingestedLead = await callContract<{
+          id: string
+          person?: string | null
+          organization?: string | null
+          targetAccount?: string | null
+          suppressed: boolean
+        }>(
+          ctx.formats,
+          'lead@2',
+          'ingest',
+          {
+            email: normalizeEmail(candidate.championEmail),
+            name: (candidate.championName || candidate.championEmail).slice(0, 160),
+            companyName: candidate.companyName.slice(0, 200),
+            domain: candidate.domain.slice(0, 253),
+            ...(candidate.marketRef ? { market: candidate.marketRef } : {}),
+            ...(candidate.championRoleTitle ? { jobTitle: candidate.championRoleTitle.slice(0, 160) } : {}),
+            role: candidate.championPreviousCompany ? 'champion' : 'decision_maker',
+            basis: 'opt_out',
+            source: candidate.championPreviousCompany ? 'champion_job_change' : 'tam_waterfall',
+          },
+          { idempotencyKey: safeKey(`tam-lead-v2:${candidate.id}`) },
+        )
+      } catch (err) {
+        if (isAmbiguousPersonConflict(err)) leadAmbiguous = true
+        else throw err
+      }
+      if (!ingestedLead) {
+        if (!leadAmbiguous) holderMissing = true
+      } else {
+        personRef = textOf(ingestedLead.person) ?? personRef
+        organizationRef = textOf(ingestedLead.organization) ?? organizationRef
+        targetAccountRef = textOf(ingestedLead.targetAccount) ?? targetAccountRef
+        if (!ingestedLead.suppressed) {
+          leadV2Ref = ingestedLead.id
+          if (candidate.championPreviousCompany) {
+            const prop = await callContract<{ proposalId?: string }>(
+              ctx.formats,
+              'lead@2',
+              'propose',
+              {
+                lead: leadV2Ref,
+                channel: 'email',
+                kind: 'champion_congrats',
+                subject: (parsed.championGreetingSubject || `Congrats on the new role at ${candidate.companyName}`).slice(0, 250),
+                body: (
+                  parsed.championGreetingBody ||
+                  `Hi ${candidate.championName ?? 'there'}, congrats on stepping into your new role at ${candidate.companyName}! Wishing you a great start with the team.`
+                ).slice(0, 4_000),
+                rationale: `Former champion from ${candidate.championPreviousCompany} moved to ${candidate.companyName}.`,
+              },
+              { idempotencyKey: safeKey(`tam-prop-v2:${candidate.id}`) },
+            )
+            if (!prop) holderMissing = true
+            proposalId = prop?.proposalId ?? null
+          }
         }
       }
     }
@@ -545,8 +604,10 @@ const enrichCandidate = defineAction(
     await ctx.db.collection('signalEvents').insert({
       domain: candidate.domain,
       companyName: candidate.companyName,
-      accountRef,
-      leadRef,
+      organizationRef,
+      personRef,
+      targetAccountRef,
+      leadV2Ref,
       category: candidate.championPreviousCompany ? 'job_change' : 'funding',
       weight: candidate.championPreviousCompany ? 35 : Math.max(10, Math.round(icpFitScore / 4)),
       summary: dossierSummary.slice(0, 1_900),
@@ -555,21 +616,28 @@ const enrichCandidate = defineAction(
     })
 
     await ctx.db.collection('tamCandidates').update(candidate.id, {
-      accountRef,
-      leadRef,
+      organizationRef,
+      personRef,
+      targetAccountRef,
+      leadV2Ref,
     })
 
-    if (accountRef && current.status === 'enriched') {
+    if (targetAccountRef && current.status === 'enriched') {
       current = await ctx.db.collection('tamCandidates').transition(candidate.id, 'promoteCandidate')
     }
 
     return {
       candidateId: candidate.id,
       status: current.status,
-      accountRef,
-      leadRef,
+      organizationRef,
+      personRef,
+      targetAccountRef,
+      leadV2Ref,
+      accountRef: candidate.accountRef ?? null,
+      leadRef: candidate.leadRef ?? null,
       proposalId,
       enrichmentProvider,
+      ...(holderMissing ? { holderMissing: true, hint: PIPELINE_CRM_REQUIRED_HINT } : {}),
     }
   },
 )
@@ -609,6 +677,7 @@ const scanListeningStream = defineAction(
     const brainContext = (brainRes?.hits ?? []).map((h) => `${h.title}: ${h.excerpt ?? ''}`).join('\n').slice(0, 1_000)
 
     let captured = 0
+    let holderMissing = false
     const createdEventIds: string[] = []
 
     for (const hit of searchHits) {
@@ -645,43 +714,60 @@ const scanListeningStream = defineAction(
       const companyName = (cls.companyName || rawDomain).slice(0, 200)
       const category = stream.sourceKind === 'jobs' ? 'hiring_signal' : 'community_intent'
 
-      let accountRef: string | null = null
+      let organizationRef: string | null = null
+      let targetAccountRef: string | null = null
       if (rawDomain && rawDomain.includes('.')) {
-        const upserted = await callContract<{ id: string }>(
+        const upsertedOrg = await callContract<{ id: string }>(
           ctx.formats,
-          'account@1',
+          'organization@1',
           'upsert',
           {
             name: companyName,
             domain: rawDomain,
-            ...(stream.marketRef ? { market: stream.marketRef } : {}),
-            tier: 'tier_2',
           },
-          { idempotencyKey: safeKey(`scan-acc:${stream.id}:${hit.url}`) },
+          { idempotencyKey: safeKey(`scan-org-v2:${stream.id}:${hit.url}`) },
         )
-        accountRef = upserted?.id ?? null
-        if (accountRef) {
-          await callContract(
+        organizationRef = upsertedOrg?.id ?? null
+        if (!upsertedOrg) holderMissing = true
+        if (organizationRef) {
+          const upsertedTa = await callContract<{ id: string }>(
             ctx.formats,
-            'account@1',
-            'signal',
+            'target-account@1',
+            'upsert',
             {
-              account: accountRef,
-              kind: category,
-              source: `signals:${stream.sourceKind}`,
-              weight,
-              summary: (cls.summary || hit.title).slice(0, 900),
-              sourceUrl: hit.url,
+              organization: organizationRef,
+              ...(stream.marketRef ? { market: stream.marketRef } : {}),
+              tier: 'tier_2',
             },
-            { idempotencyKey: safeKey(`scan-sig:${stream.id}:${hit.url}`) },
+            { idempotencyKey: safeKey(`scan-ta-v2:${stream.id}:${hit.url}`) },
           )
+          targetAccountRef = upsertedTa?.id ?? null
+          if (!upsertedTa) holderMissing = true
+          if (targetAccountRef) {
+            const sigRes = await callContract(
+              ctx.formats,
+              'target-account@1',
+              'signal',
+              {
+                targetAccount: targetAccountRef,
+                kind: category,
+                source: `signals:${stream.sourceKind}`,
+                weight,
+                summary: (cls.summary || hit.title).slice(0, 900),
+                sourceUrl: hit.url,
+              },
+              { idempotencyKey: safeKey(`scan-sig-v2:${stream.id}:${hit.url}`) },
+            )
+            if (!sigRes) holderMissing = true
+          }
         }
       }
 
       const ev = await ctx.db.collection('signalEvents').insert({
         domain: rawDomain || 'community.unknown',
         companyName,
-        accountRef,
+        organizationRef,
+        targetAccountRef,
         stream: stream.id,
         category,
         weight,
@@ -697,7 +783,12 @@ const scanListeningStream = defineAction(
       lastScannedAt: new Date().toISOString(),
     })
 
-    return { scanned: searchHits.length, captured, signalEventIds: createdEventIds }
+    return {
+      scanned: searchHits.length,
+      captured,
+      signalEventIds: createdEventIds,
+      ...(holderMissing ? { holderMissing: true, hint: PIPELINE_CRM_REQUIRED_HINT } : {}),
+    }
   },
 )
 
@@ -730,26 +821,35 @@ const proposeSocialReply = defineAction(
     const ev = await ctx.db.collection('signalEvents').get(input.signalEventId)
     if (!ev) throw new OpenBaseError(404, 'not_found', 'Signal event not found.')
 
+    let targetLeadRef = input.leadRef
+    if (targetLeadRef.startsWith('lead@1:')) {
+      const mapped = await contracts(ctx.formats)
+        .list('lead@2', { where: { legacyLead: targetLeadRef }, limit: 1 })
+        .catch(() => null)
+      if (mapped?.items[0]?.ref) targetLeadRef = mapped.items[0].ref
+    }
+
     const body = (input.customBody?.trim() || ev.draftReply || ev.summary).slice(0, 3_000)
     const proposed = await callContract<{ proposalId?: string; status?: string }>(
       ctx.formats,
-      'lead@1',
+      'lead@2',
       'propose',
       {
-        lead: input.leadRef,
+        lead: targetLeadRef,
         channel: input.channel ?? 'social',
         kind: 'community_reply',
         subject: `Response on ${ev.domain}`.slice(0, 200),
         body,
         rationale: `High-intent signal (${ev.category}, weight ${ev.weight}): ${ev.summary.slice(0, 300)}`,
       },
-      { idempotencyKey: safeKey(`soc-prop:${ev.id}:${input.leadRef}`) },
+      { idempotencyKey: safeKey(`soc-prop-v2:${ev.id}:${targetLeadRef}`) },
     )
 
     return {
       signalEventId: ev.id,
       proposalId: proposed?.proposalId ?? null,
       status: proposed?.status ?? 'queued_locally',
+      ...(!proposed ? { holderMissing: true, hint: PIPELINE_CRM_REQUIRED_HINT } : {}),
     }
   },
 )
@@ -784,65 +884,120 @@ const handleSignalWebhook = defineAction(
       const weight = Math.max(5, Math.min(100, Math.round(Number(raw.weight ?? 30))))
       const summary = String(raw.summary ?? `PLG milestone: ${milestone} at ${companyName}`).slice(0, 1_800)
 
-      const acc = await callContract<{ id: string }>(
+      const org = await callContract<{ id: string }>(
         ctx.formats,
-        'account@1',
+        'organization@1',
         'upsert',
         {
           name: companyName,
           domain,
-          tier: 'tier_2',
         },
-        { idempotencyKey: safeKey(`plg-acc:${domain}`) },
+        { idempotencyKey: safeKey(`plg-org-v2:${domain}`) },
       )
-      const accountRef = acc?.id ?? null
+      let organizationRef = org?.id ?? null
+      let targetAccountRef: string | null = null
+      let holderMissing = !org
 
-      if (accountRef) {
-        await callContract(
+      if (organizationRef) {
+        const ta = await callContract<{ id: string }>(
           ctx.formats,
-          'account@1',
+          'target-account@1',
+          'upsert',
+          {
+            organization: organizationRef,
+            tier: 'tier_2',
+          },
+          { idempotencyKey: safeKey(`plg-ta-v2:${domain}`) },
+        )
+        targetAccountRef = ta?.id ?? null
+        if (!ta) holderMissing = true
+      }
+
+      if (targetAccountRef) {
+        const sigRes = await callContract(
+          ctx.formats,
+          'target-account@1',
           'signal',
           {
-            account: accountRef,
+            targetAccount: targetAccountRef,
             kind: `plg:${milestone}`,
             source: 'signals:plg',
             weight,
             summary,
           },
-          { idempotencyKey: safeKey(`plg-sig:${domain}:${milestone}:${String(raw.eventId ?? Date.now())}`) },
+          { idempotencyKey: safeKey(`plg-sig-v2:${domain}:${milestone}:${String(raw.eventId ?? Date.now())}`) },
         )
+        if (!sigRes) holderMissing = true
       }
 
-      let leadRef: string | null = null
+      let personRef: string | null = null
+      let leadV2Ref: string | null = null
       if (email.includes('@')) {
-        const lead = await callContract<{ id: string; suppressed: boolean }>(
-          ctx.formats,
-          'lead@1',
-          'ingest',
-          {
-            email,
-            name: String(raw.name ?? email).slice(0, 160),
-            companyName,
-            domain,
-            basis: 'inbound',
-            source: `plg:${milestone}`,
-          },
-          { idempotencyKey: safeKey(`plg-lead:${email}`) },
-        )
-        leadRef = lead?.id ?? null
+        let lead: {
+          id: string
+          person?: string | null
+          organization?: string | null
+          targetAccount?: string | null
+          suppressed: boolean
+        } | null = null
+        let leadAmbiguous = false
+        try {
+          lead = await callContract<{
+            id: string
+            person?: string | null
+            organization?: string | null
+            targetAccount?: string | null
+            suppressed: boolean
+          }>(
+            ctx.formats,
+            'lead@2',
+            'ingest',
+            {
+              email,
+              name: String(raw.name ?? email).slice(0, 160),
+              companyName,
+              domain,
+              basis: 'inbound',
+              source: `plg:${milestone}`,
+            },
+            { idempotencyKey: safeKey(`plg-lead-v2:${email}`) },
+          )
+        } catch (err) {
+          if (isAmbiguousPersonConflict(err)) leadAmbiguous = true
+          else throw err
+        }
+        if (!lead) {
+          if (!leadAmbiguous) holderMissing = true
+        } else {
+          leadV2Ref = lead.id
+          personRef = textOf(lead.person)
+          organizationRef = textOf(lead.organization) ?? organizationRef
+          targetAccountRef = textOf(lead.targetAccount) ?? targetAccountRef
+        }
       }
 
       const ev = await ctx.db.collection('signalEvents').insert({
         domain,
         companyName,
-        accountRef,
-        leadRef,
+        organizationRef,
+        personRef,
+        targetAccountRef,
+        leadV2Ref,
         category: 'plg_milestone',
         weight,
         summary,
       })
 
-      return { ok: true, kind: 'plg_milestone', signalEventId: ev.id, accountRef, leadRef }
+      return {
+        ok: true,
+        kind: 'plg_milestone',
+        signalEventId: ev.id,
+        organizationRef,
+        personRef,
+        targetAccountRef,
+        leadV2Ref,
+        ...(holderMissing ? { holderMissing: true, hint: PIPELINE_CRM_REQUIRED_HINT } : {}),
+      }
     }
 
     if (input.target === 'replay-events') {
@@ -858,111 +1013,267 @@ const handleSignalWebhook = defineAction(
         raw.frictionSummary ?? `Repeated pricing/security hesitation on ${pagePath}`,
       ).slice(0, 1_800)
 
-      const acc = await callContract<{ id: string }>(
+      const org = await callContract<{ id: string }>(
         ctx.formats,
-        'account@1',
+        'organization@1',
         'upsert',
         { name: String(raw.companyName ?? domain).slice(0, 200), domain },
-        { idempotencyKey: safeKey(`rep-acc:${domain}`) },
+        { idempotencyKey: safeKey(`rep-org-v2:${domain}`) },
       )
-      const accountRef = acc?.id ?? null
+      let organizationRef = org?.id ?? null
+      let targetAccountRef: string | null = null
+      let holderMissing = !org
 
-      if (accountRef) {
-        await callContract(
+      if (organizationRef) {
+        const ta = await callContract<{ id: string }>(
           ctx.formats,
-          'account@1',
+          'target-account@1',
+          'upsert',
+          { organization: organizationRef },
+          { idempotencyKey: safeKey(`rep-ta-v2:${domain}`) },
+        )
+        targetAccountRef = ta?.id ?? null
+        if (!ta) holderMissing = true
+      }
+
+      if (targetAccountRef) {
+        const sigRes = await callContract(
+          ctx.formats,
+          'target-account@1',
           'signal',
           {
-            account: accountRef,
+            targetAccount: targetAccountRef,
             kind: 'session_friction',
             source: 'signals:replay',
             weight,
             summary,
             ...(replayUrl ? { sourceUrl: replayUrl } : {}),
           },
-          { idempotencyKey: safeKey(`rep-sig:${domain}:${String(raw.sessionId ?? Date.now())}`) },
+          { idempotencyKey: safeKey(`rep-sig-v2:${domain}:${String(raw.sessionId ?? Date.now())}`) },
         )
+        if (!sigRes) holderMissing = true
       }
 
-      let leadRef: string | null = null
+      let personRef: string | null = null
+      let leadV2Ref: string | null = null
       if (email.includes('@')) {
-        const lead = await callContract<{ id: string; suppressed: boolean }>(
-          ctx.formats,
-          'lead@1',
-          'ingest',
-          {
-            email,
-            name: String(raw.name ?? email).slice(0, 160),
-            domain,
-            basis: 'consent',
-            source: 'session_replay',
-          },
-          { idempotencyKey: safeKey(`rep-lead:${email}`) },
-        )
-        leadRef = lead?.id ?? null
-        if (leadRef && !lead?.suppressed) {
-          await callContract(
+        let lead: {
+          id: string
+          person?: string | null
+          organization?: string | null
+          targetAccount?: string | null
+          suppressed: boolean
+        } | null = null
+        let leadAmbiguous = false
+        try {
+          lead = await callContract<{
+            id: string
+            person?: string | null
+            organization?: string | null
+            targetAccount?: string | null
+            suppressed: boolean
+          }>(
             ctx.formats,
-            'lead@1',
-            'touch',
+            'lead@2',
+            'ingest',
             {
-              lead: leadRef,
-              channel: 'web',
-              direction: 'inbound',
-              kind: 'note',
-              subject: `Session hesitation on ${pagePath}`,
-              summary: replayUrl ? `${summary} (${replayUrl})` : summary,
+              email,
+              name: String(raw.name ?? email).slice(0, 160),
+              domain,
+              basis: 'consent',
+              source: 'session_replay',
             },
-            { idempotencyKey: safeKey(`rep-touch:${email}:${String(raw.sessionId ?? Date.now())}`) },
+            { idempotencyKey: safeKey(`rep-lead-v2:${email}`) },
           )
+        } catch (err) {
+          if (isAmbiguousPersonConflict(err)) leadAmbiguous = true
+          else throw err
+        }
+        if (!lead) {
+          if (!leadAmbiguous) holderMissing = true
+        } else {
+          leadV2Ref = lead.id
+          personRef = textOf(lead.person)
+          organizationRef = textOf(lead.organization) ?? organizationRef
+          targetAccountRef = textOf(lead.targetAccount) ?? targetAccountRef
+          if (leadV2Ref && !lead.suppressed) {
+            const touchRes = await callContract(
+              ctx.formats,
+              'lead@2',
+              'touch',
+              {
+                lead: leadV2Ref,
+                channel: 'web',
+                direction: 'inbound',
+                kind: 'note',
+                subject: `Session hesitation on ${pagePath}`,
+                summary: replayUrl ? `${summary} (${replayUrl})` : summary,
+              },
+              { idempotencyKey: safeKey(`rep-touch-v2:${email}:${String(raw.sessionId ?? Date.now())}`) },
+            )
+            if (!touchRes) holderMissing = true
+          }
         }
       }
 
       const ev = await ctx.db.collection('signalEvents').insert({
         domain,
         companyName: String(raw.companyName ?? domain).slice(0, 200),
-        accountRef,
-        leadRef,
+        organizationRef,
+        personRef,
+        targetAccountRef,
+        leadV2Ref,
         category: 'session_friction',
         weight,
         summary,
         replayUrl,
       })
 
-      return { ok: true, kind: 'session_friction', signalEventId: ev.id, accountRef, leadRef }
+      return {
+        ok: true,
+        kind: 'session_friction',
+        signalEventId: ev.id,
+        organizationRef,
+        personRef,
+        targetAccountRef,
+        leadV2Ref,
+        ...(holderMissing ? { holderMissing: true, hint: PIPELINE_CRM_REQUIRED_HINT } : {}),
+      }
     }
 
     throw new OpenBaseError(404, 'unknown_target', `Unknown Signals webhook target: ${input.target}`)
   },
 )
 
+function dedupeById<T extends { id: string }>(groups: readonly (readonly T[])[]): T[] {
+  const seen = new Set<string>()
+  const out: T[] = []
+  for (const group of groups) {
+    for (const item of group) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      out.push(item)
+    }
+  }
+  return out
+}
+
 const accountSignalsView = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Shows company research summaries, buying signals and session-replay links recorded in Signals for one Pipeline account or lead.',
+    description:
+      'Shows company research summaries, buying signals and session-replay links recorded in Signals for one OpenCRM organization@1 or person@1 (or Pipeline target-account@1 / lead@2).',
     input: {
       ref: f.string({
         required: true,
         maxLength: 300,
-        label: 'Account or lead ref',
-        description: 'Pipeline account@1 or lead@1 ref (get lead refs from formChoices).',
+        label: 'Organization, person, target account or lead ref',
+        description: 'OpenCRM organization@1 or person@1 ref (also accepts target-account@1, lead@2, or legacy refs).',
       }),
     },
   },
   async (input, ctx) => {
-    const isAccount = input.ref.startsWith('account@1:')
-    const [candidates, events] = await Promise.all([
-      ctx.db.collection('tamCandidates').list({
-        where: isAccount ? { accountRef: input.ref } : { leadRef: input.ref },
-        limit: 10,
-      }),
-      ctx.db.collection('signalEvents').list({
-        where: isAccount ? { accountRef: input.ref } : { leadRef: input.ref },
-        orderBy: { field: 'createdAt', direction: 'desc' },
-        limit: 40,
-      }),
+    const ref = input.ref.trim()
+    const client = contracts(ctx.formats)
+
+    const candidateQueries: Promise<Array<Awaited<ReturnType<ReturnType<typeof ctx.db.collection<'tamCandidates'>>['list']>>[number]>>[] = []
+    const eventQueries: Promise<Array<Awaited<ReturnType<ReturnType<typeof ctx.db.collection<'signalEvents'>>['list']>>[number]>>[] = []
+
+    const addCandidateQuery = (where: Where) => {
+      candidateQueries.push(ctx.db.collection('tamCandidates').list({ where, limit: 10 }))
+    }
+    const addEventQuery = (where: Where) => {
+      eventQueries.push(
+        ctx.db.collection('signalEvents').list({
+          where,
+          orderBy: { field: 'createdAt', direction: 'desc' },
+          limit: 40,
+        }),
+      )
+    }
+
+    if (ref.startsWith('organization@1:')) {
+      addCandidateQuery({ organizationRef: ref })
+      addEventQuery({ organizationRef: ref })
+      const taRes = await client
+        .list('target-account@1', { where: { organization: ref }, limit: 20 })
+        .catch(() => ({ items: [], next: null }))
+      const taRefs = taRes.items.map((item) => item.ref)
+      const legacyAccountRefs = taRes.items
+        .map((item) => textOf(item.legacyAccount))
+        .filter((v): v is string => v !== null)
+      if (taRefs.length > 0) {
+        addCandidateQuery({ targetAccountRef: { in: taRefs } })
+        addEventQuery({ targetAccountRef: { in: taRefs } })
+      }
+      if (legacyAccountRefs.length > 0) {
+        addCandidateQuery({ accountRef: { in: legacyAccountRefs } })
+        addEventQuery({ accountRef: { in: legacyAccountRefs } })
+      }
+    } else if (ref.startsWith('person@1:')) {
+      addCandidateQuery({ personRef: ref })
+      addEventQuery({ personRef: ref })
+      const leadsRes = await client
+        .list('lead@2', { where: { person: ref }, limit: 20 })
+        .catch(() => ({ items: [], next: null }))
+      const leadV2Refs = leadsRes.items.map((item) => item.ref)
+      const legacyLeadRefs = leadsRes.items
+        .map((item) => textOf(item.legacyLead))
+        .filter((v): v is string => v !== null)
+      if (leadV2Refs.length > 0) {
+        addCandidateQuery({ leadV2Ref: { in: leadV2Refs } })
+        addEventQuery({ leadV2Ref: { in: leadV2Refs } })
+      }
+      if (legacyLeadRefs.length > 0) {
+        addCandidateQuery({ leadRef: { in: legacyLeadRefs } })
+        addEventQuery({ leadRef: { in: legacyLeadRefs } })
+      }
+    } else if (ref.startsWith('target-account@1:')) {
+      addCandidateQuery({ targetAccountRef: ref })
+      addEventQuery({ targetAccountRef: ref })
+      const ta = await client.get(ref).catch(() => null)
+      const orgRef = textOf(ta?.organization)
+      const legacyAcc = textOf(ta?.legacyAccount)
+      if (orgRef) {
+        addCandidateQuery({ organizationRef: orgRef })
+        addEventQuery({ organizationRef: orgRef })
+      }
+      if (legacyAcc) {
+        addCandidateQuery({ accountRef: legacyAcc })
+        addEventQuery({ accountRef: legacyAcc })
+      }
+    } else if (ref.startsWith('lead@2:')) {
+      addCandidateQuery({ leadV2Ref: ref })
+      addEventQuery({ leadV2Ref: ref })
+      const lead = await client.get(ref).catch(() => null)
+      const personRef = textOf(lead?.person)
+      const legacyLead = textOf(lead?.legacyLead)
+      if (personRef) {
+        addCandidateQuery({ personRef })
+        addEventQuery({ personRef })
+      }
+      if (legacyLead) {
+        addCandidateQuery({ leadRef: legacyLead })
+        addEventQuery({ leadRef: legacyLead })
+      }
+    } else if (ref.startsWith('account@1:')) {
+      addCandidateQuery({ accountRef: ref })
+      addEventQuery({ accountRef: ref })
+    } else {
+      addCandidateQuery({ leadRef: ref })
+      addEventQuery({ leadRef: ref })
+    }
+
+    const [candidateGroups, eventGroups] = await Promise.all([
+      Promise.all(candidateQueries),
+      Promise.all(eventQueries),
     ])
+    const candidates = dedupeById(candidateGroups)
+    const events = dedupeById(eventGroups)
+      .sort((a, b) => (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : 0))
+      .slice(0, 40)
+
     return {
       dossier: candidates[0] ?? null,
       events,
@@ -1060,16 +1371,35 @@ const formChoices = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Lists non-suppressed Pipeline leads by name and email (with lead refs for proposeSocialReply and accountSignalsView).',
+    description: 'Lists non-suppressed Pipeline leads (lead@2) by person name and email (with lead refs for proposeSocialReply and accountSignalsView).',
     input: {},
   },
   async (_input, ctx) => {
-    const bridge = ctx.formats as unknown as { list: (format: string, query?: { limit?: number }) => Promise<{ items: Record<string, unknown>[] }> }
-    const leads = (await bridge.list('lead@1', { limit: 100 }).catch(() => ({ items: [] }))).items ?? []
+    const client = contracts(ctx.formats)
+    const leads = (await client.list('lead@2', { limit: 100 }).catch(() => ({ items: [], next: null }))).items ?? []
+    const active = leads.filter((l) => typeof l.ref === 'string' && l.suppression !== 'suppressed')
+
+    const personRefs = [...new Set(active.map((l) => textOf(l.person)).filter((r): r is string => r !== null))]
+    const nameByPerson = new Map<string, string>()
+    for (let i = 0; i < personRefs.length; i += 10) {
+      const batch = personRefs.slice(i, i + 10)
+      const people = await Promise.all(batch.map((ref) => client.get(ref).catch(() => null)))
+      for (let j = 0; j < batch.length; j += 1) {
+        const name = textOf(people[j]?.name)
+        if (name) nameByPerson.set(batch[j]!, name)
+      }
+    }
+
     return {
-      leads: leads
-        .filter((l) => typeof l.ref === 'string' && l.suppressionState !== 'suppressed')
-        .map((l) => ({ value: String(l.ref), label: [l.name, l.email].filter((v) => typeof v === 'string' && v).join(' · ') || 'Lead' })),
+      leads: active.map((l) => {
+        const personRef = textOf(l.person)
+        const name = personRef ? nameByPerson.get(personRef) ?? null : null
+        const email = textOf(l.email)
+        return {
+          value: String(l.ref),
+          label: [name, email].filter((v): v is string => Boolean(v)).join(' · ') || 'Lead',
+        }
+      }),
     }
   },
 )

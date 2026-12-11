@@ -216,7 +216,7 @@ export function safeUrl(raw: string | null | undefined): string | null {
 }
 
 /**
- * Shared domain eligibility gate via W0's `lead@1.checkDomain`.
+ * Shared domain eligibility gate via Pipeline's `lead@2.checkDomain`.
  * Unavailable (`none`) or error -> hold, never pass.
  */
 export async function checkDomainEligibility(
@@ -226,7 +226,7 @@ export async function checkDomainEligibility(
   placeTypes: readonly string[] = [],
 ): Promise<DomainCheckDecision> {
   try {
-    const res = await contracts(ctx.formats).call('lead@1', 'checkDomain', {
+    const res = await contracts(ctx.formats).call('lead@2', 'checkDomain', {
       market: marketRef,
       domain,
       ...(placeTypes.length > 0 ? { placeTypes: placeTypes.slice(0, 50) } : {}),
@@ -628,15 +628,19 @@ export async function stepOwnerExtractionAi(
   })
 
   const emailHash = await sha256(bestEmail)
-  const known = await contracts(ctx.formats).list('lead@1', { where: { email: bestEmail }, limit: 1 })
+  const known = await contracts(ctx.formats).list('lead@2', { where: { email: bestEmail }, limit: 1 })
   if (known.items.length > 0) {
+    const existingLead = known.items[0]!
     tally.dropped += 1
     await ctx.db.collection('sourcedPeople').update(row.id, {
       outcome: 'dropped',
       stage: 'done',
       dropReason: 'already_in_pipeline',
       emailHash,
-      leadRef: known.items[0]!.ref,
+      leadV2Ref: existingLead.ref,
+      personRef: textOf(existingLead.person),
+      organizationRef: textOf(existingLead.organization),
+      targetAccountRef: textOf(existingLead.targetAccount),
       email: null,
       name: null,
       workState: null,
@@ -644,7 +648,7 @@ export async function stepOwnerExtractionAi(
     return { status: 'dropped' }
   }
 
-  const suppression = await contracts(ctx.formats).call('lead@1', 'checkSuppression', { email: bestEmail })
+  const suppression = await contracts(ctx.formats).call('lead@2', 'checkSuppression', { email: bestEmail })
   if (suppression.status === 'none') return { status: 'no_pipeline' }
   if (suppression.result.suppressed === true) {
     tally.dropped += 1
@@ -710,7 +714,14 @@ export type IngestCandidate = {
   dossier?: DossierFact[]
 }
 
-/** Hands one verified lead to Pipeline via `account@1.upsert`, optional `account@1.addFacts`, and `lead@1.ingest`. */
+function isAmbiguousPersonConflict(err: unknown): boolean {
+  if (!(err instanceof OpenBaseError) || err.code !== 'conflict') return false
+  if (err.details?.reason === 'ambiguous') return true
+  if (err.issues?.some((issue) => issue.toLowerCase().includes('ambiguous'))) return true
+  return err.message.toLowerCase().includes('ambiguous')
+}
+
+/** Hands one verified lead to OpenCRM + Pipeline via `organization@1.upsert`, `target-account@1.upsert`, optional `target-account@1.addFacts`, and `lead@2.ingest`. */
 export async function handOverVerifiedLead(
   ctx: Ctx,
   input: {
@@ -721,32 +732,56 @@ export async function handOverVerifiedLead(
   },
   c: IngestCandidate,
   verdict: EmailVerdict,
-): Promise<{ ref: string; accountRef: string | null; suppressed: boolean } | 'no_pipeline'> {
+): Promise<
+  | {
+      ref: string
+      personRef: string | null
+      organizationRef: string | null
+      targetAccountRef: string | null
+      suppressed: boolean
+    }
+  | 'no_pipeline'
+  | 'ambiguous_person'
+> {
   const domain = c.domain ?? c.email.slice(c.email.lastIndexOf('@') + 1)
   const companyName = (c.companyName ?? domain).slice(0, 200)
   const size = companySizeOf(c.employees)
   const website = safeUrl(c.website)
+  const client = contracts(ctx.formats)
 
-  const accRes = await contracts(ctx.formats)
-    .call(
-      'account@1',
+  const orgRes = await client.call(
+    'organization@1',
+    'upsert',
+    {
+      name: companyName,
+      domain,
+      ...(website ? { website } : {}),
+      ...(c.industry ? { industry: c.industry.slice(0, 120) } : {}),
+      ...(size ? { sizeRange: COMPANY_SIZE_LABELS[size] } : {}),
+    },
+    { idempotencyKey: `signals-sourcing:org-v2:${input.plan.id}:${domain}`.slice(0, 200) },
+  )
+  if (orgRes.status === 'none') return 'no_pipeline'
+  const upsertedOrgRef = textOf(orgRes.result.id)
+
+  let upsertedTargetAccountRef: string | null = null
+  if (upsertedOrgRef) {
+    const taRes = await client.call(
+      'target-account@1',
       'upsert',
       {
-        name: companyName,
-        domain,
+        organization: upsertedOrgRef,
         market: input.plan.marketRef,
-        ...(website ? { website } : {}),
-        ...(c.industry ? { industry: c.industry.slice(0, 120) } : {}),
-        ...(size ? { employeeRange: COMPANY_SIZE_LABELS[size] } : {}),
         ...(c.summary ? { summary: c.summary.slice(0, 2_000) } : {}),
       },
-      { idempotencyKey: `signals-sourcing:account:${input.plan.id}:${domain}`.slice(0, 200) },
+      { idempotencyKey: `signals-sourcing:ta-v2:${input.plan.id}:${domain}`.slice(0, 200) },
     )
-    .catch(() => null)
-  const upsertedAccountRef = accRes && accRes.status === 'ok' ? textOf(accRes.result.id) : null
+    if (taRes.status === 'none') return 'no_pipeline'
+    upsertedTargetAccountRef = textOf(taRes.result.id)
+  }
 
   const dossierFacts = c.dossier && c.dossier.length > 0 ? c.dossier.slice(0, 50) : undefined
-  // Contact-specific/personal facts go ONLY to the lead so lead erasure leaves no second copy on the account.
+  // Contact-specific/personal facts go ONLY to the lead so lead erasure leaves no second copy on the target account.
   const companyFacts = dossierFacts
     ? partitionDossierFacts(dossierFacts, {
         contactName: c.name,
@@ -754,47 +789,57 @@ export async function handOverVerifiedLead(
         email: c.email,
       }).companyFacts
     : []
-  if (upsertedAccountRef && companyFacts.length > 0) {
-    await contracts(ctx.formats)
+  if (upsertedTargetAccountRef && companyFacts.length > 0) {
+    await client
       .call(
-        'account@1',
+        'target-account@1',
         'addFacts',
-        { account: upsertedAccountRef, facts: companyFacts },
-        { idempotencyKey: `signals-sourcing:facts:${c.emailHash}`.slice(0, 200) },
+        { targetAccount: upsertedTargetAccountRef, facts: companyFacts },
+        { idempotencyKey: `signals-sourcing:facts-v2:${c.emailHash}`.slice(0, 200) },
       )
       .catch(() => null)
   }
 
   const linkedinUrl = safeUrl(c.linkedinUrl)
-  const res = await contracts(ctx.formats).call(
-    'lead@1',
-    'ingest',
-    {
-      email: c.email,
-      name: (c.name ?? companyName).slice(0, 160),
-      companyName,
-      domain,
-      market: input.plan.marketRef,
-      ...(input.plan.messageRef ? { message: input.plan.messageRef } : {}),
-      ...(c.jobTitle ? { jobTitle: c.jobTitle.slice(0, 160) } : {}),
-      role: buyingRoleFor(c.seniority),
-      ...(linkedinUrl ? { linkedinUrl } : {}),
-      basis: input.basis,
-      source: input.sourceTag,
-      ...(dossierFacts ? { dossier: dossierFacts } : {}),
-    },
-    { idempotencyKey: `signals-sourcing:lead:${c.emailHash}` },
-  )
+  let res: { status: 'none' } | { status: 'ok'; result: Record<string, unknown> }
+  try {
+    res = await client.call(
+      'lead@2',
+      'ingest',
+      {
+        email: c.email,
+        name: (c.name ?? companyName).slice(0, 160),
+        companyName,
+        domain,
+        market: input.plan.marketRef,
+        ...(input.plan.messageRef ? { message: input.plan.messageRef } : {}),
+        ...(c.jobTitle ? { jobTitle: c.jobTitle.slice(0, 160) } : {}),
+        role: buyingRoleFor(c.seniority),
+        ...(linkedinUrl ? { linkedinUrl } : {}),
+        basis: input.basis,
+        source: input.sourceTag,
+        ...(dossierFacts ? { dossier: dossierFacts } : {}),
+      },
+      { idempotencyKey: `signals-sourcing:lead-v2:${c.emailHash}` },
+    )
+  } catch (err) {
+    if (isAmbiguousPersonConflict(err)) return 'ambiguous_person'
+    throw err
+  }
   if (res.status === 'none') return 'no_pipeline'
   const ref = textOf(res.result.id)
   if (!ref) return 'no_pipeline'
-  const accountRef = textOf(res.result.account) ?? upsertedAccountRef
+  const personRef = textOf(res.result.person)
+  const organizationRef = textOf(res.result.organization) ?? upsertedOrgRef
+  const targetAccountRef = textOf(res.result.targetAccount) ?? upsertedTargetAccountRef
 
   await ctx.db.collection('signalEvents').insert({
     domain,
     companyName,
-    accountRef,
-    leadRef: ref,
+    organizationRef,
+    personRef,
+    targetAccountRef,
+    leadV2Ref: ref,
     category: 'lead_sourced',
     weight: verdict === 'valid' ? 15 : 8,
     emailVerdict: verdict,
@@ -803,7 +848,7 @@ export async function handOverVerifiedLead(
       2_000,
     ),
   })
-  return { ref, accountRef, suppressed: res.result.suppressed === true }
+  return { ref, personRef, organizationRef, targetAccountRef, suppressed: res.result.suppressed === true }
 }
 
 export type CandidateDossierEnvelope = {
@@ -1049,8 +1094,9 @@ export async function verifyCandidatesForDossier(
 
 /**
  * Advances ONE verified candidate through dossier building (1 paid step per tick) and then
- * ingests it into Pipeline via `account@1.upsert`, `account@1.addFacts`, and `lead@1.ingest`
- * (with `dossier`). A lead only counts as ready (`added`) once its dossier exists.
+ * ingests it into OpenCRM + Pipeline via `organization@1.upsert`, `target-account@1.upsert`,
+ * `target-account@1.addFacts`, and `lead@2.ingest` (with `dossier`). A lead only counts as
+ * ready (`added`) once its dossier exists.
  */
 export async function stepCandidateDossierAndIngest(
   ctx: Ctx,
@@ -1165,14 +1211,28 @@ export async function stepCandidateDossierAndIngest(
   )
 
   if (lead === 'no_pipeline') return { status: 'no_pipeline' }
+  if (lead === 'ambiguous_person') {
+    input.tally.dropped += 1
+    await ctx.db.collection('sourcedPeople').update(row.id, {
+      outcome: 'dropped',
+      stage: 'done',
+      dropReason: 'ambiguous_person',
+      email: null,
+      name: null,
+      workState: null,
+    })
+    return { status: 'dropped' }
+  }
   if (lead.suppressed) {
     input.tally.dropped += 1
     await ctx.db.collection('sourcedPeople').update(row.id, {
       outcome: 'dropped',
       stage: 'done',
       dropReason: 'suppressed',
-      leadRef: lead.ref,
-      accountRef: lead.accountRef,
+      leadV2Ref: lead.ref,
+      personRef: lead.personRef,
+      organizationRef: lead.organizationRef,
+      targetAccountRef: lead.targetAccountRef,
       email: null,
       name: null,
       workState: null,
@@ -1191,8 +1251,10 @@ export async function stepCandidateDossierAndIngest(
     dossierStatus: 'ready',
     dossierFactsCount: facts.length,
     dossierBuiltAt: nowIso,
-    accountRef: lead.accountRef,
-    leadRef: lead.ref,
+    organizationRef: lead.organizationRef,
+    personRef: lead.personRef,
+    targetAccountRef: lead.targetAccountRef,
+    leadV2Ref: lead.ref,
     email: null,
     name: null,
     workState: null,

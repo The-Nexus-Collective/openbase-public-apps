@@ -1810,6 +1810,516 @@
           "label": "Status"
         }
       }
+    },
+    "targetAccounts": {
+      "label": "Target accounts",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "organization",
+          "marketKey"
+        ]
+      ],
+      "lifecycle": {
+        "field": "outboundStatus",
+        "initial": "prospect",
+        "transitions": {
+          "markTargetSignaled": {
+            "from": [
+              "prospect"
+            ],
+            "to": "signaled",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "qualifyTargetAccount": {
+            "from": [
+              "prospect",
+              "signaled"
+            ],
+            "to": "qualified",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "promoteTargetCustomer": {
+            "from": [
+              "prospect",
+              "signaled",
+              "qualified"
+            ],
+            "to": "customer",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "disqualifyTargetAccount": {
+            "from": [
+              "prospect",
+              "signaled",
+              "qualified"
+            ],
+            "to": "disqualified",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "fields": {
+        "organization": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "OpenCRM organization ref"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market ref"
+        },
+        "marketKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Market scope key"
+        },
+        "owner": {
+          "type": "person",
+          "label": "Account owner"
+        },
+        "tier": {
+          "type": "enum",
+          "values": [
+            "tier_1",
+            "tier_2",
+            "tier_3"
+          ],
+          "label": "Tier"
+        },
+        "intentScore": {
+          "type": "number",
+          "min": -100,
+          "max": 1000,
+          "label": "Derived intent score"
+        },
+        "summary": {
+          "type": "text",
+          "maxLength": 2000,
+          "search": true,
+          "label": "Outbound summary"
+        },
+        "dossierReady": {
+          "type": "boolean",
+          "required": true,
+          "label": "Dossier ready"
+        },
+        "dossierReadyAt": {
+          "type": "datetime",
+          "label": "Dossier ready at"
+        },
+        "outboundStatus": {
+          "type": "enum",
+          "values": [
+            "prospect",
+            "signaled",
+            "qualified",
+            "customer",
+            "disqualified"
+          ],
+          "required": true,
+          "label": "Outbound status"
+        },
+        "legacyAccount": {
+          "type": "ref",
+          "collection": "accounts",
+          "onDelete": "nullify",
+          "label": "Legacy account"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      }
+    },
+    "outboundLeads": {
+      "label": "Outbound leads",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "contactEmail"
+        ]
+      ],
+      "lifecycle": {
+        "field": "status",
+        "initial": "new",
+        "transitions": {
+          "engageOutboundLead": {
+            "from": [
+              "new"
+            ],
+            "to": "engaged",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "qualifyOutboundLead": {
+            "from": [
+              "new",
+              "engaged"
+            ],
+            "to": "qualified",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "suppressOutboundLead": {
+            "from": [
+              "new",
+              "engaged",
+              "qualified"
+            ],
+            "to": "suppressed",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "suppressionState",
+              "stageType"
+            ]
+          },
+          "closeOutboundLead": {
+            "from": [
+              "new",
+              "engaged",
+              "qualified"
+            ],
+            "to": "closed",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "stageType",
+              "cooldownUntil"
+            ]
+          }
+        }
+      },
+      "fields": {
+        "person": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "OpenCRM person ref"
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM organization ref"
+        },
+        "targetAccount": {
+          "type": "ref",
+          "collection": "targetAccounts",
+          "onDelete": "nullify",
+          "label": "Target account"
+        },
+        "contactEmail": {
+          "type": "string",
+          "required": true,
+          "maxLength": 254,
+          "search": true,
+          "label": "Outbound email"
+        },
+        "domain": {
+          "type": "string",
+          "maxLength": 253,
+          "label": "Normalized domain"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market ref"
+        },
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "role": {
+          "type": "enum",
+          "values": [
+            "champion",
+            "decision_maker",
+            "technical",
+            "procurement",
+            "influencer",
+            "unknown"
+          ],
+          "label": "Buying role"
+        },
+        "stageType": {
+          "type": "enum",
+          "values": [
+            "open",
+            "ongoing",
+            "on_hold",
+            "won",
+            "lost"
+          ],
+          "required": true,
+          "label": "Stage type"
+        },
+        "score": {
+          "type": "number",
+          "min": -100,
+          "max": 1000,
+          "label": "Derived score"
+        },
+        "scoreReasons": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Score explanation"
+        },
+        "responseDue": {
+          "type": "datetime",
+          "label": "SLA due"
+        },
+        "legalBasis": {
+          "type": "enum",
+          "values": [
+            "opt_out",
+            "legitimate_interest",
+            "consent",
+            "inbound",
+            "customer"
+          ],
+          "required": true,
+          "label": "Outbound legal basis"
+        },
+        "suppressionState": {
+          "type": "enum",
+          "values": [
+            "active",
+            "suppressed"
+          ],
+          "required": true,
+          "label": "Suppression state"
+        },
+        "lastBlockReason": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Last contact block reason"
+        },
+        "clickId": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Ad click ID"
+        },
+        "clickNetwork": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Ad network"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Messaging angle ref"
+        },
+        "dossierRequestedAt": {
+          "type": "datetime",
+          "label": "Dossier requested at"
+        },
+        "cooldownUntil": {
+          "type": "datetime",
+          "label": "Re-sourcing cooldown until"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "First source"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "new",
+            "engaged",
+            "qualified",
+            "suppressed",
+            "closed"
+          ],
+          "required": true,
+          "label": "Stage"
+        },
+        "legacyLead": {
+          "type": "ref",
+          "collection": "leads",
+          "onDelete": "nullify",
+          "label": "Legacy lead"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      }
+    },
+    "crm_moves": {
+      "label": "OpenCRM data move map",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "kind",
+          "oldId"
+        ]
+      ],
+      "fields": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "account",
+            "lead",
+            "deal"
+          ],
+          "required": true,
+          "label": "Record kind"
+        },
+        "oldId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "label": "Legacy Pipeline ID"
+        },
+        "newRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM ref"
+        },
+        "secondaryRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Secondary Pipeline ref"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "moved",
+            "failed",
+            "conflict"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Error or conflict reason"
+        },
+        "movedAt": {
+          "type": "datetime",
+          "label": "Moved at"
+        }
+      }
+    },
+    "crmBridgeState": {
+      "label": "OpenCRM bridge state",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ],
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "values": [
+            "workspace"
+          ],
+          "required": true,
+          "label": "Scope"
+        },
+        "moveStarted": {
+          "type": "boolean",
+          "required": true,
+          "label": "Move started"
+        },
+        "startedAt": {
+          "type": "datetime",
+          "label": "Started at"
+        },
+        "lastRunAt": {
+          "type": "datetime",
+          "label": "Last run at"
+        },
+        "personSyncCursor": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Person erasure sync cursor"
+        }
+      }
     }
   },
   "roles": {
@@ -1960,6 +2470,42 @@
     "markProposalExecuted": {
       "effect": "write",
       "description": "Re-checks market contact basis, channel, suppression and current trust policy before marking an approved proposal as executed; blocks the proposal if any rule changed after approval."
+    },
+    "crmStatus": {
+      "effect": "read",
+      "description": "Reports whether OpenCRM is installed and granted in this workspace, localized status hints, and how far the data move has progressed."
+    },
+    "moveToCrm": {
+      "effect": "write",
+      "description": "Walks legacy account@1, lead@1 and deal@1 records into OpenCRM in bounded resumable batches with idempotency keys and a write-free dryRun mode (admin only)."
+    },
+    "upsertTargetAccount": {
+      "effect": "write",
+      "description": "Creates or updates a target-account@1 outbound view for an OpenCRM organization@1 in one market@1."
+    },
+    "signalTargetAccount": {
+      "effect": "write",
+      "description": "Appends a buying or product signal to a target-account@1 journal and recalculates its intent score and outbound status."
+    },
+    "addTargetAccountFacts": {
+      "effect": "write",
+      "description": "Appends sourced dossier facts to a target-account@1 record and marks its dossier ready."
+    },
+    "ingestLeadV2": {
+      "effect": "write",
+      "description": "Upserts the organization and person in OpenCRM first, links their affiliation, enforces per-address suppression and creates or updates the lead@2 record."
+    },
+    "logTouchV2": {
+      "effect": "write",
+      "description": "Logs an interaction on a lead@2 record, writes an idempotent activity@1 entry in OpenCRM, and recalculates score and stage."
+    },
+    "proposeTouchV2": {
+      "effect": "write",
+      "description": "Checks suppression, OpenCRM person@1.mayContact and market trust policy, then submits a proposed outbound touch for a lead@2 record."
+    },
+    "getLeadDossierV2": {
+      "effect": "read",
+      "description": "Returns non-expired cited research facts attached to a lead@2 record and its target account."
     }
   },
   "contracts": {
@@ -1975,6 +2521,14 @@
       "deal@1": {
         "collection": "deals",
         "consumer": "Playbooks, Outreach, Ads, Creators and Meet attribute pipeline and closed-won revenue and log post-call notes and next steps onto deals."
+      },
+      "target-account@1": {
+        "collection": "targetAccounts",
+        "consumer": "Signals, Ads and Outreach store per-market outbound tier, intent scores, signals and dossier readiness on OpenCRM organizations."
+      },
+      "lead@2": {
+        "collection": "outboundLeads",
+        "consumer": "Outreach, Signals, Ads and Creators ingest outbound leads backed by OpenCRM person@1 and organization@1 refs, check suppressions, propose touches and log interactions."
       }
     },
     "asks": {
@@ -1986,6 +2540,21 @@
       },
       "knowledge@1": {
         "for": "Account briefs search internal Brain pages and call intelligence contributes surfaced sales objections back to Brain."
+      },
+      "organization@1": {
+        "for": "Upsert and match company master data in OpenCRM before storing per-market outbound target-account@1 views and move legacy accounts into OpenCRM."
+      },
+      "person@1": {
+        "for": "Upsert person master data in OpenCRM, check mayContact before every outbound proposal or send, and react to erased to forget Pipeline copies."
+      },
+      "affiliation@1": {
+        "for": "Link ingested and moved leads to their organization role in OpenCRM."
+      },
+      "deal@2": {
+        "for": "Open new deals in OpenCRM, list pipelines and stages for stage mapping, move stages, and anchor Deal Rooms and calls on deal@2 refs."
+      },
+      "activity@1": {
+        "for": "Write every touch, call, Deal Room and significant stage change to OpenCRM's shared timeline idempotently."
       }
     }
   },
@@ -2159,6 +2728,66 @@
     },
     {
       "id": "R16",
+      "text": "target-account@1 keeps the outbound view of one OpenCRM organization@1 per market@1 (unique on organization and marketKey), derives intentScore and outboundStatus from signals, stamps dossierReady on addTargetAccountFacts, and restricts writes and lifecycle transitions to reps, admins or authorized apps.",
+      "enforcedBy": [
+        "upsertTargetAccount",
+        "signalTargetAccount",
+        "addTargetAccountFacts",
+        "targetAccounts.access",
+        "targetAccounts.lifecycle",
+        "targetAccounts.unique(organization,marketKey)"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "lead@2 (outboundLeads) upserts the organization and person in OpenCRM first, links their affiliation, keeps per-address suppression separate from person master data, is read only by reps, admins, granted readers and the app, and restricts writes and transitions to reps, admins or authorized apps.",
+      "enforcedBy": [
+        "ingestLeadV2",
+        "logTouchV2",
+        "proposeTouchV2",
+        "getLeadDossierV2",
+        "outboundLeads.access",
+        "outboundLeads.lifecycle"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "When OpenCRM is installed, Pipeline verifies person@1.mayContact before every outbound proposal or send (blocking without creating a proposal and recording the reason on the lead when declined), writes touches, calls and stage changes to activity@1.record with a stable externalId, opens new deals as deal@2 and keys Deal Rooms and calls by deal@2 refs; without OpenCRM, Pipeline works unchanged and crmStatus reports the install hint.",
+      "enforcedBy": [
+        "crmStatus",
+        "proposeTouch",
+        "proposeTouchV2",
+        "logTouch",
+        "logTouchV2",
+        "openDeal",
+        "createDealRoomLink",
+        "scheduleDealCall"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "When a person@1 record enters erased, Pipeline forgets journal entries (touches, stageHistory, facts) via ctx.db.forget and purges Pipeline copies keyed to that person (leads, outboundLeads, proposals, dossierFacts, roomBuyers and call notes).",
+      "enforcedBy": [
+        "touches.journal",
+        "stageHistory.journal",
+        "facts.journal",
+        "outboundLeads.access",
+        "leads.access"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "Only workspace admins may run moveToCrm or read and write the durable crm_moves old-to-new map; moveToCrm supports a write-free dryRun with counts and conflicts, moves accounts, leads and deals in bounded resumable batches with per-record idempotency keys, and continues unfinished or failed moves on a daily schedule once started by an admin.",
+      "enforcedBy": [
+        "moveToCrm",
+        "crmStatus",
+        "crm_moves.access",
+        "crm_moves.unique(kind,oldId)",
+        "crmBridgeState.writes"
+      ]
+    },
+    {
+      "id": "R21",
       "text": "Logging deal notes and next steps through deal@1.log runs only as a person who can write the deal (Account Executive or admin, never an app acting as itself), appends to the dealActivities journal, sets the earliest or first next step on the deal and places any extra steps in the activity note.",
       "enforcedBy": [
         "logDeal",
@@ -2542,6 +3171,129 @@
       "id": "S29",
       "rule": "R16",
       "covers": [
+        "upsertTargetAccount",
+        "signalTargetAccount",
+        "addTargetAccountFacts",
+        "targetAccounts.markTargetSignaled",
+        "targetAccounts.qualifyTargetAccount",
+        "targetAccounts.promoteTargetCustomer",
+        "targetAccounts.disqualifyTargetAccount"
+      ],
+      "expect": "allowed",
+      "given": "an Account Executive managing target-account@1 records for an OpenCRM organization across markets",
+      "when": "they upsert target accounts, append buying signals across thresholds, add cited dossier facts, promote one to customer and disqualify another",
+      "then": "records are unique per (organization, market), intentScore and outboundStatus derive from signals, dossierReady becomes true, and lifecycle transitions succeed"
+    },
+    {
+      "id": "S30",
+      "rule": "R16",
+      "covers": [
+        "upsertTargetAccount",
+        "targetAccounts.markTargetSignaled",
+        "targetAccounts.qualifyTargetAccount",
+        "targetAccounts.promoteTargetCustomer",
+        "targetAccounts.disqualifyTargetAccount"
+      ],
+      "expect": "refused",
+      "given": "an employee without the rep role",
+      "when": "they attempt upsertTargetAccount or any targetAccounts lifecycle transition",
+      "then": "the action and all restricted transitions are refused"
+    },
+    {
+      "id": "S31",
+      "rule": "R17",
+      "covers": [
+        "ingestLeadV2",
+        "logTouchV2",
+        "proposeTouchV2",
+        "getLeadDossierV2",
+        "outboundLeads.engageOutboundLead",
+        "outboundLeads.qualifyOutboundLead",
+        "outboundLeads.suppressOutboundLead",
+        "outboundLeads.closeOutboundLead"
+      ],
+      "expect": "allowed",
+      "given": "a workspace with OpenCRM installed and an Account Executive running outbound on lead@2",
+      "when": "they ingest a lead via ingestLeadV2, read its dossier, log touches, propose an outbound message and transition outboundLeads states",
+      "then": "organization@1, person@1 and affiliation@1 are upserted in OpenCRM first, lead@2 stores the refs and per-address suppression, touches write idempotent activities, and transitions succeed"
+    },
+    {
+      "id": "S32",
+      "rule": "R17",
+      "covers": [
+        "ingestLeadV2",
+        "outboundLeads.engageOutboundLead",
+        "outboundLeads.qualifyOutboundLead",
+        "outboundLeads.suppressOutboundLead",
+        "outboundLeads.closeOutboundLead"
+      ],
+      "expect": "refused",
+      "given": "an employee without the rep role",
+      "when": "they attempt to read outboundLeads, call ingestLeadV2 or trigger outboundLeads transitions",
+      "then": "reads return empty and all writes and transitions are refused"
+    },
+    {
+      "id": "S33",
+      "rule": "R18",
+      "covers": [
+        "crmStatus",
+        "openDeal",
+        "createDealRoomLink",
+        "scheduleDealCall"
+      ],
+      "expect": "allowed",
+      "given": "a workspace without OpenCRM and then with OpenCRM installed",
+      "when": "crmStatus is read, deals open as deal@2, Deal Rooms and calls attach to deal@2 refs, and touches write activity@1",
+      "then": "without OpenCRM Pipeline works unchanged and crmStatus shows install_opencrm; with OpenCRM deals mirror to deal@2, Deal Rooms and calls store dealRef, and activities record idempotently"
+    },
+    {
+      "id": "S34",
+      "rule": "R18",
+      "covers": [
+        "proposeTouch",
+        "proposeTouchV2"
+      ],
+      "expect": "refused",
+      "given": "a lead in a workspace with OpenCRM where person@1.mayContact declines email marketing",
+      "when": "proposeTouch or proposeTouchV2 is called for an email proposal",
+      "then": "no proposal is created, status is blocked with proposalId null, and the decline reason is recorded on the lead"
+    },
+    {
+      "id": "S35",
+      "rule": "R19",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a lead with touches, stageHistory, proposals, dossierFacts and call notes linked to an OpenCRM person@1 ref",
+      "when": "person@1 enters erased and triggers settle",
+      "then": "journal entries are forgotten via ctx.db.forget and all leads, outboundLeads, proposals, dossierFacts and call notes for that person are purged or scrubbed"
+    },
+    {
+      "id": "S36",
+      "rule": "R20",
+      "covers": [
+        "moveToCrm",
+        "crmStatus"
+      ],
+      "expect": "allowed",
+      "given": "legacy accounts, leads and deals (including won and lost) created before OpenCRM was installed",
+      "when": "an admin runs moveToCrm with dryRun true, then runs moveToCrm with dryRun false in bounded batches, retries after a partial failure, and fires the daily retry schedule",
+      "then": "dryRun writes nothing and reports counts and conflicts, real runs populate crm_moves with idempotency keys and map stages and minor-unit amounts, resume skips moved rows, and the daily retry completes remaining rows"
+    },
+    {
+      "id": "S37",
+      "rule": "R20",
+      "covers": [
+        "moveToCrm"
+      ],
+      "expect": "refused",
+      "given": "a non-admin Account Executive or employee",
+      "when": "they attempt to call moveToCrm or read crm_moves",
+      "then": "moveToCrm is refused with forbidden and crm_moves returns no rows"
+    },
+    {
+      "id": "S38",
+      "rule": "R21",
+      "covers": [
         "logDeal"
       ],
       "expect": "allowed",
@@ -2550,8 +3302,8 @@
       "then": "the activity is appended to dealActivities with provenance and any extra steps, the deal's nextStep and nextStepDue take the earliest due step, and logDeal returns { logged: true }"
     },
     {
-      "id": "S30",
-      "rule": "R16",
+      "id": "S39",
+      "rule": "R21",
       "covers": [
         "logDeal"
       ],

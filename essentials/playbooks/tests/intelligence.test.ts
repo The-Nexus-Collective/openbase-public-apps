@@ -745,13 +745,26 @@ describe('Trust-level promotion suggestions', () => {
     expect(unhealthy.suggestions).toEqual([])
   })
 
-  it('[S32] reads lead@1.policyStats and returns promotion suggestions without changing policies', async () => {
+  it('[S32] reads lead@2.policyStats and returns promotion suggestions without changing policies (and localized hint when no holder)', async () => {
     const adm = admin()
     const mgr = manager()
     const m = await newMarket(mgr)
 
-    await fakeHolder(
-      'lead@1',
+    // Without a lead@2 holder, returns available: false with localized 4-language hint instead of crashing.
+    const noHolder = (await mgr.action('getPromotionSuggestions', { market: m.id })) as {
+      available: boolean
+      hint: string | null
+      hintMessages: Record<'en' | 'de' | 'pl' | 'nb', string> | null
+    }
+    expect(noHolder.available).toBe(false)
+    expect(noHolder.hint).toBe('install_pipeline')
+    expect(noHolder.hintMessages?.en).toContain('Pipeline')
+    expect(noHolder.hintMessages?.de).toContain('Pipeline')
+    expect(noHolder.hintMessages?.pl).toContain('Pipeline')
+    expect(noHolder.hintMessages?.nb).toContain('Pipeline')
+
+    const leads = await fakeHolder(
+      'lead@2',
       {
         records: [],
         answers: {
@@ -772,13 +785,17 @@ describe('Trust-level promotion suggestions', () => {
       adm,
     )
 
-    const out = (await mgr.action('getPromotionSuggestions', { market: m.id })) as {
-      available: boolean
-      suggestions: { channel: string; kind: string; unchangedRatePct: number }[]
+    try {
+      const out = (await mgr.action('getPromotionSuggestions', { market: m.id })) as {
+        available: boolean
+        suggestions: { channel: string; kind: string; unchangedRatePct: number }[]
+      }
+      expect(out.available).toBe(true)
+      expect(out.suggestions).toHaveLength(1)
+      expect(out.suggestions[0]).toMatchObject({ channel: 'email', kind: 'first_touch', unchangedRatePct: 93.3 })
+    } finally {
+      await leads.remove()
     }
-    expect(out.available).toBe(true)
-    expect(out.suggestions).toHaveLength(1)
-    expect(out.suggestions[0]).toMatchObject({ channel: 'email', kind: 'first_touch', unchangedRatePct: 93.3 })
   })
 })
 

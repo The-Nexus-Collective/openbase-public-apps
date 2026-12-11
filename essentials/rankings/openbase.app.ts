@@ -1,5 +1,6 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { accountContract, marketContract, messageContract, pageContract } from './shared/contracts'
+import { organizationContract } from './shared/crm-contracts'
 import { knowledgeContract } from './shared/knowledge'
 import { AI_ENGINES, APP_ENGINES, CITATION_SOURCES, RANK_PROVIDERS } from './shared/visibility'
 import { SURFACE_TITLES } from './shared/surfaces'
@@ -286,7 +287,7 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'nav:organization@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
   },
   collections: {
     integrations,
@@ -313,8 +314,9 @@ export default defineApp({
       'account@1': accountContract,
       'page@1': pageContract,
       'knowledge@1': knowledgeContract,
+      'organization@1': organizationContract,
     },
-    asks: ['market@1', 'message@1', 'account@1', 'knowledge@1'],
+    asks: ['market@1', 'message@1', 'organization@1', 'knowledge@1'],
     holds: {
       'page@1': {
         collection: 'seoPages',

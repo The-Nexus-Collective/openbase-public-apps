@@ -104,7 +104,27 @@
         },
         "accountRef": {
           "type": "string",
-          "label": "Pipeline customer account ref (account@1)",
+          "label": "Legacy Pipeline customer account ref (account@1)",
+          "maxLength": 300
+        },
+        "organizationRef": {
+          "type": "string",
+          "label": "OpenCRM organization ref (organization@1)",
+          "maxLength": 300
+        },
+        "targetAccountRef": {
+          "type": "string",
+          "label": "Pipeline target account ref (target-account@1)",
+          "maxLength": 300
+        },
+        "personRef": {
+          "type": "string",
+          "label": "OpenCRM person ref (person@1)",
+          "maxLength": 300
+        },
+        "dealRef": {
+          "type": "string",
+          "label": "OpenCRM won deal ref (deal@2)",
           "maxLength": 300
         },
         "referralCode": {
@@ -216,6 +236,11 @@
           "label": "Assigned creator",
           "collection": "creators",
           "onDelete": "restrict"
+        },
+        "dealRef": {
+          "type": "string",
+          "label": "OpenCRM won deal ref (deal@2)",
+          "maxLength": 300
         },
         "market": {
           "type": "string",
@@ -486,7 +511,22 @@
         },
         "leadRef": {
           "type": "string",
-          "label": "Attributed Pipeline lead ref (lead@1)",
+          "label": "Attributed Pipeline lead ref (lead@2 or legacy lead@1)",
+          "maxLength": 300
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "label": "Attributed Pipeline lead ref (lead@2)",
+          "maxLength": 300
+        },
+        "personRef": {
+          "type": "string",
+          "label": "Creator OpenCRM person ref (person@1)",
+          "maxLength": 300
+        },
+        "referredPersonRef": {
+          "type": "string",
+          "label": "Referred lead OpenCRM person ref (person@1)",
           "maxLength": 300
         },
         "note": {
@@ -495,6 +535,115 @@
           "maxLength": 500
         }
       }
+    },
+    "syncState": {
+      "label": "CRM sync cursors",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "required": true,
+          "label": "Sync scope",
+          "values": [
+            "deal_v2",
+            "person_erasure"
+          ]
+        },
+        "cursor": {
+          "type": "string",
+          "label": "Last processed changes cursor",
+          "maxLength": 2000
+        },
+        "lastReconciledAt": {
+          "type": "datetime",
+          "label": "Last reconciled at"
+        },
+        "lastError": {
+          "type": "string",
+          "label": "Last sync note",
+          "maxLength": 500
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "legacyRefMap": {
+      "label": "Mapped legacy Pipeline refs",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "legacyRef": {
+          "type": "string",
+          "required": true,
+          "label": "Legacy account@1 or lead@1 ref",
+          "maxLength": 300
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Legacy ref kind",
+          "values": [
+            "account",
+            "lead"
+          ]
+        },
+        "organizationRef": {
+          "type": "string",
+          "label": "OpenCRM organization ref (organization@1)",
+          "maxLength": 300
+        },
+        "targetAccountRef": {
+          "type": "string",
+          "label": "Pipeline target account ref (target-account@1)",
+          "maxLength": 300
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "label": "Pipeline lead ref (lead@2)",
+          "maxLength": 300
+        },
+        "personRef": {
+          "type": "string",
+          "label": "OpenCRM person ref (person@1)",
+          "maxLength": 300
+        },
+        "mappedAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Mapped at"
+        }
+      },
+      "unique": [
+        [
+          "legacyRef"
+        ]
+      ]
     }
   },
   "roles": {
@@ -507,7 +656,7 @@
   "actions": {
     "accountAdvocacyView": {
       "effect": "read",
-      "description": "Returns customer advocates and case-study briefs linked to a Pipeline account@1 record."
+      "description": "Returns customer advocates and case-study briefs linked to an OpenCRM organization@1 record."
     },
     "configureCreators": {
       "effect": "write",
@@ -541,6 +690,10 @@
       "effect": "write",
       "description": "Mints a 30-day external Creator Portal session token without consuming a workspace member seat."
     },
+    "reconcileCrmSync": {
+      "effect": "write",
+      "description": "Catches up on won deals from OpenCRM (deal@2 changes), reconciles erased people (person@1 changes), and maps stored legacy account@1/lead@1 refs in resumable batches."
+    },
     "reviewDeliverable": {
       "effect": "write",
       "description": "Approves or rejects a submitted creator deliverable, activates the usage-rights window, records flat-fee payout in payoutLedger and notifies the creator."
@@ -555,14 +708,20 @@
       "message@1": {
         "for": "Grounds creator talking points in Playbooks messaging hypotheses and records approved creator outcomes."
       },
-      "account@1": {
-        "for": "Links customer advocates to Pipeline accounts, records referral signals and powers the account advocacy surface."
+      "organization@1": {
+        "for": "Contributes Creators navigation under OpenCRM (nav:organization@1), powers the organization advocacy surface (record:organization@1), and links customer advocates to organizations."
       },
-      "lead@1": {
-        "for": "Ingests referred UTM leads into Pipeline and identifies closed-won account champions for customer advocacy."
+      "person@1": {
+        "for": "Reads champion/advocate names and emails (including B2C deals) and propagates GDPR erasure via person@1 erased triggers and changes."
       },
-      "deal@1": {
-        "for": "Listens to deal@1 won events so customer champions are invited into Creators as customer advocates automatically."
+      "target-account@1": {
+        "for": "Records creator referral signals, resolves market context for won deals, and maps legacy account@1 refs via legacyAccount."
+      },
+      "lead@2": {
+        "for": "Ingests referred UTM leads into Pipeline, identifies unsuppressed account champions for advocacy, and maps legacy lead@1 refs via legacyLead."
+      },
+      "deal@2": {
+        "for": "Reacts to deal@2 won events as app and reconciles won deals via deal@2 changes so customer champions are invited into Creators once."
       },
       "knowledge@1": {
         "for": "Grounds creator briefs and AI deliverable compliance reviews strictly in verified Company Brain truth."
@@ -597,7 +756,7 @@
     },
     {
       "id": "R3",
-      "text": "Signed referral webhooks attribute UTM signups into Pipeline and record commission payouts in payoutLedger, while closed-won deal@1 events automatically enroll the account champion as a customer advocate.",
+      "text": "Signed referral webhooks attribute UTM signups into Pipeline (lead@2 / target-account@1) and record commission payouts in payoutLedger, while closed-won deal@2 events automatically enroll the account champion as a customer advocate.",
       "enforcedBy": [
         "handleReferralWebhook",
         "accountAdvocacyView",
@@ -610,6 +769,24 @@
       "text": "Workspace admins hold the Partner & Creator Manager role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
       "enforcedBy": [
         "portalConfig.access"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Won deals (deal@2, B2B and B2C) are reconciled via deal@2 changes with a stored cursor so each won deal invites an advocate at most once, stored legacy account@1/lead@1 refs are mapped in resumable batches via target-account@1.legacyAccount and lead@2.legacyLead, and missing holders return localized 4-language hints without failing.",
+      "enforcedBy": [
+        "reconcileCrmSync",
+        "syncState.access",
+        "legacyRefMap.access"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "When person@1 enters erased (via contract trigger or daily person@1 changes reconcile), Creators forgets payoutLedger entries keyed to that person via ctx.db.forget and purges all personal copies (deliverables, briefs, creators and legacy ref mappings).",
+      "enforcedBy": [
+        "reconcileCrmSync",
+        "payoutLedger.journal",
+        "creators.access"
       ]
     }
   ],
@@ -697,9 +874,9 @@
         "creatorsOverview"
       ],
       "expect": "allowed",
-      "given": "a signed referral webhook payload with a creator UTM code and a closed-won deal@1 event on a Pipeline account with a champion",
-      "when": "handleReferralWebhook delivers the referral signup and deal@1 raises won",
-      "then": "the referred lead and commission are recorded, onDealWonAdvocacy invites the customer champion with a case-study brief, and accountAdvocacyView + creatorsOverview reflect both"
+      "given": "a signed referral webhook payload with a creator UTM code and a closed-won deal@2 event on an OpenCRM organization with a Pipeline champion",
+      "when": "handleReferralWebhook delivers the referral signup and deal@2 raises won",
+      "then": "the referred lead@2 and commission are recorded, onDealWonAdvocacy invites the customer champion with a case-study brief, and accountAdvocacyView + creatorsOverview reflect both"
     },
     {
       "id": "S6",
@@ -720,6 +897,39 @@
       "when": "both look at the roles they hold, then an admin gives the team lead the role",
       "then": "the admin holds Partner & Creator Manager without being given it; the team lead holds it only after the admin gave it",
       "covers": []
+    },
+    {
+      "id": "S8",
+      "rule": "R5",
+      "covers": [
+        "reconcileCrmSync"
+      ],
+      "expect": "allowed",
+      "given": "won B2B and B2C deal@2 records, stored legacy account@1 and lead@1 refs, and a workspace without OpenCRM/Pipeline installed",
+      "when": "reconcileCrmSync runs in resumable batches alongside deal@2 won triggers and when no holders exist",
+      "then": "each won deal invites an advocate at most once, legacy refs fill organizationRef/targetAccountRef and legacyRefMap across batches, and missing holders return localized 4-language hints without crashing"
+    },
+    {
+      "id": "S9",
+      "rule": "R5",
+      "covers": [
+        "reconcileCrmSync"
+      ],
+      "expect": "refused",
+      "given": "an employee without the partnerManager role",
+      "when": "they call reconcileCrmSync",
+      "then": "the call is refused with 403"
+    },
+    {
+      "id": "S10",
+      "rule": "R6",
+      "covers": [
+        "reconcileCrmSync"
+      ],
+      "expect": "allowed",
+      "given": "a customer advocate linked to a person@1 with briefs, deliverables and flat-fee payouts, plus a referred person@1 with a commission payout",
+      "when": "person@1 raises erased for each person",
+      "then": "payoutLedger entries for both people are forgotten via ctx.db.forget and the advocate's deliverables, briefs and creator record are purged"
     }
   ],
   "answers": {},

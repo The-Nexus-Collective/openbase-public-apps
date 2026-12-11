@@ -14,6 +14,7 @@ import {
 import { fetchMarketBriefing } from './allocator'
 import { readMarketBudgetSnapshot, setMarketBudgetCaps } from './budget'
 import { contracts, listAllFormat, textOf } from './contracts'
+import { DEFAULT_RECONCILE_BATCH, reconcileLegacyRefs } from './crm-reconcile'
 import { DOSSIER_REFRESH_TRIGGER, handleLeadChangedForDossierRefresh, runDossierRefreshStep } from './dossier'
 import { requireAdminOnly, requireAnalystOrAdmin } from './guards'
 import { MAX_PLACES_QUERIES, normalizeStringList } from './places/plan'
@@ -811,13 +812,48 @@ const onSourcingRunDeleted = defineTrigger(
   },
 )
 
+const reconcileCrmRefs = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Reconcile legacy Pipeline refs to OpenCRM',
+    description:
+      'Maps legacy account@1 and lead@1 refs stored in Signals (tamCandidates, sourcedPeople, dossierRefreshes) onto target-account@1, lead@2, organization@1 and person@1 in resumable batches, and catches up missed lead@2 dossierRequestedAt changes.',
+    input: {
+      batchSize: f.number({
+        min: 1,
+        max: 200,
+        integer: true,
+        label: 'Max legacy rows to map per run (default 50)',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    await requireAnalystOrAdmin(ctx.user.role, ctx.access)
+    return reconcileLegacyRefs(ctx, { batchSize: input.batchSize ?? DEFAULT_RECONCILE_BATCH })
+  },
+)
+
+const dailyCrmReconcile = defineTrigger(
+  app,
+  {
+    on: { schedule: 'daily', at: '03:30' },
+    as: 'app',
+    description:
+      'Reconciles legacy account@1 and lead@1 refs stored in Signals against target-account@1 and lead@2, and catches up missed lead@2 dossierRequestedAt changes via the changes feed.',
+  },
+  async (_event, ctx) => {
+    await reconcileLegacyRefs(ctx)
+  },
+)
+
 const onLeadChanged = defineTrigger(
   app,
   {
-    on: { contract: 'lead@1', event: 'changed' },
+    on: { contract: 'lead@2', event: 'changed' },
     as: 'app',
     description:
-      'Refreshes a lead’s dossier when Pipeline records a strictly newer dossierRequestedAt timestamp. Never re-creates erased dossiers unless explicitly re-requested.',
+      'Refreshes a lead’s dossier when Pipeline records a strictly newer dossierRequestedAt timestamp on lead@2. Never re-creates erased dossiers unless explicitly re-requested.',
   },
   async (event, ctx) => {
     if (event.kind !== 'contract') return
@@ -831,7 +867,7 @@ const dossierRefreshStep = defineTrigger(
     on: { timer: true },
     as: 'app',
     description:
-      'Executes one bounded paid step of a background lead dossier refresh and writes verified company facts back to Pipeline via account@1.addFacts.',
+      'Executes one bounded paid step of a background lead dossier refresh and writes verified company facts back to Pipeline via target-account@1.addFacts.',
   },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
@@ -851,6 +887,7 @@ export const sourcingActions = {
   setLeadSourcingActive,
   runLeadSourcing,
   suggestLeadSearch,
+  reconcileCrmRefs,
 }
 
 export const sourcingTriggers = {
@@ -859,6 +896,7 @@ export const sourcingTriggers = {
   sourcingStep,
   onSourcingRunUpdated,
   onSourcingRunDeleted,
+  dailyCrmReconcile,
   onLeadChanged,
   dossierRefreshStep,
 } satisfies Record<
@@ -867,6 +905,7 @@ export const sourcingTriggers = {
   | typeof STEP_TRIGGER
   | 'onSourcingRunUpdated'
   | 'onSourcingRunDeleted'
+  | 'dailyCrmReconcile'
   | 'onLeadChanged'
   | typeof DOSSIER_REFRESH_TRIGGER,
   unknown

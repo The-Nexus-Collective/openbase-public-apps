@@ -410,8 +410,8 @@ function significantPersonTokens(name: string | null | undefined, companyName: s
 
 /**
  * Single authoritative fact-scope classifier separating contact-specific/personal facts
- * (`'contact'`, written ONLY to the lead so lead erasure leaves no second copy on the account)
- * from company-scoped facts (`'company'`, safe to write to `account@1.addFacts`).
+ * (`'contact'`, written ONLY to the lead so lead erasure leaves no second copy on the target account)
+ * from company-scoped facts (`'company'`, safe to write to `target-account@1.addFacts`).
  */
 export function classifyFactScope(
   fact: Pick<DossierFact, 'kind' | 'text'>,
@@ -910,7 +910,7 @@ export async function advanceDossierStep(
 }
 
 /**
- * Re-reads the lead via `lead@1` immediately before every Pipeline write during a dossier refresh.
+ * Re-reads the lead via `lead@2` immediately before every Pipeline write during a dossier refresh.
  * Aborts if the lead is missing, deleted, suppressed, or its `dossierRequestedAt` no longer
  * matches the exact timestamp captured when this refresh was queued (erasure clears it; a newer
  * request supersedes it).
@@ -929,9 +929,9 @@ export async function verifyRefreshStillCurrent(
   } catch {
     return { valid: false, reason: 'missing' }
   }
-  if (!lead || lead.format !== 'lead@1') return { valid: false, reason: 'missing' }
+  if (!lead || lead.format !== 'lead@2') return { valid: false, reason: 'missing' }
   if (lead.deletedAt || lead.deleted === true) return { valid: false, reason: 'deleted' }
-  if (lead.suppressionState === 'suppressed' || lead.state === 'suppressed') {
+  if (lead.suppression === 'suppressed' || lead.state === 'suppressed') {
     return { valid: false, reason: 'suppressed' }
   }
   const currentRequestedAt = textOf(lead.dossierRequestedAt)
@@ -958,8 +958,32 @@ async function markRefreshSupersededIfMatching(
   })
 }
 
+async function findRefreshRowForLead(ctx: Ctx, leadRef: string, legacyLeadRef: string | null) {
+  const [byV2] = await ctx.db.collection('dossierRefreshes').list({ where: { leadV2Ref: leadRef }, limit: 1 })
+  if (byV2) return byV2
+  const [byLead] = await ctx.db.collection('dossierRefreshes').list({ where: { leadRef }, limit: 1 })
+  if (byLead) return byLead
+  if (legacyLeadRef) {
+    const [byLegacy] = await ctx.db.collection('dossierRefreshes').list({ where: { leadRef: legacyLeadRef }, limit: 1 })
+    if (byLegacy) return byLegacy
+  }
+  return null
+}
+
+async function findSourcedPersonForLead(ctx: Ctx, leadRef: string, legacyLeadRef: string | null) {
+  const [byV2] = await ctx.db.collection('sourcedPeople').list({ where: { leadV2Ref: leadRef }, limit: 1 })
+  if (byV2) return byV2
+  const [byLead] = await ctx.db.collection('sourcedPeople').list({ where: { leadRef }, limit: 1 })
+  if (byLead) return byLead
+  if (legacyLeadRef) {
+    const [byLegacy] = await ctx.db.collection('sourcedPeople').list({ where: { leadRef: legacyLeadRef }, limit: 1 })
+    if (byLegacy) return byLegacy
+  }
+  return null
+}
+
 /**
- * Handles `lead@1` `changed` contract events:
+ * Handles `lead@2` `changed` contract events (and changes-feed reconciliation):
  * - If the lead was erased/suppressed (`dossierRequestedAt` cleared), marks any running refresh
  *   `superseded` and clears temporary working state.
  * - Starts a dossier refresh ONLY when `dossierRequestedAt` is present and strictly newer than
@@ -968,11 +992,14 @@ async function markRefreshSupersededIfMatching(
 export async function handleLeadChangedForDossierRefresh(ctx: Ctx, leadRef: string): Promise<boolean> {
   const client = contracts(ctx.formats)
   const lead = await client.get(leadRef)
-  const [existingRefresh] = await ctx.db.collection('dossierRefreshes').list({ where: { leadRef }, limit: 1 })
-  const [sourcedRow] = await ctx.db.collection('sourcedPeople').list({ where: { leadRef }, limit: 1 })
+  const legacyLeadRef = lead ? textOf(lead.legacyLead) : null
+  const [existingRefresh, sourcedRow] = await Promise.all([
+    findRefreshRowForLead(ctx, leadRef, legacyLeadRef),
+    findSourcedPersonForLead(ctx, leadRef, legacyLeadRef),
+  ])
 
-  const goneOrDeleted = !lead || lead.format !== 'lead@1' || Boolean(lead.deletedAt) || lead.deleted === true
-  const suppressed = !goneOrDeleted && (lead.suppressionState === 'suppressed' || lead.state === 'suppressed')
+  const goneOrDeleted = !lead || lead.format !== 'lead@2' || Boolean(lead.deletedAt) || lead.deleted === true
+  const suppressed = !goneOrDeleted && (lead.suppression === 'suppressed' || lead.state === 'suppressed')
   const requestedAt = !goneOrDeleted ? textOf(lead.dossierRequestedAt) : null
 
   if (goneOrDeleted || suppressed || !requestedAt) {
@@ -1000,20 +1027,29 @@ export async function handleLeadChangedForDossierRefresh(ctx: Ctx, leadRef: stri
   })
   if (!shouldRefresh) return false
 
-  const accountRef = textOf(lead.account) ?? sourcedRow?.accountRef ?? null
+  const personRef = textOf(lead.person) ?? existingRefresh?.personRef ?? sourcedRow?.personRef ?? null
+  const targetAccountRef = textOf(lead.targetAccount) ?? existingRefresh?.targetAccountRef ?? sourcedRow?.targetAccountRef ?? null
+  let organizationRef = textOf(lead.organization) ?? existingRefresh?.organizationRef ?? sourcedRow?.organizationRef ?? null
   const marketRef = textOf(lead.market) ?? existingRefresh?.marketRef ?? null
-  const account = accountRef ? await client.get(accountRef).catch(() => null) : null
-  const market = marketRef ? await client.get(marketRef).catch(() => null) : null
+
+  const targetAccount = targetAccountRef ? await client.get(targetAccountRef).catch(() => null) : null
+  if (!organizationRef && targetAccount) {
+    organizationRef = textOf(targetAccount.organization)
+  }
+  const [organization, market] = await Promise.all([
+    organizationRef ? client.get(organizationRef).catch(() => null) : Promise.resolve(null),
+    marketRef ? client.get(marketRef).catch(() => null) : Promise.resolve(null),
+  ])
 
   const email = textOf(lead.email) ?? ''
   const domain =
-    textOf(account?.domain) ??
+    textOf(organization?.domain) ??
     sourcedRow?.domain ??
     (email.includes('@') ? email.slice(email.lastIndexOf('@') + 1) : null)
   if (!domain) return false
 
-  const websiteUrl = safeUrl(textOf(account?.website)) ?? `https://${domain}`
-  const companyName = textOf(account?.name) ?? sourcedRow?.companyName ?? domain
+  const websiteUrl = safeUrl(textOf(organization?.website)) ?? `https://${domain}`
+  const companyName = textOf(organization?.name) ?? sourcedRow?.companyName ?? domain
   const language = textOf(market?.language) ?? 'en'
   const marketName = textOf(market?.name) ?? 'Market'
 
@@ -1028,7 +1064,7 @@ export async function handleLeadChangedForDossierRefresh(ctx: Ctx, leadRef: stri
     ownerName: null,
     ownerRole: null,
     ownerSourceUrl: null,
-    primaryType: textOf(account?.industry),
+    primaryType: textOf(organization?.industry),
     locality: null,
     readUrls: [],
     pageExcerpts: [],
@@ -1042,7 +1078,10 @@ export async function handleLeadChangedForDossierRefresh(ctx: Ctx, leadRef: stri
   let refreshId: string
   if (existingRefresh) {
     const updated = await ctx.db.collection('dossierRefreshes').update(existingRefresh.id, {
-      accountRef,
+      leadV2Ref: leadRef,
+      personRef,
+      organizationRef,
+      targetAccountRef,
       marketRef,
       lastHandledRequestedAt: requestedAt,
       status: 'running',
@@ -1052,7 +1091,10 @@ export async function handleLeadChangedForDossierRefresh(ctx: Ctx, leadRef: stri
   } else {
     const inserted = await ctx.db.collection('dossierRefreshes').insert({
       leadRef,
-      accountRef,
+      leadV2Ref: leadRef,
+      personRef,
+      organizationRef,
+      targetAccountRef,
       marketRef,
       lastHandledRequestedAt: requestedAt,
       status: 'running',
@@ -1076,9 +1118,10 @@ const MAX_REFRESH_STEPS = 8
 
 /**
  * Executes ONE bounded step of a dossier refresh bound to the lead's captured `dossierRequestedAt`.
- * Re-reads `lead@1` immediately before EVERY write to Pipeline (`account@1.upsert` and `account@1.addFacts`),
- * aborting and marking `superseded` if the lead was deleted, suppressed, erased, or superseded.
- * Writes ONLY company-scoped facts to `account@1.addFacts`.
+ * Re-reads `lead@2` immediately before EVERY write to OpenCRM/Pipeline (`organization@1.upsert`,
+ * `target-account@1.upsert`, and `target-account@1.addFacts`), aborting and marking `superseded`
+ * if the lead was deleted, suppressed, erased, or superseded.
+ * Writes ONLY company-scoped facts to `target-account@1.addFacts`.
  */
 export async function runDossierRefreshStep(
   ctx: Ctx,
@@ -1091,6 +1134,7 @@ export async function runDossierRefreshStep(
 
   const state = row.refreshState as unknown as DossierWorkState
   const capturedRequestedAt = state.capturedRequestedAt ?? row.lastHandledRequestedAt ?? null
+  const activeLeadRef = row.leadV2Ref ?? row.leadRef
 
   // If this timer belongs to a request already superseded by a newer refresh, exit without touching the newer row.
   if (expectedRequestedAt && capturedRequestedAt !== expectedRequestedAt) return
@@ -1105,7 +1149,7 @@ export async function runDossierRefreshStep(
   }
 
   // Pre-step check: abort early without spending if the lead was already erased, deleted, or superseded.
-  const preCheck = await verifyRefreshStillCurrent(ctx, row.leadRef, capturedRequestedAt)
+  const preCheck = await verifyRefreshStillCurrent(ctx, activeLeadRef, capturedRequestedAt)
   if (!preCheck.valid) {
     await markRefreshSupersededIfMatching(ctx, row.id, capturedRequestedAt)
     return
@@ -1151,73 +1195,102 @@ export async function runDossierRefreshStep(
   }
 
   const client = contracts(ctx.formats)
-  let accountRef = row.accountRef ?? null
+  let organizationRef = row.organizationRef ?? textOf(preCheck.lead.organization) ?? null
+  let targetAccountRef = row.targetAccountRef ?? textOf(preCheck.lead.targetAccount) ?? null
 
-  // Immediately before `account@1.upsert`, re-read `lead@1` to ensure erasure or a newer request did not arrive.
-  if (!accountRef) {
-    const beforeUpsert = await verifyRefreshStillCurrent(ctx, row.leadRef, capturedRequestedAt)
+  // Immediately before `organization@1.upsert` / `target-account@1.upsert`, re-read `lead@2` to ensure erasure or a newer request did not arrive.
+  if (!targetAccountRef) {
+    const beforeUpsert = await verifyRefreshStillCurrent(ctx, activeLeadRef, capturedRequestedAt)
     if (!beforeUpsert.valid) {
       await markRefreshSupersededIfMatching(ctx, row.id, capturedRequestedAt)
       return
     }
-    const upserted = await client
-      .call(
-        'account@1',
-        'upsert',
-        {
-          name: state.companyName,
-          domain: state.domain,
-          website: state.websiteUrl,
-          ...(row.marketRef ? { market: row.marketRef } : {}),
-        },
-        { idempotencyKey: `dossier-refresh:acc:${state.domain}`.slice(0, 200) },
-      )
-      .catch(() => null)
-    accountRef = upserted && upserted.status === 'ok' ? textOf(upserted.result.id) : null
+    organizationRef = organizationRef ?? textOf(beforeUpsert.lead.organization)
+    if (!organizationRef) {
+      const upsertedOrg = await client
+        .call(
+          'organization@1',
+          'upsert',
+          {
+            name: state.companyName,
+            domain: state.domain,
+            website: state.websiteUrl,
+          },
+          { idempotencyKey: `dossier-refresh:org-v2:${state.domain}`.slice(0, 200) },
+        )
+        .catch(() => null)
+      organizationRef = upsertedOrg && upsertedOrg.status === 'ok' ? textOf(upsertedOrg.result.id) : null
+    }
+    if (organizationRef) {
+      const upsertedTa = await client
+        .call(
+          'target-account@1',
+          'upsert',
+          {
+            organization: organizationRef,
+            ...(row.marketRef ? { market: row.marketRef } : {}),
+          },
+          { idempotencyKey: `dossier-refresh:ta-v2:${state.domain}:${row.marketRef ?? 'default'}`.slice(0, 200) },
+        )
+        .catch(() => null)
+      targetAccountRef = upsertedTa && upsertedTa.status === 'ok' ? textOf(upsertedTa.result.id) : null
+    }
   }
 
-  // Immediately before `account@1.addFacts`, re-read `lead@1` again so erasure/deletion/superseding aborts with zero writes.
-  const beforeAddFacts = await verifyRefreshStillCurrent(ctx, row.leadRef, capturedRequestedAt)
+  // Immediately before `target-account@1.addFacts`, re-read `lead@2` again so erasure/deletion/superseding aborts with zero writes.
+  const beforeAddFacts = await verifyRefreshStillCurrent(ctx, activeLeadRef, capturedRequestedAt)
   if (!beforeAddFacts.valid) {
     await markRefreshSupersededIfMatching(ctx, row.id, capturedRequestedAt)
     return
   }
 
+  const personRef = textOf(beforeAddFacts.lead.person) ?? row.personRef ?? null
+  const person = personRef ? await client.get(personRef).catch(() => null) : null
   const { companyFacts } = partitionDossierFacts(outcome.facts, {
-    contactName: textOf(beforeAddFacts.lead.name),
+    contactName: textOf(person?.name),
     companyName: state.companyName,
     email: textOf(beforeAddFacts.lead.email),
   })
 
   const nowIso = new Date().toISOString()
-  if (accountRef && companyFacts.length > 0) {
-    const key = `dossier-refresh:${row.id}:${capturedRequestedAt}`.replace(/[^A-Za-z0-9_.:/-]/g, '-').slice(0, 200)
-    await client.call(
-      'account@1',
+  let writtenCount = 0
+  if (targetAccountRef && companyFacts.length > 0) {
+    const key = `dossier-refresh-v2:${row.id}:${capturedRequestedAt}`.replace(/[^A-Za-z0-9_.:/-]/g, '-').slice(0, 200)
+    const added = await client.call(
+      'target-account@1',
       'addFacts',
-      { account: accountRef, facts: companyFacts },
+      { targetAccount: targetAccountRef, facts: companyFacts },
       { idempotencyKey: key },
     )
+    if (added.status === 'ok') {
+      writtenCount = companyFacts.length
+    }
   }
 
   const latest = await ctx.db.collection('dossierRefreshes').get(row.id)
   if (latest && latest.lastHandledRequestedAt === capturedRequestedAt) {
     await ctx.db.collection('dossierRefreshes').update(row.id, {
-      accountRef,
+      personRef,
+      organizationRef,
+      targetAccountRef,
       status: 'done',
       completedAt: nowIso,
-      factsCount: companyFacts.length,
+      factsCount: writtenCount,
       refreshState: null,
     })
   }
 
-  const [sourced] = await ctx.db.collection('sourcedPeople').list({ where: { leadRef: row.leadRef }, limit: 1 })
+  const legacyLeadRef = textOf(beforeAddFacts.lead.legacyLead)
+  const sourced = await findSourcedPersonForLead(ctx, activeLeadRef, legacyLeadRef)
   if (sourced) {
     await ctx.db.collection('sourcedPeople').update(sourced.id, {
       dossierStatus: 'ready',
-      dossierFactsCount: companyFacts.length,
+      dossierFactsCount: writtenCount,
       dossierBuiltAt: nowIso,
-      ...(accountRef ? { accountRef } : {}),
+      ...(personRef ? { personRef } : {}),
+      ...(organizationRef ? { organizationRef } : {}),
+      ...(targetAccountRef ? { targetAccountRef } : {}),
+      leadV2Ref: activeLeadRef,
     })
   }
 }

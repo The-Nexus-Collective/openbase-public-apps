@@ -1,4 +1,5 @@
 import { useShellContext } from '@openbase/app-sdk/ui'
+import { PIPELINE_CRM_REQUIRED_HINT } from '../shared/crm-hints'
 
 const en = {
   radar: 'Radar',
@@ -162,6 +163,7 @@ const en = {
   planSummaryRunsAs: 'Runs every morning as {name}.',
   planSummaryRunsWeekly: 'Runs weekly on schedule.',
   formerMember: 'a former member',
+  pipelineCrmRequiredHint: PIPELINE_CRM_REQUIRED_HINT.en,
 }
 
 type Strings = typeof en
@@ -328,6 +330,7 @@ const de: Strings = {
   planSummaryRunsAs: 'Läuft jeden Morgen als {name}.',
   planSummaryRunsWeekly: 'Läuft wöchentlich nach Zeitplan.',
   formerMember: 'ehemaliges Mitglied',
+  pipelineCrmRequiredHint: PIPELINE_CRM_REQUIRED_HINT.de,
 }
 
 const pl: Strings = {
@@ -492,6 +495,7 @@ const pl: Strings = {
   planSummaryRunsAs: 'Uruchamia się codziennie rano jako {name}.',
   planSummaryRunsWeekly: 'Uruchamia się co tydzień według harmonogramu.',
   formerMember: 'były członek',
+  pipelineCrmRequiredHint: PIPELINE_CRM_REQUIRED_HINT.pl,
 }
 
 const nb: Strings = {
@@ -656,6 +660,7 @@ const nb: Strings = {
   planSummaryRunsAs: 'Kjører hver morgen som {name}.',
   planSummaryRunsWeekly: 'Kjører ukentlig etter plan.',
   formerMember: 'et tidligere medlem',
+  pipelineCrmRequiredHint: PIPELINE_CRM_REQUIRED_HINT.nb,
 }
 
 const ALL = { en, de, pl, nb } as const

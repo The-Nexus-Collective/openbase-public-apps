@@ -15,6 +15,12 @@ import {
   messageContract,
 } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
+import { CRM_CONTRACTS } from './shared/crm-contracts'
+import {
+  OUTBOUND_CONTRACTS,
+  OUTBOUND_LEAD_STATUSES,
+  TARGET_ACCOUNT_STATUSES,
+} from './shared/outbound-contracts'
 import { SURFACE_TITLES } from './shared/surfaces'
 
 export { DOSSIER_FACT_KINDS, TOUCH_KINDS }
@@ -37,6 +43,9 @@ export const CALL_STATUSES = ['scheduled', 'analyzed', 'cancelled'] as const
 export const ROOM_BUYER_ROLES = ['champion', 'decision_maker', 'procurement', 'legal', 'evaluator'] as const
 export const ROOM_BUYER_STATUSES = ['invited', 'viewed', 'approved_scope'] as const
 export const SIGNATURE_STATUSES = ['not_started', 'ready_for_signature', 'buyer_requested', 'signed'] as const
+export const CRM_MOVE_KINDS = ['account', 'lead', 'deal'] as const
+export const CRM_MOVE_STATUSES = ['moved', 'failed', 'conflict'] as const
+export { OUTBOUND_LEAD_STATUSES, TARGET_ACCOUNT_STATUSES }
 
 export const integrations = defineCollection({
   label: 'App permissions', titles: { de: 'App-Berechtigungen', pl: 'Uprawnienia aplikacji', nb: 'Apptillatelser' },
@@ -166,7 +175,40 @@ export const accounts = defineCollection({
     summary: f.text({ maxLength: 2_000, search: true, label: 'Account dossier summary' }),
     dossierReadyAt: f.datetime({ label: 'Dossier ready at' }),
     cooldownUntil: f.datetime({ label: 'Re-sourcing cooldown until' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref' }),
     status: f.enum(ACCOUNT_STATUSES, { required: true, label: 'Status' }),
+    readers: f.apps({ label: 'Background readers' }),
+  },
+})
+
+export const targetAccounts = defineCollection({
+  label: 'Target accounts', titles: { de: 'Zielunternehmen', pl: 'Firmy docelowe', nb: 'Målkontoer' },
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'field:readers', 'app'], write: ['role:rep', 'admin', 'app'] },
+  unique: [['organization', 'marketKey']],
+  lifecycle: {
+    field: 'outboundStatus',
+    initial: 'prospect',
+    transitions: {
+      markTargetSignaled: { from: ['prospect'], to: 'signaled', by: ['role:rep', 'admin', 'app'] },
+      qualifyTargetAccount: { from: ['prospect', 'signaled'], to: 'qualified', by: ['role:rep', 'admin', 'app'] },
+      promoteTargetCustomer: { from: ['prospect', 'signaled', 'qualified'], to: 'customer', by: ['role:rep', 'admin', 'app'] },
+      disqualifyTargetAccount: { from: ['prospect', 'signaled', 'qualified'], to: 'disqualified', by: ['role:rep', 'admin', 'app'] },
+    },
+  },
+  fields: {
+    organization: f.string({ required: true, maxLength: 300, label: 'OpenCRM organization ref' }),
+    market: f.string({ maxLength: 300, label: 'Market ref' }),
+    marketKey: f.string({ required: true, maxLength: 300, label: 'Market scope key' }),
+    owner: f.person({ label: 'Account owner' }),
+    tier: f.enum(ACCOUNT_TIERS, { label: 'Tier' }),
+    intentScore: f.number({ min: -100, max: 1_000, label: 'Derived intent score' }),
+    summary: f.text({ maxLength: 2_000, search: true, label: 'Outbound summary' }),
+    dossierReady: f.boolean({ required: true, label: 'Dossier ready' }),
+    dossierReadyAt: f.datetime({ label: 'Dossier ready at' }),
+    outboundStatus: f.enum(TARGET_ACCOUNT_STATUSES, { required: true, label: 'Outbound status' }),
+    legacyAccount: f.ref('accounts', { onDelete: 'nullify', label: 'Legacy account' }),
     readers: f.apps({ label: 'Background readers' }),
   },
 })
@@ -179,7 +221,9 @@ export const signals = defineCollection({
   amounts: ['weight'],
   access: { read: ['members', 'app'], write: ['role:rep', 'admin', 'app'] },
   fields: {
-    account: f.ref('accounts', { required: true, label: 'Account' }),
+    account: f.ref('accounts', { label: 'Account' }),
+    targetAccount: f.ref('targetAccounts', { label: 'Target account' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref' }),
     kind: f.string({ required: true, maxLength: 80, label: 'Signal kind' }),
     source: f.string({ required: true, maxLength: 80, label: 'Source' }),
     weight: f.number({ required: true, min: -100, max: 100, label: 'Signal weight' }),
@@ -198,6 +242,7 @@ export const facts = defineCollection({
   fields: {
     account: f.ref('accounts', { required: true, label: 'Account' }),
     lead: f.ref('leads', { label: 'Contact' }),
+    person: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
     factKey: f.string({ required: true, maxLength: 80, label: 'Fact attribute' }),
     factValue: f.text({ required: true, maxLength: 1_000, search: true, label: 'Fact value' }),
     source: f.string({ required: true, maxLength: 120, label: 'Source' }),
@@ -219,7 +264,11 @@ export const dossierFacts = defineCollection({
   unique: [['subjectKey', 'dedupeKey']],
   fields: {
     account: f.ref('accounts', { onDelete: 'nullify', label: 'Account' }),
+    targetAccount: f.ref('targetAccounts', { onDelete: 'nullify', label: 'Target account' }),
     lead: f.ref('leads', { onDelete: 'nullify', label: 'Lead' }),
+    outboundLead: f.ref('outboundLeads', { onDelete: 'nullify', label: 'Outbound lead' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref' }),
     subjectKey: f.string({ required: true, maxLength: 100, label: 'Subject key for erasure' }),
     accountSubjectKey: f.string({ maxLength: 100, label: 'Account subject key for cascade erasure' }),
     dedupeKey: f.string({ maxLength: 64, label: 'Content digest for deduplication' }),
@@ -285,7 +334,64 @@ export const leads = defineCollection({
     dossierRequestedAt: f.datetime({ label: 'Dossier requested at' }),
     cooldownUntil: f.datetime({ label: 'Re-sourcing cooldown until' }),
     source: f.string({ maxLength: 80, label: 'First source' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref' }),
+    lastBlockReason: f.string({ maxLength: 500, label: 'Last contact block reason' }),
     status: f.enum(LEAD_STATUSES, { required: true, label: 'Status' }),
+    readers: f.apps({ label: 'Background readers' }),
+  },
+})
+
+export const outboundLeads = defineCollection({
+  label: 'Outbound leads', titles: { de: 'Outbound-Leads', pl: 'Leady outbound', nb: 'Utgående leads' },
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['role:rep', 'admin', 'field:readers', 'app'], write: ['role:rep', 'admin', 'app'] },
+  unique: [['contactEmail']],
+  lifecycle: {
+    field: 'status',
+    initial: 'new',
+    transitions: {
+      engageOutboundLead: { from: ['new'], to: 'engaged', by: ['role:rep', 'admin', 'app'] },
+      qualifyOutboundLead: { from: ['new', 'engaged'], to: 'qualified', by: ['role:rep', 'admin', 'app'] },
+      suppressOutboundLead: {
+        from: ['new', 'engaged', 'qualified'],
+        to: 'suppressed',
+        by: ['role:rep', 'admin', 'app'],
+        sets: ['suppressionState', 'stageType'],
+      },
+      closeOutboundLead: {
+        from: ['new', 'engaged', 'qualified'],
+        to: 'closed',
+        by: ['role:rep', 'admin', 'app'],
+        sets: ['stageType', 'cooldownUntil'],
+      },
+    },
+  },
+  fields: {
+    person: f.string({ required: true, maxLength: 300, label: 'OpenCRM person ref' }),
+    organization: f.string({ maxLength: 300, label: 'OpenCRM organization ref' }),
+    targetAccount: f.ref('targetAccounts', { onDelete: 'nullify', label: 'Target account' }),
+    contactEmail: f.string({ required: true, maxLength: 254, search: true, label: 'Outbound email' }),
+    domain: f.string({ maxLength: 253, label: 'Normalized domain' }),
+    market: f.string({ maxLength: 300, label: 'Market ref' }),
+    owner: f.person({ label: 'Owner' }),
+    role: f.enum(BUYING_ROLES, { label: 'Buying role' }),
+    stageType: f.enum(STAGE_TYPES, { required: true, label: 'Stage type' }),
+    score: f.number({ min: -100, max: 1_000, label: 'Derived score' }),
+    scoreReasons: f.text({ maxLength: 1_000, label: 'Score explanation' }),
+    responseDue: f.datetime({ label: 'SLA due' }),
+    legalBasis: f.enum(LEAD_BASES, { required: true, label: 'Outbound legal basis' }),
+    suppressionState: f.enum(SUPPRESSION_STATES, { required: true, label: 'Suppression state' }),
+    lastBlockReason: f.string({ maxLength: 500, label: 'Last contact block reason' }),
+    clickId: f.string({ maxLength: 200, label: 'Ad click ID' }),
+    clickNetwork: f.string({ maxLength: 40, label: 'Ad network' }),
+    message: f.string({ maxLength: 300, label: 'Messaging angle ref' }),
+    dossierRequestedAt: f.datetime({ label: 'Dossier requested at' }),
+    cooldownUntil: f.datetime({ label: 'Re-sourcing cooldown until' }),
+    source: f.string({ maxLength: 80, label: 'First source' }),
+    status: f.enum(OUTBOUND_LEAD_STATUSES, { required: true, label: 'Stage' }),
+    legacyLead: f.ref('leads', { onDelete: 'nullify', label: 'Legacy lead' }),
     readers: f.apps({ label: 'Background readers' }),
   },
 })
@@ -298,7 +404,9 @@ export const touches = defineCollection({
   amounts: ['points'],
   access: { read: ['role:rep', 'admin', 'app'], write: ['role:rep', 'admin', 'app'] },
   fields: {
-    lead: f.ref('leads', { required: true, label: 'Lead' }),
+    lead: f.ref('leads', { label: 'Lead' }),
+    outboundLead: f.ref('outboundLeads', { label: 'Outbound lead' }),
+    person: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
     channel: f.enum(MESSAGE_CHANNELS, { required: true, label: 'Channel' }),
     direction: f.enum(['outbound', 'inbound'], { required: true, label: 'Direction' }),
     kind: f.enum(TOUCH_KINDS, { required: true, label: 'Touch kind' }),
@@ -324,6 +432,7 @@ export const stageHistory = defineCollection({
   fields: {
     entityKind: f.enum(['lead', 'deal'], { required: true, label: 'Entity kind' }),
     entityRef: f.string({ required: true, maxLength: 120, label: 'Entity ID' }),
+    person: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
     fromStage: f.string({ required: true, maxLength: 60, label: 'From stage' }),
     toStage: f.string({ required: true, maxLength: 60, label: 'To stage' }),
     dwellMinutes: f.number({ required: true, integer: true, min: 0, label: 'Dwell minutes' }),
@@ -340,7 +449,9 @@ export const proposals = defineCollection({
   // (decideProposal, markProposalExecuted, proposeTouch, vetoWindowExpired) so direct collection
   // transitions or writes cannot bypass consent, suppression, policy or daily-cap checks.
   fields: {
-    lead: f.ref('leads', { required: true, label: 'Lead' }),
+    lead: f.ref('leads', { label: 'Lead' }),
+    outboundLead: f.ref('outboundLeads', { onDelete: 'nullify', label: 'Outbound lead' }),
+    person: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
     marketKey: f.string({ maxLength: 300, label: 'Market scope key' }),
     channel: f.enum(MESSAGE_CHANNELS, { required: true, label: 'Channel' }),
     kind: f.string({ required: true, maxLength: 80, label: 'Kind' }),
@@ -398,6 +509,9 @@ export const deals = defineCollection({
     lostReason: f.string({ maxLength: 300, label: 'Lost reason' }),
     dealRoomNotes: f.text({ maxLength: 4_000, label: 'Shared Deal Room brief' }),
     signatureStatus: f.enum(SIGNATURE_STATUSES, { label: 'Signature status' }),
+    dealRef: f.string({ maxLength: 300, label: 'OpenCRM deal ref' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
     status: f.enum(DEAL_STATUSES, { required: true, label: 'Stage' }),
     readers: f.apps({ label: 'Background readers' }),
   },
@@ -429,7 +543,8 @@ export const dealRooms = defineCollection({
   opens: '/rooms/:id',
   access: { read: ['role:rep', 'admin', 'app'], write: ['role:rep', 'admin', 'app'] },
   fields: {
-    deal: f.ref('deals', { required: true, label: 'Deal' }),
+    deal: f.ref('deals', { onDelete: 'nullify', label: 'Deal' }),
+    dealRef: f.string({ maxLength: 300, label: 'OpenCRM deal ref' }),
     headline: f.string({ required: true, maxLength: 200, label: 'Headline' }),
     brief: f.text({ required: true, maxLength: 8_000, label: 'Buyer-facing mutual action plan' }),
     commercialSummary: f.text({ maxLength: 4_000, label: 'Commercial options' }),
@@ -448,6 +563,7 @@ export const roomBuyers = defineCollection({
     buyerName: f.string({ required: true, maxLength: 160, search: true, label: 'Stakeholder name' }),
     buyerEmail: f.string({ required: true, maxLength: 254, search: true, label: 'Stakeholder email' }),
     buyerRole: f.enum(ROOM_BUYER_ROLES, { required: true, label: 'Stakeholder role' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
     lastResponse: f.text({ maxLength: 2_000, label: 'Latest stakeholder note' }),
     status: f.enum(ROOM_BUYER_STATUSES, { required: true, label: 'Portal state' }),
   },
@@ -468,8 +584,11 @@ export const calls = defineCollection({
     },
   },
   fields: {
-    deal: f.ref('deals', { required: true, label: 'Deal' }),
-    account: f.ref('accounts', { required: true, label: 'Account' }),
+    deal: f.ref('deals', { onDelete: 'nullify', label: 'Deal' }),
+    account: f.ref('accounts', { onDelete: 'nullify', label: 'Account' }),
+    dealRef: f.string({ maxLength: 300, label: 'OpenCRM deal ref' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref' }),
     callTitle: f.string({ required: true, maxLength: 200, search: true, label: 'Call title' }),
     host: f.person({ label: 'Host' }),
     scheduledAt: f.datetime({ label: 'Scheduled start' }),
@@ -481,6 +600,38 @@ export const calls = defineCollection({
     competitorsMentioned: f.string({ maxLength: 500, label: 'Competitors mentioned' }),
     nextSteps: f.text({ maxLength: 2_000, label: 'Agreed next steps' }),
     status: f.enum(CALL_STATUSES, { required: true, label: 'Status' }),
+  },
+})
+
+export const crm_moves = defineCollection({
+  label: 'OpenCRM data move map', titles: { de: 'Zuordnung der Datenübertragung zu OpenCRM', pl: 'Mapa przeniesienia danych do OpenCRM', nb: 'Kart over dataflytting til OpenCRM' },
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['admin', 'app'], write: ['admin', 'app'] },
+  unique: [['kind', 'oldId']],
+  fields: {
+    kind: f.enum(CRM_MOVE_KINDS, { required: true, label: 'Record kind' }),
+    oldId: f.string({ required: true, maxLength: 120, label: 'Legacy Pipeline ID' }),
+    newRef: f.string({ maxLength: 300, label: 'OpenCRM ref' }),
+    secondaryRef: f.string({ maxLength: 300, label: 'Secondary Pipeline ref' }),
+    status: f.enum(CRM_MOVE_STATUSES, { required: true, label: 'Status' }),
+    error: f.string({ maxLength: 500, label: 'Error or conflict reason' }),
+    movedAt: f.datetime({ label: 'Moved at' }),
+  },
+})
+
+export const crmBridgeState = defineCollection({
+  label: 'OpenCRM bridge state', titles: { de: 'Stand der OpenCRM-Anbindung', pl: 'Stan połączenia z OpenCRM', nb: 'Status for OpenCRM-koblingen' },
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['admin', 'app'] },
+  unique: [['scope']],
+  fields: {
+    scope: f.enum(['workspace'], { required: true, label: 'Scope' }),
+    moveStarted: f.boolean({ required: true, label: 'Move started' }),
+    startedAt: f.datetime({ label: 'Started at' }),
+    lastRunAt: f.datetime({ label: 'Last run at' }),
+    personSyncCursor: f.string({ maxLength: 300, label: 'Person erasure sync cursor' }),
   },
 })
 
@@ -510,7 +661,8 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'nav:organization@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:deal@2': { title: SURFACE_TITLES.deal.en, titles: SURFACE_TITLES.deal },
   },
   collections: {
     integrations,
@@ -519,10 +671,12 @@ export default defineApp({
     marketBlocklist,
     suppressions,
     accounts,
+    targetAccounts,
     signals,
     facts,
     dossierFacts,
     leads,
+    outboundLeads,
     touches,
     stageHistory,
     proposals,
@@ -531,6 +685,8 @@ export default defineApp({
     dealRooms,
     roomBuyers,
     calls,
+    crm_moves,
+    crmBridgeState,
   },
   widgets: {
     queue: {
@@ -543,9 +699,20 @@ export default defineApp({
       'account@1': accountContract,
       'lead@1': leadContract,
       'deal@1': dealContract,
+      ...OUTBOUND_CONTRACTS,
       'knowledge@1': knowledgeContract,
+      ...CRM_CONTRACTS,
     },
-    asks: ['market@1', 'message@1', 'knowledge@1'],
+    asks: [
+      'market@1',
+      'message@1',
+      'knowledge@1',
+      'organization@1',
+      'person@1',
+      'affiliation@1',
+      'deal@2',
+      'activity@1',
+    ],
     holds: {
       'account@1': {
         collection: 'accounts',
@@ -640,6 +807,77 @@ export default defineApp({
         actions: {
           open: 'openDeal',
           log: 'logDeal',
+        },
+        callers: 'integrations.callers',
+      },
+      'target-account@1': {
+        collection: 'targetAccounts',
+        fields: {
+          organization: 'organization',
+          market: 'market',
+          owner: 'owner',
+          tier: 'tier',
+          intentScore: 'intentScore',
+          summary: 'summary',
+          dossierReady: 'dossierReady',
+          dossierReadyAt: 'dossierReadyAt',
+          outboundStatus: 'outboundStatus',
+          legacyAccount: 'legacyAccount',
+        },
+        states: {
+          prospect: ['prospect'],
+          signaled: ['signaled'],
+          qualified: ['qualified'],
+          customer: ['customer'],
+          disqualified: ['disqualified'],
+        },
+        actions: {
+          upsert: 'upsertTargetAccount',
+          signal: 'signalTargetAccount',
+          addFacts: 'addTargetAccountFacts',
+        },
+        callers: 'integrations.callers',
+      },
+      'lead@2': {
+        collection: 'outboundLeads',
+        fields: {
+          person: 'person',
+          organization: 'organization',
+          targetAccount: 'targetAccount',
+          email: 'contactEmail',
+          market: 'market',
+          owner: 'owner',
+          role: 'role',
+          stage: 'status',
+          stageType: 'stageType',
+          score: 'score',
+          scoreReasons: 'scoreReasons',
+          responseDue: 'responseDue',
+          legalBasis: 'legalBasis',
+          suppression: 'suppressionState',
+          clickId: 'clickId',
+          clickNetwork: 'clickNetwork',
+          message: 'message',
+          dossierRequestedAt: 'dossierRequestedAt',
+          legacyLead: 'legacyLead',
+        },
+        states: {
+          new: ['new'],
+          engaged: ['engaged'],
+          qualified: ['qualified'],
+          suppressed: ['suppressed'],
+          closed: ['closed'],
+        },
+        actions: {
+          ingest: 'ingestLeadV2',
+          touch: 'logTouchV2',
+          propose: 'proposeTouchV2',
+          suppress: 'suppressAddress',
+          checkSuppression: 'checkSuppression',
+          proposalStatus: 'getProposalStatus',
+          dossier: 'getLeadDossierV2',
+          checkDomain: 'checkDomain',
+          policyStats: 'getPolicyStats',
         },
         callers: 'integrations.callers',
       },

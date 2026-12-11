@@ -5,6 +5,8 @@ import {
   marketContract,
   messageContract,
 } from './shared/contracts'
+import { crmDealContract, organizationContract, personContract } from './shared/crm-contracts'
+import { leadV2Contract, targetAccountContract } from './shared/outbound-contracts'
 import { knowledgeContract } from './shared/knowledge'
 import { SURFACE_TITLES } from './shared/surfaces'
 
@@ -58,7 +60,11 @@ export const creators = defineCollection({
     handle: f.string({ maxLength: 120, search: true, label: 'Social handle / channel slug' }),
     channel: f.enum(CREATOR_CHANNELS, { required: true, label: 'Primary channel' }),
     kind: f.enum(CREATOR_KINDS, { required: true, label: 'Partner type' }),
-    accountRef: f.string({ maxLength: 300, label: 'Pipeline customer account ref (account@1)' }),
+    accountRef: f.string({ maxLength: 300, label: 'Legacy Pipeline customer account ref (account@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref (organization@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Pipeline target account ref (target-account@1)' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref (person@1)' }),
+    dealRef: f.string({ maxLength: 300, label: 'OpenCRM won deal ref (deal@2)' }),
     referralCode: f.string({ required: true, maxLength: 80, search: true, label: 'Unique UTM / referral code' }),
     status: f.enum(CREATOR_STATUSES, { required: true, label: 'Status' }),
   },
@@ -85,6 +91,7 @@ export const briefs = defineCollection({
   fields: {
     title: f.string({ required: true, maxLength: 200, search: true, label: 'Brief title' }),
     creator: f.ref('creators', { required: true, onDelete: 'restrict', label: 'Assigned creator' }),
+    dealRef: f.string({ maxLength: 300, label: 'OpenCRM won deal ref (deal@2)' }),
     market: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1)' }),
     message: f.string({ maxLength: 200, label: 'Playbooks message ref (message@1)' }),
     talkingPoints: f.text({ required: true, maxLength: 3_000, label: 'Brain-grounded talking points' }),
@@ -140,8 +147,48 @@ export const payoutLedger = defineCollection({
     kind: f.enum(PAYOUT_KINDS, { required: true, label: 'Payout kind' }),
     amountMinor: f.number({ required: true, min: 0, integer: true, label: 'Amount (minor units)' }),
     currency: f.string({ required: true, maxLength: 10, label: 'Currency' }),
-    leadRef: f.string({ maxLength: 300, label: 'Attributed Pipeline lead ref (lead@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Attributed Pipeline lead ref (lead@2 or legacy lead@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Attributed Pipeline lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'Creator OpenCRM person ref (person@1)' }),
+    referredPersonRef: f.string({ maxLength: 300, label: 'Referred lead OpenCRM person ref (person@1)' }),
     note: f.string({ maxLength: 500, label: 'Ledger note' }),
+  },
+})
+
+export const syncState = defineCollection({
+  label: 'CRM sync cursors', titles: { de: 'Stand des CRM-Abgleichs', pl: 'Stan synchronizacji z CRM', nb: 'Status for CRM-synkronisering' },
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['role:partnerManager', 'admin', 'app'],
+  },
+  unique: [['scope']],
+  fields: {
+    scope: f.enum(['deal_v2', 'person_erasure'], { required: true, label: 'Sync scope' }),
+    cursor: f.string({ maxLength: 2_000, label: 'Last processed changes cursor' }),
+    lastReconciledAt: f.datetime({ label: 'Last reconciled at' }),
+    lastError: f.string({ maxLength: 500, label: 'Last sync note' }),
+  },
+})
+
+export const legacyRefMap = defineCollection({
+  label: 'Mapped legacy Pipeline refs', titles: { de: 'Zugeordnete alte Pipeline-Verweise', pl: 'Przypisane dawne odwołania Pipeline', nb: 'Tilordnede eldre Pipeline-referanser' },
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['role:partnerManager', 'admin', 'app'],
+  },
+  unique: [['legacyRef']],
+  fields: {
+    legacyRef: f.string({ required: true, maxLength: 300, label: 'Legacy account@1 or lead@1 ref' }),
+    kind: f.enum(['account', 'lead'], { required: true, label: 'Legacy ref kind' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref (organization@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Pipeline target account ref (target-account@1)' }),
+    leadV2Ref: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@2)' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref (person@1)' }),
+    mappedAt: f.datetime({ required: true, label: 'Mapped at' }),
   },
 })
 
@@ -162,8 +209,8 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
-    'record:account@1': { title: SURFACE_TITLES.account.en, titles: SURFACE_TITLES.account },
+    'nav:organization@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:organization@1': { title: SURFACE_TITLES.account.en, titles: SURFACE_TITLES.account },
   },
   collections: {
     portalConfig,
@@ -171,6 +218,8 @@ export default defineApp({
     briefs,
     deliverables,
     payoutLedger,
+    syncState,
+    legacyRefMap,
   },
   widgets: {
     creatorPulse: {
@@ -185,7 +234,21 @@ export default defineApp({
       'account@1': accountContract,
       'lead@1': leadContract,
       'knowledge@1': knowledgeContract,
+      'organization@1': organizationContract,
+      'person@1': personContract,
+      'deal@2': crmDealContract,
+      'target-account@1': targetAccountContract,
+      'lead@2': leadV2Contract,
     },
-    asks: ['market@1', 'message@1', 'account@1', 'lead@1', 'deal@1', 'knowledge@1'],
+    asks: [
+      'market@1',
+      'message@1',
+      'knowledge@1',
+      'organization@1',
+      'person@1',
+      'deal@2',
+      'target-account@1',
+      'lead@2',
+    ],
   },
 })

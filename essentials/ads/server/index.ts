@@ -1,4 +1,4 @@
-import { APP_ACTOR_ID, f } from '@openbase/app-sdk'
+import { APP_ACTOR_ID, f, type RecordOf } from '@openbase/app-sdk'
 import {
   type ActionContext,
   createWorker,
@@ -9,6 +9,7 @@ import {
   type AccessClient,
 } from '@openbase/app-sdk/server'
 import app, { ACCOUNT_TIERS, AD_NETWORKS, MODEL } from '../openbase.app'
+import { ADS_HINT_MESSAGES, type AdsHintCode, type LocalizedHint } from '../shared/crm-strings'
 import {
   AD_CONNECTOR_SPECS,
   isConnectorNetwork,
@@ -41,10 +42,22 @@ type RawFormatsBridge = {
     input: Record<string, unknown>,
     options?: { idempotencyKey?: string },
   ) => Promise<{ status: string; result?: unknown }>
+  get: (ref: string) => Promise<Record<string, unknown> | null>
   list: (
     format: string,
-    query?: { limit?: number; cursor?: string },
+    query?: { limit?: number; cursor?: string; where?: Record<string, unknown>; state?: string },
   ) => Promise<{ items: Array<Record<string, unknown>>; next: string | null }>
+  changes: (
+    format: string,
+    query?: { cursor?: string; limit?: number },
+  ) => Promise<{ items: Array<Record<string, unknown>>; cursor: string; more: boolean }>
+}
+
+function isAmbiguousPersonConflict(err: unknown): boolean {
+  if (!(err instanceof OpenBaseError) || err.code !== 'conflict') return false
+  if (err.details?.reason === 'ambiguous') return true
+  if (err.issues?.some((issue) => issue.toLowerCase().includes('ambiguous'))) return true
+  return err.message.toLowerCase().includes('ambiguous')
 }
 
 async function callContract<T = Record<string, unknown>>(
@@ -60,9 +73,38 @@ async function callContract<T = Record<string, unknown>>(
   return (res.result ?? null) as T | null
 }
 
+async function callContractStatus<T = Record<string, unknown>>(
+  formats: unknown,
+  contract: string,
+  action: string,
+  input: Record<string, unknown>,
+  options?: { idempotencyKey?: string },
+): Promise<{ status: 'none' } | { status: 'forbidden' } | { status: 'ok'; result: T | null }> {
+  const bridge = formats as RawFormatsBridge
+  try {
+    const res = await bridge.call(contract, action, input, options)
+    if (res.status === 'none') return { status: 'none' }
+    return { status: 'ok', result: (res.result ?? null) as T | null }
+  } catch (err) {
+    if (err instanceof OpenBaseError && err.code === 'forbidden') return { status: 'forbidden' }
+    throw err
+  }
+}
+
 async function listContract(formats: unknown, contract: string, limit = 100): Promise<Array<Record<string, unknown>>> {
   const bridge = formats as RawFormatsBridge
   const res = await bridge.list(contract, { limit })
+  return res.items ?? []
+}
+
+async function listContractWhere(
+  formats: unknown,
+  contract: string,
+  where: Record<string, unknown>,
+  limit = 100,
+): Promise<Array<Record<string, unknown>>> {
+  const bridge = formats as RawFormatsBridge
+  const res = await bridge.list(contract, { where, limit })
   return res.items ?? []
 }
 
@@ -77,6 +119,70 @@ async function listAllContract(formats: unknown, contract: string, max = 5_000):
     cursor = res.next
   } while (cursor && out.length < max)
   return out
+}
+
+function isAdNetwork(value: unknown): value is AdNetwork {
+  return typeof value === 'string' && (AD_NETWORKS as readonly string[]).includes(value)
+}
+
+async function loadWonStageKeys(
+  formats: unknown,
+): Promise<{ status: 'ok' | 'none' | 'forbidden'; wonStageKeys: Set<string> }> {
+  const wonStageKeys = new Set<string>()
+  try {
+    const res = await callContractStatus<{ stages?: Array<{ pipeline?: string; key?: string; kind?: string }> }>(
+      formats,
+      'deal@2',
+      'pipelines',
+      {},
+    )
+    if (res.status === 'none') return { status: 'none', wonStageKeys }
+    if (res.status === 'forbidden') return { status: 'forbidden', wonStageKeys }
+    for (const s of res.result?.stages ?? []) {
+      if (s.kind === 'won' && typeof s.pipeline === 'string' && typeof s.key === 'string') {
+        wonStageKeys.add(`${s.pipeline}:${s.key}`)
+      }
+    }
+    return { status: 'ok', wonStageKeys }
+  } catch (err) {
+    if (err instanceof OpenBaseError && err.code === 'unavailable') {
+      // A fake holder in tests without an explicit `pipelines` answer still exists.
+      return { status: 'ok', wonStageKeys }
+    }
+    return { status: 'ok', wonStageKeys }
+  }
+}
+
+function isDealWon(deal: Record<string, unknown>, wonStageKeys?: Set<string>): boolean {
+  if (deal.state === 'won') return true
+  if (deal.state === 'open' || deal.state === 'lost') return false
+  const pipeline = typeof deal.pipeline === 'string' ? deal.pipeline : ''
+  const stage = typeof deal.stage === 'string' ? deal.stage : ''
+  if (wonStageKeys && wonStageKeys.size > 0) {
+    return wonStageKeys.has(`${pipeline}:${stage}`)
+  }
+  return stage === 'won'
+}
+
+async function ensureDealSyncState(
+  db: AdsCtx['db'],
+  patch?: { cursor?: string | null; lastReconciledAt?: string | null; lastError?: string | null },
+) {
+  const [existing] = await db.collection('syncState').list({ where: { scope: 'deal_v2' }, limit: 1 })
+  if (existing) {
+    if (!patch) return existing
+    return db.collection('syncState').update(existing.id, {
+      ...(patch.cursor !== undefined ? { cursor: patch.cursor } : {}),
+      ...(patch.lastReconciledAt !== undefined ? { lastReconciledAt: patch.lastReconciledAt } : {}),
+      ...(patch.lastError !== undefined ? { lastError: patch.lastError } : {}),
+    })
+  }
+  return db.collection('syncState').insert({
+    scope: 'deal_v2',
+    cursor: patch?.cursor ?? null,
+    lastReconciledAt: patch?.lastReconciledAt ?? null,
+    lastError: patch?.lastError ?? null,
+  })
 }
 
 function normalizeEmail(value: string): string {
@@ -518,22 +624,51 @@ const syncAbmAudience = defineAction(
     const tierFilter = existing ? existing.tierFilter ?? null : input.tierFilter ?? null
     const audienceName = existing?.name ?? input.name!.trim()
 
-    const [accounts, leads] = await Promise.all([listAllContract(ctx.formats, 'account@1'), listAllContract(ctx.formats, 'lead@1')])
-    const tierAccounts = new Set(
-      accounts.filter((a) => (!market || a.market === market) && a.tier === tierFilter && typeof a.ref === 'string').map((a) => String(a.ref)),
-    )
+    const [targetAccounts, leads] = await Promise.all([
+      listAllContract(ctx.formats, 'target-account@1').catch(() => []),
+      listAllContract(ctx.formats, 'lead@2').catch(() => []),
+    ])
+
+    let hint: AdsHintCode | null = null
+    let hintMessages: LocalizedHint | null = null
+    if (targetAccounts.length === 0 && leads.length === 0) {
+      const probe = await callContractStatus(ctx.formats, 'lead@2', 'checkSuppression', {
+        email: 'probe@no-holder.invalid',
+      }).catch(() => ({ status: 'ok' as const, result: null }))
+      if (probe.status === 'none') {
+        hint = 'install_pipeline'
+        hintMessages = ADS_HINT_MESSAGES.install_pipeline
+      }
+    }
+
+    const tierTargetAccountRefs = new Set<string>()
+    const tierOrganizationRefs = new Set<string>()
+    if (tierFilter) {
+      for (const ta of targetAccounts) {
+        if (market && ta.market && ta.market !== market) continue
+        if (ta.tier !== tierFilter) continue
+        if (typeof ta.ref === 'string') tierTargetAccountRefs.add(ta.ref)
+        if (typeof ta.organization === 'string') tierOrganizationRefs.add(ta.organization)
+      }
+    }
 
     const members = new Set<string>()
     const removals = new Set<string>()
     for (const lead of leads) {
       if (market && lead.market && lead.market !== market) continue
-      if (tierFilter && !(typeof lead.account === 'string' && tierAccounts.has(lead.account))) continue
+      if (tierFilter) {
+        const matchesTarget = typeof lead.targetAccount === 'string' && tierTargetAccountRefs.has(lead.targetAccount)
+        const matchesOrg = typeof lead.organization === 'string' && tierOrganizationRefs.has(lead.organization)
+        if (!matchesTarget && !matchesOrg) continue
+      }
       const email = typeof lead.email === 'string' ? normalizeEmail(lead.email) : ''
       if (!email.includes('@')) continue
       const suppressed =
-        lead.suppressionState === 'suppressed' ||
+        lead.suppression === 'suppressed' ||
+        lead.stage === 'suppressed' ||
         lead.state === 'suppressed' ||
-        (await callContract<{ suppressed: boolean }>(ctx.formats, 'lead@1', 'checkSuppression', { email }))?.suppressed === true
+        (await callContract<{ suppressed: boolean }>(ctx.formats, 'lead@2', 'checkSuppression', { email }).catch(() => null))
+          ?.suppressed === true
       ;(suppressed ? removals : members).add(await hashEmail(email))
     }
     for (const hash of members) removals.delete(hash)
@@ -580,7 +715,14 @@ const syncAbmAudience = defineAction(
       ? await ctx.db.collection('abmAudiences').update(existing.id, fields)
       : await ctx.db.collection('abmAudiences').insert({ name: audienceName, network, market, tierFilter, status: 'active', ...fields })
 
-    return { audience, syncState, syncError, hashedMemberCount: members.size, excludedSuppressedCount: removals.size }
+    return {
+      audience,
+      syncState,
+      syncError,
+      hashedMemberCount: members.size,
+      excludedSuppressedCount: removals.size,
+      ...(hint ? { hint, hintMessages } : {}),
+    }
   },
 )
 
@@ -744,6 +886,9 @@ type ConversionInput = {
   clickedAt: string | null
   dealRef: string | null
   accountRef: string | null
+  organizationRef: string | null
+  personRef: string | null
+  targetAccountRef: string | null
   leadRef: string | null
   conversionStage: 'meeting' | 'won'
   valueMinor: number
@@ -769,7 +914,11 @@ async function attemptConversion(params: ConversionInput, eventId: string, ctx: 
     syncError = `Choose a ${AD_CONNECTOR_SPECS[ready.network].conversionTargetLabel} under Ad accounts; until then won deals stay in Ads.`
   } else {
     const lead = params.leadRef ? ((await ctx.formats.get(params.leadRef).catch(() => null)) as Record<string, unknown> | null) : null
-    const email = typeof lead?.email === 'string' && lead.email.includes('@') ? lead.email : null
+    let email = typeof lead?.email === 'string' && lead.email.includes('@') ? lead.email : null
+    if (!email && params.personRef) {
+      const person = (await ctx.formats.get(params.personRef).catch(() => null)) as Record<string, unknown> | null
+      if (typeof person?.email === 'string' && person.email.includes('@')) email = person.email
+    }
     const now = Date.now()
     const res = await uploadOfflineConversionToNetwork(ctx.connectors, {
       network: ready.network,
@@ -804,7 +953,21 @@ function newEventId(params: Pick<ConversionInput, 'network' | 'conversionStage' 
   return safeKey(`ogtm-${params.network}-${params.conversionStage}-${params.dealRef ?? params.clickId}-${crypto.randomUUID().slice(0, 8)}`)
 }
 
-function inputOf(entry: { network: string; market?: string | null; clickId: string; clickedAt?: string | null; dealRef?: string | null; accountRef?: string | null; leadRef?: string | null; conversionStage: string; valueMinor: number; currency: string }): ConversionInput {
+function inputOf(entry: {
+  network: string
+  market?: string | null
+  clickId: string
+  clickedAt?: string | null
+  dealRef?: string | null
+  accountRef?: string | null
+  organizationRef?: string | null
+  personRef?: string | null
+  targetAccountRef?: string | null
+  leadRef?: string | null
+  conversionStage: string
+  valueMinor: number
+  currency: string
+}): ConversionInput {
   return {
     network: entry.network as AdNetwork,
     market: entry.market ?? null,
@@ -812,6 +975,9 @@ function inputOf(entry: { network: string; market?: string | null; clickId: stri
     clickedAt: entry.clickedAt ?? null,
     dealRef: entry.dealRef ?? null,
     accountRef: entry.accountRef ?? null,
+    organizationRef: entry.organizationRef ?? null,
+    personRef: entry.personRef ?? null,
+    targetAccountRef: entry.targetAccountRef ?? null,
     leadRef: entry.leadRef ?? null,
     conversionStage: entry.conversionStage === 'meeting' ? 'meeting' : 'won',
     valueMinor: entry.valueMinor,
@@ -843,9 +1009,12 @@ const uploadOfflineConversion = defineAction(
       conversionStage: f.enum(['meeting', 'won'], { required: true, label: 'Conversion stage' }),
       valueMinor: f.number({ required: true, min: 0, integer: true, label: 'Attributed value (minor units)' }),
       currency: f.string({ maxLength: 3, label: 'Currency (default USD)' }),
-      dealRef: f.string({ maxLength: 300, label: 'Pipeline deal ref (deal@1)' }),
-      accountRef: f.string({ maxLength: 300, label: 'Pipeline account ref (account@1)' }),
-      leadRef: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@1)' }),
+      dealRef: f.string({ maxLength: 300, label: 'OpenCRM deal ref (deal@2)' }),
+      accountRef: f.string({ maxLength: 300, label: 'Legacy Pipeline account ref (account@1)' }),
+      organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref (organization@1)' }),
+      personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref (person@1)' }),
+      targetAccountRef: f.string({ maxLength: 300, label: 'Pipeline target account ref (target-account@1)' }),
+      leadRef: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@2)' }),
     },
   },
   async (input, ctx) => {
@@ -863,6 +1032,9 @@ const uploadOfflineConversion = defineAction(
       clickedAt: click?.createdAt ?? null,
       dealRef: input.dealRef ?? null,
       accountRef: input.accountRef ?? click?.accountRef ?? null,
+      organizationRef: input.organizationRef ?? click?.organizationRef ?? null,
+      personRef: input.personRef ?? click?.personRef ?? null,
+      targetAccountRef: input.targetAccountRef ?? click?.targetAccountRef ?? null,
       leadRef: input.leadRef ?? click?.leadRef ?? null,
       conversionStage: input.conversionStage,
       valueMinor: input.valueMinor,
@@ -942,32 +1114,53 @@ const handleClickWebhook = defineAction(
     const market = typeof raw.market === 'string' && raw.market.trim() ? raw.market.trim().slice(0, 200) : null
     const companyName = typeof raw.companyName === 'string' && raw.companyName.trim() ? raw.companyName.trim().slice(0, 200) : null
 
-    const ingested = await callContract<{ id: string; account?: string | null; suppressed: boolean }>(
-      ctx.formats,
-      'lead@1',
-      'ingest',
-      {
-        email,
-        name,
-        ...(companyName ? { companyName } : {}),
-        ...(domain.includes('.') ? { domain } : {}),
-        ...(market ? { market } : {}),
-        basis: 'consent',
-        source: `ads:${attr.network}`,
-        clickId: attr.clickId,
-        clickNetwork: attr.network,
-      },
-      { idempotencyKey: safeKey(`click-lead:${attr.network}:${attr.clickId}`) },
-    )
+    let ingested: {
+      id: string
+      person: string
+      organization?: string | null
+      targetAccount?: string | null
+      suppressed: boolean
+    } | null = null
+    let ambiguousPerson = false
+    try {
+      ingested = await callContract<{
+        id: string
+        person: string
+        organization?: string | null
+        targetAccount?: string | null
+        suppressed: boolean
+      }>(
+        ctx.formats,
+        'lead@2',
+        'ingest',
+        {
+          email,
+          name,
+          ...(companyName ? { companyName } : {}),
+          ...(domain.includes('.') ? { domain } : {}),
+          ...(market ? { market } : {}),
+          basis: 'consent',
+          source: `ads:${attr.network}`,
+          clickId: attr.clickId,
+          clickNetwork: attr.network,
+        },
+        { idempotencyKey: safeKey(`click-lead:${attr.network}:${attr.clickId}`) },
+      )
+    } catch (err) {
+      if (isAmbiguousPersonConflict(err)) ambiguousPerson = true
+      else throw err
+    }
 
-    const accountRef = ingested?.account ?? null
-    if (accountRef) {
+    const targetAccountRef = ingested?.targetAccount ?? null
+    const organizationRef = ingested?.organization ?? null
+    const personRef = ingested?.person ?? null
+    if (targetAccountRef) {
       await callContract(
         ctx.formats,
-        'account@1',
+        'target-account@1',
         'signal',
         {
-          account: accountRef,
+          targetAccount: targetAccountRef,
           kind: 'paid_ad_conversion',
           source: `ads:${attr.network}`,
           weight: 30,
@@ -982,13 +1175,27 @@ const handleClickWebhook = defineAction(
       market,
       clickId: attr.clickId,
       clickedAt: new Date().toISOString(),
-      accountRef,
+      accountRef: null,
+      organizationRef,
+      personRef,
+      targetAccountRef,
       leadRef: ingested?.id ?? null,
       conversionStage: 'click_captured',
       valueMinor: 0,
       currency: 'USD',
     })
-    return { ok: true, network: attr.network, clickId: attr.clickId, leadRef: ingested?.id ?? null, conversionId: logged.id }
+    return {
+      ok: true,
+      network: attr.network,
+      clickId: attr.clickId,
+      leadRef: ingested?.id ?? null,
+      personRef,
+      organizationRef,
+      targetAccountRef,
+      conversionId: logged.id,
+      ...(ambiguousPerson ? { conflict: 'ambiguous_person' as const } : {}),
+      ...(!ingested && !ambiguousPerson ? { hint: 'install_pipeline' as const, hintMessages: ADS_HINT_MESSAGES.install_pipeline } : {}),
+    }
   },
 )
 
@@ -996,18 +1203,58 @@ const accountAdsView = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Returns the ad clicks of an account and whether its meetings and won deals reached the ad network.',
+    description: 'Returns the ad clicks of an OpenCRM organization@1 record and whether its meetings and won deals reached the ad network.',
     input: {
-      ref: f.string({ required: true, maxLength: 300, label: 'Account contract ref' }),
+      ref: f.string({ required: true, maxLength: 300, label: 'Organization contract ref (organization@1)' }),
     },
   },
   async (input, ctx) => {
-    const entries = await ctx.db.collection('offlineConversions').list({
-      where: { accountRef: input.ref },
-      orderBy: { field: 'createdAt', direction: 'desc' },
-      limit: 100,
-    })
-    return { conversions: latestTries(entries).slice(0, 30) }
+    const incomingRef = input.ref.trim()
+    type OfflineConvRow = RecordOf<(typeof app)['collections']['offlineConversions']>
+    const byId = new Map<string, OfflineConvRow>()
+
+    const addEntries = (rows: OfflineConvRow[]) => {
+      for (const r of rows) byId.set(r.id, r)
+    }
+
+    if (incomingRef.startsWith('account@1:')) {
+      addEntries(
+        await ctx.db.collection('offlineConversions').list({
+          where: { accountRef: incomingRef },
+          orderBy: { field: 'createdAt', direction: 'desc' },
+          limit: 100,
+        }),
+      )
+    } else {
+      addEntries(
+        await ctx.db.collection('offlineConversions').list({
+          where: { organizationRef: incomingRef },
+          orderBy: { field: 'createdAt', direction: 'desc' },
+          limit: 100,
+        }),
+      )
+      // Include legacy clicks stored under account@1 refs mapped via target-account@1.legacyAccount.
+      const targetAccounts = await listContractWhere(ctx.formats, 'target-account@1', { organization: incomingRef }, 20).catch(
+        () => [],
+      )
+      const legacyAccountRefs = new Set<string>()
+      for (const ta of targetAccounts) {
+        if (typeof ta.legacyAccount === 'string' && ta.legacyAccount.trim()) {
+          legacyAccountRefs.add(ta.legacyAccount.trim())
+        }
+      }
+      for (const legacyRef of legacyAccountRefs) {
+        addEntries(
+          await ctx.db.collection('offlineConversions').list({
+            where: { accountRef: legacyRef },
+            orderBy: { field: 'createdAt', direction: 'desc' },
+            limit: 100,
+          }),
+        )
+      }
+    }
+
+    return { conversions: latestTries([...byId.values()]).slice(0, 30) }
   },
 )
 
@@ -1053,15 +1300,30 @@ const formChoices = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Lists the Playbooks markets and messaging angles a campaign can be scoped to, by name, and whether accounts exist in Pipeline yet.',
+    description: 'Lists the Playbooks markets and messaging angles a campaign can be scoped to, by name, and whether target accounts exist in Pipeline yet.',
     input: {},
   },
   async (_input, ctx) => {
-    const [markets, messages, accounts] = await Promise.all([
+    const [markets, messages, targetAccounts] = await Promise.all([
       listContract(ctx.formats, 'market@1', 100).catch(() => []),
       listContract(ctx.formats, 'message@1', 100).catch(() => []),
-      listContract(ctx.formats, 'account@1', 1).catch(() => []),
+      listContract(ctx.formats, 'target-account@1', 1).catch(() => []),
     ])
+    const hints: Array<{ code: AdsHintCode; messages: LocalizedHint }> = []
+    if (targetAccounts.length === 0) {
+      const pipeProbe = await callContractStatus(ctx.formats, 'lead@2', 'checkSuppression', {
+        email: 'probe@no-holder.invalid',
+      }).catch(() => ({ status: 'ok' as const, result: null }))
+      if (pipeProbe.status === 'none') {
+        hints.push({ code: 'install_pipeline', messages: ADS_HINT_MESSAGES.install_pipeline })
+      }
+    }
+    const crmProbe = await loadWonStageKeys(ctx.formats)
+    if (crmProbe.status === 'none') {
+      hints.push({ code: 'install_opencrm', messages: ADS_HINT_MESSAGES.install_opencrm })
+    } else if (crmProbe.status === 'forbidden') {
+      hints.push({ code: 'grant_crm_access', messages: ADS_HINT_MESSAGES.grant_crm_access })
+    }
     return {
       markets: markets
         .filter((m) => typeof m.ref === 'string')
@@ -1069,44 +1331,339 @@ const formChoices = defineAction(
       messages: messages
         .filter((m) => typeof m.ref === 'string')
         .map((m) => ({ value: String(m.ref), label: String(m.name ?? 'Angle'), market: typeof m.market === 'string' ? m.market : null })),
-      hasAccounts: accounts.length > 0,
+      hasAccounts: targetAccounts.length > 0,
+      hints,
     }
+  },
+)
+
+/**
+ * Attributes a won `deal@2` and records/uploads its offline conversion at most once per deal ref.
+ * B2B deals resolve organization -> target-account@1 (for market/tier and legacyAccount fallback);
+ * B2C deals without an organization resolve person -> lead@2 (where clickId / clickNetwork live).
+ */
+async function processWonDeal(
+  dealRef: string,
+  preloadedDeal: Record<string, unknown> | null,
+  ctx: TransferCtx,
+  wonStageKeys?: Set<string>,
+): Promise<{ status: 'recorded' | 'skipped' | 'forbidden'; reason?: string }> {
+  const already = await ctx.db.collection('offlineConversions').list({
+    where: { dealRef, conversionStage: 'won' },
+    limit: 1,
+  })
+  if (already.length > 0) {
+    return { status: 'skipped', reason: 'already_recorded' }
+  }
+
+  let deal = preloadedDeal
+  if (!deal) {
+    try {
+      deal = (await ctx.formats.get(dealRef)) as Record<string, unknown> | null
+    } catch (err) {
+      if (err instanceof OpenBaseError && err.code === 'forbidden') {
+        await ensureDealSyncState(ctx.db, { lastError: 'OpenCRM reader access not granted for Ads.' }).catch(() => null)
+        return { status: 'forbidden', reason: 'reader_access_denied' }
+      }
+      return { status: 'skipped', reason: 'deal_unreadable' }
+    }
+  }
+  if (!deal) return { status: 'skipped', reason: 'not_found' }
+  if (preloadedDeal && !isDealWon(deal, wonStageKeys)) {
+    return { status: 'skipped', reason: 'not_won' }
+  }
+  if (!preloadedDeal && (deal.state === 'open' || deal.state === 'lost')) {
+    return { status: 'skipped', reason: 'not_won' }
+  }
+
+  const organizationRef = typeof deal.organization === 'string' && deal.organization.trim() ? deal.organization.trim() : null
+  const personRef = typeof deal.person === 'string' && deal.person.trim() ? deal.person.trim() : null
+  if (!organizationRef && !personRef) {
+    return { status: 'skipped', reason: 'no_party' }
+  }
+
+  type Attribution = {
+    network: AdNetwork
+    clickId: string
+    clickedAt: string | null
+    market: string | null
+    accountRef: string | null
+    organizationRef: string | null
+    personRef: string | null
+    targetAccountRef: string | null
+    leadRef: string | null
+  }
+
+  let attr: Attribution | null = null
+
+  if (organizationRef) {
+    // B2B attribution: organization -> target-account@1 (for market/tier & legacyAccount) + captured click or lead@2.
+    const targetAccounts = await listContractWhere(ctx.formats, 'target-account@1', { organization: organizationRef }, 20).catch(
+      () => [],
+    )
+    let [click] = await ctx.db.collection('offlineConversions').list({
+      where: { organizationRef, conversionStage: 'click_captured' },
+      orderBy: { field: 'createdAt', direction: 'desc' },
+      limit: 1,
+    })
+    if (!click) {
+      for (const ta of targetAccounts) {
+        if (typeof ta.legacyAccount !== 'string' || !ta.legacyAccount.trim()) continue
+        const [legacyClick] = await ctx.db.collection('offlineConversions').list({
+          where: { accountRef: ta.legacyAccount.trim(), conversionStage: 'click_captured' },
+          orderBy: { field: 'createdAt', direction: 'desc' },
+          limit: 1,
+        })
+        if (legacyClick) {
+          click = legacyClick
+          break
+        }
+      }
+    }
+    if (!click && personRef) {
+      const [personClick] = await ctx.db.collection('offlineConversions').list({
+        where: { personRef, conversionStage: 'click_captured' },
+        orderBy: { field: 'createdAt', direction: 'desc' },
+        limit: 1,
+      })
+      if (personClick) click = personClick
+    }
+
+    const pickTargetAccount = (preferredMarket: string | null, preferredRef: string | null) =>
+      (preferredRef ? targetAccounts.find((ta) => ta.ref === preferredRef) : undefined) ??
+      (preferredMarket ? targetAccounts.find((ta) => ta.market === preferredMarket) : undefined) ??
+      targetAccounts[0] ??
+      null
+
+    if (click) {
+      const matchedTa = pickTargetAccount(click.market ?? null, click.targetAccountRef ?? null)
+      const taMarket = typeof matchedTa?.market === 'string' && matchedTa.market.trim() ? matchedTa.market.trim() : null
+      attr = {
+        network: click.network as AdNetwork,
+        clickId: click.clickId,
+        clickedAt: click.clickedAt ?? click.createdAt,
+        market: click.market ?? taMarket,
+        accountRef: click.accountRef ?? null,
+        organizationRef,
+        personRef: click.personRef ?? personRef,
+        targetAccountRef: click.targetAccountRef ?? (typeof matchedTa?.ref === 'string' ? matchedTa.ref : null),
+        leadRef: click.leadRef ?? null,
+      }
+    } else {
+      const orgLeads = await listContractWhere(ctx.formats, 'lead@2', { organization: organizationRef }, 50).catch(() => [])
+      const leadWithClick = orgLeads.find(
+        (l) => typeof l.clickId === 'string' && l.clickId.trim().length > 0 && isAdNetwork(l.clickNetwork),
+      )
+      if (leadWithClick) {
+        const leadMarket = typeof leadWithClick.market === 'string' && leadWithClick.market.trim() ? leadWithClick.market.trim() : null
+        const leadTaRef = typeof leadWithClick.targetAccount === 'string' ? leadWithClick.targetAccount : null
+        const matchedTa = pickTargetAccount(leadMarket, leadTaRef)
+        const taMarket = typeof matchedTa?.market === 'string' && matchedTa.market.trim() ? matchedTa.market.trim() : null
+        attr = {
+          network: leadWithClick.clickNetwork as AdNetwork,
+          clickId: String(leadWithClick.clickId).trim(),
+          clickedAt: typeof leadWithClick.createdAt === 'string' ? leadWithClick.createdAt : null,
+          market: leadMarket ?? taMarket,
+          accountRef: null,
+          organizationRef,
+          personRef: typeof leadWithClick.person === 'string' ? leadWithClick.person : personRef,
+          targetAccountRef: leadTaRef ?? (typeof matchedTa?.ref === 'string' ? matchedTa.ref : null),
+          leadRef: typeof leadWithClick.ref === 'string' ? leadWithClick.ref : null,
+        }
+      }
+    }
+  } else if (personRef) {
+    // B2C attribution (no organization): person -> captured click or lead@2 (where clickId / clickNetwork live).
+    let [click] = await ctx.db.collection('offlineConversions').list({
+      where: { personRef, conversionStage: 'click_captured' },
+      orderBy: { field: 'createdAt', direction: 'desc' },
+      limit: 1,
+    })
+    const personLeads = await listContractWhere(ctx.formats, 'lead@2', { person: personRef }, 20).catch(() => [])
+    const leadWithClick = personLeads.find(
+      (l) => typeof l.clickId === 'string' && l.clickId.trim().length > 0 && isAdNetwork(l.clickNetwork),
+    )
+    if (!click) {
+      for (const l of personLeads) {
+        if (typeof l.legacyLead !== 'string' || !l.legacyLead.trim()) continue
+        const [legacyClick] = await ctx.db.collection('offlineConversions').list({
+          where: { leadRef: l.legacyLead.trim(), conversionStage: 'click_captured' },
+          orderBy: { field: 'createdAt', direction: 'desc' },
+          limit: 1,
+        })
+        if (legacyClick) {
+          click = legacyClick
+          break
+        }
+      }
+    }
+
+    if (click) {
+      const leadMarket = typeof leadWithClick?.market === 'string' && leadWithClick.market.trim() ? leadWithClick.market.trim() : null
+      attr = {
+        network: click.network as AdNetwork,
+        clickId: click.clickId,
+        clickedAt: click.clickedAt ?? click.createdAt,
+        market: click.market ?? leadMarket,
+        accountRef: click.accountRef ?? null,
+        organizationRef: null,
+        personRef,
+        targetAccountRef: null,
+        leadRef: click.leadRef ?? (typeof leadWithClick?.ref === 'string' ? leadWithClick.ref : null),
+      }
+    } else if (leadWithClick) {
+      const leadMarket = typeof leadWithClick.market === 'string' && leadWithClick.market.trim() ? leadWithClick.market.trim() : null
+      attr = {
+        network: leadWithClick.clickNetwork as AdNetwork,
+        clickId: String(leadWithClick.clickId).trim(),
+        clickedAt: typeof leadWithClick.createdAt === 'string' ? leadWithClick.createdAt : null,
+        market: leadMarket,
+        accountRef: null,
+        organizationRef: null,
+        personRef,
+        targetAccountRef: null,
+        leadRef: typeof leadWithClick.ref === 'string' ? leadWithClick.ref : null,
+      }
+    }
+  }
+
+  if (!attr) return { status: 'skipped', reason: 'no_click_attribution' }
+
+  // deal@2 amount is already in minor units paired with its 3-letter ISO currency.
+  const rawAmount = typeof deal.amount === 'number' && Number.isFinite(deal.amount) ? deal.amount : 0
+  const valueMinor = Math.max(0, Math.round(rawAmount))
+  const currency = (typeof deal.currency === 'string' && deal.currency.trim() ? deal.currency.trim() : 'USD')
+    .toUpperCase()
+    .slice(0, 3)
+
+  const params: ConversionInput = {
+    network: attr.network,
+    market: attr.market,
+    clickId: attr.clickId,
+    clickedAt: attr.clickedAt,
+    dealRef,
+    accountRef: attr.accountRef,
+    organizationRef: attr.organizationRef,
+    personRef: attr.personRef,
+    targetAccountRef: attr.targetAccountRef,
+    leadRef: attr.leadRef,
+    conversionStage: 'won',
+    valueMinor,
+    currency,
+  }
+  await recordConversion(params, safeKey(`ogtm-won-${dealRef}`), ctx)
+  return { status: 'recorded' }
+}
+
+async function reconcileWonDealsCore(ctx: TransferCtx): Promise<{
+  scanned: number
+  recorded: number
+  skipped: number
+  hint: AdsHintCode | null
+  hintMessages: LocalizedHint | null
+}> {
+  const bridge = ctx.formats as unknown as RawFormatsBridge
+  const state = await ensureDealSyncState(ctx.db)
+  const { status: pipeStatus, wonStageKeys } = await loadWonStageKeys(ctx.formats)
+  if (pipeStatus === 'none') {
+    await ensureDealSyncState(ctx.db, { lastReconciledAt: new Date().toISOString(), lastError: null })
+    return {
+      scanned: 0,
+      recorded: 0,
+      skipped: 0,
+      hint: 'install_opencrm',
+      hintMessages: ADS_HINT_MESSAGES.install_opencrm,
+    }
+  }
+  if (pipeStatus === 'forbidden') {
+    await ensureDealSyncState(ctx.db, {
+      lastReconciledAt: new Date().toISOString(),
+      lastError: 'OpenCRM reader access not granted for Ads.',
+    })
+    return {
+      scanned: 0,
+      recorded: 0,
+      skipped: 0,
+      hint: 'grant_crm_access',
+      hintMessages: ADS_HINT_MESSAGES.grant_crm_access,
+    }
+  }
+
+  let cursor = state.cursor ?? undefined
+  let scanned = 0
+  let recorded = 0
+  let skipped = 0
+
+  for (let page = 0; page < 20; page++) {
+    let res: { items: Array<Record<string, unknown>>; cursor: string; more: boolean }
+    try {
+      res = await bridge.changes('deal@2', { ...(cursor ? { cursor } : {}), limit: 100 })
+    } catch (err) {
+      if (err instanceof OpenBaseError && err.code === 'forbidden') {
+        await ensureDealSyncState(ctx.db, {
+          lastReconciledAt: new Date().toISOString(),
+          lastError: 'OpenCRM reader access not granted for Ads.',
+        })
+        return {
+          scanned,
+          recorded,
+          skipped,
+          hint: 'grant_crm_access',
+          hintMessages: ADS_HINT_MESSAGES.grant_crm_access,
+        }
+      }
+      break
+    }
+
+    for (const item of res.items) {
+      if ('removed' in item || typeof item.ref !== 'string') continue
+      scanned += 1
+      if (!isDealWon(item, wonStageKeys)) {
+        skipped += 1
+        continue
+      }
+      const outcome = await processWonDeal(item.ref, item, ctx, wonStageKeys)
+      if (outcome.status === 'recorded') recorded += 1
+      else skipped += 1
+    }
+
+    cursor = res.cursor
+    if (!res.more) break
+  }
+
+  await ensureDealSyncState(ctx.db, {
+    ...(cursor ? { cursor } : {}),
+    lastReconciledAt: new Date().toISOString(),
+    lastError: null,
+  })
+
+  return { scanned, recorded, skipped, hint: null, hintMessages: null }
+}
+
+const reconcileWonDeals = defineAction(
+  app,
+  {
+    effect: 'write',
+    description:
+      'Catches up on won deals from OpenCRM via deal@2 changes (using a stored cursor) and records each attributed won conversion at most once.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    await requireBuyerOrAdmin(ctx.user.role, ctx.access)
+    return reconcileWonDealsCore(ctx)
   },
 )
 
 const onDealWon = defineTrigger(
   app,
   {
-    on: { contract: 'deal@1', event: 'won' },
-    as: 'actor',
-    description: 'When a deal whose account came from an ad click is won, sends its value to the ad network of that click.',
+    on: { contract: 'deal@2', event: 'won' },
+    as: 'app',
+    description: 'When an OpenCRM deal@2 whose organization or person came from an ad click is won, sends its value to the ad network of that click.',
   },
   async (event, ctx) => {
     if (event.kind !== 'contract') return
-    const deal = (await ctx.formats.get(event.ref)) as Record<string, unknown> | null
-    const accountRef = typeof deal?.account === 'string' ? deal.account : null
-    if (!deal || !accountRef) return
-    const already = await ctx.db.collection('offlineConversions').list({ where: { dealRef: event.ref, conversionStage: 'won' }, limit: 1 })
-    if (already.length) return
-    const [click] = await ctx.db.collection('offlineConversions').list({
-      where: { accountRef, conversionStage: 'click_captured' },
-      orderBy: { field: 'createdAt', direction: 'desc' },
-      limit: 1,
-    })
-    if (!click) return
-    const params: ConversionInput = {
-      network: click.network as AdNetwork,
-      market: typeof deal.market === 'string' && deal.market.trim() ? deal.market.trim() : click.market ?? null,
-      clickId: click.clickId,
-      clickedAt: click.clickedAt ?? click.createdAt,
-      dealRef: event.ref,
-      accountRef,
-      leadRef: click.leadRef ?? null,
-      conversionStage: 'won',
-      valueMinor: Math.max(0, Math.round(Number(deal.amount ?? 0) * 100)),
-      currency: String(deal.currency ?? 'USD').toUpperCase().slice(0, 3),
-    }
-    await recordConversion(params, safeKey(`ogtm-won-${event.ref}`), ctx)
+    await processWonDeal(event.ref, null, ctx)
   },
 )
 
@@ -1116,10 +1673,11 @@ const syncDailyPerformance = defineTrigger(
     on: { schedule: 'daily', at: '06:30' },
     as: 'app',
     description:
-      'Every morning reads yesterday’s campaign spend, clicks and conversions from the Meta and LinkedIn ad accounts granted to Ads, and sends won deals that waited for an admin’s approval.',
+      'Every morning reads yesterday’s campaign spend, clicks and conversions from the Meta and LinkedIn ad accounts granted to Ads, reconciles won deal@2 conversions from OpenCRM, and sends won deals that waited for an admin’s approval.',
   },
   async (_event, ctx) => {
     await performPerformanceSync({}, ctx)
+    await reconcileWonDealsCore(ctx)
     await retryWaitingConversions(ctx)
   },
 )
@@ -1139,6 +1697,7 @@ export const actions = {
   accountAdsView,
   adsOverview,
   formChoices,
+  reconcileWonDeals,
 }
 
 export const triggers = {

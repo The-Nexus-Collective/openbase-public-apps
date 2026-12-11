@@ -26,6 +26,9 @@ them against the SDK of the same commit.
 | [`signature`](signature/README.md) | OpenSignature: PDFs signed in order or in parallel by members and guests by mail, templates, reminders, audit trail, completion certificate and digitally signed PDFs; built on OpenSign; experimental |
 | [`vault`](vault/README.md) | Vault: personal and shared vaults for logins, one-time codes and secure notes, encrypted on the device; sharing with fingerprint check, revocation with key rotation, 1Password import; experimental |
 | [`project`](project/README.md) | OpenProject: tasks and issues in spaces with their own stages, keys such as `DESK-12`, lists with filters, my tasks, subtasks, labels, comments and files; experimental |
+| [`crm`](crm/README.md) | OpenCRM: organizations, people and their dated roles, deals in admin-defined pipelines with a board, one activity timeline, consent and objections, merge and erasure; defines and holds `organization@1`, `person@1`, `affiliation@1`, `deal@2`, `activity@1` (ADR 0095); the base of the OpenGTM bundle; experimental |
+| [`pipeline`](pipeline/README.md) | Pipeline: the outbound engine: target accounts and leads per market, suppressions, approvals, Deal Rooms and calls; holds `target-account@1` and `lead@2`, and until its retirement `account@1`, `lead@1`, `deal@1` with a move into OpenCRM; in the OpenGTM bundle; experimental |
+| [`playbooks`](playbooks/README.md), [`outreach`](outreach/README.md), [`signals`](signals/README.md), [`rankings`](rankings/README.md), [`ads`](ads/README.md), [`creators`](creators/README.md) | The other OpenGTM apps: markets and messaging, 1:1 mail, intent signals, SEO, ad audiences and creator partners, on OpenCRM's and Pipeline's contracts (identical `shared/` contract copies, checked by `scripts/essentials/contract-copies.mjs`); their navigation hangs under OpenCRM; experimental |
 | [`openpost`](openpost/README.md) | OpenPost: plans and publishes posts on ten social networks with a version per channel, reels, stories, shorts and pins, a calendar, posting times and approvals; holds `social-post@1`; in the OpenGTM bundle; experimental |
 | [`trends`](trends/README.md) | OpenTrends: listens to YouTube Shorts, Instagram Reels and TikTok for a team's topics, scores posts against each creator's usual views and writes content ideas that reviewers hand to OpenPost; in the OpenGTM bundle; experimental |
 | [`hr-core`](hr-core/README.md) | HR Core: people, their employments with dated changes, teams, locations with public holidays, working time and personal details; defines and holds `employee@1`, `employment@1`, `legal-entity@1`, `team@1`, `location@1`, `working-time@1`, `org-assignment@1`, `compensation@1`; held back; experimental |
@@ -135,6 +138,13 @@ A real publish, per app:
 5. Marks the listing official (publisher OpenBase.one, listed under Essentials). Workspaces install it from the App Store or a bundle when they want it; nothing is preinstalled.
 6. Marks the listing experimental when `experimental.json` names the app, else clears the mark. The store shows an "Experimental" badge on it and never features it.
 7. Hides the listing when `held.json` names the app, else shows it. A held app runs in the OpenBase.one workspace, where we try it live, and the contracts it defines are registered, so apps reading them can follow it there. No other workspace sees or installs it. A held app cannot be in a bundle. To release one, take it off the list and publish it (run the Essential apps workflow for it); leaving the list alone changes no files of the app, so nothing republishes it by itself. A held app enters the store hidden (`hidden: true` on the publish), so not even its first version shows; the last step only catches up with a list change for an app that did not need a new version.
+
+**Publish order.** The automatic publish runs changed apps side by side, and
+the gate refuses a copy of a contract that differs from its owner's published
+version. When a pull request changes a contract, publish its owner alone
+first, then the apps that copy it. For the OpenGTM move (ADR 0095 §11):
+`crm` first, then `pipeline`, then the other OpenGTM apps; Pipeline stops
+holding `account@1`, `lead@1` and `deal@1` only in a later release.
 
 Then every bundle in `bundles/` is shared from the same workspace and marked
 official; `--dry-run` checks that each names only essential apps and has its

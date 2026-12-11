@@ -1,5 +1,6 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONTRACTS } from './contract'
+import { activityContract, crmDealContract, organizationContract } from './shared/crm-contracts'
 import type { Drawing, Submission } from './shared/types'
 import { DOCX, FIELD_TYPES, LOCALES, MAX_KEY } from './shared/types'
 
@@ -119,6 +120,7 @@ export const documents = defineCollection({
     sha256: f.string({ maxLength: 64, label: 'SHA-256 of the signed PDF' }),
     linkKey: f.string({ maxLength: 64, sensitive: 'personal', label: 'Link key' }),
     reference: f.string({ maxLength: 200, label: 'Reference', description: 'The id the app that sent the request keeps for it, e.g. the ref of an employment.' }),
+    subject: f.string({ maxLength: 200, label: 'CRM record', description: 'Ref of a deal@2 or organization@1 record this document belongs to.' }),
     signerCount: f.number({ integer: true, min: 0, max: 50, label: 'Signers' }),
     signedCount: f.number({ integer: true, min: 0, max: 50, label: 'Signed' }),
     waitingFor: f.json<string[]>({ label: 'Waiting for', description: 'The roles, or names, of the signers whose turn it is.' }),
@@ -243,8 +245,18 @@ export default defineApp({
   upstream: { repo: 'https://github.com/OpenSignLabs/OpenSign', tag: 'v3.1.1', license: 'AGPL-3.0-only' },
   collections: { settings, keys, documents, signers, fields, previews, activities },
   services: ['mailboxes'],
+  surfaces: {
+    'record:deal@2': { title: 'Signatures', titles: { de: 'Signaturen', pl: 'Podpisy', nb: 'Signaturer' } },
+    'record:organization@1': { title: 'Signatures', titles: { de: 'Signaturen', pl: 'Podpisy', nb: 'Signaturer' } },
+  },
   contracts: {
-    defines: CONTRACTS,
+    defines: {
+      ...CONTRACTS,
+      'deal@2': crmDealContract,
+      'organization@1': organizationContract,
+      'activity@1': activityContract,
+    },
+    asks: ['deal@2', 'organization@1', 'activity@1'],
     holds: {
       'signature-request@1': {
         collection: 'documents',

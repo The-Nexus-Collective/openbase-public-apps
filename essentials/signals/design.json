@@ -314,12 +314,32 @@
         },
         "accountRef": {
           "type": "string",
-          "label": "Pipeline account ref (account@1)",
+          "label": "Pipeline account ref (legacy account@1)",
           "maxLength": 300
         },
         "leadRef": {
           "type": "string",
-          "label": "Pipeline lead ref (lead@1)",
+          "label": "Pipeline lead ref (legacy lead@1)",
+          "maxLength": 300
+        },
+        "organizationRef": {
+          "type": "string",
+          "label": "OpenCRM organization ref (organization@1)",
+          "maxLength": 300
+        },
+        "personRef": {
+          "type": "string",
+          "label": "OpenCRM person ref (person@1)",
+          "maxLength": 300
+        },
+        "targetAccountRef": {
+          "type": "string",
+          "label": "Pipeline target account ref (target-account@1)",
+          "maxLength": 300
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "label": "Pipeline lead ref (lead@2)",
           "maxLength": 300
         },
         "status": {
@@ -406,12 +426,32 @@
         "accountRef": {
           "type": "string",
           "maxLength": 300,
-          "label": "Pipeline account ref (account@1)"
+          "label": "Pipeline account ref (legacy account@1)"
         },
         "leadRef": {
           "type": "string",
           "maxLength": 300,
-          "label": "Pipeline lead ref (lead@1)"
+          "label": "Pipeline lead ref (legacy lead@1)"
+        },
+        "organizationRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM organization ref (organization@1)"
+        },
+        "personRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM person ref (person@1)"
+        },
+        "targetAccountRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline target account ref (target-account@1)"
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline lead ref (lead@2)"
         },
         "stream": {
           "type": "ref",
@@ -1267,12 +1307,32 @@
         "accountRef": {
           "type": "string",
           "maxLength": 300,
-          "label": "Pipeline account"
+          "label": "Pipeline account (legacy account@1)"
         },
         "leadRef": {
           "type": "string",
           "maxLength": 300,
-          "label": "Pipeline lead"
+          "label": "Pipeline lead (legacy lead@1)"
+        },
+        "organizationRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM organization (organization@1)"
+        },
+        "personRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM person (person@1)"
+        },
+        "targetAccountRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline target account (target-account@1)"
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline lead (lead@2)"
         }
       },
       "unique": [
@@ -1312,7 +1372,27 @@
         "accountRef": {
           "type": "string",
           "maxLength": 300,
-          "label": "Pipeline account"
+          "label": "Pipeline account (legacy account@1)"
+        },
+        "organizationRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM organization (organization@1)"
+        },
+        "personRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "OpenCRM person (person@1)"
+        },
+        "targetAccountRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline target account (target-account@1)"
+        },
+        "leadV2Ref": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline lead (lead@2)"
         },
         "marketRef": {
           "type": "string",
@@ -1333,6 +1413,7 @@
             "idle",
             "running",
             "done",
+            "superseded",
             "budget_reached",
             "failed"
           ],
@@ -1356,6 +1437,47 @@
           "leadRef"
         ]
       ]
+    },
+    "crmSyncState": {
+      "label": "CRM contract sync state",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:analyst",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "values": [
+            "workspace"
+          ],
+          "required": true,
+          "label": "Scope"
+        },
+        "leadSyncCursor": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "lead@2 changes cursor"
+        },
+        "lastReconciledAt": {
+          "type": "datetime",
+          "label": "Last legacy ref reconcile at"
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
     }
   },
   "roles": {
@@ -1368,7 +1490,7 @@
   "actions": {
     "accountSignalsView": {
       "effect": "read",
-      "description": "Returns enriched TAM dossier facts, buying signals and session-replay jump links for an account@1 or lead@1 record surface."
+      "description": "Returns enriched TAM dossier facts, buying signals and session-replay jump links for an organization@1 or person@1 record surface (also supports target-account@1, lead@2 and legacy refs)."
     },
     "configureSignals": {
       "effect": "write",
@@ -1429,6 +1551,10 @@
     "suggestLeadSearch": {
       "effect": "read",
       "description": "Proposes Apollo people-search filters (job titles, seniority, industries, regions, company size) from the customer profile Playbooks holds for a market. Nothing is saved."
+    },
+    "reconcileCrmRefs": {
+      "effect": "write",
+      "description": "Maps legacy account@1 and lead@1 refs stored in Signals onto target-account@1, lead@2, organization@1 and person@1 in resumable batches and catches up missed lead@2 dossierRequestedAt changes."
     }
   },
   "contracts": {
@@ -1439,11 +1565,17 @@
       "message@1": {
         "for": "Reads active messaging angles and their sourcing hints so each sourcing plan targets companies matching the angle and tags ingested leads with the angle."
       },
-      "account@1": {
-        "for": "Upserts enriched TAM companies, posts intent/PLG/replay signals and renders the record:account@1 extension surface."
+      "organization@1": {
+        "for": "Upserts and reads OpenCRM organizations for TAM enrichment, listening streams, PLG/replay signals and lead sourcing, contributes nav:organization@1 and renders the record:organization@1 extension surface."
       },
-      "lead@1": {
-        "for": "Ingests former-champion job changes, PLG users and sourced leads (after dedupe and the suppression check), logs session-replay touches, submits social/champion drafts to the Pipeline queue and renders record:lead@1."
+      "person@1": {
+        "for": "Reads OpenCRM people for lead labels and dossier contact-fact filtering, and renders the record:person@1 extension surface."
+      },
+      "target-account@1": {
+        "for": "Upserts per-market outbound target accounts in Pipeline, posts intent/PLG/replay signals, writes company dossier facts via addFacts and resolves legacyAccount refs."
+      },
+      "lead@2": {
+        "for": "Ingests former-champion job changes, PLG users and sourced leads (after dedupe, checkDomain and checkSuppression), logs session-replay touches, submits social/champion drafts to the Pipeline queue, reacts to changed/dossierRequestedAt for dossier refresh and resolves legacyLead refs."
       },
       "knowledge@1": {
         "for": "Grounds TAM fit dossiers and community/social reply suggestions in verified Company Brain knowledge."
@@ -1481,7 +1613,7 @@
     },
     {
       "id": "R4",
-      "text": "Signed webhooks ingest PLG milestones and privacy-masked session-replay friction jump links (never callable directly by client sessions) and surface enriched dossiers and signal timelines on account@1 and lead@1 records.",
+      "text": "Signed webhooks ingest PLG milestones and privacy-masked session-replay friction jump links (never callable directly by client sessions) and surface enriched dossiers and signal timelines on organization@1 and person@1 records.",
       "enforcedBy": [
         "handleSignalWebhook",
         "accountSignalsView",
@@ -1523,7 +1655,7 @@
     },
     {
       "id": "R8",
-      "text": "Weekly agentic LLM research plans run at most 8 search/read rounds within their per-run and per-market daily/monthly EUR caps, require read-URL evidence and a fail-closed judge before keeping any lead, and deduplicate weekly schedule replays. Every sourced lead receives a cited dossier (≤3 rounds, ≤€0.15) written via account@1.addFacts and lead@1.ingest before counting as ready; dossier refreshes run only on strictly newer lead@1 dossierRequestedAt (never recreating erased dossiers); demand allocation scales from reported capacity and fresh dossier-ready leads, and every paid step reserves atomically against per-market EUR caps.",
+      "text": "Weekly agentic LLM research plans run at most 8 search/read rounds within their per-run and per-market daily/monthly EUR caps, require read-URL evidence and a fail-closed judge before keeping any lead, and deduplicate weekly schedule replays. Every sourced lead receives a cited dossier (≤3 rounds, ≤€0.15) written via target-account@1.addFacts and lead@2.ingest before counting as ready; dossier refreshes run only on strictly newer lead@2 dossierRequestedAt (never recreating erased dossiers); demand allocation scales from reported capacity and fresh dossier-ready leads, and every paid step reserves atomically against per-market EUR caps.",
       "enforcedBy": [
         "saveMarketBudget",
         "saveLeadSourcing",
@@ -1532,6 +1664,15 @@
         "budgetReservations.access",
         "dossierRefreshes.access",
         "sourcingRuns.unique(scheduleSlotKey)"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Signals Analysts and admins reconcile legacy account@1/lead@1 stored refs onto target-account@1, lead@2, organization@1 and person@1 in resumable batches (and daily via schedule plus lead@2 changes-feed catch-up); when target-account@1, lead@2 or organization@1 have no holder, actions do not crash and return a clear four-language hint that Pipeline and OpenCRM are needed.",
+      "enforcedBy": [
+        "reconcileCrmRefs",
+        "crmSyncState.access",
+        "accountSignalsView"
       ]
     }
   ],
@@ -1571,7 +1712,7 @@
       "expect": "allowed",
       "given": "queued TAM candidates including a former champion moving to a Tier 1 company",
       "when": "an analyst runs enrichCandidate and the runWaterfallBatch timer executes",
-      "then": "firmographics, website crawl and Brain synthesize the dossier, account@1 and lead@1 receive upserts/signals/proposals, and candidates transition through enriched, promoted and discarded"
+      "then": "firmographics, website crawl and Brain synthesize the dossier, organization@1, target-account@1 and lead@2 receive upserts/signals/proposals, and candidates transition through enriched, promoted and discarded"
     },
     {
       "id": "S4",
@@ -1748,7 +1889,7 @@
       "expect": "allowed",
       "given": "an active weekly LLM research plan with scripted web search/read, judge approval, contact extraction, MillionVerifier and dossier synthesis",
       "when": "the weekly schedule trigger fires twice in the same week and completes its bounded timer steps",
-      "then": "the schedule replay does not start a second run, the agentic loop respects the 8-round ceiling, verified leads receive cited dossiers via account@1.addFacts and lead@1.ingest with read sourceUrl and 0-1 confidence, and dossiersReady increments"
+      "then": "the schedule replay does not start a second run, the agentic loop respects the 8-round ceiling, verified leads receive cited dossiers via target-account@1.addFacts and lead@2.ingest with read sourceUrl and 0-1 confidence, and dossiersReady increments"
     },
     {
       "id": "S18",
@@ -1759,7 +1900,7 @@
       ],
       "expect": "refused",
       "given": "fabricated citation URLs never read, a failing or rejecting judge model, an erased lead dossier without a newer dossierRequestedAt, or an employee calling saveMarketBudget",
-      "when": "LLM research, dossier synthesis, lead@1 changed triggers, or unauthorized cap edits run",
+      "when": "LLM research, dossier synthesis, lead@2 changed triggers, or unauthorized cap edits run",
       "then": "fabricated citations are dropped, judge failure produces zero leads, erased dossiers are not re-created without a newer dossierRequestedAt, and unauthorized cap edits are refused"
     },
     {
@@ -1772,8 +1913,33 @@
       ],
       "expect": "allowed",
       "given": "a market with configured daily and monthly EUR caps, reported sending capacity, and a lead requesting a dossier refresh",
-      "when": "an analyst sets market caps, concurrent reservations race for the last euro, day/month rollovers occur, allocator sizing runs across capacity states, and lead@1 changed carries a strictly newer dossierRequestedAt",
-      "then": "at most one concurrent reservation wins the last euro, daily and monthly counters roll over cleanly, allocator sizes demand per capacity state and explore/exploit weights, and dossier refresh writes updated facts via account@1.addFacts"
+      "when": "an analyst sets market caps, concurrent reservations race for the last euro, day/month rollovers occur, allocator sizing runs across capacity states, and lead@2 changed carries a strictly newer dossierRequestedAt",
+      "then": "at most one concurrent reservation wins the last euro, daily and monthly counters roll over cleanly, allocator sizes demand per capacity state and explore/exploit weights, and dossier refresh writes updated facts via target-account@1.addFacts"
+    },
+    {
+      "id": "S20",
+      "rule": "R9",
+      "covers": [
+        "reconcileCrmRefs",
+        "accountSignalsView"
+      ],
+      "expect": "allowed",
+      "given": "legacy account@1 and lead@1 refs stored in Signals alongside moved target-account@1 and lead@2 records in Pipeline and OpenCRM",
+      "when": "an analyst runs reconcileCrmRefs in bounded batches (and the daily reconcile trigger runs) and reads accountSignalsView for organization@1 and person@1",
+      "then": "legacy refs are mapped onto organizationRef, personRef, targetAccountRef and leadV2Ref resumably, missed lead@2 changes are caught up, and record surfaces show both historical and new signals"
+    },
+    {
+      "id": "S21",
+      "rule": "R9",
+      "covers": [
+        "reconcileCrmRefs",
+        "enrichCandidate",
+        "proposeSocialReply"
+      ],
+      "expect": "refused",
+      "given": "an employee without the analyst role, or a workspace where target-account@1, lead@2 and organization@1 have no installed holder",
+      "when": "the employee calls reconcileCrmRefs, or an analyst runs Signals actions without Pipeline/OpenCRM holders",
+      "then": "the unauthorized reconcile call is refused, and missing-holder calls do not crash and return a four-language hint (en, de, pl, nb) that Pipeline and OpenCRM are needed"
     }
   ],
   "answers": {},

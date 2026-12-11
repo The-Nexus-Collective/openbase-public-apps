@@ -7,6 +7,8 @@ import {
   marketContract,
   messageContract,
 } from './shared/contracts'
+import { crmDealContract, organizationContract, personContract } from './shared/crm-contracts'
+import { leadV2Contract, targetAccountContract } from './shared/outbound-contracts'
 import { knowledgeContract } from './shared/knowledge'
 import { AD_CONNECTORS, CONNECTOR_SCOPES, SPEND_SOURCES, SYNC_STATES } from './shared/networks'
 import { SURFACE_TITLES } from './shared/surfaces'
@@ -171,9 +173,12 @@ export const offlineConversions = defineCollection({
     network: f.enum(AD_NETWORKS, { required: true, label: 'Ad network' }),
     market: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1)' }),
     clickId: f.string({ required: true, maxLength: 200, search: true, label: 'Click ID (gclid / li_fat_id / fbclid / ttclid)' }),
-    dealRef: f.string({ maxLength: 300, label: 'Pipeline deal ref (deal@1)' }),
-    accountRef: f.string({ maxLength: 300, label: 'Pipeline account ref (account@1)' }),
-    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@1)' }),
+    dealRef: f.string({ maxLength: 300, label: 'OpenCRM deal ref (deal@2)' }),
+    accountRef: f.string({ maxLength: 300, label: 'Legacy Pipeline account ref (account@1)' }),
+    organizationRef: f.string({ maxLength: 300, label: 'OpenCRM organization ref (organization@1)' }),
+    personRef: f.string({ maxLength: 300, label: 'OpenCRM person ref (person@1)' }),
+    targetAccountRef: f.string({ maxLength: 300, label: 'Pipeline target account ref (target-account@1)' }),
+    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead ref (lead@2)' }),
     conversionStage: f.enum(['click_captured', 'meeting', 'won'], { required: true, label: 'Conversion stage' }),
     valueMinor: f.number({ required: true, min: 0, integer: true, label: 'Attributed value (minor units)' }),
     currency: f.string({ required: true, maxLength: 10, label: 'Currency' }),
@@ -182,6 +187,23 @@ export const offlineConversions = defineCollection({
     clickedAt: f.datetime({ label: 'Ad clicked at' }),
     syncState: f.enum(SYNC_STATES, { label: 'Sent to the network (empty for a captured click)' }),
     syncError: f.string({ maxLength: 500, label: 'Why it was not sent' }),
+  },
+})
+
+export const syncState = defineCollection({
+  label: 'CRM deal sync cursor', titles: { de: 'Stand des Deal-Abgleichs mit dem CRM', pl: 'Stan synchronizacji szans z CRM', nb: 'Status for avtalesynkronisering med CRM' },
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['role:buyer', 'admin', 'app'],
+  },
+  unique: [['scope']],
+  fields: {
+    scope: f.enum(['deal_v2'], { required: true, label: 'Sync scope' }),
+    cursor: f.string({ maxLength: 2_000, label: 'Last processed deal@2 changes cursor' }),
+    lastReconciledAt: f.datetime({ label: 'Last reconciled at' }),
+    lastError: f.string({ maxLength: 500, label: 'Last sync note' }),
   },
 })
 
@@ -200,8 +222,8 @@ export default defineApp({
     },
   },
   surfaces: {
-    'nav:market@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
-    'record:account@1': { title: SURFACE_TITLES.account.en, titles: SURFACE_TITLES.account },
+    'nav:organization@1': { title: SURFACE_TITLES.nav.en, titles: SURFACE_TITLES.nav },
+    'record:organization@1': { title: SURFACE_TITLES.account.en, titles: SURFACE_TITLES.account },
   },
   collections: {
     networkConfig,
@@ -210,6 +232,7 @@ export default defineApp({
     creatives,
     spendJournal,
     offlineConversions,
+    syncState,
   },
   widgets: {
     roasPulse: {
@@ -224,7 +247,21 @@ export default defineApp({
       'account@1': accountContract,
       'lead@1': leadContract,
       'knowledge@1': knowledgeContract,
+      'organization@1': organizationContract,
+      'person@1': personContract,
+      'deal@2': crmDealContract,
+      'target-account@1': targetAccountContract,
+      'lead@2': leadV2Contract,
     },
-    asks: ['market@1', 'message@1', 'account@1', 'lead@1', 'deal@1', 'knowledge@1'],
+    asks: [
+      'market@1',
+      'message@1',
+      'knowledge@1',
+      'organization@1',
+      'person@1',
+      'deal@2',
+      'target-account@1',
+      'lead@2',
+    ],
   },
 })

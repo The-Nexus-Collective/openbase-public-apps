@@ -876,10 +876,10 @@ export type DossierFetchResult =
   | { status: 'ok'; facts: DossierFact[] }
   | { status: 'unavailable'; reason: string }
 
-/** Reads lead dossier facts from Pipeline without an idempotencyKey (personal data must never be served from replay cache). */
+/** Reads lead dossier facts from Pipeline (`lead@2.dossier`) without an idempotencyKey (personal data must never be served from replay cache). */
 export async function fetchLeadDossierWithStatus(ctx: Ctx, leadRef: string): Promise<DossierFetchResult> {
   try {
-    const res = await callContract<{ id?: string; facts?: unknown }>(ctx, 'lead@1', 'dossier', { lead: leadRef })
+    const res = await callContract<{ id?: string; facts?: unknown }>(ctx, 'lead@2', 'dossier', { lead: leadRef })
     if (!res || !Array.isArray(res.facts)) {
       return { status: 'unavailable', reason: 'Lead dossier action is unavailable from Pipeline.' }
     }

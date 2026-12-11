@@ -55,6 +55,7 @@ export type DocumentView = {
     viewers: string[]
     public: boolean
     reference: string | null
+    subject: string | null
     mine: boolean
     converting: boolean
     wordKeys: string[] | null
@@ -65,6 +66,27 @@ export type DocumentView = {
 }
 
 export const DOC_COLLECTIONS = ['documents', 'signers', 'fields', 'activities'] as const
+
+export type SubjectRequestRow = {
+  id: string
+  title: string
+  state: DocStatus
+  status: DocStatus
+  signerCount: number
+  signedCount: number
+  sentAt: string | null
+  completedAt: string | null
+  expiresAt: string | null
+  owner: string
+  createdAt: string
+  updatedAt: string
+  myTurn: string | null
+}
+
+export type SubjectRequestsPage = {
+  items: SubjectRequestRow[]
+  next: string | null
+}
 
 export function statusTone(status: DocStatus): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {
   if (status === 'completed') return 'success'

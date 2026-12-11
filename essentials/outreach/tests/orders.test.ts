@@ -32,7 +32,7 @@ import { SMTP_GMAIL_ORIGIN } from '../server/pool'
 import { classifyInboundRules } from '../server/replies'
 import { sha256Hex } from '../server/shared'
 import { BudgetExhausted, HttpBudget, MailboxAuthError, SendOutcomeUnknown } from '../server/transport'
-import { settle, TEST_MS } from './helpers'
+import { fakeDealV2, fakeOrgAndTarget, fakePeopleAndLeads, settle, TEST_MS } from './helpers'
 
 vi.setConfig({ testTimeout: TEST_MS, hookTimeout: TEST_MS })
 
@@ -604,32 +604,27 @@ describe('InboxKit sending domain orders, app-password externalMail & InboxKit r
       },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
-      { records: [{ id: accId, name: 'Harbor Freight Co', domain: 'harborfreight.example', summary: 'Regional logistics' }] },
+    const { orgs, targets } = await fakeOrgAndTarget(adm, [
+      { id: accId, name: 'Harbor Freight Co', domain: 'harborfreight.example', summary: 'Regional logistics' },
+    ])
+    const { leads } = await fakePeopleAndLeads(
       adm,
-    )
-    const leads = await fakeHolder(
-      'lead@1',
+      [
+        { id: lReply, email: 'sam@harborfreight.example', name: 'Sam Reply', organization: orgs.refs[0], targetAccount: targets.refs[0], market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+        { id: lBounce, email: 'dead@bounce-ik.example', name: 'Bob Bounce', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+        { id: lUnsub, email: 'stop@unsub-ik.example', name: 'Uma Unsub', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+        { id: lOauth, email: 'olivia@oauth-path.example', name: 'Olivia OAuth', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' },
+      ],
       {
-        records: [
-          { id: lReply, email: 'sam@harborfreight.example', name: 'Sam Reply', account: accounts.refs[0], market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: lBounce, email: 'dead@bounce-ik.example', name: 'Bob Bounce', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: lUnsub, email: 'stop@unsub-ik.example', name: 'Uma Unsub', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: lOauth, email: 'olivia@oauth-path.example', name: 'Olivia OAuth', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-        ],
-        answers: {
-          dossier: { result: { id: lReply, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: lReply, proposalId: 'prop_ik_1', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'prop_ik_1', status: 'approved', subject: null, body: null, reason: null } },
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          touch: { result: { id: lReply, touchId: 'touch_ik_1', suppressed: false } },
-          suppress: { result: { suppressedLeads: 1 } },
-        },
+        dossier: { result: { id: lReply, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: lReply, proposalId: 'prop_ik_1', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'prop_ik_1', status: 'approved', subject: null, body: null, reason: null } },
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        touch: { result: { id: lReply, touchId: 'touch_ik_1', suppressed: false } },
+        suppress: { result: { suppressedLeads: 1 } },
       },
-      adm,
     )
-    await fakeHolder('deal@1', { records: [], answers: { open: { result: { id: dealId } } } }, adm)
+    await fakeDealV2(adm, { dealId })
 
     const { sequence: seq } = (await op.action('createSequence', {
       name: 'InboxKit App-Password Sequence',
@@ -1083,18 +1078,15 @@ describe('InboxKit sending domain orders, app-password externalMail & InboxKit r
       },
       adm,
     )
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [{ id: lUnk, email: 'unclear@prospect.example', name: 'Uli Unclear', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }],
-        answers: {
-          dossier: { result: { id: lUnk, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: lUnk, proposalId: 'prop_unk_1', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'prop_unk_1', status: 'approved', subject: null, body: null, reason: null } },
-          checkSuppression: { result: { suppressed: false, reason: null } },
-        },
-      },
+    const { leads } = await fakePeopleAndLeads(
       adm,
+      [{ id: lUnk, email: 'unclear@prospect.example', name: 'Uli Unclear', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active' }],
+      {
+        dossier: { result: { id: lUnk, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: lUnk, proposalId: 'prop_unk_1', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'prop_unk_1', status: 'approved', subject: null, body: null, reason: null } },
+        checkSuppression: { result: { suppressed: false, reason: null } },
+      },
     )
     const { sequence: seq } = (await op.action('createSequence', {
       name: 'Outcome Unknown Sequence',
@@ -1547,7 +1539,8 @@ describe('InboxKit sending domain orders, app-password externalMail & InboxKit r
       id: 'enr_app_1',
       version: 1,
       sequence: seqRow.id,
-      leadRef: 'lead@1:app1',
+      leadV2Ref: 'lead@2:app1',
+      personRef: 'person@1:app1',
       recipientAddress: 'target1@prospect.example',
       recipientName: 'Target One',
       mailbox: appMbx.id,
@@ -1567,7 +1560,8 @@ describe('InboxKit sending domain orders, app-password externalMail & InboxKit r
       id: 'enr_oauth_1',
       version: 1,
       sequence: seqRow.id,
-      leadRef: 'lead@1:oauth1',
+      leadV2Ref: 'lead@2:oauth1',
+      personRef: 'person@1:oauth1',
       recipientAddress: 'target2@prospect.example',
       recipientName: 'Target Two',
       mailbox: oauthBox.id,
@@ -1598,8 +1592,8 @@ describe('InboxKit sending domain orders, app-password externalMail & InboxKit r
     const mockSendCtx = {
       formats: {
         get: async (ref: string) =>
-          ref.startsWith('lead@1:')
-            ? { ref, market: 'market@1:u1', basis: 'opt_out', suppressionState: 'active' }
+          ref.startsWith('lead@2:')
+            ? { ref, person: 'person@1:u1', market: 'market@1:u1', legalBasis: 'opt_out', suppression: 'active' }
             : { ref, contactBasis: 'opt_out' },
         call: async (_fmt: string, action: string) => {
           if (action === 'proposalStatus') return { status: 'ok', result: { status: 'approved' } }

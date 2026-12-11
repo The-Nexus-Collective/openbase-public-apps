@@ -33,7 +33,7 @@ import {
 } from '../server/replies'
 import { deliverWarmMessage, handleWorkspaceMailEvent, processQueuedWarmMessages } from '../server/index'
 import { HttpBudget, listInbox, sendMail } from '../server/transport'
-import { settle, TEST_MS } from './helpers'
+import { fakeDealV2, fakeOrgAndTarget, fakePeopleAndLeads, settle, TEST_MS } from './helpers'
 
 vi.setConfig({ testTimeout: TEST_MS, hookTimeout: TEST_MS })
 
@@ -467,7 +467,8 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     const testingRef = 'message@1:h1:20000000-0000-4000-8000-000000000012'
     const scalingRef = 'message@1:h1:20000000-0000-4000-8000-000000000013'
     const stoppedRef = 'message@1:h1:20000000-0000-4000-8000-000000000014'
-    const leadRef = 'lead@1:h2:20000000-0000-4000-8000-000000000021'
+    const leadRef = 'lead@2:h2:20000000-0000-4000-8000-000000000021'
+    const personRef = 'person@1:h3:20000000-0000-4000-8000-000000000021'
 
     // Pure state gate: ONLY testing and scaling are reviewed; null, draft, stopped and undefined are strictly refused.
     expect(isReviewedAngleState('testing')).toBe(true)
@@ -503,13 +504,14 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
         get: async (ref: string) => {
           if (ref in angleByRef) return angleByRef[ref]
           if (ref === marketRef) return { ref: marketRef, state: 'active', name: 'US Angle', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Main St, Austin, TX' }
-          if (ref === leadRef) return { ref: leadRef, email: 'alex@angle-buyer.io', name: 'Alex Angle', market: marketRef, basis: 'opt_out', suppressionState: 'active' }
+          if (ref === leadRef) return { ref: leadRef, person: personRef, email: 'alex@angle-buyer.io', market: marketRef, legalBasis: 'opt_out', suppression: 'active', stage: 'new' }
+          if (ref === personRef) return { ref: personRef, name: 'Alex Angle', email: 'alex@angle-buyer.io' }
           return null
         },
         call: async (contract: string, action: string, input: Record<string, unknown>) => {
           contractCalls.push({ contract, action, input })
-          if (contract === 'lead@1' && action === 'dossier') return { status: 'ok', result: { id: leadRef, facts: [SAMPLE_DOSSIER_FACT] } }
-          if (contract === 'lead@1' && action === 'propose') return { status: 'ok', result: { id: leadRef, proposalId: 'p_angle', status: 'pending', reason: null } }
+          if (contract === 'lead@2' && action === 'dossier') return { status: 'ok', result: { id: leadRef, facts: [SAMPLE_DOSSIER_FACT] } }
+          if (contract === 'lead@2' && action === 'propose') return { status: 'ok', result: { id: leadRef, proposalId: 'p_angle', status: 'pending', reason: null } }
           if (contract === 'market@1' && action === 'getBriefing') return { status: 'ok', result: { productProfileStatus: 'missing' } }
           return { status: 'none' }
         },
@@ -562,7 +564,8 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       ...sysFields,
       id: 'enr_1',
       sequence: 'seq_1',
-      leadRef,
+      leadV2Ref: leadRef,
+      personRef,
       mailbox: 'mbx_1',
       recipientAddress: 'alex@angle-buyer.io',
       recipientName: 'Alex Angle',
@@ -674,27 +677,37 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
-      { records: [{ id: accId, name: 'Nordic Freight', domain: 'nordicfreight.example', summary: 'European freight operator.' }] },
+    const { orgs, targets } = await fakeOrgAndTarget(
       adm,
+      [{ id: accId, name: 'Nordic Freight', domain: 'nordicfreight.example', summary: 'European freight operator.' }],
     )
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [
-          { id: fitLeadId, email: 'sara@nordicfreight.example', name: 'Sara Lind', account: accounts.refs[0], market: markets.refs[0], basis: 'legitimate_interest', suppressionState: 'active' },
-          { id: noFitLeadId, email: 'shop@bakery-retail.example', name: 'Tom Baker', market: markets.refs[0], basis: 'legitimate_interest', suppressionState: 'active' },
-        ],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: fitLeadId, facts: dossierFacts } },
-          propose: { result: { id: fitLeadId, proposalId: 'prop_d1', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'prop_d1', status: 'approved', subject: null, body: null, reason: null } },
-          touch: { result: { id: fitLeadId, touchId: 't_d1', suppressed: false } },
-        },
-      },
+    const { leads } = await fakePeopleAndLeads(
       adm,
+      [
+        {
+          id: fitLeadId,
+          email: 'sara@nordicfreight.example',
+          name: 'Sara Lind',
+          organization: orgs.refs[0],
+          targetAccount: targets.refs[0],
+          market: markets.refs[0],
+          legalBasis: 'legitimate_interest',
+        },
+        {
+          id: noFitLeadId,
+          email: 'shop@bakery-retail.example',
+          name: 'Tom Baker',
+          market: markets.refs[0],
+          legalBasis: 'legitimate_interest',
+        },
+      ],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: fitLeadId, facts: dossierFacts } },
+        propose: { result: { id: fitLeadId, proposalId: 'prop_d1', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'prop_d1', status: 'approved', subject: null, body: null, reason: null } },
+        touch: { result: { id: fitLeadId, touchId: 't_d1', suppressed: false } },
+      },
     )
 
     // Fake holder message@1 emits state: null, which createSequence strictly rejects.
@@ -765,14 +778,14 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     expect(view.enrollments[0]?.lastDossierFactsUsed).toHaveLength(1)
     expect(view.enrollments[0]?.lastDossierFactsUsed[0]?.sourceUrl).toBe('https://nordicfreight.example/news/rotterdam')
 
-    // Verify `lead@1.dossier` was called WITHOUT an idempotencyKey (personal data never replay-cached).
+    // Verify `lead@2.dossier` was called WITHOUT an idempotencyKey (personal data never replay-cached).
     const dossierCalls = (await leads.calls()).filter((c) => c.action === 'dossier')
     expect(dossierCalls.length).toBeGreaterThanOrEqual(1)
     for (const c of dossierCalls) {
       expect((c as { idempotencyKey?: unknown }).idempotencyKey ?? null).toBeNull()
     }
 
-    // `noFit` skips the lead without calling `lead@1.propose`.
+    // `noFit` skips the lead without calling `lead@2.propose`.
     const proposeBeforeNoFit = (await leads.calls()).filter((c) => c.action === 'propose').length
     const skipped = (await op.action('draftStep', { enrollment: noFitEnr.enrollment.id })) as { noFit?: boolean; reason?: string }
     expect(skipped.noFit).toBe(true)
@@ -851,27 +864,30 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       },
       adm,
     )
-    const leadRecords = [
-      { id: leadUsId, email: 'us@gate-buyer.io', name: 'US Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: leadDeId, email: 'de@gate-buyer.de', name: 'DE Buyer', market: markets.refs[1], basis: 'opt_out', suppressionState: 'active' },
-      { id: leadLegitId, email: 'li@gate-buyer.eu', name: 'LI Buyer', market: markets.refs[0], basis: 'legitimate_interest', suppressionState: 'active' },
-      { id: leadWarmId, email: 'warm@gate-buyer.io', name: 'Warm Buyer', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' },
-      { id: leadBlockPropId, email: 'cap@gate-buyer.io', name: 'Cap Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-    ]
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: leadRecords,
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: leadUsId, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: leadUsId, proposalId: 'p_basis', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'p_basis', status: 'approved', subject: null, body: null, reason: null } },
-          touch: { result: { id: leadUsId, touchId: 't_g', suppressed: false } },
-        },
-      },
+    const { people, leads } = await fakePeopleAndLeads(
       adm,
+      [
+        { id: leadUsId, email: 'us@gate-buyer.io', name: 'US Buyer', market: markets.refs[0], legalBasis: 'opt_out' },
+        { id: leadDeId, email: 'de@gate-buyer.de', name: 'DE Buyer', market: markets.refs[1], legalBasis: 'opt_out' },
+        { id: leadLegitId, email: 'li@gate-buyer.eu', name: 'LI Buyer', market: markets.refs[0], legalBasis: 'legitimate_interest' },
+        { id: leadWarmId, email: 'warm@gate-buyer.io', name: 'Warm Buyer', market: markets.refs[0], legalBasis: 'inbound' },
+        { id: leadBlockPropId, email: 'cap@gate-buyer.io', name: 'Cap Buyer', market: markets.refs[0], legalBasis: 'opt_out' },
+      ],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: leadUsId, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: leadUsId, proposalId: 'p_basis', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'p_basis', status: 'approved', subject: null, body: null, reason: null } },
+        touch: { result: { id: leadUsId, touchId: 't_g', suppressed: false } },
+      },
     )
+    const leadRecords = [
+      { id: leadUsId, person: people.refs[0], email: 'us@gate-buyer.io', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active', stage: 'new' },
+      { id: leadDeId, person: people.refs[1], email: 'de@gate-buyer.de', market: markets.refs[1], legalBasis: 'opt_out', suppression: 'active', stage: 'new' },
+      { id: leadLegitId, person: people.refs[2], email: 'li@gate-buyer.eu', market: markets.refs[0], legalBasis: 'legitimate_interest', suppression: 'active', stage: 'new' },
+      { id: leadWarmId, person: people.refs[3], email: 'warm@gate-buyer.io', market: markets.refs[0], legalBasis: 'inbound', suppression: 'active', stage: 'new' },
+      { id: leadBlockPropId, person: people.refs[4], email: 'cap@gate-buyer.io', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active', stage: 'new' },
+    ]
 
     const { sequence: usSeq } = (await op.action('createSequence', {
       name: 'US Gate Seq',
@@ -922,7 +938,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     await adm.ai.script([{ text: JSON.stringify({ subject: 'hi cap', body: 'Hello cap buyer.', rationale: 'test' }) }], { reset: true })
     await op.action('draftStep', { enrollment: enrCap.enrollment.id })
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: leadRecords,
         answers: {
@@ -941,7 +957,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
 
     // 3. Warm-mail path rejects `legitimate_interest` and `opt_out`, and requires proposal approval!
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: leadRecords,
         answers: {
@@ -968,7 +984,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
 
     // Once approved in Pipeline, sendApprovedWarmEmail rechecks and delivers it.
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: leadRecords,
         answers: {
@@ -1034,43 +1050,34 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       },
       adm,
     )
-    const accounts = await fakeHolder(
-      'account@1',
-      { records: [{ id: accId, name: 'Apex Harbor', domain: 'apexharbor.io', summary: 'Maritime logistics.' }] },
+    const { orgs, targets } = await fakeOrgAndTarget(
       adm,
+      [{ id: accId, name: 'Apex Harbor', domain: 'apexharbor.io', summary: 'Maritime logistics.' }],
     )
 
-    const leadRecords = [
-      { id: lPosAcc, email: 'pos@apexharbor.io', name: 'Pat Positive', account: accounts.refs[0], market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: lPosNoAcc, email: 'noacc@solo-lead.io', name: 'Nora NoAccount', market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: lNeutral, email: 'neu@apexharbor.io', name: 'Ned Neutral', account: accounts.refs[0], market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: lNeg, email: 'neg@decline-co.io', name: 'Nina Negative', market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: lAuto, email: 'ooo@away-co.io', name: 'Otto Away', market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: lBounce, email: 'dead@bounce-co.io', name: 'Bob Bounce', market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: lUnsub, email: 'stop@unsub-co.io', name: 'Uma Unsub', market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: lNotif, email: 'alerts@notif-co.io', name: 'Nia Notif', market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-      { id: lCrash, email: 'crash@apexharbor.io', name: 'Cara Crash', account: accounts.refs[0], market: markets.refs[0], message: messages.refs[0], basis: 'opt_out', suppressionState: 'active' },
-    ]
-    const leads = await fakeHolder(
-      'lead@1',
+    const { people, leads } = await fakePeopleAndLeads(
+      adm,
+      [
+        { id: lPosAcc, email: 'pos@apexharbor.io', name: 'Pat Positive', organization: orgs.refs[0], targetAccount: targets.refs[0], market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+        { id: lPosNoAcc, email: 'noacc@solo-lead.io', name: 'Nora NoAccount', market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+        { id: lNeutral, email: 'neu@apexharbor.io', name: 'Ned Neutral', organization: orgs.refs[0], targetAccount: targets.refs[0], market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+        { id: lNeg, email: 'neg@decline-co.io', name: 'Nina Negative', market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+        { id: lAuto, email: 'ooo@away-co.io', name: 'Otto Away', market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+        { id: lBounce, email: 'dead@bounce-co.io', name: 'Bob Bounce', market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+        { id: lUnsub, email: 'stop@unsub-co.io', name: 'Uma Unsub', market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+        { id: lNotif, email: 'alerts@notif-co.io', name: 'Nia Notif', market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+        { id: lCrash, email: 'crash@apexharbor.io', name: 'Cara Crash', organization: orgs.refs[0], targetAccount: targets.refs[0], market: markets.refs[0], message: messages.refs[0], legalBasis: 'opt_out' },
+      ],
       {
-        records: leadRecords,
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: lPosAcc, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: lPosAcc, proposalId: 'prop_reply_1', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'prop_reply_1', status: 'approved', subject: null, body: null, reason: null } },
-          touch: { result: { id: lPosAcc, touchId: 'touch_r1', suppressed: false } },
-          suppress: { result: { suppressedLeads: 1 } },
-        },
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: lPosAcc, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: lPosAcc, proposalId: 'prop_reply_1', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'prop_reply_1', status: 'approved', subject: null, body: null, reason: null } },
+        touch: { result: { id: lPosAcc, touchId: 'touch_r1', suppressed: false } },
+        suppress: { result: { suppressedLeads: 1 } },
       },
-      adm,
     )
-    const deals = await fakeHolder(
-      'deal@1',
-      { records: [], answers: { open: { result: { id: dealId } } } },
-      adm,
-    )
+    const deals = await fakeDealV2(adm, { dealId })
 
     const { sequence } = (await op.action('createSequence', {
       name: 'US Reply Handling Seq',
@@ -1380,11 +1387,19 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     expect(proposals.some((p) => p.input.lead === leads.refs[1])).toBe(true) // positive without account gets reply proposal
     expect(proposals.some((p) => p.input.lead === leads.refs[3])).toBe(false) // negative gets no proposal
 
-    // Deals opened ONLY for matched accounts (lPosAcc + lNeutral = 2 deals, NOT lPosNoAcc)!
-    expect(dealCalls).toHaveLength(2)
-    expect(dealCalls.every((d) => d.input.account === accounts.refs[0] && typeof d.input.title === 'string' && String(d.input.title).length > 0)).toBe(true)
+    // Deals opened via deal@2 for positive/neutral leads (lPosAcc + lNeutral with org+person, lPosNoAcc with person only = 3 deals, NOT lNeg)!
+    expect(dealCalls).toHaveLength(3)
+    expect(
+      dealCalls.filter((d) => d.input.organization === orgs.refs[0] && typeof d.input.title === 'string' && String(d.input.title).length > 0),
+    ).toHaveLength(2)
+    expect(dealCalls.some((d) => !d.input.organization && d.input.person === people.refs[1])).toBe(true)
+    expect(dealCalls.every((d) => d.input.pipeline === 'sales' && d.input.stage === 'qualified')).toBe(true)
 
-    // Pipeline already records Playbooks angle outcomes when `lead@1.touch` carries `message`, so Outreach must not double-count via explicit `recordOutcome`.
+    // Unsubscribe also records a channel objection on OpenCRM's person@1 (ADR 0095 §3a).
+    const personObjectCalls = (await people.calls()).filter((c) => c.action === 'object')
+    expect(personObjectCalls.some((c) => c.input.channel === 'email')).toBe(true)
+
+    // Pipeline already records Playbooks angle outcomes when `lead@2.touch` carries `message`, so Outreach must not double-count via explicit `recordOutcome`.
     expect(touches.some((c) => c.input.kind === 'positive_reply' && c.input.message === messages.refs[0])).toBe(true)
     expect(touches.some((c) => c.input.kind === 'neutral_reply' && c.input.message === messages.refs[0])).toBe(true)
     expect(touches.some((c) => c.input.kind === 'bounced' && c.input.message === messages.refs[0])).toBe(true)
@@ -1425,7 +1440,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     await settle()
     expect((await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound')).toHaveLength(touches.length)
     expect((await leads.calls()).filter((c) => c.action === 'propose' && c.input.kind === 'reply')).toHaveLength(proposals.length)
-    expect((await deals.calls()).filter((c) => c.action === 'open')).toHaveLength(2)
+    expect((await deals.calls()).filter((c) => c.action === 'open')).toHaveLength(3)
 
     // SECOND POSITIVE REPLY FROM SAME LEAD (submitted by two different actors, distinct threadId) → STILL EXACTLY ONE DEAL PER LEAD!
     await adm.ai.script(
@@ -1477,13 +1492,13 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       limit: 1,
     })
     expect(secondReceipt?.completedAt).toBeTruthy()
-    expect(secondReceipt?.dealId).toBeTruthy()
-    // Deal open count stays at 2 (did NOT open a second deal for lPosAcc)!
-    expect((await deals.calls()).filter((c) => c.action === 'open')).toHaveLength(2)
+    expect(secondReceipt?.dealV2Ref).toBeTruthy()
+    // Deal open count stays at 3 (did NOT open a second deal for lPosAcc)!
+    expect((await deals.calls()).filter((c) => c.action === 'open')).toHaveLength(3)
 
     // CRASH MID-FLOW RESUME VIA HOURLY DRAIN WORKER WITHOUT DUPLICATES:
-    // Make `deal@1.open` refuse so `processInboundTimer` crashes AFTER classification, touch, stop and proposal!
-    await fakeHolder('deal@1', { records: [] }, adm)
+    // Make `deal@2.open` refuse (while `pipelines` succeeds) so `processInboundTimer` crashes AFTER classification, touch, stop and proposal!
+    await fakeDealV2(adm, { omitOpen: true })
     const touchesBeforeCrash = (await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound').length
     const proposalsBeforeCrash = (await leads.calls()).filter((c) => c.action === 'propose' && c.input.kind === 'reply').length
 
@@ -1537,12 +1552,8 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
     expect(crashReceiptBefore?.dealDoneAt ?? null).toBeNull()
     expect(crashReceiptBefore?.completedAt ?? null).toBeNull()
 
-    // Restore `deal@1.open` and fire the HOURLY drain worker (`drainInboundReceipts`) → resumes ONLY from deal onward, ZERO duplicate touch or proposal!
-    const dealsResumed = await fakeHolder(
-      'deal@1',
-      { records: [], answers: { open: { result: { id: '50000000-0000-4000-8000-000000000099' } } } },
-      adm,
-    )
+    // Restore `deal@2.open` and fire the HOURLY drain worker (`drainInboundReceipts`) → resumes ONLY from deal onward, ZERO duplicate touch or proposal!
+    const dealsResumed = await fakeDealV2(adm, { dealId: '50000000-0000-4000-8000-000000000099' })
     await adm.triggers.fire('drainInboundReceipts')
     await settle()
     expect((await leads.calls()).filter((c) => c.action === 'touch' && c.input.direction === 'inbound').length).toBe(touchesBeforeCrash + 1)
@@ -1553,7 +1564,7 @@ describe('W5 Outreach: capacity reporter, reviewed angles, dossier drafter, pre-
       limit: 1,
     })
     expect(crashReceiptAfter?.completedAt).toBeTruthy()
-    expect(crashReceiptAfter?.dealId).toContain('50000000-0000-4000-8000-000000000099')
+    expect(crashReceiptAfter?.dealV2Ref).toContain('50000000-0000-4000-8000-000000000099')
     expect(enrCrash.id).toBeTruthy()
   })
 
@@ -1628,7 +1639,8 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
     const testingAngle = 'message@1:h1:91000000-0000-4000-8000-000000000011'
     const otherMarketAngle = 'message@1:h1:91000000-0000-4000-8000-000000000012'
     const nullStateAngle = 'message@1:h1:91000000-0000-4000-8000-000000000013'
-    const leadRef = 'lead@1:h2:91000000-0000-4000-8000-000000000021'
+    const leadRef = 'lead@2:h2:91000000-0000-4000-8000-000000000021'
+    const personRef = 'person@1:h3:91000000-0000-4000-8000-000000000021'
 
     // Finding 6: validateAngleRecord rejects null state, non-message@1 refs, and cross-market angles.
     expect(validateAngleRecord(marketA, { ref: marketA, market: marketA, state: 'testing' }, marketA)).toMatchObject({ ok: false, reason: 'invalid_ref' })
@@ -1673,7 +1685,8 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       ...sys,
       id: 'enr_stop',
       sequence: 'seq_stop',
-      leadRef,
+      leadV2Ref: leadRef,
+      personRef,
       mailbox: 'mbx_stop',
       recipientAddress: 'buyer@stopped.io',
       recipientName: 'Buyer',
@@ -1704,7 +1717,8 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
         get: async (ref: string) => {
           if (ref === testingAngle) return { ref: testingAngle, market: marketA, state: angleState }
           if (ref === marketA) return { ref: marketA, contactBasis: 'opt_out' }
-          if (ref === leadRef) return { ref: leadRef, market: marketA, basis: 'opt_out', suppressionState: 'active' }
+          if (ref === leadRef) return { ref: leadRef, person: personRef, market: marketA, legalBasis: 'opt_out', suppression: 'active', stage: 'new' }
+          if (ref === personRef) return { ref: personRef, name: 'Buyer' }
           return null
         },
         call: async (_f: string, action: string) => {
@@ -1831,8 +1845,9 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       rfcMessageId: 'replay-1@buyer.io',
       providerMessageId: 'gmail_1',
       fromEmail: 'buyer@co.io',
-      leadRef: 'lead@1:h:1',
-      accountRef: null,
+      leadV2Ref: 'lead@2:h:1',
+      personRef: 'person@1:h:1',
+      organizationRef: null,
       marketRef: 'market@1:h:1',
       messageRef: null,
       enrollmentId: null,
@@ -1879,12 +1894,12 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       formats: {
         get: async () => null,
         call: async (contract: string, action: string, input: Record<string, unknown>, opts?: { idempotencyKey?: string }) => {
-          if (contract === 'lead@1' && action === 'propose') {
+          if (contract === 'lead@2' && action === 'propose') {
             proposeCalls.push({ input, idempotencyKey: opts?.idempotencyKey })
             if (failPropose) throw new Error('Simulated crash during Pipeline propose')
             return { status: 'ok', result: { proposalId: 'prop_reused_1', status: 'pending' } }
           }
-          if (contract === 'lead@1' && action === 'dossier') return { status: 'ok', result: { id: 'lead@1:h:1', facts: [] } }
+          if (contract === 'lead@2' && action === 'dossier') return { status: 'ok', result: { id: 'lead@2:h:1', facts: [] } }
           if (contract === 'market@1' && action === 'getBriefing') return { status: 'none' }
           return { status: 'none' }
         },
@@ -1931,7 +1946,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       },
     } as unknown as Parameters<typeof resumeInboundReceipt>[0]
 
-    // Attempt 1: crashes during `lead@1.propose`, AFTER `preparedProposalJson` was persisted on the receipt.
+    // Attempt 1: crashes during `lead@2.propose`, AFTER `preparedProposalJson` was persisted on the receipt.
     await expect(resumeInboundReceipt(mockCtx, receipt as never, new Date('2026-12-02T12:00:00Z'))).rejects.toThrow(/Simulated crash during Pipeline propose/)
     expect(aiCalls).toBe(1)
     expect(receipt.preparedProposalJson).toBeTruthy()
@@ -2077,22 +2092,19 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       adm,
     )
 
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [
-          { id: leadId, email: 'assigned@fix5.io', name: 'Assigned Lead', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: leadNoMarketId, email: 'nomarket@fix5.io', name: 'No Market Lead', basis: 'opt_out', suppressionState: 'active' },
-        ],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: leadId, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: leadId, proposalId: 'p_fix5', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'p_fix5', status: 'approved', subject: null, body: null, reason: null } },
-          touch: { result: { id: leadId, touchId: 't_fix5', suppressed: false } },
-        },
-      },
+    const { people, leads } = await fakePeopleAndLeads(
       adm,
+      [
+        { id: leadId, email: 'assigned@fix5.io', name: 'Assigned Lead', market: markets.refs[0], legalBasis: 'opt_out' },
+        { id: leadNoMarketId, email: 'nomarket@fix5.io', name: 'No Market Lead', legalBasis: 'opt_out' },
+      ],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: leadId, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: leadId, proposalId: 'p_fix5', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'p_fix5', status: 'approved', subject: null, body: null, reason: null } },
+        touch: { result: { id: leadId, touchId: 't_fix5', suppressed: false } },
+      },
     )
 
     const { sequence } = (await op.action('createSequence', {
@@ -2114,9 +2126,9 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
     await op.action('draftStep', { enrollment: enr.enrollment.id })
 
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
-        records: [{ id: leadId, email: 'assigned@fix5.io', name: 'Assigned Lead', basis: 'opt_out', suppressionState: 'active' }],
+        records: [{ id: leadId, person: people.refs[0], email: 'assigned@fix5.io', legalBasis: 'opt_out', suppression: 'active', stage: 'new' }],
         answers: {
           checkSuppression: { result: { suppressed: false, reason: null } },
           proposalStatus: { result: { proposalId: 'p_fix5', status: 'approved', subject: 'hi assigned', body: 'Hello assigned lead.', reason: null } },
@@ -2135,9 +2147,9 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
 
     // 3. Assign the lead's market back to seq.market → delivery now succeeds!
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
-        records: [{ id: leadId, email: 'assigned@fix5.io', name: 'Assigned Lead', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }],
+        records: [{ id: leadId, person: people.refs[0], email: 'assigned@fix5.io', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active', stage: 'new' }],
         answers: {
           checkSuppression: { result: { suppressed: false, reason: null } },
           proposalStatus: { result: { proposalId: 'p_fix5', status: 'approved', subject: 'hi assigned', body: 'Hello assigned lead.', reason: null } },
@@ -2178,22 +2190,19 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       },
       adm,
     )
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [
-          { id: sentLeadId, email: 'contacted@fix7.io', name: 'Contacted Lead', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-          { id: unsentLeadId, email: 'never-sent@fix7.io', name: 'Unsent Lead', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
-        ],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: sentLeadId, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: sentLeadId, proposalId: 'p_fix7', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'p_fix7', status: 'approved', subject: null, body: null, reason: null } },
-          touch: { result: { id: sentLeadId, touchId: 't_fix7', suppressed: false } },
-        },
-      },
+    const { leads } = await fakePeopleAndLeads(
       adm,
+      [
+        { id: sentLeadId, email: 'contacted@fix7.io', name: 'Contacted Lead', market: markets.refs[0], legalBasis: 'opt_out' },
+        { id: unsentLeadId, email: 'never-sent@fix7.io', name: 'Unsent Lead', market: markets.refs[0], legalBasis: 'opt_out' },
+      ],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: sentLeadId, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: sentLeadId, proposalId: 'p_fix7', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'p_fix7', status: 'approved', subject: null, body: null, reason: null } },
+        touch: { result: { id: sentLeadId, touchId: 't_fix7', suppressed: false } },
+      },
     )
 
     const { sequence } = (await op.action('createSequence', { name: 'US Fix7 Seq', market: markets.refs[0], stepCount: 2, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
@@ -2326,17 +2335,14 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       },
       adm,
     )
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [{ id: leadId, email: 'defer@fix8.io', name: 'Defer Lead', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: leadId, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: leadId, proposalId: 'p_f8', status: 'pending', reason: null } },
-        },
-      },
+    const { people, leads } = await fakePeopleAndLeads(
       adm,
+      [{ id: leadId, email: 'defer@fix8.io', name: 'Defer Lead', market: markets.refs[0], legalBasis: 'opt_out' }],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: leadId, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: leadId, proposalId: 'p_f8', status: 'pending', reason: null } },
+      },
     )
     const { sequence } = (await op.action('createSequence', { name: 'US Fix8 Seq', market: markets.refs[0], stepCount: 1, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
     const enr = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[0], mailbox: mbx.id })) as { enrollment: { id: string } }
@@ -2360,9 +2366,9 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       adm,
     )
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
-        records: [{ id: leadId, email: 'defer@fix8.io', name: 'Defer Lead', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }],
+        records: [{ id: leadId, person: people.refs[0], email: 'defer@fix8.io', market: markets.refs[0], legalBasis: 'opt_out', suppression: 'active', stage: 'new' }],
         answers: { checkSuppression: { result: { suppressed: false, reason: null } } },
       },
       adm,
@@ -2438,20 +2444,17 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
       { records: [{ id: usId, code: 'US-10', name: 'US Warm', language: 'en', contactBasis: 'opt_out', postalAddress: '10 Warm St, NY' }] },
       adm,
     )
-    const warmLeadRecords = [{ id: warmLeadId, email: 'warm10@buyer.io', name: 'Wanda Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' }]
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: warmLeadRecords,
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          propose: { result: { id: warmLeadId, proposalId: 'p_warm_auto', status: 'pending', reason: null } },
-          proposalStatus: { result: { proposalId: 'p_warm_auto', status: 'pending', subject: null, body: null, reason: null } },
-          touch: { result: { id: warmLeadId, touchId: 't_warm_auto', suppressed: false } },
-        },
-      },
+    const { people, leads } = await fakePeopleAndLeads(
       adm,
+      [{ id: warmLeadId, email: 'warm10@buyer.io', name: 'Wanda Warm', market: markets.refs[0], legalBasis: 'inbound' }],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        propose: { result: { id: warmLeadId, proposalId: 'p_warm_auto', status: 'pending', reason: null } },
+        proposalStatus: { result: { proposalId: 'p_warm_auto', status: 'pending', subject: null, body: null, reason: null } },
+        touch: { result: { id: warmLeadId, touchId: 't_warm_auto', suppressed: false } },
+      },
     )
+    const warmLeadRecords = [{ id: warmLeadId, person: people.refs[0], email: 'warm10@buyer.io', market: markets.refs[0], legalBasis: 'inbound', suppression: 'active', stage: 'new' }]
 
     // 1. Queue warm email while Pipeline returns `pending` → stays queued and arms warmPollTick!
     const queued = (await op.action('queueWarmEmail', {
@@ -2464,7 +2467,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
 
     // 2. Proposal flips to `approved` in Pipeline → firing the regular `warmPollTick` automatically delivers it!
     await fakeHolder(
-      'lead@1',
+      'lead@2',
       {
         records: warmLeadRecords,
         answers: {
@@ -2484,7 +2487,8 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
     // 3. Pre-upgrade queued warm row (`proposalId: null`) goes through Pipeline approval with its existing draft instead of being blocked!
     let legacyRow: Record<string, unknown> = {
       id: 'warm_legacy_1',
-      leadRef: leads.refs[0],
+      leadV2Ref: leads.refs[0],
+      personRef: people.refs[0],
       recipientAddress: 'warm10@buyer.io',
       recipientName: 'Wanda Warm',
       subject: 'Pre-upgrade warm draft',
@@ -2499,7 +2503,7 @@ describe('W5 review findings regression tests (Fixes 1–10)', () => {
     let sentCount = 0
     const mockWarmCtx = {
       formats: {
-        get: async () => ({ ref: leads.refs[0], basis: 'inbound', suppressionState: 'active' }),
+        get: async () => ({ ref: leads.refs[0], person: people.refs[0], legalBasis: 'inbound', suppression: 'active', stage: 'new' }),
         call: async (_f: string, action: string, input: Record<string, unknown>) => {
           if (action === 'propose') {
             proposeCalls.push(input)
@@ -2559,7 +2563,8 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     const sys = { createdAt: '2026-12-02T09:00:00Z', updatedAt: '2026-12-02T09:00:00Z', createdBy: null, version: 1 }
     const marketRef = 'market@1:h1:aa000000-0000-4000-8000-000000000001'
     const angleRef = 'message@1:h1:aa000000-0000-4000-8000-000000000011'
-    const leadRef = 'lead@1:h2:aa000000-0000-4000-8000-000000000021'
+    const leadRef = 'lead@2:h2:aa000000-0000-4000-8000-000000000021'
+    const personRef = 'person@1:h3:aa000000-0000-4000-8000-000000000021'
 
     let seqStatus: 'active' | 'paused' = 'active'
     let angleState: 'testing' | 'stopped' = 'testing'
@@ -2567,8 +2572,9 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       ...sys,
       id: 'enr_r2_1',
       sequence: 'seq_r2_1',
-      leadRef,
-      accountRef: null,
+      leadV2Ref: leadRef,
+      personRef,
+      organizationRef: null,
       recipientAddress: 'buyer@r2-1.io',
       recipientName: 'Robin Buyer',
       companyWebsite: null,
@@ -2643,7 +2649,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
           if (ref === angleRef) return { ref: angleRef, market: marketRef, state: angleState }
           if (ref === leadRef) {
             callOrder.push('lead.get')
-            return { ref: leadRef, market: marketRef, basis: 'opt_out', suppressionState: 'active' }
+            return { ref: leadRef, person: personRef, market: marketRef, legalBasis: 'opt_out', suppression: 'active', stage: 'new' }
           }
           if (ref === marketRef) {
             callOrder.push('market.get')
@@ -2852,20 +2858,17 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       },
       adm,
     )
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [{ id: leadId, email: 'optout@target-r23.io', name: 'Owen Optout', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: leadId, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: leadId, proposalId: 'p_r23', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'p_r23', status: 'approved', subject: null, body: null, reason: null } },
-          touch: { result: { id: leadId, touchId: 't_r23', suppressed: false } },
-          suppress: { result: { suppressedLeads: 1 } },
-        },
-      },
+    const { leads } = await fakePeopleAndLeads(
       adm,
+      [{ id: leadId, email: 'optout@target-r23.io', name: 'Owen Optout', market: markets.refs[0], legalBasis: 'opt_out' }],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: leadId, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: leadId, proposalId: 'p_r23', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'p_r23', status: 'approved', subject: null, body: null, reason: null } },
+        touch: { result: { id: leadId, touchId: 't_r23', suppressed: false } },
+        suppress: { result: { suppressedLeads: 1 } },
+      },
     )
 
     const seq = (await op.action('createSequence', { name: 'R2-3 Seq', market: markets.refs[0], stepCount: 2, stepGapDays: 3, stepBriefs: 'Step 1', sendWindowDays: ALL_DAYS })) as { sequence: { id: string } }
@@ -2961,19 +2964,16 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       },
       adm,
     )
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [{ id: warmLeadId, email: 'warm-reply@buyer-r24.io', name: 'Willa Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' }],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: warmLeadId, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: warmLeadId, proposalId: 'p_r24_warm', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'p_r24_warm', status: 'approved', subject: null, body: null, reason: null } },
-          touch: { result: { id: warmLeadId, touchId: 't_r24_warm', suppressed: false } },
-        },
-      },
+    const { leads } = await fakePeopleAndLeads(
       adm,
+      [{ id: warmLeadId, email: 'warm-reply@buyer-r24.io', name: 'Willa Warm', market: markets.refs[0], legalBasis: 'inbound' }],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: warmLeadId, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: warmLeadId, proposalId: 'p_r24_warm', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'p_r24_warm', status: 'approved', subject: null, body: null, reason: null } },
+        touch: { result: { id: warmLeadId, touchId: 't_r24_warm', suppressed: false } },
+      },
     )
 
     // 1. Send warm email → stores transport's RFC Message-ID (`header`) normalized on `warmMessages.rfcMessageId`!
@@ -3096,8 +3096,9 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       rfcMessageId: 'conc-1@buyer.io',
       providerMessageId: 'gm_conc_1',
       fromEmail: 'buyer@conc.io',
-      leadRef: 'lead@1:h:conc1',
-      accountRef: null,
+      leadV2Ref: 'lead@2:h:conc1',
+      personRef: 'person@1:h:conc1',
+      organizationRef: null,
       marketRef: 'market@1:h:conc1',
       messageRef: null,
       enrollmentId: null,
@@ -3152,7 +3153,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
             return { status: 'ok', result: { touchId: `t_${touchCalls}` } }
           }
           if (action === 'propose') return { status: 'ok', result: { proposalId: 'p_conc_1', status: 'pending' } }
-          if (action === 'dossier') return { status: 'ok', result: { id: 'lead@1:h:conc1', facts: [] } }
+          if (action === 'dossier') return { status: 'ok', result: { id: 'lead@2:h:conc1', facts: [] } }
           return { status: 'none' }
         },
       },
@@ -3236,7 +3237,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     expect(sendLogRows).toHaveLength(1)
   })
 
-  it('[R2-6] avoids double-counting Playbooks outcomes when lead@1.touch carries message, and marks explicit recordOutcome complete only after success', async () => {
+  it('[R2-6] avoids double-counting Playbooks outcomes when lead@2.touch carries message, and marks explicit recordOutcome complete only after success', async () => {
     const now = new Date('2026-12-02T12:00:00Z')
     const baseReceipt = {
       id: 'rcpt_out_1',
@@ -3259,8 +3260,9 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       rfcMessageId: 'out-1@buyer.io',
       providerMessageId: null,
       fromEmail: 'buyer@out.io',
-      leadRef: 'lead@1:h:out1',
-      accountRef: null,
+      leadV2Ref: 'lead@2:h:out1',
+      personRef: 'person@1:h:out1',
+      organizationRef: null,
       marketRef: 'market@1:h:out1',
       messageRef: 'message@1:h:ang1',
       enrollmentId: null,
@@ -3287,7 +3289,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       completedAt: null,
     }
 
-    // Case 1: Pipeline `lead@1.touch` succeeds with `message` → Outreach makes ZERO explicit `message@1.recordOutcome` calls!
+    // Case 1: Pipeline `lead@2.touch` succeeds with `message` → Outreach makes ZERO explicit `message@1.recordOutcome` calls!
     let r1: Record<string, unknown> = { ...baseReceipt }
     const calls1: Array<{ contract: string; action: string; input: Record<string, unknown> }> = []
     const ctx1 = {
@@ -3295,7 +3297,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
         get: async () => null,
         call: async (contract: string, action: string, input: Record<string, unknown>) => {
           calls1.push({ contract, action, input })
-          if (contract === 'lead@1' && action === 'touch') return { status: 'ok', result: { touchId: 't_own_1' } }
+          if (contract === 'lead@2' && action === 'touch') return { status: 'ok', result: { touchId: 't_own_1' } }
           if (contract === 'message@1' && action === 'recordOutcome') return { status: 'ok', result: { outcomeId: 'o_1' } }
           return { status: 'none' }
         },
@@ -3313,7 +3315,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     } as unknown as Parameters<typeof resumeInboundReceipt>[0]
 
     await resumeInboundReceipt(ctx1, r1 as never, now)
-    expect(calls1.filter((c) => c.contract === 'lead@1' && c.action === 'touch' && c.input.message === 'message@1:h:ang1')).toHaveLength(1)
+    expect(calls1.filter((c) => c.contract === 'lead@2' && c.action === 'touch' && c.input.message === 'message@1:h:ang1')).toHaveLength(1)
     expect(calls1.filter((c) => c.contract === 'message@1' && c.action === 'recordOutcome')).toHaveLength(0)
     expect(r1.touchRecordedOutcome).toBe(true)
     expect(r1.outcomeDoneAt).toBeTruthy()
@@ -3327,7 +3329,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       formats: {
         get: async () => null,
         call: async (contract: string, action: string) => {
-          if (contract === 'lead@1' && action === 'touch') return { status: 'none' }
+          if (contract === 'lead@2' && action === 'touch') return { status: 'none' }
           if (contract === 'message@1' && action === 'recordOutcome') {
             outcomeAttempts += 1
             if (failOutcome) throw new Error('Transient Playbooks timeout')
@@ -3488,7 +3490,8 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
 
     // Zero usable dossier facts → cold drafting defers cleanly without calling AI!
     const marketRef = 'market@1:h1:ad000000-0000-4000-8000-000000000001'
-    const leadRef = 'lead@1:h2:ad000000-0000-4000-8000-000000000011'
+    const leadRef = 'lead@2:h2:ad000000-0000-4000-8000-000000000011'
+    const personRef = 'person@1:h3:ad000000-0000-4000-8000-000000000011'
     let aiInvocations = 0
     let dossierResponse: unknown[] = []
     const sys = { createdAt: '2026-12-02T09:00:00Z', updatedAt: '2026-12-02T09:00:00Z', createdBy: null, version: 1 }
@@ -3496,8 +3499,9 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       ...sys,
       id: 'enr_zero_facts',
       sequence: 'seq_zf',
-      leadRef,
-      accountRef: null,
+      leadV2Ref: leadRef,
+      personRef,
+      organizationRef: null,
       recipientAddress: 'zero@facts.io',
       recipientName: 'Zoe Zero',
       companyWebsite: null,
@@ -3570,7 +3574,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       },
       formats: {
         get: async (ref: string) => {
-          if (ref === leadRef) return { ref: leadRef, market: marketRef, basis: 'opt_out', suppressionState: 'active' }
+          if (ref === leadRef) return { ref: leadRef, person: personRef, market: marketRef, legalBasis: 'opt_out', suppression: 'active', stage: 'new' }
           if (ref === marketRef) return { ref: marketRef, contactBasis: 'opt_out', language: 'en' }
           return null
         },
@@ -3608,7 +3612,8 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       rows.push({
         id: `warm_row_${i + 1}`,
         createdAt: new Date(baseMs + i * 1_000).toISOString(),
-        leadRef: `lead@1:h:w${i + 1}`,
+        leadV2Ref: `lead@2:h:w${i + 1}`,
+        personRef: `person@1:h:w${i + 1}`,
         recipientAddress: `lead${i + 1}@warm.io`,
         recipientName: `Lead ${i + 1}`,
         subject: `Warm ${i + 1}`,
@@ -3624,7 +3629,8 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     rows.push({
       id: 'warm_row_56_approved',
       createdAt: new Date(baseMs + 56 * 1_000).toISOString(),
-      leadRef: 'lead@1:h:w56',
+      leadV2Ref: 'lead@2:h:w56',
+      personRef: 'person@1:h:w56',
       recipientAddress: 'approved56@warm.io',
       recipientName: 'Approved 56',
       subject: 'Approved beyond 50',
@@ -3639,7 +3645,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     const sentIds: string[] = []
     const mockCtx = {
       formats: {
-        get: async (ref: string) => ({ ref, basis: 'inbound', suppressionState: 'active' }),
+        get: async (ref: string) => ({ ref, legalBasis: 'inbound', suppression: 'active', stage: 'new' }),
         call: async (_f: string, action: string, input: Record<string, unknown>) => {
           if (action === 'proposalStatus') {
             return {
@@ -3715,7 +3721,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     const op = operator()
     const configuredMbx = await setupMailbox(adm, 'configured@w6b-unmatched.io', 'Configured Sender', 30)
 
-    const leads = await fakeHolder('lead@1', { records: [] }, adm)
+    const leads = await fakeHolder('lead@2', { records: [] }, adm)
 
     // 1. Mail arriving in a non-Outreach mailbox (both via processInboundReply and via workspace-mail trigger) leaves NO receipt!
     const nonOutreachRes = (await op.action('processInboundReply', {
@@ -3821,6 +3827,7 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
     expect(stored.status).toBe('unmatched')
     expect(stored.source).toBe('manual')
     expect(stored.leadRef ?? null).toBeNull()
+    expect(stored.leadV2Ref ?? null).toBeNull()
     expect(stored.bodyText ?? null).toBeNull()
     expect(stored.excerpt ?? null).toBeNull()
     expect(stored.fromEmail).toBe('stranger@sender.io')
@@ -3894,19 +3901,16 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
       },
       adm,
     )
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [{ id: lId, email: 'buyer@promote-target.io', name: 'Pat Promo', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          dossier: { result: { id: lId, facts: [SAMPLE_DOSSIER_FACT] } },
-          propose: { result: { id: lId, proposalId: 'p_promo_1', status: 'approved', reason: null } },
-          proposalStatus: { result: { proposalId: 'p_promo_1', status: 'approved', subject: null, body: null, reason: null } },
-          touch: { result: { id: lId, touchId: 't_promo_1', suppressed: false } },
-        },
-      },
+    const { leads } = await fakePeopleAndLeads(
       adm,
+      [{ id: lId, email: 'buyer@promote-target.io', name: 'Pat Promo', market: markets.refs[0], legalBasis: 'opt_out' }],
+      {
+        checkSuppression: { result: { suppressed: false, reason: null } },
+        dossier: { result: { id: lId, facts: [SAMPLE_DOSSIER_FACT] } },
+        propose: { result: { id: lId, proposalId: 'p_promo_1', status: 'approved', reason: null } },
+        proposalStatus: { result: { proposalId: 'p_promo_1', status: 'approved', subject: null, body: null, reason: null } },
+        touch: { result: { id: lId, touchId: 't_promo_1', suppressed: false } },
+      },
     )
 
     const { sequence } = (await op.action('createSequence', {
@@ -4008,7 +4012,8 @@ describe('W5 round-2 review fixes (Findings 1–8)', () => {
 
     const promoted = await adm.collection('inboundReceipts').get(manualStored!.id)
     expect(promoted?.status).toBe('matched')
-    expect(promoted?.leadRef).toBe(leads.refs[0])
+    expect(promoted?.leadV2Ref).toBe(leads.refs[0])
+    expect(promoted?.leadRef ?? null).toBeNull()
     expect(promoted?.completedAt).toBeTruthy()
     expect(promoted?.journalStatus).toBe('recorded')
 

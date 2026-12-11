@@ -1683,7 +1683,7 @@
     },
     "getPromotionSuggestions": {
       "effect": "read",
-      "description": "Reads 30-day approval statistics from Pipeline (lead@1.policyStats) for a market and suggests raising trust levels where at least 90% of at least 30 decisions were approved unchanged. Never changes policies automatically."
+      "description": "Reads 30-day approval statistics from Pipeline (lead@2.policyStats) for a market and suggests raising trust levels where at least 90% of at least 30 decisions were approved unchanged. Never changes policies automatically."
     },
     "setBudget": {
       "effect": "write",
@@ -1721,7 +1721,17 @@
         "consumer": "Outreach, Rankings, Ads and Creators draft channel assets from active messaging hypotheses and report outcomes."
       }
     },
-    "asks": {}
+    "asks": {
+      "knowledge@1": {
+        "for": "Reads Company Brain truth when proposing messaging angles."
+      },
+      "lead@2": {
+        "for": "Reads 30-day approval statistics via lead@2.policyStats to suggest trust-level promotions."
+      },
+      "organization@1": {
+        "for": "Contributes Playbooks navigation under OpenCRM (nav:organization@1)."
+      }
+    }
   },
   "rules": [
     {
@@ -1869,7 +1879,7 @@
     },
     {
       "id": "R16",
-      "text": "Trust-level promotion hints are computed read-only from Pipeline's lead@1.policyStats where at least 90% of at least 30 decisions were approved unchanged without altering policies automatically.",
+      "text": "Trust-level promotion hints are computed read-only from Pipeline's lead@2.policyStats where at least 90% of at least 30 decisions were approved unchanged without altering policies automatically.",
       "enforcedBy": [
         "getPromotionSuggestions"
       ]
@@ -2277,7 +2287,7 @@
         "getPromotionSuggestions"
       ],
       "expect": "allowed",
-      "given": "a market where Pipeline reports lead@1.policyStats with at least 90% unchanged approvals over at least 30 decisions",
+      "given": "a market where Pipeline reports lead@2.policyStats with at least 90% unchanged approvals over at least 30 decisions",
       "when": "getPromotionSuggestions is called",
       "then": "only policies meeting the 90% and 30-decision thresholds with healthy delivery are suggested and nothing changes automatically"
     },

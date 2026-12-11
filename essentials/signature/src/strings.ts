@@ -173,6 +173,14 @@ const en = {
     intro: 'OpenSignature is an independent implementation for OpenBase.one, modelled on the features of OpenSign. It contains no code of OpenSign. It is built with these open-source libraries:',
     upstream: 'Feature reference',
   },
+  crm: {
+    title: 'Signatures',
+    empty: 'No signature requests yet',
+    emptyText: 'Signature requests linked to this record appear here.',
+    loadMore: 'Show more',
+    create: 'Send a document to sign',
+    columns: { title: 'Document', status: 'Status', signers: 'Signed', sentAt: 'Sent', completedAt: 'Completed' },
+  },
 }
 
 export type UiStrings = typeof en
@@ -349,6 +357,14 @@ const de: UiStrings = {
     intro: 'OpenSignature ist eine eigenständige Umsetzung für OpenBase.one nach dem Funktionsumfang von OpenSign. Sie enthält keinen Code von OpenSign. Sie verwendet diese Open-Source-Bibliotheken:',
     upstream: 'Funktionsvorbild',
   },
+  crm: {
+    title: 'Signaturen',
+    empty: 'Noch keine Signaturanfragen',
+    emptyText: 'Signaturanfragen zu diesem Eintrag erscheinen hier.',
+    loadMore: 'Mehr anzeigen',
+    create: 'Dokument zur Unterschrift senden',
+    columns: { title: 'Dokument', status: 'Status', signers: 'Unterschrieben', sentAt: 'Gesendet', completedAt: 'Abgeschlossen' },
+  },
 }
 
 const pl: UiStrings = {
@@ -523,6 +539,14 @@ const pl: UiStrings = {
     intro: 'OpenSignature to niezależna implementacja dla OpenBase.one wzorowana na funkcjach OpenSign. Nie zawiera kodu OpenSign. Korzysta z tych bibliotek open source:',
     upstream: 'Wzorzec funkcji',
   },
+  crm: {
+    title: 'Podpisy',
+    empty: 'Brak próśb o podpis',
+    emptyText: 'Prośby o podpis powiązane z tym rekordem pojawią się tutaj.',
+    loadMore: 'Pokaż więcej',
+    create: 'Wyślij dokument do podpisu',
+    columns: { title: 'Dokument', status: 'Status', signers: 'Podpisano', sentAt: 'Wysłano', completedAt: 'Zakończono' },
+  },
 }
 
 const nb: UiStrings = {
@@ -696,6 +720,14 @@ const nb: UiStrings = {
   licenses: {
     intro: 'OpenSignature er en selvstendig implementasjon for OpenBase.one etter funksjonene i OpenSign. Den inneholder ingen kode fra OpenSign. Den bruker disse åpen kildekode-bibliotekene:',
     upstream: 'Funksjonsforbilde',
+  },
+  crm: {
+    title: 'Signaturer',
+    empty: 'Ingen signaturforespørsler ennå',
+    emptyText: 'Signaturforespørsler knyttet til denne oppføringen vises her.',
+    loadMore: 'Vis mer',
+    create: 'Send et dokument til signering',
+    columns: { title: 'Dokument', status: 'Status', signers: 'Signert', sentAt: 'Sendt', completedAt: 'Fullført' },
   },
 }
 

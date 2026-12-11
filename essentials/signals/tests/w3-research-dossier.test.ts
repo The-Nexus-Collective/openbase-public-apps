@@ -472,8 +472,11 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
       let leadGetCalls = 0
       const refreshRow: Record<string, unknown> = {
         id: 'ref-1',
-        leadRef: 'lead@1:l1',
-        accountRef: eraseBeforeAddFactsOnly ? null : 'account@1:a1',
+        leadRef: 'lead@2:l1',
+        leadV2Ref: 'lead@2:l1',
+        personRef: 'person@1:p1',
+        organizationRef: eraseBeforeAddFactsOnly ? null : 'organization@1:o1',
+        targetAccountRef: eraseBeforeAddFactsOnly ? null : 'target-account@1:ta1',
         marketRef: 'market@1:de',
         lastHandledRequestedAt: T1,
         status: 'running',
@@ -539,22 +542,26 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
         },
         formats: {
           get: async (ref: string) => {
-            if (ref !== 'lead@1:l1') return null
+            if (ref === 'person@1:p1') {
+              return { ref: 'person@1:p1', format: 'person@1', state: 'prospect', name: 'Anna Berger' }
+            }
+            if (ref !== 'lead@2:l1') return null
             leadGetCalls += 1
             // Call 1 is pre-step check -> still valid T1 so synthesis runs;
             // Call 2 (before upsert or addFacts) returns leadStateAfterBuild (or if eraseBeforeAddFactsOnly, call 2 valid, call 3 erased!)
             if (leadGetCalls === 1) {
-              return { ref: 'lead@1:l1', format: 'lead@1', state: 'new', name: 'Anna Berger', email: 'a@nordlogistik.de', dossierRequestedAt: T1 }
+              return { ref: 'lead@2:l1', format: 'lead@2', state: 'new', person: 'person@1:p1', email: 'a@nordlogistik.de', dossierRequestedAt: T1 }
             }
             if (eraseBeforeAddFactsOnly && leadGetCalls === 2) {
-              return { ref: 'lead@1:l1', format: 'lead@1', state: 'new', name: 'Anna Berger', email: 'a@nordlogistik.de', dossierRequestedAt: T1 }
+              return { ref: 'lead@2:l1', format: 'lead@2', state: 'new', person: 'person@1:p1', email: 'a@nordlogistik.de', dossierRequestedAt: T1 }
             }
             return leadStateAfterBuild
           },
           call: async (format: string, action: string) => {
             pipelineCalls.push({ format, action })
-            if (format === 'account@1' && action === 'upsert') return { status: 'ok', result: { id: 'account@1:a1', created: false } }
-            return { status: 'ok', result: { id: 'account@1:a1', added: 1 } }
+            if (format === 'organization@1' && action === 'upsert') return { status: 'ok', result: { id: 'organization@1:o1', created: false } }
+            if (format === 'target-account@1' && action === 'upsert') return { status: 'ok', result: { id: 'target-account@1:ta1', created: false } }
+            return { status: 'ok', result: { id: 'target-account@1:ta1', added: 1 } }
           },
         },
         db: {
@@ -582,13 +589,13 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
     }
 
     // Erased mid-flight (Pipeline cleared dossierRequestedAt to null) -> zero writes, marked superseded
-    const erased = await runScenario({ ref: 'lead@1:l1', format: 'lead@1', state: 'new', dossierRequestedAt: null })
+    const erased = await runScenario({ ref: 'lead@2:l1', format: 'lead@2', state: 'new', dossierRequestedAt: null })
     expect(erased.pipelineCalls).toHaveLength(0)
     expect(erased.refreshRow.status).toBe('superseded')
     expect(erased.refreshRow.refreshState).toBeNull()
 
     // Newer request T2 arrived mid-flight -> zero writes, marked superseded
-    const newer = await runScenario({ ref: 'lead@1:l1', format: 'lead@1', state: 'new', dossierRequestedAt: T2 })
+    const newer = await runScenario({ ref: 'lead@2:l1', format: 'lead@2', state: 'new', dossierRequestedAt: T2 })
     expect(newer.pipelineCalls).toHaveLength(0)
     expect(newer.refreshRow.status).toBe('superseded')
 
@@ -597,21 +604,24 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
     expect(deleted.pipelineCalls).toHaveLength(0)
     expect(deleted.refreshRow.status).toBe('superseded')
 
-    // Erased between account@1.upsert and account@1.addFacts -> addFacts is NEVER called
+    // Erased between target-account@1.upsert and target-account@1.addFacts -> addFacts is NEVER called
     const erasedBeforeFacts = await runScenario(
-      { ref: 'lead@1:l1', format: 'lead@1', state: 'new', dossierRequestedAt: null },
+      { ref: 'lead@2:l1', format: 'lead@2', state: 'new', dossierRequestedAt: null },
       true,
     )
-    expect(erasedBeforeFacts.pipelineCalls).toEqual([{ format: 'account@1', action: 'upsert' }])
+    expect(erasedBeforeFacts.pipelineCalls).toEqual([
+      { format: 'organization@1', action: 'upsert' },
+      { format: 'target-account@1', action: 'upsert' },
+    ])
     expect(erasedBeforeFacts.refreshRow.status).toBe('superseded')
 
     // Direct helper check for deletedAt flag
     const deletedCtx = {
       formats: {
-        get: async () => ({ ref: 'lead@1:l1', format: 'lead@1', state: 'new', deletedAt: '2026-12-02T10:01:00Z', dossierRequestedAt: T1 }),
+        get: async () => ({ ref: 'lead@2:l1', format: 'lead@2', state: 'new', deletedAt: '2026-12-02T10:01:00Z', dossierRequestedAt: T1 }),
       },
     } as unknown as Ctx
-    expect(await verifyRefreshStillCurrent(deletedCtx, 'lead@1:l1', T1)).toEqual({ valid: false, reason: 'deleted' })
+    expect(await verifyRefreshStillCurrent(deletedCtx, 'lead@2:l1', T1)).toEqual({ valid: false, reason: 'deleted' })
   })
 
   it('classifies contact-specific facts vs company-scoped facts via a single classifier (W3 review #4)', () => {
@@ -1087,7 +1097,7 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
     expect(aiCalls).toBe(0)
   })
 
-  it('allocator pages through lead@1 (<=100/page) until target reached or exhausted and aborts on read failure (W3 review #9)', async () => {
+  it('allocator pages through lead@2 (<=100/page) until target reached or exhausted and aborts on read failure (W3 review #9)', async () => {
     const requestedLimits: number[] = []
     const requestedCursors: Array<string | undefined> = []
 
@@ -1095,36 +1105,36 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
     const pages: Record<string, { items: Array<Record<string, unknown>>; next: string | null }> = {
       first: {
         items: Array.from({ length: 100 }, (_, i) => ({
-          ref: `lead@1:p1-${i}`,
-          format: 'lead@1',
+          ref: `lead@2:p1-${i}`,
+          format: 'lead@2',
           state: 'new',
-          suppressionState: i < 50 ? 'suppressed' : 'active',
-          account: 'account@1:unready',
+          suppression: i < 50 ? 'suppressed' : 'active',
+          targetAccount: 'target-account@1:unready',
         })),
         next: 'c2',
       },
       c2: {
         items: Array.from({ length: 20 }, (_, i) => ({
-          ref: `lead@1:p2-${i}`,
-          format: 'lead@1',
+          ref: `lead@2:p2-${i}`,
+          format: 'lead@2',
           state: 'new',
-          suppressionState: 'active',
-          account: 'account@1:ready',
+          suppression: 'active',
+          targetAccount: 'target-account@1:ready',
         })),
         next: 'c3',
       },
       c3: {
         items: Array.from({ length: 20 }, (_, i) => ({
-          ref: `lead@1:p3-${i}`,
-          format: 'lead@1',
+          ref: `lead@2:p3-${i}`,
+          format: 'lead@2',
           state: 'new',
-          suppressionState: 'active',
-          account: 'account@1:ready',
+          suppression: 'active',
+          targetAccount: 'target-account@1:ready',
         })),
         next: 'c4',
       },
       c4: {
-        items: [{ ref: 'lead@1:p4-0', format: 'lead@1', state: 'new', suppressionState: 'active', account: 'account@1:ready' }],
+        items: [{ ref: 'lead@2:p4-0', format: 'lead@2', state: 'new', suppression: 'active', targetAccount: 'target-account@1:ready' }],
         next: null,
       },
     }
@@ -1137,10 +1147,10 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
           return pages[q?.cursor ?? 'first']!
         },
         get: async (ref: string) =>
-          ref === 'account@1:ready'
-            ? { ref, format: 'account@1', state: 'prospect', dossierReadyAt: '2026-12-01T00:00:00Z' }
-            : { ref, format: 'account@1', state: 'prospect', dossierReadyAt: null },
-        call: async () => ({ status: 'ok', result: { id: 'lead@1:x', facts: [] } }),
+          ref === 'target-account@1:ready'
+            ? { ref, format: 'target-account@1', state: 'prospect', dossierReady: true, dossierReadyAt: '2026-12-01T00:00:00Z' }
+            : { ref, format: 'target-account@1', state: 'prospect', dossierReady: false, dossierReadyAt: null },
+        call: async () => ({ status: 'ok', result: { id: 'lead@2:x', facts: [] } }),
       },
     } as unknown as Ctx
 
@@ -1165,11 +1175,11 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
     const capCursors: Array<string | undefined> = []
     const unreadyPage = (prefix: string, next: string | null) => ({
       items: Array.from({ length: 100 }, (_, i) => ({
-        ref: `lead@1:${prefix}-${i}`,
-        format: 'lead@1',
+        ref: `lead@2:${prefix}-${i}`,
+        format: 'lead@2',
         state: 'new',
-        suppressionState: 'active',
-        account: 'account@1:unready',
+        suppression: 'active',
+        targetAccount: 'target-account@1:unready',
       })),
       next,
     })
@@ -1183,8 +1193,8 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
           if (q.cursor === 'w4') return unreadyPage('w4', 'w5-more-exist')
           throw new Error('gateway 500-record window exceeded')
         },
-        get: async (ref: string) => ({ ref, format: 'account@1', state: 'prospect', dossierReadyAt: null }),
-        call: async () => ({ status: 'ok', result: { id: 'lead@1:x', facts: [] } }),
+        get: async (ref: string) => ({ ref, format: 'target-account@1', state: 'prospect', dossierReady: false, dossierReadyAt: null }),
+        call: async () => ({ status: 'ok', result: { id: 'lead@2:x', facts: [] } }),
       },
     } as unknown as Ctx
 
@@ -1210,8 +1220,8 @@ describe('W3 pure units: atomic budget, rollover, allocator, citations, judge an
           if (q.cursor === 'e3') return unreadyPage('e3', 'e4')
           return unreadyPage('e4', null)
         },
-        get: async (ref: string) => ({ ref, format: 'account@1', state: 'prospect', dossierReadyAt: null }),
-        call: async () => ({ status: 'ok', result: { id: 'lead@1:x', facts: [] } }),
+        get: async (ref: string) => ({ ref, format: 'target-account@1', state: 'prospect', dossierReady: false, dossierReadyAt: null }),
+        call: async () => ({ status: 'ok', result: { id: 'lead@2:x', facts: [] } }),
       },
     } as unknown as Ctx
     expect(await countFreshDossierReadyLeads(exactFourPagesCtx, 'market@1:de', 30)).toBe(0)
