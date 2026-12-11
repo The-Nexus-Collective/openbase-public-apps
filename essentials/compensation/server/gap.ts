@@ -29,7 +29,7 @@ const runsOn = (e: Item, day: string) => (text(e.startDate) ?? '9999') <= day &&
  * The category of each job for indicator (g): its confirmed pay category, else its grade, else the job itself; as a
  * key the page words in the reader's language (`category:`, `grade:`, `job:`).
  */
-async function categoryOfJobs(ctx: Ctx): Promise<Map<string, string>> {
+export async function categoryOfJobs(ctx: Ctx): Promise<Map<string, string>> {
   const [jobs, evaluations, categories] = await Promise.all([jobsOf(ctx), listAll(ctx, 'evaluations'), listAll(ctx, 'categories')])
   const confirmed = new Map(categories.filter((c) => c.confirmedOn).map((c) => [c.id, c.name]))
   const out = new Map<string, string>()

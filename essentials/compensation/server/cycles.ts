@@ -3,11 +3,13 @@ import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { BUDGET_BASES, CYCLE_KINDS, budgetOf, difference, filtersIssue, mayEdit, nextHolder, passes, percentOf, rateIssues, ratingLines, shareOf, suggestionOf, toMain, type BudgetBasis, type CycleFilters, type Ineligible, type Rates } from '../shared/cycles'
 import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, midOf, positionBetween, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
+import { cycleGaps, type GapMember } from '../shared/gap'
 import { strings, type Key } from '../shared/strings'
-import { companyDay, everyOf, formats, inEffect, nameOf, num, quietly, text, type Item } from './hr'
+import { rowsFor, valuesFor } from '../rules/registry'
+import { companyDay, everyOf, formats, inEffect, nameOf, num, placesOf, quietly, text, type Item } from './hr'
 import { pending, writeAgreed, type Agreed, type Written } from './writeback'
 import { changeOfApproval } from './changes'
-import { reportApproved, reportOfApproval, reportRejected } from './gap'
+import { categoryOfJobs, reportApproved, reportOfApproval, reportRejected } from './gap'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 
 const STANDINGS = ['below', 'within', 'above'] as const
@@ -821,5 +823,42 @@ export const saveWorksheetColumns = defineAction(
     if (!Array.isArray(hidden) || hidden.some((k) => typeof k !== 'string' || k.length > 40) || hidden.length > 40) throw invalid('Columns are a list of column keys', ['hidden'])
     if (JSON.stringify([...(c.hiddenColumns ?? [])].sort()) === JSON.stringify([...hidden].sort())) return c
     return ctx.db.collection('cycles').update(c.id, { hiddenColumns: hidden })
+  },
+)
+
+export const cycleGapCheck = defineAction(
+  app,
+  {
+    title: 'Check the cycle for pay gaps',
+    description: 'Before a cycle completes, whether its proposals widen the gap between women and men in base pay at full time in a category (§ 7 EntgTranspG): per category, and per currency where pay is in more than one, the mean gap before and after; a category with fewer than the pack’s minimum of women or men shows no figure. Gender is read from HR Core as the HR person and kept nowhere (C4); never in managers’ worksheets. HR (compensation) with HR Core’s personal-details right.',
+    effect: 'read',
+    input: { cycle: f.ref('cycles', { required: true, label: 'Cycle' }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const c = await cycleOf(ctx, input.cycle)
+    const [rows, details, categoryOf, places] = await Promise.all([listAll(ctx, 'participants', { cycle: c.id }), everyOf(ctx, 'personal-details@1'), categoryOfJobs(ctx), placesOf(ctx)])
+    const sexOf = new Map(details.map((d) => [text(d.employee) ?? '', (text(d.gender) as GapMember['sex']) ?? null]))
+    const day = companyDay(places.entities)
+    const counted = rows.flatMap((r) => {
+      const fullTime = money(r.fullTime)
+      if (!fullTime || r.state === 'ineligible') return []
+      const newBase = money(r.newBase)
+      const base = money(r.base)
+      // The proposal at full time, as the worksheet compares it: the same factor from pay as paid to a year at full time.
+      const after = newBase && base && cents(base.amount) > 0 ? Math.round((cents(fullTime.amount) * cents(newBase.amount)) / cents(base.amount)) : cents(fullTime.amount)
+      return [{ sex: sexOf.get(r.employee ?? '') ?? null, category: categoryOf.get(r.job ?? '') ?? (r.jobTitle ? `job:${r.jobTitle}` : null), before: cents(fullTime.amount), after, currency: fullTime.currency }]
+    })
+    // A gap compares within one currency: each category is compared per currency, never across currencies.
+    const currencies = new Set(counted.map((x) => x.currency))
+    const keyed = counted.map((x) => ({ ...x, category: x.category && currencies.size > 1 ? `${x.category}|${x.currency}` : x.category }))
+    // The largest smallest group of the cycle's legal entities' country packs, so no group shows a figure any law hides.
+    const scope = new Set(c.legalEntities ?? [])
+    const mins = places.entities.filter((e) => !scope.size || scope.has(e.ref)).map((e) => {
+      const key = e.country === 'DE' ? 'de.pay.request.minOtherSex' : 'eu.pay.request.minGroup'
+      return rowsFor(e.country).some((r) => r.key === key && r.validFrom <= day && (r.validUntil === null || day <= r.validUntil)) ? valuesFor(e.country).get<number>(key, day) : 5
+    })
+    const min = Math.max(5, ...mins)
+    return { day, min, categories: cycleGaps(keyed, min).map((g) => { const [category, currency] = g.category.split('|'); return { ...g, category: category!, currency: currency ?? null } }) }
   },
 )

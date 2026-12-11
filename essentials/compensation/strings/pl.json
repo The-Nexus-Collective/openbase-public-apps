@@ -935,5 +935,17 @@
   "reportPdfMaking": "PDF jest tworzony i za chwilę pojawi się tutaj.",
   "reportPdfFile": "Sprawozdanie jako PDF",
   "analysisEmptyTitle": "Nikogo nie uwzględniono",
-  "analysisEmpty": "W tym roku nikt z takim wynagrodzeniem nie był zatrudniony albo HR nie widzi wynagrodzeń z tego roku."
+  "analysisEmpty": "W tym roku nikt z takim wynagrodzeniem nie był zatrudniony albo HR nie widzi wynagrodzeń z tego roku.",
+  "equalPayTitle": "Równe wynagrodzenie",
+  "equalPayHint": "Przed zakończeniem rundy: czy propozycje zwiększają lukę między kobietami a mężczyznami w kategorii? Wynagrodzenie zasadnicze na pełny etat, odczytane jako Ty; nic nie jest zapisywane, przełożeni tego nie widzą.",
+  "checkEqualPay": "Sprawdź",
+  "checkAgain": "Sprawdź ponownie",
+  "gapBefore": "Luka teraz",
+  "gapAfter": "Luka po propozycjach",
+  "gapWidens": "Rośnie",
+  "gapSteady": "Nie rośnie",
+  "gapWidensTitle": "Luka rośnie",
+  "gapWidensHint": "Przejrzyj propozycje w tych kategoriach przed zakończeniem rundy; wynagrodzenie może się różnić tylko z obiektywnych, neutralnych płciowo powodów.",
+  "gapCheckNone": "W tej rundzie nie ma kobiet i mężczyzn do porównania.",
+  "gapCheckFirst": "Sprawdzaj za każdym razem, gdy zmieniają się propozycje."
 }

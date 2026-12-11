@@ -193,3 +193,33 @@ export function segmentGaps(members: readonly (GapMember & { kinds?: Record<stri
     })
     .sort((a, b) => a.segment.localeCompare(b.segment))
 }
+
+export type CycleGapRow = { category: string; women: number; men: number; before: Gap; after: Gap; widens: boolean }
+
+/**
+ * Whether a cycle's proposals widen the gap in base pay at full time in a category (§ 7 EntgTranspG, CD6): the mean
+ * gap before and after, per category; a category with fewer than `min` women or men shows no figure. Widens when the
+ * gap after is larger than before by more than a tenth of a point. HR's check, kept nowhere (C4).
+ */
+export function cycleGaps(rows: readonly { sex: GapMember['sex']; category: string | null; before: number; after: number }[], min: number): CycleGapRow[] {
+  const by = new Map<string, { wb: number[]; mb: number[]; wa: number[]; ma: number[] }>()
+  for (const r of rows) {
+    if ((r.sex !== 'female' && r.sex !== 'male') || !r.category) continue
+    const g = by.get(r.category) ?? { wb: [], mb: [], wa: [], ma: [] }
+    if (r.sex === 'female') {
+      g.wb.push(r.before)
+      g.wa.push(r.after)
+    } else {
+      g.mb.push(r.before)
+      g.ma.push(r.after)
+    }
+    by.set(r.category, g)
+  }
+  return [...by.entries()]
+    .map(([category, g]) => {
+      const before = gapOf(g.wb, g.mb, mean, min)
+      const after = gapOf(g.wa, g.ma, mean, min)
+      return { category, women: g.wb.length, men: g.mb.length, before, after, widens: before !== null && after !== null && after - before > 0.1 }
+    })
+    .sort((a, b) => Number(b.widens) - Number(a.widens) || a.category.localeCompare(b.category))
+}

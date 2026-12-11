@@ -157,6 +157,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
           </Section>
         ) : null}
         {s.manages && c.state !== 'draft' && s.holders?.length ? <HoldersSection holders={s.holders} /> : null}
+        {s.manages && (c.state === 'open' || c.state === 'closed') ? <EqualPaySection cycle={c.id} /> : null}
         <Section title={t('worksheetTitle')} description={t(s.manages ? 'worksheetHint' : s.views ? 'worksheetHintViewer' : 'worksheetHintSupervisor')} actions={<Help terms={c.state === 'completed' ? ['suggestion', 'fullTime', 'letter'] : ['suggestion', 'fullTime']} />}>
           {c.state === 'draft' ? (
             <EmptyState icon="users" title={t('worksheetDraftTitle')} description={t('worksheetDraftHint')} />
@@ -534,5 +535,45 @@ function Worksheet({ sheet: s, onOpen }: { sheet: Sheet; onOpen: (row: Row) => v
         }}
       />
     </Stack>
+  )
+}
+
+type GapCheck = { day: string; min: number; categories: { category: string; currency: string | null; women: number; men: number; before: number | null; after: number | null; widens: boolean }[] }
+
+/** HR's check before completing (§ 7 EntgTranspG): whether the proposals widen a gap between women and men in a category. */
+function EqualPaySection({ cycle }: { cycle: string }) {
+  const { t, percent } = useT()
+  const check = useAction<GapCheck>(app, 'cycleGapCheck')
+  const [result, setResult] = useState<GapCheck | null>(null)
+  const name = (key: string) => {
+    const [kind, ...rest] = key.split(':')
+    return kind === 'grade' ? t('gradeLabel', { grade: rest.join(':') }) : rest.join(':')
+  }
+  const gap = (g: number | null) => (g === null ? t('tooFewToShow') : percent(g))
+  const run = () => void attempt(t, async () => setResult(await check.run({ cycle })))
+  return (
+    <Section title={t('equalPayTitle')} description={t('equalPayHint')} actions={<Button variant="secondary" icon="scale" loading={check.loading} onPress={run}>{t(result ? 'checkAgain' : 'checkEqualPay')}</Button>}>
+      {result ? (
+        result.categories.length ? (
+          <Stack gap="sm">
+            {result.categories.some((c) => c.widens) ? <Banner tone="warning" title={t('gapWidensTitle')}>{t('gapWidensHint')}</Banner> : null}
+            <Table
+              columns={[
+                { key: 'category', label: t('category') },
+                { key: 'people', label: t('womenMen'), width: 'sm' },
+                { key: 'before', label: t('gapBefore'), type: 'number' },
+                { key: 'after', label: t('gapAfter'), type: 'number' },
+                { key: 'state', label: t('state'), type: 'badge', tones: { [t('gapWidens')]: 'warning', [t('gapSteady')]: 'success', [t('tooFewToShow')]: 'neutral' } },
+              ]}
+              rows={result.categories.map((c) => ({ id: `${c.category}|${c.currency ?? ''}`, category: c.currency ? `${name(c.category)} (${c.currency})` : name(c.category), people: c.before === null ? '–' : `${c.women} / ${c.men}`, before: gap(c.before), after: gap(c.after), state: c.before === null ? t('tooFewToShow') : t(c.widens ? 'gapWidens' : 'gapSteady') }))}
+            />
+          </Stack>
+        ) : (
+          <Text tone="muted">{t('gapCheckNone')}</Text>
+        )
+      ) : (
+        <Text tone="muted">{t('gapCheckFirst')}</Text>
+      )}
+    </Section>
   )
 }

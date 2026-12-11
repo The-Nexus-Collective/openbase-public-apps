@@ -122,6 +122,8 @@ A cycle is a **review** (raises, promotions, target bonuses, one-time payments) 
    - the effective date;
    - a note.
 
+   Before completing, HR checks **equal pay**: whether the proposals widen the gap between women and men in base pay at full time in a pay category (§ 7 EntgTranspG). Gender is read as HR and kept nowhere; managers never see it.
+
    The worksheet sorts, searches and filters (without a decision, decided, below or above the band, with a promotion) and shows amounts per year or per month. HR or a cycle manager picks the columns everyone sees: besides pay, position and the proposal, the budget impact, FTE, band, compa-ratio, last change and on-target earnings with the base share. A worksheet is submitted only once every row has a proposal or *No change*.
 
    Each row shows where the proposal puts the person in today's band (the new position). HR and cycle managers see each manager's share of the budget, what they proposed and what is left, over budget first.

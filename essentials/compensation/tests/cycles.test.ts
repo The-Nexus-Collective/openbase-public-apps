@@ -197,6 +197,23 @@ describe('review cycles', () => {
     expect(await status(hr.action('saveCycle', { cycle: c.id, kind: 'review', name: (await hr.collection('cycles').get(c.id))!.name, currency: 'EUR', rates: {}, budgetPercent: 5, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' }))).toBe(409)
   })
 
+  it('[S81][S82] HR sees before completing whether proposals widen a gap between women and men in a category; managers never do', async () => {
+    const { cycleGaps } = await import('../shared/gap')
+    const r = (sex: 'female' | 'male', category: string, before: number, after: number) => ({ sex, category, before, after })
+    expect(cycleGaps([r('female', 'A', 4000, 4000), r('female', 'A', 5000, 5000), r('male', 'A', 5000, 5500), r('male', 'A', 6000, 6600), r('female', 'B', 5000, 5500), r('male', 'B', 5000, 5000)], 2)).toEqual([
+      // A: 18.2 % before, 25.6 % after the men's raises; B shows no figure with one of each.
+      { category: 'A', women: 2, men: 2, before: 18.2, after: 25.6, widens: true },
+      { category: 'B', women: 1, men: 1, before: null, after: null, widens: false },
+    ])
+    const { core, cycle } = await launched()
+    await fakeHolder('personal-details@1', { records: core.employees.refs.map((employee, i) => ({ employee, gender: i % 2 ? 'female' : 'male' })) })
+    expect(await status(as('manager').action('cycleGapCheck', { cycle }))).toBe(403)
+    const check = await hr.action<{ categories: { currency: string | null; before: number | null }[] }>('cycleGapCheck', { cycle })
+    // Pia is paid in PLN: her category is compared on its own in PLN; five or fewer of each sex show no figure.
+    expect(check.categories.map((c) => c.currency).sort()).toEqual(['EUR', 'PLN'])
+    expect(check.categories.every((c) => c.before === null)).toBe(true)
+  })
+
   it('[S73] the worksheet shows where a proposal puts the person in their band', async () => {
     const core = await company()
     await hr.action('saveBand', { job: core.jobs[0], legalEntity: core.entities[0], min: eur('50000'), max: eur('70000'), validFrom: '2024-01-01' })

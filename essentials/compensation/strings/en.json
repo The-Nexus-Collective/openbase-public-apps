@@ -935,5 +935,17 @@
   "reportPdfMaking": "The PDF is being made and appears here in a moment.",
   "reportPdfFile": "The report as PDF",
   "analysisEmptyTitle": "Nobody counted",
-  "analysisEmpty": "Nobody with this pay was employed in that year, or the year has no pay HR reads."
+  "analysisEmpty": "Nobody with this pay was employed in that year, or the year has no pay HR reads.",
+  "equalPayTitle": "Equal pay",
+  "equalPayHint": "Before you complete the cycle: do the proposals widen the gap between women and men in a pay category? Base pay at full time, read as you; nothing is kept, managers never see it.",
+  "checkEqualPay": "Check",
+  "checkAgain": "Check again",
+  "gapBefore": "Gap now",
+  "gapAfter": "Gap after the proposals",
+  "gapWidens": "Widens",
+  "gapSteady": "Does not widen",
+  "gapWidensTitle": "A gap widens",
+  "gapWidensHint": "Look at the proposals in these categories before you complete the cycle; pay may differ only for objective, gender-neutral reasons.",
+  "gapCheckNone": "No women and men to compare in this cycle.",
+  "gapCheckFirst": "Check whenever proposals change."
 }

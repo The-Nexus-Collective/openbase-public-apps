@@ -935,5 +935,17 @@
   "reportPdfMaking": "Das PDF wird erstellt und erscheint gleich hier.",
   "reportPdfFile": "Der Bericht als PDF",
   "analysisEmptyTitle": "Niemand gezählt",
-  "analysisEmpty": "In diesem Jahr war niemand mit dieser Vergütung beschäftigt, oder HR liest für das Jahr keine Vergütung."
+  "analysisEmpty": "In diesem Jahr war niemand mit dieser Vergütung beschäftigt, oder HR liest für das Jahr keine Vergütung.",
+  "equalPayTitle": "Entgeltgleichheit",
+  "equalPayHint": "Bevor du die Runde abschließt: Vergrößern die Vorschläge das Gefälle zwischen Frauen und Männern in einer Entgeltgruppe? Grundvergütung in Vollzeit, als du gelesen; nichts wird gespeichert, Führungskräfte sehen es nie.",
+  "checkEqualPay": "Prüfen",
+  "checkAgain": "Erneut prüfen",
+  "gapBefore": "Gefälle jetzt",
+  "gapAfter": "Gefälle nach den Vorschlägen",
+  "gapWidens": "Wird größer",
+  "gapSteady": "Wird nicht größer",
+  "gapWidensTitle": "Ein Gefälle wird größer",
+  "gapWidensHint": "Sieh dir die Vorschläge in diesen Gruppen an, bevor du die Runde abschließt; Vergütung darf sich nur aus objektiven, geschlechtsneutralen Gründen unterscheiden.",
+  "gapCheckNone": "In dieser Runde gibt es keine Frauen und Männer zum Vergleichen.",
+  "gapCheckFirst": "Prüfe, wann immer sich Vorschläge ändern."
 }

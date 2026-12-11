@@ -2255,6 +2255,10 @@
       "effect": "write",
       "description": "HR or a cycle manager chooses which worksheet columns everyone in a cycle sees."
     },
+    "cycleGapCheck": {
+      "effect": "read",
+      "description": "HR checks before completing a cycle whether its proposals widen a gap between women and men in a category."
+    },
     "closeCycle": {
       "effect": "write",
       "description": "Closes an open cycle: rows left go to HR, managers no longer read it. HR or a cycle manager."
@@ -2850,6 +2854,13 @@
         "gapAnalysis",
         "makeReportPdf",
         "gapReports.pdf"
+      ]
+    },
+    {
+      "id": "R37",
+      "text": "Before a cycle completes, HR checks whether its proposals widen the gap between women and men in base pay at full time in a pay category (§ 7 EntgTranspG): per category, and per currency where pay is in more than one, the mean gap before and after; a category with fewer than the largest pack minimum of the cycle's legal entities shows no figure. Gender is read from HR Core as the HR person and kept nowhere (C4); managers never see it. Only HR (compensation).",
+      "enforcedBy": [
+        "cycleGapCheck"
       ]
     }
   ],
@@ -3799,6 +3810,28 @@
       "given": "Five women and five men in the Polish legal entity",
       "when": "a member and HR analyse 2025 and make the report as a PDF",
       "then": "the member is refused both; an unknown pay kind is refused; HR sees a base pay gap of 19.2 % for 1 to 3 years in the company; the PDF lands on the report with every figure under its row header"
+    },
+    {
+      "id": "S81",
+      "rule": "R37",
+      "covers": [
+        "cycleGapCheck"
+      ],
+      "expect": "allowed",
+      "given": "Two women and two men in category A, the men proposed raises; one of each in B",
+      "when": "HR checks the cycle",
+      "then": "A's gap grows from 18.2 % to 25.6 % and is flagged; B shows no figure"
+    },
+    {
+      "id": "S82",
+      "rule": "R37",
+      "covers": [
+        "cycleGapCheck"
+      ],
+      "expect": "refused",
+      "given": "A launched cycle with Pia paid in PLN",
+      "when": "a manager and HR check it",
+      "then": "the manager is refused; HR sees Pia's category compared on its own in PLN, and no figure for groups under the minimum"
     }
   ],
   "answers": {},
