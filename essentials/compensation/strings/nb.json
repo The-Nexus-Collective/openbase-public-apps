@@ -956,5 +956,10 @@
   "oneTimeYear": "Engangsutbetalinger i år",
   "bonusYear": "Bonuser i år",
   "targetYear": "Målbonus i året",
-  "totalPayout": "Total utbetaling"
+  "totalPayout": "Total utbetaling",
+  "answerGroupOfJob": "Vi sammenligner med {group} i selskapet ditt; dit hører stillingen {job}.",
+  "answeringTitle": "Hvem som svarer på forespørsler om lønnsinformasjon",
+  "employerAnswersFor": "{name}: arbeidsgiveren svarer selv på forespørsler",
+  "delayKeepsDue": "Fristen står fast; svar uten videre opphold (§ 15 (3) EntgTranspG).",
+  "directiveNoExtension": "Etter direktivet skal svaret gis innen to måneder, uten forlengelse (art. 7 nr. 4)."
 }

@@ -45,6 +45,8 @@ export const transparencyData = defineAction(
         return { ref: e.ref, name: e.name, country: e.country, headcount, collectiveBinding: e.collectiveBinding, worksCouncil: e.worksCouncil, establishments: groups.map((g) => ({ ...g, worksCouncil: inOffice(e.ref, g.id) })), locations: places.locations.filter((l) => l.legalEntity === e.ref).map((l) => ({ ref: l.ref, name: l.name })), duties: dutiesFor(e.country, headcount, day, valuesFor(e.country), rowsFor(e.country), context) }
       }),
       policies,
+      // Where the employer answers requests itself (§ 14(2) EntgTranspG), for the settings.
+      employerAnswers: [...employerAnswers],
       mine,
       ranges,
       rangeApps: [...(settings?.rangeApps ?? [])],
@@ -58,7 +60,7 @@ export const savePolicy = defineAction(
   {
     title: 'Save the pay criteria',
     description:
-      'Writes the pay criteria of a legal entity: how pay, pay levels and progression are set (Art. 6 Directive 2023/970), or Poland’s pay regulation. Published, every member reads them; unpublished they are a draft only HR reads. Also the two settings of C12, both off unless given: people see their own band (each person, only theirs) and people see all ranges of the legal entity. In Germany, also whether the employer takes answering pay information requests over from the works council (§ 14(2) EntgTranspG). HR (compensation).',
+      'Writes the pay criteria of a legal entity: how pay, pay levels and progression are set (Art. 6 Directive 2023/970), or Poland’s pay regulation. Published, every member reads them; unpublished they are a draft only HR reads. Also the two settings of C12, both off unless given: people see their own band (each person, only theirs) and people see all ranges of the legal entity. HR (compensation).',
     effect: 'write',
     api: true,
     input: {
@@ -67,7 +69,6 @@ export const savePolicy = defineAction(
       published: f.boolean({ required: true, label: 'Published' }),
       showOwnBand: f.boolean({ label: 'People see their own band', description: 'Off unless given (C12).' }),
       showRanges: f.boolean({ label: 'People see all ranges', description: 'Off unless given (C12).' }),
-      employerAnswers: f.boolean({ label: 'The employer answers requests itself', description: 'Germany, § 14(2) EntgTranspG; off unless given.' }),
     },
   },
   async (input, ctx) => {
@@ -88,12 +89,6 @@ export const savePolicy = defineAction(
       ...(input.published && (!have?.published || have.criteria !== criteria) ? { publishedOn: companyDay(places.entities), publishedBy: ctx.user.id } : {}),
     }
     const saved = have ? await ctx.db.collection('policies').update(have.id, values) : await ctx.db.collection('policies').insert(values)
-    if (input.employerAnswers !== undefined) {
-      const [now] = await ctx.db.collection('answering').list({ where: { legalEntity: input.legalEntity }, limit: 1 })
-      const day = companyDay(places.entities)
-      if (!now) await ctx.db.collection('answering').insert({ legalEntity: input.legalEntity, employerAnswers: input.employerAnswers === true, changedOn: day })
-      else if (Boolean(now.employerAnswers) !== (input.employerAnswers === true)) await ctx.db.collection('answering').update(now.id, { employerAnswers: input.employerAnswers === true, changedOn: day })
-    }
     await keepShown(ctx)
     return saved
   },
@@ -161,3 +156,28 @@ async function ownView(ctx: Ctx) {
     .filter((r) => r.bands.length)
   return { mine, ranges }
 }
+
+export const saveAnswering = defineAction(
+  app,
+  {
+    title: 'Let the employer answer requests itself',
+    description: 'Germany, § 14(2) EntgTranspG: for a legal entity bound by or applying a collective agreement, whether the employer takes answering pay information requests over from the works council. On, requests go to HR and the works council is told of each request and answer, without the name. HR (compensation).',
+    effect: 'write',
+    input: {
+      legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity', description: 'A legal-entity@1 ref.' }),
+      employerAnswers: f.boolean({ required: true, label: 'The employer answers requests itself' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const places = await placesOf(ctx)
+    const entity = places.entities.find((e) => e.ref === input.legalEntity)
+    if (!entity) throw invalid('That is no legal entity of HR Core', ['legalEntity'])
+    if (input.employerAnswers && (entity.country !== 'DE' || entity.collectiveBinding === 'none')) throw invalid('Only an employer in Germany bound by or applying a collective agreement takes answering over (§ 14(2) EntgTranspG)', ['legalEntity'])
+    const [now] = await ctx.db.collection('answering').list({ where: { legalEntity: input.legalEntity }, limit: 1 })
+    const day = companyDay(places.entities)
+    if (!now) return ctx.db.collection('answering').insert({ legalEntity: input.legalEntity, employerAnswers: input.employerAnswers, changedOn: day })
+    if (Boolean(now.employerAnswers) === input.employerAnswers) return now
+    return ctx.db.collection('answering').update(now.id, { employerAnswers: input.employerAnswers, changedOn: day })
+  },
+)

@@ -5,11 +5,11 @@ import { BUDGET_BASES, CYCLE_KINDS, budgetOf, difference, filtersIssue, mayEdit,
 import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, midOf, positionBetween, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
 import { cycleGaps, type GapMember } from '../shared/gap'
 import { strings, type Key } from '../shared/strings'
-import { rowsFor, valuesFor } from '../rules/registry'
 import { companyDay, everyOf, formats, inEffect, nameOf, num, placesOf, quietly, text, type Item } from './hr'
 import { pending, writeAgreed, type Agreed, type Written } from './writeback'
 import { changeOfApproval } from './changes'
 import { categoryOfJobs, reportApproved, reportOfApproval, reportRejected } from './gap'
+import { minimumGroup } from './minimum'
 import { conflict, forbidden, invalid, isHr, isPerson, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 
 const STANDINGS = ['below', 'within', 'above'] as const
@@ -854,11 +854,7 @@ export const cycleGapCheck = defineAction(
     const keyed = counted.map((x) => ({ ...x, category: x.category && currencies.size > 1 ? `${x.category}|${x.currency}` : x.category }))
     // The largest smallest group of the cycle's legal entities' country packs, so no group shows a figure any law hides.
     const scope = new Set(c.legalEntities ?? [])
-    const mins = places.entities.filter((e) => !scope.size || scope.has(e.ref)).map((e) => {
-      const key = e.country === 'DE' ? 'de.pay.request.minOtherSex' : 'eu.pay.request.minGroup'
-      return rowsFor(e.country).some((r) => r.key === key && r.validFrom <= day && (r.validUntil === null || day <= r.validUntil)) ? valuesFor(e.country).get<number>(key, day) : 5
-    })
-    const min = Math.max(5, ...mins)
+    const min = Math.max(5, ...places.entities.filter((e) => !scope.size || scope.has(e.ref)).map((e) => minimumGroup(e.country, day)))
     return { day, min, categories: cycleGaps(keyed, min).map((g) => { const [category, currency] = g.category.split('|'); return { ...g, category: category!, currency: currency ?? null } }) }
   },
 )

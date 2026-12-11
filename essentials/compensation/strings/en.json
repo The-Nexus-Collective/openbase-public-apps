@@ -956,5 +956,10 @@
   "oneTimeYear": "One-time payments this year",
   "bonusYear": "Bonuses this year",
   "targetYear": "Target bonus a year",
-  "totalPayout": "Total payout"
+  "totalPayout": "Total payout",
+  "answerGroupOfJob": "For comparison: {group} in your company, which includes the job {job}.",
+  "answeringTitle": "Who answers pay information requests",
+  "employerAnswersFor": "{name}: the employer answers requests itself",
+  "delayKeepsDue": "The due day stays as it is; answer without further delay (§ 15(3) EntgTranspG).",
+  "directiveNoExtension": "Under the Directive the answer is due within two months, with no extension (Art. 7(4))."
 }

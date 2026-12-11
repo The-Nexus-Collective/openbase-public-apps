@@ -12,7 +12,7 @@ import { answerGapQuestion, askGapQuestion, askReportSignOff, confirmGapReport, 
 import { deleteContribution, makeStatements, saveContribution, statementData, statementMade } from './statements'
 import { forwardCouncilRequest, passOnCouncilAnswer, payList } from './council'
 import { askPayInfo, draftAnswer, remindDue, requestList, sendAnswer, sendNotice, tellCouncil, tellDelay, withdrawRequest } from './requests'
-import { savePolicy, saveRangeApps, transparencyData } from './transparency'
+import { saveAnswering, savePolicy, saveRangeApps, transparencyData } from './transparency'
 import { finishSetup, myAccess, setupState } from './setup'
 
 export default createWorker(app, {
@@ -56,6 +56,7 @@ export default createWorker(app, {
     sendForReceipt,
     transparencyData,
     savePolicy,
+    saveAnswering,
     saveRangeApps,
     askPayInfo,
     tellDelay,

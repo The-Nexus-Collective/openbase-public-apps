@@ -140,14 +140,14 @@ export function TransparencyPage() {
 function PolicyDialog({ entity, policy, onClose }: { entity: Entity | null; policy: Policy | null; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'savePolicy')
-  const [form, setForm] = useState({ criteria: '', published: false, showOwnBand: false, showRanges: false, employerAnswers: false })
+  const [form, setForm] = useState({ criteria: '', published: false, showOwnBand: false, showRanges: false })
   useEffect(() => {
-    if (entity) setForm({ criteria: policy?.criteria ?? '', published: policy?.published ?? false, showOwnBand: policy?.showOwnBand ?? false, showRanges: policy?.showRanges ?? false, employerAnswers: policy?.employerAnswers ?? false })
+    if (entity) setForm({ criteria: policy?.criteria ?? '', published: policy?.published ?? false, showOwnBand: policy?.showOwnBand ?? false, showRanges: policy?.showRanges ?? false })
     // Filled when another legal entity is opened.
   }, [entity?.ref ?? null])
   async function submit() {
     if (!entity) return
-    if (await attempt(t, () => save.run({ legalEntity: entity.ref, criteria: form.criteria, published: form.published, showOwnBand: form.showOwnBand, showRanges: form.showRanges, employerAnswers: form.employerAnswers }))) onClose()
+    if (await attempt(t, () => save.run({ legalEntity: entity.ref, criteria: form.criteria, published: form.published, showOwnBand: form.showOwnBand, showRanges: form.showRanges }))) onClose()
   }
   return (
     <Dialog
@@ -169,8 +169,6 @@ function PolicyDialog({ entity, policy, onClose }: { entity: Entity | null; poli
           <Switch label={t('criteriaPublish')} description={t('criteriaPublishHint')} checked={form.published} onChange={(v) => setForm((f) => ({ ...f, published: v }))} />
           <Switch label={t('showOwnBand')} description={t('showOwnBandHint')} checked={form.showOwnBand} onChange={(v) => setForm((f) => ({ ...f, showOwnBand: v }))} />
           <Switch label={t('showRanges')} description={t('showRangesHint')} checked={form.showRanges} onChange={(v) => setForm((f) => ({ ...f, showRanges: v }))} />
-          {/* § 14(2) EntgTranspG exists only for German employers bound by or applying a collective agreement. */}
-          {entity?.country === 'DE' && entity.collectiveBinding !== 'none' ? <Switch label={t('employerAnswers')} description={t('employerAnswersHint')} checked={form.employerAnswers} onChange={(v) => setForm((f) => ({ ...f, employerAnswers: v }))} /> : null}
         </Stack>
       </Form>
     </Dialog>

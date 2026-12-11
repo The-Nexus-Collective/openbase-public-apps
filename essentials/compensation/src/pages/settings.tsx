@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Button, Card, EmptyState, Form, Heading, Page, Section, Skeleton, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Badge, Button, Card, EmptyState, Form, Heading, Page, Section, Skeleton, Stack, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CRITERIA, DEFAULT_CATEGORY_WIDTH, type Criterion } from '../../shared/pay'
 import type { Key } from '../../shared/strings'
@@ -8,7 +8,7 @@ import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import type { EvaluationData } from '../views'
 import { LetterSettings } from './letter-settings'
-import { RangeApps } from './transparency'
+import { RangeApps, type Transparency } from './transparency'
 
 type SetupState = { catalog: boolean; payVisible: boolean; bands: boolean; evaluated: boolean; weights: boolean; categories: boolean; done: boolean }
 type Step = { id: string; title: Key; need: Key; skip: Key; done: boolean; path: string | null; where?: Key }
@@ -37,6 +37,7 @@ export function SettingsPage() {
           </Stack>
         </Section>
         <LetterSettings />
+        <AnsweringSection />
         <RangeApps />
       </Stack>
     </Page>
@@ -118,6 +119,28 @@ function WeightsSection() {
           </Stack>
         </Stack>
       </Form>
+    </Section>
+  )
+}
+
+/**
+ * Who answers pay information requests per legal entity (§ 14(2) EntgTranspG): only German employers bound by or
+ * applying a collective agreement may take answering over from the works council.
+ */
+function AnsweringSection() {
+  const { t } = useT()
+  const data = useReadAction<Transparency & { employerAnswers?: string[] }>(app, 'transparencyData', {}, { collections: ['answering'] })
+  const save = useAction(app, 'saveAnswering')
+  const entities = (data.data?.entities ?? []).filter((e) => e.country === 'DE' && e.collectiveBinding !== 'none')
+  if (!entities.length) return null
+  const on = new Set(data.data?.employerAnswers ?? [])
+  return (
+    <Section title={t('answeringTitle')} description={t('employerAnswersHint')}>
+      <Stack gap="sm">
+        {entities.map((e) => (
+          <Switch key={e.ref} label={t('employerAnswersFor', { name: e.name })} checked={on.has(e.ref)} onChange={(v) => void attempt(t, () => save.run({ legalEntity: e.ref, employerAnswers: v }))} />
+        ))}
+      </Stack>
     </Section>
   )
 }

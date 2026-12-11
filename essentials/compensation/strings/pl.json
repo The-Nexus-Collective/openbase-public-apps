@@ -956,5 +956,10 @@
   "oneTimeYear": "Wypłaty jednorazowe w tym roku",
   "bonusYear": "Premie w tym roku",
   "targetYear": "Premia docelowa rocznie",
-  "totalPayout": "Łączna wypłata"
+  "totalPayout": "Łączna wypłata",
+  "answerGroupOfJob": "Porównujemy z: {group} w Pana/Pani spółce; należy do nich stanowisko {job}.",
+  "answeringTitle": "Kto odpowiada na wnioski o informację o wynagrodzeniu",
+  "employerAnswersFor": "{name}: pracodawca sam odpowiada na wnioski",
+  "delayKeepsDue": "Termin się nie zmienia; odpowiedz bez dalszej zwłoki (§ 15 ust. 3 EntgTranspG).",
+  "directiveNoExtension": "Zgodnie z dyrektywą odpowiedź należy udzielić w ciągu dwóch miesięcy, bez przedłużenia (art. 7 ust. 4)."
 }

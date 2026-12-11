@@ -215,7 +215,7 @@ For each legal entity, HR sees which duties apply on the company's day, worked o
 
 **Works council route** (Germany). Where a legal entity is bound by or applies a collective agreement and the person's establishment has a works council in office (both kept in HR Core), requests go to the works council (§ 14). It is required where the person's establishment has more than 200 people; elsewhere the person may choose it. HR never sees these requests. A council member passes each one on without the name, giving the comparison job and the sex of the person asking. HR answers without the person's own pay, and a council member passes the answer back.
 
-**Employer answers** (Germany, § 14(2)). HR may let the employer answer requests itself (Pay criteria dialog of a German legal entity bound by or applying a collective agreement). Requests then go to HR. The works council's members see each request's day, comparison job and law, and the day it was answered, never who asked.
+**Employer answers** (Germany, § 14(2)). HR may let the employer answer requests itself (Settings → Who answers pay information requests, for a German legal entity bound by or applying a collective agreement). Requests then go to HR. The works council's members see each request's day, comparison job and law, and the day it was answered, never who asked.
 
 **Pay list.** For a legal entity with a works council, HR sees the gross pay list for the committee (§ 13): one row per employment without names, by job and sex, with every component. HR exports it as a spreadsheet and hands it over.
 
@@ -236,11 +236,11 @@ Each legal entity has **two band settings**, both off by default (C12). The pay 
 
 - **Who asks.** Everyone with an account and a running employment asks on the same page. HR can also record a request that a representative, the equality body or the works council passes on with the person's consent.
 - **What they name.** A comparison job of HR Core's catalog (else their own job) and up to two pay components, such as an allowance or a bonus (§ 10(1) EntgTranspG).
-- **Due day.** It is the shortest answer period of the country packs that may apply: two months under the Directive, three under the EntgTranspG. In Germany, a new request within two years of an answered one needs a reason from HR. HR is reminded once, two weeks before the due day, of every request not yet answered. When the due day is at risk, HR tells the person why (§ 15(3)).
+- **Due day.** It is the shortest answer period of the country packs that may apply: two months under the Directive, three under the EntgTranspG. In Germany, a new request within two years of an answered one needs a reason from HR. HR is reminded once, two weeks before the due day, of every request not yet answered. When the due day is at risk under the EntgTranspG, HR tells the person why (§ 15(3)); the due day stays and the answer follows without further delay. Under the Directive the two months have no extension (Art. 7(4)), so there is no such notice.
 - **Follow-ups.** The person asks HR to clarify an answer (Art. 7(2)). The follow-up is linked to the answered request and has no two-year lock.
 - **Drafting the answer.** HR drafts it as themselves, from pay and gender HR Core shows them. Gender is never stored, only the figures (C4). The draft contains:
   - the person's pay, as a year at full time and per hour;
-  - the group they are compared with: the job's confirmed pay category, else its grade, else the job;
+  - the group they are compared with: the job's confirmed pay category, else its grade, else the job, naming the job that brought them into it;
   - for each sex: the mean under the Directive, of pay a year at full time and per hour. Under the EntgTranspG (more than 200 people) it is the median of the other sex, of the average monthly gross pay of the last calendar year at full time (§ 11(3));
   - each named component the same way, among the people of the group who receive it;
   - under the EntgTranspG, whether the comparison job is done mainly by the other sex (§ 15(4));

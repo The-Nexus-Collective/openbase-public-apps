@@ -6,6 +6,7 @@ import { dutiesFor } from '../shared/duties'
 import { categoriesOf, extraOfYear, flagged, indicatorsOf, pairwise, SEGMENTS, segmentGaps, tenureBand, type Component, type GapMember, type PayBasis } from '../shared/gap'
 import { cents, fullTimeYearly, type PayInterval } from '../shared/pay'
 import { methodHtml, reportHtml } from '../shared/method'
+import { minimumGroup } from './minimum'
 import { addMonths } from '../shared/requests'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
@@ -140,7 +141,7 @@ export const runGapReport = defineAction(
     const day = `${input.year}-12-31` < today ? `${input.year}-12-31` : today
     const [have] = await ctx.db.collection('gapReports').list({ where: { legalEntity: input.legalEntity, year: input.year }, limit: 1 })
     if (have && have.state !== 'draft') throw conflict('This report is signed off or waits for its sign-off; it stays as it is')
-    const min = packValue<number>(entity.country, entity.country === 'DE' ? 'de.pay.request.minOtherSex' : 'eu.pay.request.minGroup', day) ?? 5
+    const min = minimumGroup(entity.country, day)
     const threshold = packValue<number>(entity.country, 'eu.pay.assessment.gapPercent', day) ?? 5
     const currency = entity.currency ?? 'EUR'
     const { members, left } = await membersOf(ctx, places, entity, input.year, day)
@@ -491,7 +492,7 @@ export const gapAnalysis = defineAction(
     const today = companyDay(places.entities)
     if (`${input.year}-01-01` > today) throw invalid('That year has not begun', ['year'])
     const day = `${input.year}-12-31` < today ? `${input.year}-12-31` : today
-    const min = packValue<number>(entity.country, entity.country === 'DE' ? 'de.pay.request.minOtherSex' : 'eu.pay.request.minGroup', day) ?? 5
+    const min = minimumGroup(entity.country, day)
     const [{ members }, jobs, teams] = await Promise.all([membersOf(ctx, places, entity, input.year, day), input.segment === 'family' || input.segment === 'level' ? jobsOf(ctx) : Promise.resolve([]), input.segment === 'team' ? quietly(() => everyOf(ctx, 'team@1'), []) : Promise.resolve([])])
     const job = new Map(jobs.map((j) => [j.ref, j]))
     const location = new Map(places.locations.map((l) => [l.ref, l.name]))

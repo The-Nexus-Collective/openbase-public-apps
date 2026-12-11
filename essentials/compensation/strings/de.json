@@ -956,5 +956,10 @@
   "oneTimeYear": "Einmalzahlungen in diesem Jahr",
   "bonusYear": "Boni in diesem Jahr",
   "targetYear": "Zielbonus im Jahr",
-  "totalPayout": "Gesamtauszahlung"
+  "totalPayout": "Gesamtauszahlung",
+  "answerGroupOfJob": "Zum Vergleich: {group} in Ihrer Gesellschaft; dazu gehört die Tätigkeit {job}.",
+  "answeringTitle": "Wer Auskunftsverlangen beantwortet",
+  "employerAnswersFor": "{name}: Arbeitgeber beantwortet Auskunftsverlangen selbst",
+  "delayKeepsDue": "Der Fälligkeitstag bleibt; antworte ohne weiteres Verzögern (§ 15 Abs. 3 EntgTranspG).",
+  "directiveNoExtension": "Nach der Richtlinie ist die Antwort innerhalb von zwei Monaten fällig, ohne Verlängerung (Art. 7 Abs. 4)."
 }

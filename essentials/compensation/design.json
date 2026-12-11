@@ -2313,7 +2313,11 @@
     },
     "savePolicy": {
       "effect": "write",
-      "description": "The pay criteria of a legal entity, a draft or published to every member, and whether its employees see the salary bands (off by default). HR (compensation); in Germany also whether the employer answers pay information requests itself (§ 14(2) EntgTranspG)."
+      "description": "The pay criteria of a legal entity, a draft or published to every member, and whether its employees see the salary bands (off by default). HR (compensation)."
+    },
+    "saveAnswering": {
+      "effect": "write",
+      "description": "Whether a German employer bound by or applying a collective agreement answers pay information requests itself (§ 14(2) EntgTranspG)."
     },
     "saveRangeApps": {
       "effect": "write",
@@ -2713,7 +2717,7 @@
     },
     {
       "id": "R23",
-      "text": "HR drafts the answer as themselves (C4): the person's pay a year at full time and per hour, the group compared (the job's confirmed pay category, else its grade, else the job; a job the person named instead of their own) and per sex compared the mean (Directive) or, under the EntgTranspG with more than 200 people, the median of the other sex's average monthly gross pay of the last calendar year at full time (§ 11(3)), from the same legal entity and currency; each named component likewise, among those receiving it. Gender is read from HR Core and kept nowhere; a sex under the pack's minimum (Germany 6, else 5) gets no figure. Under the EntgTranspG it says whether the job is done mainly by the other sex (§ 15(4)). A named job that is not comparable is replaced by another, with the reason; a due day at risk is told with the reason (§ 15(3)). The text is in the person's language with the published criteria and the use restriction (Art. 7(6)); HR sends it, the person is told.",
+      "text": "HR drafts the answer as themselves (C4): the person's pay a year at full time and per hour; the group compared (confirmed pay category, else grade, else job; a named job instead of their own), naming the job that brought the person into it; per sex the mean (Directive) or, under the EntgTranspG over 200 people, the other sex's median of the average monthly gross pay of the last calendar year at full time (§ 11(3)), same legal entity and currency; named components likewise, among those receiving them. Gender is read from HR Core and kept nowhere; a sex under the legal entity's minimum (Germany 6 for every answer, else 5) gets no figure. Under the EntgTranspG: whether the job is done mainly by the other sex (§ 15(4)), and a due day at risk told with the reason, the due day staying (§ 15(3)); under the Directive two months stay two months (Art. 7(4)). A named job not comparable is replaced, with the reason. In the person's language, with the criteria and the use restriction (Art. 7(6)).",
       "enforcedBy": [
         "draftAnswer",
         "requests.answer",
@@ -2840,15 +2844,15 @@
     },
     {
       "id": "R35",
-      "text": "In Germany, HR may let the employer of a legal entity bound by or applying a collective agreement answer pay information requests itself (§ 14(2) EntgTranspG). Then a person's request goes to HR, never through the works council, and the works council's members are told of it (the day, the comparison job, the law) and of the day it was answered, never who asked; they read only these notices, HR reads all. Every member reads whether the employer answers, so the request goes the right way.",
+      "text": "In Germany, HR may let the employer (in the settings) of a legal entity bound by or applying a collective agreement answer pay information requests itself (§ 14(2) EntgTranspG). Then a person's request goes to HR, never through the works council, and the works council's members are told of it (the day, the comparison job, the law) and of the day it was answered, never who asked; they read only these notices, HR reads all. Every member reads whether the employer answers, so the request goes the right way.",
       "enforcedBy": [
-        "askPayInfo",
-        "sendAnswer",
-        "requestList",
-        "savePolicy",
-        "councilNotices.access",
         "answering.access",
-        "requests.councilInformed"
+        "askPayInfo",
+        "councilNotices.access",
+        "requestList",
+        "requests.councilInformed",
+        "saveAnswering",
+        "sendAnswer"
       ]
     },
     {
@@ -3581,7 +3585,7 @@
       "expect": "refused",
       "given": "Erik asked naming the Senior Software Engineer job",
       "when": "HR tells of a delay with a reason, drafts for the Financial Analyst job saying why, sends it; Erik asks to clarify it",
-      "then": "the delay day and reason are kept; the answer names the job asked for and the reason; the follow-up is linked to the answered request and not locked; clarifying an unanswered request, without a question or someone else's is refused, as is a delay without a reason or by a member"
+      "then": "the delay day and reason are kept; the answer names the job asked for and the reason; the follow-up is linked to the answered request and not locked; clarifying an unanswered request, without a question or someone else's is refused, as is a delay without a reason or by a member; the group names the job that brought him into it; under the Directive a delay notice is refused"
     },
     {
       "id": "S61",
@@ -3693,8 +3697,9 @@
       "rule": "R35",
       "covers": [
         "askPayInfo",
-        "sendAnswer",
-        "requestList"
+        "requestList",
+        "saveAnswering",
+        "sendAnswer"
       ],
       "expect": "allowed",
       "given": "A German legal entity bound by a collective agreement with a works council in office, and HR letting the employer answer",
@@ -3705,12 +3710,13 @@
       "id": "S71",
       "rule": "R35",
       "covers": [
-        "requestList"
+        "requestList",
+        "saveAnswering"
       ],
       "expect": "refused",
       "given": "The notice of Erik's request",
       "when": "Erik reads the requests",
-      "then": "he does not get the works council's notices"
+      "then": "he does not get the works council's notices; a member may not set who answers, nor HR for a legal entity outside Germany"
     },
     {
       "id": "S72",

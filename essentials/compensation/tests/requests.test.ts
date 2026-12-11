@@ -92,23 +92,23 @@ describe('pay information requests', () => {
     const full = { weeklyHours: 40, fullTimeHours: 40 }
     const staff = [
       { first: 'Erik', last: unique('Answer'), job: 0, account: people.employee.id, pay: monthly('5000'), hours: full },
-      ...['4000', '5000', '6000', '4000', '6000'].map((a, i) => ({ first: `Frau${i}`, last: 'W', job: 0, pay: monthly(a), hours: full })),
+      ...['4000', '5000', '6000', '4000', '6000', '5000'].map((a, i) => ({ first: `Frau${i}`, last: 'W', job: 0, pay: monthly(a), hours: full })),
       ...['5000', '5000', '5000'].map((a, i) => ({ first: `Herr${i}`, last: 'M', job: 0, pay: monthly(a), hours: full })),
     ]
     const core = await hrCore(staff)
-    await fakeHolder('personal-details@1', { records: core.employees.map((employee, i) => ({ employee, gender: i === 0 || i > 5 ? 'male' : 'female' })) })
+    await fakeHolder('personal-details@1', { records: core.employees.map((employee, i) => ({ employee, gender: i === 0 || i > 6 ? 'male' : 'female' })) })
     const asked = await as('employee').action<Req>('askPayInfo', {})
     expect(await status(hrClient.action('sendAnswer', { request: asked.id, answerText: 'x' }))).toBe(409)
     expect(await status(as('member').action('draftAnswer', { request: asked.id }))).toBe(403)
     const draft = await hrClient.action<Req>('draftAnswer', { request: asked.id })
-    // Nine people at Acme GmbH: not over 200, so the Directive applies, with its mean and our minimum of five.
-    expect(draft).toMatchObject({ kind: 'directive', state: 'drafted', answer: { statistic: 'mean', min: 5, own: { yearly: 6000000 } } })
-    expect(draft.answer!.figures.female).toEqual({ count: 5, yearly: 6000000, hourly: 2885 })
+    // Ten people at Acme GmbH: not over 200, so the Directive applies, with its mean; Germany's six is the minimum for every answer.
+    expect(draft).toMatchObject({ kind: 'directive', state: 'drafted', answer: { statistic: 'mean', min: 6, own: { yearly: 6000000 } } })
+    expect(draft.answer!.figures.female).toEqual({ count: 6, yearly: 6000000, hourly: 2885 })
     expect(draft.answer!.figures.male).toBeNull()
     expect(JSON.stringify(draft.answer)).not.toContain('Frau')
     // The test person reads Polish.
     expect(draft.answerText).toContain('Średnie wynagrodzenie kobiet')
-    expect(draft.answerText).toContain('mniej niż 5 osób')
+    expect(draft.answerText).toContain('mniej niż 6 osób')
     expect(await status(as('member').action('sendAnswer', { request: asked.id, answerText: 'x' }))).toBe(403)
     const sent = await hrClient.action<Req>('sendAnswer', { request: asked.id, answerText: `${draft.answerText}\n\nHR` })
     expect(sent).toMatchObject({ state: 'answered', answeredOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
@@ -124,7 +124,7 @@ describe('pay information requests', () => {
     const full = { weeklyHours: 40, fullTimeHours: 40 }
     const staff = [
       { first: 'Erik', last: unique('Parts'), job: 1, account: people.employee.id, pay: monthly('5000'), hours: full },
-      ...['4000', '5000', '6000', '4000', '6000'].map((a, i) => ({ first: `Frau${i}`, last: 'W', job: 0, pay: monthly(a), hours: full })),
+      ...['4000', '5000', '6000', '4000', '6000', '5000'].map((a, i) => ({ first: `Frau${i}`, last: 'W', job: 0, pay: monthly(a), hours: full })),
     ]
     const core = await hrCore(staff)
     await fakeHolder('personal-details@1', { records: core.employees.map((employee, i) => ({ employee, gender: i === 0 ? 'male' : 'female' })) })
@@ -171,6 +171,11 @@ describe('pay information requests', () => {
     expect(draft).toMatchObject({ substituteJob: core.jobs[2], substituteReason: 'It leads a team.' })
     expect(draft.answerText).toContain('It leads a team.')
     expect(draft.answerText).toContain('Senior Software Engineer')
+    // The group the substitute job belongs to says which job brought the person into it.
+    expect(draft.answerText).toContain('Financial Analyst')
+    // Drafted under the Directive here (one person, not over 200): its two months have no extension.
+    expect(draft.kind).toBe('directive')
+    expect(await status(hrClient.action('tellDelay', { request: asked.id, reason: 'Later' }))).toBe(409)
     await hrClient.action('sendAnswer', { request: asked.id, answerText: draft.answerText })
     expect(await status(hrClient.action('tellDelay', { request: asked.id, reason: 'Late' }))).toBe(409)
     expect(await status(erik.action('askPayInfo', { followUpOf: asked.id }))).toBe(400)

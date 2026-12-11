@@ -9,6 +9,7 @@ import { addMonths, asksCouncil, comparedSexes, componentsIssue, dueSoon, figure
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
 import { askCouncil, councilFor } from './council'
+import { minimumGroup } from './minimum'
 import { headcountAround } from './establishments'
 import { personLanguage } from './letters'
 import { conflict, forbidden, hrPeople, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
@@ -149,17 +150,19 @@ export const requestList = defineAction(
   },
 )
 
-type Group = { label: string; jobs: Set<string> }
+/** The group a job is compared in, and the job's name where the group holds more than that job. */
+type Group = { label: string; jobs: Set<string>; jobName: string | null }
 
 /** The group a job is compared in: its confirmed pay category, else the jobs of its grade, else the job alone. */
 async function groupOf(ctx: Ctx, job: string, t: (k: Key, v?: Record<string, string | number>) => string): Promise<Group> {
   const [jobs, evaluations, categories] = await Promise.all([jobsOf(ctx), listAll(ctx, 'evaluations'), listAll(ctx, 'categories')])
   const category = evaluations.find((e) => e.job === job)?.category
   const confirmed = category ? categories.find((c) => c.id === category && c.confirmedOn) : null
-  if (confirmed) return { label: t('groupCategory', { name: confirmed.name }), jobs: new Set(evaluations.filter((e) => e.category === confirmed.id).map((e) => e.job)) }
+  const name = jobs.find((j) => j.ref === job)?.name ?? null
+  if (confirmed) return { label: t('groupCategory', { name: confirmed.name }), jobs: new Set(evaluations.filter((e) => e.category === confirmed.id).map((e) => e.job)), jobName: name }
   const grade = jobs.find((j) => j.ref === job)?.grade
-  if (grade) return { label: t('groupGrade', { grade }), jobs: new Set(jobs.filter((j) => j.grade === grade).map((j) => j.ref)) }
-  return { label: t('groupJob', { name: jobs.find((j) => j.ref === job)?.name ?? '' }), jobs: new Set([job]) }
+  if (grade) return { label: t('groupGrade', { grade }), jobs: new Set(jobs.filter((j) => j.grade === grade).map((j) => j.ref)), jobName: name }
+  return { label: t('groupJob', { name: name ?? '' }), jobs: new Set([job]), jobName: null }
 }
 
 /**
@@ -232,9 +235,9 @@ export const draftAnswer = defineAction(
       if (around <= threshold) kind = 'directive'
     }
     const statistic: 'mean' | 'median' = kind === 'entgtranspg' ? 'median' : 'mean'
-    const min = (kind === 'entgtranspg' ? packValue<number>(country, 'de.pay.request.minOtherSex', day) : packValue<number>(country, 'eu.pay.request.minGroup', day)) ?? 5
+    const min = minimumGroup(country, day)
     const job = input.substituteJob || r.comparisonJob || own?.job || null
-    const group = job ? await groupOf(ctx, job, t) : { label: t('groupJob', { name: own?.jobTitle ?? '' }), jobs: new Set<string>() }
+    const group = job ? await groupOf(ctx, job, t) : { label: t('groupJob', { name: own?.jobTitle ?? '' }), jobs: new Set<string>(), jobName: null }
     const currency = own?.pay?.currency ?? positions.find((p) => p.pay && p.job && group.jobs.has(p.job))?.pay?.currency ?? entity?.currency ?? 'EUR'
     const details = await everyOf(ctx, 'personal-details@1')
     const sexOf = new Map(details.map((d) => [text(d.employee) ?? '', (text(d.gender) as Sex | null) ?? null]))
@@ -273,7 +276,8 @@ export const draftAnswer = defineAction(
       t(kind === 'entgtranspg' ? 'answerIntroDe' : 'answerIntro', { date: new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${r.receivedOn}T00:00:00Z`)) }),
       ...(ownYearly === null ? [] : [hourly(ownYearly) === null ? t('answerOwnYearly', { yearly: amount(money(ownYearly), 'year') }) : t('answerOwn', { yearly: amount(money(ownYearly), 'year'), hourly: amount(money(hourly(ownYearly)), 'hour') })]),
       ...(input.substituteJob ? [t('answerSubstitute', { job: catalog.find((j) => j.ref === r.comparisonJob)?.name ?? '', reason: substituteReason ?? '' })] : []),
-      t('answerGroup', { group: group.label }),
+      // Where the group holds more than one job, the answer says which job brought the person into it.
+      group.jobName ? t('answerGroupOfJob', { group: group.label, job: group.jobName }) : t('answerGroup', { group: group.label }),
       ...(german ? [t('answerYearDe', { year })] : []),
       ...sexes.map((s) => {
         if (german) return `${whoOf(s)}: ${monthly[s] !== null && monthly[s] !== undefined ? amount(money(monthly[s]!), 'month') : t('answerTooFew', { min })}`
@@ -357,7 +361,7 @@ export const tellDelay = defineAction(
   app,
   {
     title: 'Tell the person the answer is late',
-    description: 'HR tells the person asking, in text form, that the answer cannot come by the due day and why (§ 15(3) EntgTranspG); the day and the reason are kept and the person is told. HR (compensation).',
+    description: 'HR tells the person asking, in text form, that the answer cannot come by the due day and why (§ 15(3) EntgTranspG); the due day stays and the answer follows without further delay. Only for requests under the EntgTranspG: under the Directive two months stay two months (Art. 7(4)). The day and the reason are kept and the person is told. HR (compensation).',
     effect: 'write',
     input: {
       request: f.ref('requests', { required: true, label: 'Request' }),
@@ -369,6 +373,8 @@ export const tellDelay = defineAction(
     const r = await ctx.db.collection('requests').get(input.request)
     if (!r) throw notFound('Request')
     if (r.state === 'answered' || r.state === 'withdrawn') throw conflict('This request is closed')
+    // Art. 7(4) of the Directive allows two months and no more; only the EntgTranspG knows the notice of § 15(3).
+    if (r.kind !== 'entgtranspg') throw conflict('Under the Directive the answer is due within two months, without extension')
     const reason = trimmed(input.reason)
     if (!reason) throw invalid('Say why the answer is late', ['reason'])
     const places = await placesOf(ctx)

@@ -210,7 +210,7 @@ function RequestDialog({ request, hr, jobs, onClose }: { request: Request | null
         </>
       ) : (
         <>
-          {closed ? null : <Button variant="secondary" onPress={() => setDelayReason('')}>{t('tellDelay')}</Button>}
+          {closed || r.kind !== 'entgtranspg' ? null : <Button variant="secondary" onPress={() => setDelayReason('')}>{t('tellDelay')}</Button>}
           {closed ? null : <Button variant="secondary" loading={draft.loading} disabled={Boolean(substitute) && !substituteReason.trim()} onPress={() => void runDraft()}>{t(r.state === 'drafted' ? 'draftAgain' : 'draftAnswer')}</Button>}
           {r.state === 'drafted' ? <Button variant="primary" loading={send.loading} disabled={!text.trim()} onPress={() => void attempt(t, () => send.run({ request: r.id, answerText: text })).then((ok) => ok && onClose())}>{t('sendAnswer')}</Button> : null}
         </>
@@ -239,7 +239,8 @@ function RequestDialog({ request, hr, jobs, onClose }: { request: Request | null
         {r.question ? <Text>{r.question}</Text> : null}
         {r.comparisonJob ? <Text>{t('requestNamed', { job: jobName(r.comparisonJob) })}</Text> : null}
         {r.components?.length ? <Text>{t('requestComponents', { components: r.components.map((k) => kindName(t, k)).join(', ') })}</Text> : null}
-        {delayReason !== null ? <TextField label={t('delayReason')} multiline value={delayReason} onChange={setDelayReason} /> : null}
+        {delayReason !== null ? <TextField label={t('delayReason')} description={t('delayKeepsDue')} multiline value={delayReason} onChange={setDelayReason} /> : null}
+        {hr && !closed && r.kind === 'directive' ? <Text tone="muted" size="sm">{t('directiveNoExtension')}</Text> : null}
         {followUp !== null ? <TextField label={t('followUpQuestion')} multiline value={followUp} onChange={setFollowUp} /> : null}
         {hr && !closed && r.comparisonJob && delayReason === null ? (
           <Stack gap="sm">
