@@ -57,3 +57,9 @@ export function localDay(timeZone: string | null | undefined, at: Date = new Dat
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
 }
+
+/** HR for compensation to tell: the holders of the role and the workspace admins, who hold it by default. */
+export async function hrPeople(ctx: Ctx): Promise<string[]> {
+  const [holders, everyone] = await Promise.all([ctx.access.members('hr'), ctx.people.list({ limit: 500 })])
+  return [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
+}

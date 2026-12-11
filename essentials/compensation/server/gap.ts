@@ -6,12 +6,20 @@ import { dutiesFor } from '../shared/duties'
 import { categoriesOf, extraOfYear, flagged, indicatorsOf, type Component, type GapMember } from '../shared/gap'
 import { cents, fullTimeYearly, type PayInterval } from '../shared/pay'
 import { addMonths } from '../shared/requests'
-import { companyDay, everyOf, inEffect, jobsOf, num, placesOf, text, type Item } from './hr'
-import { conflict, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
+import { strings, type Key } from '../shared/strings'
+import { companyDay, everyOf, inEffect, jobsOf, num, placesOf, quietly, text, type Item } from './hr'
+import { conflict, hrPeople, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 
 /** A pack value on a day, or null when no row covers it. */
 function packValue<T>(country: string | null, key: string, day: string): T | null {
   return rowsFor(country).some((r) => r.key === key && r.validFrom <= day && (r.validUntil === null || day <= r.validUntil)) ? valuesFor(country).get<T & (number | boolean | string[])>(key, day) : null
+}
+
+/** Every language's text of a string, for a notification in each reader's language. */
+function everyLanguage(key: Key): { title: string; translations: Record<string, { title: string }> } {
+  const all = Object.fromEntries(strings.languages.map((l) => [l, strings.for(l)(key)]))
+  const { [strings.source]: title, ...rest } = all
+  return { title: title ?? '', translations: Object.fromEntries(Object.entries(rest).map(([l, tr]) => [l, { title: tr }])) }
 }
 
 const runsOn = (e: Item, day: string) => (text(e.startDate) ?? '9999') <= day && (!text(e.exitDate) || (text(e.exitDate) as string) >= day)
@@ -36,14 +44,16 @@ export const gapData = defineAction(
   app,
   {
     description:
-      'The gender pay gap reports the caller may read: for every member the reports HR shared; for HR (compensation) also every legal entity with its headcount and whether and when it must report (country packs), every report and the gaps to justify or remedy with their joint assessment.',
+      'The gender pay gap reports the caller may read and the questions on them (the caller’s own; for HR all): for every member the reports HR shared; for HR (compensation) also every legal entity with its headcount and whether and when it must report (country packs), every report and the gaps to justify or remedy with their joint assessment.',
     effect: 'read',
     input: {},
   },
   async (_input, ctx) => {
     const hr = await isHr(ctx)
     const reports = (await listAll(ctx, 'gapReports')).sort((a, b) => b.year - a.year)
-    if (!hr) return { hr, today: null, entities: [], reports: reports.filter((r) => r.shared), findings: [] }
+    // The caller's own questions, or every question for HR; the collection's access decides.
+    const questions = (await listAll(ctx, 'gapQuestions')).sort((a, b) => b.askedOn.localeCompare(a.askedOn))
+    if (!hr) return { hr, today: null, entities: [], reports: reports.filter((r) => r.shared), findings: [], questions }
     const places = await placesOf(ctx)
     const day = companyDay(places.entities)
     const running = (await everyOf(ctx, 'employment@1')).filter((e) => runsOn(e, day))
@@ -57,6 +67,7 @@ export const gapData = defineAction(
       }),
       reports,
       findings: await listAll(ctx, 'gapFindings'),
+      questions,
     }
   },
 )
@@ -232,5 +243,58 @@ export const saveGapFinding = defineAction(
       leaveReturn: trimmed(input.leaveReturn),
       evaluation: trimmed(input.evaluation),
     })
+  },
+)
+
+export const askGapQuestion = defineAction(
+  app,
+  {
+    title: 'Ask about a gender pay gap report',
+    description: 'A worker or workers’ representative asks HR to clarify a shared report, including the reasons for a difference between women and men (Art. 9(10) Directive 2023/970). Only the person asking and HR read it; HR is told. Anyone who reads the report.',
+    effect: 'write',
+    input: {
+      report: f.ref('gapReports', { required: true, label: 'Report' }),
+      question: f.text({ required: true, maxLength: 2000, label: 'Question' }),
+      asRepresentative: f.boolean({ label: 'As a workers’ representative' }),
+    },
+  },
+  async (input, ctx) => {
+    const r = await ctx.db.collection('gapReports').get(input.report)
+    if (!r) throw notFound('Report')
+    if (r.state !== 'confirmed') throw conflict('Only a confirmed report is asked about')
+    const question = trimmed(input.question)
+    if (!question) throw invalid('Say what you would like clarified', ['question'])
+    const places = await placesOf(ctx)
+    const made = await ctx.db.collection('gapQuestions').insert({ report: r.id, asker: ctx.user.id, asRepresentative: input.asRepresentative === true, question, askedOn: companyDay(places.entities) })
+    const to = await hrPeople(ctx)
+    const words = everyLanguage('notifyGapQuestion')
+    if (to.length) await quietly(() => ctx.notify({ to: to.slice(0, 500), title: words.title, translations: words.translations, path: '/gap', key: `gapQuestion:${made.id}`, record: { collection: 'gapQuestions', id: made.id } }), null)
+    return made
+  },
+)
+
+export const answerGapQuestion = defineAction(
+  app,
+  {
+    title: 'Answer a question about a gender pay gap report',
+    description: 'HR answers a question about a report in text form; the person asking is told and reads it. An answer sent stays. HR (compensation).',
+    effect: 'write',
+    input: {
+      question: f.ref('gapQuestions', { required: true, label: 'Question' }),
+      answer: f.text({ required: true, maxLength: 10000, label: 'Answer' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const q = await ctx.db.collection('gapQuestions').get(input.question)
+    if (!q) throw notFound('Question')
+    if (q.answeredOn) throw conflict('This question is answered')
+    const answer = trimmed(input.answer)
+    if (!answer) throw invalid('Write the answer', ['answer'])
+    const places = await placesOf(ctx)
+    const saved = await ctx.db.collection('gapQuestions').update(q.id, { answer, answeredOn: companyDay(places.entities), answeredBy: ctx.user.id })
+    const words = everyLanguage('notifyGapAnswer')
+    await quietly(() => ctx.notify({ to: [q.asker], title: words.title, translations: words.translations, path: '/gap', key: `gapAnswer:${q.id}`, record: { collection: 'gapQuestions', id: q.id } }), null)
+    return saved
   },
 )

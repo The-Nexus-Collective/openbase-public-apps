@@ -246,6 +246,7 @@ Not yet built:
 - **Confirming.** HR confirms the report after consulting the representatives; it then stays as it is. Every category whose gap reaches 5 % must be justified with an objective, gender-neutral reason (never "negotiated better") or remedied by a date.
 - **Joint assessment.** The day the report goes to the monitoring body starts a six-month clock for open gaps. After that, HR records the joint pay assessment with the representatives.
 - **Sharing.** Once HR shares the report, every member reads it, including (g). Reports export as CSV.
+- **Questions** (Art. 9(10)). Whoever reads a confirmed report asks HR to clarify it, including the reasons for a difference, and may say they ask as a workers' representative. Only they and HR read the question and the answer. HR is told of each question, and the person is told of the answer.
 
 The national submission format is not built yet. Neither are the pay list for the works council committee (§ 13 EntgTranspG) nor a check of proposals during a cycle.
 

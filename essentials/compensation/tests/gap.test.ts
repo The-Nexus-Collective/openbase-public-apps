@@ -54,7 +54,8 @@ describe('pay of a year beyond base pay', () => {
 
 type Report = { id: string; state: string; people: number; left: number; min: number; indicators: { meanGap: number | null; women: number; men: number }; categories: { category: string; gapBase: number | null; hidden: boolean }[]; shared?: boolean; submittedOn?: string }
 type Finding = { id: string; report: string; category: string; state: string; assessmentDue?: string | null }
-type GapData = { hr: boolean; reports: Report[]; findings: Finding[]; entities: { ref: string; duty: { applies: string } | null }[] }
+type Question = { id: string; report: string; asker: string; question: string; asRepresentative: boolean; answer?: string | null; answeredOn?: string | null }
+type GapData = { hr: boolean; reports: Report[]; findings: Finding[]; questions: Question[]; entities: { ref: string; duty: { applies: string } | null }[] }
 
 describe('gender pay gap report', () => {
   const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
@@ -116,5 +117,28 @@ describe('gender pay gap report', () => {
     expect(await status(as('member').action('saveGapFinding', { finding: finding.id, state: 'open' }))).toBe(403)
     const done = await hr.action<Finding & { reasons: string }>('saveGapFinding', { finding: finding.id, state: 'remedied', remedy: 'Raise in April', remedyBy: '2025-04-01', assessmentOn: '2025-03-01', representatives: 'Rada pracowników', reasons: 'Starting pay set before the bands' })
     expect(done).toMatchObject({ state: 'remedied', reasons: 'Starting pay set before the bands' })
+  })
+
+  it('[S63][S64] a worker or representative asks HR about a shared report, including the reasons for a difference; only they and HR read it, HR answers once', async () => {
+    const { hr, core } = await polishStaff()
+    const { as, people } = await import('./helpers')
+    const report = await hr.action<Report>('runGapReport', { legalEntity: core.entities[1], year: 2023 })
+    // Members read no draft and no report HR did not share.
+    expect(await status(as('member').action('askGapQuestion', { report: report.id, question: 'Why?' }))).toBe(404)
+    expect(await status(hr.action('askGapQuestion', { report: report.id, question: 'Why?' }))).toBe(409)
+    await hr.action('confirmGapReport', { report: report.id })
+    await hr.action('saveGapReport', { report: report.id, shared: true })
+    expect(await status(as('member').action('askGapQuestion', { report: report.id, question: '  ' }))).toBe(400)
+    const asked = await as('member').action<Question>('askGapQuestion', { report: report.id, question: 'Why is the gap in grade G6 above 5 %?', asRepresentative: true })
+    expect(asked).toMatchObject({ report: report.id, asker: people.member.id, asRepresentative: true })
+    expect((await as('member').action<GapData>('gapData', {})).questions.map((q) => q.id)).toContain(asked.id)
+    expect((await as('employee').action<GapData>('gapData', {})).questions.map((q) => q.id)).not.toContain(asked.id)
+    expect((await hr.action<GapData>('gapData', {})).questions.map((q) => q.id)).toContain(asked.id)
+    expect(await status(as('member').action('answerGapQuestion', { question: asked.id, answer: 'Because.' }))).toBe(403)
+    expect(await status(hr.action('answerGapQuestion', { question: asked.id, answer: ' ' }))).toBe(400)
+    const answered = await hr.action<Question>('answerGapQuestion', { question: asked.id, answer: 'Starting pay was set before the bands; the remedy is planned for April.' })
+    expect(answered).toMatchObject({ answer: 'Starting pay was set before the bands; the remedy is planned for April.', answeredOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+    expect((await as('member').action<GapData>('gapData', {})).questions.find((q) => q.id === asked.id)).toMatchObject({ answer: answered.answer })
+    expect(await status(hr.action('answerGapQuestion', { question: asked.id, answer: 'Again' }))).toBe(409)
   })
 })

@@ -469,6 +469,28 @@ const gapFindings = defineCollection({
   guarantees: { revision: true },
 })
 
+/**
+ * A question a worker or representative asks about a shared gender pay gap report, including the reasons for a
+ * difference (Art. 9(10) Directive 2023/970), and HR's answer. Only the person asking and HR read it.
+ */
+const gapQuestions = defineCollection({
+  label: 'Questions on gap reports',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:asker'], write: [...HR, 'field:asker'] },
+  fields: {
+    report: f.ref('gapReports', { required: true, onDelete: 'restrict', label: 'Report' }),
+    asker: f.person({ required: true, label: 'Asked by' }),
+    asRepresentative: f.boolean({ label: 'As a workers’ representative' }),
+    question: f.text({ required: true, maxLength: 2000, label: 'Question' }),
+    askedOn: f.date({ required: true, label: 'Asked on' }),
+    answer: f.text({ maxLength: 10000, label: 'Answer' }),
+    answeredOn: f.date({ label: 'Answered on' }),
+    answeredBy: f.person({ label: 'Answered by' }),
+  },
+  guarantees: { revision: true },
+})
+
 /** One thing the employer adds on top of pay in a legal entity's yearly statements (C11), as HR enters it: never computed as payroll would. */
 const contributions = defineCollection({
   label: 'Employer contributions',
@@ -553,7 +575,7 @@ export default defineApp({
   },
   // Establishments are HR Core's (establishment@1) since 2026-12-11.
   removedCollections: ['establishments'],
-  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, contributions, statements, councilRequests },
+  collections: { bands, evaluations, categories, settings, setup, cycles, guidelines, participants, changes, policies, requests, notices, ownBands, letterTemplates, gapReports, gapFindings, gapQuestions, contributions, statements, councilRequests },
   contracts: {
     defines: CONTRACTS,
     holds: {

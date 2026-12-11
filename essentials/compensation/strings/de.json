@@ -783,5 +783,21 @@
   "sendDelay": "Person informieren",
   "substituteJob": "Stattdessen vergleichen mit (optional)",
   "substituteNone": "Der genannten Tätigkeit",
-  "substituteReason": "Warum die genannte Tätigkeit nicht vergleichbar ist"
+  "substituteReason": "Warum die genannte Tätigkeit nicht vergleichbar ist",
+  "notifyGapQuestion": "Eine Frage zum Bericht über das Entgeltgefälle",
+  "notifyGapAnswer": "HR hat deine Frage zum Bericht über das Entgeltgefälle beantwortet",
+  "gapQuestionsCaption": "Fragen zu diesem Bericht",
+  "askGapQuestion": "Frage stellen",
+  "gapQuestionField": "Deine Frage, etwa nach den Gründen für einen Unterschied",
+  "asRepresentative": "Ich frage als Arbeitnehmervertretung",
+  "sendQuestion": "Frage senden",
+  "questionAskedOn": "Gestellt am",
+  "questionAskedBy": "Gestellt von",
+  "question": "Frage",
+  "gapQuestion_open": "Offen",
+  "gapQuestion_answered": "Beantwortet",
+  "gapQuestionTitle": "Frage zum Bericht {year}",
+  "gapNotAnswered": "HR hat noch nicht geantwortet.",
+  "asRepresentativeTag": "Als Arbeitnehmervertretung",
+  "gapQuestionHint": "Nur du und HR lesen deine Frage und die Antwort."
 }

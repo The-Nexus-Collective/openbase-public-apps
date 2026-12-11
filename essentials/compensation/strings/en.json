@@ -783,5 +783,21 @@
   "sendDelay": "Tell the person",
   "substituteJob": "Compare instead with (optional)",
   "substituteNone": "The job named",
-  "substituteReason": "Why the named job is not comparable"
+  "substituteReason": "Why the named job is not comparable",
+  "notifyGapQuestion": "A question about a pay gap report",
+  "notifyGapAnswer": "HR answered your question about the pay gap report",
+  "gapQuestionsCaption": "Questions about this report",
+  "askGapQuestion": "Ask a question",
+  "gapQuestionField": "Your question, for example about the reasons for a difference",
+  "asRepresentative": "I ask as a workers’ representative",
+  "sendQuestion": "Send question",
+  "questionAskedOn": "Asked on",
+  "questionAskedBy": "Asked by",
+  "question": "Question",
+  "gapQuestion_open": "Open",
+  "gapQuestion_answered": "Answered",
+  "gapQuestionTitle": "Question about the {year} report",
+  "gapNotAnswered": "HR has not answered yet.",
+  "asRepresentativeTag": "As a workers’ representative",
+  "gapQuestionHint": "Only you and HR read your question and the answer."
 }

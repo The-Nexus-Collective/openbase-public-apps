@@ -1685,6 +1685,68 @@
         "revision": true
       }
     },
+    "gapQuestions": {
+      "label": "Questions on gap reports",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:asker"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:asker"
+        ]
+      },
+      "fields": {
+        "report": {
+          "type": "ref",
+          "collection": "gapReports",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Report"
+        },
+        "asker": {
+          "type": "person",
+          "required": true,
+          "label": "Asked by"
+        },
+        "asRepresentative": {
+          "type": "boolean",
+          "label": "As a workers’ representative"
+        },
+        "question": {
+          "type": "text",
+          "required": true,
+          "maxLength": 2000,
+          "label": "Question"
+        },
+        "askedOn": {
+          "type": "date",
+          "required": true,
+          "label": "Asked on"
+        },
+        "answer": {
+          "type": "text",
+          "maxLength": 10000,
+          "label": "Answer"
+        },
+        "answeredOn": {
+          "type": "date",
+          "label": "Answered on"
+        },
+        "answeredBy": {
+          "type": "person",
+          "label": "Answered by"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
     "contributions": {
       "label": "Employer contributions",
       "classification": "internal",
@@ -2129,6 +2191,14 @@
       "effect": "write",
       "description": "Justifies or remedies a gap and records the joint pay assessment. HR (compensation)."
     },
+    "askGapQuestion": {
+      "effect": "write",
+      "description": "A worker or workers' representative asks HR to clarify a shared report, including the reasons for a difference; HR is told."
+    },
+    "answerGapQuestion": {
+      "effect": "write",
+      "description": "HR answers a question about a report; the person asking is told."
+    },
     "statementData": {
       "effect": "read",
       "description": "The caller's own yearly statements with links; for HR each legal entity's contributions and statements made per year."
@@ -2533,6 +2603,16 @@
       "text": "HR makes the pay list of a legal entity with a works council for its committee (§ 13(2), (3) EntgTranspG): one row per running employment without names, by job and sex, with base pay of the year, each recurring component by kind, one-time payments and the gross total; read as the HR person, kept nowhere, exported for handing over. Not legal advice.",
       "enforcedBy": [
         "payList"
+      ]
+    },
+    {
+      "id": "R33",
+      "text": "Whoever reads a confirmed gender pay gap report (members once HR shared it) asks HR to clarify it, including the reasons for a difference between women and men, saying whether they ask as a workers' representative (Art. 9(10) Directive 2023/970). Only the person asking and HR read the question and the answer; HR is told of each question, answers it once in text form, and the person is told.",
+      "enforcedBy": [
+        "askGapQuestion",
+        "answerGapQuestion",
+        "gapData",
+        "gapQuestions.access"
       ]
     }
   ],
@@ -3265,6 +3345,30 @@
       "given": "Groups of men and women of different sizes",
       "when": "the German answer says whether the comparison job is done mainly by the other sex",
       "then": "it is when more than half of everyone in the group is of that sex"
+    },
+    {
+      "id": "S63",
+      "rule": "R33",
+      "covers": [
+        "askGapQuestion",
+        "answerGapQuestion",
+        "gapData"
+      ],
+      "expect": "refused",
+      "given": "A Polish report for 2023, first a draft, then confirmed and shared",
+      "when": "a member asks about it as a representative and HR answers",
+      "then": "asking about the draft is refused, as is an empty question; the member and HR read the question, another employee does not; a member cannot answer; HR answers once, the member reads it, and a second answer is refused"
+    },
+    {
+      "id": "S64",
+      "rule": "R33",
+      "covers": [
+        "gapData"
+      ],
+      "expect": "allowed",
+      "given": "A member asked about a shared report and HR answered",
+      "when": "the member and HR open the report",
+      "then": "the member reads their own question with HR's answer, HR reads every question with who asked"
     }
   ],
   "answers": {},

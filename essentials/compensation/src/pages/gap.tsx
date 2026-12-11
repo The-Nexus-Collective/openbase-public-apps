@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useClient, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Dialog, EmptyState, Form, Page, Section, Select, Skeleton, Stack, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { CategoryFigures, Indicators } from '../../shared/gap'
@@ -28,7 +28,8 @@ type Report = {
 }
 type Finding = { id: string; report: string; category: string; gapBase: number | null; gapExtra: number | null; state: 'open' | 'justified' | 'remedied'; justification: string | null; remedy: string | null; remedyBy: string | null; assessmentDue: string | null; assessmentOn: string | null; representatives: string | null; reasons: string | null; measures: string | null; leaveReturn: string | null; evaluation: string | null }
 type Duty = { applies: string; params: Record<string, string | number> }
-type GapData = { hr: boolean; today: string | null; entities: { ref: string; name: string; headcount: number; duty: Duty | null }[]; reports: Report[]; findings: Finding[] }
+type Question = { id: string; report: string; asker: string; asRepresentative: boolean | null; question: string; askedOn: string; answer: string | null; answeredOn: string | null }
+type GapData = { hr: boolean; today: string | null; entities: { ref: string; name: string; headcount: number; duty: Duty | null }[]; reports: Report[]; findings: Finding[]; questions: Question[] }
 
 const FINDING_TONES = { open: 'warning', justified: 'info', remedied: 'success' } as const
 
@@ -45,7 +46,7 @@ function useCategory() {
 /** The gender pay gap report (C15): HR computes, confirms, sends and shares it and deals with the gaps; members read what HR shared. */
 export function GapPage() {
   const { t, date, percent } = useT()
-  const data = useReadAction<GapData>(app, 'gapData', {}, { collections: ['gapReports', 'gapFindings'] })
+  const data = useReadAction<GapData>(app, 'gapData', {}, { collections: ['gapReports', 'gapFindings', 'gapQuestions'] })
   const [open, setOpen] = useState<Report | null>(null)
   const [computing, setComputing] = useState(false)
   const d = data.data
@@ -89,7 +90,7 @@ export function GapPage() {
         </Section>
       </Stack>
       <ComputeDialog open={computing} entities={d.entities} onClose={() => setComputing(false)} />
-      <ReportDialog report={open ? (d.reports.find((r) => r.id === open.id) ?? open) : null} findings={d.findings} hr={d.hr} onClose={() => setOpen(null)} />
+      <ReportDialog report={open ? (d.reports.find((r) => r.id === open.id) ?? open) : null} findings={d.findings} questions={d.questions} hr={d.hr} onClose={() => setOpen(null)} />
     </Page>
   )
 }
@@ -130,7 +131,7 @@ function ComputeDialog({ open, entities, onClose }: { open: boolean; entities: G
   )
 }
 
-function ReportDialog({ report, findings, hr, onClose }: { report: Report | null; findings: Finding[]; hr: boolean; onClose: () => void }) {
+function ReportDialog({ report, findings, questions, hr, onClose }: { report: Report | null; findings: Finding[]; questions: Question[]; hr: boolean; onClose: () => void }) {
   const { t, date, percent, locale } = useT()
   const category = useCategory()
   const client = useClient(app)
@@ -139,6 +140,9 @@ function ReportDialog({ report, findings, hr, onClose }: { report: Report | null
   const [consulted, setConsulted] = useState('')
   const [submitted, setSubmitted] = useState('')
   const [finding, setFinding] = useState<Finding | null>(null)
+  const [question, setQuestion] = useState<Question | 'new' | null>(null)
+  const asked = questions.filter((q) => q.report === report?.id)
+  const { name } = usePeople(app, { ids: hr ? asked.map((q) => q.asker) : [] })
   useEffect(() => {
     setConsulted(report?.consultedWith ?? '')
     setSubmitted(report?.submittedOn ?? '')
@@ -172,6 +176,7 @@ function ReportDialog({ report, findings, hr, onClose }: { report: Report | null
   const actions = (
     <Stack direction="horizontal" gap="sm" justify="end" wrap>
       <Button variant="secondary" icon="download" onPress={() => void exportCsv()}>{t('export')}</Button>
+      {!hr && r.state === 'confirmed' ? <Button variant="secondary" icon="message-circle" onPress={() => setQuestion('new')}>{t('askGapQuestion')}</Button> : null}
       {hr && r.state === 'draft' ? <Button variant="primary" icon="check" loading={confirm.loading} onPress={() => void attempt(t, () => confirm.run({ report: r.id, consultedWith: consulted.trim() || null }))}>{t('confirmReport')}</Button> : null}
       {hr && r.state === 'confirmed' ? <Button variant="primary" loading={save.loading} onPress={() => void attempt(t, () => save.run({ report: r.id, submittedOn: submitted || null }))}>{t('save')}</Button> : null}
       <Button variant="secondary" onPress={onClose}>{t('close')}</Button>
@@ -212,8 +217,22 @@ function ReportDialog({ report, findings, hr, onClose }: { report: Report | null
           />
         ) : null}
         {hr && r.state === 'confirmed' && !mine.length ? <Text tone="muted">{t('noGapsToHandle', { threshold: percent(r.threshold) })}</Text> : null}
+        {asked.length ? (
+          <Table
+            caption={t('gapQuestionsCaption')}
+            columns={[
+              { key: 'asked', label: t('questionAskedOn'), type: 'date', width: 'sm' },
+              ...(hr ? [{ key: 'asker', label: t('questionAskedBy') }] : []),
+              { key: 'question', label: t('question') },
+              { key: 'state', label: t('state'), type: 'badge' as const, tones: { [t('gapQuestion_open')]: 'warning', [t('gapQuestion_answered')]: 'success' } },
+            ]}
+            rows={asked.map((q) => ({ id: q.id, asked: q.askedOn, asker: name(q.asker), question: q.question, state: t(q.answeredOn ? 'gapQuestion_answered' : 'gapQuestion_open') }))}
+            onRowPress={(id) => setQuestion(asked.find((q) => q.id === id) ?? null)}
+          />
+        ) : null}
       </Stack>
       <FindingDialog finding={finding} onClose={() => setFinding(null)} />
+      <QuestionDialog report={r} question={question} hr={hr} asker={question && question !== 'new' && hr ? name(question.asker) : null} onClose={() => setQuestion(null)} />
     </Dialog>
   )
 }
@@ -272,6 +291,57 @@ function FindingDialog({ finding, onClose }: { finding: Finding | null; onClose:
           <Badge tone="neutral">{t('notLegalAdvice')}</Badge>
         </Stack>
       </Form>
+    </Dialog>
+  )
+}
+
+/** A question about a report: a worker or representative asks it, HR answers it; only they read it (Art. 9(10)). */
+function QuestionDialog({ report, question, hr, asker, onClose }: { report: Report; question: Question | 'new' | null; hr: boolean; asker: string | null; onClose: () => void }) {
+  const { t, date } = useT()
+  const ask = useAction(app, 'askGapQuestion')
+  const answer = useAction(app, 'answerGapQuestion')
+  const [text, setText] = useState('')
+  const [representative, setRepresentative] = useState(false)
+  useEffect(() => {
+    setText('')
+    setRepresentative(false)
+    // Emptied when another question is opened.
+  }, [question === 'new' ? 'new' : (question?.id ?? null)])
+  if (!question) return null
+  const q = question === 'new' ? null : question
+  const canAnswer = hr && q !== null && !q.answeredOn
+  const actions = (
+    <Stack direction="horizontal" gap="sm" justify="end">
+      <Button variant="secondary" onPress={onClose}>{t(q === null || canAnswer ? 'cancel' : 'close')}</Button>
+      {q === null ? <Button variant="primary" loading={ask.loading} disabled={!text.trim()} onPress={() => void attempt(t, () => ask.run({ report: report.id, question: text.trim(), asRepresentative: representative })).then((ok) => ok && onClose())}>{t('sendQuestion')}</Button> : null}
+      {canAnswer ? <Button variant="primary" loading={answer.loading} disabled={!text.trim()} onPress={() => void attempt(t, () => answer.run({ question: q.id, answer: text.trim() })).then((ok) => ok && onClose())}>{t('sendAnswer')}</Button> : null}
+    </Stack>
+  )
+  return (
+    <Dialog open size="md" title={t('gapQuestionTitle', { year: report.year })} description={q === null ? t('gapQuestionHint') : undefined} onClose={onClose} actions={actions}>
+      {q === null ? (
+        <Stack gap="md">
+          <TextField label={t('gapQuestionField')} multiline value={text} onChange={setText} />
+          <Switch label={t('asRepresentative')} checked={representative} onChange={setRepresentative} />
+        </Stack>
+      ) : (
+        <Stack gap="md">
+          <Text tone="muted" size="sm">{[date(q.askedOn), asker, q.asRepresentative ? t('asRepresentativeTag') : null].filter(Boolean).join(' · ')}</Text>
+          <Text>{q.question}</Text>
+          {q.answer ? (
+            <Stack gap="sm">
+              <Text tone="muted" size="sm">{t('answeredOn', { date: date(q.answeredOn ?? '') })}</Text>
+              {q.answer.split(/\n\n+/).map((para, i) => (
+                <Text key={i}>{para}</Text>
+              ))}
+            </Stack>
+          ) : canAnswer ? (
+            <TextField label={t('answer')} multiline value={text} onChange={setText} />
+          ) : (
+            <Text tone="muted">{t('gapNotAnswered')}</Text>
+          )}
+        </Stack>
+      )}
     </Dialog>
   )
 }

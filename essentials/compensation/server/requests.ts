@@ -11,7 +11,7 @@ import { companyDay, everyOf, formats, inEffect, jobsOf, num, placesOf, quietly,
 import { askCouncil, councilFor } from './council'
 import { headcountAround } from './establishments'
 import { personLanguage } from './letters'
-import { conflict, forbidden, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hrPeople, invalid, isHr, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 import { positionsOf } from './positions'
 
 const runsOn = (e: Item, day: string) => (text(e.startDate) ?? '9999') <= day && (!text(e.exitDate) || (text(e.exitDate) as string) >= day)
@@ -369,8 +369,7 @@ export async function remindDueRequests(ctx: Ctx): Promise<number> {
   const day = companyDay(places.entities)
   const due = dueSoon(await listAll(ctx, 'requests'), day)
   if (!due.length) return 0
-  const [holders, everyone] = await Promise.all([ctx.access.members('hr'), ctx.people.list({ limit: 500 })])
-  const to = [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
+  const to = await hrPeople(ctx)
   await ctx.db.atomic({ operations: due.map((r) => ({ op: 'update' as const, collection: 'requests', id: r.id, patch: { remindedOn: day }, expectedVersion: r.version })) })
   const words = everyLanguage('notifyDueSoon', { count: due.length })
   if (to.length) await quietly(() => ctx.notify({ to: to.slice(0, 500), title: words.title, translations: words.translations, path: '/transparency', key: `due:${day}`, record: { collection: 'requests', id: due[0]!.id } }), null)

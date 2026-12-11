@@ -783,5 +783,21 @@
   "sendDelay": "Poinformuj osobę",
   "substituteJob": "Zamiast tego porównaj z (opcjonalnie)",
   "substituteNone": "Wskazanym stanowiskiem",
-  "substituteReason": "Dlaczego wskazane stanowisko nie jest porównywalne"
+  "substituteReason": "Dlaczego wskazane stanowisko nie jest porównywalne",
+  "notifyGapQuestion": "Pytanie dotyczące sprawozdania o luce płacowej",
+  "notifyGapAnswer": "HR odpowiedział na Twoje pytanie dotyczące sprawozdania o luce płacowej",
+  "gapQuestionsCaption": "Pytania dotyczące tego sprawozdania",
+  "askGapQuestion": "Zadaj pytanie",
+  "gapQuestionField": "Twoje pytanie, np. o przyczyny różnicy",
+  "asRepresentative": "Pytam jako przedstawiciel pracowników",
+  "sendQuestion": "Wyślij pytanie",
+  "questionAskedOn": "Zadano",
+  "questionAskedBy": "Zadał(a)",
+  "question": "Pytanie",
+  "gapQuestion_open": "Otwarte",
+  "gapQuestion_answered": "Odpowiedziano",
+  "gapQuestionTitle": "Pytanie dotyczące sprawozdania za {year}",
+  "gapNotAnswered": "HR jeszcze nie odpowiedział.",
+  "asRepresentativeTag": "Jako przedstawiciel pracowników",
+  "gapQuestionHint": "Tylko Ty i HR widzicie Twoje pytanie i odpowiedź."
 }

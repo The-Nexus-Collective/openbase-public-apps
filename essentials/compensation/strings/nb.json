@@ -783,5 +783,21 @@
   "sendDelay": "Gi personen beskjed",
   "substituteJob": "Sammenlign i stedet med (valgfritt)",
   "substituteNone": "Den nevnte stillingen",
-  "substituteReason": "Hvorfor den nevnte stillingen ikke er sammenlignbar"
+  "substituteReason": "Hvorfor den nevnte stillingen ikke er sammenlignbar",
+  "notifyGapQuestion": "Et spørsmål om lønnsgaprapporten",
+  "notifyGapAnswer": "HR har svart på spørsmålet ditt om lønnsgaprapporten",
+  "gapQuestionsCaption": "Spørsmål om denne rapporten",
+  "askGapQuestion": "Still et spørsmål",
+  "gapQuestionField": "Spørsmålet ditt, for eksempel om årsakene til en forskjell",
+  "asRepresentative": "Jeg spør som arbeidstakerrepresentant",
+  "sendQuestion": "Send spørsmålet",
+  "questionAskedOn": "Stilt",
+  "questionAskedBy": "Stilt av",
+  "question": "Spørsmål",
+  "gapQuestion_open": "Åpen",
+  "gapQuestion_answered": "Besvart",
+  "gapQuestionTitle": "Spørsmål om rapporten for {year}",
+  "gapNotAnswered": "HR har ikke svart ennå.",
+  "asRepresentativeTag": "Som arbeidstakerrepresentant",
+  "gapQuestionHint": "Bare du og HR leser spørsmålet ditt og svaret."
 }
