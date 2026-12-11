@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { bookingContract } from './contract'
 import {
   BOOKING_STATUSES,
   CANCELLED_BY,
@@ -62,7 +63,9 @@ export const eventTypes = defineCollection({
   classification: 'internal',
   writes: 'actions',
   opens: '/types/:id',
-  access: { read: ['members', 'app'], write: ['writers:host', 'admin', 'app'] },
+  // Active types are readable by visitors so websites that ask for booking@1
+  // can list them; personal booking records stay closed.
+  access: { read: ['visitors:active', 'members', 'app'], write: ['writers:host', 'admin', 'app'] },
   unique: [['host', 'slug']],
   fields: {
     host: f.ref('hosts', { required: true, label: 'Host' }),
@@ -165,4 +168,20 @@ export default defineApp({
   category: 'communication',
   services: ['calendars', 'mailboxes', 'meetings'],
   collections: { settings, hosts, eventTypes, bookings, holds },
+  formats: {
+    defines: { 'booking@1': bookingContract },
+    holds: {
+      'booking@1': {
+        collection: 'eventTypes',
+        fields: {
+          title: 'title',
+          slug: 'slug',
+          description: 'description',
+          duration: 'duration',
+          location: 'location',
+        },
+        actions: { slots: 'slots', book: 'book' },
+      },
+    },
+  },
 })
