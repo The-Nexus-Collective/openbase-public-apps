@@ -142,6 +142,26 @@ describe('saving in a room', () => {
     expect(stored).toEqual(['start', 'start alone'])
   })
 
+  it('stores nothing from a reader whose line stays down, while the one who types keeps storing', async () => {
+    const relay = new Relay()
+    const typed: string[] = []
+    const read: string[] = []
+    const a = member(relay, typed, undefined, { id: 1 })
+    a.text.insert(0, 'start')
+    await settle(6_000)
+    const b = member(relay, read, Y.encodeStateAsUpdate(a.doc), { id: 2 })
+    await settle(12_000)
+    a.text.insert(a.text.length, ' more')
+    await settle(100)
+    expect(b.text.toString()).toBe('start more')
+    b.line.close()
+    await settle(120_000)
+    a.text.insert(a.text.length, ' and more')
+    await settle(120_000)
+    expect(read).toEqual([])
+    expect(typed).toEqual(['start', 'start more', 'start more and more'])
+  })
+
   it('goes quiet again after members told each other different things about what is stored', async () => {
     const { relay, stored, a, b, c } = await three()
     a.provider.awareness.setLocalStateField('saved', digestOf('one old text'))

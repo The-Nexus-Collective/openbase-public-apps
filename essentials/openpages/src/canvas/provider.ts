@@ -48,6 +48,10 @@ export class RoomProvider {
     this.transport.connect()
   }
 
+  get connected(): boolean {
+    return this.downSince === 0
+  }
+
   get leads(): boolean {
     if (this.downSince && Date.now() - this.downSince < ALONE_AFTER_MS) return false
     return Math.min(this.doc.clientID, ...this.awareness.getStates().keys()) === this.doc.clientID

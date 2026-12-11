@@ -20,15 +20,21 @@ export function bindSaving(options: SavingOptions): { flush(): Promise<void>; st
   const start = options.joined ? '' : options.snapshot().digest
   let edits = 0
   let dirty = false
+  let own = false
   const store = async (bytes: Uint8Array) => {
     const at = edits
     const ok = await options.store(bytes)
-    if (ok && edits === at) dirty = false
+    if (ok && edits === at) {
+      dirty = false
+      own = false
+    }
     return ok
   }
-  const saver = createAutosave({ snapshot: options.snapshot, leads: () => provider?.leads ?? true, store, stored: share, saved: start })
-  const onUpdate = () => {
+  const leads = () => !provider || (provider.leads && (provider.connected || own))
+  const saver = createAutosave({ snapshot: options.snapshot, leads, store, stored: share, saved: start })
+  const onUpdate = (_update: Uint8Array, origin: unknown) => {
     edits++
+    if (origin !== provider) own = true
     if (!dirty) {
       dirty = true
       options.changed()
