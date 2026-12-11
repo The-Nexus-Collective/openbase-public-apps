@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bandFor, bandIssues, fullTimeYearly, positionIn, scoreIssues, suggestGroups, totalOf, weightIssues, DEFAULT_WEIGHTS } from '../shared/pay'
+import { bandFor, bandIssues, fullTimeYearly, positionIn, scoreIssues, suggestGroups, totalOf, weightIssues, DEFAULT_WEIGHTS, bandFromMid, outOfBand, positionBetween } from '../shared/pay'
 
 const eur = (amount: string) => ({ amount, currency: 'EUR' })
 
@@ -67,5 +67,27 @@ describe('amounts in the reader’s language', () => {
     expect(currencySymbol('EUR', 'de')).toBe('€')
     expect(currencySymbol('PLN', 'pl')).toBe('zł')
     expect(currencySymbol('CHF', 'de')).toBeNull()
+  })
+})
+
+describe('bands from a midpoint, positions after a proposal, out of band', () => {
+  it('[S72] a band from a midpoint and a spread; where a new pay sits between minimum and maximum; per job who is outside the band and the cost to lift everyone below to the minimum', () => {
+    expect(bandFromMid(10000000, 40)).toEqual({ min: 8333333, max: 11666666 })
+    expect(bandFromMid(6000000, 50)).toEqual({ min: 4800000, max: 7200000 })
+    expect(positionBetween(6180000, 5000000, 7000000)).toBe(59)
+    expect(positionBetween(1, 5, 5)).toBeNull()
+    const eur = (amount: string) => ({ amount, currency: 'EUR' })
+    const band = { min: eur('50000'), max: eur('70000') }
+    const rows = [
+      { job: 'dev', pay: eur('45000'), band },
+      { job: 'dev', pay: eur('48000'), band },
+      { job: 'dev', pay: eur('75000'), band },
+      { job: 'dev', pay: eur('60000'), band },
+      { job: 'dev', pay: { amount: '40000', currency: 'PLN' }, band },
+      { job: 'ops', pay: eur('55000'), band },
+      { job: null, pay: eur('1000'), band },
+      { job: 'qa', pay: null, band },
+    ]
+    expect(outOfBand(rows)).toEqual([{ job: 'dev', below: 2, above: 1, within: 1, costToMin: [eur('7000.00')] }])
   })
 })

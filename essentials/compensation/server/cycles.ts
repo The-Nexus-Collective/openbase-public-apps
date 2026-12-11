@@ -1,8 +1,8 @@
 import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { BUDGET_BASES, budgetOf, difference, mayEdit, nextHolder, percentOf, rateIssues, ratingLines, suggestionOf, type BudgetBasis, type Ineligible, type Rates } from '../shared/cycles'
-import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
+import { BUDGET_BASES, budgetOf, difference, filtersIssue, mayEdit, nextHolder, passes, percentOf, rateIssues, ratingLines, shareOf, suggestionOf, type BudgetBasis, type CycleFilters, type Ineligible, type Rates } from '../shared/cycles'
+import { amountIssue, bandFor, cents, fromCents, fullTimeYearly, positionBetween, positionIn, effectiveYearly, type PayInterval, type Standing } from '../shared/pay'
 import { strings, type Key } from '../shared/strings'
 import { companyDay, everyOf, formats, inEffect, nameOf, num, quietly, text, type Item } from './hr'
 import { pending, writeAgreed, type Agreed, type Written } from './writeback'
@@ -77,6 +77,8 @@ export const saveCycle = defineAction(
       currency: f.string({ required: true, maxLength: 3, label: 'Currency' }),
       rates: f.json<Record<string, string>>({ label: 'Rates', description: '{ "PLN": "0.23" }: one unit of that currency in the cycle’s currency.' }),
       budgetPercent: f.number({ required: true, min: 0, max: 50, label: 'Budget in percent' }),
+      budgetAmount: f.string({ maxLength: 20, label: 'Budget as an amount', description: 'A total in the cycle’s currency, e.g. "120000.00"; set, the percent is not used.' }),
+      filters: f.json<Record<string, unknown>>({ label: 'Who takes part', description: '{ relationships: relationship values, teams: team@1 refs, locations: location@1 refs, startedBy: day, unchangedSince: day } besides the legal entities.' }),
       budgetBasis: f.enum(BUDGET_BASES, { required: true, label: 'Budget counted on' }),
       effectiveDate: f.date({ required: true, label: 'Effective from' }),
       signOff: f.boolean({ label: 'Sign-off in the Approvals app' }),
@@ -91,19 +93,25 @@ export const saveCycle = defineAction(
     const rates = (input.rates ?? {}) as Record<string, unknown>
     const issues = [...(name ? [] : ['name: required']), ...(/^[A-Z]{3}$/.test(currency) ? [] : ['currency: its three-letter code']), ...rateIssues(rates, currency)]
     if (!Array.isArray(input.legalEntities ?? []) || (input.legalEntities ?? []).some((x) => typeof x !== 'string')) issues.push('legalEntities: a list of legal-entity@1 refs')
+    const filterProblem = filtersIssue(input.filters)
+    if (filterProblem) issues.push(filterProblem)
+    const budgetAmount = input.budgetAmount?.trim() ? input.budgetAmount.trim().replace(',', '.') : null
+    if (budgetAmount !== null && (amountIssue(budgetAmount, 'budgetAmount') || Number(budgetAmount) <= 0)) issues.push('budgetAmount: a positive amount with at most two decimals')
     if (issues.length) throw invalid('The cycle is not right', issues)
     const [same] = await ctx.db.collection('cycles').list({ where: { name: name! }, limit: 1 })
     if (same && same.id !== input.cycle) throw conflict(`A cycle named ${name} exists already`)
     const late = { rates: rates as Rates, effectiveDate: input.effectiveDate, viewers: input.viewers ?? [] }
-    const all = { ...late, name: name!, legalEntities: input.legalEntities ?? [], currency, budgetPercent: input.budgetPercent, budgetBasis: input.budgetBasis, signOff: input.signOff ?? false, managers: input.managers ?? [] }
+    const all = { ...late, name: name!, legalEntities: input.legalEntities ?? [], currency, budgetPercent: input.budgetPercent, budgetAmount: budgetAmount === null ? null : fromCents(cents(budgetAmount)), filters: (input.filters as Record<string, unknown> | null | undefined) ?? null, budgetBasis: input.budgetBasis, signOff: input.signOff ?? false, managers: input.managers ?? [] }
     if (!input.cycle) return ctx.db.collection('cycles').insert({ ...all, state: 'draft' })
     const have = await cycleOf(ctx, input.cycle)
     if (have.state === 'draft') return ctx.db.collection('cycles').update(have.id, all)
     if (have.state === 'completed' || have.state === 'archived') throw conflict('A completed cycle stays as it was decided')
-    if (all.name !== have.name || all.currency !== have.currency || all.budgetPercent !== have.budgetPercent || all.budgetBasis !== have.budgetBasis) throw conflict('Once launched, only the rates and the effective date change')
-    const saved = await ctx.db.collection('cycles').update(have.id, late)
+    if (all.name !== have.name || all.currency !== have.currency || all.budgetPercent !== have.budgetPercent || all.budgetBasis !== have.budgetBasis || (all.budgetAmount ?? null) !== (have.budgetAmount ?? null) || JSON.stringify(all.filters ?? null) !== JSON.stringify(have.filters ?? null)) throw conflict('Once launched, only the rates and the effective date change')
+    const rowsNow = await listAll(ctx, 'participants', { cycle: have.id })
+    // New rates change what the cycle's base pay is in its currency, and so each worksheet's share of an amount budget.
+    const saved = await ctx.db.collection('cycles').update(have.id, { ...late, ...(have.budgetAmount ? { budgetBase: baseOf(rowsNow, { ...have, rates: late.rates }) } : {}) })
     // Viewers read the rows through the copy on each row, so a change reaches them at once.
-    for (const r of await listAll(ctx, 'participants', { cycle: have.id })) {
+    for (const r of rowsNow) {
       const readers = readersOf(r.reviewers ?? [], late.viewers)
       if ([...(r.readers ?? [])].sort().join() !== [...readers].sort().join()) await ctx.db.collection('participants').update(r.id, { readers })
     }
@@ -260,7 +268,10 @@ export const launchCycle = defineAction(
     const parts = group(components)
     const supervisors = new Set<string>()
     let eligible = 0
-    for (const e of running.filter((x) => !scope.size || scope.has(text(x.legalEntity) ?? ''))) {
+    const filters = (c.filters ?? null) as CycleFilters | null
+    const lastChange = (employment: string) => (payBy.get(employment) ?? []).map((p) => text(p.validFrom) ?? '').filter((d) => d && d <= day).sort().at(-1) ?? null
+    const taking = running.filter((x) => (!scope.size || scope.has(text(x.legalEntity) ?? '')) && passes(filters, { relationship: text(x.relationship), team: text(x.team), location: text(x.location), startDate: text(x.startDate) }, lastChange(x.ref)))
+    for (const e of taking) {
       const chain = chainOf(e, byEmployee, account)
       const base = inEffect(payBy.get(e.ref) ?? [], day)
       const hours = inEffect(timeBy.get(e.ref) ?? [], day)
@@ -317,7 +328,7 @@ export const launchCycle = defineAction(
         for (const s of chain) supervisors.add(s)
       }
     }
-    const opened = await ctx.db.collection('cycles').update(c.id, { state: 'open', snapshotOn: day, launchedBy: ctx.user.id, supervisors: [...supervisors].slice(0, 500) })
+    const opened = await ctx.db.collection('cycles').update(c.id, { state: 'open', snapshotOn: day, launchedBy: ctx.user.id, supervisors: [...supervisors].slice(0, 500), budgetBase: baseOf(await listAll(ctx, 'participants', { cycle: c.id }), c) })
     const holders = new Set((await listAll(ctx, 'participants', { cycle: c.id })).flatMap((r) => (r.holder ? [r.holder] : [])))
     if (holders.size) {
       const words = everyLanguage('notifyWorksheet', { name: c.name })
@@ -366,6 +377,8 @@ function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: 
     newBase,
     raisePercent: proposed,
     newFullTime,
+    // Where the proposal puts the person in the band they are in today.
+    newPosition: newFullTime && r.bandMin && r.bandMax ? positionBetween(cents(newFullTime.amount), cents((r.bandMin as Money).amount), cents((r.bandMax as Money).amount)) : null,
     newJob: r.newJob ?? null,
     targetBonus: money(r.targetBonus),
     newTargetBonus: money(r.newTargetBonus),
@@ -381,7 +394,17 @@ function rowView(r: Rec<'participants'>, c: Rec<'cycles'>, me: string, manages: 
 }
 
 /** What a set of rows spends of their budget, in the cycle's currency. */
-function budgetView(rows: readonly Rec<'participants'>[], c: Rec<'cycles'>) {
+/** The base pay of rows taking part, in cents of the cycle's currency, as the budget counts it. */
+function baseOf(rows: readonly Rec<'participants'>[], c: Rec<'cycles'>): number {
+  const basis = (c.budgetBasis ?? 'fullTime') as BudgetBasis
+  const counted = rows.filter((r) => r.state !== 'ineligible').flatMap((r) => {
+    const m = money(basis === 'fullTime' ? r.fullTime : r.effective)
+    return m ? [{ base: m, increase: null }] : []
+  })
+  return budgetOf(counted, 100, c.currency, (c.rates ?? {}) as Rates).budget
+}
+
+function budgetView(rows: readonly Rec<'participants'>[], c: Rec<'cycles'>, all: readonly Rec<'participants'>[] = rows) {
   const basis = (c.budgetBasis ?? 'fullTime') as BudgetBasis
   const counted = rows
     .filter((r) => r.state !== 'ineligible')
@@ -393,7 +416,13 @@ function budgetView(rows: readonly Rec<'participants'>[], c: Rec<'cycles'>) {
       const yearly = newBase && r.interval ? (basis === 'fullTime' ? fullTimeYearly : effectiveYearly)({ amount: newBase, interval: r.interval as PayInterval, paymentsPerYear: r.paymentsPerYear ?? null }, hours) : null
       return [{ base, increase: yearly ? difference(base, yearly) : null }]
     })
-  const b = budgetOf(counted, c.budgetPercent ?? 0, c.currency, (c.rates ?? {}) as Rates)
+  const rates = (c.rates ?? {}) as Rates
+  const b = budgetOf(counted, c.budgetPercent ?? 0, c.currency, rates)
+  if (c.budgetAmount) {
+    // A total amount: each set of rows gets its share by base pay among all the cycle's rows, counted at launch.
+    b.budget = rows === all && c.budgetBase === undefined ? cents(c.budgetAmount) : shareOf(cents(c.budgetAmount), baseOf(rows, c), c.budgetBase ?? baseOf(all, c))
+    b.left = b.budget - b.spent
+  }
   return { currency: c.currency, budget: fromCents(b.budget), spent: fromCents(b.spent), left: fromCents(b.left), unconverted: b.unconverted, people: counted.length }
 }
 
@@ -415,15 +444,17 @@ export const worksheet = defineAction(
     const mine = visible.filter((r) => r.holder === ctx.user.id && r.state === 'proposing')
     const guides = manages ? await listAll(ctx, 'guidelines', { cycle: c.id }) : []
     return {
-      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded), letterHint: c.letterHint ?? null },
+      cycle: { id: c.id, name: c.name, state: c.state, currency: c.currency, rates: c.rates ?? {}, budgetPercent: c.budgetPercent ?? 0, budgetAmount: c.budgetAmount ?? null, filters: c.filters ?? null, budgetBasis: c.budgetBasis ?? 'fullTime', effectiveDate: c.effectiveDate ?? null, signOff: Boolean(c.signOff), legalEntities: c.legalEntities ?? [], managers: c.managers ?? [], viewers: c.viewers ?? [], snapshotOn: c.snapshotOn ?? null, writtenAt: c.writtenAt ?? null, secondNeeded: Boolean(c.secondNeeded), letterHint: c.letterHint ?? null },
       templates: manages && c.state === 'completed' ? (await listAll(ctx, 'letterTemplates')).some((x) => x.template) : false,
       manages,
       views,
       soleProposer: manages && c.state === 'closed' ? await soleProposer(ctx, c.id, ctx.user.id) : false,
       guidelines: guides.map((g) => ({ id: g.id, legalEntity: g.legalEntity ?? null, location: g.location ?? null, team: g.team ?? null, standing: g.standing ?? null, rating: g.rating ?? null, percent: g.percent })),
       rows: visible.map((r) => rowView(r, c, ctx.user.id, manages)).sort((a, b) => a.name.localeCompare(b.name)),
-      budget: budgetView(visible, c),
-      mine: { count: mine.length, budget: budgetView(mine, c) },
+      budget: budgetView(visible, c, rows),
+      mine: { count: mine.length, budget: budgetView(mine, c, rows) },
+      // HR and cycle managers see each worksheet's budget, to steer the cycle.
+      holders: manages ? [...new Set(rows.filter((r) => r.state !== 'ineligible' && r.holder).map((r) => r.holder as string))].map((holder) => ({ holder, people: rows.filter((r) => r.holder === holder).length, budget: budgetView(rows.filter((r) => r.holder === holder), c, rows) })) : [],
     }
   },
 )

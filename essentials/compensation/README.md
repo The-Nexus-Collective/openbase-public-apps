@@ -34,6 +34,8 @@ A band belongs to a job of HR Core's catalog (`job@1`: name, family, track, leve
 
 On a given day, an employment gets the band of its location, else the band of its legal entity, else the band for everywhere. Among those, the latest band that has started applies.
 
+HR can fill a band's minimum and maximum from a midpoint and a range spread: how far the maximum lies above the minimum, in percent of the minimum.
+
 ## Positions in band
 
 Pay is compared as a year at full time (C17):
@@ -47,6 +49,8 @@ From that, Compensation shows:
 - the **position**: 0 % at the minimum, 100 % at the maximum;
 - the **compa-ratio**: pay against the midpoint;
 - whether the pay is below, within or above the band.
+
+Under the list, **Outside the band** shows per job who is below or above their band, and the cost to lift everyone below to the minimum, a year at full time, per currency.
 
 When there is no position, the page says why:
 
@@ -89,9 +93,9 @@ A review cycle collects proposals from the managers, up HR Core's reporting line
 
 1. **Draft.** HR sets up:
    - a unique name;
-   - the legal entities (none means all);
+   - the legal entities (none means all), and optionally who else takes part: employment types, a team, a location, a start day, no raise since a day;
    - the cycle's currency, with a rate HR types for every other currency (C9; nothing is fetched);
-   - the budget, in percent of base pay, counted at full time or as paid;
+   - the budget, in percent of base pay, counted at full time or as paid, or as a total amount shared out to each worksheet by base pay;
    - the default effective date;
    - whether a sign-off in the Approvals app is needed;
    - the cycle managers.
@@ -115,6 +119,8 @@ A review cycle collects proposals from the managers, up HR Core's reporting line
    - a one-time payment;
    - the effective date;
    - a note.
+
+   Each row shows where the proposal puts the person in today's band (the new position). HR and cycle managers see each manager's share of the budget, what they proposed and what is left, over budget first.
 
    A proposal never lowers base pay. Each manager sees the budget for the people below them and what the proposals spend of it. **Submitting** hands the manager's rows to the next manager up; from the top of the chain they go to HR.
 4. **Close** (HR or a cycle manager). Rows not yet submitted go to HR, and the managers no longer read the cycle's pay (C7).

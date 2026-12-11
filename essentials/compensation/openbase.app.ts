@@ -120,6 +120,9 @@ const cycles = defineCollection({
     currency: f.string({ required: true, maxLength: 3, label: 'Currency' }),
     rates: f.json<Record<string, string>>({ label: 'Rates', description: '{ "PLN": "0.23" }: one unit of that currency in the cycle’s currency, as HR typed it.' }),
     budgetPercent: f.number({ min: 0, max: 50, label: 'Budget in percent' }),
+    budgetAmount: f.string({ maxLength: 20, label: 'Budget as an amount', description: 'A total in the cycle’s currency, e.g. "120000.00"; set, it is the budget and the percent is not used. Shared out to each worksheet by base pay.' }),
+    budgetBase: f.number({ min: 0, label: 'Base pay of the cycle', description: 'In cents of the cycle’s currency: the base pay of everyone taking part, so each worksheet’s share of an amount budget is the same whoever reads it.' }),
+    filters: f.json<Record<string, unknown>>({ label: 'Who takes part', description: '{ relationships, teams, locations, startedBy, unchangedSince }: besides the legal entities, only these employments take part.' }),
     budgetBasis: f.enum(BUDGET_BASES, { label: 'Budget counted on', description: 'fullTime: base pay as a year at full time; effective: as a year as paid.' }),
     effectiveDate: f.date({ label: 'Effective from' }),
     signOff: f.boolean({ label: 'Sign-off in the Approvals app' }),
@@ -625,7 +628,7 @@ export default defineApp({
     holds: {
       'pay-range@1': { collection: 'bands', fields: { job: 'job', legalEntity: 'legalEntity', location: 'location', min: 'min', max: 'max', validFrom: 'validFrom' }, actions: {} },
     },
-    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'establishment@1', 'works-council@1', 'approval@1', 'personal-details@1', 'signature-request@1'],
+    asks: ['job@1', 'job-family@1', 'job-level@1', 'employee@1', 'employment@1', 'compensation@1', 'pay-component@1', 'org-assignment@1', 'working-time@1', 'legal-entity@1', 'location@1', 'team@1', 'establishment@1', 'works-council@1', 'approval@1', 'personal-details@1', 'signature-request@1'],
   },
   surfaces: { 'record:employee@1': { title: 'Salary band', titles: strings.byLanguage('surfaceTitle') } },
 })

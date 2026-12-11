@@ -113,3 +113,41 @@ export function nextHolder(chain: readonly string[], person: string): string | n
   const me = chain.indexOf(person)
   return me >= 0 && me + 1 < chain.length ? chain[me + 1]! : null
 }
+
+/** Who takes part in a cycle besides its legal entities; every list empty or day missing lets everyone through. */
+export type CycleFilters = { relationships?: string[]; teams?: string[]; locations?: string[]; startedBy?: string | null; unchangedSince?: string | null }
+
+/** Why a filter is refused, or null: lists of refs or values, days as YYYY-MM-DD. */
+export function filtersIssue(f: unknown): string | null {
+  if (f === null || f === undefined) return null
+  if (typeof f !== 'object' || Array.isArray(f)) return 'filters: an object'
+  const o = f as Record<string, unknown>
+  for (const k of ['relationships', 'teams', 'locations']) {
+    const v = o[k]
+    if (v !== undefined && v !== null && (!Array.isArray(v) || v.some((x) => typeof x !== 'string') || v.length > 200)) return `filters.${k}: a list`
+  }
+  for (const k of ['startedBy', 'unchangedSince']) {
+    const v = o[k]
+    if (v !== undefined && v !== null && (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v))) return `filters.${k}: a day`
+  }
+  const known = new Set(['relationships', 'teams', 'locations', 'startedBy', 'unchangedSince'])
+  return Object.keys(o).some((k) => !known.has(k)) ? 'filters: relationships, teams, locations, startedBy, unchangedSince' : null
+}
+
+/**
+ * Whether an employment takes part: its relationship, team and location among those named, started on or before
+ * `startedBy`, and its base pay last changed on or before `unchangedSince` (no raise since then).
+ */
+export function passes(f: CycleFilters | null | undefined, e: { relationship: string | null; team: string | null; location: string | null; startDate: string | null }, lastPayChange: string | null): boolean {
+  if (!f) return true
+  const among = (list: string[] | undefined, v: string | null) => !list?.length || (v !== null && list.includes(v))
+  if (!among(f.relationships, e.relationship) || !among(f.teams, e.team) || !among(f.locations, e.location)) return false
+  if (f.startedBy && (!e.startDate || e.startDate > f.startedBy)) return false
+  if (f.unchangedSince && lastPayChange && lastPayChange > f.unchangedSince) return false
+  return true
+}
+
+/** A share of a budget amount for some rows: in proportion to their base pay among all the cycle's rows. */
+export function shareOf(amountCents: number, rowsBase: number, allBase: number): number {
+  return allBase > 0 ? Math.round((amountCents * rowsBase) / allBase) : 0
+}

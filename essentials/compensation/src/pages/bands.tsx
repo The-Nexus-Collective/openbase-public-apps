@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, EmptyState, Form, Page, Section, Select, Skeleton, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { bandFromMid, fromCents } from '../../shared/pay'
 import { Help } from '../help'
 import { attempt, useAccess, useT } from '../i18n'
 import { levelLabel, type BandData, type BandView } from '../views'
@@ -78,7 +79,7 @@ function BandDialog({ band, data, onClose }: { band: BandView | 'new' | null; da
     return location?.currency ?? entity?.currency ?? (where === EVERYWHERE ? (main?.currency ?? null) : null)
   }
   const firstCurrency = main?.currency ?? 'EUR'
-  const empty = { job: data.jobs[0]?.ref ?? '', where: EVERYWHERE, currency: firstCurrency, min: '', mid: '', max: '', validFrom: data.today, note: '' }
+  const empty = { job: data.jobs[0]?.ref ?? '', where: EVERYWHERE, currency: firstCurrency, min: '', mid: '', max: '', validFrom: data.today, note: '', spread: '' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
     setForm(
@@ -92,6 +93,7 @@ function BandDialog({ band, data, onClose }: { band: BandView | 'new' | null; da
             max: existing.max.amount,
             validFrom: existing.validFrom,
             note: existing.note ?? '',
+            spread: '',
           }
         : empty,
     )
@@ -144,6 +146,19 @@ function BandDialog({ band, data, onClose }: { band: BandView | 'new' | null; da
           <TextField label={t('currency')} description={t('currencyHint')} value={form.currency} onChange={set('currency')} required />
           <TextField label={t('minimum')} type="number" min="0" step="100" value={form.min} onChange={set('min')} required />
           <TextField label={t('midpoint')} description={t('midpointHint')} type="number" min="0" step="100" value={form.mid} onChange={set('mid')} />
+          <Stack direction="horizontal" gap="sm" align="end">
+            <TextField label={t('rangeSpread')} description={t('rangeSpreadHint')} type="number" min="1" max="300" step="5" value={form.spread} onChange={set('spread')} />
+            <Button
+              variant="secondary"
+              disabled={!(Number(amount(form.mid)) > 0 && Number(amount(form.spread)) > 0)}
+              onPress={() => {
+                const b = bandFromMid(Math.round(Number(amount(form.mid)) * 100), Number(amount(form.spread)))
+                setForm((f) => ({ ...f, min: fromCents(b.min), max: fromCents(b.max) }))
+              }}
+            >
+              {t('fromMidAndSpread')}
+            </Button>
+          </Stack>
           <TextField label={t('maximum')} type="number" min="0" step="100" value={form.max} onChange={set('max')} required />
           <TextField label={t('from')} type="date" value={form.validFrom} onChange={set('validFrom')} required />
           <TextField label={t('note')} multiline value={form.note} onChange={set('note')} />

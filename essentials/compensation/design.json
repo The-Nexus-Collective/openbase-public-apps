@@ -350,6 +350,23 @@
           "max": 50,
           "label": "Budget in percent"
         },
+        "budgetAmount": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Budget as an amount",
+          "description": "A total in the cycle’s currency, e.g. \"120000.00\"; set, it is the budget and the percent is not used. Shared out to each worksheet by base pay."
+        },
+        "budgetBase": {
+          "type": "number",
+          "min": 0,
+          "label": "Base pay of the cycle",
+          "description": "In cents of the cycle’s currency: the base pay of everyone taking part, so each worksheet’s share of an amount budget is the same whoever reads it."
+        },
+        "filters": {
+          "type": "json",
+          "label": "Who takes part",
+          "description": "{ relationships, teams, locations, startedBy, unchangedSince }: besides the legal entities, only these employments take part."
+        },
         "budgetBasis": {
           "type": "enum",
           "values": [
@@ -2421,7 +2438,7 @@
   "rules": [
     {
       "id": "R1",
-      "text": "Only HR (compensation), workspace admins and the role, sets bands, evaluates jobs, confirms categories and sees positions; an app acting as itself does none of it.",
+      "text": "Only HR (compensation), workspace admins and the role, sets bands, evaluates jobs, confirms categories and sees positions; an app acting as itself does none of it. HR may fill the minimum and maximum from a midpoint and a range spread (the maximum above the minimum in percent of the minimum). HR also sees, per job, who is below or above their band and the cost to lift everyone below to the minimum, per currency.",
       "enforcedBy": [
         "saveBand",
         "bandData",
@@ -2501,7 +2518,7 @@
     },
     {
       "id": "R9",
-      "text": "HR prepares a review cycle as a draft: a unique name, its legal entities (none: all), a currency with the rates HR types for other currencies (C9), a budget in percent of base pay counted at full time or as paid, an effective date, whether it needs a sign-off, its cycle managers and its viewers, who read every row and change nothing. Once launched only the rates, the effective date and the viewers change; a draft is deleted, anything later archived.",
+      "text": "HR prepares a review cycle as a draft: a unique name, its legal entities (none: all), a currency with the rates HR types for other currencies (C9), a budget in percent of base pay counted at full time or as paid, an effective date, whether it needs a sign-off, its cycle managers and its viewers, who read every row and change nothing. Once launched only the rates, the effective date and the viewers change; a draft is deleted, anything later archived. The budget may be a total amount instead of a percent, shared out to each worksheet by base pay; and who takes part may be narrowed by employment type, team, location, start day and no raise since a day.",
       "enforcedBy": [
         "saveCycle",
         "deleteCycle",
@@ -2520,7 +2537,7 @@
     },
     {
       "id": "R11",
-      "text": "While a cycle is open, everyone in a person's manager chain reads their row with its pay; the manager holding the row and those above them change the proposal (C6); HR and the cycle managers change any row not yet approved until the cycle is completed. A proposal never lowers base pay and is in the person's pay currency; a promotion names another job of HR Core's catalog (C18). The budget each one sees counts the rows they read in the cycle's currency.",
+      "text": "While a cycle is open, everyone in a person's manager chain reads their row with its pay; the manager holding the row and those above them change the proposal (C6); HR and the cycle managers change any row not yet approved until the cycle is completed. A proposal never lowers base pay and is in the person's pay currency; a promotion names another job of HR Core's catalog (C18). The budget each one sees counts the rows they read in the cycle's currency. Each row shows where the proposal puts the person in today's band. HR and cycle managers see each manager's share of the budget, what they proposed and what is left, over budget first.",
       "enforcedBy": [
         "worksheet",
         "propose",
@@ -3614,6 +3631,55 @@
       "given": "The notice of Erik's request",
       "when": "Erik reads the requests",
       "then": "he does not get the works council's notices"
+    },
+    {
+      "id": "S72",
+      "rule": "R1",
+      "covers": [
+        "positions",
+        "saveBand"
+      ],
+      "expect": "allowed",
+      "given": "A midpoint of 100,000 with a spread of 40 %, and people of one job below, within and above a band of 50,000 to 70,000 EUR, one paid in PLN",
+      "when": "HR fills the band from the midpoint and looks at who is outside the band",
+      "then": "the band runs from 83,333.33 to 116,666.66; the job shows two below, one above, one within and 7,000 EUR to lift both to the minimum; pay in another currency is left out"
+    },
+    {
+      "id": "S73",
+      "rule": "R11",
+      "covers": [
+        "propose",
+        "worksheet"
+      ],
+      "expect": "allowed",
+      "given": "Erik at 60,000 EUR a year in a band of 50,000 to 70,000",
+      "when": "his manager proposes 5,150 a month",
+      "then": "his row shows today's position 50 % and the new position 59 %"
+    },
+    {
+      "id": "S74",
+      "rule": "R9",
+      "covers": [
+        "saveCycle",
+        "launchCycle"
+      ],
+      "expect": "refused",
+      "given": "An employee in team t1 at location l1 who started on 1 March 2024",
+      "when": "filters name relationships, teams, locations, a start day and no raise since a day, and an amount is shared",
+      "then": "only the employments named pass; a malformed filter is refused; a share follows base pay, and nothing is shared without a base"
+    },
+    {
+      "id": "S75",
+      "rule": "R11",
+      "covers": [
+        "saveCycle",
+        "launchCycle",
+        "worksheet"
+      ],
+      "expect": "allowed",
+      "given": "A cycle with a budget of 12,000 EUR and a second cycle for those who started by 31 December 2023",
+      "when": "HR launches both and the manager reads their worksheet",
+      "then": "the budget is 12,000; the manager's share is the same in HR's overview and on their worksheet; the shares add up to the total; the second cycle has nobody; a negative amount is refused"
     }
   ],
   "answers": {},

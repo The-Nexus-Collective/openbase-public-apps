@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Section, Select, Skeleton, Stack, Stat, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Section, Select, Skeleton, Stack, Stat, Switch, Table, Text, TextField, notify, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { Money } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { cents, fromCents } from '../../shared/pay'
@@ -30,6 +30,7 @@ type Row = {
   suggestion: number
   newBase: Money | null
   raisePercent: number | null
+  newPosition: number | null
   newJob: string | null
   targetBonus: Money | null
   newTargetBonus: Money | null
@@ -44,7 +45,7 @@ type Row = {
 }
 type Budget = { currency: string; budget: string; spent: string; left: string; unconverted: number; people: number }
 type Guide = { id: string; legalEntity: string | null; location: string | null; team: string | null; standing: string | null; rating: string | null; percent: number }
-type Sheet = { cycle: CycleSettings & { snapshotOn: string | null; writtenAt: string | null; secondNeeded: boolean; letterHint: 'templateGone' | 'noTemplateApp' | null }; manages: boolean; templates: boolean; views: boolean; soleProposer: boolean; guidelines: Guide[]; rows: Row[]; budget: Budget; mine: { count: number; budget: Budget } }
+type Sheet = { cycle: CycleSettings & { snapshotOn: string | null; writtenAt: string | null; secondNeeded: boolean; letterHint: 'templateGone' | 'noTemplateApp' | null }; manages: boolean; templates: boolean; views: boolean; soleProposer: boolean; guidelines: Guide[]; rows: Row[]; budget: Budget; mine: { count: number; budget: Budget }; holders?: { holder: string; people: number; budget: Budget }[] }
 
 const ANY = 'any'
 
@@ -141,6 +142,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
             )}
           </Section>
         ) : null}
+        {s.manages && c.state !== 'draft' && s.holders?.length ? <HoldersSection holders={s.holders} /> : null}
         <Section title={t('worksheetTitle')} description={t(s.manages ? 'worksheetHint' : s.views ? 'worksheetHintViewer' : 'worksheetHintSupervisor')} actions={<Help terms={c.state === 'completed' ? ['suggestion', 'fullTime', 'letter'] : ['suggestion', 'fullTime']} />}>
           {c.state === 'draft' ? (
             <EmptyState icon="users" title={t('worksheetDraftTitle')} description={t('worksheetDraftHint')} />
@@ -157,6 +159,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
                 { key: 'newBase', label: t('newFullTime'), type: 'number' },
                 // What else is proposed and where the row stands go in a second line, so a manager's screen keeps every column.
                 { key: 'extra', label: t('alsoProposed'), type: 'subtitle' },
+                ...(s.rows.some((r) => r.newPosition !== null) ? [{ key: 'newPosition', label: t('newPosition'), type: 'number' as const, width: 'sm' as const }] : []),
                 { key: 'holder', label: t('heldBy'), type: 'person' },
                 { key: 'state', label: t('state'), type: 'subtitle', wrap: true },
                 ...(s.rows.some((r) => r.letter) ? [{ key: 'letter', label: t('letter'), width: 'sm' as const }] : []),
@@ -172,6 +175,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
                 raise: percent(r.raisePercent),
                 // The list compares everyone as a year at full time, like the current pay; the dialog keeps the amount as paid.
                 newBase: r.newBase && r.base && r.fullTime && cents(r.base.amount) > 0 ? amount({ amount: fromCents(Math.round((cents(r.fullTime.amount) * cents(r.newBase.amount)) / cents(r.base.amount))), currency: r.fullTime.currency }) : '',
+                newPosition: percent(r.newPosition),
                 extra: [r.newJob ? t('promotion') : null, r.newTargetBonus ? t('targetBonusShort', { amount: amount(r.newTargetBonus) }) : null, r.oneTime ? t('oneTimeShort', { amount: amount(r.oneTime) }) : null].filter(Boolean).join(' · '),
                 holder: r.holder ?? '',
                 letter: r.letter ? t(`letterState_${r.letter}` as Key) : '',
@@ -342,6 +346,7 @@ function worksheetColumns(t: ReturnType<typeof useT>['t']): CsvColumn<Row>[] {
     { header: t('suggestion'), value: (r) => r.suggestion },
     { header: t('raise'), value: (r) => r.raisePercent },
     { header: t('newBase'), value: (r) => num(r.newBase) },
+    { header: t('newPosition'), value: (r) => r.newPosition },
     { header: t('per'), value: (r) => (r.interval ? t(`per_${r.interval}` as Key) : null) },
     { header: t('promotion'), value: (r) => (r.newJob ? t('yes') : null) },
     { header: t('newTargetBonus'), value: (r) => num(r.newTargetBonus) },
@@ -386,5 +391,29 @@ function RatingsDialog({ open, cycle, onClose }: { open: boolean; cycle: string;
         {result ? <Banner tone={result.unmatched.length ? 'warning' : 'success'} title={t('ratingsImported', { n: result.rated })}>{result.unmatched.length ? t('ratingsUnmatched', { names: result.unmatched.join(', ') }) : t('ratingsAllMatched')}</Banner> : null}
       </Stack>
     </Dialog>
+  )
+}
+
+/** HR's overview of a cycle: each manager's share of the budget, what they proposed and what is left; over budget first. */
+function HoldersSection({ holders }: { holders: NonNullable<Sheet['holders']> }) {
+  const { t, money } = useT()
+  const [onlyOver, setOnlyOver] = useState(false)
+  const over = (h: (typeof holders)[number]) => cents(h.budget.left) < 0
+  const shown = holders.filter((h) => !onlyOver || over(h)).sort((a, b) => cents(a.budget.left) - cents(b.budget.left))
+  const amount = (v: string, currency: string) => money({ amount: v, currency })
+  return (
+    <Section title={t('holdersTitle')} description={t('holdersHint')} actions={<Switch label={t('onlyOverBudget')} checked={onlyOver} onChange={setOnlyOver} />}>
+      <Table
+        columns={[
+          { key: 'holder', label: t('heldBy'), type: 'person' },
+          { key: 'people', label: t('people'), type: 'number', width: 'sm' },
+          { key: 'budget', label: t('budget'), type: 'number' },
+          { key: 'spent', label: t('spent'), type: 'number' },
+          { key: 'left', label: t('left'), type: 'number' },
+          { key: 'state', label: t('state'), type: 'badge', tones: { [t('overBudget')]: 'danger', [t('withinBudget')]: 'success' } },
+        ]}
+        rows={shown.map((h) => ({ id: h.holder, holder: h.holder, people: String(h.people), budget: amount(h.budget.budget, h.budget.currency), spent: amount(h.budget.spent, h.budget.currency), left: amount(h.budget.left, h.budget.currency), state: t(over(h) ? 'overBudget' : 'withinBudget') }))}
+      />
+    </Section>
   )
 }

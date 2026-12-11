@@ -166,3 +166,44 @@ export function bandFor<B extends Scope & { job: string; validFrom: string }>(ba
     latest(started.filter((b) => !b.location && !b.legalEntity))
   )
 }
+
+/**
+ * A band from its midpoint and range spread, the maximum above the minimum in percent of the minimum (a spread of
+ * 40 % with a midpoint of 100 gives 83.33 to 116.67). In cents.
+ */
+export function bandFromMid(midCents: number, spreadPercent: number): { min: number; max: number } {
+  const s = spreadPercent / 100
+  const min = Math.round((2 * midCents) / (2 + s))
+  return { min, max: Math.round(min * (1 + s)) }
+}
+
+/** Where a pay sits between a minimum and a maximum, 0 % to 100 %, with one decimal; null without a band. */
+export function positionBetween(payCents: number, minCents: number, maxCents: number): number | null {
+  if (maxCents <= minCents) return null
+  return Math.round(((payCents - minCents) / (maxCents - minCents)) * 1000) / 10
+}
+
+export type OutOfBand = { job: string; below: number; above: number; within: number; costToMin: Money[] }
+
+/**
+ * Per job, who is below, within or above their band, and the cost to lift everyone below to the band's minimum, a
+ * year at full time, per currency; jobs with nobody outside their band are left out. Never adds across currencies.
+ */
+export function outOfBand(rows: readonly { job: string | null; pay: Money | null; band: { min: Money; max: Money } | null }[]): OutOfBand[] {
+  const by = new Map<string, { below: number; above: number; within: number; cost: Map<string, number> }>()
+  for (const r of rows) {
+    if (!r.job || !r.pay || !r.band || r.pay.currency !== r.band.min.currency) continue
+    const g = by.get(r.job) ?? { below: 0, above: 0, within: 0, cost: new Map<string, number>() }
+    const p = cents(r.pay.amount)
+    const min = cents(r.band.min.amount)
+    if (p < min) {
+      g.below++
+      g.cost.set(r.pay.currency, (g.cost.get(r.pay.currency) ?? 0) + (min - p))
+    } else if (p > cents(r.band.max.amount)) g.above++
+    else g.within++
+    by.set(r.job, g)
+  }
+  return [...by.entries()]
+    .filter(([, g]) => g.below + g.above > 0)
+    .map(([job, g]) => ({ job, below: g.below, above: g.above, within: g.within, costToMin: [...g.cost.entries()].map(([currency, c]) => ({ amount: fromCents(c), currency })) }))
+}

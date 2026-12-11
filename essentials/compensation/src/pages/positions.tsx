@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
 import { Banner, EmptyState, Page, Section, Select, Skeleton, Stack, Table, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { outOfBand } from '../../shared/pay'
 import type { Key } from '../../shared/strings'
 import { Help } from '../help'
 import { useAccess, useT } from '../i18n'
@@ -70,7 +71,30 @@ export function PositionsPage() {
           <EmptyState icon="users" title={t('noPositions')} description={t('noPositionsHint')} />
         )}
       </Section>
+      <OutOfBandSection rows={rows} />
     </Page>
+  )
+}
+
+/** Who is below or above their band per job, and the cost to lift everyone below to the minimum (out-of-band report). */
+function OutOfBandSection({ rows }: { rows: Positions['positions'] }) {
+  const { t, money } = useT()
+  const groups = outOfBand(rows)
+  if (!groups.length) return null
+  const name = new Map(rows.map((r) => [r.job ?? '', r.jobName ?? r.jobTitle ?? '']))
+  return (
+    <Section title={t('outOfBandTitle')} description={t('outOfBandHint')}>
+      <Table
+        columns={[
+          { key: 'job', label: t('job') },
+          { key: 'below', label: t('standing_below'), type: 'number', width: 'sm' },
+          { key: 'above', label: t('standing_above'), type: 'number', width: 'sm' },
+          { key: 'within', label: t('standing_within'), type: 'number', width: 'sm' },
+          { key: 'cost', label: t('costToMin'), type: 'number' },
+        ]}
+        rows={groups.map((g) => ({ id: g.job, job: name.get(g.job) ?? '', below: String(g.below), above: String(g.above), within: String(g.within), cost: g.costToMin.map((m) => money(m)).join(' + ') || '–' }))}
+      />
+    </Section>
   )
 }
 

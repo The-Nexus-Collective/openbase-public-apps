@@ -125,6 +125,53 @@ describe('review cycles', () => {
     expect(titles.some((x) => x.includes(name))).toBe(true)
   })
 
+  it('[S74] filters let only the employments named take part; an amount budget is shared out by base pay', async () => {
+    const { filtersIssue, passes, shareOf } = await import('../shared/cycles')
+    const e = { relationship: 'employee', team: 't1', location: 'l1', startDate: '2024-03-01' }
+    expect(passes(null, e, null)).toBe(true)
+    expect(passes({ relationships: ['employee', 'intern'] }, e, null)).toBe(true)
+    expect(passes({ relationships: ['intern'] }, e, null)).toBe(false)
+    expect(passes({ teams: ['t2'] }, e, null)).toBe(false)
+    expect(passes({ locations: ['l1'], startedBy: '2024-03-01' }, e, null)).toBe(true)
+    expect(passes({ startedBy: '2024-02-29' }, e, null)).toBe(false)
+    expect(passes({ unchangedSince: '2025-01-01' }, e, '2025-06-01')).toBe(false)
+    expect(passes({ unchangedSince: '2025-01-01' }, e, '2024-12-01')).toBe(true)
+    expect(filtersIssue({ teams: 't1' })).not.toBeNull()
+    expect(filtersIssue({ startedBy: '1.1.2024' })).not.toBeNull()
+    expect(filtersIssue({ other: [] })).not.toBeNull()
+    expect(filtersIssue({ relationships: ['employee'], startedBy: '2024-01-01' })).toBeNull()
+    expect(shareOf(1200000, 300, 1200)).toBe(300000)
+    expect(shareOf(1200000, 1, 0)).toBe(0)
+  })
+
+  it('[S75] HR sets the budget as an amount and sees each manager’s share, spent and left; a start-day filter leaves later starters out', async () => {
+    await company()
+    const c = await hr.action<{ id: string }>('saveCycle', { name: `Review ${crypto.randomUUID().slice(0, 8)}`, currency: 'EUR', rates: { PLN: '0.25' }, budgetPercent: 0, budgetAmount: '12000', budgetBasis: 'fullTime', effectiveDate: '2027-04-01' })
+    expect(await status(hr.action('saveCycle', { cycle: c.id, name: 'X', currency: 'EUR', budgetPercent: 0, budgetAmount: '-5', budgetBasis: 'fullTime', effectiveDate: '2027-04-01' }))).toBe(400)
+    await hr.action('launchCycle', { cycle: c.id })
+    const s = await sheet(c.id)
+    expect(s.budget.budget).toBe('12000.00')
+    const holders = (s as unknown as { holders: { holder: string; people: number; budget: { budget: string } }[] }).holders
+    expect(holders.find((h) => h.holder === people.manager.id)).toMatchObject({ people: 3 })
+    const total = holders.reduce((a, h) => a + Number(h.budget.budget), 0)
+    expect(Math.abs(total - 12000)).toBeLessThan(1)
+    expect(((await sheet(c.id, as('manager'))).mine as unknown as { budget: { budget: string } }).budget.budget).toBe(holders.find((h) => h.holder === people.manager.id)!.budget.budget)
+    const late = await hr.action<{ id: string }>('saveCycle', { name: `Review ${crypto.randomUUID().slice(0, 8)}`, currency: 'EUR', rates: {}, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01', filters: { startedBy: '2023-12-31' } })
+    await hr.action('launchCycle', { cycle: late.id })
+    expect((await sheet(late.id)).rows).toEqual([])
+  })
+
+  it('[S73] the worksheet shows where a proposal puts the person in their band', async () => {
+    const core = await company()
+    await hr.action('saveBand', { job: core.jobs[0], legalEntity: core.entities[0], min: eur('50000'), max: eur('70000'), validFrom: '2024-01-01' })
+    const c = await hr.action<{ id: string }>('saveCycle', { name: `Review ${crypto.randomUUID().slice(0, 8)}`, currency: 'EUR', rates: {}, budgetPercent: 3, budgetBasis: 'fullTime', effectiveDate: '2027-04-01' })
+    await hr.action('launchCycle', { cycle: c.id })
+    const erik = rowOf(await sheet(c.id, as('manager')), 'Erik Example')
+    expect(erik).toMatchObject({ position: 50 })
+    const after = await as('manager').action<Row & { newPosition: number | null }>('propose', { participant: erik.id, newBase: eur('5150') })
+    expect(after.newPosition).toBe(59)
+  })
+
   it('[S12] a manager proposes for the people below them within the budget, sees no one else and changes no row above their place; a colleague of nobody reads nothing', async () => {
     const { cycle } = await launched()
     const mine = await sheet(cycle, as('manager'))

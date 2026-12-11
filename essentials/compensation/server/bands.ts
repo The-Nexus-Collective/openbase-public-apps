@@ -2,7 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { bandIssues, cents, fromCents, midOf } from '../shared/pay'
-import { companyDay, formats, jobsOf, placesOf, quietly, text } from './hr'
+import { companyDay, everyOf, formats, jobsOf, placesOf, quietly, text } from './hr'
 import { conflict, invalid, listAll, notFound, requireHr, trimmed, type Ctx, type Rec } from './model'
 
 /** Whether a band is shown to employees (C12): by its legal entity, a location's by the location's legal entity, a band for everywhere once any legal entity shows bands. */
@@ -38,18 +38,19 @@ export const bandData = defineAction(
   app,
   {
     description:
-      'Everything the band pages need: HR Core’s job catalog (job@1, with family, track, level and grade), the legal entities and locations, every band (job, place, minimum, midpoint, maximum, from) and today in the company’s time zone. HR (compensation).',
+      'Everything the band pages need: HR Core’s job catalog (job@1, with family, track, level and grade), the legal entities, locations and teams, every band (job, place, minimum, midpoint, maximum, from) and today in the company’s time zone. HR (compensation).',
     effect: 'read',
     input: {},
   },
   async (_input, ctx) => {
     await requireHr(ctx)
-    const [jobs, places, bands] = await Promise.all([jobsOf(ctx), placesOf(ctx), listAll(ctx, 'bands')])
+    const [jobs, places, bands, teams] = await Promise.all([jobsOf(ctx), placesOf(ctx), listAll(ctx, 'bands'), quietly(() => everyOf(ctx, 'team@1'), [])])
     return {
       today: companyDay(places.entities),
       jobs,
       legalEntities: places.entities.map((e) => ({ ref: e.ref, name: e.name, currency: e.currency, country: e.country, isDefault: e.isDefault })),
       locations: places.locations.map((l) => ({ ref: l.ref, name: l.name, legalEntity: l.legalEntity, currency: l.currency })),
+      teams: teams.map((x) => ({ ref: x.ref, name: text(x.name) ?? '' })).sort((a, b) => a.name.localeCompare(b.name)),
       bands: bands.map(shownBand).sort((a, b) => (a.jobName ?? '').localeCompare(b.jobName ?? '') || b.validFrom.localeCompare(a.validFrom)),
     }
   },

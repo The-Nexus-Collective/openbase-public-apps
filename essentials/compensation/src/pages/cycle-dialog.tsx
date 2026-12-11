@@ -14,6 +14,8 @@ export type CycleSettings = {
   currency: string
   rates: Record<string, string>
   budgetPercent: number
+  budgetAmount?: string | null
+  filters?: { relationships?: string[]; teams?: string[]; locations?: string[]; startedBy?: string | null; unchangedSince?: string | null } | null
   budgetBasis: string
   effectiveDate: string | null
   signOff: boolean
@@ -21,6 +23,10 @@ export type CycleSettings = {
   managers: string[]
   viewers: string[]
 }
+
+/** The employment relationships of HR Core a cycle may be limited to. */
+const RELATIONSHIPS = ['employee', 'managing-director', 'apprentice', 'intern', 'working-student', 'contractor'] as const
+const ALL = 'all'
 
 /** Rates as one line per currency, "PLN = 0.23", read back into { PLN: "0.23" }. */
 const ratesText = (rates: Record<string, string>) => Object.entries(rates).map(([c, r]) => `${c} = ${r}`).join('\n')
@@ -39,13 +45,13 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
   const save = useAction<{ id: string }>(app, 'saveCycle')
   const places = useReadAction<BandData>(app, 'bandData', open ? {} : null, { collections: [] })
   const draft = !cycle || cycle.state === 'draft'
-  const empty = { name: '', currency: 'EUR', rates: '', percent: '3', basis: 'fullTime', effective: '', signOff: false, entities: [] as string[], managers: [] as string[], viewers: [] as string[] }
+  const empty = { name: '', currency: 'EUR', rates: '', percent: '3', amount: '', basis: 'fullTime', effective: '', signOff: false, entities: [] as string[], managers: [] as string[], viewers: [] as string[], relationships: [] as string[], team: ALL, location: ALL, startedBy: '', unchangedSince: '' }
   const [form, setForm] = useState(empty)
   useEffect(() => {
     if (!open) return
     setForm(
       cycle
-        ? { name: cycle.name, currency: cycle.currency, rates: ratesText(cycle.rates), percent: String(cycle.budgetPercent), basis: cycle.budgetBasis, effective: cycle.effectiveDate ?? '', signOff: cycle.signOff, entities: [...cycle.legalEntities], managers: [...cycle.managers], viewers: [...(cycle.viewers ?? [])] }
+        ? { name: cycle.name, currency: cycle.currency, rates: ratesText(cycle.rates), percent: String(cycle.budgetPercent), amount: cycle.budgetAmount ?? '', basis: cycle.budgetBasis, effective: cycle.effectiveDate ?? '', signOff: cycle.signOff, entities: [...cycle.legalEntities], managers: [...cycle.managers], viewers: [...(cycle.viewers ?? [])], relationships: [...(cycle.filters?.relationships ?? [])], team: cycle.filters?.teams?.[0] ?? ALL, location: cycle.filters?.locations?.[0] ?? ALL, startedBy: cycle.filters?.startedBy ?? '', unchangedSince: cycle.filters?.unchangedSince ?? '' }
         : { ...empty, effective: places.data?.today ?? '', currency: places.data?.legalEntities.find((e) => e.currency)?.currency ?? 'EUR' },
     )
     // Filled when the dialog opens, not on every live update.
@@ -61,6 +67,8 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
         currency: form.currency.trim().toUpperCase(),
         rates: ratesOf(form.rates),
         budgetPercent: Number(form.percent.replace(',', '.')),
+        budgetAmount: form.amount.trim() || null,
+        filters: { relationships: form.relationships, teams: form.team === ALL ? [] : [form.team], locations: form.location === ALL ? [] : [form.location], startedBy: form.startedBy || null, unchangedSince: form.unchangedSince || null },
         budgetBasis: form.basis,
         effectiveDate: form.effective,
         signOff: form.signOff,
@@ -104,7 +112,19 @@ export function CycleDialog({ open, cycle, onClose, onSaved }: { open: boolean; 
           <TextField label={t('currency')} description={t('cycleCurrencyHint')} value={form.currency} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, currency: v }))} required />
           <TextField label={t('rates')} description={t('ratesHint')} multiline placeholder="PLN = 0.23" value={form.rates} onChange={(v) => setForm((f) => ({ ...f, rates: v }))} />
           <TextField label={t('budgetPercent')} description={t('budgetPercentHint')} type="number" min="0" max="50" step="0.5" suffix="%" value={form.percent} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, percent: v }))} required />
+          <TextField label={t('budgetAmount')} description={t('budgetAmountHint')} type="number" min="0" step="1000" value={form.amount} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, amount: v }))} />
           <Select label={t('budgetBasis')} value={form.basis} options={BUDGET_BASES.map((b) => ({ value: b, label: t(`basisBudget_${b}` as Key) }))} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, basis: v }))} />
+          <Stack gap="xs">
+            <Text weight="medium">{t('whoTakesPart')}</Text>
+            <Text tone="muted" size="sm">{t('whoTakesPartHint')}</Text>
+            {RELATIONSHIPS.map((r) => (
+              <Checkbox key={r} label={t(`relationship_${r}` as Key)} checked={form.relationships.includes(r)} disabled={!draft} onChange={(on) => setForm((f) => ({ ...f, relationships: on ? [...f.relationships, r] : f.relationships.filter((x) => x !== r) }))} />
+            ))}
+          </Stack>
+          {places.data?.teams?.length ? <Select label={t('team')} value={form.team} searchable={places.data.teams.length > 12} disabled={!draft} options={[{ value: ALL, label: t('everyTeam') }, ...places.data.teams.map((x) => ({ value: x.ref, label: x.name }))]} onChange={(v) => setForm((f) => ({ ...f, team: v }))} /> : null}
+          {places.data?.locations.length ? <Select label={t('location')} value={form.location} disabled={!draft} options={[{ value: ALL, label: t('everyLocation') }, ...places.data.locations.map((x) => ({ value: x.ref, label: x.name }))]} onChange={(v) => setForm((f) => ({ ...f, location: v }))} /> : null}
+          <TextField label={t('startedBy')} description={t('startedByHint')} type="date" value={form.startedBy} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, startedBy: v }))} />
+          <TextField label={t('unchangedSince')} description={t('unchangedSinceHint')} type="date" value={form.unchangedSince} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, unchangedSince: v }))} />
           <TextField label={t('effectiveFrom')} description={t('effectiveHint')} type="date" value={form.effective} onChange={(v) => setForm((f) => ({ ...f, effective: v }))} required />
           <Switch label={t('signOff')} description={t('signOffHint')} checked={form.signOff} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, signOff: v }))} />
           <PeopleField label={t('cycleManagers')} description={t('cycleManagersHint')} value={form.managers} disabled={!draft} onChange={(v) => setForm((f) => ({ ...f, managers: v }))} />
